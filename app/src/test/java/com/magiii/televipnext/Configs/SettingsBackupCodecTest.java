@@ -354,16 +354,20 @@ public class SettingsBackupCodecTest {
     }
 
     @Test
-    public void ghostReactionToggleExportsWhilePauseTimerStaysExcluded() {
+    public void ghostNewPrivacyTogglesExportWhileReadTimeHistoryAndPauseTimerStayExcluded() {
         Map<String, Object> src = new LinkedHashMap<>();
         src.put(Keys.MarkReadOnReaction, true);
+        src.put(Keys.ShowOutgoingReadTime, true);
         src.put("ghostMasterPauseUntilMs", 1_800_000_000_000L);
+        src.put("ghost_outbox_read_v1_0", "12345:500:499,500,1700000100,1");
 
         String exportedJson = SettingsBackupCodec.exportToJson(src, "1.5.2", false).json;
         assertFalse(exportedJson.contains("ghostMasterPauseUntilMs"));
+        assertFalse(exportedJson.contains("ghost_outbox_read_v1_0"));
 
         SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(exportedJson);
         assertTrue(parsed.validFormat);
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.MarkReadOnReaction));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ShowOutgoingReadTime));
     }
 }

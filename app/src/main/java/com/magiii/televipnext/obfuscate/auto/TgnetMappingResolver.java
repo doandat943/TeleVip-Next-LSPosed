@@ -602,6 +602,11 @@ final class TgnetMappingResolver {
         ctorTargets.put(0x9c974fdf, ClassNames.TL_UPDATE_READ_HISTORY_INBOX);
         ctorTargets.put(0x9e84bc99, ClassNames.TL_UPDATE_READ_HISTORY_INBOX);
         ctorTargets.put(0x922e6e10, ClassNames.TL_UPDATE_READ_CHANNEL_INBOX);
+        ctorTargets.put(0x2f2f21bf, ClassNames.TL_UPDATE_READ_HISTORY_OUTBOX);
+        ctorTargets.put(0xb75f99a9, ClassNames.TL_UPDATE_READ_CHANNEL_OUTBOX);
+        ctorTargets.put(0x38fe25b7, ClassNames.TL_UPDATE_ENCRYPTED_MESSAGES_READ);
+        ctorTargets.put(0x8c4bfe5d, ClassNames.TL_MESSAGES_GET_OUTBOX_READ_DATE);
+        ctorTargets.put(0x3bb842ac, ClassNames.TL_OUTBOX_READ_DATE);
         ctorTargets.put(0xb08f922a, ClassNames.TL_MESSAGES_DELETE_HISTORY);
         ctorTargets.put(0xf836aa95, ClassNames.TL_CHANNELS_LEAVE_CHANNEL);
         ctorTargets.put(0x71bd134c, ClassNames.TLRPC_TL_DIALOG_FOLDER);
@@ -1376,6 +1381,7 @@ final class TgnetMappingResolver {
             Integer matchedCtor) {
         if (dialogSubDesc == null || dialogBase == null) return;
         if (MappingContext.hasFieldNamed(scanner, dialogBase, "read_inbox_max_id")
+                && MappingContext.hasFieldNamed(scanner, dialogBase, "read_outbox_max_id")
                 && MappingContext.hasFieldNamed(scanner, dialogBase, "unread_count")
                 && MappingContext.hasFieldNamed(scanner, dialogBase, "top_message")) {
             return;
@@ -1388,6 +1394,7 @@ final class TgnetMappingResolver {
         if (ints.size() >= 7) {
             ctx.addField("TLRPC$Dialog", "top_message", ints.get(1));
             ctx.addField("TLRPC$Dialog", "read_inbox_max_id", ints.get(2));
+            ctx.addField("TLRPC$Dialog", "read_outbox_max_id", ints.get(3));
             ctx.addField("TLRPC$Dialog", "unread_count", ints.get(4));
             ctx.addField("TLRPC$Dialog", "unread_mentions_count", ints.get(5));
             ctx.addField("TLRPC$Dialog", "unread_reactions_count", ints.get(6));
@@ -1541,6 +1548,83 @@ final class TgnetMappingResolver {
                 && !MappingContext.hasFieldNamed(scanner, leaveChDesc, "channel")) {
             String cf = scanner.findSingleField(leaveChDesc, false, inputChannelBaseDesc);
             if (cf != null) ctx.addField("TLRPC$TL_channels_leaveChannel", "channel", cf);
+        }
+
+        // 8. Outgoing message read time tracking & display:
+        //    TL_updateReadHistoryOutbox, TL_updateReadChannelOutbox, TL_updateEncryptedMessagesRead,
+        //    TL_messages_getOutboxReadDate, TL_outboxReadDate
+        String readHistOutDesc = ctx.classMap.containsKey(ClassNames.TL_UPDATE_READ_HISTORY_OUTBOX)
+                ? found.get(ClassNames.TL_UPDATE_READ_HISTORY_OUTBOX) : null;
+        if (readHistOutDesc != null) {
+            if (peerDesc != null && !MappingContext.hasFieldNamed(scanner, readHistOutDesc, "peer")) {
+                String pf = scanner.findSingleField(readHistOutDesc, false, peerDesc);
+                if (pf != null) ctx.addField("TL_update$TL_updateReadHistoryOutbox", "peer", pf);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, readHistOutDesc, "max_id")) {
+                List<String> ints = collectDistinctReadFieldsInSerialize(
+                        scanner, readHistOutDesc, readHistOutDesc, "I");
+                // Wire order: peer, max_id, pts, pts_count
+                if (ints.size() >= 3) {
+                    ctx.addField("TL_update$TL_updateReadHistoryOutbox", "max_id", ints.get(0));
+                }
+            }
+        }
+
+        String readChOutDesc = ctx.classMap.containsKey(ClassNames.TL_UPDATE_READ_CHANNEL_OUTBOX)
+                ? found.get(ClassNames.TL_UPDATE_READ_CHANNEL_OUTBOX) : null;
+        if (readChOutDesc != null) {
+            if (!MappingContext.hasFieldNamed(scanner, readChOutDesc, "channel_id")) {
+                String cf = scanner.findSingleField(readChOutDesc, false, "J");
+                if (cf != null) ctx.addField("TL_update$TL_updateReadChannelOutbox", "channel_id", cf);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, readChOutDesc, "max_id")) {
+                String mf = scanner.findSingleField(readChOutDesc, false, "I");
+                if (mf != null) ctx.addField("TL_update$TL_updateReadChannelOutbox", "max_id", mf);
+            }
+        }
+
+        String readEncUpdDesc = ctx.classMap.containsKey(ClassNames.TL_UPDATE_ENCRYPTED_MESSAGES_READ)
+                ? found.get(ClassNames.TL_UPDATE_ENCRYPTED_MESSAGES_READ) : null;
+        if (readEncUpdDesc != null && (!MappingContext.hasFieldNamed(scanner, readEncUpdDesc, "chat_id")
+                || !MappingContext.hasFieldNamed(scanner, readEncUpdDesc, "max_date")
+                || !MappingContext.hasFieldNamed(scanner, readEncUpdDesc, "date"))) {
+            List<String> ints = collectDistinctReadFieldsInSerialize(
+                    scanner, readEncUpdDesc, readEncUpdDesc, "I");
+            // Wire order: chat_id, max_date, date
+            if (ints.size() >= 3) {
+                ctx.addField("TL_update$TL_updateEncryptedMessagesRead", "chat_id", ints.get(0));
+                ctx.addField("TL_update$TL_updateEncryptedMessagesRead", "max_date", ints.get(1));
+                ctx.addField("TL_update$TL_updateEncryptedMessagesRead", "date", ints.get(2));
+            }
+        }
+
+        String getReadDateDesc = ctx.classMap.containsKey(ClassNames.TL_MESSAGES_GET_OUTBOX_READ_DATE)
+                ? found.get(ClassNames.TL_MESSAGES_GET_OUTBOX_READ_DATE) : null;
+        if (getReadDateDesc != null) {
+            if (inputPeerDesc != null && !MappingContext.hasFieldNamed(scanner, getReadDateDesc, "peer")) {
+                String pf = scanner.findSingleField(getReadDateDesc, false, inputPeerDesc);
+                if (pf == null) {
+                    pf = findNthReadFieldInSerialize(scanner, getReadDateDesc, getReadDateDesc, inputPeerDesc, 0);
+                }
+                if (pf != null) ctx.addField("TLRPC$TL_messages_getOutboxReadDate", "peer", pf);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, getReadDateDesc, "msg_id")) {
+                String mf = scanner.findSingleField(getReadDateDesc, false, "I");
+                if (mf == null) {
+                    mf = findNthReadFieldInSerialize(scanner, getReadDateDesc, getReadDateDesc, "I", 0);
+                }
+                if (mf != null) ctx.addField("TLRPC$TL_messages_getOutboxReadDate", "msg_id", mf);
+            }
+        }
+
+        String outboxReadDateDesc = ctx.classMap.containsKey(ClassNames.TL_OUTBOX_READ_DATE)
+                ? found.get(ClassNames.TL_OUTBOX_READ_DATE) : null;
+        if (outboxReadDateDesc != null && !MappingContext.hasFieldNamed(scanner, outboxReadDateDesc, "date")) {
+            String df = scanner.findSingleField(outboxReadDateDesc, false, "I");
+            if (df == null) {
+                df = findNthReadFieldInSerialize(scanner, outboxReadDateDesc, outboxReadDateDesc, "I", 0);
+            }
+            if (df != null) ctx.addField("TLRPC$TL_outboxReadDate", "date", df);
         }
     }
 

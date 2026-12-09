@@ -791,4 +791,14 @@ public class Keys {
     public static final String GhostPauseIndefinite = "GhostPauseIndefinite";
     public static final String GhostResumeNow = "GhostResumeNow";
     public static final String GhostPausedFor = "GhostPausedFor";
+    public static final String ShowOutgoingReadTime = "ShowOutgoingReadTime";
+    public static final String ShowOutgoingReadTimeDesc = "ShowOutgoingReadTimeDesc";
+    public static final String OutgoingReadAt = "OutgoingReadAt";
+    public static final String OutgoingReadDetailsTitle = "OutgoingReadDetailsTitle";
+    public static final String OutgoingReadSentLabel = "OutgoingReadSentLabel";
+    public static final String OutgoingReadTimeLabel = "OutgoingReadTimeLabel";
+    public static final String OutgoingReadAfterLabel = "OutgoingReadAfterLabel";
+    public static final String OutgoingReadSourceLive = "OutgoingReadSourceLive";
+    public static final String OutgoingReadSourceServer = "OutgoingReadSourceServer";
+    public static final String OutgoingReadApproxHint = "OutgoingReadApproxHint";
 }

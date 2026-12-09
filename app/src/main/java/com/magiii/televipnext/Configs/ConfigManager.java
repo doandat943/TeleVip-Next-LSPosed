@@ -30,6 +30,7 @@ import com.magiii.televipnext.features.ghostMode.GhostConfig;
 import com.magiii.televipnext.features.ghostMode.GhostMode;
 import com.magiii.televipnext.features.ghostMode.GhostPolicy;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
+import com.magiii.televipnext.features.ghostMode.OutgoingReadTimeHook;
 import com.magiii.televipnext.features.ui.HidePinnedMessages;
 import com.magiii.televipnext.features.ui.HideProxySponsor;
 import com.magiii.televipnext.features.ui.HideSponsoredAds;
@@ -96,6 +97,7 @@ public class ConfigManager {
     public static ConfigItem ghostChatExceptions;
     public static ConfigItem ghostQuickToggle;
     public static ConfigItem ghostChatIndicator;
+    public static ConfigItem showOutgoingReadTime;
     public static ConfigItem hidePhone;
     public static ConfigItem hideOnline;
     public static ConfigItem onlineInfo;
@@ -243,6 +245,11 @@ public class ConfigManager {
                 !ConfigPreferences.contains(Keys.GhostChatIndicator) || ConfigPreferences.getBoolean(Keys.GhostChatIndicator),
                 onGhostToggleChanged);
         items.add(ghostChatIndicator);
+
+        showOutgoingReadTime = new ConfigItem(ConfigItem.SWITCH, Keys.ShowOutgoingReadTime,
+                ConfigPreferences.getBoolean(Keys.ShowOutgoingReadTime),
+                OutgoingReadTimeHook::init);
+        items.add(showOutgoingReadTime);
 
         if (!ConfigPreferences.contains(Keys.HidePhone + "Int")
                 && ConfigPreferences.getBoolean(Keys.HidePhone)) {
@@ -894,6 +901,7 @@ public class ConfigManager {
         baseHooksInstalled = true;
         try {
             GhostMode.init();
+            OutgoingReadTimeHook.init();
             EditOnlineTextView.init();
             if (!ClientManager.is(ClientManager.Client.Telegraph)
                     && !ClientManager.is(ClientManager.Client.Nekogram)

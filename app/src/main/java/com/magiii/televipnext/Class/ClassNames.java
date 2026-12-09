@@ -157,6 +157,11 @@ public class ClassNames {
     public static final String TL_MESSAGES_CHAT_FULL = "org.telegram.tgnet.TLRPC$TL_messages_chatFull";
     public static final String TL_UPDATE_READ_HISTORY_INBOX = "org.telegram.tgnet.tl.TL_update$TL_updateReadHistoryInbox";
     public static final String TL_UPDATE_READ_CHANNEL_INBOX = "org.telegram.tgnet.tl.TL_update$TL_updateReadChannelInbox";
+    public static final String TL_UPDATE_READ_HISTORY_OUTBOX = "org.telegram.tgnet.tl.TL_update$TL_updateReadHistoryOutbox";
+    public static final String TL_UPDATE_READ_CHANNEL_OUTBOX = "org.telegram.tgnet.tl.TL_update$TL_updateReadChannelOutbox";
+    public static final String TL_UPDATE_ENCRYPTED_MESSAGES_READ = "org.telegram.tgnet.tl.TL_update$TL_updateEncryptedMessagesRead";
+    public static final String TL_MESSAGES_GET_OUTBOX_READ_DATE = "org.telegram.tgnet.TLRPC$TL_messages_getOutboxReadDate";
+    public static final String TL_OUTBOX_READ_DATE = "org.telegram.tgnet.TLRPC$TL_outboxReadDate";
     public static final String TL_BOOL_TRUE = "org.telegram.tgnet.TLRPC$TL_boolTrue";
     public static final String TL_CHANNELS_LEAVE_CHANNEL = "org.telegram.tgnet.TLRPC$TL_channels_leaveChannel";
     public static final String TL_MESSAGES_DELETE_HISTORY = "org.telegram.tgnet.TLRPC$TL_messages_deleteHistory";

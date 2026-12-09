@@ -9,6 +9,8 @@ import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class GhostUnifiedTest {
@@ -92,11 +94,13 @@ public class GhostUnifiedTest {
     @Before
     public void setUp() {
         GhostConfig.resetForTest();
+        OutgoingReadTimeStore.resetForTest();
     }
 
     @After
     public void tearDown() {
         GhostConfig.resetForTest();
+        OutgoingReadTimeStore.resetForTest();
     }
 
     @Test
@@ -414,5 +418,78 @@ public class GhostUnifiedTest {
         assertEquals("30m", GhostConfig.formatRemainingDuration(GhostConfig.PAUSE_30_MIN_MS));
         assertEquals("1h", GhostConfig.formatRemainingDuration(GhostConfig.PAUSE_1_HOUR_MS));
         assertEquals("1h 15m", GhostConfig.formatRemainingDuration(GhostConfig.PAUSE_1_HOUR_MS + GhostConfig.PAUSE_15_MIN_MS));
+    }
+
+    @Test
+    public void outgoingReadTimeStore_tracksRangesServerHarvestBaselineAndSerialization() {
+        int acc = 0;
+        long dialog = 12345L;
+
+        // 1. Cold unknown baseline: only tags the exact top message (no false hits on ancient messages)
+        assertTrue(OutgoingReadTimeStore.recordLiveOutboxAdvance(acc, dialog, 0, false, 500, 1_700_000_100L));
+        assertNull(OutgoingReadTimeStore.lookup(acc, dialog, 499, 1_700_000_000L));
+        OutgoingReadTimeStore.ReadRecord r500 = OutgoingReadTimeStore.lookup(acc, dialog, 500, 1_700_000_050L);
+        assertNotNull(r500);
+        assertEquals(1_700_000_100L, r500.readAtSec);
+        assertEquals(OutgoingReadTimeStore.SOURCE_LIVE, r500.source);
+
+        // 2. Subsequent batch advance (500 -> 503): tags 501, 502, 503
+        assertTrue(OutgoingReadTimeStore.recordLiveOutboxAdvance(acc, dialog, 500, true, 503, 1_700_000_250L));
+        assertEquals(1_700_000_250L, OutgoingReadTimeStore.lookup(acc, dialog, 501, 1_700_000_120L).readAtSec);
+        assertEquals(1_700_000_250L, OutgoingReadTimeStore.lookup(acc, dialog, 503, 1_700_000_200L).readAtSec);
+        assertNull(OutgoingReadTimeStore.lookup(acc, dialog, 504, 1_700_000_260L));
+
+        // 3. Duplicate or backward update is ignored
+        assertFalse(OutgoingReadTimeStore.recordLiveOutboxAdvance(acc, dialog, 500, true, 503, 1_700_000_999L));
+        assertFalse(OutgoingReadTimeStore.recordLiveOutboxAdvance(acc, dialog, 490, true, 502, 1_700_000_999L));
+
+        // 4. Exact server TL_outboxReadDate overrides live range for that specific message
+        assertTrue(OutgoingReadTimeStore.recordExactServerReadDate(acc, dialog, 502, 1_700_000_247L));
+        OutgoingReadTimeStore.ReadRecord r502 = OutgoingReadTimeStore.lookup(acc, dialog, 502, 1_700_000_150L);
+        assertNotNull(r502);
+        assertEquals(1_700_000_247L, r502.readAtSec);
+        assertEquals(OutgoingReadTimeStore.SOURCE_SERVER, r502.source);
+        // Neighbors still use the live range
+        assertEquals(1_700_000_250L, OutgoingReadTimeStore.lookup(acc, dialog, 501, 1_700_000_120L).readAtSec);
+
+        // 5. Skew guard rejects read timestamp > 60s before sentAtSec
+        assertNull(OutgoingReadTimeStore.lookup(acc, dialog, 501, 1_700_000_500L));
+
+        // 6. Reliable baseline 0 (brand-new chat) tags all messages 1..3
+        long newChat = 99999L;
+        assertTrue(OutgoingReadTimeStore.recordLiveOutboxAdvance(acc, newChat, 0, true, 3, 1_700_001_000L));
+        assertNotNull(OutgoingReadTimeStore.lookup(acc, newChat, 1, 1_700_000_900L));
+        assertNotNull(OutgoingReadTimeStore.lookup(acc, newChat, 3, 1_700_000_950L));
+
+        // 7. Seeded baseline before live update
+        long seededChat = 77777L;
+        OutgoingReadTimeStore.seedBaselineIfUnknown(acc, seededChat, 100);
+        assertNull(OutgoingReadTimeStore.lookup(acc, seededChat, 100, 0L));
+        assertTrue(OutgoingReadTimeStore.recordLiveOutboxAdvance(acc, seededChat, 0, false, 102, 1_700_002_000L));
+        assertNull(OutgoingReadTimeStore.lookup(acc, seededChat, 100, 0L));
+        assertEquals(1_700_002_000L, OutgoingReadTimeStore.lookup(acc, seededChat, 101, 0L).readAtSec);
+        assertEquals(1_700_002_000L, OutgoingReadTimeStore.lookup(acc, seededChat, 102, 0L).readAtSec);
+
+        // 8. Serialization round-trip
+        Map<Long, OutgoingReadTimeStore.DialogReadHistory> raw = new LinkedHashMap<>();
+        OutgoingReadTimeStore.DialogReadHistory h = new OutgoingReadTimeStore.DialogReadHistory();
+        h.lastKnownOutboxKey = 503;
+        h.ranges.add(new OutgoingReadTimeStore.ReadRecord(500, 503, 1_700_000_250L, OutgoingReadTimeStore.SOURCE_LIVE));
+        h.ranges.add(new OutgoingReadTimeStore.ReadRecord(501, 502, 1_700_000_247L, OutgoingReadTimeStore.SOURCE_SERVER));
+        raw.put(dialog, h);
+        String encoded = OutgoingReadTimeStore.serializeAccount(raw);
+        LinkedHashMap<Long, OutgoingReadTimeStore.DialogReadHistory> decoded = OutgoingReadTimeStore.parseAccount(encoded);
+        assertEquals(1, decoded.size());
+        assertEquals(503, decoded.get(dialog).lastKnownOutboxKey);
+        assertEquals(2, decoded.get(dialog).ranges.size());
+        assertEquals(OutgoingReadTimeStore.SOURCE_SERVER, decoded.get(dialog).ranges.get(1).source);
+
+        // 9. Delta formatting
+        assertEquals("45s", OutgoingReadTimeStore.formatReadDelta(1000L, 1045L));
+        assertEquals("2m", OutgoingReadTimeStore.formatReadDelta(1000L, 1120L));
+        assertEquals("2m 15s", OutgoingReadTimeStore.formatReadDelta(1000L, 1135L));
+        assertEquals("3h 5m", OutgoingReadTimeStore.formatReadDelta(1000L, 1000L + 3 * 3600L + 5 * 60L));
+        assertEquals("2d 4h", OutgoingReadTimeStore.formatReadDelta(1000L, 1000L + 2 * 86400L + 4 * 3600L));
+        assertEquals("", OutgoingReadTimeStore.formatReadDelta(2000L, 1000L));
     }
 }
