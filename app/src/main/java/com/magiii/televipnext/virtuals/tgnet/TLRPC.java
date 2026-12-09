@@ -157,6 +157,9 @@ public class TLRPC {
         public long getChannel_id(){
             return ReflectHelper.getLongField(inputPeer, Obfuscate.getFieldName("TLRPC$InputPeer", "channel_id"));
         }
+        public long getAccess_hash(){
+            return ReflectHelper.getLongField(inputPeer, Obfuscate.getFieldName("TLRPC$InputPeer", "access_hash"));
+        }
 
         public Object getInputPeer() {
             return inputPeer;

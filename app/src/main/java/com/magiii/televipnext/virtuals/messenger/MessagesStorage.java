@@ -103,7 +103,16 @@ public class MessagesStorage {
             }
         } catch (Throwable ignored) {}
 
-        // Fallback for R8-inlined getDatabase() (e.g. Momogram): scan instance fields for SQLiteDatabase
+        // Direct field lookup for R8-inlined getDatabase() (e.g. Telegram 13.4+, Plus, Nekogram, Momogram)
+        try {
+            String dbField = Obfuscate.getFieldName("MessagesStorage", "database");
+            Field f = ReflectHelper.findFieldIfExists(messagesStorage.getClass(), dbField);
+            if (f != null && !Modifier.isStatic(f.getModifiers())) {
+                Object val = f.get(messagesStorage);
+                if (val != null) return new SQLiteDatabase(val);
+            }
+        } catch (Throwable ignored) {}
+
         try {
             Class<?> dbCls = ClassLoad.getClass("org.telegram.SQLite.SQLiteDatabase", Utils.classLoader, false);
             if (dbCls != null) {
@@ -136,7 +145,16 @@ public class MessagesStorage {
             }
         } catch (Throwable ignored) {}
 
-        // Fallback for R8-inlined getStorageQueue() (e.g. Momogram): scan DispatchQueue field or stageQueue
+        // Direct field lookup for R8-inlined getStorageQueue() (e.g. Telegram 13.4+, Plus, Nekogram, Momogram)
+        try {
+            String sqField = Obfuscate.getFieldName("MessagesStorage", "storageQueue");
+            Field f = ReflectHelper.findFieldIfExists(messagesStorage.getClass(), sqField);
+            if (f != null && !Modifier.isStatic(f.getModifiers())) {
+                Object val = f.get(messagesStorage);
+                if (val != null) return new DispatchQueue(val);
+            }
+        } catch (Throwable ignored) {}
+
         try {
             Class<?> dqCls = ClassLoad.getClass("org.telegram.messenger.DispatchQueue", Utils.classLoader, false);
             if (dqCls != null) {

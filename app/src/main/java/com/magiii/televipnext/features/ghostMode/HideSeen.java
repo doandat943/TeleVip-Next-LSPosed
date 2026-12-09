@@ -8,8 +8,8 @@ import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.SQLite.SQLiteCursor;
+import com.magiii.televipnext.virtuals.SQLite.SQLiteDatabase;
 import com.magiii.televipnext.virtuals.messenger.DispatchQueue;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
@@ -251,21 +251,22 @@ public class HideSeen {
         }
     }
 
-    public static void handleReadAfterSend(Object object) {
+    public static void handleReadAfterSend(Object connectionsManagerObj, Object object) {
         try {
             if (isHideSeenEnabled() && ConfigManager.markReadAfterSend != null && ConfigManager.markReadAfterSend.isEnable()) {
                 TLRPC.InputPeer peer = extractPeerFromSendObject(object);
 
                 if (peer != null && peer.getInputPeer() != null) {
+                    int resolvedAccount = MessagesStorage.resolveAccountFromController(connectionsManagerObj);
+                    final int account = resolvedAccount >= 0 ? resolvedAccount : UserConfig.getSelectedAccount();
                     Long dialogId = getDialogId(peer);
                     if (dialogId != null && dialogId != 0L) {
-                        MessagesStorage messagesStorage = MessagesStorage.getMessagesStorage();
-                        messagesStorage.getStorageQueue().postRunnable(() ->
-                                getDialogMaxMessageId(messagesStorage, dialogId, param -> {
-                                    if (param > 0) {
-                                        markReadOnServer(param, peer);
-                                    }
-                                }));
+                        MessagesStorage messagesStorage = MessagesStorage.getInstance(account);
+                        getDialogMaxMessageId(messagesStorage, dialogId, param -> {
+                            if (param > 0) {
+                                markReadOnServer(account, param, peer);
+                            }
+                        });
                     }
                 }
             }
@@ -275,7 +276,9 @@ public class HideSeen {
     }
 
     public static void getDialogMaxMessageId(MessagesStorage messagesStorage, long dialog_id, IntCallback callback) {
-        messagesStorage.getStorageQueue().postRunnable(() -> {
+        DispatchQueue storageQueue = messagesStorage.getStorageQueue();
+        if (storageQueue == null) return;
+        storageQueue.postRunnable(() -> {
             int max = queryMaxMid(messagesStorage, "SELECT MAX(mid) FROM messages_v2 WHERE uid = " + dialog_id);
             if (max <= 0) {
                 max = queryMaxMid(messagesStorage, "SELECT MAX(mid) FROM messages_topics WHERE uid = " + dialog_id);
@@ -288,7 +291,9 @@ public class HideSeen {
     private static int queryMaxMid(MessagesStorage messagesStorage, String sql) {
         SQLiteCursor cursor = null;
         try {
-            cursor = messagesStorage.getDatabase().queryFinalized(sql, new Object[]{});
+            SQLiteDatabase db = messagesStorage.getDatabase();
+            if (db == null) return 0;
+            cursor = db.queryFinalized(sql, new Object[]{});
             if (cursor != null && cursor.next()) {
                 return cursor.intValue(0);
             }
@@ -305,6 +310,10 @@ public class HideSeen {
     }
 
     public static void markReadOnServer(int messageId, TLRPC.InputPeer peer) {
+        markReadOnServer(UserConfig.getSelectedAccount(), messageId, peer);
+    }
+
+    public static void markReadOnServer(int account, int messageId, TLRPC.InputPeer peer) {
         try {
             if (messageId <= 0 || peer == null || peer.getInputPeer() == null) return;
             Object req;
@@ -342,14 +351,14 @@ public class HideSeen {
             markAllowedReadRequest(req);
             Long dialogId = getDialogId(peer);
             if (dialogId != null && dialogId != 0L) {
-                LocalReadWatermark.onServerCaughtUp(UserConfig.getSelectedAccount(), dialogId, messageId);
+                LocalReadWatermark.onServerCaughtUp(account, dialogId, messageId);
             }
-            ConnectionsManager.getConnectionsManager().sendRequest(req, RequestDelegate.run((response, error) -> {
+            ConnectionsManager.getInstance(account).sendRequest(req, RequestDelegate.run((response, error) -> {
                 if (error == null && response != null) {
                     Class<?> affectedCls = ClassLoad.getClass(ClassNames.TL_MESSAGES_AFFECTED);
                     if (affectedCls != null && affectedCls.isInstance(response)) {
                         TLRPC.TL_messages_affectedMessages res = new TLRPC.TL_messages_affectedMessages(response);
-                        MessagesController.getMessagesController().processNewDifferenceParams(-1, res.getPts(), -1, res.getPtsCount());
+                        MessagesController.getInstance(account).processNewDifferenceParams(-1, res.getPts(), -1, res.getPtsCount());
                     }
                 }
             }));
@@ -360,11 +369,10 @@ public class HideSeen {
 
     private static Object buildInputChannel(TLRPC.InputPeer peer) {
         try {
-            Class<?> icClass = ClassLoad.getClass("org.telegram.tgnet.TLRPC$TL_inputChannel", Utils.classLoader, false);
-            if (icClass == null) return null;
-            Object ic = ReflectHelper.newInstance(icClass);
-            ReflectHelper.setLongField(ic, "channel_id", peer.getChannel_id());
-            ReflectHelper.setLongField(ic, "access_hash", ReflectHelper.getLongField(peer.getInputPeer(), "access_hash"));
+            Object ic = ClassLoad.newTlInstance(ClassNames.TL_INPUT_CHANNEL);
+            if (ic == null) return null;
+            ReflectHelper.setLongField(ic, Obfuscate.getFieldName("TLRPC$InputChannel", "channel_id"), peer.getChannel_id());
+            ReflectHelper.setLongField(ic, Obfuscate.getFieldName("TLRPC$InputChannel", "access_hash"), peer.getAccess_hash());
             return ic;
         } catch (Throwable t) {
             Logger.e(t);
@@ -373,44 +381,22 @@ public class HideSeen {
     }
 
     private static TLRPC.InputPeer extractPeerFromSendObject(Object object) {
-        if (!ClientManager.isTgnetObfuscated()) {
-        String className = object.getClass().getName();
-        if (className.contains("TL_messages_sendMessage") ||
-                className.contains("TL_messages_sendMedia") ||
-                className.contains("TL_messages_sendReaction") ||
-                className.contains("TL_messages_sendPaidReaction") ||
-                className.contains("TL_messages_sendMultiMedia"))
-            return new TLRPC.InputPeer(getPeer(object));
-        } else {
-            Class<?> objectClass = object.getClass();
-            if (objectClass.equals(ClassLoad.getClass(Obfuscate.getClassName(ClassNames.TL_MESSAGES_SEND_MESSAGE))) ||
-                    objectClass.equals(ClassLoad.getClass(Obfuscate.getClassName(ClassNames.TL_MESSAGES_SEND_MEDIA))) ||
-                    objectClass.equals(ClassLoad.getClass(Obfuscate.getClassName(ClassNames.TL_MESSAGES_SEND_REACTION))) ||
-                    objectClass.equals(ClassLoad.getClass(Obfuscate.getClassName(ClassNames.TL_MESSAGES_SEND_PAID_REACTION))) ||
-                    objectClass.equals(ClassLoad.getClass(Obfuscate.getClassName(ClassNames.TL_MESSAGES_SEND_MULTI_MEDIA))))
-                return new TLRPC.InputPeer(getPeer(object));
+        if (object == null) return null;
+        String mapKey = null;
+        if (ClassLoad.isTlInstance(object, ClassNames.TL_MESSAGES_SEND_MESSAGE, "TL_messages_sendMessage")) {
+            mapKey = "TLRPC$TL_messages_sendMessage";
+        } else if (ClassLoad.isTlInstance(object, ClassNames.TL_MESSAGES_SEND_MEDIA, "TL_messages_sendMedia")) {
+            mapKey = "TLRPC$TL_messages_sendMedia";
+        } else if (ClassLoad.isTlInstance(object, ClassNames.TL_MESSAGES_SEND_REACTION, "TL_messages_sendReaction")) {
+            mapKey = "TLRPC$TL_messages_sendReaction";
+        } else if (ClassLoad.isTlInstance(object, ClassNames.TL_MESSAGES_SEND_PAID_REACTION, "TL_messages_sendPaidReaction")) {
+            mapKey = "TLRPC$TL_messages_sendPaidReaction";
+        } else if (ClassLoad.isTlInstance(object, ClassNames.TL_MESSAGES_SEND_MULTI_MEDIA, "TL_messages_sendMultiMedia")) {
+            mapKey = "TLRPC$TL_messages_sendMultiMedia";
         }
-        return null;
-    }
-
-    private static Object getPeer(Object msg) {
-        Class<?> objectClass = msg.getClass();
-        String msgName = null;
-        if (ClientManager.isTgnetObfuscated()) {
-            if (objectClass.equals(ClassLoad.getClass(Obfuscate.getClassName(ClassNames.TL_MESSAGES_SEND_MESSAGE))))
-                msgName = "TLRPC$TL_messages_sendMessage";
-            if (objectClass.equals(ClassLoad.getClass(Obfuscate.getClassName(ClassNames.TL_MESSAGES_SEND_MEDIA))))
-                msgName = "TLRPC$TL_messages_sendMedia";
-            if (objectClass.equals(ClassLoad.getClass(Obfuscate.getClassName(ClassNames.TL_MESSAGES_SEND_REACTION))))
-                msgName = "TLRPC$TL_messages_sendReaction";
-            if (objectClass.equals(ClassLoad.getClass(Obfuscate.getClassName(ClassNames.TL_MESSAGES_SEND_PAID_REACTION))))
-                msgName = "TLRPC$TL_messages_sendPaidReaction";
-            if (objectClass.equals(ClassLoad.getClass(Obfuscate.getClassName(ClassNames.TL_MESSAGES_SEND_MULTI_MEDIA))))
-                msgName = "TLRPC$TL_messages_sendMultiMedia";
-            return ReflectHelper.getObjectField(msg, Obfuscate.getFieldName(msgName, "peer"));
-        } else {
-            return ReflectHelper.getObjectField(msg, "peer");
-        }
+        if (mapKey == null) return null;
+        Object rawPeer = readMappedField(object, mapKey, "peer");
+        return rawPeer != null ? new TLRPC.InputPeer(rawPeer) : null;
     }
 
     public static Long getDialogId(TLRPC.InputPeer peer) {

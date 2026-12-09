@@ -60,7 +60,7 @@ public class GhostMode {
                             return;
                         }
 
-                        HideSeen.handleReadAfterSend(object);
+                        HideSeen.handleReadAfterSend(param.thisObject, object);
                         LocalReadWatermark.onAllowedOutgoingRequest(param.thisObject, param.args);
                     } catch (Throwable e) {
                         Logger.e(e);
