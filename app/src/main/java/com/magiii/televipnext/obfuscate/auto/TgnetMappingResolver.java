@@ -657,6 +657,12 @@ final class TgnetMappingResolver {
         ctorTargets.put(0xbd610bc9, ClassNames.TLRPC_TL_MESSAGE_ENTITY_BOLD);
         ctorTargets.put(0xf1ccaaac, ClassNames.TLRPC_TL_MESSAGE_ENTITY_BLOCKQUOTE);
         ctorTargets.put(0x76a6d327, ClassNames.TLRPC_TL_MESSAGE_ENTITY_TEXT_URL);
+        ctorTargets.put(0x9c4e7e8b, ClassNames.TLRPC_TL_MESSAGE_ENTITY_UNDERLINE);
+        ctorTargets.put(0xbf0693d4, ClassNames.TLRPC_TL_MESSAGE_ENTITY_STRIKE);
+        ctorTargets.put(0x32ca960f, ClassNames.TLRPC_TL_MESSAGE_ENTITY_SPOILER);
+        ctorTargets.put(0x28a20571, ClassNames.TLRPC_TL_MESSAGE_ENTITY_CODE);
+        ctorTargets.put(0x73924be0, ClassNames.TLRPC_TL_MESSAGE_ENTITY_PRE);
+        ctorTargets.put(0xc8cf05f8, ClassNames.TLRPC_TL_MESSAGE_ENTITY_CUSTOM_EMOJI);
         ctorTargets.put(0x208e68c9, ClassNames.TLRPC_TL_INPUT_MESSAGE_ENTITY_MENTION_NAME);
         ctorTargets.put(0xcab35e18, ClassNames.TLRPC_TL_USER_CONTACT_OLD2);
         ctorTargets.put(0x43c57c48, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO);

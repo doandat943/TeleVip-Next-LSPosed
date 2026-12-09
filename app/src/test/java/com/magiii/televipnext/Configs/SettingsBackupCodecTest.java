@@ -52,6 +52,8 @@ public class SettingsBackupCodecTest {
         prefs.put(Keys.ConfirmSendVoice, true);
         prefs.put(Keys.ConfirmSendRoundVideo, true);
         prefs.put(Keys.ConfirmSendCall, false);
+        prefs.put(Keys.AutoSplitLongMessages, true);
+        prefs.put(Keys.AutoSplitLongMessagesData, "{\"enabled\":true,\"maxChunkLength\":3000,\"replyFirstChunkOnly\":true,\"silentFollowUpChunks\":true,\"chunkDelayMs\":500}");
 
         // Account-scoped state (MUST BE EXCLUDED -> belongs in Vault)
         prefs.put("LocalPinnedDialogIds_0", "-100111,-100222");
@@ -146,6 +148,8 @@ public class SettingsBackupCodecTest {
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ConfirmSendVoice));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ConfirmSendRoundVideo));
         assertEquals(Boolean.FALSE, parsed.flatSettings.get(Keys.ConfirmSendCall));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.AutoSplitLongMessages));
+        assertTrue(String.valueOf(parsed.flatSettings.get(Keys.AutoSplitLongMessagesData)).contains("\"maxChunkLength\":3000"));
 
         assertNotNull(parsed.messageFilters);
         assertTrue(parsed.messageFilters.enabled);

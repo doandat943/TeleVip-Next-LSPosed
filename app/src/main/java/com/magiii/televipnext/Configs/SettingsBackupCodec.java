@@ -128,6 +128,8 @@ public final class SettingsBackupCodec {
         allow(Keys.ConfirmSendVoice, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.ConfirmSendRoundVideo, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.ConfirmSendCall, ValueType.BOOLEAN, CAT_MESSAGES);
+        allow(Keys.AutoSplitLongMessages, ValueType.BOOLEAN, CAT_MESSAGES);
+        allow(Keys.AutoSplitLongMessagesData, ValueType.STRING, CAT_MESSAGES);
 
         // Media & File Size
         allow(Keys.SecretMediaSave, ValueType.BOOLEAN, CAT_MEDIA);

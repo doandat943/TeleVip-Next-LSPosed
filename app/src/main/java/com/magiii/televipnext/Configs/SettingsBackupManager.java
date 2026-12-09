@@ -12,6 +12,8 @@ import com.magiii.televipnext.BuildConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
+import com.magiii.televipnext.features.messages.AutoSplitConfig;
+import com.magiii.televipnext.features.messages.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
@@ -137,6 +139,7 @@ public final class SettingsBackupManager {
 
     private static void reloadAllInMemoryConfigs() {
         safeRun(DeletedMessagesConfig::invalidateCache);
+        safeRun(AutoSplitConfig::invalidateCache);
         safeRun(MessageTimeModifier::refreshAllVisibleDeletedCells);
         safeRun(MessageFilterConfig::reloadFromPrefs);
         safeRun(TranslatorConfig::reloadFromPrefs);
@@ -156,6 +159,11 @@ public final class SettingsBackupManager {
         safeRun(() -> {
             if (ConfirmSendingConfig.isEnabled()) {
                 ConfirmSendingHooks.init();
+            }
+        });
+        safeRun(() -> {
+            if (AutoSplitConfig.isEnabled()) {
+                AutoSplitHooks.init();
             }
         });
     }

@@ -51,6 +51,8 @@ import com.magiii.televipnext.features.translator.TranslatorHooks;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
+import com.magiii.televipnext.features.messages.AutoSplitConfig;
+import com.magiii.televipnext.features.messages.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.other.CopyAttributionConfig;
@@ -1613,6 +1615,7 @@ public class SettingsActivity {
         boolean isTranslatorProvider = Keys.TranslatorProvider.equals(key);
         boolean isShowDeletedMessages = Keys.ShowDeletedMessages.equals(key);
         boolean isConfirmBeforeSending = Keys.ConfirmBeforeSending.equals(key);
+        boolean isAutoSplitLongMessages = Keys.AutoSplitLongMessages.equals(key);
         boolean isGhostChatExceptions = Keys.GhostChatExceptions.equals(key);
 
         ImageView iconBadge = null;
@@ -1666,7 +1669,7 @@ public class SettingsActivity {
         }
 
         boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
-        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages || isConfirmBeforeSending || isGhostChatExceptions;
+        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages || isConfirmBeforeSending || isAutoSplitLongMessages || isGhostChatExceptions;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
         if (isInlinePicker) {
@@ -1771,6 +1774,8 @@ public class SettingsActivity {
                 valTv.setText(getShowDeletedLabel());
             } else if (isConfirmBeforeSending) {
                 valTv.setText(getConfirmBeforeSendingLabel());
+            } else if (isAutoSplitLongMessages) {
+                valTv.setText(getAutoSplitLongMessagesLabel());
             } else if (isGhostChatExceptions) {
                 valTv.setText(getGhostChatExceptionsLabel());
             } else {
@@ -1804,6 +1809,8 @@ public class SettingsActivity {
                     valTv.setText(getShowDeletedLabel());
                 } else if (isConfirmBeforeSending) {
                     valTv.setText(getConfirmBeforeSendingLabel());
+                } else if (isAutoSplitLongMessages) {
+                    valTv.setText(getAutoSplitLongMessagesLabel());
                 } else if (isGhostChatExceptions) {
                     valTv.setText(getGhostChatExceptionsLabel());
                 } else {
@@ -1882,6 +1889,15 @@ public class SettingsActivity {
                         valTv.setText(getConfirmBeforeSendingLabel());
                         if (enabled) {
                             ConfirmSendingHooks.init();
+                        }
+                    });
+                } else if (isAutoSplitLongMessages) {
+                    AutoSplitSheet.show(context, p, () -> {
+                        boolean enabled = AutoSplitConfig.isEnabled();
+                        item.setEnable(enabled);
+                        valTv.setText(getAutoSplitLongMessagesLabel());
+                        if (enabled) {
+                            AutoSplitHooks.init();
                         }
                     });
                 } else if (isGhostChatExceptions) {
@@ -1965,6 +1981,12 @@ public class SettingsActivity {
                     + Translator.get(Keys.ConfirmSendRoundVideo) + " "
                     + Translator.get(Keys.ConfirmSendCall)
                     + " confirm ask send sticker gif voice round video call accidental";
+        } else if (isAutoSplitLongMessages) {
+            extraTerms = Translator.get(Keys.AutoSplitChunkSize) + " "
+                    + Translator.get(Keys.AutoSplitChunkDelay) + " "
+                    + Translator.get(Keys.AutoSplitReplyFirstOnly) + " "
+                    + Translator.get(Keys.AutoSplitSilentFollowUp)
+                    + " split long message chunk 4096 markdown paragraph";
         } else if (isGhostChatExceptions) {
             extraTerms = Translator.get(Keys.GhostAlwaysHide) + " "
                     + Translator.get(Keys.GhostAlwaysVisible) + " "
@@ -2225,6 +2247,13 @@ public class SettingsActivity {
                 ConfirmSendingConfig.load(),
                 Translator.get(Keys.CopyAttrOn),
                 Translator.get(Keys.CopyAttrOff));
+    }
+
+    private String getAutoSplitLongMessagesLabel() {
+        return AutoSplitConfig.formatSummaryLabel(
+                AutoSplitConfig.load(),
+                Translator.get(Keys.CopyAttrOff),
+                Translator.get(Keys.AutoSplitDelayInstant));
     }
 
     private String getGhostChatExceptionsLabel() {

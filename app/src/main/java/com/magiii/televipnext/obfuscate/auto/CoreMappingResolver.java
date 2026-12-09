@@ -2088,6 +2088,7 @@ final class CoreMappingResolver {
         UiMappingResolver.resolveRecyclerView(ctx, scanner);
         UiMappingResolver.resolveHidePhoneTargets(ctx, scanner);
         UiMappingResolver.resolveSpoilerTargets(ctx, scanner);
+        UiMappingResolver.resolveAutoSplitTargets(ctx, scanner, msgCtrlDesc);
         ClientNativeSettingsResolver.resolveClientNativeSettings(ctx, scanner, baseFragmentDesc);
 
     }
@@ -3167,11 +3168,16 @@ final class CoreMappingResolver {
             String paramsDesc = sendParamsMethod.paramDescs[0];
             ctx.addClass(ClassNames.SEND_MESSAGE_PARAMS, paramsDesc);
             String msgMediaDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_MESSAGE_MEDIA);
+            String msgMediaWebPageDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_MESSAGE_MEDIA_WEBPAGE);
             String userDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER);
             String tlDocDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_TL_DOCUMENT);
             String docBaseDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_DOCUMENT);
+            String photoBaseDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_PHOTO);
+            String tlObjectDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
+            String richMsgDesc = ctx.resolvedDescOrRaw(ClassNames.TL_IV_RICH_MESSAGE);
             DexScanner.MethodInfo masterFactory = null;
             DexScanner.MethodInfo ofDocFactory = null;
+            DexScanner.MethodInfo ofTextFactory = null;
             for (DexScanner.MethodInfo pm : scanner.getMethods(paramsDesc)) {
                 if (pm.isStatic && paramsDesc.equals(pm.returnDesc) && pm.paramDescs.length >= 8) {
                     if (pm.paramDescs.length >= 20 && (masterFactory == null || pm.paramDescs.length > masterFactory.paramDescs.length)) {
@@ -3179,6 +3185,9 @@ final class CoreMappingResolver {
                     }
                     if ("Ljava/lang/String;".equals(pm.paramDescs[0]) && "J".equals(pm.paramDescs[1]) && pm.paramDescs.length <= 16) {
                         ctx.addMethod("SendMessageParams", "ofText", pm.name);
+                        if (ofTextFactory == null || pm.paramDescs.length > ofTextFactory.paramDescs.length) {
+                            ofTextFactory = pm;
+                        }
                     } else if ((msgMediaDesc.equals(pm.paramDescs[0]) || "Lorg/telegram/tgnet/TLRPC$MessageMedia;".equals(pm.paramDescs[0]))
                             && "J".equals(pm.paramDescs[1])) {
                         ctx.addMethod("SendMessageParams", "ofMedia", pm.name);
@@ -3199,27 +3208,104 @@ final class CoreMappingResolver {
                 String msgObjDesc = ctx.classMap.get(ClassNames.MESSAGE_OBJECT) != null
                         ? DexScanner.javaToDesc(ctx.classMap.get(ClassNames.MESSAGE_OBJECT))
                         : null;
+                String webPageParamDesc = (ofTextFactory != null && ofTextFactory.paramDescs.length > 4)
+                        ? ofTextFactory.paramDescs[4] : null;
+                String sendAnimParamDesc = (ofTextFactory != null && ofTextFactory.paramDescs.length > 12)
+                        ? ofTextFactory.paramDescs[12] : null;
                 List<String> writtenStrs = new ArrayList<>();
                 List<String> writtenMsgObjs = new ArrayList<>();
+                List<String> writtenBools = new ArrayList<>();
                 String firstLong = null;
+                String firstList = null;
+                String webPageField = null;
+                String sendAnimField = null;
+                String photoField = null;
+                String locationField = null;
+                String userField = null;
                 for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(paramsDesc, masterFactory.name, masterFactory.paramDescs, paramsDesc)) {
                     if ("Ljava/lang/String;".equals(wf.typeDesc) && !writtenStrs.contains(wf.name)) {
                         writtenStrs.add(wf.name);
                     } else if (msgObjDesc != null && msgObjDesc.equals(wf.typeDesc) && !writtenMsgObjs.contains(wf.name)) {
                         writtenMsgObjs.add(wf.name);
+                    } else if ("Z".equals(wf.typeDesc) && !writtenBools.contains(wf.name)) {
+                        writtenBools.add(wf.name);
                     } else if (firstLong == null && "J".equals(wf.typeDesc)) {
                         firstLong = wf.name;
+                    } else if (firstList == null && "Ljava/util/ArrayList;".equals(wf.typeDesc)) {
+                        firstList = wf.name;
+                    } else if (webPageField == null && webPageParamDesc != null && webPageParamDesc.equals(wf.typeDesc)) {
+                        webPageField = wf.name;
+                    } else if (sendAnimField == null && sendAnimParamDesc != null && sendAnimParamDesc.equals(wf.typeDesc)) {
+                        sendAnimField = wf.name;
+                    } else if (photoField == null && photoBaseDesc != null
+                            && (photoBaseDesc.equals(wf.typeDesc) || scanner.isSubclassOf(wf.typeDesc, photoBaseDesc))) {
+                        photoField = wf.name;
+                    } else if (locationField == null && msgMediaDesc != null && msgMediaDesc.equals(wf.typeDesc)) {
+                        locationField = wf.name;
+                    } else if (userField == null && userDesc != null && userDesc.equals(wf.typeDesc)) {
+                        userField = wf.name;
                     }
                 }
                 if (writtenStrs.size() >= 1) ctx.addField("SendMessageParams", "message", writtenStrs.get(0));
                 if (writtenStrs.size() >= 2) ctx.addField("SendMessageParams", "caption", writtenStrs.get(1));
                 if (writtenStrs.size() >= 3) ctx.addField("SendMessageParams", "path", writtenStrs.get(2));
                 if (firstLong != null) ctx.addField("SendMessageParams", "peer", firstLong);
+                if (firstList != null) ctx.addField("SendMessageParams", "entities", firstList);
+                if (writtenMsgObjs.size() >= 1) ctx.addField("SendMessageParams", "replyToMsg", writtenMsgObjs.get(0));
+                if (writtenMsgObjs.size() >= 2) ctx.addField("SendMessageParams", "replyToTopMsg", writtenMsgObjs.get(1));
                 if (writtenMsgObjs.size() >= 3) {
                     // masterFactory writes [replyToMsg, replyToTopMsg, retryMessageObject]
                     ctx.addField("SendMessageParams", "editingMessageObject", writtenMsgObjs.get(2));
                     ctx.addField("SendMessageParams", "retryMessageObject", writtenMsgObjs.get(2));
                 }
+                if (writtenBools.size() >= 4) {
+                    // Tail order is stable across forks (Nagram prepends canSendGames):
+                    // [..., searchLinks, notify, updateStickersOrder, hasMediaThumb]
+                    ctx.addField("SendMessageParams", "searchLinks", writtenBools.get(writtenBools.size() - 4));
+                    ctx.addField("SendMessageParams", "notify", writtenBools.get(writtenBools.size() - 3));
+                }
+                if (webPageField != null) ctx.addField("SendMessageParams", "webPage", webPageField);
+                if (sendAnimField != null) ctx.addField("SendMessageParams", "sendAnimationData", sendAnimField);
+                if (photoField != null) ctx.addField("SendMessageParams", "photo", photoField);
+                if (locationField != null) ctx.addField("SendMessageParams", "location", locationField);
+                if (userField != null) ctx.addField("SendMessageParams", "user", userField);
+            }
+            String mapParamsField = MappingContext.hasFieldNamed(scanner, paramsDesc, "params")
+                    ? "params"
+                    : scanner.findSingleField(paramsDesc, false, "Ljava/util/HashMap;");
+            if (mapParamsField != null) {
+                ctx.addField("SendMessageParams", "params", mapParamsField);
+            }
+            String mediaWebPageField = MappingContext.hasFieldNamed(scanner, paramsDesc, "mediaWebPage")
+                    ? "mediaWebPage"
+                    : (msgMediaWebPageDesc != null ? scanner.findSingleField(paramsDesc, false, msgMediaWebPageDesc) : null);
+            if (mediaWebPageField != null) {
+                ctx.addField("SendMessageParams", "mediaWebPage", mediaWebPageField);
+            }
+            String richMsgField = MappingContext.hasFieldNamed(scanner, paramsDesc, "richMessage")
+                    ? "richMessage"
+                    : (richMsgDesc != null ? scanner.findSingleField(paramsDesc, false, richMsgDesc) : null);
+            if (richMsgField == null && tlObjectDesc != null) {
+                // Nekogram fallback: TL_iv$RichMessage has exactly 6 instance fields (1 I, 2 Z, 3 ArrayList)
+                for (DexScanner.FieldInfo pf : scanner.getFields(paramsDesc)) {
+                    if (pf.isStatic || !scanner.isSubclassOf(pf.typeDesc, tlObjectDesc)) continue;
+                    List<DexScanner.FieldInfo> rfs = scanner.getFields(pf.typeDesc);
+                    int ints = 0, bools = 0, lists = 0, total = 0;
+                    for (DexScanner.FieldInfo rf : rfs) {
+                        if (rf.isStatic) continue;
+                        total++;
+                        if ("I".equals(rf.typeDesc)) ints++;
+                        else if ("Z".equals(rf.typeDesc)) bools++;
+                        else if ("Ljava/util/ArrayList;".equals(rf.typeDesc)) lists++;
+                    }
+                    if (total == 6 && ints == 1 && bools == 2 && lists == 3) {
+                        richMsgField = pf.name;
+                        break;
+                    }
+                }
+            }
+            if (richMsgField != null) {
+                ctx.addField("SendMessageParams", "richMessage", richMsgField);
             }
             String monoForumField = MappingContext.hasFieldNamed(scanner, paramsDesc, "monoForumPeer")
                     ? "monoForumPeer"

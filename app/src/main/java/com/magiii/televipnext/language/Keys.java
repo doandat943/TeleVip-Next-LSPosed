@@ -798,6 +798,20 @@ public class Keys {
     public static final String OutgoingReadSentLabel = "OutgoingReadSentLabel";
     public static final String OutgoingReadTimeLabel = "OutgoingReadTimeLabel";
     public static final String OutgoingReadAfterLabel = "OutgoingReadAfterLabel";
+
+    // Auto-Split Long Messages
+    public static final String AutoSplitLongMessages = "AutoSplitLongMessages";
+    public static final String AutoSplitLongMessagesDesc = "AutoSplitLongMessagesDesc";
+    public static final String AutoSplitLongMessagesData = "AutoSplitLongMessagesData";
+    public static final String AutoSplitLongMessagesHint = "AutoSplitLongMessagesHint";
+    public static final String AutoSplitOptionsSection = "AutoSplitOptionsSection";
+    public static final String AutoSplitChunkSize = "AutoSplitChunkSize";
+    public static final String AutoSplitChunkDelay = "AutoSplitChunkDelay";
+    public static final String AutoSplitDelayInstant = "AutoSplitDelayInstant";
+    public static final String AutoSplitReplyFirstOnly = "AutoSplitReplyFirstOnly";
+    public static final String AutoSplitReplyFirstOnlyDesc = "AutoSplitReplyFirstOnlyDesc";
+    public static final String AutoSplitSilentFollowUp = "AutoSplitSilentFollowUp";
+    public static final String AutoSplitSilentFollowUpDesc = "AutoSplitSilentFollowUpDesc";
     public static final String OutgoingReadSourceLive = "OutgoingReadSourceLive";
     public static final String OutgoingReadSourceServer = "OutgoingReadSourceServer";
     public static final String OutgoingReadApproxHint = "OutgoingReadApproxHint";

@@ -52,6 +52,8 @@ import com.magiii.televipnext.features.media.SecretMediaSave;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.other.TelePremium;
 import com.magiii.televipnext.features.media.VoiceToMusicHook;
+import com.magiii.televipnext.features.messages.AutoSplitConfig;
+import com.magiii.televipnext.features.messages.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.ForwardedMessageDate;
@@ -124,6 +126,7 @@ public class ConfigManager {
     public static ConfigItem messageFilters;
     public static ConfigItem translatorProvider;
     public static ConfigItem confirmBeforeSending;
+    public static ConfigItem autoSplitLongMessages;
 
     // Connections
     public static ConfigItem connections;
@@ -340,6 +343,9 @@ public class ConfigManager {
 
         confirmBeforeSending = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ConfirmBeforeSending, ConfirmSendingConfig.isEnabled(), ConfirmSendingHooks::init));
         items.add(confirmBeforeSending);
+
+        autoSplitLongMessages = new ConfigItem(ConfigItem.TEXT, Keys.AutoSplitLongMessages, AutoSplitConfig.isEnabled(), AutoSplitHooks::init);
+        items.add(autoSplitLongMessages);
 
         items.add(shadows);
 
@@ -731,6 +737,14 @@ public class ConfigManager {
                 item.setEnable(false);
                 return true;
             }
+            if (Keys.AutoSplitLongMessages.equals(key)) {
+                if (!AutoSplitConfig.isEnabled() && !item.isEnable()) return false;
+                AutoSplitConfig.State st = AutoSplitConfig.load().copy();
+                st.enabled = false;
+                AutoSplitConfig.save(st);
+                item.setEnable(false);
+                return true;
+            }
             if (Keys.HidePhone.equals(key)
                     || Keys.DownloadSpeed.equals(key)
                     || Keys.AlwaysShowProxy.equals(key)
@@ -996,6 +1010,9 @@ public class ConfigManager {
             }
             if (ConfirmSendingConfig.isEnabled()) {
                 ConfirmSendingHooks.init();
+            }
+            if (AutoSplitConfig.isEnabled()) {
+                AutoSplitHooks.init();
             }
             ForwardAsCopyHelper.init();
         } catch (Throwable e) {

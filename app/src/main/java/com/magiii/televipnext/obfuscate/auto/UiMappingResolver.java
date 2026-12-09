@@ -3772,4 +3772,225 @@ final class UiMappingResolver {
         return best;
     }
 
+    /**
+     * Resolves Auto-Split Long Messages targets across all 21 clients:
+     * <ul>
+     *     <li>{@code ChatActivityEnterView$SplitOwner} + {@code #splitMethod} (standalone
+     *     {@code processSendingText}, R8-inlined {@code sendMessageInternal}, or synthetic Runnable)</li>
+     *     <li>{@code ChatActivityEnterView#supportsSendingNewEntities}</li>
+     *     <li>{@code MessagesController#getMaxMessageLength} + {@code #maxMessageLength}</li>
+     *     <li>{@code SendMessageParams#effect_id}, {@code payStars}, {@code replyQuote}, {@code replyToStoryItem}</li>
+     * </ul>
+     */
+    static void resolveAutoSplitTargets(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
+        String enterViewDesc = ctx.resolvedDescOrRaw(ClassNames.CHAT_ACTIVITY_ENTER_VIEW);
+        String paramsDesc = ctx.resolvedDescOrRaw(ClassNames.SEND_MESSAGE_PARAMS);
+        String tlObjDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
+        if (enterViewDesc == null || paramsDesc == null) return;
+
+        // 1. SendMessageParams#replyQuote & #replyToStoryItem via applyStoryToSendMessageParams(SendMessageParams)->V
+        if (MappingContext.hasFieldNamed(scanner, paramsDesc, "replyQuote")) {
+            ctx.addField("SendMessageParams", "replyQuote", "replyQuote");
+        }
+        if (MappingContext.hasFieldNamed(scanner, paramsDesc, "replyToStoryItem")) {
+            ctx.addField("SendMessageParams", "replyToStoryItem", "replyToStoryItem");
+        }
+        if (!ctx.fieldMap.containsKey("SendMessageParams#replyQuote")
+                || !ctx.fieldMap.containsKey("SendMessageParams#replyToStoryItem")) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(enterViewDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1
+                        || !paramsDesc.equals(m.paramDescs[0]) || m.codeOff == 0) {
+                    continue;
+                }
+                String storyField = null;
+                String quoteField = null;
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                        enterViewDesc, m.name, m.paramDescs, paramsDesc)) {
+                    if (!wf.typeDesc.startsWith("L") || wf.typeDesc.startsWith("Ljava/")) continue;
+                    if (tlObjDesc != null && scanner.isSubclassOf(wf.typeDesc, tlObjDesc)) {
+                        if (storyField == null) storyField = wf.name;
+                    } else {
+                        if (quoteField == null) quoteField = wf.name;
+                    }
+                }
+                if (storyField != null && quoteField != null) {
+                    ctx.addField("SendMessageParams", "replyToStoryItem", storyField);
+                    ctx.addField("SendMessageParams", "replyQuote", quoteField);
+                    break;
+                }
+            }
+        }
+
+        // 2. Locate splitOwner & splitMethod: method with const 300 + subSequence + isWhitespace + SendMessageParams.ofText
+        String ofTextName = ctx.methodMap.get("SendMessageParams#ofText");
+        String splitOwnerDesc = null;
+        DexScanner.MethodInfo splitMethod = null;
+
+        for (DexScanner.MethodInfo m : scanner.getMethods(enterViewDesc)) {
+            if (isAutoSplitMethod(scanner, enterViewDesc, m, paramsDesc, ofTextName)) {
+                if (splitMethod == null || m.getInsnsSize() > splitMethod.getInsnsSize()) {
+                    splitOwnerDesc = enterViewDesc;
+                    splitMethod = m;
+                }
+            }
+        }
+
+        // Fallback (Nekogram): synthetic Runnable run()V holding a ChatActivityEnterView field
+        if (splitMethod == null) {
+            final String[] foundOwner = new String[1];
+            final DexScanner.MethodInfo[] foundMethod = new DexScanner.MethodInfo[1];
+            scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                boolean hasEnterViewField = false;
+                for (DexScanner.FieldInfo f : fields) {
+                    if (!f.isStatic && enterViewDesc.equals(f.typeDesc)) {
+                        hasEnterViewField = true;
+                        break;
+                    }
+                }
+                if (!hasEnterViewField) return false;
+                for (DexScanner.MethodInfo m : methods) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0
+                            && isAutoSplitMethod(scanner, desc, m, paramsDesc, ofTextName)) {
+                        foundOwner[0] = desc;
+                        foundMethod[0] = m;
+                        return true;
+                    }
+                }
+                return false;
+            });
+            splitOwnerDesc = foundOwner[0];
+            splitMethod = foundMethod[0];
+        }
+
+        if (splitOwnerDesc != null && splitMethod != null) {
+            ctx.addClass(ClassNames.CHAT_ACTIVITY_ENTER_VIEW_SPLIT_OWNER, splitOwnerDesc);
+            ctx.addMethod("ChatActivityEnterViewSplitOwner", "splitMethod", splitMethod.name);
+
+            // 3. SendMessageParams#effect_id & #payStars: 1st & 2nd long fields written on paramsDesc inside splitMethod
+            if (MappingContext.hasFieldNamed(scanner, paramsDesc, "effect_id")) {
+                ctx.addField("SendMessageParams", "effect_id", "effect_id");
+            }
+            if (MappingContext.hasFieldNamed(scanner, paramsDesc, "payStars")) {
+                ctx.addField("SendMessageParams", "payStars", "payStars");
+            }
+            if (!ctx.fieldMap.containsKey("SendMessageParams#effect_id")
+                    || !ctx.fieldMap.containsKey("SendMessageParams#payStars")) {
+                List<String> longs = new ArrayList<>();
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                        splitOwnerDesc, splitMethod.name, splitMethod.paramDescs, paramsDesc)) {
+                    if ("J".equals(wf.typeDesc) && !longs.contains(wf.name)) {
+                        longs.add(wf.name);
+                    }
+                }
+                if (longs.size() >= 1 && !ctx.fieldMap.containsKey("SendMessageParams#effect_id")) {
+                    ctx.addField("SendMessageParams", "effect_id", longs.get(0));
+                }
+                if (longs.size() >= 2 && !ctx.fieldMap.containsKey("SendMessageParams#payStars")) {
+                    ctx.addField("SendMessageParams", "payStars", longs.get(1));
+                }
+            }
+
+            // 4. ChatActivityEnterView#supportsSendingNewEntities: first CAEV.()Z called 1..4 calls after
+            //    Emoji.parseEmojis(CharSequence, [I)->ArrayList inside splitMethod
+            if (MappingContext.hasMethodNamed(scanner, enterViewDesc, "supportsSendingNewEntities")) {
+                ctx.addMethod("ChatActivityEnterView", "supportsSendingNewEntities", "supportsSendingNewEntities");
+            } else {
+                List<DexScanner.MethodRef> allCalls = scanner.getCalledMethodsInMethod(
+                        splitOwnerDesc, splitMethod.name, splitMethod.paramDescs, null);
+                for (int i = 0; i < allCalls.size(); i++) {
+                    DexScanner.MethodRef mr = allCalls.get(i);
+                    if ("Ljava/util/ArrayList;".equals(mr.returnDesc)
+                            && mr.paramDescs.length == 2
+                            && "Ljava/lang/CharSequence;".equals(mr.paramDescs[0])
+                            && "[I".equals(mr.paramDescs[1])) {
+                        for (int j = i + 1; j < Math.min(allCalls.size(), i + 6); j++) {
+                            DexScanner.MethodRef next = allCalls.get(j);
+                            if (enterViewDesc.equals(next.ownerDesc)
+                                    && next.paramDescs.length == 0
+                                    && "Z".equals(next.returnDesc)) {
+                                ctx.addMethod("ChatActivityEnterView", "supportsSendingNewEntities", next.name);
+                                break;
+                            }
+                        }
+                        if (ctx.methodMap.containsKey("ChatActivityEnterView#supportsSendingNewEntities")) {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // 5. MessagesController#getMaxMessageLength (20/21) & #maxMessageLength (21/21)
+            if (msgCtrlDesc != null) {
+                if (MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "getMaxMessageLength")) {
+                    ctx.addMethod("MessagesController", "getMaxMessageLength", "getMaxMessageLength");
+                } else {
+                    for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                            splitOwnerDesc, splitMethod.name, splitMethod.paramDescs, msgCtrlDesc)) {
+                        if (mr.paramDescs.length == 0 && "I".equals(mr.returnDesc)) {
+                            ctx.addMethod("MessagesController", "getMaxMessageLength", mr.name);
+                            break;
+                        }
+                    }
+                }
+
+                if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "maxMessageLength")) {
+                    ctx.addField("MessagesController", "maxMessageLength", "maxMessageLength");
+                } else {
+                    String maxLenField = null;
+                    for (DexScanner.MethodInfo mm : scanner.getMethods(msgCtrlDesc)) {
+                        if (!mm.isStatic && mm.codeOff != 0 && mm.usesString("maxMessageLength")) {
+                            DexScanner.FieldInfo fi = scanner.findInstanceFieldWrittenAfterString(
+                                    msgCtrlDesc, mm.name, mm.paramDescs, "maxMessageLength", msgCtrlDesc, "I", 12);
+                            if (fi != null) {
+                                maxLenField = fi.name;
+                                break;
+                            }
+                        }
+                    }
+                    if (maxLenField == null) {
+                        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                                splitOwnerDesc, splitMethod.name, splitMethod.paramDescs, msgCtrlDesc)) {
+                            if ("I".equals(rf.typeDesc)) {
+                                maxLenField = rf.name;
+                                break;
+                            }
+                        }
+                    }
+                    if (maxLenField != null) {
+                        ctx.addField("MessagesController", "maxMessageLength", maxLenField);
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean isAutoSplitMethod(
+            DexScanner scanner,
+            String ownerDesc,
+            DexScanner.MethodInfo m,
+            String paramsDesc,
+            String ofTextName) {
+        if (m.isStatic || m.codeOff == 0 || m.getInsnsSize() < 150 || !m.containsConstInt(300)) {
+            return false;
+        }
+        boolean callsSubSeq = false;
+        boolean callsWhitespace = false;
+        boolean callsOfText = false;
+        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(ownerDesc, m.name, m.paramDescs, null)) {
+            if (!callsSubSeq && "subSequence".equals(mr.name)) {
+                callsSubSeq = true;
+            } else if (!callsWhitespace && "Ljava/lang/Character;".equals(mr.ownerDesc)
+                    && "isWhitespace".equals(mr.name)) {
+                callsWhitespace = true;
+            } else if (!callsOfText && paramsDesc.equals(mr.ownerDesc)
+                    && (ofTextName != null ? ofTextName.equals(mr.name) : "of".equals(mr.name))) {
+                callsOfText = true;
+            }
+            if (callsSubSeq && callsWhitespace && callsOfText) {
+                return true;
+            }
+        }
+        return false;
+    }
+
 }

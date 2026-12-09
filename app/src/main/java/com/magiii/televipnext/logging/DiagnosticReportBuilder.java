@@ -22,6 +22,7 @@ import com.magiii.televipnext.features.connections.ProxyScraperConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
+import com.magiii.televipnext.features.messages.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
 import com.magiii.televipnext.features.other.CopyAttributionConfig;
@@ -771,6 +772,11 @@ public final class DiagnosticReportBuilder {
                 ConfirmSendingConfig.Config cfg = ConfirmSendingConfig.load();
                 if (cfg.enabled && cfg.enabledTypeCount() > 0) {
                     active.add(key + " (" + cfg.enabledTypeCount() + "/" + ConfirmSendingConfig.TOTAL_TYPES + ")");
+                }
+            } else if (Keys.AutoSplitLongMessages.equals(key)) {
+                AutoSplitConfig.State st = AutoSplitConfig.load();
+                if (st.enabled) {
+                    active.add(key + " (" + st.maxChunkLength + "/" + st.chunkDelayMs + "ms)");
                 }
             }
         } catch (Throwable ignored) {}

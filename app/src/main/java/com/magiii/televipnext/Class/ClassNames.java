@@ -70,6 +70,7 @@ public class ClassNames {
     public static final String SPOILERS_TEXT_VIEW = "org.telegram.ui.Components.spoilers.SpoilersTextView";
     public static final String SPOILER_EFFECT = "org.telegram.ui.Components.spoilers.SpoilerEffect";
     public static final String CHAT_ACTIVITY_ENTER_VIEW = "org.telegram.ui.Components.ChatActivityEnterView";
+    public static final String CHAT_ACTIVITY_ENTER_VIEW_SPLIT_OWNER = "org.telegram.ui.Components.ChatActivityEnterView$SplitOwner";
     public static final String TEXT_STYLE_SPAN = "org.telegram.ui.Components.TextStyleSpan";
     public static final String TEXT_STYLE_RUN = "org.telegram.ui.Components.TextStyleSpan$TextStyleRun";
     public static final String UNIVERSAL_ADAPTER = "org.telegram.ui.Components.UniversalAdapter";
@@ -205,6 +206,12 @@ public class ClassNames {
     public static final String TLRPC_TL_MESSAGE_ENTITY_BOLD = "org.telegram.tgnet.TLRPC$TL_messageEntityBold";
     public static final String TLRPC_TL_MESSAGE_ENTITY_BLOCKQUOTE = "org.telegram.tgnet.TLRPC$TL_messageEntityBlockquote";
     public static final String TLRPC_TL_MESSAGE_ENTITY_TEXT_URL = "org.telegram.tgnet.TLRPC$TL_messageEntityTextUrl";
+    public static final String TLRPC_TL_MESSAGE_ENTITY_UNDERLINE = "org.telegram.tgnet.TLRPC$TL_messageEntityUnderline";
+    public static final String TLRPC_TL_MESSAGE_ENTITY_STRIKE = "org.telegram.tgnet.TLRPC$TL_messageEntityStrike";
+    public static final String TLRPC_TL_MESSAGE_ENTITY_SPOILER = "org.telegram.tgnet.TLRPC$TL_messageEntitySpoiler";
+    public static final String TLRPC_TL_MESSAGE_ENTITY_CODE = "org.telegram.tgnet.TLRPC$TL_messageEntityCode";
+    public static final String TLRPC_TL_MESSAGE_ENTITY_PRE = "org.telegram.tgnet.TLRPC$TL_messageEntityPre";
+    public static final String TLRPC_TL_MESSAGE_ENTITY_CUSTOM_EMOJI = "org.telegram.tgnet.TLRPC$TL_messageEntityCustomEmoji";
     public static final String TLRPC_TL_INPUT_MESSAGE_ENTITY_MENTION_NAME = "org.telegram.tgnet.TLRPC$TL_inputMessageEntityMentionName";
     public static final String TLRPC_TL_USER_CONTACT_OLD2 = "org.telegram.tgnet.TLRPC$TL_userContact_old2";
     public static final String TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO = "org.telegram.tgnet.TLRPC$TL_documentAttributeVideo";
