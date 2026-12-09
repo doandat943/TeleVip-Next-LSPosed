@@ -27,6 +27,7 @@ import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
 import com.magiii.televipnext.features.other.CopyAttributionConfig;
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
+import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.ui.AlwaysShowProxy;
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
@@ -783,6 +784,11 @@ public final class DiagnosticReportBuilder {
                 CleanLinksConfig.State st = CleanLinksConfig.load();
                 if (st.enabled) {
                     active.add(key + " (" + st.activeFeatureCount() + "/4)");
+                }
+            } else if (Keys.CustomStoragePath.equals(key)) {
+                StoragePathConfig.State st = StoragePathConfig.load();
+                if (st.enabled) {
+                    active.add(key + " (mode=" + st.mediaMode + ",smart=" + st.smartSaveEnabled + ")");
                 }
             }
         } catch (Throwable ignored) {}

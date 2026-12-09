@@ -56,6 +56,8 @@ public class SettingsBackupCodecTest {
         prefs.put(Keys.ConfirmSendCall, false);
         prefs.put(Keys.AutoSplitLongMessages, true);
         prefs.put(Keys.AutoSplitLongMessagesData, "{\"enabled\":true,\"maxChunkLength\":3000,\"replyFirstChunkOnly\":true,\"silentFollowUpChunks\":true,\"chunkDelayMs\":500}");
+        prefs.put(Keys.CustomStoragePath, true);
+        prefs.put(Keys.CustomStoragePathData, "{\"enabled\":true,\"mediaMode\":1,\"customMediaPath\":\"\",\"createNoMediaFile\":true,\"smartSaveEnabled\":true,\"saveBaseFolder\":\"TeleVip\",\"organizeByChat\":true,\"saveAllToDownloads\":false}");
 
         // Account-scoped state (MUST BE EXCLUDED -> belongs in Vault)
         prefs.put("LocalPinnedDialogIds_0", "-100111,-100222");
@@ -154,6 +156,8 @@ public class SettingsBackupCodecTest {
         assertEquals(Boolean.FALSE, parsed.flatSettings.get(Keys.ConfirmSendCall));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.AutoSplitLongMessages));
         assertTrue(String.valueOf(parsed.flatSettings.get(Keys.AutoSplitLongMessagesData)).contains("\"maxChunkLength\":3000"));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.CustomStoragePath));
+        assertTrue(String.valueOf(parsed.flatSettings.get(Keys.CustomStoragePathData)).contains("\"saveBaseFolder\":\"TeleVip\""));
 
         assertNotNull(parsed.messageFilters);
         assertTrue(parsed.messageFilters.enabled);

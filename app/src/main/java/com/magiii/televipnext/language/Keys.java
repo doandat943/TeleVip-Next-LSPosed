@@ -885,6 +885,33 @@ public class Keys {
     public static final String CustomFontResetAll = "CustomFontResetAll";
     public static final String CustomFontBootFallback = "CustomFontBootFallback";
     public static final String CustomFontActiveLabel = "CustomFontActiveLabel";
+
+    // Custom Storage Path & Smart Save Folders
+    public static final String CustomStoragePath = "CustomStoragePath";
+    public static final String CustomStoragePathDesc = "CustomStoragePathDesc";
+    public static final String CustomStoragePathData = "CustomStoragePathData";
+    public static final String CustomStoragePathHint = "CustomStoragePathHint";
+    public static final String StorageModeASection = "StorageModeASection";
+    public static final String StorageModeBSection = "StorageModeBSection";
+    public static final String StoragePresetDefault = "StoragePresetDefault";
+    public static final String StoragePresetAccessible = "StoragePresetAccessible";
+    public static final String StoragePresetSdCard = "StoragePresetSdCard";
+    public static final String StoragePresetCustom = "StoragePresetCustom";
+    public static final String StorageDefaultPathPreview = "StorageDefaultPathPreview";
+    public static final String StorageTestPathBtn = "StorageTestPathBtn";
+    public static final String StorageProbeWritable = "StorageProbeWritable";
+    public static final String StorageProbeDenied = "StorageProbeDenied";
+    public static final String StorageNoMedia = "StorageNoMedia";
+    public static final String StorageNoMediaDesc = "StorageNoMediaDesc";
+    public static final String StorageSmartSave = "StorageSmartSave";
+    public static final String StorageSmartSaveDesc = "StorageSmartSaveDesc";
+    public static final String StorageBaseFolder = "StorageBaseFolder";
+    public static final String StorageOrganizeByChat = "StorageOrganizeByChat";
+    public static final String StorageOrganizeByChatDesc = "StorageOrganizeByChatDesc";
+    public static final String StorageSaveAllDownloads = "StorageSaveAllDownloads";
+    public static final String StorageSaveAllDownloadsDesc = "StorageSaveAllDownloadsDesc";
+    public static final String StorageSummarySmart = "StorageSummarySmart";
+    public static final String StorageSummaryCustom = "StorageSummaryCustom";
     public static final String OutgoingReadSourceLive = "OutgoingReadSourceLive";
     public static final String OutgoingReadSourceServer = "OutgoingReadSourceServer";
     public static final String OutgoingReadApproxHint = "OutgoingReadApproxHint";

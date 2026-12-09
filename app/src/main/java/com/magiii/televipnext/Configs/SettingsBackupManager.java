@@ -20,6 +20,8 @@ import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
 import com.magiii.televipnext.features.privacy.CleanLinksHooks;
+import com.magiii.televipnext.features.storage.StoragePathConfig;
+import com.magiii.televipnext.features.storage.StoragePathHooks;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.ui.AlwaysShowDownloads;
 import com.magiii.televipnext.features.ui.AlwaysShowProxy;
@@ -143,6 +145,7 @@ public final class SettingsBackupManager {
         safeRun(DeletedMessagesConfig::invalidateCache);
         safeRun(AutoSplitConfig::invalidateCache);
         safeRun(CleanLinksConfig::invalidateCache);
+        safeRun(StoragePathConfig::invalidateCache);
         safeRun(MessageTimeModifier::refreshAllVisibleDeletedCells);
         safeRun(MessageFilterConfig::reloadFromPrefs);
         safeRun(TranslatorConfig::reloadFromPrefs);
@@ -172,6 +175,11 @@ public final class SettingsBackupManager {
         safeRun(() -> {
             if (CleanLinksConfig.isEnabled()) {
                 CleanLinksHooks.init();
+            }
+        });
+        safeRun(() -> {
+            if (StoragePathConfig.isEnabled()) {
+                StoragePathHooks.init();
             }
         });
     }

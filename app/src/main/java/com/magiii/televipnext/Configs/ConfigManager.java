@@ -35,6 +35,8 @@ import com.magiii.televipnext.features.ghostMode.HidePhone;
 import com.magiii.televipnext.features.ghostMode.OutgoingReadTimeHook;
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
 import com.magiii.televipnext.features.privacy.CleanLinksHooks;
+import com.magiii.televipnext.features.storage.StoragePathConfig;
+import com.magiii.televipnext.features.storage.StoragePathHooks;
 import com.magiii.televipnext.features.ui.HidePinnedMessages;
 import com.magiii.televipnext.features.ui.HideProxySponsor;
 import com.magiii.televipnext.features.ui.HideSponsoredAds;
@@ -148,6 +150,7 @@ public class ConfigManager {
     public static ConfigItem enableSavingStories;
     public static ConfigItem enableVoiceMessageSaving;
     public static ConfigItem showMediaFileSize;
+    public static ConfigItem customStoragePath;
 
     //UI
     public static ConfigItem ui;
@@ -408,6 +411,9 @@ public class ConfigManager {
 
         showMediaFileSize = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ShowMediaFileSize, MediaFileSizeConfig.isEnabled(), ShowMediaFileSize::init));
         items.add(showMediaFileSize);
+
+        customStoragePath = new ConfigItem(ConfigItem.TEXT, Keys.CustomStoragePath, StoragePathConfig.isEnabled(), StoragePathHooks::init);
+        items.add(customStoragePath);
 
         items.add(shadows);
 
@@ -1045,6 +1051,9 @@ public class ConfigManager {
             }
             if (CustomFontConfig.isEnabled()) {
                 CustomFont.init();
+            }
+            if (StoragePathConfig.isEnabled()) {
+                StoragePathHooks.init();
             }
             ForwardAsCopyHelper.init();
         } catch (Throwable e) {

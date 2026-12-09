@@ -1334,7 +1334,22 @@ final class CoreMappingResolver {
                 }
                 if (bestGetDir != null) {
                     ctx.addMethod("FileLoader", "getDirectory", bestGetDir.name);
+                    String mediaDirsField = null;
+                    for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                            fileLoaderDesc, bestGetDir.name, bestGetDir.paramDescs, fileLoaderDesc)) {
+                        if ("Landroid/util/SparseArray;".equals(rf.typeDesc)) {
+                            mediaDirsField = rf.name;
+                            break;
+                        }
+                    }
+                    if (mediaDirsField == null) {
+                        mediaDirsField = scanner.findSingleField(fileLoaderDesc, true, "Landroid/util/SparseArray;");
+                    }
+                    if (mediaDirsField != null) {
+                        ctx.addField("FileLoader", "mediaDirs", mediaDirsField);
+                    }
                 }
+                resolveImageLoaderAndMediaController(ctx, scanner);
                 if (imgLocDesc != null) {
                     ctx.addClass(ClassNames.IMAGE_LOCATION, imgLocDesc);
                     String getLocalFile = scanner.findSingleMethod(fileLoaderDesc, false, "Ljava/io/File;", imgLocDesc);
@@ -3555,6 +3570,94 @@ final class CoreMappingResolver {
         };
         String found = scanner.findClassByPredicate("Lorg/telegram/messenger/", pred);
         return found != null ? found : scanner.findClassByPredicate(null, pred);
+    }
+
+    private static void resolveImageLoaderAndMediaController(MappingContext ctx, DexScanner scanner) {
+        // 1. ImageLoader: instance () -> SparseArray using "cache path = "
+        final String[] createPathsMethod = {null};
+        final String[] getInstMethod = {null};
+        DexScanner.ClassPredicate imgLoaderPred = (desc, fields, methods) -> {
+            String cp = null;
+            String gi = null;
+            for (DexScanner.MethodInfo m : methods) {
+                if (!m.isStatic && "Landroid/util/SparseArray;".equals(m.returnDesc)
+                        && m.paramDescs.length == 0 && m.usesString("cache path = ")) {
+                    cp = m.name;
+                } else if (m.isStatic && desc.equals(m.returnDesc) && m.paramDescs.length == 0) {
+                    if (gi == null || "getInstance".equals(m.name)) {
+                        gi = m.name;
+                    }
+                }
+            }
+            if (cp != null && gi != null) {
+                createPathsMethod[0] = cp;
+                getInstMethod[0] = gi;
+                return true;
+            }
+            return false;
+        };
+        String imageLoaderDesc = scanner.findClassByPredicate("Lorg/telegram/messenger/", imgLoaderPred);
+        if (imageLoaderDesc == null) {
+            imageLoaderDesc = scanner.findClassByPredicate(null, imgLoaderPred);
+        }
+        if (imageLoaderDesc != null) {
+            ctx.addClass(ClassNames.IMAGE_LOADER, imageLoaderDesc);
+            ctx.addMethod("ImageLoader", "createMediaPaths", createPathsMethod[0]);
+            ctx.addMethod("ImageLoader", "getInstance", getInstMethod[0]);
+        }
+
+        // 2. MediaController (unobfuscated across 21/21, fallback predicate for future safety)
+        String mcDesc = "Lorg/telegram/messenger/MediaController;";
+        if (scanner.getMethods(mcDesc).isEmpty()) {
+            mcDesc = scanner.findClassByPredicate("Lorg/telegram/messenger/", (desc, fields, methods) -> {
+                for (DexScanner.MethodInfo m : methods) {
+                    if (m.isStatic && "Landroid/net/Uri;".equals(m.returnDesc)
+                            && m.paramDescs.length >= 3
+                            && "I".equals(m.paramDescs[0])
+                            && "Ljava/io/File;".equals(m.paramDescs[1])
+                            && "Ljava/lang/String;".equals(m.paramDescs[2])
+                            && m.usesString("relative_path")) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
+        if (mcDesc != null && !scanner.getMethods(mcDesc).isEmpty()) {
+            ctx.addClass(ClassNames.MEDIA_CONTROLLER, mcDesc);
+            String saveInternal = null;
+            String saveFile = null;
+            String saveFromMsgs = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(mcDesc)) {
+                if (!m.isStatic) continue;
+                if (saveInternal == null && "Landroid/net/Uri;".equals(m.returnDesc)
+                        && m.paramDescs.length >= 3
+                        && "I".equals(m.paramDescs[0])
+                        && "Ljava/io/File;".equals(m.paramDescs[1])
+                        && "Ljava/lang/String;".equals(m.paramDescs[2])
+                        && m.usesString("relative_path")) {
+                    saveInternal = m.name;
+                }
+                if (saveFromMsgs == null && "V".equals(m.returnDesc)
+                        && m.paramDescs.length >= 3 && m.paramDescs.length <= 5
+                        && "Landroid/content/Context;".equals(m.paramDescs[0])
+                        && "Ljava/util/ArrayList;".equals(m.paramDescs[2])) {
+                    saveFromMsgs = m.name;
+                }
+                if (saveFile == null && "V".equals(m.returnDesc)
+                        && m.paramDescs.length >= 5
+                        && "Ljava/lang/String;".equals(m.paramDescs[0])
+                        && "Landroid/content/Context;".equals(m.paramDescs[1])
+                        && "I".equals(m.paramDescs[2])
+                        && "Ljava/lang/String;".equals(m.paramDescs[3])
+                        && "Ljava/lang/String;".equals(m.paramDescs[4])) {
+                    saveFile = m.name;
+                }
+            }
+            if (saveInternal != null) ctx.addMethod("MediaController", "saveFileInternal", saveInternal);
+            if (saveFile != null) ctx.addMethod("MediaController", "saveFile", saveFile);
+            if (saveFromMsgs != null) ctx.addMethod("MediaController", "saveFilesFromMessages", saveFromMsgs);
+        }
     }
 
     private static void resolveAndroidUtilitiesFontTargets(

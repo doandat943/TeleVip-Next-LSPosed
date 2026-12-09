@@ -59,6 +59,8 @@ import com.magiii.televipnext.features.other.CopyAttributionConfig;
 import com.magiii.televipnext.features.other.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
 import com.magiii.televipnext.features.privacy.CleanLinksHooks;
+import com.magiii.televipnext.features.storage.StoragePathConfig;
+import com.magiii.televipnext.features.storage.StoragePathHooks;
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
 import com.magiii.televipnext.features.ui.CustomFontConfig;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
@@ -1622,6 +1624,7 @@ public class SettingsActivity {
         boolean isPrivateChatNotes = Keys.PrivateChatNotes.equals(key);
         boolean isCleanTrackingLinks = Keys.CleanTrackingLinks.equals(key);
         boolean isCustomAppFont = Keys.CustomAppFont.equals(key);
+        boolean isCustomStoragePath = Keys.CustomStoragePath.equals(key);
         boolean isGhostChatExceptions = Keys.GhostChatExceptions.equals(key);
 
         ImageView iconBadge = null;
@@ -1675,7 +1678,7 @@ public class SettingsActivity {
         }
 
         boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
-        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages || isConfirmBeforeSending || isAutoSplitLongMessages || isPrivateChatNotes || isCleanTrackingLinks || isCustomAppFont || isGhostChatExceptions;
+        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages || isConfirmBeforeSending || isAutoSplitLongMessages || isPrivateChatNotes || isCleanTrackingLinks || isCustomAppFont || isCustomStoragePath || isGhostChatExceptions;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
         if (isInlinePicker) {
@@ -1788,6 +1791,8 @@ public class SettingsActivity {
                 valTv.setText(getCleanTrackingLinksLabel());
             } else if (isCustomAppFont) {
                 valTv.setText(getCustomAppFontLabel());
+            } else if (isCustomStoragePath) {
+                valTv.setText(getCustomStoragePathLabel());
             } else if (isGhostChatExceptions) {
                 valTv.setText(getGhostChatExceptionsLabel());
             } else {
@@ -1829,6 +1834,8 @@ public class SettingsActivity {
                     valTv.setText(getCleanTrackingLinksLabel());
                 } else if (isCustomAppFont) {
                     valTv.setText(getCustomAppFontLabel());
+                } else if (isCustomStoragePath) {
+                    valTv.setText(getCustomStoragePathLabel());
                 } else if (isGhostChatExceptions) {
                     valTv.setText(getGhostChatExceptionsLabel());
                 } else {
@@ -1935,6 +1942,15 @@ public class SettingsActivity {
                         item.setEnable(enabled);
                         valTv.setText(getCustomAppFontLabel());
                     });
+                } else if (isCustomStoragePath) {
+                    StoragePathSheet.show(context, p, () -> {
+                        boolean enabled = StoragePathConfig.isEnabled();
+                        item.setEnable(enabled);
+                        valTv.setText(getCustomStoragePathLabel());
+                        if (enabled) {
+                            StoragePathHooks.init();
+                        }
+                    });
                 } else if (isGhostChatExceptions) {
                     GhostExceptionsSheet.show(context, p, () -> {
                         valTv.setText(getGhostChatExceptionsLabel());
@@ -2039,6 +2055,12 @@ public class SettingsActivity {
                     + Translator.get(Keys.CustomFontSlotItalic) + " "
                     + Translator.get(Keys.CustomFontSlotMono)
                     + " font typeface ttf otf custom typography appearance style";
+        } else if (isCustomStoragePath) {
+            extraTerms = Translator.get(Keys.StorageModeASection) + " "
+                    + Translator.get(Keys.StorageModeBSection) + " "
+                    + Translator.get(Keys.StorageOrganizeByChat) + " "
+                    + Translator.get(Keys.StorageSaveAllDownloads)
+                    + " storage path download folder sdcard gallery nomedia media save organize";
         } else if (isGhostChatExceptions) {
             extraTerms = Translator.get(Keys.GhostAlwaysHide) + " "
                     + Translator.get(Keys.GhostAlwaysVisible) + " "
@@ -2327,6 +2349,14 @@ public class SettingsActivity {
                 CustomFontConfig.load(context),
                 Translator.get(Keys.CopyAttrOff),
                 Translator.get(Keys.CustomFontActiveLabel));
+    }
+
+    private String getCustomStoragePathLabel() {
+        return StoragePathConfig.formatSummaryLabel(
+                StoragePathConfig.load(),
+                Translator.get(Keys.CopyAttrOff),
+                Translator.get(Keys.StorageSummarySmart),
+                Translator.get(Keys.StorageSummaryCustom));
     }
 
     private String getGhostChatExceptionsLabel() {

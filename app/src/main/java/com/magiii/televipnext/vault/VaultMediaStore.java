@@ -10,6 +10,8 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 
+import com.magiii.televipnext.features.storage.SmartSavePathBuilder;
+import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.virtuals.messenger.FileLoader;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -416,10 +418,11 @@ public final class VaultMediaStore {
         String displayName = "TeleVip_" + src.getName();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
+                String relPath = SmartSavePathBuilder.buildVaultExportRelativePath(StoragePathConfig.load());
                 ContentValues cv = new ContentValues();
                 cv.put(MediaStore.Downloads.DISPLAY_NAME, displayName);
                 cv.put(MediaStore.Downloads.MIME_TYPE, mime);
-                cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                cv.put(MediaStore.Downloads.RELATIVE_PATH, relPath);
                 cv.put(MediaStore.Downloads.IS_PENDING, 1);
                 ContentResolver cr = ctx.getContentResolver();
                 Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
@@ -438,7 +441,7 @@ public final class VaultMediaStore {
                             ContentValues done = new ContentValues();
                             done.put(MediaStore.Downloads.IS_PENDING, 0);
                             try { cr.update(uri, done, null, null); } catch (Throwable ignored) {}
-                            return new ExportResult(uri, "Downloads/" + displayName, mime);
+                            return new ExportResult(uri, relPath + "/" + displayName, mime);
                         }
                     } finally {
                         if (!wrote) {

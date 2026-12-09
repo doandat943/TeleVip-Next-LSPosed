@@ -148,6 +148,8 @@ public final class SettingsBackupCodec {
         allow(Keys.MediaFileSizeMusic, ValueType.BOOLEAN, CAT_MEDIA);
         allow(Keys.MediaFileSizeVoice, ValueType.BOOLEAN, CAT_MEDIA);
         allow(Keys.MediaFileSizeSticker, ValueType.BOOLEAN, CAT_MEDIA);
+        allow(Keys.CustomStoragePath, ValueType.BOOLEAN, CAT_MEDIA);
+        allow(Keys.CustomStoragePathData, ValueType.STRING, CAT_MEDIA);
 
         // Connections & Proxy Scraper (ProxyScraperPeerCache is strictly excluded)
         allow(Keys.DownloadSpeed + "Int", ValueType.INT, CAT_CONNECTIONS);
