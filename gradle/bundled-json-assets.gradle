@@ -1,8 +1,7 @@
-import java.util.zip.GZIPOutputStream
-
-// Embeds app/src/main/assets/{credits.json,lang/*.json} into generated DEX class
-// BundledJsonAssets so module assets never break on stale APK paths,
-// InMemoryDexClassLoader, or Android 11+ Package Visibility restrictions.
+// Embeds app/src/main/assets/{credits.json,lang/*.json} as plain UTF-8 string literals
+// inside generated DEX class BundledJsonAssets so module assets never break on stale APK
+// paths, InMemoryDexClassLoader, or Android 11+ Package Visibility restrictions, while
+// relying solely on the APK ZIP container for compression (no GZIP/Base64 blobs in DEX).
 
 def bundledAssetsDir = layout.buildDirectory.dir("generated/source/bundledAssets")
 
@@ -16,6 +15,78 @@ android {
             java.srcDir(bundledAssetsDir)
         }
     }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = "UTF-8"
+}
+
+def escapeJavaLiteral = { String text ->
+    def sb = new StringBuilder(text.length() + 64)
+    for (int i = 0; i < text.length(); i++) {
+        char ch = text.charAt(i)
+        if (ch == (char) '\\') {
+            sb.append("\\\\")
+        } else if (ch == (char) '"') {
+            sb.append("\\\"")
+        } else if (ch == (char) '\n') {
+            sb.append("\\n")
+        } else if (ch == (char) '\r') {
+            sb.append("\\r")
+        } else if (ch == (char) '\t') {
+            sb.append("\\t")
+        } else if (ch == (char) '\b') {
+            sb.append("\\b")
+        } else if (ch == (char) '\f') {
+            sb.append("\\f")
+        } else if (ch == (char) '\u2028') {
+            sb.append("\\u2028")
+        } else if (ch == (char) '\u2029') {
+            sb.append("\\u2029")
+        } else if (ch < 0x20) {
+            sb.append(String.format("\\u%04x", (int) ch))
+        } else {
+            sb.append(ch)
+        }
+    }
+    return sb.toString()
+}
+
+def splitForConstantUtf8 = { String text ->
+    // JVM CONSTANT_Utf8_info cap is 65,535 bytes in Modified UTF-8; keep chunks <= 48,000 bytes.
+    final int maxBytes = 48000
+    def chunks = []
+    int len = text.length()
+    int start = 0
+    int curBytes = 0
+    for (int i = 0; i < len; i++) {
+        char ch = text.charAt(i)
+        int charBytes = (ch >= 0x0001 && ch <= 0x007F) ? 1 : (ch <= 0x07FF ? 2 : 3)
+        boolean isPair = Character.isHighSurrogate(ch) && (i + 1 < len) && Character.isLowSurrogate(text.charAt(i + 1))
+        int unitBytes = isPair ? 6 : charBytes
+        if (curBytes + unitBytes > maxBytes && i > start) {
+            chunks.add(text.substring(start, i))
+            start = i
+            curBytes = 0
+        }
+        curBytes += unitBytes
+        if (isPair) {
+            i++
+        }
+    }
+    if (start < len || chunks.isEmpty()) {
+        chunks.add(text.substring(start))
+    }
+    return chunks
+}
+
+def toMethodName = { String relPath ->
+    def base = relPath
+            .replaceFirst("^assets/", "")
+            .replaceFirst("\\.json\$", "")
+    def parts = base.split(/[^a-zA-Z0-9]+/).findAll { it }
+    def camel = parts.collect { p -> p.substring(0, 1).toUpperCase(Locale.ROOT) + p.substring(1) }.join("")
+    return "load" + camel
 }
 
 def generateBundledJsonAssets = tasks.register("generateBundledJsonAssets") {
@@ -35,25 +106,23 @@ def generateBundledJsonAssets = tasks.register("generateBundledJsonAssets") {
         def entries = inputTree.files
                 .collect { f ->
                     def rel = "assets/" + assetsRoot.toPath().relativize(f.toPath()).toString().replace('\\', '/')
-                    def baos = new ByteArrayOutputStream()
-                    new GZIPOutputStream(baos).withCloseable { it.write(f.bytes) }
-                    [rel: rel, b64: Base64.encoder.encodeToString(baos.toByteArray())]
+                    [rel: rel, method: toMethodName(rel), raw: f.getText("UTF-8")]
                 }
                 .sort { it.rel }
 
         def pathsBlock = entries.collect { "        \"${it.rel}\"," }.join("\n")
-        def casesBlock = entries.withIndex().collect { e, idx ->
-            "            case \"${e.rel}\": return d${idx}();"
+        def casesBlock = entries.collect { e ->
+            "            case \"${e.rel}\": return ${e.method}();"
         }.join("\n")
-        def methodsBlock = entries.withIndex().collect { e, idx ->
-            def s = e.b64
-            if (s.length() <= 32768) {
-                return "    private static String d${idx}() { return \"${s}\"; }"
+        def methodsBlock = entries.collect { e ->
+            def chunks = splitForConstantUtf8(e.raw)
+            if (chunks.size() == 1) {
+                return "    private static String ${e.method}() { return \"${escapeJavaLiteral(chunks[0])}\"; }"
             }
-            def chunks = (0..<s.length()).step(32768).collect { i ->
-                "        sb.append(\"${s.substring(i, Math.min(i + 32768, s.length()))}\");"
+            def appends = chunks.collect { chunk ->
+                "        sb.append(\"${escapeJavaLiteral(chunk)}\");"
             }.join("\n")
-            return "    private static String d${idx}() {\n        StringBuilder sb = new StringBuilder(${s.length()});\n${chunks}\n        return sb.toString();\n    }"
+            return "    private static String ${e.method}() {\n        StringBuilder sb = new StringBuilder(${e.raw.length()});\n${appends}\n        return sb.toString();\n    }"
         }.join("\n")
 
         outFile.setText("""package com.magiii.televipnext.utils;
@@ -67,7 +136,7 @@ ${pathsBlock}
 
     private BundledJsonAssets() {}
 
-    static String getGzipBase64(String normalizedPath) {
+    static String getRaw(String normalizedPath) {
         if (normalizedPath == null) return null;
         switch (normalizedPath) {
 ${casesBlock}
