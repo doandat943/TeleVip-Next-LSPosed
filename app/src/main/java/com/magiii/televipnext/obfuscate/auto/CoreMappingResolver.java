@@ -1417,6 +1417,7 @@ final class CoreMappingResolver {
 
             // SendMessagesHelper, SendMessageParams, SendingMediaInfo, AccountInstance
             resolveSendMessagesHelper(ctx, scanner, baseControllerDesc);
+            resolveVoIPHelper(ctx, scanner);
 
             String notifCtrlDesc = MappingContext.findClassByStringsWithFallback(scanner, "Lorg/telegram/messenger/", baseControllerDesc, "show extra notifications chatId ");
             if (notifCtrlDesc != null) {
@@ -3215,6 +3216,7 @@ final class CoreMappingResolver {
             String tlDocDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_TL_DOCUMENT);
             String docBaseDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_DOCUMENT);
             DexScanner.MethodInfo masterFactory = null;
+            DexScanner.MethodInfo ofDocFactory = null;
             for (DexScanner.MethodInfo pm : scanner.getMethods(paramsDesc)) {
                 if (pm.isStatic && paramsDesc.equals(pm.returnDesc) && pm.paramDescs.length >= 8) {
                     if (pm.paramDescs.length >= 20 && (masterFactory == null || pm.paramDescs.length > masterFactory.paramDescs.length)) {
@@ -3232,6 +3234,9 @@ final class CoreMappingResolver {
                             || "Lorg/telegram/tgnet/TLRPC$TL_document;".equals(pm.paramDescs[0]))
                             && pm.paramDescs.length >= 15) {
                         ctx.addMethod("SendMessageParams", "ofDocument", pm.name);
+                        if (ofDocFactory == null || pm.paramDescs.length > ofDocFactory.paramDescs.length) {
+                            ofDocFactory = pm;
+                        }
                     }
                 }
             }
@@ -3241,22 +3246,52 @@ final class CoreMappingResolver {
                         : null;
                 List<String> writtenStrs = new ArrayList<>();
                 List<String> writtenMsgObjs = new ArrayList<>();
+                String firstLong = null;
                 for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(paramsDesc, masterFactory.name, masterFactory.paramDescs, paramsDesc)) {
                     if ("Ljava/lang/String;".equals(wf.typeDesc) && !writtenStrs.contains(wf.name)) {
                         writtenStrs.add(wf.name);
                     } else if (msgObjDesc != null && msgObjDesc.equals(wf.typeDesc) && !writtenMsgObjs.contains(wf.name)) {
                         writtenMsgObjs.add(wf.name);
+                    } else if (firstLong == null && "J".equals(wf.typeDesc)) {
+                        firstLong = wf.name;
                     }
                 }
                 if (writtenStrs.size() >= 1) ctx.addField("SendMessageParams", "message", writtenStrs.get(0));
                 if (writtenStrs.size() >= 2) ctx.addField("SendMessageParams", "caption", writtenStrs.get(1));
-                if (writtenMsgObjs.size() >= 3) ctx.addField("SendMessageParams", "editingMessageObject", writtenMsgObjs.get(2));
+                if (writtenStrs.size() >= 3) ctx.addField("SendMessageParams", "path", writtenStrs.get(2));
+                if (firstLong != null) ctx.addField("SendMessageParams", "peer", firstLong);
+                if (writtenMsgObjs.size() >= 3) {
+                    // masterFactory writes [replyToMsg, replyToTopMsg, retryMessageObject]
+                    ctx.addField("SendMessageParams", "editingMessageObject", writtenMsgObjs.get(2));
+                    ctx.addField("SendMessageParams", "retryMessageObject", writtenMsgObjs.get(2));
+                }
             }
             String monoForumField = MappingContext.hasFieldNamed(scanner, paramsDesc, "monoForumPeer")
                     ? "monoForumPeer"
                     : resolveUniqueWrittenLongField(scanner, smhDesc, fwdMethod, paramsDesc);
             if (monoForumField != null) {
                 ctx.addField("SendMessageParams", "monoForumPeer", monoForumField);
+            }
+
+            // SendMessageParams#document (TLRPC$TL_document)
+            String docField = MappingContext.hasFieldNamed(scanner, paramsDesc, "document")
+                    ? "document"
+                    : scanner.findSingleField(paramsDesc, false, tlDocDesc);
+            if (docField != null) {
+                ctx.addField("SendMessageParams", "document", docField);
+            }
+
+            // SendMessageParams#videoEditedInfo
+            String videoEditedInfoField = MappingContext.hasFieldNamed(scanner, paramsDesc, "videoEditedInfo")
+                    ? "videoEditedInfo" : null;
+            if (videoEditedInfoField == null && ofDocFactory != null && ofDocFactory.paramDescs.length >= 2) {
+                String veiDesc = ofDocFactory.paramDescs[1];
+                if (veiDesc.startsWith("L") && !veiDesc.startsWith("Ljava/")) {
+                    videoEditedInfoField = scanner.findSingleField(paramsDesc, false, veiDesc);
+                }
+            }
+            if (videoEditedInfoField != null) {
+                ctx.addField("SendMessageParams", "videoEditedInfo", videoEditedInfoField);
             }
         }
 
@@ -4748,6 +4783,109 @@ final class CoreMappingResolver {
         }
         if (endReachedField != null) {
             ctx.addField("ChatActivity", "endReached", endReachedField);
+        }
+    }
+
+    private static void resolveVoIPHelper(MappingContext ctx, DexScanner scanner) {
+        String voipDesc = MappingContext.findClassByStringsWithFallback(
+                scanner, "Lorg/telegram/ui/Components/voip/", null,
+                "Invalid call data saving preset configuration: ");
+        if (voipDesc == null) return;
+
+        ctx.addClass(ClassNames.VOIP_HELPER, voipDesc);
+
+        String userDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER);
+        String userFullDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER_FULL);
+        String accInstDesc = ctx.resolvedDescOrRaw(ClassNames.ACCOUNT_INSTANCE);
+
+        List<DexScanner.MethodInfo> candidates = new ArrayList<>();
+        for (DexScanner.MethodInfo m : scanner.getMethods(voipDesc)) {
+            if (!m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 6) continue;
+            if (!"Z".equals(m.paramDescs[1]) || !"Z".equals(m.paramDescs[2])
+                    || !"Landroid/app/Activity;".equals(m.paramDescs[3])) {
+                continue;
+            }
+            if (userDesc.equals(m.paramDescs[0])
+                    && userFullDesc.equals(m.paramDescs[4])
+                    && accInstDesc.equals(m.paramDescs[5])) {
+                candidates.add(m);
+            }
+        }
+        if (candidates.isEmpty()) return;
+
+        DexScanner.MethodInfo chosen = null;
+        if (candidates.size() == 1) {
+            chosen = candidates.get(0);
+        } else {
+            for (DexScanner.MethodInfo m : candidates) {
+                if ("startCall".equals(m.name)) {
+                    chosen = m;
+                    break;
+                }
+            }
+            if (chosen == null) {
+                for (DexScanner.MethodInfo m : candidates) {
+                    if (!m.usesString("android.permission.RECORD_AUDIO")) {
+                        chosen = m;
+                        break;
+                    }
+                }
+            }
+            if (chosen == null) {
+                chosen = candidates.get(0);
+            }
+        }
+        ctx.addMethod("VoIPHelper", "startCallUser", chosen.name);
+
+        // Inspect either chosen (6-arg) or its 7-arg delegate (when fork splits startCall(..., boolean confirmed))
+        // to resolve MessagesController#isFrozen and TLRPC$UserFull#phone_calls_private.
+        DexScanner.MethodInfo callBody = chosen;
+        if (callBody.getInsnsSize() < 25) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(voipDesc)) {
+                if (!m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 7) continue;
+                if ("Z".equals(m.paramDescs[1]) && "Z".equals(m.paramDescs[2])
+                        && "Landroid/app/Activity;".equals(m.paramDescs[3])
+                        && "Z".equals(m.paramDescs[6])
+                        && m.getInsnsSize() >= 40) {
+                    callBody = m;
+                    break;
+                }
+            }
+        }
+
+        String msgCtrlDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGES_CONTROLLER);
+        if (msgCtrlDesc != null) {
+            String isFrozen = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "isFrozen")
+                    ? "isFrozen" : null;
+            if (isFrozen == null) {
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                        voipDesc, callBody.name, callBody.paramDescs, msgCtrlDesc)) {
+                    if (mr.paramDescs.length == 0 && "Z".equals(mr.returnDesc)) {
+                        isFrozen = mr.name;
+                        break;
+                    }
+                }
+            }
+            if (isFrozen != null) {
+                ctx.addMethod("MessagesController", "isFrozen", isFrozen);
+            }
+        }
+
+        if (userFullDesc != null) {
+            String phoneCallsPrivate = MappingContext.hasFieldNamed(scanner, userFullDesc, "phone_calls_private")
+                    ? "phone_calls_private" : null;
+            if (phoneCallsPrivate == null) {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        voipDesc, callBody.name, callBody.paramDescs, userFullDesc)) {
+                    if ("Z".equals(rf.typeDesc)) {
+                        phoneCallsPrivate = rf.name;
+                        break;
+                    }
+                }
+            }
+            if (phoneCallsPrivate != null) {
+                ctx.addField("TLRPC$UserFull", "phone_calls_private", phoneCallsPrivate);
+            }
         }
     }
 

@@ -51,6 +51,8 @@ import com.magiii.televipnext.features.translator.TranslatorHooks;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
+import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
+import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.other.CopyAttributionConfig;
 import com.magiii.televipnext.features.other.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
@@ -1610,6 +1612,7 @@ public class SettingsActivity {
         boolean isMessageFilters = Keys.MessageFilters.equals(key);
         boolean isTranslatorProvider = Keys.TranslatorProvider.equals(key);
         boolean isShowDeletedMessages = Keys.ShowDeletedMessages.equals(key);
+        boolean isConfirmBeforeSending = Keys.ConfirmBeforeSending.equals(key);
 
         ImageView iconBadge = null;
         LinearLayout.LayoutParams iconLp = null;
@@ -1662,7 +1665,7 @@ public class SettingsActivity {
         }
 
         boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
-        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages;
+        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages || isConfirmBeforeSending;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
         if (isInlinePicker) {
@@ -1765,6 +1768,8 @@ public class SettingsActivity {
                 valTv.setText(getTranslatorProviderLabel());
             } else if (isShowDeletedMessages) {
                 valTv.setText(getShowDeletedLabel());
+            } else if (isConfirmBeforeSending) {
+                valTv.setText(getConfirmBeforeSendingLabel());
             } else {
                 valTv.setText(getBottomBarTabsLabel());
             }
@@ -1794,6 +1799,8 @@ public class SettingsActivity {
                     valTv.setText(getTranslatorProviderLabel());
                 } else if (isShowDeletedMessages) {
                     valTv.setText(getShowDeletedLabel());
+                } else if (isConfirmBeforeSending) {
+                    valTv.setText(getConfirmBeforeSendingLabel());
                 } else {
                     valTv.setText(getBottomBarTabsLabel());
                 }
@@ -1861,6 +1868,15 @@ public class SettingsActivity {
                             nativeChipController.onTeleVipItemEnabled(item);
                         } else {
                             nativeChipController.refreshNativeChipStates();
+                        }
+                    });
+                } else if (isConfirmBeforeSending) {
+                    ConfirmSendingSheet.show(context, p, () -> {
+                        boolean enabled = ConfirmSendingConfig.isEnabled();
+                        item.setEnable(enabled);
+                        valTv.setText(getConfirmBeforeSendingLabel());
+                        if (enabled) {
+                            ConfirmSendingHooks.init();
                         }
                     });
                 } else {
@@ -1933,6 +1949,13 @@ public class SettingsActivity {
                     + Translator.get(Keys.DeletedSaveMedia) + " "
                     + Translator.get(Keys.DeletedHighlightBubble)
                     + " anti-delete deleted vault archive backup json restore media highlight bubble clear history";
+        } else if (isConfirmBeforeSending) {
+            extraTerms = Translator.get(Keys.ConfirmSendSticker) + " "
+                    + Translator.get(Keys.ConfirmSendGif) + " "
+                    + Translator.get(Keys.ConfirmSendVoice) + " "
+                    + Translator.get(Keys.ConfirmSendRoundVideo) + " "
+                    + Translator.get(Keys.ConfirmSendCall)
+                    + " confirm ask send sticker gif voice round video call accidental";
         }
         registerSearchEntry(key, row, Translator.get(key), subtitle, null, extraTerms);
         return wrapper;
@@ -2181,6 +2204,13 @@ public class SettingsActivity {
                 MediaFileSizeConfig.load(),
                 Translator.get(Keys.MediaFileSizeOn),
                 Translator.get(Keys.MediaFileSizeOff));
+    }
+
+    private String getConfirmBeforeSendingLabel() {
+        return ConfirmSendingConfig.formatSummaryLabel(
+                ConfirmSendingConfig.load(),
+                Translator.get(Keys.CopyAttrOn),
+                Translator.get(Keys.CopyAttrOff));
     }
 
     private String getBottomBarTabsLabel() {

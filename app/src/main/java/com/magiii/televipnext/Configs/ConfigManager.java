@@ -48,6 +48,8 @@ import com.magiii.televipnext.features.media.SecretMediaSave;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.other.TelePremium;
 import com.magiii.televipnext.features.media.VoiceToMusicHook;
+import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
+import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.ForwardedMessageDate;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
@@ -109,6 +111,7 @@ public class ConfigManager {
     public static ConfigItem revealSpoilers;
     public static ConfigItem messageFilters;
     public static ConfigItem translatorProvider;
+    public static ConfigItem confirmBeforeSending;
 
     // Connections
     public static ConfigItem connections;
@@ -278,6 +281,9 @@ public class ConfigManager {
 
         translatorProvider = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.TranslatorProvider, TranslatorConfig.isEnabled(), TranslatorHooks::init));
         items.add(translatorProvider);
+
+        confirmBeforeSending = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ConfirmBeforeSending, ConfirmSendingConfig.isEnabled(), ConfirmSendingHooks::init));
+        items.add(confirmBeforeSending);
 
         items.add(shadows);
 
@@ -663,6 +669,12 @@ public class ConfigManager {
                 item.setEnable(false);
                 return true;
             }
+            if (Keys.ConfirmBeforeSending.equals(key)) {
+                if (!ConfirmSendingConfig.isEnabled() && !item.isEnable()) return false;
+                ConfirmSendingConfig.setEnabled(false);
+                item.setEnable(false);
+                return true;
+            }
             if (Keys.HidePhone.equals(key)
                     || Keys.DownloadSpeed.equals(key)
                     || Keys.AlwaysShowProxy.equals(key)
@@ -923,6 +935,9 @@ public class ConfigManager {
             }
             if (MediaFileSizeConfig.isEnabled()) {
                 ShowMediaFileSize.init();
+            }
+            if (ConfirmSendingConfig.isEnabled()) {
+                ConfirmSendingHooks.init();
             }
             ForwardAsCopyHelper.init();
         } catch (Throwable e) {

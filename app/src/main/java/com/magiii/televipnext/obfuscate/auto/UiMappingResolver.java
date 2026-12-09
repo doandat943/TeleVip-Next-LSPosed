@@ -3379,6 +3379,7 @@ final class UiMappingResolver {
                             if (hmsMethod.equals(mr.name) && mr.paramDescs.length == 0 && "Z".equals(mr.returnDesc)) {
                                 ctx.addClass(ClassNames.CHAT_ACTIVITY_ENTER_VIEW, cand);
                                 ctx.addMethod("ChatActivityEnterView", "doneEditingMessage", m.name);
+                                resolveChatEnterViewConfirmHooks(ctx, scanner, cand);
                                 break outerEv;
                             }
                         }
@@ -3479,6 +3480,110 @@ final class UiMappingResolver {
             }
         }
         return false;
+    }
+
+    private static void resolveChatEnterViewConfirmHooks(
+            MappingContext ctx, DexScanner scanner, String enterViewDesc) {
+        if (enterViewDesc == null) return;
+
+        String docDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_DOCUMENT);
+        DexScanner.MethodInfo stickerMethod = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(enterViewDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc)
+                    || m.name.startsWith("lambda$") || m.name.startsWith("$r8$lambda")) {
+                continue;
+            }
+            int len = m.paramDescs.length;
+            if (len != 8 && len != 9) continue;
+            if (docDesc.equals(m.paramDescs[0])
+                    && "Ljava/lang/String;".equals(m.paramDescs[1])
+                    && "Ljava/lang/Object;".equals(m.paramDescs[2])
+                    && "Z".equals(m.paramDescs[4])
+                    && "Z".equals(m.paramDescs[5])
+                    && "I".equals(m.paramDescs[6])
+                    && "I".equals(m.paramDescs[7])
+                    && (len == 8 || "Z".equals(m.paramDescs[8]))) {
+                stickerMethod = m;
+                if ("onStickerSelected".equals(m.name)) break;
+            }
+        }
+        if (stickerMethod != null) {
+            ctx.addMethod("ChatActivityEnterView", "onStickerSelected", stickerMethod.name);
+        }
+
+        // ChatActivityEnterView#dialog_id (long)
+        String dialogIdField = MappingContext.hasFieldNamed(scanner, enterViewDesc, "dialog_id")
+                ? "dialog_id" : null;
+        if (dialogIdField == null && stickerMethod != null) {
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    enterViewDesc, stickerMethod.name, stickerMethod.paramDescs, enterViewDesc)) {
+                if ("J".equals(rf.typeDesc)) {
+                    dialogIdField = rf.name;
+                    break;
+                }
+            }
+        }
+        if (dialogIdField != null) {
+            ctx.addField("ChatActivityEnterView", "dialog_id", dialogIdField);
+        }
+
+        // ChatActivityEnterView's EmojiViewDelegate inner class + onGifSelected (leaf 9/10-arg preferred)
+        final String[] foundDelegate = new String[1];
+        final String[] foundOuterField = new String[1];
+        final String[] foundGifMethod = new String[1];
+        scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            if (desc.equals(enterViewDesc)) return false;
+            String outerFld = null;
+            for (DexScanner.FieldInfo f : fields) {
+                if (!f.isStatic && enterViewDesc.equals(f.typeDesc)) {
+                    outerFld = f.name;
+                    break;
+                }
+            }
+            if (outerFld == null) return false;
+
+            DexScanner.MethodInfo bestLeaf = null;
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.isStatic || !"V".equals(m.returnDesc)
+                        || m.name.startsWith("lambda$") || m.name.startsWith("$r8$lambda")
+                        || m.name.contains("AddCaption")) {
+                    continue;
+                }
+                int len = m.paramDescs.length;
+                if (len != 9 && len != 10) continue;
+                if (!"Landroid/view/View;".equals(m.paramDescs[0])
+                        || !"Ljava/lang/Object;".equals(m.paramDescs[1])
+                        || !"Ljava/lang/String;".equals(m.paramDescs[2])
+                        || !"Ljava/lang/Object;".equals(m.paramDescs[3])
+                        || !"Z".equals(m.paramDescs[4])
+                        || !"I".equals(m.paramDescs[5])
+                        || !"I".equals(m.paramDescs[6])) {
+                    continue;
+                }
+                boolean isLeaf9 = (len == 9 && m.paramDescs[7].startsWith("L") && "Z".equals(m.paramDescs[8]));
+                boolean isLeaf10 = (len == 10 && "Z".equals(m.paramDescs[7])
+                        && m.paramDescs[8].startsWith("L") && "Z".equals(m.paramDescs[9]));
+                if (isLeaf9 || isLeaf10) {
+                    if (bestLeaf == null || "onGifSelected".equals(m.name)
+                            || (len > bestLeaf.paramDescs.length && !"onGifSelected".equals(bestLeaf.name))) {
+                        bestLeaf = m;
+                    }
+                }
+            }
+            if (bestLeaf != null) {
+                foundDelegate[0] = desc;
+                foundOuterField[0] = outerFld;
+                foundGifMethod[0] = bestLeaf.name;
+                return true;
+            }
+            return false;
+        });
+
+        if (foundDelegate[0] != null) {
+            ctx.addClass(ClassNames.CHAT_ACTIVITY_ENTER_VIEW_EMOJI_DELEGATE, foundDelegate[0]);
+            ctx.addField("ChatActivityEnterView$EmojiViewDelegate", "outerEnterView", foundOuterField[0]);
+            ctx.addMethod("ChatActivityEnterView$EmojiViewDelegate", "onGifSelected", foundGifMethod[0]);
+        }
     }
 
 }

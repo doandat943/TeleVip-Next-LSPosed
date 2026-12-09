@@ -41,6 +41,12 @@ public class SettingsBackupCodecTest {
         prefs.put(Keys.UnlimitedPinnedChats, true);
         prefs.put(Keys.CustomDefaultFolder, true);
         prefs.put(Keys.CopyAttrPrefix, 1);
+        prefs.put(Keys.ConfirmBeforeSending, true);
+        prefs.put(Keys.ConfirmSendSticker, true);
+        prefs.put(Keys.ConfirmSendGif, false);
+        prefs.put(Keys.ConfirmSendVoice, true);
+        prefs.put(Keys.ConfirmSendRoundVideo, true);
+        prefs.put(Keys.ConfirmSendCall, false);
 
         // Account-scoped state (MUST BE EXCLUDED -> belongs in Vault)
         prefs.put("LocalPinnedDialogIds_0", "-100111,-100222");
@@ -126,6 +132,12 @@ public class SettingsBackupCodecTest {
         assertEquals("vi", parsed.flatSettings.get(Keys.Language));
         assertEquals(55, parsed.flatSettings.get("LiquidGlassOpacityInt"));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get("LiquidGlassExpandAll"));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ConfirmBeforeSending));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ConfirmSendSticker));
+        assertEquals(Boolean.FALSE, parsed.flatSettings.get(Keys.ConfirmSendGif));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ConfirmSendVoice));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ConfirmSendRoundVideo));
+        assertEquals(Boolean.FALSE, parsed.flatSettings.get(Keys.ConfirmSendCall));
 
         assertNotNull(parsed.messageFilters);
         assertTrue(parsed.messageFilters.enabled);

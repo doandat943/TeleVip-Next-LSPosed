@@ -12,6 +12,7 @@ import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -2067,6 +2068,7 @@ public class ForwardAsCopyHelper {
         String sendParamsName = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageParams");
         if (sendParamsName == null || "sendMessageParams".equals(sendParamsName)) sendParamsName = "sendMessage";
         try {
+            ConfirmSendingHooks.markBypass(params);
             ReflectHelper.callMethod(smh, sendParamsName, params);
             return true;
         } catch (Throwable t) {

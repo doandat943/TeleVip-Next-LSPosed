@@ -12,6 +12,8 @@ import com.magiii.televipnext.BuildConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
+import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
+import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
@@ -151,6 +153,11 @@ public final class SettingsBackupManager {
             }
         });
         safeRun(MessageFilterHooks::refreshVisibleViews);
+        safeRun(() -> {
+            if (ConfirmSendingConfig.isEnabled()) {
+                ConfirmSendingHooks.init();
+            }
+        });
     }
 
     private static void safeRun(Runnable r) {

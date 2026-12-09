@@ -612,6 +612,7 @@ final class TgnetMappingResolver {
         ctorTargets.put(0x9852f9c6, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO);
         ctorTargets.put(0x11b58939, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_ANIMATED);
         ctorTargets.put(0x6319d612, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_STICKER);
+        ctorTargets.put(0xfd149899, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_CUSTOM_EMOJI);
 
         Map<String, String> found = new HashMap<>();
         Map<String, Integer> targetMatchedCtor = new HashMap<>();
@@ -1170,6 +1171,12 @@ final class TgnetMappingResolver {
                 List<String> aBools = collectDistinctReadFieldsInSerialize(scanner, attrAudioDesc, attrBase, "Z");
                 if (!aBools.isEmpty()) {
                     ctx.addField("TLRPC$DocumentAttribute", "voice", aBools.get(0));
+                }
+            }
+            if (!MappingContext.hasFieldNamed(scanner, attrBase, "duration") && attrVideoDesc != null) {
+                List<String> durs = collectDistinctReadFieldsInSerialize(scanner, attrVideoDesc, attrBase, "D");
+                if (!durs.isEmpty()) {
+                    ctx.addField("TLRPC$DocumentAttribute", "duration", durs.get(0));
                 }
             }
         }

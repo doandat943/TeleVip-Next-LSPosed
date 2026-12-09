@@ -114,6 +114,12 @@ public final class SettingsBackupCodec {
         allow("showDeletedBadgePartsMask", ValueType.INT, CAT_MESSAGES);
         allow("showDeletedColorPresetInt", ValueType.INT, CAT_MESSAGES);
         allow("showDeletedTtlDaysInt", ValueType.INT, CAT_MESSAGES);
+        allow(Keys.ConfirmBeforeSending, ValueType.BOOLEAN, CAT_MESSAGES);
+        allow(Keys.ConfirmSendSticker, ValueType.BOOLEAN, CAT_MESSAGES);
+        allow(Keys.ConfirmSendGif, ValueType.BOOLEAN, CAT_MESSAGES);
+        allow(Keys.ConfirmSendVoice, ValueType.BOOLEAN, CAT_MESSAGES);
+        allow(Keys.ConfirmSendRoundVideo, ValueType.BOOLEAN, CAT_MESSAGES);
+        allow(Keys.ConfirmSendCall, ValueType.BOOLEAN, CAT_MESSAGES);
 
         // Media & File Size
         allow(Keys.SecretMediaSave, ValueType.BOOLEAN, CAT_MEDIA);

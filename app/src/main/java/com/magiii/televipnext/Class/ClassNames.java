@@ -206,4 +206,8 @@ public class ClassNames {
     public static final String TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO = "org.telegram.tgnet.TLRPC$TL_documentAttributeAudio";
     public static final String TLRPC_TL_DOCUMENT_ATTRIBUTE_ANIMATED = "org.telegram.tgnet.TLRPC$TL_documentAttributeAnimated";
     public static final String TLRPC_TL_DOCUMENT_ATTRIBUTE_STICKER = "org.telegram.tgnet.TLRPC$TL_documentAttributeSticker";
+    public static final String TLRPC_TL_DOCUMENT_ATTRIBUTE_CUSTOM_EMOJI = "org.telegram.tgnet.TLRPC$TL_documentAttributeCustomEmoji";
+    public static final String VOIP_HELPER = "org.telegram.ui.Components.voip.VoIPHelper";
+    public static final String VOIP_SERVICE = "org.telegram.messenger.voip.VoIPService";
+    public static final String CHAT_ACTIVITY_ENTER_VIEW_EMOJI_DELEGATE = "org.telegram.ui.Components.ChatActivityEnterView$EmojiViewDelegate";
 }

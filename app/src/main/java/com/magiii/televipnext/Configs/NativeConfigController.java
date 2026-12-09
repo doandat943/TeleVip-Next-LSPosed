@@ -44,6 +44,13 @@ public final class NativeConfigController {
         return readBinding(context, target.nativeConfigBinding, Utils.classLoader);
     }
 
+    public static Boolean getNativeEnabled(Context context, NativeConfigBinding binding) {
+        if (binding == null) {
+            return null;
+        }
+        return readBinding(context, binding, Utils.classLoader);
+    }
+
     public static boolean disableNative(Context context, NativeFeatureTarget target) {
         return setNativeEnabled(context, target, false);
     }

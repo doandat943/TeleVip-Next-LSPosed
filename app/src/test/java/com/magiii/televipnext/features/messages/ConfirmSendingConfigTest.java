@@ -1,0 +1,172 @@
+package com.magiii.televipnext.features.messages;
+
+import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+public class ConfirmSendingConfigTest {
+
+    @Test
+    public void classifyDocumentKindHandlesPriorityAndExclusions() {
+        // Custom emoji are always excluded even if sticker/animated flags are set
+        assertEquals(ConfirmSendingConfig.KIND_NONE,
+                ConfirmSendingConfig.classifyDocumentKind(true, true, false, false, true, false));
+
+        // Animated stickers must classify as STICKER, never GIF
+        assertEquals(ConfirmSendingConfig.KIND_STICKER,
+                ConfirmSendingConfig.classifyDocumentKind(false, true, false, false, true, false));
+
+        // Plain sticker
+        assertEquals(ConfirmSendingConfig.KIND_STICKER,
+                ConfirmSendingConfig.classifyDocumentKind(false, true, false, false, false, false));
+
+        // Round video message ALWAYS classifies as ROUND_VIDEO even with VideoEditedInfo present
+        assertEquals(ConfirmSendingConfig.KIND_ROUND_VIDEO,
+                ConfirmSendingConfig.classifyDocumentKind(false, false, true, false, false, true));
+
+        // Voice message
+        assertEquals(ConfirmSendingConfig.KIND_VOICE,
+                ConfirmSendingConfig.classifyDocumentKind(false, false, false, true, false, false));
+
+        // Saved / inline / Gboard GIF (no VideoEditedInfo)
+        assertEquals(ConfirmSendingConfig.KIND_GIF,
+                ConfirmSendingConfig.classifyDocumentKind(false, false, false, false, true, false));
+
+        // Intentional muted video sent as GIF from Gallery (VideoEditedInfo != null) -> excluded
+        assertEquals(ConfirmSendingConfig.KIND_NONE,
+                ConfirmSendingConfig.classifyDocumentKind(false, false, false, false, true, true));
+
+        // Regular gallery video / music / document -> KIND_NONE
+        assertEquals(ConfirmSendingConfig.KIND_NONE,
+                ConfirmSendingConfig.classifyDocumentKind(false, false, false, false, false, true));
+    }
+
+    @Test
+    public void configRespectsMasterAndPerActionToggles() {
+        ConfirmSendingConfig.Config disabled = new ConfirmSendingConfig.Config(
+                false, true, true, true, true, true);
+        assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_STICKER));
+        assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_GIF));
+        assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_VOICE));
+        assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_ROUND_VIDEO));
+        assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_CALL_VOICE));
+        assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_CALL_VIDEO));
+        assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_NONE));
+
+        ConfirmSendingConfig.Config partial = new ConfirmSendingConfig.Config(
+                true, true, false, true, false, true);
+        assertTrue(partial.isKindEnabled(ConfirmSendingConfig.KIND_STICKER));
+        assertFalse(partial.isKindEnabled(ConfirmSendingConfig.KIND_GIF));
+        assertTrue(partial.isKindEnabled(ConfirmSendingConfig.KIND_VOICE));
+        assertFalse(partial.isKindEnabled(ConfirmSendingConfig.KIND_ROUND_VIDEO));
+        assertTrue(partial.isKindEnabled(ConfirmSendingConfig.KIND_CALL_VOICE));
+        assertTrue(partial.isKindEnabled(ConfirmSendingConfig.KIND_CALL_VIDEO));
+        assertFalse(partial.isKindEnabled(ConfirmSendingConfig.KIND_NONE));
+        assertEquals(3, partial.enabledTypeCount());
+    }
+
+    @Test
+    public void summaryLabelFormatsOffOnAndFraction() {
+        assertEquals("Off", ConfirmSendingConfig.formatSummaryLabel(null, "On", "Off"));
+
+        ConfirmSendingConfig.Config off = new ConfirmSendingConfig.Config(
+                false, true, true, true, true, true);
+        assertEquals("Off", ConfirmSendingConfig.formatSummaryLabel(off, "On", "Off"));
+
+        ConfirmSendingConfig.Config noneSelected = new ConfirmSendingConfig.Config(
+                true, false, false, false, false, false);
+        assertEquals("Off", ConfirmSendingConfig.formatSummaryLabel(noneSelected, "On", "Off"));
+
+        ConfirmSendingConfig.Config allSelected = new ConfirmSendingConfig.Config(
+                true, true, true, true, true, true);
+        assertEquals("On", ConfirmSendingConfig.formatSummaryLabel(allSelected, "On", "Off"));
+
+        ConfirmSendingConfig.Config partial = new ConfirmSendingConfig.Config(
+                true, true, true, false, false, true);
+        assertEquals("3/5", ConfirmSendingConfig.formatSummaryLabel(partial, "On", "Off"));
+    }
+
+    @Test
+    public void durationFormatsSubSecondMinuteAndHourCleanly() {
+        assertEquals("", ConfirmSendingConfig.formatDuration(0d));
+        assertEquals("", ConfirmSendingConfig.formatDuration(-5d));
+        assertEquals("", ConfirmSendingConfig.formatDuration(Double.NaN));
+        assertEquals("", ConfirmSendingConfig.formatDuration(Double.POSITIVE_INFINITY));
+        assertEquals("0:01", ConfirmSendingConfig.formatDuration(0.3d));
+        assertEquals("0:14", ConfirmSendingConfig.formatDuration(14.2d));
+        assertEquals("1:05", ConfirmSendingConfig.formatDuration(65.0d));
+        assertEquals("1:01:01", ConfirmSendingConfig.formatDuration(3661.0d));
+    }
+
+    @Test
+    public void calleeNameAndPromptsHandlePercentRecipientAndDuration() {
+        assertEquals("Alice Smith", ConfirmSendingConfig.formatCalleeName(" Alice ", " Smith ", "alice"));
+        assertEquals("Alice", ConfirmSendingConfig.formatCalleeName("Alice", "", "alice"));
+        assertEquals("Smith", ConfirmSendingConfig.formatCalleeName(null, "Smith", "alice"));
+        assertEquals("@alice", ConfirmSendingConfig.formatCalleeName("", null, "alice"));
+        assertEquals("@alice", ConfirmSendingConfig.formatCalleeName(null, null, "@alice"));
+        assertEquals("", ConfirmSendingConfig.formatCalleeName(" ", " ", " "));
+
+        // Literal % in display name must not crash formatting
+        assertEquals("Start a voice call with 100% Real?",
+                ConfirmSendingConfig.formatCallPromptMessage(
+                        "Start a voice call with %s?",
+                        "Start this voice call?",
+                        "100% Real"));
+
+        // Blank callee name falls back cleanly
+        assertEquals("Start this video call?",
+                ConfirmSendingConfig.formatCallPromptMessage(
+                        "Start a video call with %s?",
+                        "Start this video call?",
+                        "  "));
+
+        // Send prompt with recipient + duration
+        assertEquals("Send this voice message to Team 100%?\nDuration: 0:14",
+                ConfirmSendingConfig.formatSendPromptMessage(
+                        "Send this voice message to %s?",
+                        "Send this voice message?",
+                        "Team 100%",
+                        "Duration: %s",
+                        "0:14"));
+
+        // Send prompt with duration only (unresolved recipient)
+        assertEquals("Send this video message?\nDuration: 0:08",
+                ConfirmSendingConfig.formatSendPromptMessage(
+                        "Send this video message to %s?",
+                        "Send this video message?",
+                        "",
+                        "Duration: %s",
+                        "0:08"));
+
+        // Send prompt with recipient only (sticker / GIF)
+        assertEquals("Send this sticker to Saved Messages?",
+                ConfirmSendingConfig.formatSendPromptMessage(
+                        "Send this sticker to %s?",
+                        "Send this sticker?",
+                        "Saved Messages",
+                        "Duration: %s",
+                        ""));
+    }
+
+    @Test
+    public void isSafeCacheTempFileOnlyAllowsFilesStrictlyInsideAppCacheDirs() {
+        String intCache = "/data/user/0/org.telegram.messenger/cache";
+        String extCache = "/storage/emulated/0/Android/data/org.telegram.messenger/cache";
+
+        assertTrue(ConfirmSendingConfig.isSafeCacheTempFile(
+                intCache + "/audio_123.ogg", intCache, extCache));
+        assertTrue(ConfirmSendingConfig.isSafeCacheTempFile(
+                extCache + "/video_456.mp4", intCache, extCache));
+
+        // Rejects directory itself, sibling prefix collisions, gallery files, and path traversal
+        assertFalse(ConfirmSendingConfig.isSafeCacheTempFile(intCache, intCache, extCache));
+        assertFalse(ConfirmSendingConfig.isSafeCacheTempFile(intCache + "_other/a.ogg", intCache, extCache));
+        assertFalse(ConfirmSendingConfig.isSafeCacheTempFile("/storage/emulated/0/DCIM/a.mp4", intCache, extCache));
+        assertFalse(ConfirmSendingConfig.isSafeCacheTempFile(intCache + "/../files/secret.ogg", intCache, extCache));
+        assertFalse(ConfirmSendingConfig.isSafeCacheTempFile("", intCache, extCache));
+        assertFalse(ConfirmSendingConfig.isSafeCacheTempFile(null, intCache, extCache));
+    }
+}
