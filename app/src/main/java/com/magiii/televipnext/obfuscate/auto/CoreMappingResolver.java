@@ -1245,6 +1245,16 @@ final class CoreMappingResolver {
                         ctx.addMethod("ChatActivity", "jumpToDate", jumpToDate);
                     }
                 }
+                for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 3) continue;
+                    boolean sigOk = ("J".equals(m.paramDescs[0]) && "J".equals(m.paramDescs[1]) && "I".equals(m.paramDescs[2]))
+                            || ("J".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1]) && "J".equals(m.paramDescs[2]))
+                            || ("I".equals(m.paramDescs[0]) && "J".equals(m.paramDescs[1]) && "J".equals(m.paramDescs[2]));
+                    if (sigOk && m.containsConstInt(Integer.MIN_VALUE)) {
+                        ctx.addMethod("MessagesController", "markMessageAsRead", m.name);
+                        break;
+                    }
+                }
             }
 
             String fileLoaderDesc = MappingContext.findClassByStringsWithFallback(scanner, "Lorg/telegram/messenger/", baseControllerDesc, "create load operation fileName=");

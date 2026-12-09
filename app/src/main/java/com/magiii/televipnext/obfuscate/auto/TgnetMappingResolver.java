@@ -317,6 +317,29 @@ final class TgnetMappingResolver {
                     ctx.addField("TLRPC$Message", "ttl", ttlField);
                 }
 
+                // Resolve TLRPC$Message#random_id via ChatActivity#sendSecretMessageRead (reads random_id J)
+                String randomIdField = null;
+                if (chatActDesc != null) {
+                    String readSecretM = ctx.methodMap.get("ChatActivity#sendSecretMessageRead");
+                    if (readSecretM != null) {
+                        for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+                            if (!m.isStatic && readSecretM.equals(m.name) && m.paramDescs.length == 2
+                                    && msgObjDesc.equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1])) {
+                                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(chatActDesc, m.name, m.paramDescs, bestMsgDesc)) {
+                                    if ("J".equals(rf.typeDesc)) {
+                                        randomIdField = rf.name;
+                                        break;
+                                    }
+                                }
+                                if (randomIdField != null) break;
+                            }
+                        }
+                    }
+                }
+                if (randomIdField != null) {
+                    ctx.addField("TLRPC$Message", "random_id", randomIdField);
+                }
+
                 // Resolve TLRPC$Message#media + TLRPC$MessageMedia (unique >=40-field TLObject field != TLRPC$Message)
                 for (DexScanner.FieldInfo f : scanner.getFields(bestMsgDesc)) {
                     if (!f.isStatic && !bestMsgDesc.equals(f.typeDesc)
@@ -812,6 +835,16 @@ final class TgnetMappingResolver {
                     scanner.findSingleField(delChDesc, false, "J"));
             ctx.addField("TL_update$TL_updateDeleteChannelMessages", "messages",
                     scanner.findSingleField(delChDesc, false, "Ljava/util/ArrayList;"));
+        }
+        String rmcDesc = ctx.classMap.containsKey(ClassNames.TL_MESSAGES_READ_MESSAGE_CONTENTS)
+                ? found.get(ClassNames.TL_MESSAGES_READ_MESSAGE_CONTENTS) : null;
+        if (rmcDesc != null) {
+            String rmcId = MappingContext.hasFieldNamed(scanner, rmcDesc, "id")
+                    ? "id"
+                    : scanner.findSingleField(rmcDesc, false, "Ljava/util/ArrayList;");
+            if (rmcId != null) {
+                ctx.addField("TLRPC$TL_messages_readMessageContents", "id", rmcId);
+            }
         }
         String statusDesc = ctx.classMap.containsKey(ClassNames.TL_ACCOUNT_UPDATE_STATUS)
                 ? found.get(ClassNames.TL_ACCOUNT_UPDATE_STATUS) : null;

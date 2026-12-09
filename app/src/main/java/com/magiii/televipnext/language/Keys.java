@@ -144,6 +144,11 @@ public class Keys {
     public static final String DisableNextChannel = "DisableNextChannel";
     public static final String UiSettings = "UiSettings";
     public static final String SecretMediaSave = "SecretMediaSave";
+    public static final String MarkAsViewed = "MarkAsViewed";
+    public static final String MarkedAsViewed = "MarkedAsViewed";
+    public static final String MarkAsViewedFailed = "MarkAsViewedFailed";
+    public static final String MarkAsViewedNotDownloadedMsg = "MarkAsViewedNotDownloadedMsg";
+    public static final String MarkAsViewedAnyway = "MarkAsViewedAnyway";
     public static final String ShowMediaFileSize = "ShowMediaFileSize";
     public static final String HideProxySponsor = "HideProxySponsor";
     public static final String HideSponsoredAds = "HideSponsoredAds";

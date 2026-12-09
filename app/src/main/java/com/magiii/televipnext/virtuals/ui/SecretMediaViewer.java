@@ -6,6 +6,7 @@ import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.features.media.SecretMediaMarkViewed;
 import com.magiii.televipnext.features.media.SecretMediaSave;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
@@ -44,7 +45,11 @@ public class SecretMediaViewer {
                                 TLRPC.Message messageOwner = messageObject.getMessageOwner();
                                 if (messageOwner != null && messageOwner.get_Message() != null) {
                                     Object rawMsg = messageOwner.get_Message();
-                                    SecretMediaSave.rememberCachedFile(UserConfig.getSelectedAccount(), rawMsg);
+                                    int account = UserConfig.getSelectedAccount();
+                                    SecretMediaSave.rememberCachedFile(account, rawMsg);
+                                    if (SecretMediaSave.hasSecretTtl(rawMsg)) {
+                                        SecretMediaMarkViewed.trackSecretMedia(account, messageObject.getDialogId(), messageOwner.getId());
+                                    }
                                     SecretMediaSave.clearSecretTtl(rawMsg, true, true);
                                 }
                             }
@@ -55,7 +60,11 @@ public class SecretMediaViewer {
                             TLRPC.Message messageOwner = messageObject.getMessageOwner();
                             if (messageOwner != null && messageOwner.get_Message() != null) {
                                 Object rawMsg = messageOwner.get_Message();
-                                SecretMediaSave.rememberCachedFile(UserConfig.getSelectedAccount(), rawMsg);
+                                int account = UserConfig.getSelectedAccount();
+                                SecretMediaSave.rememberCachedFile(account, rawMsg);
+                                if (SecretMediaSave.hasSecretTtl(rawMsg)) {
+                                    SecretMediaMarkViewed.trackSecretMedia(account, messageObject.getDialogId(), messageOwner.getId());
+                                }
                                 SecretMediaSave.clearSecretTtl(rawMsg, true, true);
                             }
 

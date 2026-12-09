@@ -15,6 +15,7 @@ import java.lang.reflect.Method;
 public class PreventMedia {
 
     public static boolean isEnable = false;
+    private static boolean cleanupHooksInstalled = false;
 
     public static void init() {
         try {
@@ -63,13 +64,20 @@ public class PreventMedia {
                     });
                 }
 
-                hookMessagesStorageSecretCleanup();
+                ensureSecretCleanupHooksInstalled();
 
                 SecretMediaSave.init();
+                SecretMediaMarkViewed.init();
             }
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    public static void ensureSecretCleanupHooksInstalled() {
+        if (cleanupHooksInstalled) return;
+        cleanupHooksInstalled = true;
+        hookMessagesStorageSecretCleanup();
     }
 
     private static boolean isPreventMediaEnabled() {
@@ -95,7 +103,8 @@ public class PreventMedia {
                     XposedCompat.hookAllMethods(msClass, createTaskMethod, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            if (isPreventMediaEnabled()) {
+                            if (isPreventMediaEnabled()
+                                    || SecretMediaMarkViewed.filterProtectedSparseArray(param.args)) {
                                 param.setResult(null);
                             }
                         }
@@ -107,7 +116,8 @@ public class PreventMedia {
                     XposedCompat.hookAllMethods(msClass, emptyLambda, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            if (isPreventMediaEnabled()) {
+                            if (isPreventMediaEnabled()
+                                    || SecretMediaMarkViewed.filterProtectedMids(param.thisObject, param.args)) {
                                 param.setResult(null);
                             }
                         }
@@ -124,7 +134,9 @@ public class PreventMedia {
                     XposedCompat.hookAllMethods(runnableCls, "run", new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            if (isPreventMediaEnabled() && matchesDiscriminator(param.thisObject, disc)) {
+                            if (!matchesDiscriminator(param.thisObject, disc)) return;
+                            if (isPreventMediaEnabled()
+                                    || SecretMediaMarkViewed.filterProtectedMids(param.thisObject, param.args)) {
                                 param.setResult(null);
                             }
                         }

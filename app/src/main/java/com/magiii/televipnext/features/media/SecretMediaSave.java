@@ -95,7 +95,9 @@ public class SecretMediaSave {
                                         if (message != null && message.get_Message() != null) {
                                             Object rawMsg = message.get_Message();
                                             if (hasSecretTtl(rawMsg)) {
-                                                rememberCachedFile(UserConfig.getSelectedAccount(), rawMsg);
+                                                int account = UserConfig.getSelectedAccount();
+                                                rememberCachedFile(account, rawMsg);
+                                                SecretMediaMarkViewed.trackSecretMedia(account, messageObject.getDialogId(), message.getId());
                                             }
                                             clearSecretTtl(rawMsg, saveOn, preventOn);
                                         }
@@ -115,6 +117,7 @@ public class SecretMediaSave {
 
                 // Always install SecretMediaViewer.openMedia hook so live toggle works without restarting.
                 SecretMediaViewer.openMedia();
+                SecretMediaMarkViewed.init();
             }
         } catch (Throwable e) {
             Logger.e(e);

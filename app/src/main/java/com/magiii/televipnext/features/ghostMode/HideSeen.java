@@ -33,7 +33,7 @@ public class HideSeen {
 
     private static final Set<Object> allowedReadRequests = Collections.newSetFromMap(new IdentityHashMap<>());
 
-    static void markAllowedReadRequest(Object req) {
+    public static void markAllowedReadRequest(Object req) {
         if (req == null) return;
         synchronized (allowedReadRequests) {
             if (allowedReadRequests.size() > 64) {
