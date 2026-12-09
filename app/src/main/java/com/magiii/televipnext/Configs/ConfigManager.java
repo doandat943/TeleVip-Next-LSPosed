@@ -25,7 +25,10 @@ import com.magiii.televipnext.features.media.EnableSavingStories;
 import com.magiii.televipnext.features.other.CopyAttributionConfig;
 import com.magiii.televipnext.features.other.FixTLError;
 import com.magiii.televipnext.features.other.ForwardAsCopyHelper;
+import com.magiii.televipnext.features.ghostMode.GhostActions;
+import com.magiii.televipnext.features.ghostMode.GhostConfig;
 import com.magiii.televipnext.features.ghostMode.GhostMode;
+import com.magiii.televipnext.features.ghostMode.GhostPolicy;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
 import com.magiii.televipnext.features.ui.HidePinnedMessages;
 import com.magiii.televipnext.features.ui.HideProxySponsor;
@@ -81,11 +84,18 @@ public class ConfigManager {
     // GhostMode
     public static ConfigItem ghostModeSettings;
     public static ConfigItem hideSeenPrivateChat;
+    public static ConfigItem hideSeenGroups;
     public static ConfigItem hideSeenChannel;
     public static ConfigItem hideSeen;
     public static ConfigItem markReadAfterSend;
+    public static ConfigItem markReadOnReaction;
+    public static ConfigItem hideTypingText;
+    public static ConfigItem hideTypingMedia;
     public static ConfigItem hideTyping;
     public static ConfigItem hideStoryView;
+    public static ConfigItem ghostChatExceptions;
+    public static ConfigItem ghostQuickToggle;
+    public static ConfigItem ghostChatIndicator;
     public static ConfigItem hidePhone;
     public static ConfigItem hideOnline;
     public static ConfigItem onlineInfo;
@@ -178,28 +188,61 @@ public class ConfigManager {
                 && ConfigPreferences.getBoolean(Keys.AllowNativeClientFeatures);
 
         // GhostMode
+        GhostConfig.migrateLegacyKeysIfNeeded();
         ghostModeSettings = new ConfigItem(ConfigItem.HEADER, Keys.GhostModeSettings);
         items.add(ghostModeSettings);
 
+        Runnable onGhostToggleChanged = () -> {
+            GhostMode.init();
+            GhostConfig.notifyUiStateChanged();
+        };
+
         List<ConfigItem> childrenHideSeen = new ArrayList<>();
 
-        hideSeenPrivateChat = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideSeenPrivateChat, ConfigPreferences.getBoolean(Keys.HideSeenPrivateChat), GhostMode::init));
+        hideSeenPrivateChat = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideSeenPrivateChat, ConfigPreferences.getBoolean(Keys.HideSeenPrivateChat), onGhostToggleChanged));
         childrenHideSeen.add(hideSeenPrivateChat);
 
-        hideSeenChannel = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideSeenChannel, ConfigPreferences.getBoolean(Keys.HideSeenChannel), GhostMode::init));
+        hideSeenGroups = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideSeenGroups, ConfigPreferences.getBoolean(Keys.HideSeenGroups), onGhostToggleChanged));
+        childrenHideSeen.add(hideSeenGroups);
+
+        hideSeenChannel = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideSeenChannel, ConfigPreferences.getBoolean(Keys.HideSeenChannel), onGhostToggleChanged));
         childrenHideSeen.add(hideSeenChannel);
 
         hideSeen = bindNative(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.HideSeen, childrenHideSeen));
         items.add(hideSeen);
 
-        markReadAfterSend = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.MarkReadAfterSend, ConfigPreferences.getBoolean(Keys.MarkReadAfterSend), GhostMode::init));
+        markReadAfterSend = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.MarkReadAfterSend, ConfigPreferences.getBoolean(Keys.MarkReadAfterSend), onGhostToggleChanged));
         items.add(markReadAfterSend);
 
-        hideTyping = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideTyping, ConfigPreferences.getBoolean(Keys.HideTyping), GhostMode::init));
+        markReadOnReaction = new ConfigItem(ConfigItem.SWITCH, Keys.MarkReadOnReaction, ConfigPreferences.getBoolean(Keys.MarkReadOnReaction), onGhostToggleChanged);
+        items.add(markReadOnReaction);
+
+        List<ConfigItem> childrenHideTyping = new ArrayList<>();
+
+        hideTypingText = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideTypingText, ConfigPreferences.getBoolean(Keys.HideTypingText), onGhostToggleChanged));
+        childrenHideTyping.add(hideTypingText);
+
+        hideTypingMedia = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideTypingMedia, ConfigPreferences.getBoolean(Keys.HideTypingMedia), onGhostToggleChanged));
+        childrenHideTyping.add(hideTypingMedia);
+
+        hideTyping = bindNative(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.HideTyping, childrenHideTyping));
         items.add(hideTyping);
 
-        hideStoryView = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideStoryView, ConfigPreferences.getBoolean(Keys.HideStoryView), GhostMode::init));
+        hideStoryView = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideStoryView, ConfigPreferences.getBoolean(Keys.HideStoryView), onGhostToggleChanged));
         items.add(hideStoryView);
+
+        ghostChatExceptions = new ConfigItem(ConfigItem.TEXT, Keys.GhostChatExceptions, false, onGhostToggleChanged);
+        items.add(ghostChatExceptions);
+
+        ghostQuickToggle = new ConfigItem(ConfigItem.SWITCH, Keys.GhostQuickToggle,
+                !ConfigPreferences.contains(Keys.GhostQuickToggle) || ConfigPreferences.getBoolean(Keys.GhostQuickToggle),
+                onGhostToggleChanged);
+        items.add(ghostQuickToggle);
+
+        ghostChatIndicator = new ConfigItem(ConfigItem.SWITCH, Keys.GhostChatIndicator,
+                !ConfigPreferences.contains(Keys.GhostChatIndicator) || ConfigPreferences.getBoolean(Keys.GhostChatIndicator),
+                onGhostToggleChanged);
+        items.add(ghostChatIndicator);
 
         if (!ConfigPreferences.contains(Keys.HidePhone + "Int")
                 && ConfigPreferences.getBoolean(Keys.HidePhone)) {
@@ -208,7 +251,13 @@ public class ConfigManager {
         hidePhone = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.HidePhone, false, HidePhone::init));
         items.add(hidePhone);
 
-        hideOnline = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideOnline, true, ConfigPreferences.getBoolean(Keys.HideOnline), GhostMode::init));
+        hideOnline = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideOnline, false, ConfigPreferences.getBoolean(Keys.HideOnline), () -> {
+            GhostMode.init();
+            if (hideOnline != null && hideOnline.isEnable() && !GhostConfig.isMasterPaused()) {
+                GhostActions.sendOfflineNow(com.magiii.televipnext.virtuals.messenger.UserConfig.getSelectedAccount());
+            }
+            GhostConfig.notifyUiStateChanged();
+        }));
         items.add(hideOnline);
 
         onlineInfo = new ConfigItem(ConfigItem.INFO, Keys.OfflineVisibilityInfo);
@@ -844,12 +893,13 @@ public class ConfigManager {
         if (baseHooksInstalled) return;
         baseHooksInstalled = true;
         try {
+            GhostMode.init();
+            EditOnlineTextView.init();
             if (!ClientManager.is(ClientManager.Client.Telegraph)
                     && !ClientManager.is(ClientManager.Client.Nekogram)
                     && !ClientManager.is(ClientManager.Client.Cherrygram)) {
                 ChatHook.init();
                 CopyNameHook.init();
-                EditOnlineTextView.init();
             }
             AlwaysSaveMedia.init();
             if (ClientManager.is(ClientManager.Client.Telegraph)) {
@@ -1003,13 +1053,9 @@ public class ConfigManager {
     }
 
     public static boolean isGhostMode() {
-        return (hideSeen != null && hideSeen.isEnable()) ||
-                (hideSeenPrivateChat != null && hideSeenPrivateChat.isEnable()) ||
-                (hideSeenChannel != null && hideSeenChannel.isEnable()) ||
-                (hideStoryView != null && hideStoryView.isEnable()) ||
-                (hideTyping != null && hideTyping.isEnable()) ||
-                (hideOnline != null && hideOnline.isEnable()) ||
-                (markReadAfterSend != null && markReadAfterSend.isEnable());
+        return GhostPolicy.isAnyGhostActive()
+                || (markReadAfterSend != null && markReadAfterSend.isEnable())
+                || (markReadOnReaction != null && markReadOnReaction.isEnable());
     }
 
 }

@@ -182,9 +182,10 @@ public final class UiDialog {
                     msgScroll.addView(msgTv, new ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-                    LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-                    mLp.bottomMargin = dp(activity, 16);
+                    LinearLayout.LayoutParams mLp = (customView != null && customViewScrollable)
+                            ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                            : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+                    mLp.bottomMargin = dp(activity, (customView != null && customViewScrollable) ? 12 : 16);
                     card.addView(msgScroll, mLp);
                 }
 

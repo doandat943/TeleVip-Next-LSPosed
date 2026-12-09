@@ -65,6 +65,25 @@ public class ConfigPreferences {
         }
     }
 
+    public static long getLong(String key) {
+        if (sharedPreferences == null) return 0L;
+        try {
+            return sharedPreferences.getLong(key, 0L);
+        } catch (ClassCastException e) {
+            sharedPreferences.edit().remove(key).apply();
+            return 0L;
+        }
+    }
+
+    public static void putLong(String key, long val) {
+        if (sharedPreferences == null) return;
+        try {
+            sharedPreferences.edit().putLong(key, val).apply();
+        } catch (ClassCastException e) {
+            sharedPreferences.edit().remove(key).apply();
+        }
+    }
+
     public static String getString(String key) {
         if (sharedPreferences == null) return null;
         try {

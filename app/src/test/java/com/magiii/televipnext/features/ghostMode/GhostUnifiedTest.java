@@ -1,0 +1,418 @@
+package com.magiii.televipnext.features.ghostMode;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+public class GhostUnifiedTest {
+
+    @SuppressWarnings("unused")
+    private static class FakeInputPeer {
+        long user_id;
+        long chat_id;
+        long channel_id;
+
+        static FakeInputPeer user(long id) { FakeInputPeer p = new FakeInputPeer(); p.user_id = id; return p; }
+        static FakeInputPeer chat(long id) { FakeInputPeer p = new FakeInputPeer(); p.chat_id = id; return p; }
+        static FakeInputPeer channel(long id) { FakeInputPeer p = new FakeInputPeer(); p.channel_id = id; return p; }
+    }
+
+    @SuppressWarnings("unused")
+    private static class FakeInputEncryptedChat {
+        int chat_id;
+        long access_hash;
+        FakeInputEncryptedChat(int chatId, long ah) { this.chat_id = chatId; this.access_hash = ah; }
+    }
+
+    @SuppressWarnings("unused")
+    private static class TL_sendMessageTypingAction {}
+    @SuppressWarnings("unused")
+    private static class TL_sendMessageCancelAction {}
+    @SuppressWarnings("unused")
+    private static class TL_sendMessageRecordAudioAction {}
+
+    @SuppressWarnings("unused")
+    private static class TL_messages_setTyping {
+        FakeInputPeer peer;
+        Object action;
+        TL_messages_setTyping(FakeInputPeer peer, Object action) { this.peer = peer; this.action = action; }
+    }
+
+    @SuppressWarnings("unused")
+    private static class TL_messages_setEncryptedTyping {
+        FakeInputEncryptedChat peer;
+        boolean typing;
+        TL_messages_setEncryptedTyping(FakeInputEncryptedChat peer, boolean typing) { this.peer = peer; this.typing = typing; }
+    }
+
+    @SuppressWarnings("unused")
+    private static class TL_messages_readEncryptedHistory {
+        FakeInputEncryptedChat peer;
+        int max_date;
+        TL_messages_readEncryptedHistory(FakeInputEncryptedChat peer, int maxDate) { this.peer = peer; this.max_date = maxDate; }
+    }
+
+    @SuppressWarnings("unused")
+    private static class TL_stories_readStories {
+        FakeInputPeer peer;
+        TL_stories_readStories(FakeInputPeer peer) { this.peer = peer; }
+    }
+
+    @SuppressWarnings("unused")
+    private static class TL_messages_sendEncrypted {
+        FakeInputEncryptedChat peer;
+        TL_messages_sendEncrypted(FakeInputEncryptedChat peer) { this.peer = peer; }
+    }
+
+    @SuppressWarnings("unused")
+    private static class TL_messages_sendMessage {
+        FakeInputPeer peer;
+        TL_messages_sendMessage(FakeInputPeer peer) { this.peer = peer; }
+    }
+
+    @SuppressWarnings("unused")
+    private static class TL_messages_sendReaction {
+        FakeInputPeer peer;
+        TL_messages_sendReaction(FakeInputPeer peer) { this.peer = peer; }
+    }
+
+    @SuppressWarnings("unused")
+    private static class TL_messages_sendPaidReaction {
+        FakeInputPeer peer;
+        TL_messages_sendPaidReaction(FakeInputPeer peer) { this.peer = peer; }
+    }
+
+    @Before
+    public void setUp() {
+        GhostConfig.resetForTest();
+    }
+
+    @After
+    public void tearDown() {
+        GhostConfig.resetForTest();
+    }
+
+    @Test
+    public void policyRespectsGranularScopesAndMarkReadAfterSendGate() {
+        GhostConfig.Snapshot privateOnly = new GhostConfig.Snapshot(
+                true, false, false, true, true, false, false, false);
+
+        assertTrue(GhostPolicy.shouldHide(privateOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.READ_RECEIPT));
+        assertTrue(GhostPolicy.shouldHide(privateOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.SECRET, GhostPolicy.Capability.READ_RECEIPT));
+        assertFalse(GhostPolicy.shouldHide(privateOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.GROUP, GhostPolicy.Capability.READ_RECEIPT));
+        assertFalse(GhostPolicy.shouldHide(privateOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.CHANNEL, GhostPolicy.Capability.READ_RECEIPT));
+
+        // MarkReadAfterSend only fires when READ_RECEIPT is actually hidden for that scope
+        assertTrue(GhostPolicy.shouldHide(privateOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.MARK_READ_AFTER_SEND));
+        assertFalse(GhostPolicy.shouldHide(privateOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.GROUP, GhostPolicy.Capability.MARK_READ_AFTER_SEND));
+        assertFalse(GhostPolicy.shouldHide(privateOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.CHANNEL, GhostPolicy.Capability.MARK_READ_AFTER_SEND));
+
+        // Granular typing: text hidden, media allowed
+        assertTrue(GhostPolicy.shouldHide(privateOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.GROUP, GhostPolicy.Capability.TYPING_TEXT));
+        assertFalse(GhostPolicy.shouldHide(privateOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.GROUP, GhostPolicy.Capability.TYPING_MEDIA));
+    }
+
+    @Test
+    public void perChatOverridesBeatGlobalSettings() {
+        GhostConfig.Snapshot allOn = new GhostConfig.Snapshot(
+                true, true, true, true, true, true, true, true);
+        GhostConfig.Snapshot allOff = new GhostConfig.Snapshot(
+                false, false, false, false, false, false, false, false);
+        GhostConfig.Snapshot onlyMarkAfterSend = new GhostConfig.Snapshot(
+                false, false, false, true, false, false, false, false);
+
+        // Always Visible disables everything in that chat even when all globals are ON
+        for (GhostPolicy.Capability cap : GhostPolicy.Capability.values()) {
+            assertFalse(GhostPolicy.shouldHide(allOn, GhostConfig.OVERRIDE_ALWAYS_VISIBLE, GhostPolicy.ChatScope.PRIVATE, cap));
+        }
+
+        // Force Ghost hides read, typing text, typing media, and story view even when all globals are OFF
+        assertTrue(GhostPolicy.shouldHide(allOff, GhostConfig.OVERRIDE_FORCE_GHOST, GhostPolicy.ChatScope.GROUP, GhostPolicy.Capability.READ_RECEIPT));
+        assertTrue(GhostPolicy.shouldHide(allOff, GhostConfig.OVERRIDE_FORCE_GHOST, GhostPolicy.ChatScope.GROUP, GhostPolicy.Capability.TYPING_TEXT));
+        assertTrue(GhostPolicy.shouldHide(allOff, GhostConfig.OVERRIDE_FORCE_GHOST, GhostPolicy.ChatScope.GROUP, GhostPolicy.Capability.TYPING_MEDIA));
+        assertTrue(GhostPolicy.shouldHide(allOff, GhostConfig.OVERRIDE_FORCE_GHOST, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.STORY_VIEW));
+        assertFalse(GhostPolicy.shouldHide(allOff, GhostConfig.OVERRIDE_FORCE_GHOST, GhostPolicy.ChatScope.GROUP, GhostPolicy.Capability.MARK_READ_AFTER_SEND));
+        assertTrue(GhostPolicy.shouldHide(onlyMarkAfterSend, GhostConfig.OVERRIDE_FORCE_GHOST, GhostPolicy.ChatScope.GROUP, GhostPolicy.Capability.MARK_READ_AFTER_SEND));
+    }
+
+    @Test
+    public void encryptedDialogIdRoundTripHandlesSignedAndUnsignedIds() {
+        int[] ids = {1, 42, 123456789, -1, Integer.MIN_VALUE + 5};
+        for (int chatId : ids) {
+            long did = GhostPeerResolver.makeEncryptedDialogId(chatId);
+            assertTrue("Expected encrypted dialog flag for " + chatId, GhostPeerResolver.isEncryptedDialog(did));
+            assertEquals(chatId, GhostPeerResolver.getEncryptedChatId(did));
+        }
+        assertFalse(GhostPeerResolver.isEncryptedDialog(0L));
+        assertFalse(GhostPeerResolver.isEncryptedDialog(12345L));
+        assertFalse(GhostPeerResolver.isEncryptedDialog(-1001234567890L));
+    }
+
+    @Test
+    public void configOverridesRoundTripAndMutualExclusion() {
+        Map<Long, GhostConfig.OverrideEntry> map = new LinkedHashMap<>();
+        map.put(111L, new GhostConfig.OverrideEntry(111L, GhostConfig.OVERRIDE_FORCE_GHOST, "Alice"));
+        map.put(-222L, new GhostConfig.OverrideEntry(-222L, GhostConfig.OVERRIDE_ALWAYS_VISIBLE, "Work Group"));
+
+        String json = GhostConfig.serializeOverrides(map);
+        Map<Long, GhostConfig.OverrideEntry> parsed = GhostConfig.parseOverrides(json);
+        assertEquals(2, parsed.size());
+        assertEquals(GhostConfig.OVERRIDE_FORCE_GHOST, parsed.get(111L).mode);
+        assertEquals("Alice", parsed.get(111L).title);
+        assertEquals(GhostConfig.OVERRIDE_ALWAYS_VISIBLE, parsed.get(-222L).mode);
+        assertEquals("Work Group", parsed.get(-222L).title);
+
+        // Switching a chat's mode replaces the previous mode rather than duplicating
+        GhostConfig.putOverrideForTest(111L, GhostConfig.OVERRIDE_FORCE_GHOST, "Alice");
+        assertEquals(1, GhostConfig.getForceGhostCount());
+        assertEquals(0, GhostConfig.getAlwaysVisibleCount());
+        assertEquals("1", GhostConfig.formatExceptionsSummary("Off"));
+
+        GhostConfig.putOverrideForTest(111L, GhostConfig.OVERRIDE_ALWAYS_VISIBLE, "Alice");
+        assertEquals(0, GhostConfig.getForceGhostCount());
+        assertEquals(1, GhostConfig.getAlwaysVisibleCount());
+
+        GhostConfig.putOverrideForTest(111L, GhostConfig.OVERRIDE_DEFAULT, null);
+        assertEquals(0, GhostConfig.getTotalOverrideCount());
+        assertEquals("Off", GhostConfig.formatExceptionsSummary("Off"));
+    }
+
+    @Test
+    public void classifierSplitsTypingActionsEncryptedRpcsAndStories() {
+        GhostRpcClassifier.RpcInfo typingText = GhostRpcClassifier.classify(
+                new TL_messages_setTyping(FakeInputPeer.user(77L), new TL_sendMessageTypingAction()), 0);
+        assertEquals(GhostRpcClassifier.Kind.TYPING_TEXT, typingText.kind);
+        assertEquals(77L, typingText.dialogId);
+
+        GhostRpcClassifier.RpcInfo typingMedia = GhostRpcClassifier.classify(
+                new TL_messages_setTyping(FakeInputPeer.chat(88L), new TL_sendMessageRecordAudioAction()), 0);
+        assertEquals(GhostRpcClassifier.Kind.TYPING_MEDIA, typingMedia.kind);
+        assertEquals(-88L, typingMedia.dialogId);
+
+        GhostRpcClassifier.RpcInfo typingCancel = GhostRpcClassifier.classify(
+                new TL_messages_setTyping(FakeInputPeer.user(77L), new TL_sendMessageCancelAction()), 0);
+        assertEquals(GhostRpcClassifier.Kind.TYPING_CANCEL, typingCancel.kind);
+
+        FakeInputEncryptedChat enc = new FakeInputEncryptedChat(555, 9999L);
+        long expectedEncDid = GhostPeerResolver.makeEncryptedDialogId(555);
+
+        GhostRpcClassifier.RpcInfo encRead = GhostRpcClassifier.classify(
+                new TL_messages_readEncryptedHistory(enc, 1700000000), 0);
+        assertEquals(GhostRpcClassifier.Kind.READ_ENCRYPTED_HISTORY, encRead.kind);
+        assertEquals(expectedEncDid, encRead.dialogId);
+        assertTrue(encRead.encrypted);
+
+        GhostRpcClassifier.RpcInfo encTyping = GhostRpcClassifier.classify(
+                new TL_messages_setEncryptedTyping(enc, true), 0);
+        assertEquals(GhostRpcClassifier.Kind.TYPING_TEXT, encTyping.kind);
+        assertEquals(expectedEncDid, encTyping.dialogId);
+
+        GhostRpcClassifier.RpcInfo encSend = GhostRpcClassifier.classify(
+                new TL_messages_sendEncrypted(enc), 0);
+        assertEquals(GhostRpcClassifier.Kind.OUTGOING_MESSAGE, encSend.kind);
+        assertEquals(expectedEncDid, encSend.dialogId);
+
+        GhostRpcClassifier.RpcInfo cloudMsg = GhostRpcClassifier.classify(
+                new TL_messages_sendMessage(FakeInputPeer.user(77L)), 0);
+        assertEquals(GhostRpcClassifier.Kind.OUTGOING_MESSAGE, cloudMsg.kind);
+        assertEquals(77L, cloudMsg.dialogId);
+
+        GhostRpcClassifier.RpcInfo reaction = GhostRpcClassifier.classify(
+                new TL_messages_sendReaction(FakeInputPeer.chat(88L)), 0);
+        assertEquals(GhostRpcClassifier.Kind.OUTGOING_REACTION, reaction.kind);
+        assertEquals(-88L, reaction.dialogId);
+
+        GhostRpcClassifier.RpcInfo paidReaction = GhostRpcClassifier.classify(
+                new TL_messages_sendPaidReaction(FakeInputPeer.channel(1234L)), 0);
+        assertEquals(GhostRpcClassifier.Kind.OUTGOING_REACTION, paidReaction.kind);
+        assertEquals(-1234L, paidReaction.dialogId);
+
+        GhostRpcClassifier.RpcInfo story = GhostRpcClassifier.classify(
+                new TL_stories_readStories(FakeInputPeer.user(99L)), 0);
+        assertEquals(GhostRpcClassifier.Kind.STORY_VIEW, story.kind);
+        assertEquals(99L, story.dialogId);
+    }
+
+    @Test
+    public void allowlistIsSingleUseByObjectIdentity() {
+        Object req1 = new Object();
+        Object req2 = new Object();
+        GhostRpcClassifier.allowRequest(req1);
+        assertTrue(GhostRpcClassifier.consumeAllowedRequest(req1));
+        assertFalse(GhostRpcClassifier.consumeAllowedRequest(req1));
+        assertFalse(GhostRpcClassifier.consumeAllowedRequest(req2));
+    }
+
+    @Test
+    public void masterPauseDisablesAllCapabilitiesIncludingForceGhostAndCustom() {
+        GhostConfig.Snapshot pausedAllOn = new GhostConfig.Snapshot(
+                true, true, true, true, true, true, true, true, true);
+        GhostConfig.OverrideEntry force = new GhostConfig.OverrideEntry(
+                10L, GhostConfig.OVERRIDE_FORCE_GHOST, "Force");
+        GhostConfig.OverrideEntry custom = new GhostConfig.OverrideEntry(
+                20L, GhostConfig.OVERRIDE_CUSTOM, GhostConfig.CAP_READ | GhostConfig.CAP_TYPING_TEXT, 0, "Custom");
+
+        for (GhostPolicy.Capability cap : GhostPolicy.Capability.values()) {
+            assertFalse(GhostPolicy.shouldHide(pausedAllOn, (GhostConfig.OverrideEntry) null, GhostPolicy.ChatScope.PRIVATE, cap));
+            assertFalse(GhostPolicy.shouldHide(pausedAllOn, force, GhostPolicy.ChatScope.PRIVATE, cap));
+            assertFalse(GhostPolicy.shouldHide(pausedAllOn, custom, GhostPolicy.ChatScope.PRIVATE, cap));
+        }
+    }
+
+    @Test
+    public void granularCustomOverrideControlsEachCapabilityIndependently() {
+        // Global: hideSeenPrivate=false, hideTypingText=true, hideTypingMedia=true, hideStoryView=false, markReadAfterSend=true
+        GhostConfig.Snapshot cfg = new GhostConfig.Snapshot(
+                false, false, false, false, true, true, true, false, false);
+
+        // Custom for this chat: Hide Read, Show Typing Text, Default Typing Media, Hide Stories
+        GhostConfig.OverrideEntry custom = new GhostConfig.OverrideEntry(
+                42L,
+                GhostConfig.OVERRIDE_CUSTOM,
+                GhostConfig.CAP_READ | GhostConfig.CAP_STORY,
+                GhostConfig.CAP_TYPING_TEXT,
+                "Boss");
+
+        assertTrue(GhostPolicy.shouldHide(cfg, custom, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.READ_RECEIPT));
+        assertFalse(GhostPolicy.shouldHide(cfg, custom, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.TYPING_TEXT));
+        assertTrue(GhostPolicy.shouldHide(cfg, custom, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.TYPING_MEDIA)); // inherits global true
+        assertTrue(GhostPolicy.shouldHide(cfg, custom, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.STORY_VIEW));
+        assertTrue(GhostPolicy.shouldHide(cfg, custom, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.MARK_READ_AFTER_SEND));
+
+        // If custom explicitly shows Read, MARK_READ_AFTER_SEND must NOT fire
+        GhostConfig.Snapshot allReadOn = new GhostConfig.Snapshot(
+                false, true, true, true, true, true, true, true, true);
+        GhostConfig.OverrideEntry showReadOnly = new GhostConfig.OverrideEntry(
+                43L, GhostConfig.OVERRIDE_CUSTOM, 0, GhostConfig.CAP_READ, "Partner");
+        assertFalse(GhostPolicy.shouldHide(allReadOn, showReadOnly, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.READ_RECEIPT));
+        assertFalse(GhostPolicy.shouldHide(allReadOn, showReadOnly, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.MARK_READ_AFTER_SEND));
+        assertTrue(GhostPolicy.shouldHide(allReadOn, showReadOnly, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.TYPING_TEXT));
+    }
+
+    @Test
+    public void customOverrideSerializationAndLegacyThreeColumnParsing() {
+        Map<Long, GhostConfig.OverrideEntry> map = new LinkedHashMap<>();
+        map.put(50L, new GhostConfig.OverrideEntry(
+                50L, GhostConfig.OVERRIDE_CUSTOM, GhostConfig.CAP_READ, GhostConfig.CAP_TYPING_TEXT, "Custom Chat"));
+        map.put(60L, new GhostConfig.OverrideEntry(
+                60L, GhostConfig.OVERRIDE_FORCE_GHOST, "Ghost Chat"));
+
+        String encoded = GhostConfig.serializeOverrides(map);
+        Map<Long, GhostConfig.OverrideEntry> parsed = GhostConfig.parseOverrides(encoded);
+        assertEquals(2, parsed.size());
+        assertEquals(GhostConfig.OVERRIDE_CUSTOM, parsed.get(50L).mode);
+        assertEquals(GhostConfig.CAP_READ, parsed.get(50L).hideMask);
+        assertEquals(GhostConfig.CAP_TYPING_TEXT, parsed.get(50L).showMask);
+        assertEquals("Custom Chat", parsed.get(50L).title);
+        assertEquals(GhostConfig.OVERRIDE_FORCE_GHOST, parsed.get(60L).mode);
+
+        // Legacy 3-column format still parses cleanly
+        Map<Long, GhostConfig.OverrideEntry> legacy = GhostConfig.parseOverrides("777\t1\tLegacy Friend\n-888\t2\tLegacy Group");
+        assertEquals(2, legacy.size());
+        assertEquals(GhostConfig.OVERRIDE_FORCE_GHOST, legacy.get(777L).mode);
+        assertEquals("Legacy Friend", legacy.get(777L).title);
+        assertEquals(GhostConfig.OVERRIDE_ALWAYS_VISIBLE, legacy.get(-888L).mode);
+        assertEquals("Legacy Group", legacy.get(-888L).title);
+    }
+
+    @Test
+    public void briefDialogReadAllowlistPermitsAndExpiresCleanly() {
+        GhostRpcClassifier.clearBriefDialogReadsForTest();
+        assertFalse(GhostRpcClassifier.isDialogReadAllowedBriefly(999L));
+        GhostRpcClassifier.allowDialogReadBriefly(999L, 5000L);
+        assertTrue(GhostRpcClassifier.isDialogReadAllowedBriefly(999L));
+        assertFalse(GhostRpcClassifier.isDialogReadAllowedBriefly(1000L));
+        GhostRpcClassifier.clearBriefDialogReadsForTest();
+    }
+
+    @Test
+    public void chatAndDialogsMenuIds_fitSignedByteRangeAndDoNotCollideWithExistingChatMenus() {
+        // Existing ChatActivity overflow sub-item IDs:
+        // ChatHook (-117, -118), MessageFilterHooks (-119), ShowDeletedMessages Vault (-120).
+        int[] reserved = {-117, -118, -119, -120};
+        int[] ghostIds = {
+                GhostQuickToggle.ID_DIALOGS_MARK_READ,
+                GhostQuickToggle.ID_DIALOGS_GHOST_MODE,
+                GhostChatMenu.ID_GHOST_MARK_READ,
+                GhostChatMenu.ID_GHOST_CHAT_MODE
+        };
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        for (int r : reserved) seen.add(r);
+        for (int id : ghostIds) {
+            assertTrue("ID must fit signed byte (-128..-2): " + id, id >= -128 && id <= -2);
+            assertTrue("Menu ID collision detected for " + id, seen.add(id));
+        }
+    }
+
+    @Test
+    public void markReadOnReaction_isIndependentFromMarkReadAfterSendAndHonorsOverrides() {
+        // HideSeen Private ON, MarkReadAfterSend OFF, MarkReadOnReaction ON
+        GhostConfig.Snapshot reactionOnly = new GhostConfig.Snapshot(
+                false, true, false, false, false, true, false, false, false, false);
+
+        assertFalse(GhostPolicy.shouldHide(reactionOnly, GhostConfig.OVERRIDE_DEFAULT,
+                GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.MARK_READ_AFTER_SEND));
+        assertTrue(GhostPolicy.shouldHide(reactionOnly, GhostConfig.OVERRIDE_DEFAULT,
+                GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.MARK_READ_ON_REACTION));
+        assertFalse(GhostPolicy.shouldHide(reactionOnly, GhostConfig.OVERRIDE_DEFAULT,
+                GhostPolicy.ChatScope.GROUP, GhostPolicy.Capability.MARK_READ_ON_REACTION));
+
+        // Force Ghost in a group enables MarkReadOnReaction when toggle is ON
+        assertTrue(GhostPolicy.shouldHide(reactionOnly, GhostConfig.OVERRIDE_FORCE_GHOST,
+                GhostPolicy.ChatScope.GROUP, GhostPolicy.Capability.MARK_READ_ON_REACTION));
+
+        // Always Visible disables MarkReadOnReaction
+        assertFalse(GhostPolicy.shouldHide(reactionOnly, GhostConfig.OVERRIDE_ALWAYS_VISIBLE,
+                GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.MARK_READ_ON_REACTION));
+
+        // Custom override showing Read suppresses MarkReadOnReaction
+        GhostConfig.OverrideEntry showRead = new GhostConfig.OverrideEntry(
+                10L, GhostConfig.OVERRIDE_CUSTOM, 0, GhostConfig.CAP_READ, "Peer");
+        assertFalse(GhostPolicy.shouldHide(reactionOnly, showRead,
+                GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.MARK_READ_ON_REACTION));
+
+        // Master Pause disables MarkReadOnReaction
+        GhostConfig.Snapshot paused = new GhostConfig.Snapshot(
+                true, true, true, true, true, true, true, true, true, true);
+        assertFalse(GhostPolicy.shouldHide(paused, GhostConfig.OVERRIDE_FORCE_GHOST,
+                GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.MARK_READ_ON_REACTION));
+    }
+
+    @Test
+    public void timedMasterPause_tracksRemainingTimeAndAutoResumesAtDeadline() {
+        long t0 = 1_700_000_000_000L;
+        GhostConfig.setNowMsForTest(t0);
+        assertFalse(GhostConfig.isMasterPaused());
+        assertEquals(0L, GhostConfig.getMasterPauseRemainingMs());
+
+        GhostConfig.pauseMasterFor(GhostConfig.PAUSE_15_MIN_MS);
+        assertTrue(GhostConfig.isMasterPaused());
+        assertEquals(GhostConfig.PAUSE_15_MIN_MS, GhostConfig.getMasterPauseRemainingMs());
+        assertEquals("15m", GhostConfig.formatRemainingDuration(GhostConfig.getMasterPauseRemainingMs()));
+
+        // Advance 14m 30s -> still paused with < 1m remaining
+        GhostConfig.setNowMsForTest(t0 + GhostConfig.PAUSE_15_MIN_MS - 30_000L);
+        assertTrue(GhostConfig.isMasterPaused());
+        assertEquals(30_000L, GhostConfig.getMasterPauseRemainingMs());
+        assertEquals("< 1m", GhostConfig.formatRemainingDuration(GhostConfig.getMasterPauseRemainingMs()));
+
+        // Advance to exact deadline -> auto-resumes transparently
+        GhostConfig.setNowMsForTest(t0 + GhostConfig.PAUSE_15_MIN_MS);
+        assertFalse(GhostConfig.isMasterPaused());
+        assertEquals(0L, GhostConfig.getMasterPauseRemainingMs());
+
+        // Formatting edge cases
+        assertEquals("", GhostConfig.formatRemainingDuration(0L));
+        assertEquals("1m", GhostConfig.formatRemainingDuration(60_000L));
+        assertEquals("30m", GhostConfig.formatRemainingDuration(GhostConfig.PAUSE_30_MIN_MS));
+        assertEquals("1h", GhostConfig.formatRemainingDuration(GhostConfig.PAUSE_1_HOUR_MS));
+        assertEquals("1h 15m", GhostConfig.formatRemainingDuration(GhostConfig.PAUSE_1_HOUR_MS + GhostConfig.PAUSE_15_MIN_MS));
+    }
+}

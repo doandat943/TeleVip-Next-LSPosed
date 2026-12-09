@@ -27,6 +27,11 @@ public class SettingsBackupCodecTest {
 
         // Portable app-wide settings across all types (boolean, int, String)
         prefs.put(Keys.HideSeenPrivateChat, true);
+        prefs.put(Keys.HideSeenGroups, true);
+        prefs.put(Keys.HideTypingText, true);
+        prefs.put(Keys.HideTypingMedia, false);
+        prefs.put(Keys.GhostQuickToggle, true);
+        prefs.put(Keys.GhostChatIndicator, false);
         prefs.put(Keys.HidePhone + "Int", 2);
         prefs.put(Keys.ShowDeletedPrivate, true);
         prefs.put("showDeletedBadgePartsMask", 7);
@@ -53,6 +58,7 @@ public class SettingsBackupCodecTest {
         prefs.put("LocalPinnedDialogIds_1", "999888");
         prefs.put("LocalAllChatsIndex_0", 2);
         prefs.put("showDeletedExcludedChats", "-100333\tPrivate Group");
+        prefs.put("ghostPerChatOverrides", "[{\"id\":123,\"m\":1,\"t\":\"Secret Ghost Friend\"}]");
 
         // Runtime / HTTP caches & one-time gates (MUST BE EXCLUDED)
         prefs.put(Keys.ProxyScraperPeerCache, "123:proxymtproto=999:888");
@@ -107,6 +113,8 @@ public class SettingsBackupCodecTest {
         assertFalse(safeExport.json.contains("LocalPinnedDialogIds"));
         assertFalse(safeExport.json.contains("LocalAllChatsIndex"));
         assertFalse(safeExport.json.contains("showDeletedExcludedChats"));
+        assertFalse(safeExport.json.contains("ghostPerChatOverrides"));
+        assertFalse(safeExport.json.contains("Secret Ghost Friend"));
         assertFalse(safeExport.json.contains("Private Group"));
         assertFalse(safeExport.json.contains("ProxyScraperPeerCache"));
         assertFalse(safeExport.json.contains("WelcomeJoinDismissed"));
@@ -343,5 +351,19 @@ public class SettingsBackupCodecTest {
         assertEquals("personal_rule", after.rules.get(0).pattern);
         assertEquals(1, after.rules.get(0).includedChats.size());
         assertEquals(-100555L, after.rules.get(0).includedChats.get(0).id);
+    }
+
+    @Test
+    public void ghostReactionToggleExportsWhilePauseTimerStaysExcluded() {
+        Map<String, Object> src = new LinkedHashMap<>();
+        src.put(Keys.MarkReadOnReaction, true);
+        src.put("ghostMasterPauseUntilMs", 1_800_000_000_000L);
+
+        String exportedJson = SettingsBackupCodec.exportToJson(src, "1.5.2", false).json;
+        assertFalse(exportedJson.contains("ghostMasterPauseUntilMs"));
+
+        SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(exportedJson);
+        assertTrue(parsed.validFormat);
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.MarkReadOnReaction));
     }
 }

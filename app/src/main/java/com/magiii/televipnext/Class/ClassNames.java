@@ -211,4 +211,12 @@ public class ClassNames {
     public static final String VOIP_SERVICE = "org.telegram.messenger.voip.VoIPService";
     public static final String CHAT_ACTIVITY_ENTER_VIEW_EMOJI_DELEGATE = "org.telegram.ui.Components.ChatActivityEnterView$EmojiViewDelegate";
     public static final String EMPTY_MESSAGES_MEDIA_RUNNABLE = "org.telegram.messenger.MessagesStorage$EmptyMessagesMediaRunnable";
+    public static final String TL_SEND_MESSAGE_TYPING_ACTION = "org.telegram.tgnet.TLRPC$TL_sendMessageTypingAction";
+    public static final String TL_SEND_MESSAGE_CANCEL_ACTION = "org.telegram.tgnet.TLRPC$TL_sendMessageCancelAction";
+    public static final String TL_INPUT_ENCRYPTED_CHAT = "org.telegram.tgnet.TLRPC$TL_inputEncryptedChat";
+    public static final String TL_MESSAGES_SEND_ENCRYPTED = "org.telegram.tgnet.TLRPC$TL_messages_sendEncrypted";
+    public static final String TL_MESSAGES_SEND_ENCRYPTED_FILE = "org.telegram.tgnet.TLRPC$TL_messages_sendEncryptedFile";
+    public static final String TLRPC_USER_STATUS = "org.telegram.tgnet.TLRPC$UserStatus";
+    public static final String TL_USER_STATUS_ONLINE = "org.telegram.tgnet.TLRPC$TL_userStatusOnline";
+    public static final String TL_USER_STATUS_OFFLINE = "org.telegram.tgnet.TLRPC$TL_userStatusOffline";
 }

@@ -867,8 +867,19 @@ final class CoreMappingResolver {
             if (userConfigDesc != null) {
                 ctx.addClass(ClassNames.USER_CONFIG, userConfigDesc);
                 if (baseFragmentDesc != null) {
-                    ctx.addMethod("BaseFragment", "getUserConfig",
-                            scanner.findSingleMethod(baseFragmentDesc, false, userConfigDesc));
+                    String bfGetUc = scanner.findSingleMethod(baseFragmentDesc, false, userConfigDesc);
+                    ctx.addMethod("BaseFragment", "getUserConfig", bfGetUc);
+                    if (MappingContext.hasFieldNamed(scanner, baseFragmentDesc, "currentAccount")) {
+                        ctx.addField("BaseFragment", "currentAccount", "currentAccount");
+                    } else if (bfGetUc != null) {
+                        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                                baseFragmentDesc, bfGetUc, new String[0], baseFragmentDesc)) {
+                            if ("I".equals(rf.typeDesc)) {
+                                ctx.addField("BaseFragment", "currentAccount", rf.name);
+                                break;
+                            }
+                        }
+                    }
                 }
                 String getInstName = scanner.findSingleMethod(userConfigDesc, true, userConfigDesc, "I");
                 ctx.addMethod("UserConfig", "getInstance", getInstName);
@@ -887,6 +898,17 @@ final class CoreMappingResolver {
                 } else {
                     ctx.addMethod("UserConfig", "getCurrentUser",
                             scanner.findSingleMethod(userConfigDesc, false, DexScanner.javaToDesc(ClassNames.TLRPC_USER)));
+                }
+                if (tgnetObfuscated && ctx.classMap.containsKey(ClassNames.TLRPC_USER)
+                        && ctx.classMap.containsKey(ClassNames.TLRPC_USER_STATUS)) {
+                    String resolvedUserDesc = DexScanner.javaToDesc(ctx.classMap.get(ClassNames.TLRPC_USER));
+                    String resolvedStatusDesc = DexScanner.javaToDesc(ctx.classMap.get(ClassNames.TLRPC_USER_STATUS));
+                    if (!MappingContext.hasFieldNamed(scanner, resolvedUserDesc, "status")) {
+                        String stFld = scanner.findSingleField(resolvedUserDesc, false, resolvedStatusDesc);
+                        if (stFld != null) {
+                            ctx.addField("TLRPC$User", "status", stFld);
+                        }
+                    }
                 }
                 ctx.addMethod("UserConfig", "getClientUserId",
                         scanner.findSingleMethod(userConfigDesc, false, "J"));
@@ -1211,6 +1233,23 @@ final class CoreMappingResolver {
                 } else {
                     ctx.addMethod("MessagesController", "getInputChannel",
                             scanner.findSingleMethod(msgCtrlDesc, true, inputChanDesc, "J"));
+                }
+                String resolvedIpDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputPeer");
+                String getIpMeth = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "getInputPeer")
+                        ? "getInputPeer"
+                        : scanner.findSingleMethod(msgCtrlDesc, false, resolvedIpDesc, "J");
+                if (getIpMeth != null) {
+                    ctx.addMethod("MessagesController", "getInputPeer", getIpMeth);
+                }
+                String resolvedEncChatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_ENCRYPTED_CHAT);
+                String getEncChatMeth = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "getEncryptedChat")
+                        ? "getEncryptedChat"
+                        : scanner.findSingleMethod(msgCtrlDesc, false, resolvedEncChatDesc, "Ljava/lang/Integer;");
+                if (getEncChatMeth == null) {
+                    getEncChatMeth = scanner.findSingleMethod(msgCtrlDesc, false, resolvedEncChatDesc, "I");
+                }
+                if (getEncChatMeth != null) {
+                    ctx.addMethod("MessagesController", "getEncryptedChat", getEncChatMeth);
                 }
                 String dialogMsgsByIds = MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "dialogMessagesByIds")
                         ? "dialogMessagesByIds"

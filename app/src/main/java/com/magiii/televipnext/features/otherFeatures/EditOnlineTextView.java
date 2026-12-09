@@ -187,9 +187,17 @@ public class EditOnlineTextView {
         Object status = readUserStatus(tlUser);
         if (status == null) return null;
 
-        String simpleName = status.getClass().getSimpleName();
         int expires = readStatusExpires(status);
-        int action = decideStatusResolution(simpleName, expires, nowSec);
+        int action;
+        if (ClassLoad.isTlInstance(status, ClassNames.TL_USER_STATUS_OFFLINE, "TL_userStatusOffline")) {
+            action = expires > 0 ? STATUS_USE_DATE_ONLINE : STATUS_USE_OFFLINE_FALLBACK;
+        } else if (ClassLoad.isTlInstance(status, ClassNames.TL_USER_STATUS_ONLINE, "TL_userStatusOnline")) {
+            action = (expires > 0 && expires <= nowSec)
+                    ? STATUS_USE_DATE_ONLINE
+                    : STATUS_USE_OFFLINE_FALLBACK;
+        } else {
+            action = decideStatusResolution(status.getClass().getSimpleName(), expires, nowSec);
+        }
 
         if (action == STATUS_USE_DATE_ONLINE) {
             String formatted = LocaleController.formatDateOnline(expires);
@@ -231,7 +239,11 @@ public class EditOnlineTextView {
         try {
             Field f = cachedUserStatusField;
             if (f == null) {
-                f = ReflectHelper.findFieldIfExists(tlUser.getClass(), "status");
+                String mapped = Obfuscate.getFieldName("TLRPC$User", "status");
+                f = ReflectHelper.findFieldIfExists(tlUser.getClass(), mapped);
+                if (f == null && !"status".equals(mapped)) {
+                    f = ReflectHelper.findFieldIfExists(tlUser.getClass(), "status");
+                }
                 if (f != null) {
                     f.setAccessible(true);
                     cachedUserStatusField = f;
@@ -247,7 +259,11 @@ public class EditOnlineTextView {
         try {
             Field f = cachedStatusExpiresField;
             if (f == null) {
-                f = ReflectHelper.findFieldIfExists(status.getClass(), "expires");
+                String mapped = Obfuscate.getFieldName("TLRPC$UserStatus", "expires");
+                f = ReflectHelper.findFieldIfExists(status.getClass(), mapped);
+                if (f == null && !"expires".equals(mapped)) {
+                    f = ReflectHelper.findFieldIfExists(status.getClass(), "expires");
+                }
                 if (f != null) {
                     f.setAccessible(true);
                     cachedStatusExpiresField = f;

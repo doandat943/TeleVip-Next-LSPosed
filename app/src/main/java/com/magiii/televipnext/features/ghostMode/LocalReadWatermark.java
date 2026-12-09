@@ -2,7 +2,6 @@ package com.magiii.televipnext.features.ghostMode;
 
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
-import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.Configs.ConfigPreferences;
 import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
@@ -135,7 +134,7 @@ public final class LocalReadWatermark {
     // -------------------------------------------------------------------------
 
     static boolean isEncryptedDialog(long did) {
-        return (did & 0x4000000000000000L) != 0L && (did & 0x8000000000000000L) == 0L;
+        return GhostPeerResolver.isEncryptedDialog(did);
     }
 
     static boolean isScopeHidden(long dialogId, boolean privateHide, boolean channelHide) {
@@ -143,10 +142,9 @@ public final class LocalReadWatermark {
         return HideSeen.shouldHidePeerScopedRead(privateHide, channelHide, dialogId < 0L);
     }
 
-    static boolean isDialogScopeHidden(long dialogId) {
-        boolean privateHide = ConfigManager.hideSeenPrivateChat != null && ConfigManager.hideSeenPrivateChat.isEnable();
-        boolean channelHide = ConfigManager.hideSeenChannel != null && ConfigManager.hideSeenChannel.isEnable();
-        return isScopeHidden(dialogId, privateHide, channelHide);
+    static boolean isDialogScopeHidden(int account, long dialogId) {
+        if (dialogId == 0L || isEncryptedDialog(dialogId)) return false;
+        return GhostPolicy.shouldHideRead(account, dialogId);
     }
 
     static String serializeEntries(Map<Long, WatermarkEntry> entries) {
@@ -457,6 +455,38 @@ public final class LocalReadWatermark {
         }
     }
 
+    public static void removeWatermarkAllAccounts(long dialogId) {
+        if (dialogId == 0L) return;
+        synchronized (LOCK) {
+            for (Map.Entry<Integer, Map<Long, WatermarkEntry>> e : CACHE.entrySet()) {
+                if (e.getValue() != null && e.getValue().remove(dialogId) != null) {
+                    trimAndSaveLocked(e.getKey(), e.getValue());
+                }
+            }
+        }
+    }
+
+    public static int getRecordedReadMaxId(int account, long dialogId) {
+        if (dialogId == 0L) return 0;
+        synchronized (LOCK) {
+            WatermarkEntry wm = getAccountMapLocked(account).get(dialogId);
+            return wm != null ? wm.readMaxId : 0;
+        }
+    }
+
+    public static int getClearedSubCounterMask(int account, long dialogId) {
+        if (dialogId == 0L) return 0;
+        synchronized (LOCK) {
+            WatermarkEntry wm = getAccountMapLocked(account).get(dialogId);
+            if (wm == null) return 0;
+            int mask = 0;
+            if (wm.clearedMentionsAtId > 0) mask |= 1;
+            if (wm.clearedReactionsAtId > 0) mask |= 2;
+            if (wm.clearedPollVotesAtId > 0) mask |= 4;
+            return mask;
+        }
+    }
+
     static WatermarkEntry getWatermarkSnapshot(int account, long dialogId) {
         synchronized (LOCK) {
             return getAccountMapLocked(account).get(dialogId);
@@ -498,53 +528,36 @@ public final class LocalReadWatermark {
     // Outbound RPC interception (called from GhostMode)
     // -------------------------------------------------------------------------
 
-    static void recordBlockedReadRequest(Object connectionsManagerObj, Object request) {
-        if (request == null) return;
+    static void recordBlockedRead(int account, GhostRpcClassifier.RpcInfo info) {
+        if (info == null || info.dialogId == 0L || isEncryptedDialog(info.dialogId)) return;
         try {
-            int account = resolveAccount(connectionsManagerObj);
-            if (HideSeen.isTLMessagesReadHistoryRequest(request)) {
-                Object peer = readMappedObject(request, "TLRPC$TL_messages_readHistory", "peer");
-                long did = extractInputPeerDialogId(peer);
-                int maxId = readMappedInt(request, "TLRPC$TL_messages_readHistory", "max_id");
-                recordReadOrResolveTop(account, did, maxId);
-                return;
-            }
-            if (HideSeen.isTLChannelsReadHistoryRequest(request)) {
-                Object ch = readMappedObject(request, "TLRPC$TL_channels_readHistory", "channel");
-                long chId = readMappedLong(ch, "TLRPC$InputChannel", "channel_id");
-                long did = chId > 0L ? -chId : 0L;
-                int maxId = readMappedInt(request, "TLRPC$TL_channels_readHistory", "max_id");
-                recordReadOrResolveTop(account, did, maxId);
-                return;
-            }
-            int subKind = 0;
-            String classKey = null;
-            if (ClassLoad.isTlInstance(request, ClassNames.TL_MESSAGES_READ_MENTIONS, "TL_messages_readMentions")) {
-                subKind = 1;
-                classKey = "TLRPC$TL_messages_readMentions";
-            } else if (ClassLoad.isTlInstance(request, ClassNames.TL_MESSAGES_READ_REACTIONS, "TL_messages_readReactions")) {
-                subKind = 2;
-                classKey = "TLRPC$TL_messages_readReactions";
-            } else if (ClassLoad.isTlInstance(request, ClassNames.TL_MESSAGES_READ_POLL_VOTES, "TL_messages_readPollVotes")) {
-                subKind = 3;
-                classKey = "TLRPC$TL_messages_readPollVotes";
-            }
-            if (subKind != 0) {
-                Object peer = readMappedObject(request, classKey, "peer");
-                long did = extractInputPeerDialogId(peer);
-                if (did != 0L && !isEncryptedDialog(did)) {
-                    final int finalKind = subKind;
-                    int knownTop = getInMemoryDialogTopMessage(account, did);
-                    if (knownTop > 0) {
-                        recordClearedSubCounter(account, did, knownTop, finalKind);
-                    } else {
-                        resolveMaxMidAsync(account, did, maxMid -> {
-                            if (maxMid > 0) {
-                                recordClearedSubCounter(account, did, maxMid, finalKind);
-                            }
-                        });
-                    }
+            if (info.kind == GhostRpcClassifier.Kind.READ_HISTORY) {
+                recordReadOrResolveTop(account, info.dialogId, info.maxId);
+            } else if (info.kind == GhostRpcClassifier.Kind.READ_SUBCOUNTER && info.subCounterKind > 0) {
+                final int finalKind = info.subCounterKind;
+                int knownTop = getInMemoryDialogTopMessage(account, info.dialogId);
+                if (knownTop > 0) {
+                    recordClearedSubCounter(account, info.dialogId, knownTop, finalKind);
+                } else {
+                    resolveMaxMidAsync(account, info.dialogId, maxMid -> {
+                        if (maxMid > 0) {
+                            recordClearedSubCounter(account, info.dialogId, maxMid, finalKind);
+                        }
+                    });
                 }
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    static void wrapDialogSyncIfNeeded(int account, Object[] args) {
+        if (args == null || args.length < 2 || args[1] == null) return;
+        if (!GhostPolicy.isHideReadPotentiallyActive()) return;
+        try {
+            Object wrapped = wrapSyncDelegate(args[1], account);
+            if (wrapped != null) {
+                args[1] = wrapped;
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -569,49 +582,6 @@ public final class LocalReadWatermark {
         });
     }
 
-    static void onAllowedOutgoingRequest(Object connectionsManagerObj, Object[] args) {
-        if (args == null || args.length == 0 || args[0] == null) return;
-        try {
-            Object req = args[0];
-            int account = resolveAccount(connectionsManagerObj);
-
-            // Cleanup watermarks when user deletes history or leaves channel
-            if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_DELETE_HISTORY, "TL_messages_deleteHistory")) {
-                Object peer = readMappedObject(req, "TLRPC$TL_messages_deleteHistory", "peer");
-                long did = extractInputPeerDialogId(peer);
-                if (did != 0L) removeWatermark(account, did);
-                return;
-            }
-            if (ClassLoad.isTlInstance(req, ClassNames.TL_CHANNELS_LEAVE_CHANNEL, "TL_channels_leaveChannel")) {
-                Object ch = readMappedObject(req, "TLRPC$TL_channels_leaveChannel", "channel");
-                long chId = readMappedLong(ch, "TLRPC$InputChannel", "channel_id");
-                if (chId > 0L) removeWatermark(account, -chId);
-                return;
-            }
-
-            if (!HideSeen.isHideSeenEnabled() || args.length < 2 || args[1] == null) {
-                return;
-            }
-            if (!isDialogSyncRequest(req)) {
-                return;
-            }
-            Object wrapped = wrapSyncDelegate(args[1], account);
-            if (wrapped != null) {
-                args[1] = wrapped;
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
-    }
-
-    private static boolean isDialogSyncRequest(Object req) {
-        return ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_GET_DIALOGS, "TL_messages_getDialogs")
-                || ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_GET_PINNED_DIALOGS, "TL_messages_getPinnedDialogs")
-                || ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_GET_PEER_DIALOGS, "TL_messages_getPeerDialogs")
-                || ClassLoad.isTlInstance(req, ClassNames.TL_UPDATES_GET_CHANNEL_DIFFERENCE, "TL_updates_getChannelDifference")
-                || ClassLoad.isTlInstance(req, ClassNames.TL_CHANNELS_GET_FULL_CHANNEL, "TL_channels_getFullChannel");
-    }
-
     private static Object wrapSyncDelegate(Object origDelegate, int account) {
         Class<?> delegateIface = ClassLoad.getClass(ClassNames.REQUEST_DELEGATE, Utils.classLoader, false);
         if (delegateIface == null || !delegateIface.isInterface() || !delegateIface.isInstance(origDelegate)) {
@@ -627,7 +597,7 @@ public final class LocalReadWatermark {
                     }
                     if (args != null && args.length == 2
                             && (runName == null || runName.equals(method.getName()))) {
-                        if (args[0] != null && args[1] == null && HideSeen.isHideSeenEnabled()) {
+                        if (args[0] != null && args[1] == null && GhostPolicy.isHideReadPotentiallyActive()) {
                             try {
                                 applyToSyncResponse(account, args[0]);
                             } catch (Throwable t) {
@@ -711,7 +681,7 @@ public final class LocalReadWatermark {
             for (Object d : dialogs) {
                 if (d == null || isFolderDialog(d)) continue;
                 long did = extractDialogId(d);
-                if (!isDialogScopeHidden(did)) continue;
+                if (!isDialogScopeHidden(account, did)) continue;
                 WatermarkEntry wm = map.get(did);
                 if (wm == null || wm.isEmpty()) continue;
 
@@ -784,7 +754,7 @@ public final class LocalReadWatermark {
         long chatId = readMappedLong(fullChat, "TLRPC$ChatFull", "id");
         if (chatId <= 0L) return;
         long did = -chatId;
-        if (!isDialogScopeHidden(did)) return;
+        if (!isDialogScopeHidden(account, did)) return;
 
         int serverReadId = readMappedInt(fullChat, "TLRPC$ChatFull", "read_inbox_max_id");
         int serverUnread = readMappedInt(fullChat, "TLRPC$ChatFull", "unread_count");
@@ -848,7 +818,7 @@ public final class LocalReadWatermark {
             HMethod.hookMethod(m, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (!HideSeen.isHideSeenEnabled() || param.args == null || param.args.length <= finalDlgIdx) {
+                    if (!GhostPolicy.isHideReadPotentiallyActive() || param.args == null || param.args.length <= finalDlgIdx) {
                         return;
                     }
                     Object tlDialogs = param.args[finalDlgIdx];
@@ -883,7 +853,7 @@ public final class LocalReadWatermark {
                         new BaseMethodHook() {
                             @Override
                             protected void beforeMethod(MethodHookParam param) {
-                                if (!HideSeen.isHideSeenEnabled() || param.args == null || param.args.length == 0) {
+                                if (!GhostPolicy.isHideReadPotentiallyActive() || param.args == null || param.args.length == 0) {
                                     return;
                                 }
                                 Object updatesObj = param.args[0];
@@ -923,7 +893,7 @@ public final class LocalReadWatermark {
                     Object peer = readMappedObject(u, clsKey, "peer");
                     did = extractPeerDialogId(peer);
                 }
-                if (!isDialogScopeHidden(did)) continue;
+                if (!isDialogScopeHidden(account, did)) continue;
                 WatermarkEntry wm = map.get(did);
                 if (wm == null || wm.readMaxId <= 0) continue;
 
@@ -1020,13 +990,13 @@ public final class LocalReadWatermark {
 
     private static void scheduleStartupRepair() {
         try {
-            if (!HideSeen.isHideSeenEnabled()) return;
+            if (!GhostPolicy.isHideReadPotentiallyActive()) return;
             int account = UserConfig.getSelectedAccount();
             Map<Long, Integer> targets = new HashMap<>();
             synchronized (LOCK) {
                 Map<Long, WatermarkEntry> map = getAccountMapLocked(account);
                 for (Map.Entry<Long, WatermarkEntry> e : map.entrySet()) {
-                    if (e.getValue() != null && e.getValue().readMaxId > 0 && isDialogScopeHidden(e.getKey())) {
+                    if (e.getValue() != null && e.getValue().readMaxId > 0 && isDialogScopeHidden(account, e.getKey())) {
                         targets.put(e.getKey(), e.getValue().readMaxId);
                     }
                 }
@@ -1154,7 +1124,7 @@ public final class LocalReadWatermark {
         try {
             MessagesStorage ms = MessagesStorage.getInstance(account);
             if (ms == null) return;
-            HideSeen.getDialogMaxMessageId(ms, dialogId, cb);
+            GhostActions.queryDialogMaxMessageId(ms, dialogId, cb);
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -1286,30 +1256,7 @@ public final class LocalReadWatermark {
     }
 
     private static long extractPeerDialogId(Object peer) {
-        if (peer == null) return 0L;
-        long ch = readMappedLong(peer, "TLRPC$Peer", "channel_id");
-        if (ch > 0L) return -ch;
-        long chat = readMappedLong(peer, "TLRPC$Peer", "chat_id");
-        if (chat > 0L) return -chat;
-        long user = readMappedLong(peer, "TLRPC$Peer", "user_id");
-        if (user > 0L) return user;
-        return 0L;
-    }
-
-    private static long extractInputPeerDialogId(Object rawInputPeer) {
-        if (rawInputPeer == null) return 0L;
-        long ch = readMappedLong(rawInputPeer, "TLRPC$InputPeer", "channel_id");
-        if (ch > 0L) return -ch;
-        long chat = readMappedLong(rawInputPeer, "TLRPC$InputPeer", "chat_id");
-        if (chat > 0L) return -chat;
-        long user = readMappedLong(rawInputPeer, "TLRPC$InputPeer", "user_id");
-        if (user > 0L) return user;
-        try {
-            Long id = HideSeen.getDialogId(new TLRPC.InputPeer(rawInputPeer));
-            return id != null ? id : 0L;
-        } catch (Throwable ignored) {
-            return 0L;
-        }
+        return GhostPeerResolver.dialogIdFromPeer(peer);
     }
 
     private static int resolveAccount(Object controllerObj) {

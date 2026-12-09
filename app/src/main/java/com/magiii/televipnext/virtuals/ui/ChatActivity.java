@@ -31,6 +31,34 @@ public class ChatActivity {
         return new ActionBarMenuItem(ReflectHelper.getObjectField(chatActivity, Obfuscate.getFieldName("ChatActivity", "headerItem")));
     }
 
+    public long getDialogId() {
+        if (chatActivity == null) return 0L;
+        try {
+            String fld = Obfuscate.getFieldName("ChatActivity", "dialog_id");
+            if (ReflectHelper.findFieldIfExists(chatActivity.getClass(), fld) != null) {
+                return ReflectHelper.getLongField(chatActivity, fld);
+            }
+            if (!"dialog_id".equals(fld) && ReflectHelper.findFieldIfExists(chatActivity.getClass(), "dialog_id") != null) {
+                return ReflectHelper.getLongField(chatActivity, "dialog_id");
+            }
+        } catch (Throwable ignored) {}
+        return 0L;
+    }
+
+    public int getCurrentAccount() {
+        if (chatActivity == null) return 0;
+        try {
+            String fld = Obfuscate.getFieldName("BaseFragment", "currentAccount");
+            if (ReflectHelper.findFieldIfExists(chatActivity.getClass(), fld) != null) {
+                return ReflectHelper.getIntField(chatActivity, fld);
+            }
+            if (!"currentAccount".equals(fld) && ReflectHelper.findFieldIfExists(chatActivity.getClass(), "currentAccount") != null) {
+                return ReflectHelper.getIntField(chatActivity, "currentAccount");
+            }
+        } catch (Throwable ignored) {}
+        return com.magiii.televipnext.virtuals.messenger.UserConfig.getSelectedAccount();
+    }
+
     public View getPinnedMessageView() {
         return (View) ReflectHelper.getObjectField(chatActivity, Obfuscate.getFieldName("ChatActivity", "pinnedMessageView"));
     }

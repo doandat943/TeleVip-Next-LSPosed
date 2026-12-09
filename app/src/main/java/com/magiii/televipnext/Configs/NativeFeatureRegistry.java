@@ -295,7 +295,7 @@ public final class NativeFeatureRegistry {
                 true,
                 new String[]{"DontReadMessages", "DontSendReadMessagePackets"},
                 "Don't Read Messages", "Do Not Mark Messages as Read", "Don't read messages"),
-                Keys.HideSeenPrivateChat, Keys.HideSeenChannel);
+                Keys.HideSeenPrivateChat, Keys.HideSeenGroups, Keys.HideSeenChannel);
 
         put(c, Keys.MarkReadAfterSend, nagramGhost(
                 "markReadAfterSend",
@@ -304,12 +304,13 @@ public final class NativeFeatureRegistry {
                 new String[]{"MarkReadAfterAction", "MarkReadAfterSend"},
                 "Mark as read after action", "Mark as Read After Sending", "Read on Interact", "Mark Read After Send"));
 
-        put(c, Keys.HideTyping, nagramGhost(
+        putAll(c, nagramGhost(
                 "sendUploadProgress",
                 NativeMappingKeys.NAGRAM_SEND_UPLOAD_PROGRESS,
                 true,
                 new String[]{"DontSendUploadProgress"},
-                "Disable Typing Indicator", "Don't Send Typing"));
+                "Disable Typing Indicator", "Don't Send Typing"),
+                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingMedia);
 
         put(c, Keys.HideStoryView, nagramGhost(
                 "sendReadStoryPackets",
@@ -394,15 +395,16 @@ public final class NativeFeatureRegistry {
         putAll(c, nxfGhost("inv_sendReadMessagePackets",
                 "isSendReadMessagePackets", "setSendReadMessagePackets", true,
                 new String[]{"DontSendReadMessagePackets"}, "Don't Read Messages"),
-                Keys.HideSeenPrivateChat, Keys.HideSeenChannel);
+                Keys.HideSeenPrivateChat, Keys.HideSeenGroups, Keys.HideSeenChannel);
 
         put(c, Keys.MarkReadAfterSend, nxfGhost("MarkReadAfterSend",
                 "isMarkReadAfterSend", "setMarkReadAfterSend", false,
                 new String[]{"MarkReadAfterSend"}, "Read on Interact"));
 
-        put(c, Keys.HideTyping, nxfGhost("inv_sendUploadProgress",
+        putAll(c, nxfGhost("inv_sendUploadProgress",
                 "isSendUploadProgress", "setSendUploadProgress", true,
-                new String[]{"DontSendUploadProgress"}, "Don't Send Typing"));
+                new String[]{"DontSendUploadProgress"}, "Don't Send Typing"),
+                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingMedia);
 
         put(c, Keys.HideStoryView, nxfGhost("inv_sendReadStoriesPackets",
                 "isSendReadStoriesPackets", "setSendReadStoriesPackets", true,
@@ -598,8 +600,9 @@ public final class NativeFeatureRegistry {
         final String experimental = "moe.hx030.momogram.settings.MomoExperimentalSettingsActivity";
         final String nekox = "moe.hx030.momogram.settings.NekoXSettingActivity";
 
-        put(c, Keys.HideTyping, momoItem(chat, "disableChatAction", "disableChatActionRow",
-                "Don't send my input status", "Momogram > Chats", "DisableChatAction"));
+        putAll(c, momoItem(chat, "disableChatAction", "disableChatActionRow",
+                "Don't send my input status", "Momogram > Chats", "DisableChatAction"),
+                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingMedia);
 
         put(c, Keys.DisableNextChannel, momoItem(chat, "disableSwipeToNextChannel", "disableSwipeToNextRow",
                 "Disable swipe to next channel", "Momogram > Chats", "disableSwipeToNextChannel"));
@@ -904,18 +907,20 @@ public final class NativeFeatureRegistry {
         final String about = "desu.inugram.ui.settings.AdditionalSettingsActivity";
 
         // Ghost Mode
-        put(c, Keys.HideSeenPrivateChat, entiny("ghost-hide-read", ghost,
+        putAll(c, entiny("ghost-hide-read", ghost,
                 "entinyGram > Ghost Mode",
-                inuBool("ghost_hide_read").withGate("ghost_mode_enabled", false)));
+                inuBool("ghost_hide_read").withGate("ghost_mode_enabled", false)),
+                Keys.HideSeenPrivateChat, Keys.HideSeenGroups);
         put(c, Keys.HideSeenChannel, entiny("ghost-hide-post-views", ghost,
                 "entinyGram > Ghost Mode",
                 inuBool("ghost_hide_post_views").withGate("ghost_mode_enabled", false)));
         put(c, Keys.MarkReadAfterSend, entiny("ghost-read-on-send", ghost,
                 "entinyGram > Ghost Mode",
                 inuBool("ghost_read_on_send").withGate("ghost_mode_enabled", false)));
-        put(c, Keys.HideTyping, entiny("ghost-hide-typing", ghost,
+        putAll(c, entiny("ghost-hide-typing", ghost,
                 "entinyGram > Ghost Mode",
-                inuBool("ghost_hide_typing").withGate("ghost_mode_enabled", false)));
+                inuBool("ghost_hide_typing").withGate("ghost_mode_enabled", false)),
+                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingMedia);
         put(c, Keys.HideStoryView, entiny("ghost-hide-story-read", ghost,
                 "entinyGram > Ghost Mode",
                 inuBool("ghost_hide_story_read").withGate("ghost_mode_enabled", false)));

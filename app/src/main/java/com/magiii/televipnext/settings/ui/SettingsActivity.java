@@ -1613,6 +1613,7 @@ public class SettingsActivity {
         boolean isTranslatorProvider = Keys.TranslatorProvider.equals(key);
         boolean isShowDeletedMessages = Keys.ShowDeletedMessages.equals(key);
         boolean isConfirmBeforeSending = Keys.ConfirmBeforeSending.equals(key);
+        boolean isGhostChatExceptions = Keys.GhostChatExceptions.equals(key);
 
         ImageView iconBadge = null;
         LinearLayout.LayoutParams iconLp = null;
@@ -1665,7 +1666,7 @@ public class SettingsActivity {
         }
 
         boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
-        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages || isConfirmBeforeSending;
+        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages || isConfirmBeforeSending || isGhostChatExceptions;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
         if (isInlinePicker) {
@@ -1770,6 +1771,8 @@ public class SettingsActivity {
                 valTv.setText(getShowDeletedLabel());
             } else if (isConfirmBeforeSending) {
                 valTv.setText(getConfirmBeforeSendingLabel());
+            } else if (isGhostChatExceptions) {
+                valTv.setText(getGhostChatExceptionsLabel());
             } else {
                 valTv.setText(getBottomBarTabsLabel());
             }
@@ -1801,6 +1804,8 @@ public class SettingsActivity {
                     valTv.setText(getShowDeletedLabel());
                 } else if (isConfirmBeforeSending) {
                     valTv.setText(getConfirmBeforeSendingLabel());
+                } else if (isGhostChatExceptions) {
+                    valTv.setText(getGhostChatExceptionsLabel());
                 } else {
                     valTv.setText(getBottomBarTabsLabel());
                 }
@@ -1879,6 +1884,10 @@ public class SettingsActivity {
                             ConfirmSendingHooks.init();
                         }
                     });
+                } else if (isGhostChatExceptions) {
+                    GhostExceptionsSheet.show(context, p, () -> {
+                        valTv.setText(getGhostChatExceptionsLabel());
+                    });
                 } else {
                     BottomBarTabsSheet.show(context, p, () -> {
                         boolean customized = BottomBarTabsConfig.isCustomized();
@@ -1956,6 +1965,11 @@ public class SettingsActivity {
                     + Translator.get(Keys.ConfirmSendRoundVideo) + " "
                     + Translator.get(Keys.ConfirmSendCall)
                     + " confirm ask send sticker gif voice round video call accidental";
+        } else if (isGhostChatExceptions) {
+            extraTerms = Translator.get(Keys.GhostAlwaysHide) + " "
+                    + Translator.get(Keys.GhostAlwaysVisible) + " "
+                    + Translator.get(Keys.GhostMarkAsRead)
+                    + " ghost exception override whitelist per chat";
         }
         registerSearchEntry(key, row, Translator.get(key), subtitle, null, extraTerms);
         return wrapper;
@@ -2210,6 +2224,11 @@ public class SettingsActivity {
         return ConfirmSendingConfig.formatSummaryLabel(
                 ConfirmSendingConfig.load(),
                 Translator.get(Keys.CopyAttrOn),
+                Translator.get(Keys.CopyAttrOff));
+    }
+
+    private String getGhostChatExceptionsLabel() {
+        return com.magiii.televipnext.features.ghostMode.GhostConfig.formatExceptionsSummary(
                 Translator.get(Keys.CopyAttrOff));
     }
 

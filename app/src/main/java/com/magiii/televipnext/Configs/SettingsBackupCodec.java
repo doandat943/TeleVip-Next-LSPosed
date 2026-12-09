@@ -83,12 +83,19 @@ public final class SettingsBackupCodec {
     private static final Gson PRETTY_GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
     static {
-        // Privacy / Ghost Mode
+        // Privacy / Ghost Mode (ghostPerChatOverrides and ghostMasterPauseUntilMs
+        // are strictly excluded as personal/runtime state)
         allow(Keys.HideSeenPrivateChat, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.HideSeenGroups, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HideSeenChannel, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.MarkReadAfterSend, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.MarkReadOnReaction, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HideTyping, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.HideTypingText, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.HideTypingMedia, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HideStoryView, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.GhostQuickToggle, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.GhostChatIndicator, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HidePhone + "Int", ValueType.INT, CAT_PRIVACY);
         allow(Keys.HideOnline, ValueType.BOOLEAN, CAT_PRIVACY);
 

@@ -1752,6 +1752,133 @@ final class UiMappingResolver {
                     if (menuItemDesc != null) break;
                 }
             }
+            // Fallback (e.g. Telegraph): scan ActionBar's own methods for ActionBarMenu (LinearLayout with addItem(int, Drawable[, int, String/CharSequence]))
+            if (menuItemDesc == null) {
+                for (DexScanner.MethodInfo abm : scanner.getMethods(actionBarDesc)) {
+                    if (abm.isStatic || abm.paramDescs.length != 0 || abm.returnDesc == null) continue;
+                    if ("getActionMode".equals(abm.name)) continue;
+                    if (!abm.returnDesc.startsWith("L") || abm.returnDesc.startsWith("Landroid/") || abm.returnDesc.startsWith("Ljava/")) continue;
+                    if (!scanner.isSubclassOf(abm.returnDesc, "Landroid/widget/LinearLayout;")) continue;
+                    String createMenuName = ("createMenu".equals(abm.name) || "getMenu".equals(abm.name)) ? abm.name : null;
+                    if (createMenuName == null) {
+                        if (MappingContext.hasMethodNamed(scanner, actionBarDesc, "createMenu")) {
+                            createMenuName = "createMenu";
+                        } else if (MappingContext.hasMethodNamed(scanner, actionBarDesc, "getMenu")) {
+                            createMenuName = "getMenu";
+                        }
+                    }
+                    for (DexScanner.MethodInfo m : scanner.getMethods(abm.returnDesc)) {
+                        if (m.isStatic || m.returnDesc == null) continue;
+                        boolean sig2 = m.paramDescs.length == 2
+                                && "I".equals(m.paramDescs[0])
+                                && "Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[1]);
+                        boolean sig4 = m.paramDescs.length == 4
+                                && "I".equals(m.paramDescs[0])
+                                && "Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[1])
+                                && "I".equals(m.paramDescs[2])
+                                && ("Ljava/lang/String;".equals(m.paramDescs[3]) || "Ljava/lang/CharSequence;".equals(m.paramDescs[3]));
+                        if ((sig2 || sig4)
+                                && (scanner.isSubclassOf(m.returnDesc, "Landroid/widget/FrameLayout;")
+                                    || scanner.isSubclassOf(m.returnDesc, "Landroid/view/View;"))) {
+                            ctx.addMethod("ActionBar", "createMenu", createMenuName != null ? createMenuName : abm.name);
+                            ctx.addClass(ClassNames.ACTION_BAR_MENU, abm.returnDesc);
+                            ctx.addMethod("ActionBarMenu", "addItemDrawable", m.name);
+                            menuItemDesc = m.returnDesc;
+                            break;
+                        }
+                    }
+                    if (menuItemDesc != null) break;
+                }
+            }
+
+            // Resolve ActionBar#getActionMode, createActionMode, actionMode field, and DialogsActivity ActionMode hooks
+            String resolvedAbmDesc = ctx.resolvedDescOrRaw(ClassNames.ACTION_BAR_MENU);
+            String abCreateActionMode = null;
+            String abGetActionMode = null;
+            for (DexScanner.MethodInfo abm : scanner.getMethods(actionBarDesc)) {
+                if (abm.isStatic || !resolvedAbmDesc.equals(abm.returnDesc)) continue;
+                if ("getActionMode".equals(abm.name) && abm.paramDescs.length == 0) {
+                    abGetActionMode = abm.name;
+                } else if ((abm.paramDescs.length == 2 && "Z".equals(abm.paramDescs[0]) && "Ljava/lang/String;".equals(abm.paramDescs[1]))
+                        || (abm.paramDescs.length == 1 && "Ljava/lang/String;".equals(abm.paramDescs[0]))) {
+                    abCreateActionMode = abm.name;
+                }
+            }
+            if (abGetActionMode != null) {
+                ctx.addMethod("ActionBar", "getActionMode", abGetActionMode);
+            }
+            if (abCreateActionMode != null) {
+                ctx.addMethod("ActionBar", "createActionMode", abCreateActionMode);
+                String amField = MappingContext.hasFieldNamed(scanner, actionBarDesc, "actionMode") ? "actionMode" : null;
+                if (amField == null) {
+                    for (DexScanner.MethodInfo abm : scanner.getMethods(actionBarDesc)) {
+                        if (!abm.isStatic && abCreateActionMode.equals(abm.name) && abm.codeOff != 0) {
+                            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                                    actionBarDesc, abm.name, abm.paramDescs, actionBarDesc)) {
+                                if (resolvedAbmDesc.equals(wf.typeDesc)) {
+                                    amField = wf.name;
+                                    break;
+                                }
+                            }
+                        }
+                        if (amField != null) break;
+                    }
+                }
+                if (amField != null) {
+                    ctx.addField("ActionBar", "actionMode", amField);
+                }
+            }
+            if (dialogsActDesc != null) {
+                String daCreateAM = MappingContext.hasMethodNamed(scanner, dialogsActDesc, "createActionMode")
+                        ? "createActionMode" : null;
+                String daPerf5 = null;
+                String daPerf4 = null;
+                String daSelDialogs = MappingContext.hasFieldNamed(scanner, dialogsActDesc, "selectedDialogs")
+                        ? "selectedDialogs" : null;
+                for (DexScanner.MethodInfo dm : scanner.getMethods(dialogsActDesc)) {
+                    if (dm.isStatic || dm.codeOff == 0) continue;
+                    if (daCreateAM == null && abCreateActionMode != null && "V".equals(dm.returnDesc)
+                            && dm.paramDescs.length == 1 && "Ljava/lang/String;".equals(dm.paramDescs[0])) {
+                        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                                dialogsActDesc, dm.name, dm.paramDescs, actionBarDesc)) {
+                            if (abCreateActionMode.equals(ref.name)) {
+                                daCreateAM = dm.name;
+                                break;
+                            }
+                        }
+                    }
+                    if ("V".equals(dm.returnDesc) && dm.paramDescs.length == 5
+                            && "Ljava/util/ArrayList;".equals(dm.paramDescs[0])
+                            && "I".equals(dm.paramDescs[1]) && "Z".equals(dm.paramDescs[2])
+                            && "Z".equals(dm.paramDescs[3]) && "Ljava/util/HashSet;".equals(dm.paramDescs[4])) {
+                        daPerf5 = dm.name;
+                    } else if ("V".equals(dm.returnDesc) && dm.paramDescs.length == 4
+                            && "Ljava/util/ArrayList;".equals(dm.paramDescs[0])
+                            && "I".equals(dm.paramDescs[1]) && "Z".equals(dm.paramDescs[2])
+                            && "Z".equals(dm.paramDescs[3])) {
+                        daPerf4 = dm.name;
+                    }
+                    if (daSelDialogs == null && "Z".equals(dm.returnDesc) && dm.paramDescs.length == 2
+                            && "J".equals(dm.paramDescs[0]) && "Landroid/view/View;".equals(dm.paramDescs[1])) {
+                        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                                dialogsActDesc, dm.name, dm.paramDescs, dialogsActDesc)) {
+                            if ("Ljava/util/ArrayList;".equals(rf.typeDesc)) {
+                                daSelDialogs = rf.name;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (daCreateAM != null) {
+                    ctx.addMethod("DialogsActivity", "createActionMode", daCreateAM);
+                }
+                if (daPerf5 != null || daPerf4 != null) {
+                    ctx.addMethod("DialogsActivity", "performSelectedDialogsAction", daPerf5 != null ? daPerf5 : daPerf4);
+                }
+                if (daSelDialogs != null) {
+                    ctx.addField("DialogsActivity", "selectedDialogs", daSelDialogs);
+                }
+            }
         }
         if (menuItemDesc != null) {
             ctx.addClass("org.telegram.ui.ActionBar.ActionBarMenuItem", menuItemDesc);
@@ -1804,6 +1931,8 @@ final class UiMappingResolver {
                     }
                 }
                 if (headerFld != null) ctx.addField("ChatActivity", "headerItem", headerFld);
+                String chatDialogIdFld = resolveChatActivityDialogIdField(scanner, chatActDesc);
+                if (chatDialogIdFld != null) ctx.addField("ChatActivity", "dialog_id", chatDialogIdFld);
             }
         }
 
@@ -3584,6 +3713,63 @@ final class UiMappingResolver {
             ctx.addField("ChatActivityEnterView$EmojiViewDelegate", "outerEnterView", foundOuterField[0]);
             ctx.addMethod("ChatActivityEnterView$EmojiViewDelegate", "onGifSelected", foundGifMethod[0]);
         }
+    }
+
+    private static String resolveChatActivityDialogIdField(DexScanner scanner, String chatActDesc) {
+        if (chatActDesc == null) return null;
+        if (MappingContext.hasFieldNamed(scanner, chatActDesc, "dialog_id")) {
+            return "dialog_id";
+        }
+        Set<String> encWrittenLongs = new HashSet<>();
+        List<DexScanner.MethodInfo> chatMethods = scanner.getMethods(chatActDesc);
+        for (DexScanner.MethodInfo m : chatMethods) {
+            if (!m.isStatic && m.codeOff != 0 && m.usesString("enc_id") && m.usesString("chat_id")) {
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(chatActDesc, m.name, m.paramDescs, chatActDesc)) {
+                    if ("J".equals(wf.typeDesc)) {
+                        encWrittenLongs.add(wf.name);
+                    }
+                }
+            }
+        }
+        Set<String> getterFields = new LinkedHashSet<>();
+        for (DexScanner.MethodInfo m : chatMethods) {
+            if (!m.isStatic && m.paramDescs.length == 0 && "J".equals(m.returnDesc) && m.getInsnsSize() <= 4) {
+                List<DexScanner.FieldInfo> rf = scanner.getReadInstanceFieldsInMethod(chatActDesc, m.name, m.paramDescs, chatActDesc);
+                if (rf.size() == 1 && "J".equals(rf.get(0).typeDesc)
+                        && (encWrittenLongs.isEmpty() || encWrittenLongs.contains(rf.get(0).name))) {
+                    getterFields.add(rf.get(0).name);
+                }
+            }
+        }
+        if (getterFields.isEmpty()) {
+            getterFields.addAll(encWrittenLongs);
+        }
+        if (getterFields.size() == 1) {
+            return getterFields.iterator().next();
+        }
+        if (getterFields.isEmpty()) return null;
+
+        Map<String, Integer> readCounts = new HashMap<>();
+        for (String cand : getterFields) {
+            readCounts.put(cand, 0);
+        }
+        for (DexScanner.MethodInfo m : chatMethods) {
+            if (m.isStatic || m.codeOff == 0) continue;
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(chatActDesc, m.name, m.paramDescs, chatActDesc)) {
+                if ("J".equals(rf.typeDesc) && readCounts.containsKey(rf.name)) {
+                    readCounts.put(rf.name, readCounts.get(rf.name) + 1);
+                }
+            }
+        }
+        String best = null;
+        int bestCount = 0;
+        for (Map.Entry<String, Integer> e : readCounts.entrySet()) {
+            if (e.getValue() > bestCount) {
+                bestCount = e.getValue();
+                best = e.getKey();
+            }
+        }
+        return best;
     }
 
 }

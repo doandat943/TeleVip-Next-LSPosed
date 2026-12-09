@@ -92,6 +92,44 @@ public class MessagesController {
         return lookupById("getUser", userId);
     }
 
+    public Object getInputPeer(long dialogId) {
+        if (messagesController == null || dialogId == 0L) return null;
+        Class<?> cls = messagesController.getClass();
+        String mapped = Obfuscate.getMethodName("MessagesController", "getInputPeer");
+        if (mapped != null && !mapped.isEmpty()
+                && ReflectHelper.findMethodExactIfExists(cls, mapped, long.class) != null) {
+            return ReflectHelper.callMethod(messagesController, mapped, dialogId);
+        }
+        if (!"getInputPeer".equals(mapped)
+                && ReflectHelper.findMethodExactIfExists(cls, "getInputPeer", long.class) != null) {
+            return ReflectHelper.callMethod(messagesController, "getInputPeer", dialogId);
+        }
+        return null;
+    }
+
+    public Object getEncryptedChat(int chatId) {
+        if (messagesController == null || chatId == 0) return null;
+        Class<?> cls = messagesController.getClass();
+        String mapped = Obfuscate.getMethodName("MessagesController", "getEncryptedChat");
+        if (mapped != null && !mapped.isEmpty()) {
+            if (ReflectHelper.findMethodExactIfExists(cls, mapped, Integer.class) != null) {
+                return ReflectHelper.callMethod(messagesController, mapped, Integer.valueOf(chatId));
+            }
+            if (ReflectHelper.findMethodExactIfExists(cls, mapped, int.class) != null) {
+                return ReflectHelper.callMethod(messagesController, mapped, chatId);
+            }
+        }
+        if (!"getEncryptedChat".equals(mapped)) {
+            if (ReflectHelper.findMethodExactIfExists(cls, "getEncryptedChat", Integer.class) != null) {
+                return ReflectHelper.callMethod(messagesController, "getEncryptedChat", Integer.valueOf(chatId));
+            }
+            if (ReflectHelper.findMethodExactIfExists(cls, "getEncryptedChat", int.class) != null) {
+                return ReflectHelper.callMethod(messagesController, "getEncryptedChat", chatId);
+            }
+        }
+        return null;
+    }
+
     private Object lookupById(String methodKey, long id) {
         if (messagesController == null) return null;
         Class<?> cls = messagesController.getClass();

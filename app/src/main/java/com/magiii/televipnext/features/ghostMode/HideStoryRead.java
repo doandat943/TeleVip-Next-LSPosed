@@ -3,6 +3,10 @@ package com.magiii.televipnext.features.ghostMode;
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 
+/**
+ * Compatibility helper for story-view RPC detection; per-chat policy routing lives in
+ * {@link GhostRpcClassifier} and {@link GhostPolicy}.
+ */
 public class HideStoryRead {
 
     public static boolean isReadStoriesRequest(Object object) {

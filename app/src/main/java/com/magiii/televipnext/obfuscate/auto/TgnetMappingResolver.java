@@ -543,6 +543,14 @@ final class TgnetMappingResolver {
         ctorTargets.put(0xba4a3b5b, ClassNames.TL_MESSAGES_READ_SAVED_HISTORY);
         ctorTargets.put(0x58943ee2, ClassNames.TL_MESSAGES_SET_TYPING);
         ctorTargets.put(0x791451ed, ClassNames.TL_MESSAGES_SET_ENCRYPTED_TYPING);
+        ctorTargets.put(0x16bf744e, ClassNames.TL_SEND_MESSAGE_TYPING_ACTION);
+        ctorTargets.put(0xfd5ec8f5, ClassNames.TL_SEND_MESSAGE_CANCEL_ACTION);
+        ctorTargets.put(0xf141b5e1, ClassNames.TL_INPUT_ENCRYPTED_CHAT);
+        ctorTargets.put(0x44fa7a15, ClassNames.TL_MESSAGES_SEND_ENCRYPTED);
+        ctorTargets.put(0x5559481d, ClassNames.TL_MESSAGES_SEND_ENCRYPTED_FILE);
+        ctorTargets.put(0xedb93949, ClassNames.TL_USER_STATUS_ONLINE);
+        ctorTargets.put(0x008c703f, ClassNames.TL_USER_STATUS_OFFLINE);
+        ctorTargets.put(0x61f0d4c7, "_TL_encryptedChat");
         ctorTargets.put(0xa556dac8, ClassNames.TL_STORIES_READ_STORIES);
         ctorTargets.put(0xb2028afb, ClassNames.TL_STORIES_INCREMENT_STORY_VIEWS);
         ctorTargets.put(0x8f9e6898, ClassNames.TL_STORIES_SEND_STORY);
@@ -895,6 +903,97 @@ final class TgnetMappingResolver {
         }
         if (ctx.classMap.containsKey(ClassNames.TL_MESSAGES_READ_SAVED_HISTORY)) {
             resolveReadSavedHistoryPeers(ctx, scanner, found.get(ClassNames.TL_MESSAGES_READ_SAVED_HISTORY), 0xba4a3b5b);
+        }
+
+        // Ghost Mode: setTyping, encrypted typing/read/send, channel readMessageContents, stories, UserStatus
+        String setTypingDesc = ctx.classMap.containsKey(ClassNames.TL_MESSAGES_SET_TYPING)
+                ? found.get(ClassNames.TL_MESSAGES_SET_TYPING) : null;
+        if (setTypingDesc != null) {
+            resolveReadPeerField(ctx, scanner, setTypingDesc, "TLRPC$TL_messages_setTyping");
+            if (!MappingContext.hasFieldNamed(scanner, setTypingDesc, "action")) {
+                String resolvedIp = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputPeer");
+                for (DexScanner.FieldInfo f : scanner.getFields(setTypingDesc)) {
+                    if (!f.isStatic && f.typeDesc.startsWith("L")
+                            && !resolvedIp.equals(f.typeDesc)
+                            && !f.typeDesc.startsWith("Ljava/lang/String;")) {
+                        ctx.addField("TLRPC$TL_messages_setTyping", "action", f.name);
+                        break;
+                    }
+                }
+            }
+        }
+        String inputEncChatDesc = ctx.classMap.containsKey(ClassNames.TL_INPUT_ENCRYPTED_CHAT)
+                ? found.get(ClassNames.TL_INPUT_ENCRYPTED_CHAT) : null;
+        if (inputEncChatDesc != null) {
+            if (!MappingContext.hasFieldNamed(scanner, inputEncChatDesc, "chat_id")) {
+                ctx.addField("TLRPC$TL_inputEncryptedChat", "chat_id",
+                        scanner.findSingleField(inputEncChatDesc, false, "I"));
+            }
+            if (!MappingContext.hasFieldNamed(scanner, inputEncChatDesc, "access_hash")) {
+                ctx.addField("TLRPC$TL_inputEncryptedChat", "access_hash",
+                        scanner.findSingleField(inputEncChatDesc, false, "J"));
+            }
+        }
+        String tlEncChatSubDesc = found.get("_TL_encryptedChat");
+        if (tlEncChatSubDesc != null) {
+            String encBaseDesc = findTlBaseClass(scanner, tlEncChatSubDesc, tlObjectDesc);
+            if (encBaseDesc != null) {
+                ctx.addClass(ClassNames.TLRPC_ENCRYPTED_CHAT, encBaseDesc);
+                if (!MappingContext.hasFieldNamed(scanner, encBaseDesc, "id")) {
+                    String idFld = findNthReadFieldInSerialize(scanner, tlEncChatSubDesc, encBaseDesc, "I", 0);
+                    if (idFld != null) ctx.addField("TLRPC$EncryptedChat", "id", idFld);
+                }
+                if (!MappingContext.hasFieldNamed(scanner, encBaseDesc, "access_hash")) {
+                    String ahFld = findNthReadFieldInSerialize(scanner, tlEncChatSubDesc, encBaseDesc, "J", 0);
+                    if (ahFld != null) ctx.addField("TLRPC$EncryptedChat", "access_hash", ahFld);
+                }
+            }
+        }
+        resolveSingleNonPrimitivePeerField(ctx, scanner,
+                ctx.classMap.containsKey(ClassNames.TL_MESSAGES_SET_ENCRYPTED_TYPING) ? found.get(ClassNames.TL_MESSAGES_SET_ENCRYPTED_TYPING) : null,
+                "TLRPC$TL_messages_setEncryptedTyping", inputEncChatDesc, tlObjectDesc);
+        String readEncHistDesc = ctx.classMap.containsKey(ClassNames.TL_MESSAGES_READ_ENCRYPTED_HISTORY)
+                ? found.get(ClassNames.TL_MESSAGES_READ_ENCRYPTED_HISTORY) : null;
+        if (readEncHistDesc != null) {
+            resolveSingleNonPrimitivePeerField(ctx, scanner, readEncHistDesc,
+                    "TLRPC$TL_messages_readEncryptedHistory", inputEncChatDesc, tlObjectDesc);
+            if (!MappingContext.hasFieldNamed(scanner, readEncHistDesc, "max_date")) {
+                ctx.addField("TLRPC$TL_messages_readEncryptedHistory", "max_date",
+                        scanner.findSingleField(readEncHistDesc, false, "I"));
+            }
+        }
+        resolveSingleNonPrimitivePeerField(ctx, scanner,
+                ctx.classMap.containsKey(ClassNames.TL_MESSAGES_SEND_ENCRYPTED) ? found.get(ClassNames.TL_MESSAGES_SEND_ENCRYPTED) : null,
+                "TLRPC$TL_messages_sendEncrypted", inputEncChatDesc, tlObjectDesc);
+        resolveSingleNonPrimitivePeerField(ctx, scanner,
+                ctx.classMap.containsKey(ClassNames.TL_MESSAGES_SEND_ENCRYPTED_FILE) ? found.get(ClassNames.TL_MESSAGES_SEND_ENCRYPTED_FILE) : null,
+                "TLRPC$TL_messages_sendEncryptedFile", inputEncChatDesc, tlObjectDesc);
+
+        String chRmcDesc = ctx.classMap.containsKey(ClassNames.TL_CHANNELS_READ_MESSAGE_CONTENTS)
+                ? found.get(ClassNames.TL_CHANNELS_READ_MESSAGE_CONTENTS) : null;
+        if (chRmcDesc != null && inputChannelBaseDesc != null && !MappingContext.hasFieldNamed(scanner, chRmcDesc, "channel")) {
+            ctx.addField("TLRPC$TL_channels_readMessageContents", "channel",
+                    scanner.findSingleField(chRmcDesc, false, inputChannelBaseDesc));
+        }
+        if (ctx.classMap.containsKey(ClassNames.TL_STORIES_READ_STORIES)) {
+            resolveReadPeerField(ctx, scanner, found.get(ClassNames.TL_STORIES_READ_STORIES), "TL_stories$TL_stories_readStories");
+        }
+        if (ctx.classMap.containsKey(ClassNames.TL_STORIES_INCREMENT_STORY_VIEWS)) {
+            resolveReadPeerField(ctx, scanner, found.get(ClassNames.TL_STORIES_INCREMENT_STORY_VIEWS), "TL_stories$TL_stories_incrementStoryViews");
+        }
+        String statusOnlineDesc = ctx.classMap.containsKey(ClassNames.TL_USER_STATUS_ONLINE)
+                ? found.get(ClassNames.TL_USER_STATUS_ONLINE) : null;
+        if (statusOnlineDesc != null) {
+            String userStatusBase = findTlBaseClass(scanner, statusOnlineDesc, tlObjectDesc);
+            if (userStatusBase != null) {
+                ctx.addClass(ClassNames.TLRPC_USER_STATUS, userStatusBase);
+                if (!MappingContext.hasFieldNamed(scanner, userStatusBase, "expires")) {
+                    String expFld = findNthReadFieldInSerialize(scanner, statusOnlineDesc, userStatusBase, "I", 0);
+                    if (expFld != null) {
+                        ctx.addField("TLRPC$UserStatus", "expires", expFld);
+                    }
+                }
+            }
         }
         String affectedDesc = ctx.classMap.containsKey(ClassNames.TL_MESSAGES_AFFECTED)
                 ? found.get(ClassNames.TL_MESSAGES_AFFECTED) : null;
@@ -1823,6 +1922,40 @@ final class TgnetMappingResolver {
             }
         }
         return fallback;
+    }
+
+    private static void resolveSingleNonPrimitivePeerField(
+            MappingContext ctx,
+            DexScanner scanner,
+            String reqDesc,
+            String keyPrefix,
+            String preferredTypeDesc,
+            String tlObjectDesc) {
+        if (reqDesc == null || MappingContext.hasFieldNamed(scanner, reqDesc, "peer")) return;
+        if (preferredTypeDesc != null) {
+            String direct = scanner.findSingleField(reqDesc, false, preferredTypeDesc);
+            if (direct != null) {
+                ctx.addField(keyPrefix, "peer", direct);
+                return;
+            }
+        }
+        if (tlObjectDesc != null) {
+            for (DexScanner.FieldInfo f : scanner.getFields(reqDesc)) {
+                if (!f.isStatic && f.typeDesc.startsWith("L")
+                        && !f.typeDesc.startsWith("Ljava/")
+                        && !f.typeDesc.contains("NativeByteBuffer")
+                        && scanner.isSubclassOf(f.typeDesc, tlObjectDesc)) {
+                    ctx.addField(keyPrefix, "peer", f.name);
+                    return;
+                }
+            }
+        }
+        for (DexScanner.FieldInfo f : scanner.getFields(reqDesc)) {
+            if (!f.isStatic && "Ljava/lang/Object;".equals(f.typeDesc)) {
+                ctx.addField(keyPrefix, "peer", f.name);
+                return;
+            }
+        }
     }
 
     private static void resolveReadPeerField(
