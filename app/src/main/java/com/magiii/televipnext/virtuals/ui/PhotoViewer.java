@@ -35,14 +35,23 @@ public class PhotoViewer {
         }
         for (Method m : pvClass.getDeclaredMethods()) {
             Class<?>[] pt = m.getParameterTypes();
-            if (m.getName().equals(methodName) && pt.length >= 1 && pt[0] == Activity.class) {
-                Object[] args = new Object[pt.length];
-                args[0] = activity;
-                try {
-                    m.setAccessible(true);
-                    m.invoke(photoViewer, args);
-                    return;
-                } catch (Throwable ignored) {}
+            if (m.getName().equals(methodName) && pt.length >= 1 && pt.length <= 3) {
+                int actIdx = -1;
+                for (int i = 0; i < pt.length; i++) {
+                    if (pt[i] == Activity.class) {
+                        actIdx = i;
+                        break;
+                    }
+                }
+                if (actIdx >= 0) {
+                    Object[] args = new Object[pt.length];
+                    args[actIdx] = activity;
+                    try {
+                        m.setAccessible(true);
+                        m.invoke(photoViewer, args);
+                        return;
+                    } catch (Throwable ignored) {}
+                }
             }
         }
         ReflectHelper.callMethod(photoViewer, methodName, activity);

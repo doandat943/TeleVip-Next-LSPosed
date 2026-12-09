@@ -2,21 +2,17 @@ package com.magiii.televipnext.virtuals.ui;
 
 import android.app.Activity;
 
+import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.media.SecretMediaSave;
-import com.magiii.televipnext.Class.ClassLoad;
-import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.messenger.FileLoader;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
-
-import java.io.File;
-
 import com.magiii.televipnext.xposed.XposedCompat;
 
 public class SecretMediaViewer {
@@ -35,7 +31,7 @@ public class SecretMediaViewer {
                 XposedCompat.hookAllMethods(secretViewerClass, openMediaMethod, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
-                        if (param.args.length < 2 || param.args[0] == null) return;
+                        if (param.args == null || param.args.length < 2 || param.args[0] == null) return;
 
                         boolean secretMediaSave = ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable();
                         boolean preventMedia = ConfigManager.preventMedia != null && ConfigManager.preventMedia.isEnable();
@@ -47,7 +43,9 @@ public class SecretMediaViewer {
                             if (messageObject.getMessageObject() != null) {
                                 TLRPC.Message messageOwner = messageObject.getMessageOwner();
                                 if (messageOwner != null && messageOwner.get_Message() != null) {
-                                    SecretMediaSave.clearSecretTtl(messageOwner.get_Message(), true, true);
+                                    Object rawMsg = messageOwner.get_Message();
+                                    SecretMediaSave.rememberCachedFile(UserConfig.getSelectedAccount(), rawMsg);
+                                    SecretMediaSave.clearSecretTtl(rawMsg, true, true);
                                 }
                             }
                         }
@@ -56,22 +54,12 @@ public class SecretMediaViewer {
                             MessageObject messageObject = new MessageObject(param.args[0]);
                             TLRPC.Message messageOwner = messageObject.getMessageOwner();
                             if (messageOwner != null && messageOwner.get_Message() != null) {
-                                SecretMediaSave.clearSecretTtl(messageOwner.get_Message(), true, true);
+                                Object rawMsg = messageOwner.get_Message();
+                                SecretMediaSave.rememberCachedFile(UserConfig.getSelectedAccount(), rawMsg);
+                                SecretMediaSave.clearSecretTtl(rawMsg, true, true);
                             }
 
                             PhotoViewer.PhotoViewerProvider provider = new PhotoViewer.PhotoViewerProvider(param.args[1]);
-                            try {
-                                final PhotoViewer.PlaceProviderObject object = provider.getPlaceForPhoto(messageObject, null, 0, true, false);
-                                if (object != null && object.getImageReceiver().imageReceiver != null) {
-                                    FileLoader fileLoader = FileLoader.getInstance(UserConfig.getSelectedAccount());
-                                    File image = fileLoader.getLocalFile(object.getImageReceiver().getImageLocation());
-                                    if (image != null) {
-                                        SecretMediaSave.pathImage = image;
-                                        SecretMediaSave.id = messageObject.getMessageOwner().getId();
-                                    }
-                                }
-                            } catch (Throwable ignored) {}
-
                             PhotoViewer pv = PhotoViewer.getInstance();
                             Activity act = Utils.getCurrentActivity();
                             if (act != null) {

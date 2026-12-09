@@ -472,9 +472,15 @@ final class CoreMappingResolver {
         } else {
             DexScanner.MethodInfo bestSetParent = null;
             for (DexScanner.MethodInfo m : scanner.getMethods(photoViewerDesc)) {
-                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length >= 1 && m.paramDescs.length <= 3
-                        && "Landroid/app/Activity;".equals(m.paramDescs[0])) {
-                    if (bestSetParent == null || m.getInsnsSize() > bestSetParent.getInsnsSize()) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length >= 1 && m.paramDescs.length <= 3) {
+                    boolean hasActivity = false;
+                    for (String p : m.paramDescs) {
+                        if ("Landroid/app/Activity;".equals(p)) {
+                            hasActivity = true;
+                            break;
+                        }
+                    }
+                    if (hasActivity && (bestSetParent == null || m.getInsnsSize() > bestSetParent.getInsnsSize())) {
                         bestSetParent = m;
                     }
                 }
@@ -949,6 +955,7 @@ final class CoreMappingResolver {
                 if (markMaxIdCount == 1 && markMaxId != null) {
                     ctx.addMethod("MessagesStorage", "markMessagesAsDeletedMaxId", markMaxId);
                 }
+                resolveMessagesStorageSecretMediaCleanup(ctx, scanner, msgStorageDesc);
                 String tlMsgsDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_MESSAGES);
                 if (!MappingContext.hasClass(scanner, tlMsgsDesc) && tlObjectDesc != null) {
                     final String tlObjForMsgs = tlObjectDesc;
@@ -1967,10 +1974,13 @@ final class CoreMappingResolver {
                                 : (!f.typeDesc.startsWith("Ljava/") && !f.typeDesc.startsWith("Landroid/"));
                         if (!pkgOk) continue;
                         for (DexScanner.MethodInfo m : scanner.getMethods(f.typeDesc)) {
-                            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 4
-                                    && chatMsgCellDesc.equals(m.paramDescs[0]) && "F".equals(m.paramDescs[1])
-                                    && "F".equals(m.paramDescs[2]) && "Z".equals(m.paramDescs[3])
-                                    && m.getInsnsSize() > 500) {
+                            if (!m.isStatic && "V".equals(m.returnDesc) && m.getInsnsSize() > 500
+                                    && ((m.paramDescs.length == 4
+                                            && chatMsgCellDesc.equals(m.paramDescs[0]) && "F".equals(m.paramDescs[1])
+                                            && "F".equals(m.paramDescs[2]) && "Z".equals(m.paramDescs[3]))
+                                        || (m.paramDescs.length == 3
+                                            && chatMsgCellDesc.equals(m.paramDescs[0]) && "F".equals(m.paramDescs[1])
+                                            && "F".equals(m.paramDescs[2])))) {
                                 ctx.addClass(ClassNames.CHAT_MESSAGE_CELL_DELEGATE, f.typeDesc);
                                 ctx.addMethod("ChatActivity$ChatMessageCellDelegate", "didPressImage", m.name);
                                 resolvedDelegateImpl = true;
@@ -4935,6 +4945,59 @@ final class CoreMappingResolver {
             }
         }
         return shortest.name;
+    }
+
+    private static void resolveMessagesStorageSecretMediaCleanup(
+            MappingContext ctx, DexScanner scanner, String msgStorageDesc) {
+        if (msgStorageDesc == null) return;
+
+        // 1. MessagesStorage#createTaskForSecretMedia(long, SparseArray)
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 2) continue;
+            boolean sigOk = ("J".equals(m.paramDescs[0]) && "Landroid/util/SparseArray;".equals(m.paramDescs[1]))
+                    || ("Landroid/util/SparseArray;".equals(m.paramDescs[0]) && "J".equals(m.paramDescs[1]));
+            if (sigOk && m.usesString("REPLACE INTO enc_tasks_v4 VALUES(?, ?, ?, ?)")) {
+                ctx.addMethod("MessagesStorage", "createTaskForSecretMedia", m.name);
+                break;
+            }
+        }
+
+        // 2. MessagesStorage#emptyMessagesMedia lambda (either on MessagesStorage or R8-extracted Runnable)
+        String[] emptyQueries = new String[]{
+                "SELECT data, mid, date, uid, custom_params FROM messages_v2 WHERE mid IN (%s) AND uid = %d",
+                "SELECT data, mid, date, uid, custom_params FROM messages_v2 WHERE mid IN ("
+        };
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
+            for (String q : emptyQueries) {
+                if (m.usesString(q)) {
+                    ctx.addMethod("MessagesStorage", "emptyMessagesMediaLambda", m.name);
+                    return;
+                }
+            }
+        }
+
+        for (String q : emptyQueries) {
+            String runnableDesc = scanner.findClassByStrings("", null, q);
+            if (runnableDesc == null || msgStorageDesc.equals(runnableDesc)) continue;
+            for (DexScanner.MethodInfo m : scanner.getMethods(runnableDesc)) {
+                if (!m.isStatic && "run".equals(m.name) && "V".equals(m.returnDesc) && m.paramDescs.length == 0) {
+                    String disc = m.findSwitchCaseForString(q);
+                    if (disc != null) {
+                        ctx.addClass(ClassNames.EMPTY_MESSAGES_MEDIA_RUNNABLE, runnableDesc);
+                        int colon = disc.indexOf(':');
+                        if (colon > 0 && colon < disc.length() - 1) {
+                            try {
+                                ctx.addTlDiscriminator(
+                                        ClassNames.EMPTY_MESSAGES_MEDIA_RUNNABLE,
+                                        disc.substring(0, colon),
+                                        Integer.parseInt(disc.substring(colon + 1)));
+                            } catch (NumberFormatException ignored) {}
+                        }
+                        return;
+                    }
+                }
+            }
+        }
     }
 
 }

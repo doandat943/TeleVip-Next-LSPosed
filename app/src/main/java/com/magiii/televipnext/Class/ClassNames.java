@@ -210,4 +210,5 @@ public class ClassNames {
     public static final String VOIP_HELPER = "org.telegram.ui.Components.voip.VoIPHelper";
     public static final String VOIP_SERVICE = "org.telegram.messenger.voip.VoIPService";
     public static final String CHAT_ACTIVITY_ENTER_VIEW_EMOJI_DELEGATE = "org.telegram.ui.Components.ChatActivityEnterView$EmojiViewDelegate";
+    public static final String EMPTY_MESSAGES_MEDIA_RUNNABLE = "org.telegram.messenger.MessagesStorage$EmptyMessagesMediaRunnable";
 }

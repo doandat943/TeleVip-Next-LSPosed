@@ -225,6 +225,178 @@ public class DexScanner {
             }
             return null;
         }
+
+        /**
+         * Locates the first {@code const-string} loading {@code target} in this method and,
+         * if enclosed in an R8-merged {@code packed-switch}, {@code sparse-switch}, or
+         * {@code if-eqz}/{@code if-nez} on an instance {@code int}/{@code byte} discriminator field,
+         * returns {@code "<fieldName>=<caseKey>"}. Returns {@code ""} if the string is present
+         * without a discriminator switch, or {@code null} if the string is absent.
+         */
+        public String findSwitchCaseForString(String target) {
+            int insnsSize = validInsnsSize(dex, codeOff);
+            if (insnsSize == 0 || target == null) return null;
+            int targetStrIdx = dex.findStringIndex(target);
+            if (targetStrIdx < 0) return null;
+            int insnsOff = codeOff + 16;
+
+            int strPos = -1;
+            int k = 0;
+            while (k < insnsSize) {
+                int unit = dex.buf.getShort(insnsOff + k * 2) & 0xFFFF;
+                int op = unit & 0xFF;
+                if (op == 0x1a && k + 1 < insnsSize) {
+                    int sIdx = dex.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
+                    if (sIdx == targetStrIdx) {
+                        strPos = k;
+                        break;
+                    }
+                } else if (op == 0x1b && k + 2 < insnsSize) {
+                    int sIdx = dex.buf.getInt(insnsOff + (k + 1) * 2);
+                    if (sIdx == targetStrIdx) {
+                        strPos = k;
+                        break;
+                    }
+                }
+                k += insnWidth(dex.buf, insnsOff, k, insnsSize);
+            }
+            if (strPos < 0) return null;
+
+            Map<Integer, String> regToField = new HashMap<>();
+            k = 0;
+            while (k < strPos) {
+                int unit = dex.buf.getShort(insnsOff + k * 2) & 0xFFFF;
+                int op = unit & 0xFF;
+                if ((op == 0x52 || op == 0x56) && k + 1 < insnsSize) { // iget / iget-byte
+                    int dstReg = (unit >> 8) & 0xF;
+                    int fIdx = dex.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;
+                    if (fIdx < dex.fieldSz) {
+                        int nIdx = dex.buf.getInt(dex.fieldOff + fIdx * 8 + 4);
+                        String fName = dex.getString(nIdx);
+                        if (fName != null) regToField.put(dstReg, fName);
+                    }
+                } else if (op == 0x01) {
+                    String fName = regToField.get((unit >> 12) & 0xF);
+                    int dst = (unit >> 8) & 0xF;
+                    if (fName != null) regToField.put(dst, fName);
+                    else regToField.remove(dst);
+                } else if ((op >= 0x0a && op <= 0x0c) || (op >= 0x13 && op <= 0x19)) {
+                    regToField.remove((unit >> 8) & 0xFF);
+                } else if (op == 0x12 || (op >= 0x53 && op <= 0x58 && op != 0x56)) {
+                    regToField.remove((unit >> 8) & 0xF);
+                } else if (op == 0x2b && k + 2 < insnsSize) { // packed-switch
+                    String disc = regToField.get((unit >> 8) & 0xFF);
+                    if (disc != null) {
+                        Integer key = matchPackedSwitchCaseForPos(dex, insnsOff, insnsSize, k, strPos);
+                        if (key != null) return disc + ":" + key;
+                    }
+                } else if (op == 0x2c && k + 2 < insnsSize) { // sparse-switch
+                    String disc = regToField.get((unit >> 8) & 0xFF);
+                    if (disc != null) {
+                        Integer key = matchSparseSwitchCaseForPos(dex, insnsOff, insnsSize, k, strPos);
+                        if (key != null) return disc + ":" + key;
+                    }
+                } else if ((op == 0x38 || op == 0x39) && k + 1 < insnsSize) { // if-eqz / if-nez
+                    String disc = regToField.get((unit >> 8) & 0xFF);
+                    if (disc != null) {
+                        int branchTarget = resolveGotoStart(dex, insnsOff, insnsSize, k + dex.buf.getShort(insnsOff + (k + 1) * 2));
+                        int fallthrough = resolveGotoStart(dex, insnsOff, insnsSize, k + 2);
+                        int zeroPos = (op == 0x38) ? branchTarget : fallthrough;
+                        int nonZeroPos = (op == 0x38) ? fallthrough : branchTarget;
+                        int bestPos = -1;
+                        int bestKey = -1;
+                        if (zeroPos <= strPos && zeroPos > bestPos) {
+                            bestPos = zeroPos;
+                            bestKey = 0;
+                        }
+                        if (nonZeroPos <= strPos && nonZeroPos > bestPos) {
+                            bestPos = nonZeroPos;
+                            bestKey = 1;
+                        }
+                        if (bestKey >= 0) return disc + ":" + bestKey;
+                    }
+                }
+                k += insnWidth(dex.buf, insnsOff, k, insnsSize);
+            }
+            return "";
+        }
+    }
+
+    private static int resolveGotoStart(DexPart dex, int insnsOff, int insnsSize, int pos) {
+        int cur = pos;
+        for (int hop = 0; hop < 3 && cur >= 0 && cur < insnsSize; hop++) {
+            int unit = dex.buf.getShort(insnsOff + cur * 2) & 0xFFFF;
+            int op = unit & 0xFF;
+            if (op == 0x28) {
+                int off = (byte) (unit >> 8);
+                if (off == 0) break;
+                cur += off;
+            } else if (op == 0x29 && cur + 1 < insnsSize) {
+                int off = dex.buf.getShort(insnsOff + (cur + 1) * 2);
+                if (off == 0) break;
+                cur += off;
+            } else if (op == 0x2a && cur + 2 < insnsSize) {
+                int off = dex.buf.getInt(insnsOff + (cur + 1) * 2);
+                if (off == 0) break;
+                cur += off;
+            } else {
+                break;
+            }
+        }
+        return cur;
+    }
+
+    private static Integer matchPackedSwitchCaseForPos(
+            DexPart dex, int insnsOff, int insnsSize, int switchPos, int targetStrPos) {
+        int payPos = switchPos + dex.buf.getInt(insnsOff + (switchPos + 1) * 2);
+        if (payPos < 0 || payPos + 3 >= insnsSize
+                || (dex.buf.getShort(insnsOff + payPos * 2) & 0xFFFF) != 0x0100) {
+            return null;
+        }
+        int size = dex.buf.getShort(insnsOff + (payPos + 1) * 2) & 0xFFFF;
+        int firstKey = dex.buf.getInt(insnsOff + (payPos + 2) * 2);
+        int bestStart = -1;
+        Integer bestKey = null;
+        for (int i = 0; i < size && payPos + 4 + i * 2 + 1 < insnsSize; i++) {
+            int rawTarget = switchPos + dex.buf.getInt(insnsOff + (payPos + 4 + i * 2) * 2);
+            int start = resolveGotoStart(dex, insnsOff, insnsSize, rawTarget);
+            if (start <= targetStrPos && start > bestStart) {
+                bestStart = start;
+                bestKey = firstKey + i;
+            }
+        }
+        if (firstKey == 0 && switchPos + 3 < insnsSize) {
+            int ftUnit = dex.buf.getShort(insnsOff + (switchPos + 3) * 2) & 0xFFFF;
+            if ((ftUnit & 0xFF) != 0x0e) {
+                int ftStart = resolveGotoStart(dex, insnsOff, insnsSize, switchPos + 3);
+                if (ftStart <= targetStrPos && ftStart > bestStart) {
+                    bestKey = size;
+                }
+            }
+        }
+        return bestKey;
+    }
+
+    private static Integer matchSparseSwitchCaseForPos(
+            DexPart dex, int insnsOff, int insnsSize, int switchPos, int targetStrPos) {
+        int payPos = switchPos + dex.buf.getInt(insnsOff + (switchPos + 1) * 2);
+        if (payPos < 0 || payPos + 1 >= insnsSize
+                || (dex.buf.getShort(insnsOff + payPos * 2) & 0xFFFF) != 0x0200) {
+            return null;
+        }
+        int size = dex.buf.getShort(insnsOff + (payPos + 1) * 2) & 0xFFFF;
+        int bestStart = -1;
+        Integer bestKey = null;
+        for (int i = 0; i < size && payPos + 2 + size * 2 + i * 2 + 1 < insnsSize; i++) {
+            int key = dex.buf.getInt(insnsOff + (payPos + 2 + i * 2) * 2);
+            int rawTarget = switchPos + dex.buf.getInt(insnsOff + (payPos + 2 + size * 2 + i * 2) * 2);
+            int start = resolveGotoStart(dex, insnsOff, insnsSize, rawTarget);
+            if (start <= targetStrPos && start > bestStart) {
+                bestStart = start;
+                bestKey = key;
+            }
+        }
+        return bestKey;
     }
 
     private static TlSwitchInfo parsePackedSwitch(

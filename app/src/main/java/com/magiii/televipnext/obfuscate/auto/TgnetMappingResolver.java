@@ -198,6 +198,21 @@ final class TgnetMappingResolver {
                 if (bestDeserName != null) {
                     ctx.addMethod("TLRPC$Message", "TLdeserialize", bestDeserName);
                 }
+                if (!ctx.methodMap.containsKey("MessageObject#getDialogId")) {
+                    for (DexScanner.MethodInfo mm : scanner.getMethods(msgObjDesc)) {
+                        if (mm.isStatic && "J".equals(mm.returnDesc) && mm.paramDescs.length == 1
+                                && bestMsgDesc.equals(mm.paramDescs[0])) {
+                            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(msgObjDesc, mm.name, mm.paramDescs, bestMsgDesc)) {
+                                if ("J".equals(wf.typeDesc)) {
+                                    ctx.addMethod("MessageObject", "getDialogId", mm.name);
+                                    ctx.addField("TLRPC$Message", "dialog_id", wf.name);
+                                    break;
+                                }
+                            }
+                            if (ctx.methodMap.containsKey("MessageObject#getDialogId")) break;
+                        }
+                    }
+                }
 
                 // TLRPC$Message#readAttachPath: instance (?, J) -> V (writes message="", then attachPath=trim())
                 String attachPathCandidate = null;

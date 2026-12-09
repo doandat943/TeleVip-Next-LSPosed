@@ -1,15 +1,16 @@
 package com.magiii.televipnext.features.media;
 
+import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
-import com.magiii.televipnext.Class.ClassLoad;
-import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.virtuals.ui.SecretMediaViewer;
-
-import com.magiii.televipnext.xposed.XposedCompat;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.XposedCompat;
+
+import java.lang.reflect.Method;
 
 public class PreventMedia {
 
@@ -26,19 +27,18 @@ public class PreventMedia {
                     XposedCompat.hookAllMethods(chatActivityClass, readMethod, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            if (ConfigManager.preventMedia != null && ConfigManager.preventMedia.isEnable()
+                            if (isPreventMediaEnabled()
                                     && param.args.length == 2 && param.args[1] instanceof Boolean) {
                                 param.setResult(null);
                             }
                         }
                     });
                     String deleteMethod = Obfuscate.getMethodName("ChatActivity", "sendSecretMediaDelete");
-                    if (deleteMethod != null && !"sendSecretMediaDelete".equals(deleteMethod)) {
+                    if (deleteMethod != null && hasMethodWithArgCount(chatActivityClass, deleteMethod, 1)) {
                         XposedCompat.hookAllMethods(chatActivityClass, deleteMethod, new BaseMethodHook() {
                             @Override
                             protected void beforeMethod(MethodHookParam param) {
-                                if (ConfigManager.preventMedia != null && ConfigManager.preventMedia.isEnable()
-                                        && param.args.length == 1) {
+                                if (isPreventMediaEnabled() && param.args.length == 1) {
                                     param.setResult(null);
                                 }
                             }
@@ -53,7 +53,7 @@ public class PreventMedia {
                     XposedCompat.hookAllMethods(secretViewerClass, closeMethod, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            if (ConfigManager.preventMedia != null && ConfigManager.preventMedia.isEnable()
+                            if (isPreventMediaEnabled()
                                     && param.args.length == 2
                                     && param.args[0] instanceof Boolean && param.args[1] instanceof Boolean) {
                                 Object thisObject = param.thisObject;
@@ -63,11 +63,82 @@ public class PreventMedia {
                     });
                 }
 
+                hookMessagesStorageSecretCleanup();
+
                 SecretMediaSave.init();
             }
-        } catch (Throwable t){
+        } catch (Throwable t) {
             Logger.e(t);
         }
     }
 
+    private static boolean isPreventMediaEnabled() {
+        return ConfigManager.preventMedia != null && ConfigManager.preventMedia.isEnable();
+    }
+
+    private static boolean hasMethodWithArgCount(Class<?> cls, String name, int argCount) {
+        if (cls == null || name == null || name.isEmpty()) return false;
+        for (Method m : cls.getDeclaredMethods()) {
+            if (name.equals(m.getName()) && m.getParameterCount() == argCount) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void hookMessagesStorageSecretCleanup() {
+        try {
+            Class<?> msClass = ClassLoad.getClass(ClassNames.MESSAGES_STORAGE);
+            if (msClass != null) {
+                String createTaskMethod = Obfuscate.getMethodName("MessagesStorage", "createTaskForSecretMedia");
+                if (createTaskMethod != null && hasMethodWithArgCount(msClass, createTaskMethod, 2)) {
+                    XposedCompat.hookAllMethods(msClass, createTaskMethod, new BaseMethodHook() {
+                        @Override
+                        protected void beforeMethod(MethodHookParam param) {
+                            if (isPreventMediaEnabled()) {
+                                param.setResult(null);
+                            }
+                        }
+                    });
+                }
+
+                String emptyLambda = Obfuscate.getMethodName("MessagesStorage", "emptyMessagesMediaLambda");
+                if (emptyLambda != null && !"emptyMessagesMediaLambda".equals(emptyLambda)) {
+                    XposedCompat.hookAllMethods(msClass, emptyLambda, new BaseMethodHook() {
+                        @Override
+                        protected void beforeMethod(MethodHookParam param) {
+                            if (isPreventMediaEnabled()) {
+                                param.setResult(null);
+                            }
+                        }
+                    });
+                    return;
+                }
+            }
+
+            String runnableName = Obfuscate.getClassName(ClassNames.EMPTY_MESSAGES_MEDIA_RUNNABLE);
+            if (runnableName != null && !ClassNames.EMPTY_MESSAGES_MEDIA_RUNNABLE.equals(runnableName)) {
+                Class<?> runnableCls = ClassLoad.getClass(ClassNames.EMPTY_MESSAGES_MEDIA_RUNNABLE);
+                if (runnableCls != null) {
+                    final String disc = Obfuscate.getTlDiscriminator(ClassNames.EMPTY_MESSAGES_MEDIA_RUNNABLE);
+                    XposedCompat.hookAllMethods(runnableCls, "run", new BaseMethodHook() {
+                        @Override
+                        protected void beforeMethod(MethodHookParam param) {
+                            if (isPreventMediaEnabled() && matchesDiscriminator(param.thisObject, disc)) {
+                                param.setResult(null);
+                            }
+                        }
+                    });
+                }
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    static boolean matchesDiscriminator(Object obj, String disc) {
+        if (disc == null || disc.isEmpty()) return true;
+        if (obj == null) return false;
+        return ClassLoad.matchesTlDiscriminator(obj, obj.getClass(), disc);
+    }
 }

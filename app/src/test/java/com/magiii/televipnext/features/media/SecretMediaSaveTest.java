@@ -2,11 +2,13 @@ package com.magiii.televipnext.features.media;
 
 import org.junit.Test;
 
+import java.io.File;
 import java.lang.reflect.Method;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class SecretMediaSaveTest {
@@ -93,5 +95,66 @@ public class SecretMediaSaveTest {
         assertEquals("l4", merged.get(0).getName());
 
         assertTrue(SecretMediaSave.findSecretZeroArgMethods(null, "isSecret").isEmpty());
+    }
+
+    @SuppressWarnings("unused")
+    private static class FakeByteDiscRunnable {
+        final byte a;
+        FakeByteDiscRunnable(byte a) { this.a = a; }
+    }
+
+    @SuppressWarnings("unused")
+    private static class FakeIntDiscRunnable {
+        final int tag;
+        FakeIntDiscRunnable(int tag) { this.tag = tag; }
+    }
+
+    @Test
+    public void hasSecretTtlDetectsLegacyAndModernFields() {
+        FakeMessage msg = new FakeMessage();
+        assertFalse(SecretMediaSave.hasSecretTtlWithNames(msg, "ttl", "media", "ttl_seconds"));
+
+        msg.media = new FakeMedia();
+        msg.media.ttl_seconds = SecretMediaSave.VIEW_ONCE_TTL;
+        assertTrue(SecretMediaSave.hasSecretTtlWithNames(msg, "ttl", "media", "ttl_seconds"));
+
+        msg.media.ttl_seconds = 0;
+        msg.ttl = 15;
+        assertTrue(SecretMediaSave.hasSecretTtlWithNames(msg, "ttl", "media", "ttl_seconds"));
+    }
+
+    @Test
+    public void cachedSecretPathsIsolatesAccountsAndBoundsCapacity() {
+        SecretMediaSave.clearCachedSecretPathsForTest();
+        File f0 = new File("/tmp/a0_m1.jpg");
+        File f1 = new File("/tmp/a1_m1.jpg");
+        SecretMediaSave.putCachedSecretPath(0, 1, f0);
+        SecretMediaSave.putCachedSecretPath(1, 1, f1);
+
+        assertEquals(f0, SecretMediaSave.getCachedSecretPath(0, 1));
+        assertEquals(f1, SecretMediaSave.getCachedSecretPath(1, 1));
+        assertNull(SecretMediaSave.getCachedSecretPath(0, 999));
+
+        for (int i = 10; i < 90; i++) {
+            SecretMediaSave.putCachedSecretPath(0, i, new File("/tmp/m_" + i + ".jpg"));
+        }
+        assertNull(SecretMediaSave.getCachedSecretPath(0, 10));
+        assertEquals(new File("/tmp/m_89.jpg"), SecretMediaSave.getCachedSecretPath(0, 89));
+        SecretMediaSave.clearCachedSecretPathsForTest();
+    }
+
+    @Test
+    public void preventMediaMatchesDiscriminatorHandlesByteIntAndEmpty() {
+        FakeByteDiscRunnable rByte = new FakeByteDiscRunnable((byte) 2);
+        assertTrue(PreventMedia.matchesDiscriminator(rByte, "a:2"));
+        assertFalse(PreventMedia.matchesDiscriminator(rByte, "a:3"));
+        assertTrue(PreventMedia.matchesDiscriminator(rByte, ""));
+        assertTrue(PreventMedia.matchesDiscriminator(rByte, null));
+        assertFalse(PreventMedia.matchesDiscriminator(null, "a:2"));
+
+        FakeIntDiscRunnable rInt = new FakeIntDiscRunnable(7);
+        assertTrue(PreventMedia.matchesDiscriminator(rInt, "tag:7"));
+        assertFalse(PreventMedia.matchesDiscriminator(rInt, "tag:1"));
+        assertFalse(PreventMedia.matchesDiscriminator(rInt, "missing:7"));
     }
 }

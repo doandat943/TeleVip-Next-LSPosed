@@ -5,38 +5,52 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.view.View;
 
-import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Class.ClassLoad;
+import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.virtuals.messenger.FileLoader;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
+import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
+import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.virtuals.ui.Cells.ChatMessageCell;
 import com.magiii.televipnext.virtuals.ui.PhotoViewer;
 import com.magiii.televipnext.virtuals.ui.SecretMediaViewer;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public class SecretMediaSave {
 
     public static final int VIEW_ONCE_TTL = 0x7FFFFFFF;
+    private static final int MAX_CACHED_PATHS = 64;
 
     public static boolean isEnable = false;
 
-    public static long id;
-    public static File pathImage;
+    private static final Map<String, File> cachedSecretPaths = Collections.synchronizedMap(
+            new LinkedHashMap<String, File>(MAX_CACHED_PATHS, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, File> eldest) {
+                    return size() > MAX_CACHED_PATHS;
+                }
+            });
+
+    private static final ThreadLocal<Boolean> resolvingSecretPath = new ThreadLocal<>();
 
     public static void init() {
         try {
@@ -60,52 +74,44 @@ public class SecretMediaSave {
                         HMethod.hookMethod(m, secretFalseHook);
                     }
                 }
-                if (ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL_DELEGATE) != null) {
-                    HMethod.hookMethod(ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL_DELEGATE), Obfuscate.getMethodName("ChatActivity$ChatMessageCellDelegate", "didPressImage"), ArgsResolver.merge("didPressImage", new Class[]{ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL), float.class, float.class, boolean.class}, new BaseMethodHook() {
+
+                Class<?> delegateCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL_DELEGATE);
+                if (delegateCls != null) {
+                    String didPressName = Obfuscate.getMethodName("ChatActivity$ChatMessageCellDelegate", "didPressImage");
+                    XposedCompat.hookAllMethods(delegateCls, didPressName, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
                             try {
+                                if (param.args == null || param.args.length < 3 || param.args[0] == null) return;
                                 boolean saveOn = ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable();
                                 boolean preventOn = ConfigManager.preventMedia != null && ConfigManager.preventMedia.isEnable();
-                                if ((saveOn || preventOn) && param.args[0] != null) {
-                                    ChatMessageCell messageCell = new ChatMessageCell(param.args[0]);
-                                    if (messageCell.getChatMessageCell() != null) {
-                                        MessageObject messageObject = messageCell.getMessageObject();
-                                        if (messageObject.getMessageObject() != null) {
-                                            TLRPC.Message message = messageObject.getMessageOwner();
-                                            if (message != null && message.get_Message() != null) {
-                                                clearSecretTtl(message.get_Message(), saveOn, preventOn);
+                                if (!saveOn && !preventOn) return;
+
+                                ChatMessageCell messageCell = new ChatMessageCell(param.args[0]);
+                                if (messageCell.getChatMessageCell() != null) {
+                                    MessageObject messageObject = messageCell.getMessageObject();
+                                    if (messageObject.getMessageObject() != null) {
+                                        TLRPC.Message message = messageObject.getMessageOwner();
+                                        if (message != null && message.get_Message() != null) {
+                                            Object rawMsg = message.get_Message();
+                                            if (hasSecretTtl(rawMsg)) {
+                                                rememberCachedFile(UserConfig.getSelectedAccount(), rawMsg);
                                             }
+                                            clearSecretTtl(rawMsg, saveOn, preventOn);
                                         }
-                                        if (saveOn) {
-                                            bindPhotoViewerToActivity(messageCell);
-                                        }
+                                    }
+                                    if (saveOn) {
+                                        bindPhotoViewerToActivity(messageCell);
                                     }
                                 }
                             } catch (Throwable e) {
                                 Logger.e(e);
                             }
                         }
-                    }));
+                    });
                 }
 
-                if (ClassLoad.getClass(ClassNames.FILE_LOADER) != null) {
-                    HMethod.hookMethod(ClassLoad.getClass(ClassNames.FILE_LOADER), Obfuscate.getMethodName("FileLoader", "getPathToMessage"), ArgsResolver.merge("getPathToMessage", new Class[]{ClassLoad.getClass(ClassNames.MESSAGE)}, new BaseMethodHook() {
-                        @Override
-                        protected void beforeMethod(MethodHookParam param) {
-                            try {
-                                if (ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable() && param.args[0] != null && pathImage != null) {
-                                    TLRPC.Message message = new TLRPC.Message(param.args[0]);
-                                    if (message.getId() == id) {
-                                        param.setResult(pathImage);
-                                    }
-                                }
-                            } catch (Throwable e) {
-                                Logger.e(e);
-                            }
-                        }
-                    }));
-                }
+                hookFileLoaderPathMethods();
 
                 // Always install SecretMediaViewer.openMedia hook so live toggle works without restarting.
                 SecretMediaViewer.openMedia();
@@ -113,6 +119,196 @@ public class SecretMediaSave {
         } catch (Throwable e) {
             Logger.e(e);
         }
+    }
+
+    private static void hookFileLoaderPathMethods() {
+        Class<?> fileLoaderCls = ClassLoad.getClass(ClassNames.FILE_LOADER);
+        Class<?> msgCls = ClassLoad.getClass(ClassNames.MESSAGE);
+        if (fileLoaderCls == null || msgCls == null) return;
+
+        BaseMethodHook pathFallbackHook = new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                try {
+                    if (Boolean.TRUE.equals(resolvingSecretPath.get())) return;
+                    boolean saveOn = ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable();
+                    boolean preventOn = ConfigManager.preventMedia != null && ConfigManager.preventMedia.isEnable();
+                    if (!saveOn && !preventOn) return;
+                    if (param.args == null || param.args.length == 0 || param.args[0] == null) return;
+
+                    Object result = param.getResult();
+                    if (result instanceof File && ((File) result).exists()) return;
+
+                    int msgId = new TLRPC.Message(param.args[0]).getId();
+                    if (msgId <= 0) return;
+
+                    int account = MessagesStorage.resolveAccountFromController(param.thisObject);
+                    if (account < 0) account = UserConfig.getSelectedAccount();
+
+                    File cached = getCachedSecretPath(account, msgId);
+                    if (cached != null && cached.exists()) {
+                        param.setResult(cached);
+                    }
+                } catch (Throwable e) {
+                    Logger.e(e);
+                }
+            }
+        };
+
+        Set<Method> targets = new LinkedHashSet<>();
+        for (Method m : fileLoaderCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != File.class) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length >= 1 && pt.length <= 3 && pt[0] == msgCls) {
+                boolean allTailBool = true;
+                for (int i = 1; i < pt.length; i++) {
+                    if (pt[i] != boolean.class) {
+                        allTailBool = false;
+                        break;
+                    }
+                }
+                if (allTailBool) {
+                    targets.add(m);
+                }
+            }
+        }
+        for (Method m : targets) {
+            HMethod.hookMethod(m, pathFallbackHook);
+        }
+    }
+
+    /**
+     * Resolves and caches the on-disk file path for a secret/view-once message BEFORE its
+     * {@code ttl} / {@code ttl_seconds} fields are cleared (Telegram stores TTL media in
+     * {@code MEDIA_DIR_CACHE}, whereas non-TTL lookups check {@code MEDIA_DIR_IMAGE}/{@code VIDEO}).
+     */
+    public static File rememberCachedFile(int account, Object rawMessageOwner) {
+        if (rawMessageOwner == null) return null;
+        try {
+            int msgId = new TLRPC.Message(rawMessageOwner).getId();
+            if (msgId <= 0) return null;
+
+            File existing = getCachedSecretPath(account, msgId);
+            if (existing != null && existing.exists() && existing.length() > 0) {
+                return existing;
+            }
+
+            File resolved = resolveSecretMediaFile(account, rawMessageOwner);
+            if (resolved != null && resolved.exists() && resolved.length() > 0) {
+                putCachedSecretPath(account, msgId, resolved);
+                return resolved;
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    /**
+     * Resolves the local file for a secret/view-once message, checking both our remembered
+     * cache path and Telegram's {@code FileLoader#getPathToMessage} overloads (including
+     * {@code forceCache = true}).
+     */
+    public static File resolveSecretMediaFile(int account, Object rawMessageOwner) {
+        if (rawMessageOwner == null) return null;
+        try {
+            int msgId = new TLRPC.Message(rawMessageOwner).getId();
+            if (msgId > 0) {
+                File remembered = getCachedSecretPath(account, msgId);
+                if (remembered != null && remembered.exists() && remembered.length() > 0) {
+                    return remembered;
+                }
+            }
+            if (Boolean.TRUE.equals(resolvingSecretPath.get())) return null;
+            resolvingSecretPath.set(Boolean.TRUE);
+            try {
+                FileLoader fl = FileLoader.getInstance(account);
+                if (fl == null || fl.getFileLoaderObject() == null) return null;
+
+                File f = fl.getPathToMessage(rawMessageOwner);
+                if (f != null && f.exists() && f.length() > 0) {
+                    return f;
+                }
+
+                Object rawFl = fl.getFileLoaderObject();
+                Class<?> msgCls = ClassLoad.getClass(ClassNames.MESSAGE);
+                if (msgCls != null) {
+                    for (Method m : rawFl.getClass().getDeclaredMethods()) {
+                        if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != File.class) continue;
+                        Class<?>[] pt = m.getParameterTypes();
+                        try {
+                            if (pt.length == 3 && pt[0] == msgCls && pt[1] == boolean.class && pt[2] == boolean.class) {
+                                m.setAccessible(true);
+                                Object r1 = m.invoke(rawFl, rawMessageOwner, Boolean.TRUE, Boolean.TRUE);
+                                if (r1 instanceof File && ((File) r1).exists() && ((File) r1).length() > 0) {
+                                    return (File) r1;
+                                }
+                                Object r2 = m.invoke(rawFl, rawMessageOwner, Boolean.TRUE, Boolean.FALSE);
+                                if (r2 instanceof File && ((File) r2).exists() && ((File) r2).length() > 0) {
+                                    return (File) r2;
+                                }
+                            } else if (pt.length == 2 && pt[0] == msgCls && pt[1] == boolean.class) {
+                                m.setAccessible(true);
+                                Object r = m.invoke(rawFl, rawMessageOwner, Boolean.TRUE);
+                                if (r instanceof File && ((File) r).exists() && ((File) r).length() > 0) {
+                                    return (File) r;
+                                }
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                }
+            } finally {
+                resolvingSecretPath.remove();
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    static void putCachedSecretPath(int account, int msgId, File file) {
+        if (msgId <= 0 || file == null) return;
+        cachedSecretPaths.put(account + ":" + msgId, file);
+    }
+
+    static File getCachedSecretPath(int account, int msgId) {
+        if (msgId <= 0) return null;
+        return cachedSecretPaths.get(account + ":" + msgId);
+    }
+
+    static void clearCachedSecretPathsForTest() {
+        cachedSecretPaths.clear();
+    }
+
+    public static boolean hasSecretTtl(Object rawMessageOwner) {
+        if (rawMessageOwner == null) return false;
+        String ttlField = resolveFieldName("TLRPC$Message", "ttl");
+        String mediaField = resolveFieldName("TLRPC$Message", "media");
+        String ttlSecField = resolveFieldName("TLRPC$MessageMedia", "ttl_seconds");
+        return hasSecretTtlWithNames(rawMessageOwner, ttlField, mediaField, ttlSecField);
+    }
+
+    static boolean hasSecretTtlWithNames(
+            Object rawMessageOwner,
+            String ttlFieldName,
+            String mediaFieldName,
+            String ttlSecondsFieldName) {
+        if (rawMessageOwner == null) return false;
+        try {
+            Field ttlF = findIntField(rawMessageOwner.getClass(), ttlFieldName, "ttl");
+            if (ttlF != null && ttlF.getInt(rawMessageOwner) > 0) {
+                return true;
+            }
+        } catch (Throwable ignored) {}
+        try {
+            Field mediaF = findObjectField(rawMessageOwner.getClass(), mediaFieldName, "media");
+            if (mediaF != null) {
+                Object media = mediaF.get(rawMessageOwner);
+                if (media != null) {
+                    Field ttlSecF = findIntField(media.getClass(), ttlSecondsFieldName, "ttl_seconds");
+                    if (ttlSecF != null && ttlSecF.getInt(media) > 0) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     /**

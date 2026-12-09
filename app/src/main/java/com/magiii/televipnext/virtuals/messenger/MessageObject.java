@@ -30,7 +30,14 @@ public class MessageObject {
             try {
                 return getDialogId(owner);
             } catch (Throwable ignored) {
-                return ReflectHelper.getLongField(owner.get_Message(), Obfuscate.getFieldName("Message", "dialog_id"));
+                String dialogField = Obfuscate.getFieldName("TLRPC$Message", "dialog_id");
+                if (ReflectHelper.findFieldIfExists(owner.get_Message().getClass(), dialogField) != null) {
+                    return ReflectHelper.getLongField(owner.get_Message(), dialogField);
+                }
+                if (!"dialog_id".equals(dialogField)
+                        && ReflectHelper.findFieldIfExists(owner.get_Message().getClass(), "dialog_id") != null) {
+                    return ReflectHelper.getLongField(owner.get_Message(), "dialog_id");
+                }
             }
         }
         return 0L;
