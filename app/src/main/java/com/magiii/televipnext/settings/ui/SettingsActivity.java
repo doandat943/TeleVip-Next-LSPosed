@@ -49,6 +49,7 @@ import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.translator.TranslatorHooks;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
+import com.magiii.televipnext.features.hiddenChats.HiddenChatsConfig;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.messages.AutoSplitConfig;
@@ -1625,6 +1626,7 @@ public class SettingsActivity {
         boolean isCleanTrackingLinks = Keys.CleanTrackingLinks.equals(key);
         boolean isCustomAppFont = Keys.CustomAppFont.equals(key);
         boolean isCustomStoragePath = Keys.CustomStoragePath.equals(key);
+        boolean isHiddenChatsVault = Keys.HiddenChatsVault.equals(key);
         boolean isGhostChatExceptions = Keys.GhostChatExceptions.equals(key);
 
         ImageView iconBadge = null;
@@ -1678,7 +1680,7 @@ public class SettingsActivity {
         }
 
         boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
-        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages || isConfirmBeforeSending || isAutoSplitLongMessages || isPrivateChatNotes || isCleanTrackingLinks || isCustomAppFont || isCustomStoragePath || isGhostChatExceptions;
+        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages || isConfirmBeforeSending || isAutoSplitLongMessages || isPrivateChatNotes || isCleanTrackingLinks || isCustomAppFont || isCustomStoragePath || isHiddenChatsVault || isGhostChatExceptions;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
         if (isInlinePicker) {
@@ -1793,6 +1795,8 @@ public class SettingsActivity {
                 valTv.setText(getCustomAppFontLabel());
             } else if (isCustomStoragePath) {
                 valTv.setText(getCustomStoragePathLabel());
+            } else if (isHiddenChatsVault) {
+                valTv.setText(getHiddenChatsVaultLabel());
             } else if (isGhostChatExceptions) {
                 valTv.setText(getGhostChatExceptionsLabel());
             } else {
@@ -1836,6 +1840,8 @@ public class SettingsActivity {
                     valTv.setText(getCustomAppFontLabel());
                 } else if (isCustomStoragePath) {
                     valTv.setText(getCustomStoragePathLabel());
+                } else if (isHiddenChatsVault) {
+                    valTv.setText(getHiddenChatsVaultLabel());
                 } else if (isGhostChatExceptions) {
                     valTv.setText(getGhostChatExceptionsLabel());
                 } else {
@@ -1951,6 +1957,12 @@ public class SettingsActivity {
                             StoragePathHooks.init();
                         }
                     });
+                } else if (isHiddenChatsVault) {
+                    HiddenChatsSheet.openFromSettings(context, p, () -> {
+                        boolean enabled = HiddenChatsConfig.isEnabled();
+                        item.setEnable(enabled);
+                        valTv.setText(getHiddenChatsVaultLabel());
+                    });
                 } else if (isGhostChatExceptions) {
                     GhostExceptionsSheet.show(context, p, () -> {
                         valTv.setText(getGhostChatExceptionsLabel());
@@ -2061,6 +2073,11 @@ public class SettingsActivity {
                     + Translator.get(Keys.StorageOrganizeByChat) + " "
                     + Translator.get(Keys.StorageSaveAllDownloads)
                     + " storage path download folder sdcard gallery nomedia media save organize";
+        } else if (isHiddenChatsVault) {
+            extraTerms = Translator.get(Keys.HiddenChatsBiometric) + " "
+                    + Translator.get(Keys.HiddenChatsNotifModeTitle) + " "
+                    + Translator.get(Keys.HiddenChatsStealthSettings)
+                    + " hidden chats vault lock pin fingerprint biometric decoy secret hide privacy";
         } else if (isGhostChatExceptions) {
             extraTerms = Translator.get(Keys.GhostAlwaysHide) + " "
                     + Translator.get(Keys.GhostAlwaysVisible) + " "
@@ -2357,6 +2374,13 @@ public class SettingsActivity {
                 Translator.get(Keys.CopyAttrOff),
                 Translator.get(Keys.StorageSummarySmart),
                 Translator.get(Keys.StorageSummaryCustom));
+    }
+
+    private String getHiddenChatsVaultLabel() {
+        return HiddenChatsConfig.formatSummaryLabel(
+                HiddenChatsConfig.load(context),
+                Translator.get(Keys.CopyAttrOff),
+                Translator.get(Keys.HiddenChatsStatusProtected));
     }
 
     private String getGhostChatExceptionsLabel() {

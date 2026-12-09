@@ -114,6 +114,14 @@ public class ClassNames {
     public static final String ACCOUNT_INSTANCE = "org.telegram.messenger.AccountInstance";
     public static final String PLUS_FORWARD_HELPER = "org.telegram.plus.PlusForwardHelper";
     public static final String DIALOGS_ACTIVITY = "org.telegram.ui.DialogsActivity";
+    public static final String ACTION_BAR_MENU_ITEM = "org.telegram.ui.ActionBar.ActionBarMenuItem";
+    public static final String TLRPC_DIALOG = "org.telegram.tgnet.TLRPC$Dialog";
+    public static final String DIALOGS_ADAPTER = "org.telegram.ui.Adapters.DialogsAdapter";
+    public static final String DIALOGS_SEARCH_ADAPTER = "org.telegram.ui.Adapters.DialogsSearchAdapter";
+    public static final String SEARCH_ADAPTER_HELPER = "org.telegram.ui.Adapters.SearchAdapterHelper";
+    public static final String SHARE_ALERT = "org.telegram.ui.Components.ShareAlert";
+    public static final String SHARE_DIALOGS_ADAPTER = "org.telegram.ui.Components.ShareAlert$ShareDialogsAdapter";
+    public static final String SHARE_SEARCH_ADAPTER = "org.telegram.ui.Components.ShareAlert$ShareSearchAdapter";
     public static final String DOWNLOAD_PROGRESS_ICON = "org.telegram.ui.DownloadProgressIcon";
     public static final String PROXY_DRAWABLE = "org.telegram.ui.Components.ProxyDrawable";
     public static final String PROXY_LIST_ACTIVITY = "org.telegram.ui.ProxyListActivity";

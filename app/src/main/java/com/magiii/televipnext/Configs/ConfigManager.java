@@ -33,6 +33,8 @@ import com.magiii.televipnext.features.ghostMode.GhostMode;
 import com.magiii.televipnext.features.ghostMode.GhostPolicy;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
 import com.magiii.televipnext.features.ghostMode.OutgoingReadTimeHook;
+import com.magiii.televipnext.features.hiddenChats.HiddenChatsConfig;
+import com.magiii.televipnext.features.hiddenChats.HiddenChatsHooks;
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
 import com.magiii.televipnext.features.privacy.CleanLinksHooks;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
@@ -109,6 +111,7 @@ public class ConfigManager {
     public static ConfigItem showOutgoingReadTime;
     public static ConfigItem hidePhone;
     public static ConfigItem cleanTrackingLinks;
+    public static ConfigItem hiddenChatsVault;
     public static ConfigItem hideOnline;
     public static ConfigItem onlineInfo;
 
@@ -274,6 +277,11 @@ public class ConfigManager {
 
         cleanTrackingLinks = new ConfigItem(ConfigItem.TEXT, Keys.CleanTrackingLinks, CleanLinksConfig.isEnabled(), CleanLinksHooks::init);
         items.add(cleanTrackingLinks);
+
+        hiddenChatsVault = new ConfigItem(ConfigItem.TEXT, Keys.HiddenChatsVault, HiddenChatsConfig.isEnabled(), HiddenChatsHooks::init);
+        if (!HiddenChatsConfig.isStealthHiddenInSettings()) {
+            items.add(hiddenChatsVault);
+        }
 
         hideOnline = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideOnline, false, ConfigPreferences.getBoolean(Keys.HideOnline), () -> {
             GhostMode.init();
@@ -948,6 +956,7 @@ public class ConfigManager {
             GhostMode.init();
             OutgoingReadTimeHook.init();
             ChatNotesHooks.init();
+            HiddenChatsHooks.init();
             EditOnlineTextView.init();
             if (!ClientManager.is(ClientManager.Client.Telegraph)
                     && !ClientManager.is(ClientManager.Client.Nekogram)

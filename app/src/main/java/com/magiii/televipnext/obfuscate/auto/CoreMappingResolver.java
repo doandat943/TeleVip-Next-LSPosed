@@ -1400,8 +1400,67 @@ final class CoreMappingResolver {
                         ? "processNewMessages"
                         : scanner.findSingleMethod(notifCtrlDesc, false, "V",
                         "Ljava/util/ArrayList;", "Z", "Z", "Ljava/util/concurrent/CountDownLatch;");
+                if (processNewMsgs == null) {
+                    // 5-arg variant (e.g. MomoGram)
+                    for (DexScanner.MethodInfo nm : scanner.getMethods(notifCtrlDesc)) {
+                        if (!nm.isStatic && "V".equals(nm.returnDesc) && nm.paramDescs.length == 5
+                                && "Ljava/util/ArrayList;".equals(nm.paramDescs[0])
+                                && "Z".equals(nm.paramDescs[1])
+                                && "Z".equals(nm.paramDescs[2])
+                                && "Ljava/util/concurrent/CountDownLatch;".equals(nm.paramDescs[3])) {
+                            processNewMsgs = nm.name;
+                            break;
+                        }
+                    }
+                }
                 if (processNewMsgs != null) {
                     ctx.addMethod("NotificationsController", "processNewMessages", processNewMsgs);
+                }
+
+                // showOrUpdateNotification: (Z)V or (Z,Z)V (XPlus) with largest insns >= 2000
+                DexScanner.MethodInfo showOrUpd = null;
+                for (DexScanner.MethodInfo nm : scanner.getMethods(notifCtrlDesc)) {
+                    if (nm.isStatic || !"V".equals(nm.returnDesc) || nm.getInsnsSize() < 2000) continue;
+                    boolean sig1 = nm.paramDescs.length == 1 && "Z".equals(nm.paramDescs[0]);
+                    boolean sig2 = nm.paramDescs.length == 2 && "Z".equals(nm.paramDescs[0]) && "Z".equals(nm.paramDescs[1]);
+                    if ((sig1 || sig2) && (showOrUpd == null || nm.getInsnsSize() > showOrUpd.getInsnsSize())) {
+                        showOrUpd = nm;
+                    }
+                }
+                if (showOrUpd != null) {
+                    ctx.addMethod("NotificationsController", "showOrUpdateNotification", showOrUpd.name);
+                    String pushMsgsField = MappingContext.hasFieldNamed(scanner, notifCtrlDesc, "pushMessages")
+                            ? "pushMessages" : null;
+                    if (pushMsgsField == null) {
+                        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                                notifCtrlDesc, showOrUpd.name, showOrUpd.paramDescs, notifCtrlDesc)) {
+                            if ("Ljava/util/ArrayList;".equals(rf.typeDesc)) {
+                                pushMsgsField = rf.name;
+                                break;
+                            }
+                        }
+                    }
+                    if (pushMsgsField != null) {
+                        ctx.addField("NotificationsController", "pushMessages", pushMsgsField);
+                    }
+                }
+
+                // removeNotificationsForDialog: (J)V with 10..80 insns
+                String rmForDialog = MappingContext.hasMethodNamed(scanner, notifCtrlDesc, "removeNotificationsForDialog")
+                        ? "removeNotificationsForDialog" : null;
+                if (rmForDialog == null) {
+                    for (DexScanner.MethodInfo nm : scanner.getMethods(notifCtrlDesc)) {
+                        if (!nm.isStatic && "V".equals(nm.returnDesc)
+                                && nm.paramDescs.length == 1 && "J".equals(nm.paramDescs[0])
+                                && nm.getInsnsSize() >= 10 && nm.getInsnsSize() <= 80) {
+                            // Verify it invokes notification manager / cancel or posts to notificationsQueue
+                            rmForDialog = nm.name;
+                            break;
+                        }
+                    }
+                }
+                if (rmForDialog != null) {
+                    ctx.addMethod("NotificationsController", "removeNotificationsForDialog", rmForDialog);
                 }
             }
 

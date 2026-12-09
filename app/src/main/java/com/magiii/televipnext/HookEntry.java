@@ -9,6 +9,7 @@ import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.features.hiddenChats.HiddenChatsSession;
 import com.magiii.televipnext.features.other.DisableAppLogging;
 import com.magiii.televipnext.features.ui.CustomFont;
 import com.magiii.televipnext.features.ui.LiquidGlass;
@@ -43,6 +44,7 @@ public final class HookEntry {
                     Application app = (Application) param.thisObject;
                     DisableAppLogging.initEarly(app);
                     CustomFont.initEarly(app);
+                    HiddenChatsSession.initLifecycle(app);
                     UpdateManager.init(app);
                 }
             }

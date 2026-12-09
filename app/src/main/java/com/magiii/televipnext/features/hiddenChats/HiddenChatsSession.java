@@ -1,0 +1,234 @@
+package com.magiii.televipnext.features.hiddenChats;
+
+import android.app.Activity;
+import android.app.Application;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.WindowManager;
+
+import com.magiii.televipnext.application.AndroidUtilities;
+import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.xposed.ReflectHelper;
+
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * Manages the in-memory unlock session, background/screen-off auto-lock, automatic dismissal of
+ * open hidden {@code ChatActivity} fragments, and {@code FLAG_SECURE} window protection.
+ */
+public final class HiddenChatsSession {
+
+    private static final Object LOCK = new Object();
+    private static volatile boolean lifecycleRegistered = false;
+
+    private static volatile boolean unlocked = false;
+    private static volatile boolean decoySession = false;
+    private static volatile long backgroundSinceMs = 0L;
+
+    private static final AtomicInteger STARTED_ACTIVITIES = new AtomicInteger(0);
+    private static final Map<Object, Boolean> OPEN_HIDDEN_CHATS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Activity, Boolean> SECURED_ACTIVITIES =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
+    private static final class MainHandlerHolder {
+        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
+    }
+
+    private static final Runnable DELAYED_LOCK_TASK = () -> {
+        if (STARTED_ACTIVITIES.get() <= 0) {
+            lockNow();
+        }
+    };
+
+    private HiddenChatsSession() {}
+
+    public static void initLifecycle(Application app) {
+        if (app == null || lifecycleRegistered) return;
+        synchronized (LOCK) {
+            if (lifecycleRegistered) return;
+            lifecycleRegistered = true;
+            try {
+                app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+                    @Override public void onActivityCreated(Activity a, Bundle b) {}
+                    @Override public void onActivityResumed(Activity a) {
+                        checkElapsedBackgroundLock();
+                    }
+                    @Override public void onActivityPaused(Activity a) {}
+                    @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
+                    @Override public void onActivityDestroyed(Activity a) {
+                        SECURED_ACTIVITIES.remove(a);
+                    }
+
+                    @Override
+                    public void onActivityStarted(Activity a) {
+                        int count = STARTED_ACTIVITIES.incrementAndGet();
+                        if (count == 1) {
+                            MainHandlerHolder.INSTANCE.removeCallbacks(DELAYED_LOCK_TASK);
+                            checkElapsedBackgroundLock();
+                            backgroundSinceMs = 0L;
+                        }
+                    }
+
+                    @Override
+                    public void onActivityStopped(Activity a) {
+                        int count = STARTED_ACTIVITIES.decrementAndGet();
+                        if (count <= 0) {
+                            STARTED_ACTIVITIES.set(0);
+                            onAppEnteredBackground();
+                        }
+                    }
+                });
+
+                IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+                app.registerReceiver(new BroadcastReceiver() {
+                    @Override
+                    public void onReceive(Context context, Intent intent) {
+                        if (Intent.ACTION_SCREEN_OFF.equals(intent != null ? intent.getAction() : null)) {
+                            lockNow();
+                        }
+                    }
+                }, filter);
+            } catch (Throwable t) {
+                lifecycleRegistered = false;
+                Logger.e(t);
+            }
+        }
+    }
+
+    public static boolean isUnlocked() {
+        return unlocked;
+    }
+
+    public static boolean isDecoySession() {
+        return unlocked && decoySession;
+    }
+
+    public static void markUnlocked(boolean decoy) {
+        unlocked = true;
+        decoySession = decoy;
+        backgroundSinceMs = 0L;
+        MainHandlerHolder.INSTANCE.removeCallbacks(DELAYED_LOCK_TASK);
+    }
+
+    public static void registerOpenHiddenChat(Object chatActivityObj, Activity hostActivity) {
+        if (chatActivityObj != null) {
+            OPEN_HIDDEN_CHATS.put(chatActivityObj, Boolean.TRUE);
+        }
+        if (hostActivity != null && HiddenChatsConfig.load().flagSecureEnabled) {
+            applyFlagSecure(hostActivity, true);
+        }
+    }
+
+    public static void unregisterOpenHiddenChat(Object chatActivityObj, Activity hostActivity) {
+        if (chatActivityObj != null) {
+            OPEN_HIDDEN_CHATS.remove(chatActivityObj);
+        }
+        if (hostActivity != null && OPEN_HIDDEN_CHATS.isEmpty()) {
+            applyFlagSecure(hostActivity, false);
+        }
+    }
+
+    public static void applyFlagSecure(Activity activity, boolean secure) {
+        if (activity == null || activity.isFinishing() || activity.getWindow() == null) return;
+        AndroidUtilities.runOnUIThread(() -> {
+            try {
+                if (secure) {
+                    activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                    SECURED_ACTIVITIES.put(activity, Boolean.TRUE);
+                } else if (SECURED_ACTIVITIES.remove(activity) != null) {
+                    activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                }
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    public static void lockNow() {
+        boolean wasOpen = unlocked || !OPEN_HIDDEN_CHATS.isEmpty();
+        unlocked = false;
+        decoySession = false;
+        backgroundSinceMs = 0L;
+        MainHandlerHolder.INSTANCE.removeCallbacks(DELAYED_LOCK_TASK);
+        if (!wasOpen) return;
+
+        AndroidUtilities.runOnUIThread(() -> {
+            List<Object> chats;
+            synchronized (OPEN_HIDDEN_CHATS) {
+                chats = new ArrayList<>(OPEN_HIDDEN_CHATS.keySet());
+                OPEN_HIDDEN_CHATS.clear();
+            }
+            for (Object chatObj : chats) {
+                finishFragmentImmediate(chatObj);
+            }
+            List<Activity> acts;
+            synchronized (SECURED_ACTIVITIES) {
+                acts = new ArrayList<>(SECURED_ACTIVITIES.keySet());
+                SECURED_ACTIVITIES.clear();
+            }
+            for (Activity act : acts) {
+                try {
+                    if (act != null && !act.isFinishing() && act.getWindow() != null) {
+                        act.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                    }
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    private static void onAppEnteredBackground() {
+        if (!unlocked && OPEN_HIDDEN_CHATS.isEmpty()) return;
+        HiddenChatsConfig.State cfg = HiddenChatsConfig.load();
+        if (cfg.autoLockSeconds <= 0) {
+            lockNow();
+        } else {
+            backgroundSinceMs = System.currentTimeMillis();
+            MainHandlerHolder.INSTANCE.removeCallbacks(DELAYED_LOCK_TASK);
+            MainHandlerHolder.INSTANCE.postDelayed(DELAYED_LOCK_TASK, cfg.autoLockSeconds * 1000L);
+        }
+    }
+
+    private static void checkElapsedBackgroundLock() {
+        if (!unlocked) return;
+        long bg = backgroundSinceMs;
+        if (bg <= 0L) return;
+        HiddenChatsConfig.State cfg = HiddenChatsConfig.load();
+        if (cfg.autoLockSeconds <= 0
+                || (System.currentTimeMillis() - bg) >= cfg.autoLockSeconds * 1000L) {
+            lockNow();
+        }
+    }
+
+    private static void finishFragmentImmediate(Object fragmentObj) {
+        if (fragmentObj == null) return;
+        try {
+            String mBool = Obfuscate.getMethodName("BaseFragment", "finishFragmentBool");
+            Method m = ReflectHelper.findMethodInHierarchy(fragmentObj.getClass(), mBool, boolean.class);
+            if (m == null && !"finishFragment".equals(mBool)) {
+                m = ReflectHelper.findMethodInHierarchy(fragmentObj.getClass(), "finishFragment", boolean.class);
+            }
+            if (m != null) {
+                m.setAccessible(true);
+                m.invoke(fragmentObj, false);
+                return;
+            }
+            String m0 = Obfuscate.getMethodName("BaseFragment", "finishFragment");
+            Method zero = ReflectHelper.findMethodInHierarchy(fragmentObj.getClass(), m0);
+            if (zero != null) {
+                zero.setAccessible(true);
+                zero.invoke(fragmentObj);
+            }
+        } catch (Throwable ignored) {}
+    }
+}

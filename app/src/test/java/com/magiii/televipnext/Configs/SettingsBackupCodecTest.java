@@ -65,6 +65,8 @@ public class SettingsBackupCodecTest {
         prefs.put("LocalAllChatsIndex_0", 2);
         prefs.put("showDeletedExcludedChats", "-100333\tPrivate Group");
         prefs.put("ghostPerChatOverrides", "[{\"id\":123,\"m\":1,\"t\":\"Secret Ghost Friend\"}]");
+        prefs.put(Keys.HiddenChatsVault, true);
+        prefs.put("vault_state_json", "{\"pinHash\":\"SECRET_PIN_HASH\",\"hiddenDialogs\":{\"0\":[777666555]}}");
 
         // Runtime / HTTP caches & one-time gates (MUST BE EXCLUDED)
         prefs.put(Keys.ProxyScraperPeerCache, "123:proxymtproto=999:888");
@@ -121,6 +123,9 @@ public class SettingsBackupCodecTest {
         assertFalse(safeExport.json.contains("showDeletedExcludedChats"));
         assertFalse(safeExport.json.contains("ghostPerChatOverrides"));
         assertFalse(safeExport.json.contains("Secret Ghost Friend"));
+        assertFalse(safeExport.json.contains("SECRET_PIN_HASH"));
+        assertFalse(safeExport.json.contains("777666555"));
+        assertFalse(safeExport.json.contains(Keys.HiddenChatsVault));
         assertFalse(safeExport.json.contains("Private Group"));
         assertFalse(safeExport.json.contains("ProxyScraperPeerCache"));
         assertFalse(safeExport.json.contains("WelcomeJoinDismissed"));

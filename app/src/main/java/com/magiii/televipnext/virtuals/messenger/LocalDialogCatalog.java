@@ -59,21 +59,59 @@ public final class LocalDialogCatalog {
      * for {@code account} in O(log N) time without iterating or resolving titles/usernames.
      */
     public static boolean hasDialog(int account, long dialogId) {
-        if (dialogId == 0L) return false;
+        return getDialogObject(account, dialogId) != null;
+    }
+
+    public static Object getDialogObject(int account, long dialogId) {
+        if (dialogId == 0L) return null;
         try {
             MessagesController mcWrap = MessagesController.getInstance(account);
             Object mc = mcWrap != null ? mcWrap.getMessagesControllerObject() : null;
-            if (mc == null) return false;
+            if (mc == null) return null;
             Field dictField = resolveDialogsDictField(mc.getClass());
-            if (dictField == null) return false;
+            if (dictField == null) return null;
             Object dict = dictField.get(mc);
-            if (dict == null) return false;
+            if (dict == null) return null;
             Method getM = resolveLsaGetMethod(dict.getClass());
             if (getM != null) {
-                return getM.invoke(dict, dialogId) != null;
+                return getM.invoke(dict, dialogId);
             }
         } catch (Throwable ignored) {}
-        return false;
+        return null;
+    }
+
+    public static int getDialogUnreadCount(int account, long dialogId) {
+        Object dialog = getDialogObject(account, dialogId);
+        if (dialog == null) return 0;
+        try {
+            String fld = Obfuscate.getFieldName("TLRPC$Dialog", "unread_count");
+            Field f = ReflectHelper.findFieldIfExists(dialog.getClass(), fld);
+            if (f == null && !"unread_count".equals(fld)) {
+                f = ReflectHelper.findFieldIfExists(dialog.getClass(), "unread_count");
+            }
+            if (f != null && f.getType() == int.class) {
+                f.setAccessible(true);
+                return Math.max(0, f.getInt(dialog));
+            }
+        } catch (Throwable ignored) {}
+        return 0;
+    }
+
+    public static int getDialogLastMessageDate(int account, long dialogId) {
+        Object dialog = getDialogObject(account, dialogId);
+        if (dialog == null) return 0;
+        try {
+            String fld = Obfuscate.getFieldName("TLRPC$Dialog", "last_message_date");
+            Field f = ReflectHelper.findFieldIfExists(dialog.getClass(), fld);
+            if (f == null && !"last_message_date".equals(fld)) {
+                f = ReflectHelper.findFieldIfExists(dialog.getClass(), "last_message_date");
+            }
+            if (f != null && f.getType() == int.class) {
+                f.setAccessible(true);
+                return Math.max(0, f.getInt(dialog));
+            }
+        } catch (Throwable ignored) {}
+        return 0;
     }
 
     private static Method resolveLsaGetMethod(Class<?> lsaCls) {
