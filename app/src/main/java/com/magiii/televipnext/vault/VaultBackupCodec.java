@@ -7,6 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.magiii.televipnext.vault.VaultModels.AccountState;
+import com.magiii.televipnext.vault.VaultModels.ChatNote;
 import com.magiii.televipnext.vault.VaultModels.ChatRefItem;
 import com.magiii.televipnext.vault.VaultModels.DeletedEntry;
 import com.magiii.televipnext.vault.VaultModels.EditedRecord;
@@ -56,6 +57,7 @@ public final class VaultBackupCodec {
     public static final int MAX_JSON_BYTES = 16 * 1024 * 1024;
     public static final int MAX_EXPORT_RAW_BYTES = 64 * 1024;
     public static final int MAX_ZIP_ENTRIES = 5000;
+    public static final int MAX_CHAT_NOTE_LENGTH = 8192;
     private static final int COPY_BUF_BYTES = 16 * 1024;
 
     private static final Gson PRETTY_GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
@@ -65,16 +67,27 @@ public final class VaultBackupCodec {
         public final int editedCount;
         public final int mediaFilesPacked;
         public final int accountStateCount;
+        public final int chatNotesCount;
 
         public ExportResult(int deletedCount, int editedCount, int mediaFilesPacked) {
-            this(deletedCount, editedCount, mediaFilesPacked, 0);
+            this(deletedCount, editedCount, mediaFilesPacked, 0, 0);
         }
 
         public ExportResult(int deletedCount, int editedCount, int mediaFilesPacked, int accountStateCount) {
+            this(deletedCount, editedCount, mediaFilesPacked, accountStateCount, 0);
+        }
+
+        public ExportResult(
+                int deletedCount,
+                int editedCount,
+                int mediaFilesPacked,
+                int accountStateCount,
+                int chatNotesCount) {
             this.deletedCount = deletedCount;
             this.editedCount = editedCount;
             this.mediaFilesPacked = mediaFilesPacked;
             this.accountStateCount = accountStateCount;
+            this.chatNotesCount = Math.max(0, chatNotesCount);
         }
     }
 
@@ -91,6 +104,7 @@ public final class VaultBackupCodec {
         public final int deletedCount;
         public final int editedCount;
         public final int accountStateCount;
+        public final int chatNotesCount;
 
         public BackupSummary(
                 boolean validFormat,
@@ -101,6 +115,20 @@ public final class VaultBackupCodec {
                 int deletedCount,
                 int editedCount,
                 int accountStateCount) {
+            this(validFormat, isSettingsBackup, ownerUserId, ownerLabel, exportedAtMs,
+                    deletedCount, editedCount, accountStateCount, 0);
+        }
+
+        public BackupSummary(
+                boolean validFormat,
+                boolean isSettingsBackup,
+                long ownerUserId,
+                String ownerLabel,
+                long exportedAtMs,
+                int deletedCount,
+                int editedCount,
+                int accountStateCount,
+                int chatNotesCount) {
             this.validFormat = validFormat;
             this.isSettingsBackup = isSettingsBackup;
             this.ownerUserId = Math.max(0L, ownerUserId);
@@ -109,14 +137,15 @@ public final class VaultBackupCodec {
             this.deletedCount = deletedCount;
             this.editedCount = editedCount;
             this.accountStateCount = accountStateCount;
+            this.chatNotesCount = Math.max(0, chatNotesCount);
         }
 
         public static BackupSummary invalid(boolean isSettingsBackup) {
-            return new BackupSummary(false, isSettingsBackup, 0L, "", 0L, 0, 0, 0);
+            return new BackupSummary(false, isSettingsBackup, 0L, "", 0L, 0, 0, 0, 0);
         }
 
         public int totalEntries() {
-            return deletedCount + editedCount + accountStateCount;
+            return deletedCount + editedCount + accountStateCount + chatNotesCount;
         }
     }
 
@@ -128,13 +157,15 @@ public final class VaultBackupCodec {
         public final long ownerUserId;
         public final String ownerLabel;
         public final AccountState accountState;
+        public final List<ChatNote> chatNotes;
 
         public ImportBundle(
                 boolean validFormat,
                 List<DeletedEntry> deletedEntries,
                 List<EditedRecord> editedRecords,
                 int mediaRestoredCount) {
-            this(validFormat, deletedEntries, editedRecords, mediaRestoredCount, 0L, "", AccountState.empty());
+            this(validFormat, deletedEntries, editedRecords, mediaRestoredCount,
+                    0L, "", AccountState.empty(), Collections.emptyList());
         }
 
         public ImportBundle(
@@ -145,6 +176,19 @@ public final class VaultBackupCodec {
                 long ownerUserId,
                 String ownerLabel,
                 AccountState accountState) {
+            this(validFormat, deletedEntries, editedRecords, mediaRestoredCount,
+                    ownerUserId, ownerLabel, accountState, Collections.emptyList());
+        }
+
+        public ImportBundle(
+                boolean validFormat,
+                List<DeletedEntry> deletedEntries,
+                List<EditedRecord> editedRecords,
+                int mediaRestoredCount,
+                long ownerUserId,
+                String ownerLabel,
+                AccountState accountState,
+                List<ChatNote> chatNotes) {
             this.validFormat = validFormat;
             this.deletedEntries = deletedEntries != null ? deletedEntries : Collections.emptyList();
             this.editedRecords = editedRecords != null ? editedRecords : Collections.emptyList();
@@ -152,6 +196,7 @@ public final class VaultBackupCodec {
             this.ownerUserId = Math.max(0L, ownerUserId);
             this.ownerLabel = ownerLabel != null ? ownerLabel : "";
             this.accountState = accountState != null ? accountState : AccountState.empty();
+            this.chatNotes = chatNotes != null ? chatNotes : Collections.emptyList();
         }
 
         public static ImportBundle invalid() {
@@ -159,7 +204,7 @@ public final class VaultBackupCodec {
         }
 
         public int totalEntries() {
-            return deletedEntries.size() + editedRecords.size() + accountState.totalItemCount();
+            return deletedEntries.size() + editedRecords.size() + accountState.totalItemCount() + chatNotes.size();
         }
     }
 
@@ -192,6 +237,18 @@ public final class VaultBackupCodec {
             AccountState accountState,
             long ownerUserId,
             String ownerLabel) {
+        return serializeToJson(deletedEntries, editedRecords, includeMediaRefs,
+                accountState, ownerUserId, ownerLabel, null);
+    }
+
+    public static String serializeToJson(
+            List<DeletedEntry> deletedEntries,
+            List<EditedRecord> editedRecords,
+            boolean includeMediaRefs,
+            AccountState accountState,
+            long ownerUserId,
+            String ownerLabel,
+            List<ChatNote> chatNotes) {
         JsonObject root = new JsonObject();
         root.addProperty("format", FORMAT_ID);
         root.addProperty("version", SCHEMA_VERSION);
@@ -265,6 +322,22 @@ public final class VaultBackupCodec {
             modules.add("account_state", serializeAccountState(cleanState));
         }
 
+        List<ChatNote> cleanNotes = sanitizeChatNotes(chatNotes);
+        if (!cleanNotes.isEmpty()) {
+            JsonArray notesArr = new JsonArray();
+            for (ChatNote n : cleanNotes) {
+                JsonObject obj = new JsonObject();
+                obj.addProperty("dialog_id", n.dialogId);
+                obj.addProperty("dialog_title", n.dialogTitle);
+                obj.addProperty("note_text", n.noteText);
+                obj.addProperty("pinned", n.pinned);
+                obj.addProperty("created_at", n.createdAtMs);
+                obj.addProperty("updated_at", n.updatedAtMs);
+                notesArr.add(obj);
+            }
+            modules.add("chat_notes", notesArr);
+        }
+
         root.add("modules", modules);
         return PRETTY_GSON.toJson(root) + "\n";
     }
@@ -292,6 +365,19 @@ public final class VaultBackupCodec {
             AccountState accountState,
             long ownerUserId,
             String ownerLabel) throws IOException {
+        return exportToZip(out, deletedEntries, editedRecords, includeMedia,
+                accountState, ownerUserId, ownerLabel, null);
+    }
+
+    public static ExportResult exportToZip(
+            OutputStream out,
+            List<DeletedEntry> deletedEntries,
+            List<EditedRecord> editedRecords,
+            boolean includeMedia,
+            AccountState accountState,
+            long ownerUserId,
+            String ownerLabel,
+            List<ChatNote> chatNotes) throws IOException {
         if (out == null) throw new IOException("Output stream is null");
 
         List<DeletedEntry> safeDel = new ArrayList<>();
@@ -307,9 +393,10 @@ public final class VaultBackupCodec {
             }
         }
         AccountState safeState = sanitizeAccountState(accountState);
+        List<ChatNote> safeNotes = sanitizeChatNotes(chatNotes);
 
         String manifestJson = serializeToJson(
-                safeDel, safeEdit, includeMedia, safeState, ownerUserId, ownerLabel);
+                safeDel, safeEdit, includeMedia, safeState, ownerUserId, ownerLabel, safeNotes);
         byte[] manifestBytes = manifestJson.getBytes(StandardCharsets.UTF_8);
 
         int packedMedia = 0;
@@ -352,7 +439,7 @@ public final class VaultBackupCodec {
             zos.finish();
         }
 
-        return new ExportResult(safeDel.size(), safeEdit.size(), packedMedia, safeState.totalItemCount());
+        return new ExportResult(safeDel.size(), safeEdit.size(), packedMedia, safeState.totalItemCount(), safeNotes.size());
     }
 
     // =========================================================================
@@ -443,7 +530,8 @@ public final class VaultBackupCodec {
                 exportedAt,
                 parsed.deletedEntries.size(),
                 parsed.editedRecords.size(),
-                parsed.accountState.totalItemCount());
+                parsed.accountState.totalItemCount(),
+                parsed.chatNotes.size());
     }
 
     /**
@@ -562,7 +650,8 @@ public final class VaultBackupCodec {
                         0,
                         parsed.ownerUserId,
                         parsed.ownerLabel,
-                        parsed.accountState);
+                        parsed.accountState,
+                        parsed.chatNotes);
             }
 
             // Atomically commit only referenced media files into mediaDir, namespaced strictly to
@@ -628,7 +717,8 @@ public final class VaultBackupCodec {
                     committedCount,
                     parsed.ownerUserId,
                     parsed.ownerLabel,
-                    parsed.accountState);
+                    parsed.accountState,
+                    parsed.chatNotes);
         } finally {
             if (stagingDir != null) {
                 deleteDirRecursively(stagingDir);
@@ -747,8 +837,56 @@ public final class VaultBackupCodec {
         long ownerUserId = Math.max(0L, getLong(root, "owner_user_id", 0L));
         String ownerLabel = getString(root, "owner_label", "");
         AccountState accountState = parseAccountState(modules.get("account_state"));
+        List<ChatNote> chatNotes = parseChatNotes(modules.get("chat_notes"), targetAccount);
 
-        return new ImportBundle(true, deletedOut, editedOut, 0, ownerUserId, ownerLabel, accountState);
+        return new ImportBundle(true, deletedOut, editedOut, 0, ownerUserId, ownerLabel, accountState, chatNotes);
+    }
+
+    private static List<ChatNote> sanitizeChatNotes(List<ChatNote> notes) {
+        if (notes == null || notes.isEmpty()) return Collections.emptyList();
+        LinkedHashMap<Long, ChatNote> dedup = new LinkedHashMap<>();
+        for (ChatNote n : notes) {
+            if (n == null || n.dialogId == 0L) continue;
+            String text = n.noteText != null ? n.noteText.trim() : "";
+            if (text.isEmpty()) continue;
+            if (text.length() > MAX_CHAT_NOTE_LENGTH) {
+                text = text.substring(0, MAX_CHAT_NOTE_LENGTH);
+            }
+            String title = n.dialogTitle != null ? n.dialogTitle.trim() : "";
+            ChatNote clean = new ChatNote(
+                    n.account, n.dialogId, title, text, n.pinned, n.createdAtMs, n.updatedAtMs);
+            ChatNote prev = dedup.get(clean.dialogId);
+            if (prev == null || clean.updatedAtMs >= prev.updatedAtMs) {
+                dedup.put(clean.dialogId, clean);
+            }
+        }
+        return new ArrayList<>(dedup.values());
+    }
+
+    private static List<ChatNote> parseChatNotes(JsonElement el, int targetAccount) {
+        if (el == null || !el.isJsonArray()) return Collections.emptyList();
+        LinkedHashMap<Long, ChatNote> dedup = new LinkedHashMap<>();
+        long now = System.currentTimeMillis();
+        for (JsonElement item : el.getAsJsonArray()) {
+            if (item == null || !item.isJsonObject()) continue;
+            JsonObject obj = item.getAsJsonObject();
+            long dialogId = getLong(obj, "dialog_id", 0L);
+            String text = getString(obj, "note_text", "").trim();
+            if (dialogId == 0L || text.isEmpty()) continue;
+            if (text.length() > MAX_CHAT_NOTE_LENGTH) {
+                text = text.substring(0, MAX_CHAT_NOTE_LENGTH);
+            }
+            String title = getString(obj, "dialog_title", "").trim();
+            boolean pinned = getBoolean(obj, "pinned", false);
+            long created = Math.max(0L, getLong(obj, "created_at", now));
+            long updated = Math.max(created, getLong(obj, "updated_at", created));
+            ChatNote note = new ChatNote(targetAccount, dialogId, title, text, pinned, created, updated);
+            ChatNote prev = dedup.get(dialogId);
+            if (prev == null || note.updatedAtMs >= prev.updatedAtMs) {
+                dedup.put(dialogId, note);
+            }
+        }
+        return new ArrayList<>(dedup.values());
     }
 
     private static AccountState sanitizeAccountState(AccountState state) {

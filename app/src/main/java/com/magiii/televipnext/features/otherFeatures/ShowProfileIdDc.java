@@ -31,6 +31,7 @@ import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.features.notes.ChatNotesProfileHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -483,6 +484,7 @@ public class ShowProfileIdDc {
                 int removedDcRow = removeRowField(profileObj, nativeDcRowField, rowFields, rowCountField, rc);
                 if (removedDcRow >= 0) {
                     rc--;
+                    ChatNotesProfileHook.onRowRemoved(profileObj, removedDcRow);
                     infoSectionPos = adjustIndexAfterRemoval(infoSectionPos, removedDcRow);
                     usernamePos = adjustIndexAfterRemoval(usernamePos, removedDcRow);
                     lastInfoPos = adjustIndexAfterRemoval(lastInfoPos, removedDcRow);
@@ -517,6 +519,7 @@ public class ShowProfileIdDc {
             }
             rowCountField.setInt(profileObj, rc + 1);
             setIdDcRow(profileObj, insertPos);
+            ChatNotesProfileHook.onRowInserted(profileObj, insertPos);
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -1237,6 +1240,20 @@ public class ShowProfileIdDc {
             Integer idRow = ID_DC_ROWS.get(profileObj);
             if (idRow != null && idRow > removedPos) {
                 ID_DC_ROWS.put(profileObj, idRow - 1);
+            }
+        }
+    }
+
+    /**
+     * Adjusts the injected ID/DC row position when another feature (such as ChatNotesProfileHook)
+     * inserts a row at or before it in ProfileActivity#updateRowsIds.
+     */
+    public static void onRowInserted(Object profileObj, int insertPos) {
+        if (profileObj == null || insertPos < 0) return;
+        synchronized (ID_DC_ROWS) {
+            Integer idRow = ID_DC_ROWS.get(profileObj);
+            if (idRow != null && idRow >= insertPos) {
+                ID_DC_ROWS.put(profileObj, idRow + 1);
             }
         }
     }

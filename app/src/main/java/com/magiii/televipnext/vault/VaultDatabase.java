@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.messages.MessageStorage;
+import com.magiii.televipnext.vault.VaultModels.ChatNote;
 import com.magiii.televipnext.vault.VaultModels.DeletedEntry;
 import com.magiii.televipnext.vault.VaultModels.DialogSummary;
 import com.magiii.televipnext.vault.VaultModels.EditedMessageSummary;
@@ -32,9 +33,10 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class VaultDatabase extends SQLiteOpenHelper {
 
-    private static final int DB_VERSION = 1;
+    private static final int DB_VERSION = 2;
     private static final String TABLE_DELETED = "deleted_messages";
     private static final String TABLE_EDITED = "edited_messages";
+    private static final String TABLE_CHAT_NOTES = "chat_notes";
     private static final int MAX_CACHE_ENTRIES = 8192;
 
     private static volatile VaultDatabase instance;
@@ -44,6 +46,9 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     private static final ConcurrentHashMap<String, Long> DELETED_AT_CACHE = new ConcurrentHashMap<>();
     // Lock-free UI-thread lookup: "account:dialogId:msgId" -> message has recorded edit history
     private static final Set<String> EDITED_KEYS_CACHE = ConcurrentHashMap.newKeySet();
+    // Lock-free UI-thread lookup: "account:dialogId" -> private ChatNote
+    private static final ConcurrentHashMap<String, ChatNote> NOTES_CACHE = new ConcurrentHashMap<>();
+    private static volatile boolean notesCacheWarmed = false;
 
     public VaultDatabase(Context context) {
         super(context, VaultPaths.getDatabasePath(), null, DB_VERSION);
@@ -105,6 +110,18 @@ public final class VaultDatabase extends SQLiteOpenHelper {
                 + ");");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_vault_edit_acc_at ON " + TABLE_EDITED + " (account, edited_at DESC);");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_vault_edit_acc_dialog ON " + TABLE_EDITED + " (account, dialog_id, edited_at DESC);");
+
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_CHAT_NOTES + " ("
+                + "account INTEGER NOT NULL, "
+                + "dialog_id INTEGER NOT NULL, "
+                + "dialog_title TEXT DEFAULT '', "
+                + "note_text TEXT NOT NULL DEFAULT '', "
+                + "pinned INTEGER DEFAULT 0, "
+                + "created_at INTEGER NOT NULL, "
+                + "updated_at INTEGER NOT NULL, "
+                + "PRIMARY KEY (account, dialog_id)"
+                + ");");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_vault_notes_acc_upd ON " + TABLE_CHAT_NOTES + " (account, pinned DESC, updated_at DESC);");
     }
 
     @Override
@@ -125,6 +142,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
                 if (db == null) return;
                 if (db.loadRecentTimestampsIntoCache()) {
                     db.loadEditedKeysIntoCache();
+                    db.loadChatNotesIntoCache();
                     cacheWarmed = true;
                 }
             });
@@ -160,6 +178,45 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         } finally {
             closeQuietly(c);
         }
+    }
+
+    private void loadChatNotesIntoCache() {
+        Cursor c = null;
+        try {
+            SQLiteDatabase db = getReadableDatabase();
+            c = db.rawQuery("SELECT account, dialog_id, dialog_title, note_text, pinned, created_at, updated_at FROM "
+                    + TABLE_CHAT_NOTES, null);
+            while (c.moveToNext()) {
+                ChatNote note = readChatNote(c);
+                if (!note.noteText.isEmpty()) {
+                    NOTES_CACHE.put(noteCacheKey(note.account, note.dialogId), note);
+                }
+            }
+            notesCacheWarmed = true;
+        } catch (Throwable ignored) {
+        } finally {
+            closeQuietly(c);
+        }
+    }
+
+    private static String noteCacheKey(int account, long dialogId) {
+        return account + ":" + dialogId;
+    }
+
+    public static ChatNote getNoteFast(int account, long dialogId) {
+        if (dialogId == 0L) return null;
+        String key = noteCacheKey(account, dialogId);
+        ChatNote cached = NOTES_CACHE.get(key);
+        if (cached != null) return cached;
+        if (notesCacheWarmed) return null;
+        VaultDatabase db = getInstance();
+        if (db == null) return null;
+        warmCacheAsync();
+        ChatNote loaded = db.getNoteSync(account, dialogId);
+        if (loaded != null && !loaded.noteText.isEmpty()) {
+            NOTES_CACHE.put(key, loaded);
+        }
+        return loaded;
     }
 
     /**
@@ -951,6 +1008,201 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     // =========================================================================
+    // MODULE 3: PRIVATE CHAT NOTES (NEVER WIPED BY TTL PRUNE OR CLEAR ALL)
+    // =========================================================================
+
+    public ChatNote getNoteSync(int account, long dialogId) {
+        if (dialogId == 0L) return null;
+        Cursor c = null;
+        try {
+            SQLiteDatabase db = getReadableDatabase();
+            c = db.rawQuery("SELECT account, dialog_id, dialog_title, note_text, pinned, created_at, updated_at FROM "
+                            + TABLE_CHAT_NOTES + " WHERE account = ? AND dialog_id = ? LIMIT 1",
+                    new String[]{String.valueOf(account), String.valueOf(dialogId)});
+            if (c.moveToFirst()) {
+                ChatNote note = readChatNote(c);
+                if (!note.noteText.isEmpty()) {
+                    NOTES_CACHE.put(noteCacheKey(account, dialogId), note);
+                    return note;
+                }
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        } finally {
+            closeQuietly(c);
+        }
+        return null;
+    }
+
+    public boolean saveNoteSync(ChatNote note) {
+        if (note == null || note.dialogId == 0L) return false;
+        String trimmed = note.noteText != null ? note.noteText.trim() : "";
+        if (trimmed.isEmpty()) {
+            return deleteNoteSync(note.account, note.dialogId) > 0;
+        }
+        if (trimmed.length() > VaultBackupCodec.MAX_CHAT_NOTE_LENGTH) {
+            trimmed = trimmed.substring(0, VaultBackupCodec.MAX_CHAT_NOTE_LENGTH);
+        }
+        long now = System.currentTimeMillis();
+        long created = note.createdAtMs > 0L ? note.createdAtMs : now;
+        long updated = note.updatedAtMs > 0L ? note.updatedAtMs : now;
+        ChatNote clean = new ChatNote(
+                note.account, note.dialogId, note.dialogTitle, trimmed, note.pinned, created, updated);
+        NOTES_CACHE.put(noteCacheKey(clean.account, clean.dialogId), clean);
+        try {
+            SQLiteDatabase db = getWritableDatabase();
+            upsertChatNote(db, clean);
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
+    public int saveImportedNotesBatchSync(List<ChatNote> notes) {
+        if (notes == null || notes.isEmpty()) return 0;
+        int saved = 0;
+        SQLiteDatabase db = null;
+        boolean inTx = false;
+        try {
+            db = getWritableDatabase();
+            db.beginTransaction();
+            inTx = true;
+            for (ChatNote incoming : notes) {
+                if (incoming == null || incoming.dialogId == 0L || incoming.noteText.trim().isEmpty()) {
+                    continue;
+                }
+                // Newest-wins merge on updated_at
+                ChatNote existing = queryChatNoteInternal(db, incoming.account, incoming.dialogId);
+                if (existing != null && existing.updatedAtMs > incoming.updatedAtMs) {
+                    continue;
+                }
+                upsertChatNote(db, incoming);
+                NOTES_CACHE.put(noteCacheKey(incoming.account, incoming.dialogId), incoming);
+                saved++;
+            }
+            db.setTransactionSuccessful();
+        } catch (Throwable t) {
+            Logger.e(t);
+        } finally {
+            if (inTx && db != null) {
+                try { db.endTransaction(); } catch (Throwable ignored) {}
+            }
+        }
+        return saved;
+    }
+
+    private static ChatNote queryChatNoteInternal(SQLiteDatabase db, int account, long dialogId) {
+        Cursor c = null;
+        try {
+            c = db.rawQuery("SELECT account, dialog_id, dialog_title, note_text, pinned, created_at, updated_at FROM "
+                            + TABLE_CHAT_NOTES + " WHERE account = ? AND dialog_id = ? LIMIT 1",
+                    new String[]{String.valueOf(account), String.valueOf(dialogId)});
+            if (c.moveToFirst()) return readChatNote(c);
+        } catch (Throwable ignored) {
+        } finally {
+            closeQuietly(c);
+        }
+        return null;
+    }
+
+    private static void upsertChatNote(SQLiteDatabase db, ChatNote note) {
+        ContentValues cv = new ContentValues();
+        cv.put("account", note.account);
+        cv.put("dialog_id", note.dialogId);
+        cv.put("dialog_title", note.dialogTitle);
+        cv.put("note_text", note.noteText);
+        cv.put("pinned", note.pinned ? 1 : 0);
+        cv.put("created_at", note.createdAtMs);
+        cv.put("updated_at", note.updatedAtMs);
+        db.insertWithOnConflict(TABLE_CHAT_NOTES, null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    public int deleteNoteSync(int account, long dialogId) {
+        if (dialogId == 0L) return 0;
+        NOTES_CACHE.remove(noteCacheKey(account, dialogId));
+        try {
+            SQLiteDatabase db = getWritableDatabase();
+            return db.delete(TABLE_CHAT_NOTES, "account = ? AND dialog_id = ?",
+                    new String[]{String.valueOf(account), String.valueOf(dialogId)});
+        } catch (Throwable t) {
+            Logger.e(t);
+            return 0;
+        }
+    }
+
+    public List<ChatNote> listNotes(int account, boolean pinnedOnly, String searchQuery) {
+        List<ChatNote> out = new ArrayList<>();
+        Cursor c = null;
+        try {
+            SQLiteDatabase db = getReadableDatabase();
+            StringBuilder sql = new StringBuilder(
+                    "SELECT account, dialog_id, dialog_title, note_text, pinned, created_at, updated_at FROM "
+                            + TABLE_CHAT_NOTES + " WHERE account = ?");
+            List<String> args = new ArrayList<>();
+            args.add(String.valueOf(account));
+            if (pinnedOnly) {
+                sql.append(" AND pinned = 1");
+            }
+            String q = searchQuery != null ? searchQuery.trim() : "";
+            if (!q.isEmpty()) {
+                sql.append(" AND (dialog_title LIKE ? OR note_text LIKE ?)");
+                String like = "%" + q + "%";
+                args.add(like);
+                args.add(like);
+            }
+            sql.append(" ORDER BY pinned DESC, updated_at DESC");
+            c = db.rawQuery(sql.toString(), args.toArray(new String[0]));
+            while (c.moveToNext()) {
+                out.add(readChatNote(c));
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        } finally {
+            closeQuietly(c);
+        }
+        return out;
+    }
+
+    public int countNotes(int account) {
+        Cursor c = null;
+        try {
+            SQLiteDatabase db = getReadableDatabase();
+            c = db.rawQuery("SELECT COUNT(*) FROM " + TABLE_CHAT_NOTES + " WHERE account = ?",
+                    new String[]{String.valueOf(account)});
+            if (c.moveToFirst()) return c.getInt(0);
+        } catch (Throwable t) {
+            Logger.e(t);
+        } finally {
+            closeQuietly(c);
+        }
+        return 0;
+    }
+
+    public int clearChatNotesForAccount(int account) {
+        String prefix = account + ":";
+        NOTES_CACHE.keySet().removeIf(k -> k.startsWith(prefix));
+        try {
+            SQLiteDatabase db = getWritableDatabase();
+            return db.delete(TABLE_CHAT_NOTES, "account = ?", new String[]{String.valueOf(account)});
+        } catch (Throwable t) {
+            Logger.e(t);
+            return 0;
+        }
+    }
+
+    private static ChatNote readChatNote(Cursor c) {
+        return new ChatNote(
+                c.getInt(0),
+                c.getLong(1),
+                c.getString(2),
+                c.getString(3),
+                c.getInt(4) != 0,
+                c.getLong(5),
+                c.getLong(6));
+    }
+
+    // =========================================================================
     // UNIFIED VAULT STATS, TTL CLEANUP & CLEAR ALL
     // =========================================================================
 
@@ -960,6 +1212,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         int editMsgs = 0;
         int editVers = 0;
         int editDialogs = 0;
+        int notesCount = 0;
         Cursor c = null;
         try {
             SQLiteDatabase db = getReadableDatabase();
@@ -987,6 +1240,14 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             if (c.moveToFirst()) {
                 editMsgs = c.getInt(0);
             }
+            closeQuietly(c);
+            c = null;
+
+            c = db.rawQuery("SELECT COUNT(*) FROM " + TABLE_CHAT_NOTES + " WHERE account = ?",
+                    new String[]{String.valueOf(account)});
+            if (c.moveToFirst()) {
+                notesCount = c.getInt(0);
+            }
         } catch (Throwable t) {
             Logger.e(t);
         } finally {
@@ -995,7 +1256,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
 
         long dbBytes = VaultPaths.getDatabaseFootprintBytes();
         long mediaBytes = VaultMediaStore.getTotalMediaBytes();
-        return new VaultStats(delCount, delDialogs, editMsgs, editVers, editDialogs, dbBytes, mediaBytes);
+        return new VaultStats(delCount, delDialogs, editMsgs, editVers, editDialogs, notesCount, dbBytes, mediaBytes);
     }
 
     /**

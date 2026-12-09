@@ -181,12 +181,40 @@ public final class VaultModels {
         }
     }
 
+    public static final class ChatNote {
+        public final int account;
+        public final long dialogId;
+        public final String dialogTitle;
+        public final String noteText;
+        public final boolean pinned;
+        public final long createdAtMs;
+        public final long updatedAtMs;
+
+        public ChatNote(
+                int account,
+                long dialogId,
+                String dialogTitle,
+                String noteText,
+                boolean pinned,
+                long createdAtMs,
+                long updatedAtMs) {
+            this.account = account;
+            this.dialogId = dialogId;
+            this.dialogTitle = safe(dialogTitle);
+            this.noteText = safe(noteText);
+            this.pinned = pinned;
+            this.createdAtMs = Math.max(0L, createdAtMs);
+            this.updatedAtMs = Math.max(this.createdAtMs, updatedAtMs);
+        }
+    }
+
     public static final class VaultStats {
         public final int deletedCount;
         public final int deletedDialogs;
         public final int editedMessageCount;
         public final int editedVersionCount;
         public final int editedDialogs;
+        public final int notesCount;
         public final long dbBytes;
         public final long mediaBytes;
 
@@ -198,11 +226,25 @@ public final class VaultModels {
                 int editedDialogs,
                 long dbBytes,
                 long mediaBytes) {
+            this(deletedCount, deletedDialogs, editedMessageCount, editedVersionCount,
+                    editedDialogs, 0, dbBytes, mediaBytes);
+        }
+
+        public VaultStats(
+                int deletedCount,
+                int deletedDialogs,
+                int editedMessageCount,
+                int editedVersionCount,
+                int editedDialogs,
+                int notesCount,
+                long dbBytes,
+                long mediaBytes) {
             this.deletedCount = deletedCount;
             this.deletedDialogs = deletedDialogs;
             this.editedMessageCount = editedMessageCount;
             this.editedVersionCount = editedVersionCount;
             this.editedDialogs = editedDialogs;
+            this.notesCount = Math.max(0, notesCount);
             this.dbBytes = Math.max(0L, dbBytes);
             this.mediaBytes = Math.max(0L, mediaBytes);
         }

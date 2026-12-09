@@ -1618,6 +1618,7 @@ public class SettingsActivity {
         boolean isShowDeletedMessages = Keys.ShowDeletedMessages.equals(key);
         boolean isConfirmBeforeSending = Keys.ConfirmBeforeSending.equals(key);
         boolean isAutoSplitLongMessages = Keys.AutoSplitLongMessages.equals(key);
+        boolean isPrivateChatNotes = Keys.PrivateChatNotes.equals(key);
         boolean isCleanTrackingLinks = Keys.CleanTrackingLinks.equals(key);
         boolean isGhostChatExceptions = Keys.GhostChatExceptions.equals(key);
 
@@ -1672,7 +1673,7 @@ public class SettingsActivity {
         }
 
         boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
-        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages || isConfirmBeforeSending || isAutoSplitLongMessages || isCleanTrackingLinks || isGhostChatExceptions;
+        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages || isConfirmBeforeSending || isAutoSplitLongMessages || isPrivateChatNotes || isCleanTrackingLinks || isGhostChatExceptions;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
         if (isInlinePicker) {
@@ -1779,6 +1780,8 @@ public class SettingsActivity {
                 valTv.setText(getConfirmBeforeSendingLabel());
             } else if (isAutoSplitLongMessages) {
                 valTv.setText(getAutoSplitLongMessagesLabel());
+            } else if (isPrivateChatNotes) {
+                valTv.setText(getPrivateChatNotesLabel());
             } else if (isCleanTrackingLinks) {
                 valTv.setText(getCleanTrackingLinksLabel());
             } else if (isGhostChatExceptions) {
@@ -1816,6 +1819,8 @@ public class SettingsActivity {
                     valTv.setText(getConfirmBeforeSendingLabel());
                 } else if (isAutoSplitLongMessages) {
                     valTv.setText(getAutoSplitLongMessagesLabel());
+                } else if (isPrivateChatNotes) {
+                    valTv.setText(getPrivateChatNotesLabel());
                 } else if (isCleanTrackingLinks) {
                     valTv.setText(getCleanTrackingLinksLabel());
                 } else if (isGhostChatExceptions) {
@@ -1907,6 +1912,8 @@ public class SettingsActivity {
                             AutoSplitHooks.init();
                         }
                     });
+                } else if (isPrivateChatNotes) {
+                    ChatNotesSheet.show(context, p, () -> valTv.setText(getPrivateChatNotesLabel()));
                 } else if (isCleanTrackingLinks) {
                     CleanLinksSheet.show(context, p, () -> {
                         boolean enabled = CleanLinksConfig.isEnabled();
@@ -2003,6 +2010,11 @@ public class SettingsActivity {
                     + Translator.get(Keys.AutoSplitReplyFirstOnly) + " "
                     + Translator.get(Keys.AutoSplitSilentFollowUp)
                     + " split long message chunk 4096 markdown paragraph";
+        } else if (isPrivateChatNotes) {
+            extraTerms = Translator.get(Keys.PrivateChatNote) + " "
+                    + Translator.get(Keys.ChatNotePinBanner) + " "
+                    + Translator.get(Keys.ChatNotesShowBanner)
+                    + " private note memo reminder chat profile pin banner";
         } else if (isCleanTrackingLinks) {
             extraTerms = Translator.get(Keys.CleanLinksIncoming) + " "
                     + Translator.get(Keys.CleanLinksOutgoing) + " "
@@ -2276,6 +2288,13 @@ public class SettingsActivity {
                 AutoSplitConfig.load(),
                 Translator.get(Keys.CopyAttrOff),
                 Translator.get(Keys.AutoSplitDelayInstant));
+    }
+
+    private String getPrivateChatNotesLabel() {
+        VaultDatabase db = VaultDatabase.getInstance();
+        int count = db != null ? db.countNotes(UserConfig.getSelectedAccount()) : 0;
+        if (count <= 0) return "0";
+        return String.format(Locale.getDefault(), Translator.get(Keys.ChatNotesCountFormat), count);
     }
 
     private String getCleanTrackingLinksLabel() {

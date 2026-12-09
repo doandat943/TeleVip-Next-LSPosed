@@ -61,6 +61,7 @@ import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.ForwardedMessageDate;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
+import com.magiii.televipnext.features.notes.ChatNotesHooks;
 import com.magiii.televipnext.features.otherFeatures.AlwaysSaveMedia;
 import com.magiii.televipnext.features.otherFeatures.CopyNameHook;
 import com.magiii.televipnext.features.otherFeatures.EditOnlineTextView;
@@ -130,6 +131,7 @@ public class ConfigManager {
     public static ConfigItem translatorProvider;
     public static ConfigItem confirmBeforeSending;
     public static ConfigItem autoSplitLongMessages;
+    public static ConfigItem privateChatNotes;
 
     // Connections
     public static ConfigItem connections;
@@ -352,6 +354,9 @@ public class ConfigManager {
 
         autoSplitLongMessages = new ConfigItem(ConfigItem.TEXT, Keys.AutoSplitLongMessages, AutoSplitConfig.isEnabled(), AutoSplitHooks::init);
         items.add(autoSplitLongMessages);
+
+        privateChatNotes = new ConfigItem(ConfigItem.TEXT, Keys.PrivateChatNotes, false, ChatNotesHooks::init);
+        items.add(privateChatNotes);
 
         items.add(shadows);
 
@@ -930,6 +935,7 @@ public class ConfigManager {
         try {
             GhostMode.init();
             OutgoingReadTimeHook.init();
+            ChatNotesHooks.init();
             EditOnlineTextView.init();
             if (!ClientManager.is(ClientManager.Client.Telegraph)
                     && !ClientManager.is(ClientManager.Client.Nekogram)

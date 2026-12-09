@@ -840,6 +840,32 @@ public class Keys {
     public static final String SafeLinkPreviewWarnScheme = "SafeLinkPreviewWarnScheme";
     public static final String SafeLinkPreviewWarnPrivate = "SafeLinkPreviewWarnPrivate";
     public static final String SafeLinkPreviewWarnPunycode = "SafeLinkPreviewWarnPunycode";
+
+    // Private Note per Chat
+    public static final String PrivateChatNotes = "PrivateChatNotes";
+    public static final String PrivateChatNotesDesc = "PrivateChatNotesDesc";
+    public static final String PrivateChatNote = "PrivateChatNote";
+    public static final String ChatNoteHint = "ChatNoteHint";
+    public static final String ChatNotePinBanner = "ChatNotePinBanner";
+    public static final String ChatNotePinBannerDesc = "ChatNotePinBannerDesc";
+    public static final String ChatNotePrivacyHint = "ChatNotePrivacyHint";
+    public static final String ChatNoteSave = "ChatNoteSave";
+    public static final String ChatNoteSaved = "ChatNoteSaved";
+    public static final String ChatNoteDelete = "ChatNoteDelete";
+    public static final String ChatNoteDeleted = "ChatNoteDeleted";
+    public static final String ChatNoteCopied = "ChatNoteCopied";
+    public static final String ChatNoteOpenChat = "ChatNoteOpenChat";
+    public static final String ChatNoteEdit = "ChatNoteEdit";
+    public static final String ChatNotesShowBanner = "ChatNotesShowBanner";
+    public static final String ChatNotesShowBannerDesc = "ChatNotesShowBannerDesc";
+    public static final String ChatNotesSearchHint = "ChatNotesSearchHint";
+    public static final String ChatNotesFilterAll = "ChatNotesFilterAll";
+    public static final String ChatNotesFilterPinned = "ChatNotesFilterPinned";
+    public static final String ChatNotesAdd = "ChatNotesAdd";
+    public static final String ChatNotesEmpty = "ChatNotesEmpty";
+    public static final String ChatNotesCountFormat = "ChatNotesCountFormat";
+    public static final String VaultIncludeChatNotes = "VaultIncludeChatNotes";
+    public static final String VaultIncludeChatNotesDesc = "VaultIncludeChatNotesDesc";
     public static final String OutgoingReadSourceLive = "OutgoingReadSourceLive";
     public static final String OutgoingReadSourceServer = "OutgoingReadSourceServer";
     public static final String OutgoingReadApproxHint = "OutgoingReadApproxHint";
