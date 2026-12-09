@@ -191,6 +191,7 @@ public class ClassNames {
     public static final String TLRPC_MESSAGE_MEDIA = "org.telegram.tgnet.TLRPC$MessageMedia";
     public static final String TLRPC_MESSAGE_MEDIA_EMPTY = "org.telegram.tgnet.TLRPC$TL_messageMediaEmpty";
     public static final String TLRPC_MESSAGE_MEDIA_WEBPAGE = "org.telegram.tgnet.TLRPC$TL_messageMediaWebPage";
+    public static final String TLRPC_WEB_PAGE = "org.telegram.tgnet.TLRPC$WebPage";
     public static final String TLRPC_MESSAGE_REPLY_HEADER = "org.telegram.tgnet.TLRPC$MessageReplyHeader";
     public static final String TLRPC_PHOTO = "org.telegram.tgnet.TLRPC$Photo";
     public static final String TLRPC_PHOTO_SIZE = "org.telegram.tgnet.TLRPC$PhotoSize";

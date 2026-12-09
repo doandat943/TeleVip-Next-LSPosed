@@ -57,6 +57,8 @@ import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.other.CopyAttributionConfig;
 import com.magiii.televipnext.features.other.ForwardAsCopyHelper;
+import com.magiii.televipnext.features.privacy.CleanLinksConfig;
+import com.magiii.televipnext.features.privacy.CleanLinksHooks;
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.language.Keys;
@@ -1616,6 +1618,7 @@ public class SettingsActivity {
         boolean isShowDeletedMessages = Keys.ShowDeletedMessages.equals(key);
         boolean isConfirmBeforeSending = Keys.ConfirmBeforeSending.equals(key);
         boolean isAutoSplitLongMessages = Keys.AutoSplitLongMessages.equals(key);
+        boolean isCleanTrackingLinks = Keys.CleanTrackingLinks.equals(key);
         boolean isGhostChatExceptions = Keys.GhostChatExceptions.equals(key);
 
         ImageView iconBadge = null;
@@ -1669,7 +1672,7 @@ public class SettingsActivity {
         }
 
         boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
-        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages || isConfirmBeforeSending || isAutoSplitLongMessages || isGhostChatExceptions;
+        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages || isConfirmBeforeSending || isAutoSplitLongMessages || isCleanTrackingLinks || isGhostChatExceptions;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
         if (isInlinePicker) {
@@ -1776,6 +1779,8 @@ public class SettingsActivity {
                 valTv.setText(getConfirmBeforeSendingLabel());
             } else if (isAutoSplitLongMessages) {
                 valTv.setText(getAutoSplitLongMessagesLabel());
+            } else if (isCleanTrackingLinks) {
+                valTv.setText(getCleanTrackingLinksLabel());
             } else if (isGhostChatExceptions) {
                 valTv.setText(getGhostChatExceptionsLabel());
             } else {
@@ -1811,6 +1816,8 @@ public class SettingsActivity {
                     valTv.setText(getConfirmBeforeSendingLabel());
                 } else if (isAutoSplitLongMessages) {
                     valTv.setText(getAutoSplitLongMessagesLabel());
+                } else if (isCleanTrackingLinks) {
+                    valTv.setText(getCleanTrackingLinksLabel());
                 } else if (isGhostChatExceptions) {
                     valTv.setText(getGhostChatExceptionsLabel());
                 } else {
@@ -1900,6 +1907,15 @@ public class SettingsActivity {
                             AutoSplitHooks.init();
                         }
                     });
+                } else if (isCleanTrackingLinks) {
+                    CleanLinksSheet.show(context, p, () -> {
+                        boolean enabled = CleanLinksConfig.isEnabled();
+                        item.setEnable(enabled);
+                        valTv.setText(getCleanTrackingLinksLabel());
+                        if (enabled) {
+                            CleanLinksHooks.init();
+                        }
+                    });
                 } else if (isGhostChatExceptions) {
                     GhostExceptionsSheet.show(context, p, () -> {
                         valTv.setText(getGhostChatExceptionsLabel());
@@ -1987,6 +2003,12 @@ public class SettingsActivity {
                     + Translator.get(Keys.AutoSplitReplyFirstOnly) + " "
                     + Translator.get(Keys.AutoSplitSilentFollowUp)
                     + " split long message chunk 4096 markdown paragraph";
+        } else if (isCleanTrackingLinks) {
+            extraTerms = Translator.get(Keys.CleanLinksIncoming) + " "
+                    + Translator.get(Keys.CleanLinksOutgoing) + " "
+                    + Translator.get(Keys.CleanLinksSafePreview) + " "
+                    + Translator.get(Keys.CleanLinksClipboard)
+                    + " clean url link tracker utm fbclid si shortener preview bit.ly redirect privacy";
         } else if (isGhostChatExceptions) {
             extraTerms = Translator.get(Keys.GhostAlwaysHide) + " "
                     + Translator.get(Keys.GhostAlwaysVisible) + " "
@@ -2254,6 +2276,13 @@ public class SettingsActivity {
                 AutoSplitConfig.load(),
                 Translator.get(Keys.CopyAttrOff),
                 Translator.get(Keys.AutoSplitDelayInstant));
+    }
+
+    private String getCleanTrackingLinksLabel() {
+        return CleanLinksConfig.formatSummaryLabel(
+                CleanLinksConfig.load(),
+                Translator.get(Keys.CopyAttrOn),
+                Translator.get(Keys.CopyAttrOff));
     }
 
     private String getGhostChatExceptionsLabel() {

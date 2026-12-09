@@ -31,6 +31,8 @@ import com.magiii.televipnext.features.ghostMode.GhostMode;
 import com.magiii.televipnext.features.ghostMode.GhostPolicy;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
 import com.magiii.televipnext.features.ghostMode.OutgoingReadTimeHook;
+import com.magiii.televipnext.features.privacy.CleanLinksConfig;
+import com.magiii.televipnext.features.privacy.CleanLinksHooks;
 import com.magiii.televipnext.features.ui.HidePinnedMessages;
 import com.magiii.televipnext.features.ui.HideProxySponsor;
 import com.magiii.televipnext.features.ui.HideSponsoredAds;
@@ -101,6 +103,7 @@ public class ConfigManager {
     public static ConfigItem ghostChatIndicator;
     public static ConfigItem showOutgoingReadTime;
     public static ConfigItem hidePhone;
+    public static ConfigItem cleanTrackingLinks;
     public static ConfigItem hideOnline;
     public static ConfigItem onlineInfo;
 
@@ -260,6 +263,9 @@ public class ConfigManager {
         }
         hidePhone = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.HidePhone, false, HidePhone::init));
         items.add(hidePhone);
+
+        cleanTrackingLinks = new ConfigItem(ConfigItem.TEXT, Keys.CleanTrackingLinks, CleanLinksConfig.isEnabled(), CleanLinksHooks::init);
+        items.add(cleanTrackingLinks);
 
         hideOnline = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideOnline, false, ConfigPreferences.getBoolean(Keys.HideOnline), () -> {
             GhostMode.init();
@@ -745,6 +751,14 @@ public class ConfigManager {
                 item.setEnable(false);
                 return true;
             }
+            if (Keys.CleanTrackingLinks.equals(key)) {
+                if (!CleanLinksConfig.isEnabled() && !item.isEnable()) return false;
+                CleanLinksConfig.State st = CleanLinksConfig.load().copy();
+                st.enabled = false;
+                CleanLinksConfig.save(st);
+                item.setEnable(false);
+                return true;
+            }
             if (Keys.HidePhone.equals(key)
                     || Keys.DownloadSpeed.equals(key)
                     || Keys.AlwaysShowProxy.equals(key)
@@ -1013,6 +1027,9 @@ public class ConfigManager {
             }
             if (AutoSplitConfig.isEnabled()) {
                 AutoSplitHooks.init();
+            }
+            if (CleanLinksConfig.isEnabled()) {
+                CleanLinksHooks.init();
             }
             ForwardAsCopyHelper.init();
         } catch (Throwable e) {

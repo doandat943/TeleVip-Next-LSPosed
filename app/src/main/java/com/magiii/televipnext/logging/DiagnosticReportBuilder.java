@@ -26,6 +26,7 @@ import com.magiii.televipnext.features.messages.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
 import com.magiii.televipnext.features.other.CopyAttributionConfig;
+import com.magiii.televipnext.features.privacy.CleanLinksConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.ui.AlwaysShowProxy;
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
@@ -777,6 +778,11 @@ public final class DiagnosticReportBuilder {
                 AutoSplitConfig.State st = AutoSplitConfig.load();
                 if (st.enabled) {
                     active.add(key + " (" + st.maxChunkLength + "/" + st.chunkDelayMs + "ms)");
+                }
+            } else if (Keys.CleanTrackingLinks.equals(key)) {
+                CleanLinksConfig.State st = CleanLinksConfig.load();
+                if (st.enabled) {
+                    active.add(key + " (" + st.activeFeatureCount() + "/4)");
                 }
             }
         } catch (Throwable ignored) {}

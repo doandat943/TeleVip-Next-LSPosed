@@ -1634,6 +1634,73 @@ final class CoreMappingResolver {
             if (openUrlMeth != null) {
                 ctx.addMethod("Browser", "openUrl", openUrlMeth);
             }
+
+            // Browser#openUrlCore (10+ param static void taking (Context, Uri, boolean, boolean, boolean, ...))
+            DexScanner.MethodInfo openUrlCoreMethod = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(browserDesc)) {
+                if (m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length >= 10
+                        && "Landroid/content/Context;".equals(m.paramDescs[0])
+                        && "Landroid/net/Uri;".equals(m.paramDescs[1])
+                        && "Z".equals(m.paramDescs[2])
+                        && "Z".equals(m.paramDescs[3])
+                        && "Z".equals(m.paramDescs[4])
+                        && m.getInsnsSize() >= 500) {
+                    if (openUrlCoreMethod == null || m.getInsnsSize() > openUrlCoreMethod.getInsnsSize()) {
+                        openUrlCoreMethod = m;
+                    }
+                }
+            }
+            if (openUrlCoreMethod != null) {
+                ctx.addMethod("Browser", "openUrlCore", openUrlCoreMethod.name);
+            }
+
+            // Browser#openInExternalBrowser (static boolean, 4 params starting (Context, String, ...), uses application_id + intent)
+            String openExternalName = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(browserDesc)) {
+                if (m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 4
+                        && "Landroid/content/Context;".equals(m.paramDescs[0])
+                        && "Ljava/lang/String;".equals(m.paramDescs[1])
+                        && m.usesString("com.android.browser.application_id")
+                        && m.usesString("intent")) {
+                    openExternalName = m.name;
+                    break;
+                }
+            }
+            if (openExternalName != null) {
+                ctx.addMethod("Browser", "openInExternalBrowser", openExternalName);
+            }
+
+            // Browser#openInTelegramBrowser: nearest preceding static call on Browser taking String (<= 4 params) before openInExternalBrowser inside openUrlCore
+            if (openUrlCoreMethod != null && openExternalName != null) {
+                List<DexScanner.MethodRef> calls = scanner.getCalledMethodsInMethod(
+                        browserDesc, openUrlCoreMethod.name, openUrlCoreMethod.paramDescs, browserDesc);
+                int extIdx = -1;
+                for (int i = 0; i < calls.size(); i++) {
+                    if (openExternalName.equals(calls.get(i).name)) {
+                        extIdx = i;
+                        break;
+                    }
+                }
+                if (extIdx > 0) {
+                    for (int i = extIdx - 1; i >= 0; i--) {
+                        DexScanner.MethodRef cand = calls.get(i);
+                        if (cand.name.equals(openExternalName) || cand.name.equals(openUrlCoreMethod.name)) continue;
+                        if (cand.paramDescs.length <= 4) {
+                            boolean hasString = false;
+                            for (String pd : cand.paramDescs) {
+                                if ("Ljava/lang/String;".equals(pd)) {
+                                    hasString = true;
+                                    break;
+                                }
+                            }
+                            if (hasString) {
+                                ctx.addMethod("Browser", "openInTelegramBrowser", cand.name);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         String themeDesc = UiMappingResolver.findTheme(scanner);
@@ -1797,6 +1864,11 @@ final class CoreMappingResolver {
         String androidUtilsDesc = findAndroidUtilities(scanner);
         if (androidUtilsDesc != null) {
             ctx.addClass(ClassNames.ANDROID_UTILITIES, androidUtilsDesc);
+            String addToClipboard = scanner.findMethodByString(
+                    androidUtilsDesc, "clipboard", true, "Z", "Ljava/lang/CharSequence;");
+            if (addToClipboard != null) {
+                ctx.addMethod("AndroidUtilities", "addToClipboard", addToClipboard);
+            }
         }
 
         String abMenuClickDesc = UiMappingResolver.findActionBarMenuOnItemClick(scanner, actionBarDesc);
@@ -3264,7 +3336,27 @@ final class CoreMappingResolver {
                     ctx.addField("SendMessageParams", "searchLinks", writtenBools.get(writtenBools.size() - 4));
                     ctx.addField("SendMessageParams", "notify", writtenBools.get(writtenBools.size() - 3));
                 }
-                if (webPageField != null) ctx.addField("SendMessageParams", "webPage", webPageField);
+                if (webPageField != null) {
+                ctx.addField("SendMessageParams", "webPage", webPageField);
+                // Resolve TLRPC$WebPage#url (unobfuscated "url" on 20/21, read in sendMessage(SendMessageParams) on Nekogram)
+                String webPageDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_WEB_PAGE);
+                if (webPageDesc != null) {
+                    String wpUrlField = MappingContext.hasFieldNamed(scanner, webPageDesc, "url")
+                            ? "url" : null;
+                    if (wpUrlField == null) {
+                        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                                smhDesc, sendParamsMethod.name, sendParamsMethod.paramDescs, webPageDesc)) {
+                            if ("Ljava/lang/String;".equals(rf.typeDesc)) {
+                                wpUrlField = rf.name;
+                                break;
+                            }
+                        }
+                    }
+                    if (wpUrlField != null) {
+                        ctx.addField("TLRPC$WebPage", "url", wpUrlField);
+                    }
+                }
+            }
                 if (sendAnimField != null) ctx.addField("SendMessageParams", "sendAnimationData", sendAnimField);
                 if (photoField != null) ctx.addField("SendMessageParams", "photo", photoField);
                 if (locationField != null) ctx.addField("SendMessageParams", "location", locationField);

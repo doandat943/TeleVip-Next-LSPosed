@@ -812,6 +812,34 @@ public class Keys {
     public static final String AutoSplitReplyFirstOnlyDesc = "AutoSplitReplyFirstOnlyDesc";
     public static final String AutoSplitSilentFollowUp = "AutoSplitSilentFollowUp";
     public static final String AutoSplitSilentFollowUpDesc = "AutoSplitSilentFollowUpDesc";
+
+    // Clean Tracking Links & Safe Link Preview
+    public static final String CleanTrackingLinks = "CleanTrackingLinks";
+    public static final String CleanTrackingLinksDesc = "CleanTrackingLinksDesc";
+    public static final String CleanTrackingLinksData = "CleanTrackingLinksData";
+    public static final String CleanTrackingLinksHint = "CleanTrackingLinksHint";
+    public static final String CleanLinksOptionsSection = "CleanLinksOptionsSection";
+    public static final String CleanLinksIncoming = "CleanLinksIncoming";
+    public static final String CleanLinksIncomingDesc = "CleanLinksIncomingDesc";
+    public static final String CleanLinksOutgoing = "CleanLinksOutgoing";
+    public static final String CleanLinksOutgoingDesc = "CleanLinksOutgoingDesc";
+    public static final String CleanLinksSafePreview = "CleanLinksSafePreview";
+    public static final String CleanLinksSafePreviewDesc = "CleanLinksSafePreviewDesc";
+    public static final String CleanLinksClipboard = "CleanLinksClipboard";
+    public static final String CleanLinksClipboardDesc = "CleanLinksClipboardDesc";
+    public static final String SafeLinkPreviewTitle = "SafeLinkPreviewTitle";
+    public static final String SafeLinkPreviewExpanding = "SafeLinkPreviewExpanding";
+    public static final String SafeLinkPreviewOriginal = "SafeLinkPreviewOriginal";
+    public static final String SafeLinkPreviewDestination = "SafeLinkPreviewDestination";
+    public static final String SafeLinkPreviewHops = "SafeLinkPreviewHops";
+    public static final String SafeLinkPreviewStripped = "SafeLinkPreviewStripped";
+    public static final String SafeLinkPreviewOpen = "SafeLinkPreviewOpen";
+    public static final String SafeLinkPreviewCopy = "SafeLinkPreviewCopy";
+    public static final String SafeLinkPreviewCopied = "SafeLinkPreviewCopied";
+    public static final String SafeLinkPreviewFailed = "SafeLinkPreviewFailed";
+    public static final String SafeLinkPreviewWarnScheme = "SafeLinkPreviewWarnScheme";
+    public static final String SafeLinkPreviewWarnPrivate = "SafeLinkPreviewWarnPrivate";
+    public static final String SafeLinkPreviewWarnPunycode = "SafeLinkPreviewWarnPunycode";
     public static final String OutgoingReadSourceLive = "OutgoingReadSourceLive";
     public static final String OutgoingReadSourceServer = "OutgoingReadSourceServer";
     public static final String OutgoingReadApproxHint = "OutgoingReadApproxHint";

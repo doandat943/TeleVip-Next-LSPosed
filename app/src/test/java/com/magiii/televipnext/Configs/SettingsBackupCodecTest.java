@@ -33,6 +33,8 @@ public class SettingsBackupCodecTest {
         prefs.put(Keys.GhostQuickToggle, true);
         prefs.put(Keys.GhostChatIndicator, false);
         prefs.put(Keys.HidePhone + "Int", 2);
+        prefs.put(Keys.CleanTrackingLinks, true);
+        prefs.put(Keys.CleanTrackingLinksData, "{\"enabled\":true,\"cleanIncomingOpen\":true,\"cleanOutgoingSend\":true,\"cleanClipboardCopy\":false,\"safeLinkPreview\":true}");
         prefs.put(Keys.ShowDeletedPrivate, true);
         prefs.put("showDeletedBadgePartsMask", 7);
         prefs.put("showDeletedColorPresetInt", 2);
@@ -138,6 +140,8 @@ public class SettingsBackupCodecTest {
         assertEquals("1.2.3", parsed.appVersion);
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.HideSeenPrivateChat));
         assertEquals(2, parsed.flatSettings.get(Keys.HidePhone + "Int"));
+        assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.CleanTrackingLinks));
+        assertTrue(String.valueOf(parsed.flatSettings.get(Keys.CleanTrackingLinksData)).contains("\"safeLinkPreview\":true"));
         assertEquals("ProxyMTProto,FastProxies", parsed.flatSettings.get(Keys.ProxyScraperChannels));
         assertEquals("vi", parsed.flatSettings.get(Keys.Language));
         assertEquals(55, parsed.flatSettings.get("LiquidGlassOpacityInt"));

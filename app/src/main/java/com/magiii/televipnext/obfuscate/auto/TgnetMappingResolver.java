@@ -1910,6 +1910,7 @@ final class TgnetMappingResolver {
                             && mBools.size() == 4 && mTls.size() == 1 && mStrs.isEmpty() && sWrites.isEmpty()) {
                         ctx.addField("TLRPC$MessageMedia", "webpage", mTls.get(0).name);
                         ctx.addClass(ClassNames.TLRPC_MESSAGE_MEDIA_WEBPAGE, desc);
+                        ctx.addClass(ClassNames.TLRPC_WEB_PAGE, mTls.get(0).typeDesc);
                     }
 
                     // Contact (TL_messageMediaContact: 4 strings + 1 long)
