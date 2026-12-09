@@ -7,6 +7,8 @@ import com.magiii.televipnext.Clients.Telegraph;
 import com.magiii.televipnext.features.ui.AlwaysShowDownloads;
 import com.magiii.televipnext.features.ui.AlwaysShowProxy;
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
+import com.magiii.televipnext.features.ui.CustomFont;
+import com.magiii.televipnext.features.ui.CustomFontConfig;
 import com.magiii.televipnext.features.ui.DisableChannelSwipeBack;
 import com.magiii.televipnext.features.ui.DisableNextChannel;
 import com.magiii.televipnext.features.ui.DisableNumberRounding;
@@ -163,6 +165,7 @@ public class ConfigManager {
     public static ConfigItem showTimeSeconds;
     public static ConfigItem alwaysShowProxy;
     public static ConfigItem alwaysShowDownloads;
+    public static ConfigItem customAppFont;
 
     // Liquid Glass
     public static ConfigItem liquidGlassSettings;
@@ -467,6 +470,9 @@ public class ConfigManager {
         alwaysShowDownloads = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.AlwaysShowDownloads,
                 ConfigPreferences.getBoolean(Keys.AlwaysShowDownloads), AlwaysShowDownloads::init));
         items.add(alwaysShowDownloads);
+
+        customAppFont = new ConfigItem(ConfigItem.TEXT, Keys.CustomAppFont, CustomFontConfig.isEnabled(), CustomFont::init);
+        items.add(customAppFont);
 
         customCalendar = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.Calendar, true, HijriDate::init));
         items.add(customCalendar);
@@ -1036,6 +1042,9 @@ public class ConfigManager {
             }
             if (CleanLinksConfig.isEnabled()) {
                 CleanLinksHooks.init();
+            }
+            if (CustomFontConfig.isEnabled()) {
+                CustomFont.init();
             }
             ForwardAsCopyHelper.init();
         } catch (Throwable e) {

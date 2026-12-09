@@ -60,6 +60,7 @@ import com.magiii.televipnext.features.other.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
 import com.magiii.televipnext.features.privacy.CleanLinksHooks;
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
+import com.magiii.televipnext.features.ui.CustomFontConfig;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -1620,6 +1621,7 @@ public class SettingsActivity {
         boolean isAutoSplitLongMessages = Keys.AutoSplitLongMessages.equals(key);
         boolean isPrivateChatNotes = Keys.PrivateChatNotes.equals(key);
         boolean isCleanTrackingLinks = Keys.CleanTrackingLinks.equals(key);
+        boolean isCustomAppFont = Keys.CustomAppFont.equals(key);
         boolean isGhostChatExceptions = Keys.GhostChatExceptions.equals(key);
 
         ImageView iconBadge = null;
@@ -1673,7 +1675,7 @@ public class SettingsActivity {
         }
 
         boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
-        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages || isConfirmBeforeSending || isAutoSplitLongMessages || isPrivateChatNotes || isCleanTrackingLinks || isGhostChatExceptions;
+        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages || isConfirmBeforeSending || isAutoSplitLongMessages || isPrivateChatNotes || isCleanTrackingLinks || isCustomAppFont || isGhostChatExceptions;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
         if (isInlinePicker) {
@@ -1784,6 +1786,8 @@ public class SettingsActivity {
                 valTv.setText(getPrivateChatNotesLabel());
             } else if (isCleanTrackingLinks) {
                 valTv.setText(getCleanTrackingLinksLabel());
+            } else if (isCustomAppFont) {
+                valTv.setText(getCustomAppFontLabel());
             } else if (isGhostChatExceptions) {
                 valTv.setText(getGhostChatExceptionsLabel());
             } else {
@@ -1823,6 +1827,8 @@ public class SettingsActivity {
                     valTv.setText(getPrivateChatNotesLabel());
                 } else if (isCleanTrackingLinks) {
                     valTv.setText(getCleanTrackingLinksLabel());
+                } else if (isCustomAppFont) {
+                    valTv.setText(getCustomAppFontLabel());
                 } else if (isGhostChatExceptions) {
                     valTv.setText(getGhostChatExceptionsLabel());
                 } else {
@@ -1923,6 +1929,12 @@ public class SettingsActivity {
                             CleanLinksHooks.init();
                         }
                     });
+                } else if (isCustomAppFont) {
+                    CustomFontSheet.show(context, p, () -> {
+                        boolean enabled = CustomFontConfig.isEnabled();
+                        item.setEnable(enabled);
+                        valTv.setText(getCustomAppFontLabel());
+                    });
                 } else if (isGhostChatExceptions) {
                     GhostExceptionsSheet.show(context, p, () -> {
                         valTv.setText(getGhostChatExceptionsLabel());
@@ -2021,6 +2033,12 @@ public class SettingsActivity {
                     + Translator.get(Keys.CleanLinksSafePreview) + " "
                     + Translator.get(Keys.CleanLinksClipboard)
                     + " clean url link tracker utm fbclid si shortener preview bit.ly redirect privacy";
+        } else if (isCustomAppFont) {
+            extraTerms = Translator.get(Keys.CustomFontSlotRegular) + " "
+                    + Translator.get(Keys.CustomFontSlotBold) + " "
+                    + Translator.get(Keys.CustomFontSlotItalic) + " "
+                    + Translator.get(Keys.CustomFontSlotMono)
+                    + " font typeface ttf otf custom typography appearance style";
         } else if (isGhostChatExceptions) {
             extraTerms = Translator.get(Keys.GhostAlwaysHide) + " "
                     + Translator.get(Keys.GhostAlwaysVisible) + " "
@@ -2302,6 +2320,13 @@ public class SettingsActivity {
                 CleanLinksConfig.load(),
                 Translator.get(Keys.CopyAttrOn),
                 Translator.get(Keys.CopyAttrOff));
+    }
+
+    private String getCustomAppFontLabel() {
+        return CustomFontConfig.formatSummaryLabel(
+                CustomFontConfig.load(context),
+                Translator.get(Keys.CopyAttrOff),
+                Translator.get(Keys.CustomFontActiveLabel));
     }
 
     private String getGhostChatExceptionsLabel() {

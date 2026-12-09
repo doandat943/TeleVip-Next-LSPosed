@@ -866,6 +866,25 @@ public class Keys {
     public static final String ChatNotesCountFormat = "ChatNotesCountFormat";
     public static final String VaultIncludeChatNotes = "VaultIncludeChatNotes";
     public static final String VaultIncludeChatNotesDesc = "VaultIncludeChatNotesDesc";
+
+    // Custom App Font
+    public static final String CustomAppFont = "CustomAppFont";
+    public static final String CustomAppFontDesc = "CustomAppFontDesc";
+    public static final String CustomAppFontHint = "CustomAppFontHint";
+    public static final String CustomFontPreviewTitle = "CustomFontPreviewTitle";
+    public static final String CustomFontSlotsSection = "CustomFontSlotsSection";
+    public static final String CustomFontSlotRegular = "CustomFontSlotRegular";
+    public static final String CustomFontSlotBold = "CustomFontSlotBold";
+    public static final String CustomFontSlotItalic = "CustomFontSlotItalic";
+    public static final String CustomFontSlotMono = "CustomFontSlotMono";
+    public static final String CustomFontSystemDefault = "CustomFontSystemDefault";
+    public static final String CustomFontImportBtn = "CustomFontImportBtn";
+    public static final String CustomFontImportFirst = "CustomFontImportFirst";
+    public static final String CustomFontInvalidFile = "CustomFontInvalidFile";
+    public static final String CustomFontAppliedToast = "CustomFontAppliedToast";
+    public static final String CustomFontResetAll = "CustomFontResetAll";
+    public static final String CustomFontBootFallback = "CustomFontBootFallback";
+    public static final String CustomFontActiveLabel = "CustomFontActiveLabel";
     public static final String OutgoingReadSourceLive = "OutgoingReadSourceLive";
     public static final String OutgoingReadSourceServer = "OutgoingReadSourceServer";
     public static final String OutgoingReadApproxHint = "OutgoingReadApproxHint";

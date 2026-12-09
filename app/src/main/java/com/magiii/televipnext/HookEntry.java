@@ -10,6 +10,7 @@ import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.other.DisableAppLogging;
+import com.magiii.televipnext.features.ui.CustomFont;
 import com.magiii.televipnext.features.ui.LiquidGlass;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.updater.UpdateManager;
@@ -41,6 +42,7 @@ public final class HookEntry {
                 if (param.thisObject instanceof Application) {
                     Application app = (Application) param.thisObject;
                     DisableAppLogging.initEarly(app);
+                    CustomFont.initEarly(app);
                     UpdateManager.init(app);
                 }
             }

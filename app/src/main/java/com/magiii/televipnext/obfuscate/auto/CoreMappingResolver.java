@@ -1869,6 +1869,7 @@ final class CoreMappingResolver {
             if (addToClipboard != null) {
                 ctx.addMethod("AndroidUtilities", "addToClipboard", addToClipboard);
             }
+            resolveAndroidUtilitiesFontTargets(ctx, scanner, androidUtilsDesc);
         }
 
         String abMenuClickDesc = UiMappingResolver.findActionBarMenuOnItemClick(scanner, actionBarDesc);
@@ -3554,6 +3555,110 @@ final class CoreMappingResolver {
         };
         String found = scanner.findClassByPredicate("Lorg/telegram/messenger/", pred);
         return found != null ? found : scanner.findClassByPredicate(null, pred);
+    }
+
+    private static void resolveAndroidUtilitiesFontTargets(
+            MappingContext ctx, DexScanner scanner, String auDesc) {
+        final String tfDesc = "Landroid/graphics/Typeface;";
+        DexScanner.MethodInfo boldMeth = null;
+        DexScanner.MethodInfo regularMeth = null;
+        DexScanner.MethodInfo getTf1 = null;
+        DexScanner.MethodInfo getTf2 = null;
+
+        for (DexScanner.MethodInfo m : scanner.getMethods(auDesc)) {
+            if (!m.isStatic || !tfDesc.equals(m.returnDesc) || m.name.contains("$")) continue;
+            if (m.paramDescs.length == 0) {
+                if (boldMeth == null && m.usesString("fonts/rmedium.ttf")) {
+                    boldMeth = m;
+                } else if (regularMeth == null && m.usesString("fonts/rregular.ttf")) {
+                    regularMeth = m;
+                }
+            }
+        }
+
+        // Trace calls from bold() into AndroidUtilities FIRST (handles computeIfAbsent lambdas on ExteraGram)
+        if (boldMeth != null) {
+            ctx.addMethod("AndroidUtilities", "bold", boldMeth.name);
+            for (DexScanner.FieldInfo wf : scanner.getWrittenStaticFieldsInMethod(
+                    auDesc, boldMeth.name, boldMeth.paramDescs, auDesc)) {
+                if (tfDesc.equals(wf.typeDesc)) {
+                    ctx.addField("AndroidUtilities", "mediumTypeface", wf.name);
+                    break;
+                }
+            }
+            for (DexScanner.MethodRef call : scanner.getCalledMethodsInMethod(
+                    auDesc, boldMeth.name, boldMeth.paramDescs, auDesc)) {
+                if (!tfDesc.equals(call.returnDesc) || call.name.contains("$")) continue;
+                if (getTf1 == null && call.paramDescs.length == 1 && "Ljava/lang/String;".equals(call.paramDescs[0])) {
+                    getTf1 = findMethodExact(scanner, auDesc, true, call.name, call.paramDescs);
+                } else if (getTf2 == null && call.paramDescs.length == 2
+                        && "Ljava/lang/String;".equals(call.paramDescs[0]) && "Z".equals(call.paramDescs[1])) {
+                    getTf2 = findMethodExact(scanner, auDesc, true, call.name, call.paramDescs);
+                }
+            }
+        }
+        // Fallback string scan for getTypeface / getTypeface2 (skip synthetic lambdas)
+        for (DexScanner.MethodInfo m : scanner.getMethods(auDesc)) {
+            if (!m.isStatic || !tfDesc.equals(m.returnDesc) || m.name.contains("$")) continue;
+            if (getTf1 == null && m.paramDescs.length == 1 && "Ljava/lang/String;".equals(m.paramDescs[0])
+                    && m.usesString("Could not get typeface '")) {
+                getTf1 = m;
+            } else if (getTf2 == null && m.paramDescs.length == 2
+                    && "Ljava/lang/String;".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1])
+                    && m.usesString("Could not get typeface '")) {
+                getTf2 = m;
+            }
+        }
+        if (regularMeth != null) {
+            ctx.addMethod("AndroidUtilities", "regular", regularMeth.name);
+        }
+        // Trace 1-arg getTypeface -> 2-arg delegate (e.g. entinyGram inu_getTypeface(String, Z))
+        if (getTf1 != null && getTf2 == null) {
+            for (DexScanner.MethodRef call : scanner.getCalledMethodsInMethod(
+                    auDesc, getTf1.name, getTf1.paramDescs, auDesc)) {
+                if (tfDesc.equals(call.returnDesc) && call.paramDescs.length == 2
+                        && "Ljava/lang/String;".equals(call.paramDescs[0]) && "Z".equals(call.paramDescs[1])) {
+                    getTf2 = findMethodExact(scanner, auDesc, true, call.name, call.paramDescs);
+                    break;
+                }
+            }
+        }
+        if (getTf1 != null) ctx.addMethod("AndroidUtilities", "getTypeface", getTf1.name);
+        if (getTf2 != null) ctx.addMethod("AndroidUtilities", "getTypeface2", getTf2.name);
+
+        // typefaceCache: static Hashtable or ConcurrentHashMap read inside getTypeface / getTypeface2
+        DexScanner.MethodInfo cacheReader = getTf2 != null ? getTf2 : getTf1;
+        String cacheField = findTypefaceCacheField(scanner, auDesc, cacheReader);
+        if (cacheField == null && cacheReader != getTf1 && getTf1 != null) {
+            cacheField = findTypefaceCacheField(scanner, auDesc, getTf1);
+        }
+        if (cacheField != null) {
+            ctx.addField("AndroidUtilities", "typefaceCache", cacheField);
+        }
+    }
+
+    private static DexScanner.MethodInfo findMethodExact(
+            DexScanner scanner, String classDesc, boolean isStatic, String name, String[] params) {
+        for (DexScanner.MethodInfo m : scanner.getMethods(classDesc)) {
+            if (m.isStatic == isStatic && m.name.equals(name) && java.util.Arrays.equals(m.paramDescs, params)) {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    private static String findTypefaceCacheField(
+            DexScanner scanner, String auDesc, DexScanner.MethodInfo method) {
+        if (method == null) return null;
+        for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                auDesc, method.name, method.paramDescs, auDesc)) {
+            if ("Ljava/util/Hashtable;".equals(rf.typeDesc)
+                    || "Ljava/util/concurrent/ConcurrentHashMap;".equals(rf.typeDesc)
+                    || "Ljava/util/HashMap;".equals(rf.typeDesc)) {
+                return rf.name;
+            }
+        }
+        return null;
     }
 
     static String findAndroidUtilities(DexScanner scanner) {
