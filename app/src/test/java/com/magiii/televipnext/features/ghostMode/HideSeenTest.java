@@ -14,6 +14,7 @@ public class HideSeenTest {
 
     private ConfigItem savedHideSeen;
     private ConfigItem savedHideSeenPrivate;
+    private ConfigItem savedHideSeenGroups;
     private ConfigItem savedHideSeenChannel;
 
     @SuppressWarnings("unused")
@@ -87,6 +88,7 @@ public class HideSeenTest {
     public void setUp() {
         savedHideSeen = ConfigManager.hideSeen;
         savedHideSeenPrivate = ConfigManager.hideSeenPrivateChat;
+        savedHideSeenGroups = ConfigManager.hideSeenGroups;
         savedHideSeenChannel = ConfigManager.hideSeenChannel;
     }
 
@@ -94,11 +96,13 @@ public class HideSeenTest {
     public void tearDown() {
         ConfigManager.hideSeen = savedHideSeen;
         ConfigManager.hideSeenPrivateChat = savedHideSeenPrivate;
+        ConfigManager.hideSeenGroups = savedHideSeenGroups;
         ConfigManager.hideSeenChannel = savedHideSeenChannel;
     }
 
     private void setHideSeenFlags(boolean privateEnabled, boolean channelEnabled) {
         ConfigManager.hideSeenPrivateChat = new ConfigItem(ConfigItem.SWITCH, "private", privateEnabled, null);
+        ConfigManager.hideSeenGroups = new ConfigItem(ConfigItem.SWITCH, "groups", channelEnabled, null);
         ConfigManager.hideSeenChannel = new ConfigItem(ConfigItem.SWITCH, "channel", channelEnabled, null);
         ConfigManager.hideSeen = new ConfigItem(ConfigItem.SWITCH, "hideSeen", privateEnabled || channelEnabled, null);
     }

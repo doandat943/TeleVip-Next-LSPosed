@@ -250,10 +250,10 @@ public class SettingsBackupCodecTest {
     }
 
     @Test
-    public void resetAndApplyClearsAppSettingsAndLegacyKeysWithoutTouchingVaultAccountState() {
+    public void resetAndApplyClearsAppSettingsWithoutTouchingVaultAccountState() {
         Map<String, Object> existingPrefs = new LinkedHashMap<>();
-        existingPrefs.put(Keys.HideTyping, true);
-        existingPrefs.put(Keys.HidePhone, true); // legacy migration key
+        existingPrefs.put(Keys.HideTypingText, true);
+        existingPrefs.put(Keys.HidePhone + "Int", 2);
         existingPrefs.put("LocalPinnedDialogIds_0", "-100111");
         existingPrefs.put("LocalAllChatsIndex_0", 2);
         existingPrefs.put("showDeletedExcludedChats", "-100222\tVIP");
@@ -275,10 +275,10 @@ public class SettingsBackupCodecTest {
         SettingsBackupCodec.ApplyPlan resetPlan =
                 SettingsBackupCodec.buildApplyPlan(parsed, existingPrefs, true);
 
-        // Clears allowlisted keys + legacy keys not present in backup
-        assertTrue(resetPlan.keysToRemove.contains(Keys.HideTyping));
-        assertTrue(resetPlan.keysToRemove.contains(Keys.HidePhone));
-        assertTrue(resetPlan.keysToRemove.contains(Keys.DisableStories));
+        // Clears allowlisted keys not present in backup
+        assertTrue(resetPlan.keysToRemove.contains(Keys.HideTypingText));
+        assertTrue(resetPlan.keysToRemove.contains(Keys.HidePhone + "Int"));
+        assertTrue(resetPlan.keysToRemove.contains(Keys.HideStoriesChatList));
         assertTrue(resetPlan.keysToRemove.contains(Keys.TranslatorProviderData));
         // Imported key is written, NOT removed
         assertFalse(resetPlan.keysToRemove.contains(Keys.UiStyle));
@@ -324,11 +324,11 @@ public class SettingsBackupCodecTest {
 
         // UTF-8 BOM handled cleanly + wrong value types skipped gracefully without failing parse
         String withBom = "\uFEFF{\"format\":\"televip_settings\",\"version\":1,"
-                + "\"settings\":{\"HideTyping\":true,\"UiStyle\":\"not_an_int\",\"UnknownKey\":123}}";
+                + "\"settings\":{\"HideTypingText\":true,\"UiStyle\":\"not_an_int\",\"UnknownKey\":123}}";
         SettingsBackupCodec.ParseResult bomRes = SettingsBackupCodec.parseFromJson(withBom);
         assertTrue(bomRes.validFormat);
         assertEquals(1, bomRes.flatSettings.size());
-        assertEquals(Boolean.TRUE, bomRes.flatSettings.get(Keys.HideTyping));
+        assertEquals(Boolean.TRUE, bomRes.flatSettings.get(Keys.HideTypingText));
         assertNull(bomRes.flatSettings.get(Keys.UiStyle));
     }
 

@@ -1,0 +1,371 @@
+package com.magiii.televipnext.core.config;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.magiii.televipnext.Configs.ConfigPreferences;
+import com.magiii.televipnext.application.ApplicationLoaderHook;
+import com.magiii.televipnext.logging.Logger;
+
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
+
+/**
+ * Unified cached, versioned, observable, and test-resettable JSON configuration store.
+ * <p>
+ * Eliminates boilerplate caching, listener lists, version counters, mirror boolean syncing,
+ * and Gson serialization duplicated across feature {@code *Config} stores.
+ */
+public final class JsonConfigStore<T> {
+
+    public interface StorageAdapter {
+        String readJson();
+
+        void writeJson(String json);
+
+        default void writeMirrorEnabled(boolean enabled) {}
+    }
+
+    private static final Gson DEFAULT_GSON = new GsonBuilder().disableHtmlEscaping().create();
+
+    private final Class<T> stateClass;
+    private final Gson gson;
+    private final StorageAdapter defaultStorage;
+    private final Supplier<T> defaultFactory;
+    private final UnaryOperator<T> copyFn;
+    private final Consumer<T> normalizer;
+    private final UnaryOperator<T> afterLoad;
+    private final UnaryOperator<T> beforeSave;
+    private final Predicate<T> mirrorEnabledExtractor;
+
+    private final AtomicInteger version = new AtomicInteger(1);
+    private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
+
+    private volatile StorageAdapter testStorage;
+    private volatile T cachedState;
+
+    private JsonConfigStore(Builder<T> b) {
+        this.stateClass = b.stateClass;
+        this.gson = b.gson != null ? b.gson : DEFAULT_GSON;
+        this.defaultStorage = b.storage;
+        this.defaultFactory = b.defaultFactory;
+        this.copyFn = b.copyFn;
+        this.normalizer = b.normalizer;
+        this.afterLoad = b.afterLoad;
+        this.beforeSave = b.beforeSave;
+        this.mirrorEnabledExtractor = b.mirrorEnabledExtractor;
+    }
+
+    /** Storage adapter backed by the shared {@link ConfigPreferences} store. */
+    public static StorageAdapter configPrefsStorage(final String jsonKey, final String mirrorBoolKey) {
+        return new StorageAdapter() {
+            @Override
+            public String readJson() {
+                if (!ConfigPreferences.isInitialized()) return null;
+                return ConfigPreferences.getString(jsonKey);
+            }
+
+            @Override
+            public void writeJson(String json) {
+                if (!ConfigPreferences.isInitialized()) return;
+                ConfigPreferences.putString(jsonKey, json);
+            }
+
+            @Override
+            public void writeMirrorEnabled(boolean enabled) {
+                if (mirrorBoolKey != null && ConfigPreferences.isInitialized()) {
+                    ConfigPreferences.putBoolean(mirrorBoolKey, enabled);
+                }
+            }
+        };
+    }
+
+    /** Storage adapter backed by a dedicated {@link SharedPreferences} file. */
+    public static StorageAdapter dedicatedPrefsStorage(final String prefsName, final String jsonKey) {
+        return new StorageAdapter() {
+            @Override
+            public String readJson() {
+                SharedPreferences sp = resolvePrefs(prefsName);
+                return sp != null ? sp.getString(jsonKey, null) : null;
+            }
+
+            @Override
+            public void writeJson(String json) {
+                SharedPreferences sp = resolvePrefs(prefsName);
+                if (sp != null) {
+                    sp.edit().putString(jsonKey, json).apply();
+                }
+            }
+        };
+    }
+
+    private static SharedPreferences resolvePrefs(String prefsName) {
+        try {
+            Context ctx = ApplicationLoaderHook.peekApplicationContext();
+            if (ctx == null) ctx = ApplicationLoaderHook.getApplicationContext();
+            return ctx != null ? ctx.getSharedPreferences(prefsName, Context.MODE_PRIVATE) : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** In-memory storage adapter for deterministic pure-JVM unit tests. */
+    public static final class InMemoryStorage implements StorageAdapter {
+        private volatile String json;
+        private volatile Boolean mirrorEnabled;
+
+        @Override
+        public String readJson() {
+            return json;
+        }
+
+        @Override
+        public void writeJson(String json) {
+            this.json = json;
+        }
+
+        @Override
+        public void writeMirrorEnabled(boolean enabled) {
+            this.mirrorEnabled = enabled;
+        }
+
+        public Boolean getMirrorEnabled() {
+            return mirrorEnabled;
+        }
+    }
+
+    public T get() {
+        T current = cachedState;
+        if (current != null) return current;
+        synchronized (this) {
+            current = cachedState;
+            if (current != null) return current;
+            current = loadInternal();
+            cachedState = current;
+            return current;
+        }
+    }
+
+    public T getCopy() {
+        return cloneState(get());
+    }
+
+    public synchronized boolean save(T state) {
+        T working = state != null ? cloneState(state) : createDefault();
+        if (normalizer != null) {
+            normalizer.accept(working);
+        }
+        T toPersist = cloneState(working);
+        if (beforeSave != null) {
+            toPersist = beforeSave.apply(toPersist);
+        }
+        try {
+            String json = gson.toJson(toPersist);
+            StorageAdapter storage = activeStorage();
+            storage.writeJson(json);
+            if (mirrorEnabledExtractor != null) {
+                storage.writeMirrorEnabled(mirrorEnabledExtractor.test(working));
+            }
+            cachedState = working;
+            version.incrementAndGet();
+            notifyListeners();
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
+    public synchronized T update(Consumer<T> mutator) {
+        T copy = getCopy();
+        if (mutator != null) {
+            mutator.accept(copy);
+        }
+        save(copy);
+        return get();
+    }
+
+    public T parseFromJson(String json) {
+        if (json == null || json.trim().isEmpty()) return null;
+        try {
+            T parsed = gson.fromJson(json, stateClass);
+            if (parsed == null) return null;
+            if (afterLoad != null) {
+                parsed = afterLoad.apply(parsed);
+            }
+            if (parsed != null && normalizer != null) {
+                normalizer.accept(parsed);
+            }
+            return parsed;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return null;
+        }
+    }
+
+    public String toJson(T state) {
+        T working = state != null ? cloneState(state) : createDefault();
+        if (normalizer != null) {
+            normalizer.accept(working);
+        }
+        return gson.toJson(working);
+    }
+
+    public void invalidateCache() {
+        synchronized (this) {
+            cachedState = null;
+            version.incrementAndGet();
+        }
+        notifyListeners();
+    }
+
+    public int getVersion() {
+        return version.get();
+    }
+
+    public void addListener(Runnable listener) {
+        if (listener != null && !listeners.contains(listener)) {
+            listeners.add(listener);
+        }
+    }
+
+    public void removeListener(Runnable listener) {
+        if (listener != null) {
+            listeners.remove(listener);
+        }
+    }
+
+    /** Overrides backing storage for unit tests and clears cached state. */
+    public synchronized void setTestStorage(StorageAdapter override) {
+        this.testStorage = override;
+        this.cachedState = null;
+        this.version.set(1);
+    }
+
+    /** Resets test storage, cache, version, and listeners between unit tests. */
+    public synchronized void resetForTests() {
+        this.testStorage = null;
+        this.cachedState = null;
+        this.version.set(1);
+        this.listeners.clear();
+    }
+
+    private StorageAdapter activeStorage() {
+        StorageAdapter override = testStorage;
+        return override != null ? override : defaultStorage;
+    }
+
+    private T loadInternal() {
+        T loaded = null;
+        try {
+            String raw = activeStorage().readJson();
+            if (raw != null && !raw.trim().isEmpty()) {
+                loaded = parseFromJson(raw);
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+        if (loaded == null) {
+            loaded = createDefault();
+        }
+        if (normalizer != null) {
+            normalizer.accept(loaded);
+        }
+        return loaded;
+    }
+
+    private T createDefault() {
+        T state = defaultFactory.get();
+        if (normalizer != null) {
+            normalizer.accept(state);
+        }
+        return state;
+    }
+
+    private T cloneState(T src) {
+        if (src == null) return createDefault();
+        if (copyFn != null) {
+            T copied = copyFn.apply(src);
+            if (copied != null) return copied;
+        }
+        try {
+            T roundTrip = gson.fromJson(gson.toJson(src), stateClass);
+            if (roundTrip != null) return roundTrip;
+        } catch (Throwable ignored) {}
+        return src;
+    }
+
+    private void notifyListeners() {
+        for (Runnable r : listeners) {
+            try {
+                r.run();
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    public static <T> Builder<T> builder(
+            Class<T> stateClass, StorageAdapter storage, Supplier<T> defaultFactory) {
+        return new Builder<>(stateClass, storage, defaultFactory);
+    }
+
+    public static final class Builder<T> {
+        private final Class<T> stateClass;
+        private final StorageAdapter storage;
+        private final Supplier<T> defaultFactory;
+        private Gson gson;
+        private UnaryOperator<T> copyFn;
+        private Consumer<T> normalizer;
+        private UnaryOperator<T> afterLoad;
+        private UnaryOperator<T> beforeSave;
+        private Predicate<T> mirrorEnabledExtractor;
+
+        private Builder(Class<T> stateClass, StorageAdapter storage, Supplier<T> defaultFactory) {
+            if (stateClass == null || storage == null || defaultFactory == null) {
+                throw new IllegalArgumentException("stateClass, storage, and defaultFactory are required");
+            }
+            this.stateClass = stateClass;
+            this.storage = storage;
+            this.defaultFactory = defaultFactory;
+        }
+
+        public Builder<T> gson(Gson gson) {
+            this.gson = gson;
+            return this;
+        }
+
+        public Builder<T> copy(UnaryOperator<T> copyFn) {
+            this.copyFn = copyFn;
+            return this;
+        }
+
+        public Builder<T> normalizer(Consumer<T> normalizer) {
+            this.normalizer = normalizer;
+            return this;
+        }
+
+        public Builder<T> afterLoad(UnaryOperator<T> afterLoad) {
+            this.afterLoad = afterLoad;
+            return this;
+        }
+
+        public Builder<T> beforeSave(UnaryOperator<T> beforeSave) {
+            this.beforeSave = beforeSave;
+            return this;
+        }
+
+        public Builder<T> mirrorEnabled(Predicate<T> mirrorEnabledExtractor) {
+            this.mirrorEnabledExtractor = mirrorEnabledExtractor;
+            return this;
+        }
+
+        public JsonConfigStore<T> build() {
+            return new JsonConfigStore<>(this);
+        }
+    }
+}

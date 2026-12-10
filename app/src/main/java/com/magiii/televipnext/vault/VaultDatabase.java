@@ -22,18 +22,18 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Unified WAL-enabled SQLite database for TeleVip Next's Centralized Vault
- * ({@code TeleVip/vault/vault.db}).
+ * ({@code TeleVip/vault/televip_vault_v2.db}).
  * <p>
  * Stores all private/sensitive archived data cleanly in normalized tables:
  * <ul>
  *     <li>{@code deleted_messages} — deleted message snapshots, timestamps, raw TL payloads, and media paths</li>
  *     <li>{@code edited_messages} — ordered edit transitions with sender/chat metadata and timestamps</li>
+ *     <li>{@code chat_notes} — private per-chat notes</li>
  * </ul>
- * Designed for future Vault tables without schema churn or legacy coupling.
  */
 public final class VaultDatabase extends SQLiteOpenHelper {
 
-    public static final int DB_VERSION = 4;
+    public static final int DB_VERSION = 1;
     private static final String TABLE_DELETED = "deleted_messages";
     private static final String TABLE_EDITED = "edited_messages";
     private static final String TABLE_CHAT_NOTES = "chat_notes";
@@ -126,11 +126,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion < 4) {
-            db.execSQL("DROP TABLE IF EXISTS ai_sessions;");
-            db.execSQL("DROP TABLE IF EXISTS ai_messages;");
-            db.execSQL("DROP TABLE IF EXISTS ai_transcripts;");
-        }
         onCreate(db);
     }
 

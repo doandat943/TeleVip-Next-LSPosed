@@ -9,17 +9,7 @@ import com.magiii.televipnext.language.Translator;
  */
 public final class CopyAttributionConfig {
 
-    private static final String LEGACY_PREF_MODE = Keys.SayWhereCopyCameFrom + "Int";
-
     private CopyAttributionConfig() {}
-
-    public static void migrateIfNeeded() {
-        if (ConfigPreferences.contains(LEGACY_PREF_MODE)) {
-            boolean enabled = ConfigPreferences.getInt(LEGACY_PREF_MODE) != 0;
-            ConfigPreferences.putBoolean(Keys.SayWhereCopyCameFrom, enabled);
-            ConfigPreferences.remove(LEGACY_PREF_MODE);
-        }
-    }
 
     public static boolean isEnabled() {
         return ConfigPreferences.isInitialized()

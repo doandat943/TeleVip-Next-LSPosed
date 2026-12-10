@@ -223,7 +223,7 @@ public class ConfigManager {
         // =====================================================================
         // TAB 0 — PRIVACY: Ghost Mode
         // =====================================================================
-        GhostConfig.migrateLegacyKeysIfNeeded();
+        GhostConfig.ensureDefaultsIfNeeded();
         ghostModeSettings = new ConfigItem(ConfigItem.HEADER, Keys.GhostModeSettings);
         items.add(ghostModeSettings);
 
@@ -290,10 +290,6 @@ public class ConfigManager {
             items.add(hiddenChatsVault);
         }
 
-        if (!ConfigPreferences.contains(Keys.HidePhone + "Int")
-                && ConfigPreferences.getBoolean(Keys.HidePhone)) {
-            ConfigPreferences.putInt(Keys.HidePhone + "Int", HidePhone.MODE_HIDE);
-        }
         hidePhone = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.HidePhone, false, HidePhone::init));
         items.add(hidePhone);
 
@@ -321,12 +317,6 @@ public class ConfigManager {
         messages = new ConfigItem(ConfigItem.HEADER, Keys.MessagesSettings);
         items.add(messages);
 
-        if (!ConfigPreferences.contains(Keys.ShowDeletedPrivate)
-                && ConfigPreferences.getBoolean(Keys.ShowDeletedMessages)) {
-            ConfigPreferences.putBoolean(Keys.ShowDeletedPrivate, true);
-            ConfigPreferences.putBoolean(Keys.ShowDeletedGroups, true);
-            ConfigPreferences.putBoolean(Keys.ShowDeletedChannels, false);
-        }
         showDeletedPrivate = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowDeletedPrivate, ConfigPreferences.getBoolean(Keys.ShowDeletedPrivate), ShowDeletedMessages::init));
         showDeletedGroups = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowDeletedGroups, ConfigPreferences.getBoolean(Keys.ShowDeletedGroups), ShowDeletedMessages::init));
         showDeletedChannels = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowDeletedChannels, ConfigPreferences.getBoolean(Keys.ShowDeletedChannels), ShowDeletedMessages::init));
@@ -372,7 +362,6 @@ public class ConfigManager {
         autoSplitLongMessages = new ConfigItem(ConfigItem.TEXT, Keys.AutoSplitLongMessages, AutoSplitConfig.isEnabled(), AutoSplitHooks::init);
         items.add(autoSplitLongMessages);
 
-        CopyAttributionConfig.migrateIfNeeded();
         sayWhereCopyCameFrom = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.SayWhereCopyCameFrom, CopyAttributionConfig.isEnabled(), ForwardAsCopyHelper::init));
         items.add(sayWhereCopyCameFrom);
 
@@ -464,17 +453,6 @@ public class ConfigManager {
             items.add(hideBottomBarTabs);
         }
 
-        if (!ConfigPreferences.contains(Keys.HideStoriesChatList)
-                && ConfigPreferences.getBoolean(Keys.DisableStories)) {
-            ConfigPreferences.putBoolean(Keys.HideStoriesChatList, true);
-            ConfigPreferences.putBoolean(Keys.HideStoriesRings, true);
-            ConfigPreferences.putBoolean(Keys.HideStoriesProfile, true);
-            ConfigPreferences.putBoolean(Keys.DisableStoriesPosting, true);
-        } else if (!ConfigPreferences.contains(Keys.HideStoriesRings)
-                && ConfigPreferences.getBoolean(Keys.HideStoriesProfile)) {
-            ConfigPreferences.putBoolean(Keys.HideStoriesRings, true);
-        }
-
         List<ConfigItem> childrenHideStories = new ArrayList<>();
         hideStoriesChatList = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideStoriesChatList, ConfigPreferences.getBoolean(Keys.HideStoriesChatList), DisableStories::init));
         hideStoriesRings = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideStoriesRings, ConfigPreferences.getBoolean(Keys.HideStoriesRings), DisableStories::init));
@@ -504,10 +482,6 @@ public class ConfigManager {
         hidePinnedMessages = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HidePinnedMessages, ConfigPreferences.getBoolean(Keys.HidePinnedMessages), HidePinnedMessages::init));
         items.add(hidePinnedMessages);
 
-        if (!ConfigPreferences.contains(Keys.AlwaysShowProxy + "Int")
-                && ConfigPreferences.getBoolean(Keys.AlwaysShowProxy)) {
-            ConfigPreferences.putInt(Keys.AlwaysShowProxy + "Int", AlwaysShowProxy.MODE_TOP_BAR);
-        }
         alwaysShowProxy = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.AlwaysShowProxy, false, AlwaysShowProxy::init));
         items.add(alwaysShowProxy);
 
@@ -519,10 +493,6 @@ public class ConfigManager {
         // =====================================================================
         // TAB 3 — TOOLS: Connections
         // =====================================================================
-        if (!ConfigPreferences.contains(Keys.DownloadSpeed + "Int")
-                && ConfigPreferences.getBoolean(Keys.DownloadSpeed)) {
-            ConfigPreferences.putInt(Keys.DownloadSpeed + "Int", DownloadSpeed.MODE_FAST);
-        }
         connections = new ConfigItem(ConfigItem.HEADER, Keys.ConnectionsSettings);
         items.add(connections);
 
@@ -549,10 +519,6 @@ public class ConfigManager {
         premiumSettings = new ConfigItem(ConfigItem.HEADER, Keys.PremiumSettings);
         items.add(premiumSettings);
 
-        if (!ConfigPreferences.contains(Keys.LocalPremiumStatus)
-                && ConfigPreferences.getBoolean(Keys.TelegramPremium)) {
-            ConfigPreferences.putBoolean(Keys.LocalPremiumStatus, true);
-        }
         localPremiumStatus = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.LocalPremiumStatus,
                 ConfigPreferences.getBoolean(Keys.LocalPremiumStatus), TelePremium::init));
         items.add(localPremiumStatus);

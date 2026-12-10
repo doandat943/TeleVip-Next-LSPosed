@@ -13,11 +13,13 @@ import java.util.Set;
 
 public class ConfigPreferences {
 
+    public static final String PREFS_NAME = "TeleVip_v2";
+
     private static SharedPreferences sharedPreferences;
 
 
     public static void init(){
-        sharedPreferences = ApplicationLoaderHook.getApplicationContext().getSharedPreferences("TeleVip", Activity.MODE_PRIVATE);
+        sharedPreferences = ApplicationLoaderHook.getApplicationContext().getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE);
     }
 
     public static boolean isInitialized() {
@@ -115,7 +117,7 @@ public class ConfigPreferences {
     }
 
     /**
-     * Returns an immutable point-in-time snapshot of all entries stored in {@code TeleVip} prefs.
+     * Returns an immutable point-in-time snapshot of all entries stored in {@code TeleVip_v2} prefs.
      */
     public static Map<String, Object> getAllSnapshot() {
         if (sharedPreferences == null) return Collections.emptyMap();

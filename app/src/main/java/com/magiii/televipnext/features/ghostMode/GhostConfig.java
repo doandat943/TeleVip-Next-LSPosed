@@ -179,53 +179,28 @@ public final class GhostConfig {
     private GhostConfig() {}
 
     /**
-     * Migrates pre-unified Ghost Mode preference keys once so existing users retain
-     * identical behavior after upgrading.
+     * Initializes first-run defaults for Ghost UI affordances.
      */
-    public static void migrateLegacyKeysIfNeeded() {
+    public static void ensureDefaultsIfNeeded() {
         if (!ConfigPreferences.isInitialized()) return;
-        if (!ConfigPreferences.contains(Keys.HideSeenGroups)
-                && ConfigPreferences.getBoolean(Keys.HideSeenChannel)) {
-            ConfigPreferences.putBoolean(Keys.HideSeenGroups, true);
-        }
-        if (!ConfigPreferences.contains(Keys.HideTypingText)
-                && !ConfigPreferences.contains(Keys.HideTypingMedia)
-                && ConfigPreferences.getBoolean(Keys.HideTyping)) {
-            ConfigPreferences.putBoolean(Keys.HideTypingText, true);
-            ConfigPreferences.putBoolean(Keys.HideTypingMedia, true);
-        }
         if (!ConfigPreferences.contains(Keys.GhostQuickToggle)) {
             ConfigPreferences.putBoolean(Keys.GhostQuickToggle, true);
         }
         if (!ConfigPreferences.contains(Keys.GhostChatIndicator)) {
             ConfigPreferences.putBoolean(Keys.GhostChatIndicator, true);
         }
-        if (!ConfigPreferences.contains(Keys.MarkReadOnReaction)
-                && ConfigPreferences.getBoolean(Keys.MarkReadAfterSend)) {
-            ConfigPreferences.putBoolean(Keys.MarkReadOnReaction, true);
-        }
     }
 
     public static Snapshot loadSnapshot() {
-        boolean legacyTyping = isItemEnabled(ConfigManager.hideTyping);
-        boolean typingText = ConfigManager.hideTypingText != null
-                ? ConfigManager.hideTypingText.isEnable()
-                : legacyTyping;
-        boolean typingMedia = ConfigManager.hideTypingMedia != null
-                ? ConfigManager.hideTypingMedia.isEnable()
-                : legacyTyping;
-        boolean groupsSeen = ConfigManager.hideSeenGroups != null
-                ? ConfigManager.hideSeenGroups.isEnable()
-                : isItemEnabled(ConfigManager.hideSeenChannel);
         return new Snapshot(
                 isMasterPaused(),
                 isItemEnabled(ConfigManager.hideSeenPrivateChat),
-                groupsSeen,
+                isItemEnabled(ConfigManager.hideSeenGroups),
                 isItemEnabled(ConfigManager.hideSeenChannel),
                 isItemEnabled(ConfigManager.markReadAfterSend),
                 isItemEnabled(ConfigManager.markReadOnReaction),
-                typingText,
-                typingMedia,
+                isItemEnabled(ConfigManager.hideTypingText),
+                isItemEnabled(ConfigManager.hideTypingMedia),
                 isItemEnabled(ConfigManager.hideStoryView),
                 isItemEnabled(ConfigManager.hideOnline)
         );

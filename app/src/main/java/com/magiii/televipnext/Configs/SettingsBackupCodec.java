@@ -72,15 +72,6 @@ public final class SettingsBackupCodec {
     }
 
     private static final Map<String, PrefSpec> ALLOWLIST = new LinkedHashMap<>();
-    private static final Set<String> LEGACY_MIGRATION_KEYS = Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(
-            Keys.HidePhone,
-            Keys.DisableStories,
-            Keys.ShowDeletedMessages,
-            Keys.DownloadSpeed,
-            Keys.AlwaysShowProxy,
-            Keys.TelegramPremium,
-            Keys.SayWhereCopyCameFrom + "Int"
-    )));
 
     private static final Gson COMPACT_GSON = new GsonBuilder().disableHtmlEscaping().create();
     private static final Gson PRETTY_GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
@@ -93,7 +84,6 @@ public final class SettingsBackupCodec {
         allow(Keys.HideSeenChannel, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.MarkReadAfterSend, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.MarkReadOnReaction, ValueType.BOOLEAN, CAT_PRIVACY);
-        allow(Keys.HideTyping, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HideTypingText, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HideTypingMedia, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HideStoryView, ValueType.BOOLEAN, CAT_PRIVACY);
@@ -286,22 +276,6 @@ public final class SettingsBackupCodec {
         public final PortableFilterConfig messageFilters;
         public final TranslatorConfig.State translator;
         public final AiConfig.State aiPlatform;
-
-        public ParseResult(
-                boolean validFormat,
-                boolean isVaultBackup,
-                boolean unsupportedVersion,
-                int schemaVersion,
-                long exportedAtMs,
-                String appVersion,
-                boolean hasApiKeys,
-                Map<String, Object> flatSettings,
-                Map<String, Integer> categoryCounts,
-                PortableFilterConfig messageFilters,
-                TranslatorConfig.State translator) {
-            this(validFormat, isVaultBackup, unsupportedVersion, schemaVersion, exportedAtMs,
-                    appVersion, hasApiKeys, flatSettings, categoryCounts, messageFilters, translator, null);
-        }
 
         public ParseResult(
                 boolean validFormat,
@@ -590,7 +564,7 @@ public final class SettingsBackupCodec {
      *         Message Filter rules while preserving existing rules/shadow-bans/whitelisted chats, and
      *         preserves existing Translator API keys when the imported backup omits them.</li>
      *     <li><b>{@code resetFirst == true} (Reset &amp; Apply)</b>: clears all allowlisted app-wide keys
-     *         and legacy migration keys before applying imported values, while strictly preserving all
+     *         before applying imported values, while strictly preserving all
      *         account-scoped state ({@code LocalPinnedDialogIds_*}, {@code LocalAllChatsIndex_*},
      *         {@code showDeletedExcludedChats}, {@code shadowBans}, {@code whitelistedChats}) and
      *         runtime caches.</li>
@@ -610,7 +584,6 @@ public final class SettingsBackupCodec {
 
         if (resetFirst) {
             removals.addAll(ALLOWLIST.keySet());
-            removals.addAll(LEGACY_MIGRATION_KEYS);
             removals.add(Keys.TranslatorProvider);
             removals.add(Keys.TranslatorProviderData);
             removals.add(Keys.AiPlatform);

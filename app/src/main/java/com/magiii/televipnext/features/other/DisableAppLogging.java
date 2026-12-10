@@ -5,6 +5,7 @@ import android.content.Context;
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Configs.ConfigManager;
+import com.magiii.televipnext.Configs.ConfigPreferences;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
@@ -26,7 +27,7 @@ import java.lang.reflect.Method;
  */
 public class DisableAppLogging {
 
-    private static final String TELEVIP_PREFS = "TeleVip";
+    private static final String TELEVIP_PREFS = ConfigPreferences.PREFS_NAME;
     private static final String SYSTEM_CONFIG_PREFS = "systemConfig";
     private static final String SYSTEM_LOGS_KEY = "logsEnabled";
 

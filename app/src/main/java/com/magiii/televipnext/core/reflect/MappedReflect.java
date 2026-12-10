@@ -1,0 +1,221 @@
+package com.magiii.televipnext.core.reflect;
+
+import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.xposed.ReflectHelper;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+
+/**
+ * Single R8-safe mapped reflection utility for TeleVip Next Clean Core v2.
+ * <p>
+ * Resolves obfuscated field and method names through {@link Obfuscate} with an exact raw-name
+ * fallback when running on unobfuscated builds or when a specific symbol is not remapped.
+ * Replaces all per-hook {@code readMapped*}/{@code writeMapped*} helper duplicates.
+ */
+public final class MappedReflect {
+
+    private MappedReflect() {}
+
+    /**
+     * Resolves a field on {@code clazz} using {@link Obfuscate#getFieldName(String, String)},
+     * falling back to {@code rawFieldName} when the mapped name is absent on the runtime class.
+     */
+    public static Field resolveField(Class<?> clazz, String classKey, String rawFieldName) {
+        if (clazz == null || rawFieldName == null || rawFieldName.isEmpty()) return null;
+        String mapped = classKey != null ? Obfuscate.getFieldName(classKey, rawFieldName) : rawFieldName;
+        if (mapped != null && !mapped.isEmpty()) {
+            Field f = ReflectHelper.findFieldIfExists(clazz, mapped);
+            if (f != null) return f;
+        }
+        if (!rawFieldName.equals(mapped)) {
+            return ReflectHelper.findFieldIfExists(clazz, rawFieldName);
+        }
+        return null;
+    }
+
+    public static boolean hasField(Object target, String classKey, String rawFieldName) {
+        return target != null && resolveField(target.getClass(), classKey, rawFieldName) != null;
+    }
+
+    public static Object getObject(Object target, String classKey, String rawFieldName) {
+        if (target == null) return null;
+        Field f = resolveField(target.getClass(), classKey, rawFieldName);
+        if (f == null) return null;
+        try {
+            return f.get(target);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    public static String getString(Object target, String classKey, String rawFieldName) {
+        Object val = getObject(target, classKey, rawFieldName);
+        return val instanceof String ? (String) val : null;
+    }
+
+    public static String getStringOrEmpty(Object target, String classKey, String rawFieldName) {
+        String s = getString(target, classKey, rawFieldName);
+        return s != null ? s : "";
+    }
+
+    public static int getInt(Object target, String classKey, String rawFieldName) {
+        return getInt(target, classKey, rawFieldName, 0);
+    }
+
+    public static int getInt(Object target, String classKey, String rawFieldName, int defaultValue) {
+        if (target == null) return defaultValue;
+        Field f = resolveField(target.getClass(), classKey, rawFieldName);
+        if (f == null) return defaultValue;
+        try {
+            if (f.getType() == int.class) {
+                return f.getInt(target);
+            }
+            Object val = f.get(target);
+            if (val instanceof Number) {
+                return ((Number) val).intValue();
+            }
+        } catch (Throwable ignored) {}
+        return defaultValue;
+    }
+
+    public static long getLong(Object target, String classKey, String rawFieldName) {
+        return getLong(target, classKey, rawFieldName, 0L);
+    }
+
+    public static long getLong(Object target, String classKey, String rawFieldName, long defaultValue) {
+        if (target == null) return defaultValue;
+        Field f = resolveField(target.getClass(), classKey, rawFieldName);
+        if (f == null) return defaultValue;
+        try {
+            Class<?> t = f.getType();
+            if (t == long.class) {
+                return f.getLong(target);
+            }
+            if (t == int.class) {
+                return f.getInt(target);
+            }
+            Object val = f.get(target);
+            if (val instanceof Number) {
+                return ((Number) val).longValue();
+            }
+        } catch (Throwable ignored) {}
+        return defaultValue;
+    }
+
+    public static boolean getBoolean(Object target, String classKey, String rawFieldName) {
+        return getBoolean(target, classKey, rawFieldName, false);
+    }
+
+    public static boolean getBoolean(Object target, String classKey, String rawFieldName, boolean defaultValue) {
+        if (target == null) return defaultValue;
+        Field f = resolveField(target.getClass(), classKey, rawFieldName);
+        if (f == null) return defaultValue;
+        try {
+            if (f.getType() == boolean.class) {
+                return f.getBoolean(target);
+            }
+            Object val = f.get(target);
+            if (val instanceof Boolean) {
+                return (Boolean) val;
+            }
+        } catch (Throwable ignored) {}
+        return defaultValue;
+    }
+
+    public static boolean setObject(Object target, String classKey, String rawFieldName, Object value) {
+        if (target == null) return false;
+        Field f = resolveField(target.getClass(), classKey, rawFieldName);
+        if (f == null) return false;
+        try {
+            f.set(target, value);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static boolean setInt(Object target, String classKey, String rawFieldName, int value) {
+        if (target == null) return false;
+        Field f = resolveField(target.getClass(), classKey, rawFieldName);
+        if (f == null) return false;
+        try {
+            if (f.getType() == int.class) {
+                f.setInt(target, value);
+            } else {
+                f.set(target, value);
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static boolean setLong(Object target, String classKey, String rawFieldName, long value) {
+        if (target == null) return false;
+        Field f = resolveField(target.getClass(), classKey, rawFieldName);
+        if (f == null) return false;
+        try {
+            if (f.getType() == long.class) {
+                f.setLong(target, value);
+            } else {
+                f.set(target, value);
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static boolean setBoolean(Object target, String classKey, String rawFieldName, boolean value) {
+        if (target == null) return false;
+        Field f = resolveField(target.getClass(), classKey, rawFieldName);
+        if (f == null) return false;
+        try {
+            if (f.getType() == boolean.class) {
+                f.setBoolean(target, value);
+            } else {
+                f.set(target, value);
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * Resolves a mapped method on {@code clazz} with exact-name fallback.
+     */
+    public static Method resolveMethod(
+            Class<?> clazz, String classKey, String rawMethodName, Object... parameterTypes) {
+        if (clazz == null || rawMethodName == null || rawMethodName.isEmpty()) return null;
+        String mapped = classKey != null ? Obfuscate.getMethodName(classKey, rawMethodName) : rawMethodName;
+        if (mapped != null && !mapped.isEmpty()) {
+            Method m = ReflectHelper.findMethodExactIfExists(clazz, mapped, parameterTypes);
+            if (m != null) return m;
+        }
+        if (!rawMethodName.equals(mapped)) {
+            return ReflectHelper.findMethodExactIfExists(clazz, rawMethodName, parameterTypes);
+        }
+        return null;
+    }
+
+    /**
+     * Invokes a mapped instance method with exact-name fallback, returning {@code null} on failure.
+     */
+    public static Object invoke(Object target, String classKey, String rawMethodName, Object... args) {
+        if (target == null || rawMethodName == null || rawMethodName.isEmpty()) return null;
+        String mapped = classKey != null ? Obfuscate.getMethodName(classKey, rawMethodName) : rawMethodName;
+        if (mapped != null && !mapped.isEmpty()) {
+            try {
+                return ReflectHelper.callMethod(target, mapped, args);
+            } catch (Throwable ignored) {}
+        }
+        if (!rawMethodName.equals(mapped)) {
+            try {
+                return ReflectHelper.callMethod(target, rawMethodName, args);
+            } catch (Throwable ignored) {}
+        }
+        return null;
+    }
+}
