@@ -1,0 +1,479 @@
+package com.magiii.televipnext.features.ai.hooks;
+
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.PorterDuff;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.PopupWindow;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.magiii.televipnext.Class.ClassLoad;
+import com.magiii.televipnext.Class.ClassNames;
+import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.features.ai.actions.AiAction;
+import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
+import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiMessage;
+import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
+import com.magiii.televipnext.features.ai.core.AiTaskSlot;
+import com.magiii.televipnext.features.ai.media.AiImagePreprocessor;
+import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.settings.ui.AiResponseSheet;
+import com.magiii.televipnext.settings.ui.UiDesign;
+import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.SettingsIconResolver;
+import com.magiii.televipnext.virtuals.messenger.MessageObject;
+import com.magiii.televipnext.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.virtuals.ui.PhotoViewer;
+import com.magiii.televipnext.xposed.XposedCompat;
+
+import java.io.File;
+import java.lang.reflect.Field;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Vision &amp; OCR integration across both chat message menus and full-screen {@code PhotoViewer}:
+ * <ul>
+ *     <li>Registers {@link AiImagePreprocessor} as {@link AiMessageMenuHooks.VisionAttachmentExtractor}
+ *         so tapping AI Actions on any photo offers instant OCR, Image Translation, and Explanation.</li>
+ *     <li>Hooks {@code PhotoViewer#setIsAboutToSwitchToIndex} (4-arg method proven across 21 clients)
+ *         to attach a native-styled {@code AI Actions} menu row inside PhotoViewer's 3-dot overflow
+ *         menu (mirroring {@code Save to Gallery} typography, icon, ripple, and popup dismissal)
+ *         for full-screen OCR / Translate Image / Explain Image routed to {@link AiTaskSlot#VISION_OCR}.</li>
+ * </ul>
+ */
+public final class AiPhotoViewerHooks {
+
+    private static final String AI_BUTTON_TAG = "televip_ai_vision_btn";
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static volatile boolean initialized = false;
+
+    private AiPhotoViewerHooks() {}
+
+    public static void init() {
+        if (initialized) return;
+        initialized = true;
+        try {
+            registerMessageMenuVisionExtractor();
+            hookPhotoViewer();
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void registerMessageMenuVisionExtractor() {
+        AiMessageMenuHooks.setVisionExtractor(new AiMessageMenuHooks.VisionAttachmentExtractor() {
+            @Override
+            public boolean hasInspectableImage(Object rawMessageObject) {
+                int acc = UserConfig.getSelectedAccount();
+                return AiImagePreprocessor.resolveImageFileForMessage(rawMessageObject, acc) != null;
+            }
+
+            @Override
+            public AiMessageMenuHooks.ImagePayload extractBase64(Object rawMessageObject, int account) {
+                File f = AiImagePreprocessor.resolveImageFileForMessage(rawMessageObject, account);
+                return AiImagePreprocessor.encodeFileToBase64Jpeg(f);
+            }
+        });
+    }
+
+    private static void hookPhotoViewer() {
+        Class<?> pvCls = ClassLoad.getClass(ClassNames.PHOTO_VIEWER, Utils.classLoader, false);
+        if (pvCls == null) return;
+
+        XposedCompat.hookAllMethods(
+                pvCls,
+                Obfuscate.getMethodName("PhotoViewer", "setIsAboutToSwitchToIndex"),
+                new BaseMethodHook() {
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        if (param.args == null || param.args.length != 4) return;
+                        try {
+                            syncPhotoViewerAiButton(param.thisObject);
+                        } catch (Throwable t) {
+                            Logger.e(t);
+                        }
+                    }
+                });
+    }
+
+    private static void syncPhotoViewerAiButton(Object rawPhotoViewer) {
+        if (rawPhotoViewer == null) return;
+        PhotoViewer pv = new PhotoViewer(rawPhotoViewer);
+        View galleryBtn = pv.getGalleryButton();
+        if (galleryBtn == null || !(galleryBtn.getParent() instanceof ViewGroup)) return;
+
+        ViewGroup parent = (ViewGroup) galleryBtn.getParent();
+        View existing = parent.findViewWithTag(AI_BUTTON_TAG);
+
+        if (!AiConfig.isConfigured()) {
+            if (existing != null) existing.setVisibility(View.GONE);
+            return;
+        }
+
+        int account = UserConfig.getSelectedAccount();
+        Object rawMsgObj = findCurrentMessageObject(rawPhotoViewer);
+        File imageFile = rawMsgObj != null
+                ? AiImagePreprocessor.resolveImageFileForMessage(rawMsgObj, account)
+                : findCurrentLocalImagePath(rawPhotoViewer);
+
+        long dialogId = 0L;
+        if (rawMsgObj != null) {
+            try {
+                dialogId = new MessageObject(rawMsgObj).getDialogId();
+            } catch (Throwable ignored) {}
+        }
+
+        if (imageFile == null || AiPrivacyGuard.isDialogBlocked(account, dialogId)) {
+            if (existing != null) existing.setVisibility(View.GONE);
+            return;
+        }
+
+        View aiItem;
+        if (existing != null) {
+            aiItem = existing;
+            aiItem.setVisibility(View.VISIBLE);
+            TextView labelTv = aiItem.findViewWithTag(AI_LABEL_TAG);
+            if (labelTv != null) {
+                labelTv.setText(Translator.get(Keys.AiMessageMenuTitle));
+            }
+        } else if (parent instanceof LinearLayout
+                && ((LinearLayout) parent).getOrientation() == LinearLayout.VERTICAL) {
+            // galleryButton lives inside PhotoViewer's 3-dot ActionBarPopupWindowLayout vertical list;
+            // render a full-width native-styled overflow menu row matching Save to Gallery / Delete.
+            aiItem = buildNativeMenuSubItem(galleryBtn.getContext(), galleryBtn);
+            int rowHeight = resolveRowHeight(galleryBtn.getContext(), galleryBtn);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, rowHeight);
+            parent.addView(aiItem, lp);
+        } else {
+            aiItem = buildPhotoViewerPill(galleryBtn.getContext());
+            if (parent instanceof LinearLayout) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(galleryBtn.getContext(), 32));
+                lp.gravity = Gravity.CENTER_VERTICAL;
+                lp.leftMargin = dp(galleryBtn.getContext(), 6);
+                lp.rightMargin = dp(galleryBtn.getContext(), 6);
+                parent.addView(aiItem, lp);
+            } else {
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(galleryBtn.getContext(), 32));
+                lp.gravity = Gravity.TOP | Gravity.END;
+                lp.topMargin = dp(galleryBtn.getContext(), 54);
+                lp.rightMargin = dp(galleryBtn.getContext(), 14);
+                parent.addView(aiItem, lp);
+            }
+        }
+
+        final File targetFile = imageFile;
+        final long targetDid = dialogId;
+        final int targetAcc = account;
+        final String caption = rawMsgObj != null
+                ? AiMessageMenuHooks.extractMessageText(new MessageObject(rawMsgObj)) : "";
+
+        aiItem.setOnClickListener(v -> {
+            dismissPhotoViewerPopup(rawPhotoViewer);
+            launchPhotoVisionSheet(targetFile, targetAcc, targetDid, caption);
+        });
+    }
+
+    private static void launchPhotoVisionSheet(File imageFile, int account, long dialogId, String caption) {
+        Activity act = Utils.getCurrentActivity();
+        if (act == null || act.isFinishing()) return;
+        Toast.makeText(act, Translator.get(Keys.AiVisionPreparing), Toast.LENGTH_SHORT).show();
+
+        new Thread(() -> {
+            AiMessageMenuHooks.ImagePayload payload = AiImagePreprocessor.encodeFileToBase64Jpeg(imageFile);
+            if (payload == null || payload.base64 == null || payload.base64.isEmpty()) {
+                MAIN.post(() -> Toast.makeText(
+                        act, Translator.get(Keys.AiVisionReadFailed), Toast.LENGTH_SHORT).show());
+                return;
+            }
+
+            String lang = Locale.getDefault().getDisplayLanguage(Locale.ENGLISH);
+            AiAction ocrBuiltin = AiActionRegistry.findById(AiActionRegistry.ID_OCR);
+            AiAction explainBuiltin = AiActionRegistry.findById(AiActionRegistry.ID_EXPLAIN_IMAGE);
+
+            AiResponseSheet.ActionOption optOcr = new AiResponseSheet.ActionOption(
+                    "vision_ocr",
+                    Translator.get(Keys.AiVisionOcrAction),
+                    ocrBuiltin != null ? ocrBuiltin.systemPrompt
+                            : "Extract all visible text from the attached image verbatim.",
+                    AiTaskSlot.VISION_OCR);
+            AiResponseSheet.ActionOption optTranslate = new AiResponseSheet.ActionOption(
+                    "vision_translate",
+                    Translator.get(Keys.AiVisionTranslateAction),
+                    "Extract all visible text from this image and translate it cleanly into " + lang
+                            + ", preserving layout and headings. Output ONLY the translated text.",
+                    AiTaskSlot.VISION_OCR);
+            AiResponseSheet.ActionOption optExplain = new AiResponseSheet.ActionOption(
+                    "vision_explain",
+                    Translator.get(Keys.AiVisionExplainAction),
+                    explainBuiltin != null
+                            ? explainBuiltin.systemPrompt.replace("{{lang}}", lang)
+                            : ("Explain clearly what is shown in this image in " + lang + "."),
+                    AiTaskSlot.VISION_OCR);
+
+            List<AiResponseSheet.ActionOption> opts = Arrays.asList(optOcr, optTranslate, optExplain);
+            String captionNote = (caption != null && !caption.isEmpty()) ? ("\nCaption: " + caption) : "";
+
+            MAIN.post(() -> {
+                AiResponseSheet.LaunchSpec spec = AiResponseSheet.LaunchSpec.builder()
+                        .title(Translator.get(Keys.AiVisionOcrAction))
+                        .taskSlot(AiTaskSlot.VISION_OCR)
+                        .systemPrompt(optOcr.systemPrompt)
+                        .addContextAttachment(new AiResponseSheet.ContextAttachment(
+                                Translator.get(Keys.AiContextChipPhoto),
+                                caption != null ? caption : "", false))
+                        .addMessage(AiMessage.userWithImage(
+                                "Extract all visible text from this image." + captionNote,
+                                payload.base64, payload.mimeType))
+                        .dialogId(dialogId)
+                        .switchableActions(opts, optOcr.id, opt -> {
+                            if ("vision_translate".equals(opt.id)) {
+                                return "Translate all text in this image into " + lang + "." + captionNote;
+                            }
+                            if ("vision_explain".equals(opt.id)) {
+                                return "Explain what is shown in this image." + captionNote;
+                            }
+                            return "Extract all visible text from this image." + captionNote;
+                        })
+                        .build();
+                AiResponseSheet.show(act, spec);
+            });
+        }, "tv-ai-vision").start();
+    }
+
+    private static final String AI_LABEL_TAG = "televip_ai_vision_label";
+
+    private static View buildNativeMenuSubItem(Context ctx, View templateRow) {
+        TextView sampleTv = findFirstTextView(templateRow);
+        int textColor = sampleTv != null ? sampleTv.getCurrentTextColor() : Color.WHITE;
+        float textSizePx = sampleTv != null && sampleTv.getTextSize() > 0f
+                ? sampleTv.getTextSize()
+                : TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f, ctx.getResources().getDisplayMetrics());
+        Typeface tf = sampleTv != null && sampleTv.getTypeface() != null
+                ? sampleTv.getTypeface() : Typeface.DEFAULT;
+
+        int padLeft = templateRow != null && templateRow.getPaddingLeft() > 0
+                ? templateRow.getPaddingLeft() : dp(ctx, 18);
+        int padRight = templateRow != null && templateRow.getPaddingRight() > 0
+                ? templateRow.getPaddingRight() : dp(ctx, 18);
+        int rowHeight = resolveRowHeight(ctx, templateRow);
+        boolean rtl = Translator.isRtl()
+                || (templateRow != null && templateRow.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
+
+        double lum = 0.299 * Color.red(textColor) + 0.587 * Color.green(textColor) + 0.114 * Color.blue(textColor);
+        int rippleColor = lum > 128.0 ? 0x22FFFFFF : 0x1A000000;
+
+        LinearLayout row = new LinearLayout(ctx);
+        row.setTag(AI_BUTTON_TAG);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(padLeft, 0, padRight, 0);
+        row.setMinimumHeight(rowHeight);
+        row.setMinimumWidth(dp(ctx, 196));
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setBackground(UiDesign.createRowRipple(rippleColor));
+
+        ImageView iconView = new ImageView(ctx);
+        iconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        Drawable iconDrawable = resolveNativeMenuIcon(ctx, textColor);
+        iconView.setImageDrawable(iconDrawable);
+        int iconSize = dp(ctx, 24);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(iconSize, iconSize);
+
+        TextView labelTv = new TextView(ctx);
+        labelTv.setTag(AI_LABEL_TAG);
+        labelTv.setText(Translator.get(Keys.AiMessageMenuTitle));
+        labelTv.setTextColor(textColor);
+        labelTv.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSizePx);
+        labelTv.setTypeface(tf);
+        labelTv.setSingleLine(true);
+        labelTv.setEllipsize(TextUtils.TruncateAt.END);
+        labelTv.setGravity(Gravity.CENTER_VERTICAL | (rtl ? Gravity.RIGHT : Gravity.LEFT));
+        LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+
+        int iconGap = dp(ctx, 18);
+        if (rtl) {
+            iconLp.leftMargin = iconGap;
+            row.addView(labelTv, labelLp);
+            row.addView(iconView, iconLp);
+        } else {
+            iconLp.rightMargin = iconGap;
+            row.addView(iconView, iconLp);
+            row.addView(labelTv, labelLp);
+        }
+        return row;
+    }
+
+    private static Drawable resolveNativeMenuIcon(Context ctx, int tintColor) {
+        try {
+            int resId = SettingsIconResolver.resolveDrawableId("msg_stars", "msg_bot", "msg_translate");
+            if (resId != 0) {
+                Drawable d = ctx.getDrawable(resId);
+                if (d != null) {
+                    Drawable mut = d.mutate();
+                    mut.setColorFilter(tintColor, PorterDuff.Mode.SRC_IN);
+                    return mut;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return UiDesign.UiIcons.iconDrawable(UiDesign.ICON_SPARKLES, tintColor);
+    }
+
+    private static int resolveRowHeight(Context ctx, View templateRow) {
+        if (templateRow != null) {
+            ViewGroup.LayoutParams lp = templateRow.getLayoutParams();
+            if (lp != null && lp.height >= dp(ctx, 40)) {
+                return lp.height;
+            }
+            if (templateRow.getMinimumHeight() >= dp(ctx, 40)) {
+                return templateRow.getMinimumHeight();
+            }
+        }
+        return dp(ctx, 48);
+    }
+
+    private static TextView findFirstTextView(View v) {
+        if (v instanceof TextView) return (TextView) v;
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                TextView found = findFirstTextView(vg.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static void dismissPhotoViewerPopup(Object rawPhotoViewer) {
+        if (rawPhotoViewer == null) return;
+        try {
+            Class<?> menuItemCls = ClassLoad.getClass(ClassNames.ACTION_BAR_MENU_ITEM, Utils.classLoader, false);
+            for (Class<?> c = rawPhotoViewer.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    try {
+                        f.setAccessible(true);
+                        Object val = f.get(rawPhotoViewer);
+                        if (val == null) continue;
+                        if (val instanceof PopupWindow) {
+                            PopupWindow pw = (PopupWindow) val;
+                            if (pw.isShowing()) pw.dismiss();
+                        } else if (menuItemCls != null && menuItemCls.isInstance(val)) {
+                            dismissNestedPopupWindows(val);
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void dismissNestedPopupWindows(Object obj) {
+        if (obj == null) return;
+        for (Class<?> c = obj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (!PopupWindow.class.isAssignableFrom(f.getType())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(obj);
+                    if (v instanceof PopupWindow && ((PopupWindow) v).isShowing()) {
+                        ((PopupWindow) v).dismiss();
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    private static TextView buildPhotoViewerPill(Context ctx) {
+        TextView btn = new TextView(ctx);
+        btn.setTag(AI_BUTTON_TAG);
+        btn.setText("AI");
+        btn.setTextColor(Color.WHITE);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        btn.setGravity(Gravity.CENTER);
+        btn.setPadding(dp(ctx, 12), 0, dp(ctx, 12), 0);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xB81E293B);
+        bg.setCornerRadius(dp(ctx, 16));
+        bg.setStroke(Math.max(1, dp(ctx, 1)), 0x55FFFFFF);
+        btn.setBackground(bg);
+        return btn;
+    }
+
+    private static Object findCurrentMessageObject(Object rawPhotoViewer) {
+        Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
+        if (msgObjCls == null) return null;
+        try {
+            // Check named field first, then scan fields of type MessageObject
+            for (Class<?> c = rawPhotoViewer.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (msgObjCls.isAssignableFrom(f.getType())) {
+                        f.setAccessible(true);
+                        Object v = f.get(rawPhotoViewer);
+                        if (v != null && msgObjCls.isInstance(v)) {
+                            if ("currentMessageObject".equals(f.getName())) return v;
+                        }
+                    }
+                }
+            }
+            for (Class<?> c = rawPhotoViewer.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (f.getType() == msgObjCls) {
+                        f.setAccessible(true);
+                        Object v = f.get(rawPhotoViewer);
+                        if (v != null) return v;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static File findCurrentLocalImagePath(Object rawPhotoViewer) {
+        try {
+            for (Field f : rawPhotoViewer.getClass().getDeclaredFields()) {
+                if (f.getType() == String.class) {
+                    f.setAccessible(true);
+                    Object v = f.get(rawPhotoViewer);
+                    if (v instanceof String) {
+                        String s = (String) v;
+                        if (s.startsWith("/") && AiImagePreprocessor.isSupportedImagePath(s)) {
+                            File file = new File(s);
+                            if (file.isFile() && file.length() > 0L) return file;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static int dp(Context ctx, float v) {
+        return Math.round(TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, v, ctx.getResources().getDisplayMetrics()));
+    }
+}
