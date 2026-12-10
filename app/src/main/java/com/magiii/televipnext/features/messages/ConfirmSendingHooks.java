@@ -22,6 +22,7 @@ import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.ui.UiDialog;
 import com.magiii.televipnext.utils.Utils;
@@ -1128,28 +1129,18 @@ public final class ConfirmSendingHooks {
     }
 
     private static Object readMappedObject(Object target, String mapClass, String fieldKey) {
-        if (target == null) return null;
-        try {
-            String mapped = Obfuscate.getFieldName(mapClass, fieldKey);
-            Field f = ReflectHelper.findFieldIfExists(target.getClass(), mapped);
-            return f != null ? f.get(target) : null;
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return MappedReflect.getObject(target, mapClass, fieldKey);
     }
 
     private static String readMappedString(Object target, String mapClass, String fieldKey) {
-        Object v = readMappedObject(target, mapClass, fieldKey);
-        return v instanceof String ? (String) v : null;
+        return MappedReflect.getString(target, mapClass, fieldKey);
     }
 
     private static boolean readMappedBoolean(Object target, String mapClass, String fieldKey) {
-        Object v = readMappedObject(target, mapClass, fieldKey);
-        return v instanceof Boolean && (Boolean) v;
+        return MappedReflect.getBoolean(target, mapClass, fieldKey);
     }
 
     private static long readMappedLong(Object target, String mapClass, String fieldKey) {
-        Object v = readMappedObject(target, mapClass, fieldKey);
-        return v instanceof Number ? ((Number) v).longValue() : 0L;
+        return MappedReflect.getLong(target, mapClass, fieldKey);
     }
 }

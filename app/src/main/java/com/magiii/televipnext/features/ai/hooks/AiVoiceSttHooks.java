@@ -8,6 +8,7 @@ import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
@@ -504,89 +505,31 @@ public final class AiVoiceSttHooks {
     }
 
     private static Object readMappedObject(Object obj, String classKey, String fieldKey) {
-        if (obj == null) return null;
-        String mapped = Obfuscate.getFieldName(classKey, fieldKey);
-        for (String name : new String[]{mapped, fieldKey}) {
-            if (name == null || name.isEmpty()) continue;
-            try {
-                Field f = ReflectHelper.findFieldIfExists(obj.getClass(), name);
-                if (f != null) {
-                    f.setAccessible(true);
-                    Object v = f.get(obj);
-                    if (v != null) return v;
-                }
-            } catch (Throwable ignored) {}
-        }
-        return null;
+        return MappedReflect.getObject(obj, classKey, fieldKey);
     }
 
     private static String readMappedString(Object obj, String classKey, String fieldKey) {
-        Object v = readMappedObject(obj, classKey, fieldKey);
-        return v instanceof String ? (String) v : null;
+        return MappedReflect.getString(obj, classKey, fieldKey);
     }
 
     private static int readMappedInt(Object obj, String classKey, String fieldKey) {
-        if (obj == null) return 0;
-        String mapped = Obfuscate.getFieldName(classKey, fieldKey);
-        for (String name : new String[]{mapped, fieldKey}) {
-            if (name == null || name.isEmpty()) continue;
-            try {
-                Field f = ReflectHelper.findFieldIfExists(obj.getClass(), name);
-                if (f != null) {
-                    f.setAccessible(true);
-                    return f.getInt(obj);
-                }
-            } catch (Throwable ignored) {}
-        }
-        return 0;
+        return MappedReflect.getInt(obj, classKey, fieldKey);
     }
 
     private static void writeMappedField(Object obj, String classKey, String fieldKey, Object val) {
-        if (obj == null) return;
-        String mapped = Obfuscate.getFieldName(classKey, fieldKey);
-        for (String name : new String[]{mapped, fieldKey}) {
-            if (name == null || name.isEmpty()) continue;
-            try {
-                Field f = ReflectHelper.findFieldIfExists(obj.getClass(), name);
-                if (f != null) { f.setAccessible(true); f.set(obj, val); return; }
-            } catch (Throwable ignored) {}
-        }
+        MappedReflect.setObject(obj, classKey, fieldKey, val);
     }
 
     private static void writeMappedInt(Object obj, String classKey, String fieldKey, int val) {
-        if (obj == null) return;
-        String mapped = Obfuscate.getFieldName(classKey, fieldKey);
-        for (String name : new String[]{mapped, fieldKey}) {
-            if (name == null || name.isEmpty()) continue;
-            try {
-                Field f = ReflectHelper.findFieldIfExists(obj.getClass(), name);
-                if (f != null) { f.setAccessible(true); f.setInt(obj, val); return; }
-            } catch (Throwable ignored) {}
-        }
+        MappedReflect.setInt(obj, classKey, fieldKey, val);
     }
 
     private static void writeMappedBoolean(Object obj, String classKey, String fieldKey, boolean val) {
-        if (obj == null) return;
-        String mapped = Obfuscate.getFieldName(classKey, fieldKey);
-        for (String name : new String[]{mapped, fieldKey}) {
-            if (name == null || name.isEmpty()) continue;
-            try {
-                Field f = ReflectHelper.findFieldIfExists(obj.getClass(), name);
-                if (f != null) { f.setAccessible(true); f.setBoolean(obj, val); return; }
-            } catch (Throwable ignored) {}
-        }
+        MappedReflect.setBoolean(obj, classKey, fieldKey, val);
     }
 
     private static void writeMappedLong(Object obj, String classKey, String fieldKey, long val) {
-        if (obj == null) return;
-        String mapped = Obfuscate.getFieldName(classKey, fieldKey);
-        for (String name : new String[]{mapped, fieldKey}) {
-            if (name == null || name.isEmpty()) continue;
-            try {
-                Field f = ReflectHelper.findFieldIfExists(obj.getClass(), name);
-                if (f != null) { f.setAccessible(true); f.setLong(obj, val); return; }
-            } catch (Throwable ignored) {}
-        }
+        MappedReflect.setLong(obj, classKey, fieldKey, val);
     }
 
     private static Object firstNonNull(ArrayList<?> list) {

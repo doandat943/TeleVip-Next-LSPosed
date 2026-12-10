@@ -5,6 +5,7 @@ import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
 import com.magiii.televipnext.features.other.LocalFolderOrder;
 import com.magiii.televipnext.features.other.LocalPinnedChats;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.vault.VaultModels;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
@@ -218,32 +219,10 @@ public final class VaultAccountStateBridge {
     }
 
     private static String readMappedString(Object obj, String classKey, String fieldKey) {
-        if (obj == null) return "";
-        try {
-            String mapped = Obfuscate.getFieldName(classKey, fieldKey);
-            if (mapped != null && ReflectHelper.findFieldIfExists(obj.getClass(), mapped) != null) {
-                Object v = ReflectHelper.getObjectField(obj, mapped);
-                if (v instanceof String) return ((String) v).trim();
-            }
-            if (!fieldKey.equals(mapped) && ReflectHelper.findFieldIfExists(obj.getClass(), fieldKey) != null) {
-                Object v = ReflectHelper.getObjectField(obj, fieldKey);
-                if (v instanceof String) return ((String) v).trim();
-            }
-        } catch (Throwable ignored) {}
-        return "";
+        return MappedReflect.getStringOrEmpty(obj, classKey, fieldKey).trim();
     }
 
     private static long readMappedLong(Object obj, String classKey, String fieldKey) {
-        if (obj == null) return 0L;
-        try {
-            String mapped = Obfuscate.getFieldName(classKey, fieldKey);
-            if (mapped != null && ReflectHelper.findFieldIfExists(obj.getClass(), mapped) != null) {
-                return ReflectHelper.getLongField(obj, mapped);
-            }
-            if (!fieldKey.equals(mapped) && ReflectHelper.findFieldIfExists(obj.getClass(), fieldKey) != null) {
-                return ReflectHelper.getLongField(obj, fieldKey);
-            }
-        } catch (Throwable ignored) {}
-        return 0L;
+        return MappedReflect.getLong(obj, classKey, fieldKey);
     }
 }

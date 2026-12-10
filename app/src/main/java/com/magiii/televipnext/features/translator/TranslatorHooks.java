@@ -20,6 +20,7 @@ import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.hooks.MessageBubblePipeline;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.ArgsResolver;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
@@ -863,74 +864,27 @@ public final class TranslatorHooks {
     }
 
     private static Object readMappedObject(Object obj, String classKey, String fieldKey) {
-        if (obj == null) return null;
-        String mapped = Obfuscate.getFieldName(classKey, fieldKey);
-        if (mapped != null && !mapped.isEmpty()) {
-            Object v = readObjectField(obj, mapped);
-            if (v != null) return v;
-        }
-        return !fieldKey.equals(mapped) ? readObjectField(obj, fieldKey) : null;
+        return MappedReflect.getObject(obj, classKey, fieldKey);
     }
 
     private static String readMappedString(Object obj, String classKey, String fieldKey) {
-        Object v = readMappedObject(obj, classKey, fieldKey);
-        return v instanceof String ? (String) v : null;
+        return MappedReflect.getString(obj, classKey, fieldKey);
     }
 
     private static int readMappedInt(Object obj, String classKey, String fieldKey) {
-        if (obj == null) return 0;
-        String mapped = Obfuscate.getFieldName(classKey, fieldKey);
-        if (mapped != null && !mapped.isEmpty()) {
-            try {
-                Field f = ReflectHelper.findFieldIfExists(obj.getClass(), mapped);
-                if (f != null) {
-                    f.setAccessible(true);
-                    return f.getInt(obj);
-                }
-            } catch (Throwable ignored) {}
-        }
-        try {
-            Field f = ReflectHelper.findFieldIfExists(obj.getClass(), fieldKey);
-            if (f != null) {
-                f.setAccessible(true);
-                return f.getInt(obj);
-            }
-        } catch (Throwable ignored) {}
-        return 0;
+        return MappedReflect.getInt(obj, classKey, fieldKey);
     }
 
     private static long readMappedLongField(Object obj, String classKey, String fieldKey, long def) {
-        String mapped = Obfuscate.getFieldName(classKey, fieldKey);
-        if (mapped != null && !mapped.isEmpty()) {
-            long val = readLongField(obj, mapped, Long.MIN_VALUE);
-            if (val != Long.MIN_VALUE) return val;
-        }
-        if (!fieldKey.equals(mapped)) {
-            return readLongField(obj, fieldKey, def);
-        }
-        return def;
+        return MappedReflect.getLong(obj, classKey, fieldKey, def);
     }
 
     private static void writeMappedField(Object obj, String classKey, String fieldKey, Object value) {
-        if (obj == null) return;
-        String mapped = Obfuscate.getFieldName(classKey, fieldKey);
-        if (mapped != null && !mapped.isEmpty() && setFieldValue(obj, mapped, value)) {
-            return;
-        }
-        if (!fieldKey.equals(mapped)) {
-            setFieldValue(obj, fieldKey, value);
-        }
+        MappedReflect.setObject(obj, classKey, fieldKey, value);
     }
 
     private static void writeMappedInt(Object obj, String classKey, String fieldKey, int value) {
-        if (obj == null) return;
-        String mapped = Obfuscate.getFieldName(classKey, fieldKey);
-        if (mapped != null && !mapped.isEmpty() && setIntFieldValue(obj, mapped, value)) {
-            return;
-        }
-        if (!fieldKey.equals(mapped)) {
-            setIntFieldValue(obj, fieldKey, value);
-        }
+        MappedReflect.setInt(obj, classKey, fieldKey, value);
     }
 
     private static Object readObjectField(Object obj, String fieldName) {

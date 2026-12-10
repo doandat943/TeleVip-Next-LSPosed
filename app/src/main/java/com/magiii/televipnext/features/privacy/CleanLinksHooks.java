@@ -28,6 +28,7 @@ import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.settings.ui.UiDialog;
@@ -702,39 +703,22 @@ public final class CleanLinksHooks {
     }
 
     private static Object readMappedObject(Object obj, String classKey, String rawField) {
-        try {
-            Field f = resolveField(obj, classKey, rawField);
-            return f != null ? f.get(obj) : null;
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return MappedReflect.getObject(obj, classKey, rawField);
     }
 
     private static String readMappedString(Object obj, String classKey, String rawField) {
-        Object v = readMappedObject(obj, classKey, rawField);
-        return v instanceof String ? (String) v : null;
+        return MappedReflect.getString(obj, classKey, rawField);
     }
 
     private static int readMappedInt(Object obj, String classKey, String rawField) {
-        try {
-            Field f = resolveField(obj, classKey, rawField);
-            return f != null ? f.getInt(obj) : 0;
-        } catch (Throwable ignored) {
-            return 0;
-        }
+        return MappedReflect.getInt(obj, classKey, rawField);
     }
 
     private static void writeMappedObject(Object obj, String classKey, String rawField, Object val) {
-        try {
-            Field f = resolveField(obj, classKey, rawField);
-            if (f != null) f.set(obj, val);
-        } catch (Throwable ignored) {}
+        MappedReflect.setObject(obj, classKey, rawField, val);
     }
 
     private static void writeMappedInt(Object obj, String classKey, String rawField, int val) {
-        try {
-            Field f = resolveField(obj, classKey, rawField);
-            if (f != null) f.setInt(obj, val);
-        } catch (Throwable ignored) {}
+        MappedReflect.setInt(obj, classKey, rawField, val);
     }
 }

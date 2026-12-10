@@ -4,6 +4,7 @@ import android.util.SparseArray;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
@@ -180,66 +181,23 @@ public final class GhostPeerResolver {
     }
 
     public static Object readMappedObject(Object target, String classKey, String rawFieldName) {
-        if (target == null) return null;
-        Class<?> cls = target.getClass();
-        String field = Obfuscate.getFieldName(classKey, rawFieldName);
-        if (ReflectHelper.findFieldIfExists(cls, field) != null) {
-            return ReflectHelper.getObjectField(target, field);
-        }
-        if (!rawFieldName.equals(field) && ReflectHelper.findFieldIfExists(cls, rawFieldName) != null) {
-            return ReflectHelper.getObjectField(target, rawFieldName);
-        }
-        return null;
+        return MappedReflect.getObject(target, classKey, rawFieldName);
     }
 
     public static int readMappedInt(Object target, String classKey, String rawFieldName) {
-        if (target == null) return 0;
-        Class<?> cls = target.getClass();
-        String field = Obfuscate.getFieldName(classKey, rawFieldName);
-        if (ReflectHelper.findFieldIfExists(cls, field) != null) {
-            return ReflectHelper.getIntField(target, field);
-        }
-        if (!rawFieldName.equals(field) && ReflectHelper.findFieldIfExists(cls, rawFieldName) != null) {
-            return ReflectHelper.getIntField(target, rawFieldName);
-        }
-        return 0;
+        return MappedReflect.getInt(target, classKey, rawFieldName);
     }
 
     public static long readMappedLong(Object target, String classKey, String rawFieldName) {
-        if (target == null) return 0L;
-        Class<?> cls = target.getClass();
-        String field = Obfuscate.getFieldName(classKey, rawFieldName);
-        if (ReflectHelper.findFieldIfExists(cls, field) != null) {
-            return ReflectHelper.getLongField(target, field);
-        }
-        if (!rawFieldName.equals(field) && ReflectHelper.findFieldIfExists(cls, rawFieldName) != null) {
-            return ReflectHelper.getLongField(target, rawFieldName);
-        }
-        return 0L;
+        return MappedReflect.getLong(target, classKey, rawFieldName);
     }
 
     public static boolean readMappedBoolean(Object target, String classKey, String rawFieldName) {
-        if (target == null) return false;
-        Class<?> cls = target.getClass();
-        String field = Obfuscate.getFieldName(classKey, rawFieldName);
-        if (ReflectHelper.findFieldIfExists(cls, field) != null) {
-            return ReflectHelper.getBooleanField(target, field);
-        }
-        if (!rawFieldName.equals(field) && ReflectHelper.findFieldIfExists(cls, rawFieldName) != null) {
-            return ReflectHelper.getBooleanField(target, rawFieldName);
-        }
-        return false;
+        return MappedReflect.getBoolean(target, classKey, rawFieldName);
     }
 
     public static void setMappedObject(Object target, String classKey, String rawFieldName, Object value) {
-        if (target == null) return;
-        Class<?> cls = target.getClass();
-        String field = Obfuscate.getFieldName(classKey, rawFieldName);
-        if (ReflectHelper.findFieldIfExists(cls, field) != null) {
-            ReflectHelper.setObjectField(target, field, value);
-        } else if (!rawFieldName.equals(field) && ReflectHelper.findFieldIfExists(cls, rawFieldName) != null) {
-            ReflectHelper.setObjectField(target, rawFieldName, value);
-        }
+        MappedReflect.setObject(target, classKey, rawFieldName, value);
     }
 
     public static void setMappedInt(Object target, String classKey, String rawFieldName, int value) {

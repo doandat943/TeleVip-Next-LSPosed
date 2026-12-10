@@ -8,6 +8,7 @@ import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.ArgsResolver;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.sqlite.SQLiteCursor;
@@ -1392,48 +1393,26 @@ public final class LocalReadWatermark {
     }
 
     private static Object readMappedObject(Object obj, String classKey, String rawName) {
-        Field f = resolveMappedField(obj, classKey, rawName);
-        if (f == null) return null;
-        try {
-            return f.get(obj);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return MappedReflect.getObject(obj, classKey, rawName);
     }
 
     private static int readMappedInt(Object obj, String classKey, String rawName) {
-        Field f = resolveMappedField(obj, classKey, rawName);
-        if (f == null || f.getType() != int.class) return 0;
-        try {
-            return f.getInt(obj);
-        } catch (Throwable ignored) {
-            return 0;
-        }
+        return MappedReflect.getInt(obj, classKey, rawName);
     }
 
     private static int readMappedIntIfExists(Object obj, String classKey, String rawName) {
-        return readMappedInt(obj, classKey, rawName);
+        return MappedReflect.getInt(obj, classKey, rawName);
     }
 
     private static long readMappedLong(Object obj, String classKey, String rawName) {
-        Field f = resolveMappedField(obj, classKey, rawName);
-        if (f == null || f.getType() != long.class) return 0L;
-        try {
-            return f.getLong(obj);
-        } catch (Throwable ignored) {
-            return 0L;
-        }
+        return MappedReflect.getLong(obj, classKey, rawName);
     }
 
     private static void writeMappedInt(Object obj, String classKey, String rawName, int value) {
-        Field f = resolveMappedField(obj, classKey, rawName);
-        if (f == null || f.getType() != int.class) return;
-        try {
-            f.setInt(obj, value);
-        } catch (Throwable ignored) {}
+        MappedReflect.setInt(obj, classKey, rawName, value);
     }
 
     private static void writeMappedIntIfExists(Object obj, String classKey, String rawName, int value) {
-        writeMappedInt(obj, classKey, rawName, value);
+        MappedReflect.setInt(obj, classKey, rawName, value);
     }
 }

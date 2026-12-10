@@ -36,6 +36,7 @@ import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.IdDateEstimator;
 import com.magiii.televipnext.utils.Utils;
@@ -846,28 +847,15 @@ public class ShowProfileIdDc {
     }
 
     private static int readMappedInt(Object target, String clsKey, String rawName) {
-        try {
-            Field f = findMappedField(target.getClass(), clsKey, rawName);
-            if (f == null || f.getType() != int.class) return 0;
-            return f.getInt(target);
-        } catch (Throwable ignored) {
-            return 0;
-        }
+        return MappedReflect.getInt(target, clsKey, rawName);
     }
 
     private static String readMappedString(Object target, String clsKey, String rawName) {
-        Object val = getFieldMappedOrRaw(target, clsKey, rawName);
-        return val instanceof String ? (String) val : null;
+        return MappedReflect.getString(target, clsKey, rawName);
     }
 
     private static boolean readMappedBoolean(Object target, String clsKey, String rawName) {
-        try {
-            Field f = findMappedField(target.getClass(), clsKey, rawName);
-            if (f == null || f.getType() != boolean.class) return false;
-            return f.getBoolean(target);
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return MappedReflect.getBoolean(target, clsKey, rawName);
     }
 
     private static boolean isBasicLegacyChat(Object chat) {

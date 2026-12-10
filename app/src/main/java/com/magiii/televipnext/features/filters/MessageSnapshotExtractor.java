@@ -3,6 +3,7 @@ package com.magiii.televipnext.features.filters;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MessageSnapshot;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog;
@@ -579,68 +580,23 @@ public final class MessageSnapshotExtractor {
     }
 
     private static Object readMappedObject(Object obj, String owner, String name) {
-        String mapped = Obfuscate.getFieldName(owner, name);
-        Field f = ReflectHelper.findFieldIfExists(obj.getClass(), mapped);
-        if (f == null && !name.equals(mapped)) {
-            f = ReflectHelper.findFieldIfExists(obj.getClass(), name);
-        }
-        if (f == null) return null;
-        try {
-            f.setAccessible(true);
-            return f.get(obj);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return MappedReflect.getObject(obj, owner, name);
     }
 
     private static String readMappedString(Object obj, String owner, String name) {
-        Object v = readMappedObject(obj, owner, name);
-        return v instanceof String ? (String) v : null;
+        return MappedReflect.getString(obj, owner, name);
     }
 
     private static int readMappedInt(Object obj, String owner, String name) {
-        String mapped = Obfuscate.getFieldName(owner, name);
-        Field f = ReflectHelper.findFieldIfExists(obj.getClass(), mapped);
-        if (f == null && !name.equals(mapped)) {
-            f = ReflectHelper.findFieldIfExists(obj.getClass(), name);
-        }
-        if (f == null) return 0;
-        try {
-            f.setAccessible(true);
-            return f.getInt(obj);
-        } catch (Throwable ignored) {
-            return 0;
-        }
+        return MappedReflect.getInt(obj, owner, name);
     }
 
     private static long readMappedLong(Object obj, String owner, String name) {
-        String mapped = Obfuscate.getFieldName(owner, name);
-        Field f = ReflectHelper.findFieldIfExists(obj.getClass(), mapped);
-        if (f == null && !name.equals(mapped)) {
-            f = ReflectHelper.findFieldIfExists(obj.getClass(), name);
-        }
-        if (f == null) return 0L;
-        try {
-            f.setAccessible(true);
-            return f.getLong(obj);
-        } catch (Throwable ignored) {
-            return 0L;
-        }
+        return MappedReflect.getLong(obj, owner, name);
     }
 
     private static boolean readMappedBoolean(Object obj, String owner, String name, boolean def) {
-        String mapped = Obfuscate.getFieldName(owner, name);
-        Field f = ReflectHelper.findFieldIfExists(obj.getClass(), mapped);
-        if (f == null && !name.equals(mapped)) {
-            f = ReflectHelper.findFieldIfExists(obj.getClass(), name);
-        }
-        if (f == null || f.getType() != boolean.class) return def;
-        try {
-            f.setAccessible(true);
-            return f.getBoolean(obj);
-        } catch (Throwable ignored) {
-            return def;
-        }
+        return MappedReflect.getBoolean(obj, owner, name, def);
     }
 
     private static Object readObjectField(Object obj, String name) {
