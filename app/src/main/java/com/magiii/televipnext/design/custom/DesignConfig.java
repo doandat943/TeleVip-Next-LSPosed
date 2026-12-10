@@ -42,6 +42,12 @@ public final class DesignConfig {
         public boolean reducedMotion = false;
         /** Opt-in projection of active Atmosphere pack onto Telegram's top header &amp; drawer. */
         public boolean applyAtmosphereToTelegram = false;
+        /** Draw active Atmosphere pack's hat/crown accessory onto Telegram's chat list title. */
+        public boolean applyAtmosphereTitleHat = true;
+        /** Project active Atmosphere pack's falling particles onto Telegram's chat wallpaper background. */
+        public boolean applyAtmosphereChatBg = true;
+        /** Pure #000000 AMOLED Black surface override for Telegram Night/Dark themes. */
+        public boolean amoledBlackTelegram = false;
         /** Active custom theme ID when {@code paletteSource == "custom"}. */
         public String activeCustomThemeId = "";
         /** Saved custom themes created in Custom Theme Studio or imported via {@code .tvtheme.json}. */
@@ -59,6 +65,9 @@ public final class DesignConfig {
             c.particleIntensity = particleIntensity;
             c.reducedMotion = reducedMotion;
             c.applyAtmosphereToTelegram = applyAtmosphereToTelegram;
+            c.applyAtmosphereTitleHat = applyAtmosphereTitleHat;
+            c.applyAtmosphereChatBg = applyAtmosphereChatBg;
+            c.amoledBlackTelegram = amoledBlackTelegram;
             c.activeCustomThemeId = activeCustomThemeId;
             c.customThemes = new ArrayList<>();
             if (customThemes != null) {
@@ -231,6 +240,18 @@ public final class DesignConfig {
 
     public static void setApplyAtmosphereToTelegram(boolean enabled) {
         update(s -> s.applyAtmosphereToTelegram = enabled);
+    }
+
+    public static void setApplyAtmosphereTitleHat(boolean enabled) {
+        update(s -> s.applyAtmosphereTitleHat = enabled);
+    }
+
+    public static void setApplyAtmosphereChatBg(boolean enabled) {
+        update(s -> s.applyAtmosphereChatBg = enabled);
+    }
+
+    public static void setAmoledBlackTelegram(boolean enabled) {
+        update(s -> s.amoledBlackTelegram = enabled);
     }
 
     public static CustomThemeSpec upsertCustomTheme(CustomThemeSpec theme, boolean activate) {

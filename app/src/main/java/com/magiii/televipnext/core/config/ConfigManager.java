@@ -47,6 +47,7 @@ import com.magiii.televipnext.features.privacy.PrivacyShieldHooks;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.features.storage.StoragePathHooks;
 import com.magiii.televipnext.features.ui.HidePinnedMessages;
+import com.magiii.televipnext.features.ui.HidePremiumClutter;
 import com.magiii.televipnext.features.ui.HideProxySponsor;
 import com.magiii.televipnext.features.ui.HideSponsoredAds;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
@@ -151,6 +152,7 @@ public class ConfigManager {
     public static ConfigItem hideProxySponsor;
     public static ConfigItem hidePromoBanners;
     public static ConfigItem hideRecommendations;
+    public static ConfigItem hidePremiumClutter;
     public static ConfigItem blockAdsGroup;
     public static ConfigItem bypassPlayStoreRestrictions;
     public static ConfigItem disableAppLogging;
@@ -362,10 +364,13 @@ public class ConfigManager {
                 ConfigPreferences.getBoolean(Keys.HidePromoBanners), HideSponsoredAds::init);
         hideRecommendations = new ConfigItem(ConfigItem.SWITCH, Keys.HideRecommendations,
                 ConfigPreferences.getBoolean(Keys.HideRecommendations), HideSponsoredAds::init);
+        hidePremiumClutter = new ConfigItem(ConfigItem.SWITCH, Keys.HidePremiumClutter,
+                ConfigPreferences.getBoolean(Keys.HidePremiumClutter), HidePremiumClutter::init);
         childrenBlockAds.add(hideSponsoredAds);
         childrenBlockAds.add(hideProxySponsor);
         childrenBlockAds.add(hidePromoBanners);
         childrenBlockAds.add(hideRecommendations);
+        childrenBlockAds.add(hidePremiumClutter);
         blockAdsGroup = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.BlockAdsGroup, childrenBlockAds);
         items.add(blockAdsGroup);
 

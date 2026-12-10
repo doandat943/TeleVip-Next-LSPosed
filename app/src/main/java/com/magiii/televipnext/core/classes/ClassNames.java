@@ -280,4 +280,7 @@ public class ClassNames {
     public static final String TL_MESSAGES_EDIT_MESSAGE = "org.telegram.tgnet.TLRPC$TL_messages_editMessage";
     public static final String TL_MESSAGES_DELETE_MESSAGES = "org.telegram.tgnet.TLRPC$TL_messages_deleteMessages";
     public static final String TL_CHANNELS_DELETE_MESSAGES = "org.telegram.tgnet.TLRPC$TL_channels_deleteMessages";
+    public static final String THEME_KEY_MAPPER = "org.telegram.ui.ActionBar.ThemeColors";
+    public static final String SIMPLE_TEXT_VIEW = "org.telegram.ui.ActionBar.SimpleTextView";
+    public static final String TEXT_CELL = "org.telegram.ui.Cells.TextCell";
 }

@@ -1739,4 +1739,14 @@ public class Keys {
     public static final String QuickPresetQuietBtn = "QuickPresetQuietBtn";
     public static final String QuickPresetPrivacyBtn = "QuickPresetPrivacyBtn";
     public static final String QuickPresetAppliedToast = "QuickPresetAppliedToast";
+
+    // Atmosphere & Appearance Wave 2 (Title Hat, Chat Background Particles, AMOLED Black, Premium Clutter)
+    public static final String DesignAtmosphereTitleHat = "DesignAtmosphereTitleHat";
+    public static final String DesignAtmosphereTitleHatDesc = "DesignAtmosphereTitleHatDesc";
+    public static final String DesignAtmosphereChatBg = "DesignAtmosphereChatBg";
+    public static final String DesignAtmosphereChatBgDesc = "DesignAtmosphereChatBgDesc";
+    public static final String DesignAmoledBlack = "DesignAmoledBlack";
+    public static final String DesignAmoledBlackDesc = "DesignAmoledBlackDesc";
+    public static final String HidePremiumClutter = "HidePremiumClutter";
+    public static final String HidePremiumClutterDesc = "HidePremiumClutterDesc";
 }

@@ -196,6 +196,7 @@ public final class SettingsBackupCodec {
         allow(Keys.HideSponsoredAds, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HidePromoBanners, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideRecommendations, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.HidePremiumClutter, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ShowUserID, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ProfileIdAtTop, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.PeerBadges, ValueType.BOOLEAN, CAT_APPEARANCE);

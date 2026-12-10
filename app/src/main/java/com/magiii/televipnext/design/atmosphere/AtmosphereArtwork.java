@@ -722,4 +722,73 @@ public final class AtmosphereArtwork {
             drawMiniStar(canvas, fillPaint, w * 0.74f, h * 0.50f, 4.2f * density);
         }
     }
+
+    /**
+     * Lightweight non-interactive overlay that perches the active {@link AtmospherePack}'s
+     * cultural/holiday hat or crown (Vietnamese Nón Lá, Santa Hat, Tết Lantern, Mid-Autumn Moon,
+     * Sakura Crown, Maple Crown, Witch Hat, Party Hat) directly onto Telegram's chat-list
+     * ActionBar title view, adapting cleanly to light/dark themes and RTL layouts.
+     */
+    public static final class TitleHatOverlayView extends View {
+        private final float density;
+        private AtmospherePack pack = AtmospherePacks.NONE;
+        private java.lang.ref.WeakReference<View> titleAnchorRef;
+        private boolean lightTheme = true;
+
+        public TitleHatOverlayView(Context context) {
+            super(context);
+            this.density = context.getResources().getDisplayMetrics().density;
+            setClickable(false);
+            setFocusable(false);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        public void configure(AtmospherePack pack, View titleAnchor, boolean lightTheme) {
+            this.pack = pack != null ? pack : AtmospherePacks.NONE;
+            this.titleAnchorRef = titleAnchor != null ? new java.lang.ref.WeakReference<>(titleAnchor) : null;
+            this.lightTheme = lightTheme;
+            boolean visible = this.pack.isActive()
+                    && this.pack.emblemHatStyle != AtmospherePack.EmblemHatStyle.NONE;
+            setVisibility(visible ? VISIBLE : GONE);
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            if (pack == null || !pack.isActive()
+                    || pack.emblemHatStyle == AtmospherePack.EmblemHatStyle.NONE) {
+                return;
+            }
+            View anchor = titleAnchorRef != null ? titleAnchorRef.get() : null;
+            if (anchor == null || anchor.getVisibility() != VISIBLE || anchor.getWidth() <= 0 || anchor.getHeight() <= 0) {
+                return;
+            }
+            if (!(getParent() instanceof View)) return;
+
+            int[] myLoc = new int[2];
+            int[] anchorLoc = new int[2];
+            getLocationInWindow(myLoc);
+            anchor.getLocationInWindow(anchorLoc);
+
+            float relLeft = anchorLoc[0] - myLoc[0];
+            float relTop = anchorLoc[1] - myLoc[1];
+            if (relLeft < -32f * density || relLeft > getWidth()) return;
+
+            boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            float titleMidY = relTop + anchor.getHeight() * 0.5f;
+            // Position the hat neatly over the leading glyph's cap height
+            float hatCx = rtl
+                    ? (relLeft + anchor.getWidth() - 8.5f * density)
+                    : (relLeft + 8.5f * density);
+            float brimY = titleMidY - 7.5f * density;
+            float scale = 1.25f * density;
+
+            // Subtle halo under light/dark hats so it remains crisp against any ActionBar tint
+            Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+            shadow.setColor(lightTheme ? 0x16000000 : 0x22FFFFFF);
+            canvas.drawCircle(hatCx, brimY - 1.5f * density, 7.5f * density, shadow);
+
+            drawEmblemAccessory(canvas, pack.emblemHatStyle, hatCx, brimY, scale);
+        }
+    }
 }

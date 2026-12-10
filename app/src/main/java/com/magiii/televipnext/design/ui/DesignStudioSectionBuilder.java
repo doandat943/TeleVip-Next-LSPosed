@@ -216,7 +216,7 @@ public final class DesignStudioSectionBuilder {
             }));
         }
 
-        // 5. Opt-in Telegram Atmosphere Overlay Switch
+        // 5. Opt-in Telegram Atmosphere Overlay Switch (+ Title Hat & Chat Wallpaper Particles)
         card.addView(CreditsSheet.createDivider(ctx, p));
         card.addView(buildSwitchRow(
                 ctx, p, isRtl,
@@ -225,6 +225,39 @@ public final class DesignStudioSectionBuilder {
                 cfg.applyAtmosphereToTelegram,
                 checked -> {
                     DesignConfig.setApplyAtmosphereToTelegram(checked);
+                    if (onDesignChanged != null) onDesignChanged.run();
+                }));
+
+        if (cfg.applyAtmosphereToTelegram) {
+            card.addView(buildSwitchRow(
+                    ctx, p, isRtl,
+                    Translator.get(Keys.DesignAtmosphereTitleHat),
+                    Translator.get(Keys.DesignAtmosphereTitleHatDesc),
+                    cfg.applyAtmosphereTitleHat,
+                    checked -> {
+                        DesignConfig.setApplyAtmosphereTitleHat(checked);
+                        if (onDesignChanged != null) onDesignChanged.run();
+                    }));
+            card.addView(buildSwitchRow(
+                    ctx, p, isRtl,
+                    Translator.get(Keys.DesignAtmosphereChatBg),
+                    Translator.get(Keys.DesignAtmosphereChatBgDesc),
+                    cfg.applyAtmosphereChatBg,
+                    checked -> {
+                        DesignConfig.setApplyAtmosphereChatBg(checked);
+                        if (onDesignChanged != null) onDesignChanged.run();
+                    }));
+        }
+
+        // 5b. Pure AMOLED Black Mode for Telegram Night/Dark Themes
+        card.addView(CreditsSheet.createDivider(ctx, p));
+        card.addView(buildSwitchRow(
+                ctx, p, isRtl,
+                Translator.get(Keys.DesignAmoledBlack),
+                Translator.get(Keys.DesignAmoledBlackDesc),
+                cfg.amoledBlackTelegram,
+                checked -> {
+                    DesignConfig.setAmoledBlackTelegram(checked);
                     if (onDesignChanged != null) onDesignChanged.run();
                 }));
 
