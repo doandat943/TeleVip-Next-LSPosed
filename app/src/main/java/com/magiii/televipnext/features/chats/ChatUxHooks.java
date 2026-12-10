@@ -242,6 +242,27 @@ public final class ChatUxHooks {
                 });
             }
         }
+
+        String drawReactM = Obfuscate.getMethodName("ChatMessageCell", "drawReactionsLayout");
+        if (drawReactM != null) {
+            Method drawTarget = ReflectHelper.findMethodExactIfExists(
+                    cellCls, drawReactM, android.graphics.Canvas.class, float.class, Integer.class);
+            if (drawTarget == null && !"drawReactionsLayout".equals(drawReactM)) {
+                drawTarget = ReflectHelper.findMethodExactIfExists(
+                        cellCls, "drawReactionsLayout", android.graphics.Canvas.class, float.class, Integer.class);
+            }
+            if (drawTarget != null) {
+                HMethod.hookMethod(drawTarget, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        ChatUxConfig.State cfg = ChatUxConfig.load();
+                        if (cfg.enabled && cfg.hideReactionsUnderMessages) {
+                            param.setResult(null);
+                        }
+                    }
+                });
+            }
+        }
     }
 
     private static void hookChatActivityUx() {

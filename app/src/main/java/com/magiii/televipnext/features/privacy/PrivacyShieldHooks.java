@@ -258,6 +258,23 @@ public final class PrivacyShieldHooks {
             });
         }
 
+        // Also intercept performSendEncryptedRequest so screenshot notices are blocked even when R8 inlines sendScreenshotMessage
+        String perfSendName = Obfuscate.getMethodName("SecretChatHelper", "performSendEncryptedRequest");
+        if (perfSendName != null && !perfSendName.isEmpty()) {
+            XposedCompat.hookAllMethods(schCls, perfSendName, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
+                    if (!cfg.enabled || !cfg.suppressScreenshotNotice) return;
+                    if (param.args == null || param.args.length == 0 || param.args[0] == null) return;
+                    if (isScreenshotDecryptedMessage(param.args[0])) {
+                        BLOCKED_SCREENSHOTS.incrementAndGet();
+                        param.setResult(null);
+                    }
+                }
+            });
+        }
+
         String procEncName = Obfuscate.getMethodName("SecretChatHelper", "processUpdateEncryption");
         if (procEncName != null && !procEncName.isEmpty()) {
             XposedCompat.hookAllMethods(schCls, procEncName, new BaseMethodHook() {
@@ -273,6 +290,21 @@ public final class PrivacyShieldHooks {
                 }
             });
         }
+    }
+
+    private static boolean isScreenshotDecryptedMessage(Object decryptedMessage) {
+        if (decryptedMessage == null) return false;
+        try {
+            for (Field f : decryptedMessage.getClass().getFields()) {
+                Object val = f.get(decryptedMessage);
+                if (val != null && matches(val,
+                        ClassNames.TL_DECRYPTED_MESSAGE_ACTION_SCREENSHOT_MESSAGES,
+                        "TL_decryptedMessageActionScreenshotMessages")) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     private static boolean isEncryptedChatRequestedUpdate(Object update) {
