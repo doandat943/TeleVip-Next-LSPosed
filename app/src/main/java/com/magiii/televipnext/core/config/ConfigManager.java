@@ -53,7 +53,9 @@ import com.magiii.televipnext.features.other.LocalPinnedChats;
 import com.magiii.televipnext.features.ui.HijriDate;
 import com.magiii.televipnext.features.ui.LiquidGlass;
 import com.magiii.televipnext.features.ui.TelegramAtmosphereHook;
-import com.magiii.televipnext.features.ui.MutualContactBadge;
+import com.magiii.televipnext.features.ui.PeerBadges;
+import com.magiii.televipnext.features.ui.PeerBadgesConfig;
+import com.magiii.televipnext.features.other.OneWayContactChecker;
 import com.magiii.televipnext.features.media.PreventMedia;
 import com.magiii.televipnext.features.other.RemovesContentSaving;
 import com.magiii.televipnext.features.messages.RevealSpoilers;
@@ -189,7 +191,7 @@ public class ConfigManager {
     public static ConfigItem customAppFont;
     public static ConfigItem showUserID;
     public static ConfigItem profileIdAtTop;
-    public static ConfigItem showMutualContactBadge;
+    public static ConfigItem peerBadges;
     public static ConfigItem disableNumberRounding;
     public static ConfigItem customCalendar;
 
@@ -486,8 +488,8 @@ public class ConfigManager {
                 ShowProfileIdDc::init);
         items.add(profileIdAtTop);
 
-        showMutualContactBadge = new ConfigItem(ConfigItem.SWITCH, Keys.ShowMutualContactBadge, ConfigPreferences.getBoolean(Keys.ShowMutualContactBadge), MutualContactBadge::init);
-        items.add(showMutualContactBadge);
+        peerBadges = new ConfigItem(ConfigItem.TEXT, Keys.PeerBadges, PeerBadgesConfig.isEnabled(), PeerBadges::init);
+        items.add(peerBadges);
 
         disableNumberRounding = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNumberRounding, "5.3K -> 5300", ConfigPreferences.getBoolean(Keys.DisableNumberRounding), DisableNumberRounding::init));
         items.add(disableNumberRounding);
@@ -1151,6 +1153,10 @@ public class ConfigManager {
             if (MediaFileSizeConfig.isEnabled()) {
                 ShowMediaFileSize.init();
             }
+            if (PeerBadgesConfig.isEnabled()) {
+                PeerBadges.init();
+            }
+            OneWayContactChecker.init();
             if (ConfirmSendingConfig.isEnabled()) {
                 ConfirmSendingHooks.init();
             }

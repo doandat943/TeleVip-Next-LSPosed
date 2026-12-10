@@ -61,17 +61,27 @@ final class TgnetStorageAndExtrasMappingResolver {
         });
         List<String> bools = bestBools.get();
         if (bools != null && bools.size() > 4) {
+            ctx.addField("TLRPC$Chat", "creator", bools.get(0));
+            ctx.addField("TLRPC$Chat", "left", bools.get(1));
             ctx.addField("TLRPC$Chat", "broadcast", bools.get(2));
             ctx.addField("TLRPC$Chat", "megagroup", bools.get(4));
-            if (bools.size() > 16) {
-                ctx.addField("TLRPC$Chat", "noforwards", bools.get(16));
-            }
+            if (bools.size() > 5) ctx.addField("TLRPC$Chat", "restricted", bools.get(5));
+            if (bools.size() > 11) ctx.addField("TLRPC$Chat", "slowmode_enabled", bools.get(11));
+            if (bools.size() > 15) ctx.addField("TLRPC$Chat", "gigagroup", bools.get(15));
+            if (bools.size() > 16) ctx.addField("TLRPC$Chat", "noforwards", bools.get(16));
+            if (bools.size() > 17) ctx.addField("TLRPC$Chat", "join_to_send", bools.get(17));
+            if (bools.size() > 18) ctx.addField("TLRPC$Chat", "join_request", bools.get(18));
+            if (bools.size() > 19) ctx.addField("TLRPC$Chat", "forum", bools.get(19));
+            if (bools.size() > 26) ctx.addField("TLRPC$Chat", "monoforum", bools.get(26));
         }
         List<String> longs = bestLongs.get();
         if (longs != null && !longs.isEmpty()) {
             ctx.addField("TLRPC$Chat", "id", longs.get(0));
             if (longs.size() >= 2) {
                 ctx.addField("TLRPC$Chat", "access_hash", longs.get(1));
+            }
+            if (longs.size() > 3) {
+                ctx.addField("TLRPC$Chat", "send_paid_messages_stars", longs.get(3));
             }
         }
         List<String> strings = bestStrings.get();
@@ -84,6 +94,35 @@ final class TgnetStorageAndExtrasMappingResolver {
         List<String> lists = bestLists.get();
         if (lists != null && lists.size() >= 2) {
             ctx.addField("TLRPC$Chat", "usernames", lists.get(1));
+        }
+
+        if (!MappingContext.hasFieldNamed(scanner, chatDesc, "admin_rights")) {
+            String tlObjDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
+            Map<String, Integer> typeCounts = new HashMap<>();
+            List<DexScanner.FieldInfo> rightsCands = new ArrayList<>();
+            for (DexScanner.FieldInfo f : scanner.getFields(chatDesc)) {
+                if (f.isStatic || f.typeDesc == null || !f.typeDesc.startsWith("L")) continue;
+                if (tlObjDesc != null && !scanner.isSubclassOf(f.typeDesc, tlObjDesc)) continue;
+                List<DexScanner.FieldInfo> subFs = scanner.getFields(f.typeDesc);
+                if (subFs == null || subFs.size() < 10) continue;
+                int bCnt = 0;
+                int otherCnt = 0;
+                for (DexScanner.FieldInfo sf : subFs) {
+                    if (sf.isStatic) continue;
+                    if ("Z".equals(sf.typeDesc)) bCnt++;
+                    else if (!"I".equals(sf.typeDesc)) otherCnt++;
+                }
+                if (bCnt >= 10 && otherCnt == 0) {
+                    typeCounts.merge(f.typeDesc, 1, Integer::sum);
+                    rightsCands.add(f);
+                }
+            }
+            for (DexScanner.FieldInfo f : rightsCands) {
+                if (Integer.valueOf(1).equals(typeCounts.get(f.typeDesc))) {
+                    ctx.addField("TLRPC$Chat", "admin_rights", f.name);
+                    break;
+                }
+            }
         }
     }
 

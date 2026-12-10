@@ -6,6 +6,7 @@ public class ClassNames {
     public static final String PROFILE_ACTIVITY = "org.telegram.ui.ProfileActivity";
     public static final String DRAWABLE = "org.telegram.messenger.R$drawable";
     public static final String MESSAGES_CONTROLLER = "org.telegram.messenger.MessagesController";
+    public static final String CONTACTS_CONTROLLER = "org.telegram.messenger.ContactsController";
     public static final String MESSAGES_STORAGE = "org.telegram.messenger.MessagesStorage";
     public static final String THEME = "org.telegram.ui.ActionBar.Theme";
     public static final String APPLICATION_LOADER = "org.telegram.messenger.ApplicationLoader";
@@ -247,4 +248,9 @@ public class ClassNames {
     public static final String TL_COMPOSED_MESSAGE_WITH_AI = "org.telegram.tgnet.TLRPC$TL_composedMessageWithAI";
     public static final String TL_MESSAGES_TRANSCRIBE_AUDIO = "org.telegram.tgnet.TLRPC$TL_messages_transcribeAudio";
     public static final String TL_MESSAGES_TRANSCRIBED_AUDIO = "org.telegram.tgnet.TLRPC$TL_messages_transcribedAudio";
+    public static final String RECYCLER_VIEW = "androidx.recyclerview.widget.RecyclerView";
+    public static final String TL_CHANNEL_PARTICIPANT_CREATOR = "org.telegram.tgnet.TLRPC$TL_channelParticipantCreator";
+    public static final String TL_CHANNEL_PARTICIPANT_ADMIN = "org.telegram.tgnet.TLRPC$TL_channelParticipantAdmin";
+    public static final String TL_CHAT_PARTICIPANT_CREATOR = "org.telegram.tgnet.TLRPC$TL_chatParticipantCreator";
+    public static final String TL_CHAT_PARTICIPANT_ADMIN = "org.telegram.tgnet.TLRPC$TL_chatParticipantAdmin";
 }

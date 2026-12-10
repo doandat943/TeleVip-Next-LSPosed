@@ -38,6 +38,8 @@ import com.magiii.televipnext.features.translator.TranslatorHooks;
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
 import com.magiii.televipnext.features.ui.CustomFontConfig;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
+import com.magiii.televipnext.features.ui.PeerBadges;
+import com.magiii.televipnext.features.ui.PeerBadgesConfig;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.vault.VaultDatabase;
@@ -75,6 +77,7 @@ final class SettingsSheetRouter {
                 || Keys.KeywordHighlight.equals(key)
                 || Keys.AutoReply.equals(key)
                 || Keys.CustomMessageTimeFormat.equals(key)
+                || Keys.PeerBadges.equals(key)
                 || Keys.PrivateChatNotes.equals(key)
                 || Keys.CleanTrackingLinks.equals(key)
                 || Keys.CustomAppFont.equals(key)
@@ -157,6 +160,12 @@ final class SettingsSheetRouter {
                     MessageTimeConfig.load(),
                     Translator.get(Keys.CopyAttrOff),
                     Translator.get(Keys.MessageTimeTimezoneSystem));
+        }
+        if (Keys.PeerBadges.equals(key)) {
+            return PeerBadgesConfig.formatSummaryLabel(
+                    PeerBadgesConfig.load(),
+                    Translator.get(Keys.MediaFileSizeOn),
+                    Translator.get(Keys.MediaFileSizeOff));
         }
         if (Keys.PrivateChatNotes.equals(key)) {
             VaultDatabase db = VaultDatabase.getInstance();
@@ -312,6 +321,14 @@ final class SettingsSheetRouter {
                 item.setEnable(enabled);
                 cb.onLabelChanged(resolveSummaryLabel(context, key));
                 if (enabled) MessageTimeModifier.init();
+            });
+        } else if (Keys.PeerBadges.equals(key)) {
+            PeerBadgesSheet.show(context, p, () -> {
+                boolean enabled = PeerBadgesConfig.isEnabled();
+                item.setEnable(enabled);
+                cb.onLabelChanged(resolveSummaryLabel(context, key));
+                if (enabled) PeerBadges.init();
+                PeerBadges.refreshLiveViews();
             });
         } else if (Keys.CleanTrackingLinks.equals(key)) {
             CleanLinksSheet.show(context, p, () -> {

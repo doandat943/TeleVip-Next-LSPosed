@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Resolves base tgnet ConnectionsManager, User, Message, and ForwardHeader mappings
@@ -137,28 +138,300 @@ final class TgnetMappingResolver {
         if (userDesc == null || MappingContext.hasFieldNamed(scanner, userDesc, "mutual_contact")) {
             return;
         }
-        scanner.findClassByPredicate(null, (desc, fields, methods) -> {
-            if (!userDesc.equals(scanner.getSuperClass(desc)) && !userDesc.equals(desc)) return false;
+        final AtomicReference<List<String>> bestBools = new AtomicReference<>();
+        final AtomicReference<List<String>> bestLongs = new AtomicReference<>();
+        final AtomicReference<List<String>> bestStrs = new AtomicReference<>();
+        DexScanner.ClassPredicate userPred = (desc, fields, methods) -> {
             for (DexScanner.MethodInfo m : methods) {
                 if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1 && m.getInsnsSize() > 250) {
                     List<String> boolReads = new ArrayList<>();
+                    List<String> longReads = new ArrayList<>();
+                    List<String> strReads = new ArrayList<>();
                     for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(desc, m.name, m.paramDescs, userDesc)) {
                         if ("Z".equals(rf.typeDesc) && !boolReads.contains(rf.name)) {
                             boolReads.add(rf.name);
+                        } else if ("J".equals(rf.typeDesc) && !longReads.contains(rf.name)) {
+                            longReads.add(rf.name);
+                        } else if ("Ljava/lang/String;".equals(rf.typeDesc) && !strReads.contains(rf.name)) {
+                            strReads.add(rf.name);
                         }
                     }
-                    if (boolReads.size() >= 5) {
-                        ctx.addField("TLRPC$User", "self", boolReads.get(0));
-                        ctx.addField("TLRPC$User", "contact", boolReads.get(1));
-                        ctx.addField("TLRPC$User", "mutual_contact", boolReads.get(2));
-                        ctx.addField("TLRPC$User", "deleted", boolReads.get(3));
-                        ctx.addField("TLRPC$User", "bot", boolReads.get(4));
-                        return true;
+                    List<String> cur = bestBools.get();
+                    if (boolReads.size() >= 5 && (cur == null || boolReads.size() > cur.size())) {
+                        bestBools.set(boolReads);
+                        bestLongs.set(longReads);
+                        bestStrs.set(strReads);
+                    }
+                }
+            }
+            return false;
+        };
+        userPred.test(userDesc, scanner.getFields(userDesc), scanner.getMethods(userDesc));
+        scanner.findClassByPredicate(null, userDesc, userPred);
+        List<String> bools = bestBools.get();
+        if (bools != null && bools.size() >= 5) {
+            ctx.addField("TLRPC$User", "self", bools.get(0));
+            ctx.addField("TLRPC$User", "contact", bools.get(1));
+            ctx.addField("TLRPC$User", "mutual_contact", bools.get(2));
+            ctx.addField("TLRPC$User", "deleted", bools.get(3));
+            ctx.addField("TLRPC$User", "bot", bools.get(4));
+            if (bools.size() > 5) ctx.addField("TLRPC$User", "bot_chat_history", bools.get(5));
+            if (bools.size() > 6) ctx.addField("TLRPC$User", "bot_nochats", bools.get(6));
+            if (bools.size() > 8) ctx.addField("TLRPC$User", "restricted", bools.get(8));
+            if (bools.size() > 10) ctx.addField("TLRPC$User", "bot_inline_geo", bools.get(10));
+            if (bools.size() > 11) ctx.addField("TLRPC$User", "support", bools.get(11));
+            if (bools.size() > 18) ctx.addField("TLRPC$User", "bot_can_edit", bools.get(18));
+            if (bools.size() > 19) ctx.addField("TLRPC$User", "close_friend", bools.get(19));
+            if (bools.size() > 22) ctx.addField("TLRPC$User", "contact_require_premium", bools.get(22));
+            if (bools.size() > 23) ctx.addField("TLRPC$User", "bot_business", bools.get(23));
+            if (bools.size() > 25) ctx.addField("TLRPC$User", "bot_forum_view", bools.get(25));
+        }
+        List<String> longs = bestLongs.get();
+        if (longs != null && longs.size() > 3) {
+            ctx.addField("TLRPC$User", "send_paid_messages_stars", longs.get(3));
+        }
+        List<String> strs = bestStrs.get();
+        if (strs != null && strs.size() > 4) {
+            ctx.addField("TLRPC$User", "bot_inline_placeholder", strs.get(4));
+        }
+    }
+
+    static String resolveObfuscatedUserFull(
+            MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String tlObjectDesc) {
+        if (msgCtrlDesc == null) return null;
+        String resolvedDesc = null;
+        String resolvedMethod = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+            if (m.isStatic || m.paramDescs.length != 1 || !"J".equals(m.paramDescs[0])
+                    || m.getInsnsSize() > 25 || m.returnDesc == null || !m.returnDesc.startsWith("L")
+                    || m.returnDesc.startsWith("Ljava/") || m.returnDesc.startsWith("Landroid/")) {
+                continue;
+            }
+            if (tlObjectDesc != null && !scanner.isSubclassOf(m.returnDesc, tlObjectDesc)) continue;
+            List<DexScanner.FieldInfo> rfs = scanner.getFields(m.returnDesc);
+            if (rfs == null || rfs.size() < 50 || rfs.size() > 72) continue;
+
+            final String candDesc = m.returnDesc;
+            final AtomicReference<List<String>> bestUfBools = new AtomicReference<>();
+            scanner.findClassByPredicate(null, candDesc, (desc, fields, methods) -> {
+                for (DexScanner.MethodInfo sm : methods) {
+                    if (!sm.isStatic && "V".equals(sm.returnDesc) && sm.paramDescs.length == 1
+                            && sm.getInsnsSize() > 300) {
+                        List<String> bools = new ArrayList<>();
+                        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(desc, sm.name, sm.paramDescs, candDesc)) {
+                            if ("Z".equals(rf.typeDesc) && !bools.contains(rf.name)) {
+                                bools.add(rf.name);
+                            }
+                        }
+                        List<String> cur = bestUfBools.get();
+                        if (bools.size() >= 18 && bools.size() <= 24 && (cur == null || bools.size() > cur.size())) {
+                            bestUfBools.set(bools);
+                        }
+                    }
+                }
+                return false;
+            });
+            List<String> ufBools = bestUfBools.get();
+            if (ufBools != null && ufBools.size() >= 19) {
+                resolvedDesc = candDesc;
+                resolvedMethod = m.name;
+                ctx.addClass(ClassNames.TLRPC_USER_FULL, candDesc);
+                ctx.addMethod("MessagesController", "getUserFull", resolvedMethod);
+                if (!MappingContext.hasFieldNamed(scanner, candDesc, "voice_messages_forbidden")) {
+                    ctx.addField("TLRPC$UserFull", "blocked", ufBools.get(0));
+                    ctx.addField("TLRPC$UserFull", "voice_messages_forbidden", ufBools.get(6));
+                    ctx.addField("TLRPC$UserFull", "contact_require_premium", ufBools.get(11));
+                    ctx.addField("TLRPC$UserFull", "read_dates_private", ufBools.get(12));
+                    ctx.addField("TLRPC$UserFull", "noforwards_peer_enabled", ufBools.get(18));
+                }
+                break;
+            }
+        }
+        return resolvedDesc;
+    }
+
+    private static final int CTOR_CHANNEL_PARTICIPANT_CREATOR = 0x2fe601d3;
+    private static final int CTOR_CHANNEL_PARTICIPANT_ADMIN   = 0x34c3bb53;
+    private static final int CTOR_CHAT_PARTICIPANT_CREATOR    = 0xe46bcee4;
+    private static final int CTOR_CHAT_PARTICIPANT_ADMIN      = 0xa0933f5b;
+
+    static void resolveGroupAdminMetadata(
+            MappingContext ctx,
+            DexScanner scanner,
+            String msgCtrlDesc,
+            String chatActDesc,
+            String chatDesc) {
+        String tlObjectDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
+        String userDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER);
+        String[] partDescs = findTlClassesByCtor(
+                scanner,
+                tlObjectDesc,
+                new String[]{
+                        ClassNames.TL_CHANNEL_PARTICIPANT_CREATOR,
+                        ClassNames.TL_CHANNEL_PARTICIPANT_ADMIN,
+                        ClassNames.TL_CHAT_PARTICIPANT_CREATOR,
+                        ClassNames.TL_CHAT_PARTICIPANT_ADMIN
+                },
+                new int[]{
+                        CTOR_CHANNEL_PARTICIPANT_CREATOR,
+                        CTOR_CHANNEL_PARTICIPANT_ADMIN,
+                        CTOR_CHAT_PARTICIPANT_CREATOR,
+                        CTOR_CHAT_PARTICIPANT_ADMIN
+                });
+        String chCreator = partDescs[0];
+        String chAdmin   = partDescs[1];
+        String grCreator = partDescs[2];
+        String grAdmin   = partDescs[3];
+
+        if (chCreator != null) ctx.addClass(ClassNames.TL_CHANNEL_PARTICIPANT_CREATOR, chCreator);
+        if (chAdmin != null)   ctx.addClass(ClassNames.TL_CHANNEL_PARTICIPANT_ADMIN, chAdmin);
+        if (grCreator != null) ctx.addClass(ClassNames.TL_CHAT_PARTICIPANT_CREATOR, grCreator);
+        if (grAdmin != null)   ctx.addClass(ClassNames.TL_CHAT_PARTICIPANT_ADMIN, grAdmin);
+
+        if (msgCtrlDesc != null && chCreator != null && chAdmin != null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+                if (m.isStatic || !"Ljava/lang/String;".equals(m.returnDesc)
+                        || m.paramDescs.length != 2 || !"J".equals(m.paramDescs[0]) || !"J".equals(m.paramDescs[1])
+                        || m.getInsnsSize() < 40 || m.getInsnsSize() > 260) {
+                    continue;
+                }
+                if (!m.checksInstanceOf(chCreator) || !m.checksInstanceOf(chAdmin)) continue;
+
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, m.name, m.paramDescs, msgCtrlDesc)) {
+                    if (rf.typeDesc != null && rf.typeDesc.startsWith("L")
+                            && !rf.typeDesc.startsWith("Ljava/") && !rf.typeDesc.startsWith("Landroid/")) {
+                        ctx.addField("MessagesController", "channelAdmins", rf.name);
+                        break;
+                    }
+                }
+
+                String chatFullDesc = null;
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(msgCtrlDesc, m.name, m.paramDescs, msgCtrlDesc)) {
+                    if (mr.paramDescs.length == 1 && "J".equals(mr.paramDescs[0])
+                            && mr.returnDesc != null && mr.returnDesc.startsWith("L")
+                            && !mr.returnDesc.startsWith("Ljava/") && !mr.returnDesc.startsWith("Landroid/")
+                            && !mr.returnDesc.equals(chatDesc) && !mr.returnDesc.equals(userDesc)) {
+                        ctx.addMethod("MessagesController", "getChatFull", mr.name);
+                        chatFullDesc = mr.returnDesc;
+                        break;
+                    }
+                }
+
+                if (chatFullDesc != null) {
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, m.name, m.paramDescs, chatFullDesc)) {
+                        if (rf.typeDesc != null && rf.typeDesc.startsWith("L")
+                                && !rf.typeDesc.startsWith("Ljava/") && !rf.typeDesc.startsWith("Landroid/")) {
+                            ctx.addField("TLRPC$ChatFull", "participants", rf.name);
+                            for (DexScanner.FieldInfo rf2 : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, m.name, m.paramDescs, rf.typeDesc)) {
+                                if ("Ljava/util/ArrayList;".equals(rf2.typeDesc)) {
+                                    ctx.addField("TLRPC$ChatParticipants", "participants", rf2.name);
+                                    break;
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+                if (grCreator != null) {
+                    String cur = scanner.getSuperClass(grCreator);
+                    while (cur != null && !"Ljava/lang/Object;".equals(cur)) {
+                        boolean foundUid = false;
+                        for (DexScanner.FieldInfo rf3 : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, m.name, m.paramDescs, cur)) {
+                            if ("J".equals(rf3.typeDesc)) {
+                                ctx.addField("TLRPC$ChatParticipant", "user_id", rf3.name);
+                                foundUid = true;
+                                break;
+                            }
+                        }
+                        if (foundUid) break;
+                        cur = scanner.getSuperClass(cur);
+                    }
+                }
+                break;
+            }
+        }
+
+        if (chatActDesc != null && chatDesc != null) {
+            String curChatField = null;
+            if (MappingContext.hasFieldNamed(scanner, chatActDesc, "currentChat")) {
+                curChatField = "currentChat";
+            }
+            if (curChatField == null) {
+                String candidate = null;
+                int count = 0;
+                for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+                    if (!m.isStatic && m.paramDescs.length == 0 && chatDesc.equals(m.returnDesc) && m.getInsnsSize() <= 10) {
+                        List<DexScanner.FieldInfo> rfs = scanner.getReadInstanceFieldsInMethod(chatActDesc, m.name, m.paramDescs, chatActDesc);
+                        if (rfs.size() == 1 && chatDesc.equals(rfs.get(0).typeDesc)) {
+                            candidate = rfs.get(0).name;
+                            count++;
+                        }
+                    }
+                }
+                if (count == 1) {
+                    curChatField = candidate;
+                }
+            }
+            if (curChatField == null && chCreator != null && chAdmin != null) {
+                final String caD = chatActDesc;
+                final String cD = chatDesc;
+                final String chC = chCreator;
+                final String chA = chAdmin;
+                final String[] found = new String[1];
+                scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                    for (DexScanner.MethodInfo m : methods) {
+                        if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 1
+                                && "J".equals(m.paramDescs[0])
+                                && m.checksInstanceOf(chC) && m.checksInstanceOf(chA)) {
+                            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(desc, m.name, m.paramDescs, caD)) {
+                                if (cD.equals(rf.typeDesc)) {
+                                    found[0] = rf.name;
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                    return false;
+                });
+                curChatField = found[0];
+            }
+            if (curChatField != null) {
+                ctx.addField("ChatActivity", "currentChat", curChatField);
+            }
+        }
+    }
+
+    private static String[] findTlClassesByCtor(
+            DexScanner scanner, String tlObjectDesc, String[] rawClassNames, int[] ctorConsts) {
+        int n = rawClassNames.length;
+        String[] result = new String[n];
+        int remaining = 0;
+        for (int i = 0; i < n; i++) {
+            String rawDesc = DexScanner.javaToDesc(rawClassNames[i]);
+            if (MappingContext.hasClass(scanner, rawDesc)) {
+                result[i] = rawDesc;
+            } else {
+                remaining++;
+            }
+        }
+        if (remaining == 0) return result;
+        final int[] left = {remaining};
+        scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            if (tlObjectDesc != null && !scanner.isSubclassOf(desc, tlObjectDesc)) return false;
+            for (DexScanner.MethodInfo m : methods) {
+                boolean candidate = "<clinit>".equals(m.name)
+                        || (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1);
+                if (!candidate) continue;
+                for (int i = 0; i < n; i++) {
+                    if (result[i] == null && m.containsConstInt(ctorConsts[i])) {
+                        result[i] = desc;
+                        if (--left[0] == 0) return true;
                     }
                 }
             }
             return false;
         });
+        return result;
     }
 
     static void resolveObfuscatedTgnetBase(MappingContext ctx, DexScanner scanner, String msgObjDesc, String chatActDesc) {

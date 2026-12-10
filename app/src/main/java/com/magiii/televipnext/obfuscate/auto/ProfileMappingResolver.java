@@ -299,6 +299,18 @@ final class ProfileMappingResolver {
                 ctx.addMethod("ProfileActivity", "needLayout", needLayoutMethod);
             }
         }
+
+        // Resolve ProfileActivity#getHeaderOnlyExtraHeight() -> ()I containing dp(168f) & dp(152f)
+        int c168 = Float.floatToIntBits(168f);
+        int c152 = Float.floatToIntBits(152f);
+        for (DexScanner.MethodInfo m : profileMethods) {
+            if (!m.isStatic && m.paramDescs.length == 0 && "I".equals(m.returnDesc)
+                    && m.getInsnsSize() >= 5 && m.getInsnsSize() <= 45
+                    && m.containsConstInt(c168) && m.containsConstInt(c152)) {
+                ctx.addMethod("ProfileActivity", "getHeaderOnlyExtraHeight", m.name);
+                break;
+            }
+        }
     }
 
     /**

@@ -35,6 +35,8 @@ import com.magiii.televipnext.features.ui.AlwaysShowProxy;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.HideNewChatButton;
 import com.magiii.televipnext.features.ui.LiquidGlass;
+import com.magiii.televipnext.features.ui.PeerBadges;
+import com.magiii.televipnext.features.ui.PeerBadgesConfig;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 
@@ -186,6 +188,13 @@ public final class SettingsBackupManager {
             }
         });
         safeRun(MessageFilterHooks::refreshVisibleViews);
+        safeRun(() -> {
+            PeerBadgesConfig.invalidateCache();
+            if (PeerBadgesConfig.isEnabled()) {
+                PeerBadges.init();
+            }
+            PeerBadges.refreshLiveViews();
+        });
         safeRun(() -> {
             if (ConfirmSendingConfig.isEnabled()) {
                 ConfirmSendingHooks.init();

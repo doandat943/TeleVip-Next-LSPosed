@@ -183,7 +183,10 @@ public final class SettingsBackupCodec {
         allow(Keys.HideSponsoredAds, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ShowUserID, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ProfileIdAtTop, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.ShowMutualContactBadge, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.PeerBadges, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.PeerBadgesMask, ValueType.INT, CAT_APPEARANCE);
+        allow(Keys.PeerBadgesKnownMask, ValueType.INT, CAT_APPEARANCE);
+        allow(Keys.PeerBadgesSurfaces, ValueType.INT, CAT_APPEARANCE);
         allow(Keys.ShowTimeSeconds, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisableNumberRounding, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.AlwaysShowProxy + "Int", ValueType.INT, CAT_APPEARANCE);

@@ -92,6 +92,20 @@ public class MessagesController {
         return lookupById("getUser", userId);
     }
 
+    /**
+     * Looks up a cached TLRPC.UserFull by user ID (0ms RAM lookup, returns {@code null} if not loaded).
+     */
+    public Object getUserFull(long userId) {
+        return lookupById("getUserFull", userId);
+    }
+
+    /**
+     * Looks up a cached TLRPC.ChatFull by positive chat/channel ID (0ms RAM lookup, returns {@code null} if not loaded).
+     */
+    public Object getChatFull(long chatId) {
+        return lookupById("getChatFull", chatId);
+    }
+
     public Object getInputPeer(long dialogId) {
         if (messagesController == null || dialogId == 0L) return null;
         Class<?> cls = messagesController.getClass();

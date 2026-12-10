@@ -1155,6 +1155,13 @@ final class CoreMappingResolver {
                     }
                 }
                 String userFullDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER_FULL);
+                if (!MappingContext.hasClass(scanner, userFullDesc)) {
+                    String resolvedUf = TgnetMappingResolver.resolveObfuscatedUserFull(
+                            ctx, scanner, msgCtrlDesc, tlObjectDesc);
+                    if (resolvedUf != null) {
+                        userFullDesc = resolvedUf;
+                    }
+                }
                 String getUserFullM = null;
                 String isUserNoForwardsM = null;
                 if (MappingContext.hasClass(scanner, userFullDesc)) {
@@ -1169,6 +1176,9 @@ final class CoreMappingResolver {
                         ctx.addMethod("MessagesController", "isUserNoForwards", isUserNoForwardsM);
                     }
                 }
+                resolveContactsController(ctx, scanner, msgCtrlDesc);
+                TgnetMappingResolver.resolveGroupAdminMetadata(
+                        ctx, scanner, msgCtrlDesc, chatActDesc, ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT));
                 String isPeerNoForwardsM = CorePrivacyAndStorageMappingResolver.resolveIsPeerNoForwards(
                         scanner, msgCtrlDesc, isChatNoForwardsM, isUserNoForwardsM, getUserFullM);
                 if (isPeerNoForwardsM != null) {
@@ -2242,5 +2252,68 @@ final class CoreMappingResolver {
 
     static String extractVideoInfoLayoutFromOnLayoutWrites(List<String> slWrites) {
         return CoreChatCellMappingResolver.extractVideoInfoLayoutFromOnLayoutWrites(slWrites);
+    }
+
+    private static void resolveContactsController(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
+        String rawDesc = DexScanner.javaToDesc(ClassNames.CONTACTS_CONTROLLER);
+        if (MappingContext.hasClass(scanner, rawDesc)
+                && MappingContext.hasFieldNamed(scanner, rawDesc, "contactsDict")
+                && MappingContext.hasMethodNamed(scanner, rawDesc, "getInstance")) {
+            ctx.addClass(ClassNames.CONTACTS_CONTROLLER, rawDesc);
+            ctx.addMethod("ContactsController", "getInstance", "getInstance");
+            ctx.addField("ContactsController", "contactsDict", "contactsDict");
+            return;
+        }
+        String baseCtrlDesc = msgCtrlDesc != null ? scanner.getSuperClass(msgCtrlDesc) : null;
+        if ("Ljava/lang/Object;".equals(baseCtrlDesc)) baseCtrlDesc = null;
+        final String[] found = new String[3];
+        final int[] hits = new int[1];
+        scanner.findClassByPredicate(null, baseCtrlDesc, (desc, fields, methods) -> {
+            if (desc.equals(msgCtrlDesc)) return false;
+            int hmCount = 0;
+            int chmCount = 0;
+            for (DexScanner.FieldInfo f : fields) {
+                if (f.isStatic) continue;
+                if ("Ljava/util/HashMap;".equals(f.typeDesc)) hmCount++;
+                else if (f.typeDesc.endsWith("/ConcurrentHashMap;")) chmCount++;
+            }
+            if (hmCount < 4 || chmCount < 1) return false;
+
+            String instM = null;
+            for (DexScanner.MethodInfo m : methods) {
+                if (m.isStatic && m.paramDescs.length == 1
+                        && "I".equals(m.paramDescs[0]) && desc.equals(m.returnDesc)) {
+                    instM = m.name;
+                    break;
+                }
+            }
+            if (instM == null) return false;
+
+            String dictF = null;
+            for (DexScanner.MethodInfo m : methods) {
+                if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 1
+                        && "J".equals(m.paramDescs[0]) && m.getInsnsSize() >= 5 && m.getInsnsSize() <= 35) {
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(desc, m.name, m.paramDescs, desc)) {
+                        if (rf.typeDesc.endsWith("/ConcurrentHashMap;")) {
+                            dictF = rf.name;
+                            break;
+                        }
+                    }
+                    if (dictF != null) break;
+                }
+            }
+            if (dictF != null) {
+                hits[0]++;
+                found[0] = desc;
+                found[1] = instM;
+                found[2] = dictF;
+            }
+            return false;
+        });
+        if (hits[0] == 1 && found[0] != null) {
+            ctx.addClass(ClassNames.CONTACTS_CONTROLLER, found[0]);
+            ctx.addMethod("ContactsController", "getInstance", found[1]);
+            ctx.addField("ContactsController", "contactsDict", found[2]);
+        }
     }
 }
