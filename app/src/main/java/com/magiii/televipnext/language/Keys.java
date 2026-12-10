@@ -1378,4 +1378,15 @@ public class Keys {
     public static final String AutoReplyCooldownLabel = "AutoReplyCooldownLabel";
     public static final String AutoReplyExcludedChats = "AutoReplyExcludedChats";
     public static final String AutoReplyExcludedChatsDesc = "AutoReplyExcludedChatsDesc";
+
+    // Wave 4 — Message Filter Super-Pack (FR-067, FR-068, FR-064, FR-063)
+    public static final String FilterOptQuoteMask = "FilterOptQuoteMask";
+    public static final String FilterOptQuoteMaskDesc = "FilterOptQuoteMaskDesc";
+    public static final String FilterQuoteMaskedPlaceholder = "FilterQuoteMaskedPlaceholder";
+    public static final String FilterOptBlockReactions = "FilterOptBlockReactions";
+    public static final String FilterOptBlockReactionsDesc = "FilterOptBlockReactionsDesc";
+    public static final String FilterOptPublicSearch = "FilterOptPublicSearch";
+    public static final String FilterOptPublicSearchDesc = "FilterOptPublicSearchDesc";
+    public static final String FilterImportFile = "FilterImportFile";
+    public static final String FilterSyncUrl = "FilterSyncUrl";
 }

@@ -29,6 +29,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.magiii.televipnext.features.filters.FilterListImporter;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.FilterRule;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.ImportResult;
@@ -803,6 +804,18 @@ public final class MessageFilterSheet {
             UiDesign.PillSwitchView swOwn = addToggleRow(activity, p, mediumTf, rtl, behaviorCard,
                     Translator.get(Keys.FilterOptNeverOwn), null,
                     s -> s.neverFilterOwnMessages, (s, val) -> s.neverFilterOwnMessages = val, notifyChanged);
+            behaviorCard.addView(CreditsSheet.createDivider(activity, p));
+            UiDesign.PillSwitchView swQuoteMask = addToggleRow(activity, p, mediumTf, rtl, behaviorCard,
+                    Translator.get(Keys.FilterOptQuoteMask), Translator.get(Keys.FilterOptQuoteMaskDesc),
+                    s -> s.quoteMaskEnabled, (s, val) -> s.quoteMaskEnabled = val, notifyChanged);
+            behaviorCard.addView(CreditsSheet.createDivider(activity, p));
+            UiDesign.PillSwitchView swBlockReact = addToggleRow(activity, p, mediumTf, rtl, behaviorCard,
+                    Translator.get(Keys.FilterOptBlockReactions), Translator.get(Keys.FilterOptBlockReactionsDesc),
+                    s -> s.blockShadowBannedReactions, (s, val) -> s.blockShadowBannedReactions = val, notifyChanged);
+            behaviorCard.addView(CreditsSheet.createDivider(activity, p));
+            UiDesign.PillSwitchView swPublicSearch = addToggleRow(activity, p, mediumTf, rtl, behaviorCard,
+                    Translator.get(Keys.FilterOptPublicSearch), Translator.get(Keys.FilterOptPublicSearchDesc),
+                    s -> s.filterPublicSearchChannels, (s, val) -> s.filterPublicSearchChannels = val, notifyChanged);
 
             LinearLayout.LayoutParams behLp = matchWrap();
             behLp.topMargin = dp(activity, 12);
@@ -868,6 +881,72 @@ public final class MessageFilterSheet {
             ioBtnRow.addView(expJsonBtn, ioBtnLp2);
             ioBody.addView(ioBtnRow, matchWrap());
 
+            // Row 2: Import Local File (.txt / .json) + Sync Remote Filter URL (FR-063)
+            LinearLayout ioBtnRow2 = new LinearLayout(activity);
+            ioBtnRow2.setOrientation(LinearLayout.HORIZONTAL);
+            ioBtnRow2.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            TextView impFileBtn = makeActionPill(activity, p, mediumTf, Translator.get(Keys.FilterImportFile), false);
+            TextView impUrlBtn = makeActionPill(activity, p, mediumTf, Translator.get(Keys.FilterSyncUrl), false);
+
+            impFileBtn.setOnClickListener(v -> UiFilePicker.openDocument(activity, "*/*", null, uri -> {
+                if (uri == null) return;
+                try (java.io.InputStream is = activity.getContentResolver().openInputStream(uri)) {
+                    if (is == null) return;
+                    byte[] buf = new byte[FilterListImporter.MAX_REMOTE_BYTES];
+                    java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                    int n;
+                    while ((n = is.read(buf)) > 0 && baos.size() < FilterListImporter.MAX_REMOTE_BYTES) {
+                        baos.write(buf, 0, Math.min(n, FilterListImporter.MAX_REMOTE_BYTES - baos.size()));
+                    }
+                    String text = baos.toString("UTF-8");
+                    ImportResult res = FilterListImporter.importFromTextOrJson(text, "File");
+                    if (res.totalAdded() > 0 && !MessageFilterConfig.isEnabled()) {
+                        MessageFilterConfig.setEnabled(true);
+                        MessageFilterHooks.init();
+                    }
+                    notifyChanged.run();
+                    String msg = res.totalAdded() > 0
+                            ? String.format(Locale.getDefault(), Translator.get(Keys.FilterImportResult), res.totalAdded())
+                            : Translator.get(Keys.FilterImportNone);
+                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
+                } catch (Throwable t) {
+                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                            Translator.get(Keys.FilterImportNone));
+                }
+            }));
+
+            impUrlBtn.setOnClickListener(v -> {
+                EditText urlEt = UiDialog.createEditText(activity, "https://example.com/anti-ad.txt", InputType.TYPE_TEXT_VARIATION_URI);
+                new UiDialog.Builder(activity)
+                        .setTitle(Translator.get(Keys.FilterSyncUrl))
+                        .setView(urlEt)
+                        .setPositiveButton(Translator.get(Keys.Done), () -> {
+                            String url = urlEt.getText().toString().trim();
+                            FilterListImporter.fetchAndImportUrl(url, res -> {
+                                if (res.totalAdded() > 0 && !MessageFilterConfig.isEnabled()) {
+                                    MessageFilterConfig.setEnabled(true);
+                                    MessageFilterHooks.init();
+                                }
+                                notifyChanged.run();
+                                String msg = res.totalAdded() > 0
+                                        ? String.format(Locale.getDefault(), Translator.get(Keys.FilterImportResult), res.totalAdded())
+                                        : Translator.get(Keys.FilterImportNone);
+                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
+                            }, err -> UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, err));
+                        })
+                        .setNegativeButton(Translator.get(Keys.Cancel), null)
+                        .show();
+            });
+
+            LinearLayout.LayoutParams io2Lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams io2Lp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            io2Lp2.setMarginStart(dp(activity, 8));
+            ioBtnRow2.addView(impFileBtn, io2Lp1);
+            ioBtnRow2.addView(impUrlBtn, io2Lp2);
+            LinearLayout.LayoutParams row2Wrap = matchWrap();
+            row2Wrap.topMargin = dp(activity, 8);
+            ioBody.addView(ioBtnRow2, row2Wrap);
+
             ioCard.addView(ioBody, matchWrap());
 
             ioCard.addView(CreditsSheet.createDivider(activity, p));
@@ -928,6 +1007,9 @@ public final class MessageFilterSheet {
                 swNotif.setChecked(st.suppressNotifications, false);
                 swForward.setChecked(st.filterForwardSource, false);
                 swOwn.setChecked(st.neverFilterOwnMessages, false);
+                swQuoteMask.setChecked(st.quoteMaskEnabled, false);
+                swBlockReact.setChecked(st.blockShadowBannedReactions, false);
+                swPublicSearch.setChecked(st.filterPublicSearchChannels, false);
 
                 // Rebuild Rules List (clean empty state with Quick Templates, or clean scannable rule cards)
                 rulesListContainer.removeAllViews();

@@ -209,6 +209,7 @@ public final class MessageFilterHooks {
             hookDownloadController();
             hookNotificationsController();
             hookChatActivityMenus();
+            MessageFilterExtensions.init();
         } catch (Throwable t) {
             Logger.e(t);
         }

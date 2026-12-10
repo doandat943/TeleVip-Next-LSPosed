@@ -338,6 +338,9 @@ public final class MessageFilterConfig {
         public boolean suppressNotifications = true;
         public boolean filterForwardSource = true;
         public boolean neverFilterOwnMessages = true;
+        public boolean quoteMaskEnabled = false;
+        public boolean blockShadowBannedReactions = false;
+        public boolean filterPublicSearchChannels = true;
 
         public List<FilterRule> rules = new ArrayList<>();
         public List<ShadowBanEntry> shadowBans = new ArrayList<>();
@@ -354,6 +357,9 @@ public final class MessageFilterConfig {
             s.suppressNotifications = suppressNotifications;
             s.filterForwardSource = filterForwardSource;
             s.neverFilterOwnMessages = neverFilterOwnMessages;
+            s.quoteMaskEnabled = quoteMaskEnabled;
+            s.blockShadowBannedReactions = blockShadowBannedReactions;
+            s.filterPublicSearchChannels = filterPublicSearchChannels;
             if (rules != null) {
                 for (FilterRule r : rules) {
                     if (r != null) s.rules.add(r.copy());
