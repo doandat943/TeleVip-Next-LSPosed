@@ -446,7 +446,7 @@ public class SettingsActivity {
                 AtmosphereArtwork.HeaderDecorView headerDecor = new AtmosphereArtwork.HeaderDecorView(context);
                 headerDecor.configure(activePack, p.light);
                 FrameLayout.LayoutParams decorLp = new FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT, dp(28), Gravity.TOP);
+                        FrameLayout.LayoutParams.MATCH_PARENT, dp(34), Gravity.TOP);
                 decorLp.topMargin = Math.max(0, statusH - dp(2));
                 rootView.addView(headerDecor, decorLp);
             }

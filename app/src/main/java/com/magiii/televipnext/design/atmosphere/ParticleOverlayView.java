@@ -2,6 +2,7 @@ package com.magiii.televipnext.design.atmosphere;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.os.SystemClock;
@@ -13,20 +14,22 @@ import com.magiii.televipnext.design.tokens.ContrastGuard;
 import java.util.Random;
 
 /**
- * Shared, lightweight, touch-passthrough ambient particle overlay supporting all cultural and
- * seasonal {@link ParticleShape} motifs (Lotus petals, Tết blossoms, Crystal snowflakes, Star
- * lanterns, Sakura petals, Maple leaves, Halloween bats/sparks, Firework sparks, Bokeh dots).
+ * Shared, lightweight, touch-passthrough 2-layer parallax ambient particle overlay supporting all
+ * cultural and seasonal {@link ParticleShape} motifs (Lotus petals &amp; mini blossoms, Tết Mai/Đào
+ * blossoms, 6-point branched Crystal snowflakes, glowing Star lanterns, notched Sakura petals,
+ * 5-lobed Maple leaves, Halloween bats/sparks, shimmering Firework bursts, and soft Bokeh dots).
  * <p>
  * Zero per-frame object allocations, automatic pause when detached or window-hidden, and full
  * adherence to {@link AtmosphereEngine#isReducedMotion(Context)}.
  */
 public final class ParticleOverlayView extends View {
 
-    private static final int MAX_PARTICLES = 40;
+    private static final int MAX_PARTICLES = 56;
 
     private final float density;
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint accentPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path sharedPath = new Path();
 
     private final float[] px = new float[MAX_PARTICLES];
@@ -41,10 +44,12 @@ public final class ParticleOverlayView extends View {
     private final int[] baseAlpha = new int[MAX_PARTICLES];
     private final int[] colorIdx = new int[MAX_PARTICLES];
     private final boolean[] detailed = new boolean[MAX_PARTICLES];
+    private final boolean[] variantBloom = new boolean[MAX_PARTICLES];
 
     private AtmospherePack pack = AtmospherePacks.NONE;
     private boolean light = false;
     private float densityScale = 1.0f;
+    private int requestedCount = 0;
     private int activeCount = 0;
     private boolean initialized = false;
     private boolean attached = false;
@@ -61,22 +66,26 @@ public final class ParticleOverlayView extends View {
         strokePaint.setStyle(Paint.Style.STROKE);
         strokePaint.setStrokeCap(Paint.Cap.ROUND);
         strokePaint.setStrokeJoin(Paint.Join.ROUND);
+        accentPaint.setStyle(Paint.Style.FILL);
     }
 
     public void configure(AtmospherePack pack, boolean light, float effectiveDensity) {
         this.pack = pack != null ? pack : AtmospherePacks.NONE;
         this.light = light;
         this.densityScale = Math.max(0f, Math.min(1.5f, effectiveDensity));
+        // Smooth visual floor so low-but-nonzero intensity still reads gracefully, while 80-100%
+        // delivers the lush 38-50 particle 2-layer parallax look.
         int target = (!this.pack.hasParticles() || this.densityScale <= 0.02f)
                 ? 0
-                : Math.max(6, Math.min(MAX_PARTICLES, Math.round(28f * this.densityScale)));
+                : Math.max(12, Math.min(MAX_PARTICLES, Math.round(14f + 36f * this.densityScale)));
+        this.requestedCount = target;
         this.activeCount = target;
         this.initialized = false;
         this.lastFrameMs = 0L;
-        if (getWidth() > 0 && getHeight() > 0 && activeCount > 0) {
+        if (getWidth() > 0 && getHeight() > 0 && requestedCount > 0) {
             seedParticles(getWidth(), getHeight());
         }
-        setVisibility(activeCount > 0 ? VISIBLE : GONE);
+        setVisibility(requestedCount > 0 ? VISIBLE : GONE);
         invalidate();
     }
 
@@ -88,7 +97,7 @@ public final class ParticleOverlayView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        if (w > 0 && h > 0 && activeCount > 0) {
+        if (w > 0 && h > 0 && requestedCount > 0) {
             seedParticles(w, h);
         }
     }
@@ -98,7 +107,7 @@ public final class ParticleOverlayView extends View {
         super.onAttachedToWindow();
         attached = true;
         lastFrameMs = 0L;
-        if (activeCount > 0) {
+        if (requestedCount > 0) {
             postInvalidateOnAnimation();
         }
     }
@@ -114,7 +123,7 @@ public final class ParticleOverlayView extends View {
         super.onWindowVisibilityChanged(visibility);
         windowVisible = (visibility == VISIBLE);
         lastFrameMs = 0L;
-        if (attached && windowVisible && activeCount > 0) {
+        if (attached && windowVisible && requestedCount > 0) {
             postInvalidateOnAnimation();
         }
     }
@@ -122,27 +131,45 @@ public final class ParticleOverlayView extends View {
     private void seedParticles(int w, int h) {
         Random rnd = new Random(0x54565032L ^ pack.id.hashCode());
         boolean compact = h < density * 180f;
-        int count = compact ? Math.min(activeCount, 14) : activeCount;
+        int count = compact ? Math.min(requestedCount, 20) : requestedCount;
         activeCount = count;
 
+        // ~52% crisp foreground detailed cultural glyphs + ~48% soft far bokeh for true depth
         for (int i = 0; i < count; i++) {
-            boolean near = (i % 3 == 0);
+            boolean near = (i % 2 == 0) || (pack.particleShape == ParticleShape.STAR_LANTERN)
+                    || (pack.particleShape == ParticleShape.FIREWORK_SPARK);
             detailed[i] = near;
+            variantBloom[i] = near && (i % 6 == 0);
             px[i] = rnd.nextFloat() * w;
             py[i] = rnd.nextFloat() * h;
-            radius[i] = (near ? (3.8f + rnd.nextFloat() * 3.4f) : (1.8f + rnd.nextFloat() * 2.2f)) * density;
-            float baseSpeed = (pack.particleShape == ParticleShape.FIREWORK_SPARK)
-                    ? (14f + rnd.nextFloat() * 16f)
-                    : (near ? (16f + rnd.nextFloat() * 14f) : (9f + rnd.nextFloat() * 9f));
-            speedY[i] = baseSpeed * density;
-            swayAmp[i] = (near ? (8f + rnd.nextFloat() * 12f) : (4f + rnd.nextFloat() * 7f)) * density;
-            swayFreq[i] = 0.65f + rnd.nextFloat() * 0.9f;
+
+            if (near) {
+                float baseR = (pack.particleShape == ParticleShape.SNOWFLAKE)
+                        ? (4.0f + rnd.nextFloat() * 3.0f)
+                        : (4.4f + rnd.nextFloat() * 3.2f);
+                radius[i] = baseR * density;
+                float baseSpeed = (pack.particleShape == ParticleShape.FIREWORK_SPARK)
+                        ? (15f + rnd.nextFloat() * 14f)
+                        : (18f + rnd.nextFloat() * 15f);
+                speedY[i] = baseSpeed * density;
+                swayAmp[i] = (9f + rnd.nextFloat() * 12f) * density;
+                swayFreq[i] = 0.65f + rnd.nextFloat() * 0.75f;
+                rotSpeed[i] = (rnd.nextBoolean() ? 1f : -1f) * (14f + rnd.nextFloat() * 24f);
+                if (pack.particleShape == ParticleShape.SNOWFLAKE) {
+                    baseAlpha[i] = light ? (135 + rnd.nextInt(65)) : (120 + rnd.nextInt(80));
+                } else {
+                    baseAlpha[i] = light ? (145 + rnd.nextInt(65)) : (155 + rnd.nextInt(70));
+                }
+            } else {
+                radius[i] = (1.6f + rnd.nextFloat() * 1.9f) * density;
+                speedY[i] = (10f + rnd.nextFloat() * 11f) * density;
+                swayAmp[i] = (4.5f + rnd.nextFloat() * 6.5f) * density;
+                swayFreq[i] = 0.45f + rnd.nextFloat() * 0.55f;
+                rotSpeed[i] = 0f;
+                baseAlpha[i] = light ? (78 + rnd.nextInt(52)) : (65 + rnd.nextInt(58));
+            }
             phase[i] = rnd.nextFloat() * (float) (Math.PI * 2.0);
             angle[i] = rnd.nextFloat() * 360f;
-            rotSpeed[i] = (rnd.nextBoolean() ? 1f : -1f) * (16f + rnd.nextFloat() * 28f);
-            baseAlpha[i] = near
-                    ? (light ? (125 + rnd.nextInt(60)) : (150 + rnd.nextInt(70)))
-                    : (light ? (75 + rnd.nextInt(50)) : (85 + rnd.nextInt(60)));
             colorIdx[i] = i;
         }
         initialized = true;
@@ -175,84 +202,147 @@ public final class ParticleOverlayView extends View {
 
         float tSec = now * 0.001f;
         ParticleShape shape = pack.particleShape;
-        float margin = 14f * density;
+        float margin = 16f * density;
 
+        // Pass 1: Far soft bokeh depth layer (drawn behind foreground glyphs)
         for (int i = 0; i < activeCount; i++) {
+            if (detailed[i]) continue;
             if (animate && dt > 0f) {
                 py[i] += speedY[i] * dt;
-                angle[i] = (angle[i] + rotSpeed[i] * dt) % 360f;
                 if (py[i] > h + margin) {
                     py[i] = -margin;
                     px[i] = ((px[i] + w * 0.37f) % Math.max(1f, w));
                 }
             }
             float drawX = px[i] + (float) Math.sin(tSec * swayFreq[i] + phase[i]) * swayAmp[i];
-            float drawY = py[i];
+            if (drawX < -margin) drawX += w + margin * 2f;
+            else if (drawX > w + margin) drawX -= w + margin * 2f;
+
+            int c = palette[colorIdx[i] % palette.length];
+            float r = radius[i];
+            fillPaint.setColor(ContrastGuard.withAlpha(c, Math.round(baseAlpha[i] * 0.36f)));
+            canvas.drawCircle(drawX, py[i], r * 1.65f, fillPaint);
+            fillPaint.setColor(ContrastGuard.withAlpha(c, baseAlpha[i]));
+            canvas.drawCircle(drawX, py[i], r * 0.85f, fillPaint);
+        }
+
+        // Pass 2: Near crisp detailed cultural glyphs
+        for (int i = 0; i < activeCount; i++) {
+            if (!detailed[i]) continue;
+            if (animate && dt > 0f) {
+                py[i] += speedY[i] * dt;
+                angle[i] = (angle[i] + rotSpeed[i] * dt) % 360f;
+                if (py[i] > h + margin) {
+                    py[i] = -margin;
+                    px[i] = ((px[i] + w * 0.29f) % Math.max(1f, w));
+                }
+            }
+            float drawX = px[i] + (float) Math.sin(tSec * swayFreq[i] + phase[i]) * swayAmp[i];
+            if (drawX < -margin) drawX += w + margin * 2f;
+            else if (drawX > w + margin) drawX -= w + margin * 2f;
+
             int c = palette[colorIdx[i] % palette.length];
             int alpha = baseAlpha[i];
             if (shape == ParticleShape.FIREWORK_SPARK || shape == ParticleShape.STAR_LANTERN) {
-                float twinkle = 0.65f + 0.35f * (float) Math.sin(tSec * 2.8f + phase[i]);
+                float twinkle = 0.62f + 0.38f * (float) Math.sin(tSec * 2.8f + phase[i]);
                 alpha = Math.round(alpha * twinkle);
             }
-            int col = ContrastGuard.withAlpha(c, alpha);
-            float r = radius[i];
-
-            if (!detailed[i] && shape != ParticleShape.STAR_LANTERN && shape != ParticleShape.FIREWORK_SPARK) {
-                fillPaint.setColor(col);
-                canvas.drawCircle(drawX, drawY, r * 0.72f, fillPaint);
-                continue;
-            }
-
-            drawParticleGlyph(canvas, shape, drawX, drawY, r, angle[i], col);
+            drawParticleGlyph(canvas, shape, drawX, py[i], radius[i], angle[i], c, alpha, variantBloom[i]);
         }
 
-        if (animate) {
+        if (animate && isShown()) {
             postInvalidateOnAnimation();
         }
     }
 
     private void drawParticleGlyph(
-            Canvas canvas, ParticleShape shape, float cx, float cy, float r, float deg, int color) {
+            Canvas canvas,
+            ParticleShape shape,
+            float cx,
+            float cy,
+            float r,
+            float deg,
+            int baseColor,
+            int alpha,
+            boolean isBloomVariant) {
+        int col = ContrastGuard.withAlpha(baseColor, alpha);
         canvas.save();
         canvas.translate(cx, cy);
         canvas.rotate(deg);
 
         switch (shape) {
             case LOTUS_PETAL:
-            case BLOSSOM_PETAL:
-                fillPaint.setColor(color);
-                sharedPath.reset();
-                sharedPath.moveTo(0f, -r * 1.25f);
-                sharedPath.cubicTo(r * 0.95f, -r * 0.35f, r * 0.80f, r * 0.75f, 0f, r * 1.15f);
-                sharedPath.cubicTo(-r * 0.80f, r * 0.75f, -r * 0.95f, -r * 0.35f, 0f, -r * 1.25f);
-                sharedPath.close();
-                canvas.drawPath(sharedPath, fillPaint);
-                break;
+                if (isBloomVariant) {
+                    drawMiniBlossom(canvas, r * 0.92f, col, ContrastGuard.withAlpha(0xFFFDE047, Math.min(245, alpha + 30)));
+                } else {
+                    // Sculpted teardrop lotus petal with inner luminous sheen
+                    fillPaint.setColor(col);
+                    sharedPath.reset();
+                    sharedPath.moveTo(0f, -r * 1.32f);
+                    sharedPath.cubicTo(r * 0.96f, -r * 0.36f, r * 0.78f, r * 0.78f, 0f, r * 1.12f);
+                    sharedPath.cubicTo(-r * 0.78f, r * 0.78f, -r * 0.96f, -r * 0.36f, 0f, -r * 1.32f);
+                    sharedPath.close();
+                    canvas.drawPath(sharedPath, fillPaint);
 
-            case SAKURA_PETAL:
-                fillPaint.setColor(color);
-                sharedPath.reset();
-                sharedPath.moveTo(0f, -r * 0.9f);
-                sharedPath.lineTo(r * 0.28f, -r * 1.25f);
-                sharedPath.cubicTo(r * 1.0f, -r * 0.5f, r * 0.85f, r * 0.7f, 0f, r * 1.1f);
-                sharedPath.cubicTo(-r * 0.85f, r * 0.7f, -r * 1.0f, -r * 0.5f, -r * 0.28f, -r * 1.25f);
-                sharedPath.close();
-                canvas.drawPath(sharedPath, fillPaint);
-                break;
-
-            case SNOWFLAKE:
-                strokePaint.setColor(color);
-                strokePaint.setStrokeWidth(Math.max(1f, r * 0.20f));
-                for (int k = 0; k < 3; k++) {
-                    float a = (float) Math.toRadians(k * 60.0);
-                    float dx = (float) Math.cos(a) * r;
-                    float dy = (float) Math.sin(a) * r;
-                    canvas.drawLine(-dx, -dy, dx, dy, strokePaint);
+                    accentPaint.setColor(ContrastGuard.withAlpha(0xFFFFF1F2, Math.round(alpha * 0.42f)));
+                    sharedPath.reset();
+                    sharedPath.moveTo(0f, -r * 0.82f);
+                    sharedPath.cubicTo(r * 0.36f, -r * 0.18f, r * 0.28f, r * 0.48f, 0f, r * 0.72f);
+                    sharedPath.cubicTo(-r * 0.28f, r * 0.48f, -r * 0.36f, -r * 0.18f, 0f, -r * 0.82f);
+                    sharedPath.close();
+                    canvas.drawPath(sharedPath, accentPaint);
                 }
                 break;
 
+            case BLOSSOM_PETAL:
+                if (isBloomVariant) {
+                    // Full 5-petal Tết Mai / Đào blossom with festive center
+                    drawMiniBlossom(canvas, r * 0.96f, col, ContrastGuard.withAlpha(0xFFD62828, Math.min(245, alpha + 25)));
+                } else {
+                    fillPaint.setColor(col);
+                    sharedPath.reset();
+                    sharedPath.moveTo(0f, -r * 1.25f);
+                    sharedPath.cubicTo(r * 0.95f, -r * 0.35f, r * 0.80f, r * 0.75f, 0f, r * 1.15f);
+                    sharedPath.cubicTo(-r * 0.80f, r * 0.75f, -r * 0.95f, -r * 0.35f, 0f, -r * 1.25f);
+                    sharedPath.close();
+                    canvas.drawPath(sharedPath, fillPaint);
+
+                    accentPaint.setColor(ContrastGuard.withAlpha(0xFFFFFBEB, Math.round(alpha * 0.38f)));
+                    canvas.drawCircle(0f, r * 0.15f, r * 0.28f, accentPaint);
+                }
+                break;
+
+            case SAKURA_PETAL:
+                if (isBloomVariant) {
+                    drawMiniBlossom(canvas, r * 0.95f, col, ContrastGuard.withAlpha(0xFFDB2777, Math.min(245, alpha + 20)));
+                } else {
+                    fillPaint.setColor(col);
+                    sharedPath.reset();
+                    sharedPath.moveTo(0f, -r * 0.82f);
+                    sharedPath.lineTo(r * 0.32f, -r * 1.26f);
+                    sharedPath.cubicTo(r * 1.02f, -r * 0.48f, r * 0.86f, r * 0.72f, 0f, r * 1.12f);
+                    sharedPath.cubicTo(-r * 0.86f, r * 0.72f, -r * 1.02f, -r * 0.48f, -r * 0.32f, -r * 1.26f);
+                    sharedPath.close();
+                    canvas.drawPath(sharedPath, fillPaint);
+
+                    accentPaint.setColor(ContrastGuard.withAlpha(Color.WHITE, Math.round(alpha * 0.36f)));
+                    canvas.drawCircle(0f, r * 0.12f, r * 0.26f, accentPaint);
+                }
+                break;
+
+            case SNOWFLAKE:
+                // Authentic 6-pointed symmetrical crystal snowflake with 12 angled V-branches
+                strokePaint.setColor(col);
+                strokePaint.setStrokeWidth(Math.max(1f, Math.min(1.5f * density, r * 0.19f)));
+                drawCrystalSnowflake(canvas, 0f, 0f, r, strokePaint);
+                break;
+
             case STAR_LANTERN:
-                fillPaint.setColor(color);
+                // Warm radial halo + crisp 5-point Đèn Ông Sao star lantern
+                accentPaint.setColor(ContrastGuard.withAlpha(baseColor, Math.round(alpha * 0.26f)));
+                canvas.drawCircle(0f, 0f, r * 1.55f, accentPaint);
+
+                fillPaint.setColor(col);
                 sharedPath.reset();
                 for (int k = 0; k < 10; k++) {
                     double a = Math.toRadians(k * 36.0 - 90.0);
@@ -264,53 +354,105 @@ public final class ParticleOverlayView extends View {
                 }
                 sharedPath.close();
                 canvas.drawPath(sharedPath, fillPaint);
+
+                accentPaint.setColor(ContrastGuard.withAlpha(0xFFFFFBEB, Math.round(alpha * 0.65f)));
+                canvas.drawCircle(0f, 0f, r * 0.28f, accentPaint);
                 break;
 
             case MAPLE_LEAF:
-                fillPaint.setColor(color);
+                fillPaint.setColor(col);
                 sharedPath.reset();
-                sharedPath.moveTo(0f, -r * 1.3f);
-                sharedPath.lineTo(r * 0.35f, -r * 0.45f);
-                sharedPath.lineTo(r * 1.15f, -r * 0.35f);
-                sharedPath.lineTo(r * 0.55f, r * 0.22f);
-                sharedPath.lineTo(r * 0.82f, r * 0.85f);
-                sharedPath.lineTo(0f, r * 0.48f);
-                sharedPath.lineTo(-r * 0.82f, r * 0.85f);
-                sharedPath.lineTo(-r * 0.55f, r * 0.22f);
-                sharedPath.lineTo(-r * 1.15f, -r * 0.35f);
-                sharedPath.lineTo(-r * 0.35f, -r * 0.45f);
+                sharedPath.moveTo(0f, -r * 1.32f);
+                sharedPath.lineTo(r * 0.34f, -r * 0.48f);
+                sharedPath.lineTo(r * 1.18f, -r * 0.36f);
+                sharedPath.lineTo(r * 0.56f, r * 0.20f);
+                sharedPath.lineTo(r * 0.84f, r * 0.86f);
+                sharedPath.lineTo(0f, r * 0.46f);
+                sharedPath.lineTo(-r * 0.84f, r * 0.86f);
+                sharedPath.lineTo(-r * 0.56f, r * 0.20f);
+                sharedPath.lineTo(-r * 1.18f, -r * 0.36f);
+                sharedPath.lineTo(-r * 0.34f, -r * 0.48f);
                 sharedPath.close();
                 canvas.drawPath(sharedPath, fillPaint);
+
+                // Delicate stem & center vein
+                strokePaint.setColor(ContrastGuard.withAlpha(0xFF7C2D12, Math.round(alpha * 0.55f)));
+                strokePaint.setStrokeWidth(Math.max(0.8f, r * 0.14f));
+                canvas.drawLine(0f, -r * 0.55f, 0f, r * 1.05f, strokePaint);
                 break;
 
             case BAT_SPARK:
-                fillPaint.setColor(color);
+                fillPaint.setColor(col);
                 sharedPath.reset();
                 sharedPath.moveTo(0f, -r * 0.35f);
-                sharedPath.quadTo(r * 0.65f, -r * 1.05f, r * 1.35f, -r * 0.1f);
-                sharedPath.quadTo(r * 0.65f, r * 0.35f, 0f, r * 0.55f);
-                sharedPath.quadTo(-r * 0.65f, r * 0.35f, -r * 1.35f, -r * 0.1f);
-                sharedPath.quadTo(-r * 0.65f, -r * 1.05f, 0f, -r * 0.35f);
+                sharedPath.quadTo(r * 0.68f, -r * 1.08f, r * 1.38f, -r * 0.08f);
+                sharedPath.quadTo(r * 0.65f, r * 0.36f, 0f, r * 0.56f);
+                sharedPath.quadTo(-r * 0.65f, r * 0.36f, -r * 1.38f, -r * 0.08f);
+                sharedPath.quadTo(-r * 0.68f, -r * 1.08f, 0f, -r * 0.35f);
                 sharedPath.close();
                 canvas.drawPath(sharedPath, fillPaint);
                 break;
 
             case FIREWORK_SPARK:
-                strokePaint.setColor(color);
-                strokePaint.setStrokeWidth(Math.max(1f, r * 0.24f));
-                canvas.drawLine(-r * 1.1f, 0f, r * 1.1f, 0f, strokePaint);
-                canvas.drawLine(0f, -r * 1.1f, 0f, r * 1.1f, strokePaint);
-                float d = r * 0.68f;
+                // Soft burst glow + 8 shimmering rays + bright core
+                accentPaint.setColor(ContrastGuard.withAlpha(baseColor, Math.round(alpha * 0.24f)));
+                canvas.drawCircle(0f, 0f, r * 1.45f, accentPaint);
+
+                strokePaint.setColor(col);
+                strokePaint.setStrokeWidth(Math.max(1f, r * 0.22f));
+                canvas.drawLine(-r * 1.15f, 0f, r * 1.15f, 0f, strokePaint);
+                canvas.drawLine(0f, -r * 1.15f, 0f, r * 1.15f, strokePaint);
+                float d = r * 0.76f;
                 canvas.drawLine(-d, -d, d, d, strokePaint);
                 canvas.drawLine(-d, d, d, -d, strokePaint);
+
+                accentPaint.setColor(ContrastGuard.withAlpha(Color.WHITE, Math.min(245, alpha + 30)));
+                canvas.drawCircle(0f, 0f, r * 0.24f, accentPaint);
                 break;
 
             case DOT_BOKEH:
             default:
-                fillPaint.setColor(color);
+                fillPaint.setColor(col);
                 canvas.drawCircle(0f, 0f, r, fillPaint);
                 break;
         }
         canvas.restore();
+    }
+
+    private void drawMiniBlossom(Canvas canvas, float r, int petalColor, int centerColor) {
+        fillPaint.setColor(petalColor);
+        for (int i = 0; i < 5; i++) {
+            double a = Math.toRadians(i * 72.0 - 90.0);
+            float bx = (float) (Math.cos(a) * r * 0.56f);
+            float by = (float) (Math.sin(a) * r * 0.56f);
+            canvas.drawCircle(bx, by, r * 0.44f, fillPaint);
+        }
+        accentPaint.setColor(centerColor);
+        canvas.drawCircle(0f, 0f, r * 0.28f, accentPaint);
+    }
+
+    /** Crisp 6-pointed symmetrical crystal snowflake with 12 side branches (matching v1.5.2.1 craft). */
+    public static void drawCrystalSnowflake(Canvas c, float cx, float cy, float radius, Paint strokePaint) {
+        float branchLen = radius * 0.38f;
+        float branchPos = radius * 0.56f;
+        for (int i = 0; i < 6; i++) {
+            double rad = Math.toRadians(i * 60.0 - 90.0);
+            float cos = (float) Math.cos(rad);
+            float sin = (float) Math.sin(rad);
+            c.drawLine(cx, cy, cx + cos * radius, cy + sin * radius, strokePaint);
+
+            float bx = cx + cos * branchPos;
+            float by = cy + sin * branchPos;
+            double radL = rad - Math.toRadians(42.0);
+            double radR = rad + Math.toRadians(42.0);
+            c.drawLine(bx, by,
+                    bx + (float) Math.cos(radL) * branchLen,
+                    by + (float) Math.sin(radL) * branchLen,
+                    strokePaint);
+            c.drawLine(bx, by,
+                    bx + (float) Math.cos(radR) * branchLen,
+                    by + (float) Math.sin(radR) * branchLen,
+                    strokePaint);
+        }
     }
 }

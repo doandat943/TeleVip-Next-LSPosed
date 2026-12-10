@@ -7,7 +7,9 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import com.magiii.televipnext.base.BaseMethodHook;
@@ -24,6 +26,7 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -38,9 +41,12 @@ import java.util.WeakHashMap;
  * holiday packs: Việt Nam Nón Lá, Tết, Christmas, Mid-Autumn, Sakura, Korea Autumn, Halloween,
  * New Year Fireworks) across Telegram's native surfaces:
  * <ul>
- *     <li>{@code DialogsActivity} ActionBar header motif + subtle falling particles</li>
- *     <li>{@code DialogsActivity} ActionBar title hat/crown accessory ({@link AtmosphereArtwork.TitleHatOverlayView})</li>
- *     <li>{@code ChatActivity} chat wallpaper background falling particles (behind message bubbles)</li>
+ *     <li>{@code DialogsActivity}: top-edge cultural garland positioned cleanly beneath the status
+ *         bar, subtle full-screen falling particles across the chat list, and a live-tracked title
+ *         hat/crown perched onto the actual {@code "Telegram"} title (supporting both Stories-enabled
+ *         {@code DialogStoriesCell} and standard {@code ActionBar.titleTextView})</li>
+ *     <li>{@code ChatActivity}: full-screen falling particles mounted directly above the chat
+ *         wallpaper layers and right behind {@code chatListView} (behind message bubbles)</li>
  *     <li>Legacy {@code DrawerLayoutContainer} header motif (when present)</li>
  *     <li>{@link AmoledThemeHook} pure black override for Telegram Night/Dark themes</li>
  * </ul>
@@ -49,19 +55,22 @@ import java.util.WeakHashMap;
 public final class TelegramAtmosphereHook {
 
     private static final String TAG_HEADER_OVERLAY = "televip_tg_atmosphere_header";
+    private static final String TAG_DIALOGS_PARTICLES = "televip_tg_atmosphere_dialogs_particles";
     private static final String TAG_TITLE_HAT_OVERLAY = "televip_tg_atmosphere_title_hat";
     private static final String TAG_CHAT_BG_OVERLAY = "televip_tg_atmosphere_chat_bg";
     private static final String TAG_DRAWER_OVERLAY = "televip_tg_atmosphere_drawer";
 
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
-    private static final Map<Object, Boolean> ACTIVE_DIALOGS =
+    private static final Map<Object, WeakReference<ViewGroup>> ACTIVE_DIALOGS =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<Object, Boolean> ACTIVE_CHATS =
+    private static final Map<Object, WeakReference<ViewGroup>> ACTIVE_CHATS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Activity, Boolean> ACTIVE_LAUNCHERS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private static volatile boolean hooksInstalled = false;
+    private static Class<?> cachedRecyclerViewClass;
+    private static boolean recyclerViewClassResolved = false;
 
     private TelegramAtmosphereHook() {}
 
@@ -89,20 +98,26 @@ public final class TelegramAtmosphereHook {
 
     public static void refreshAll() {
         MAIN_HANDLER.post(() -> {
-            List<Object> dialogs;
+            List<Map.Entry<Object, WeakReference<ViewGroup>>> dialogs;
             synchronized (ACTIVE_DIALOGS) {
-                dialogs = new ArrayList<>(ACTIVE_DIALOGS.keySet());
+                dialogs = new ArrayList<>(ACTIVE_DIALOGS.entrySet());
             }
-            for (Object d : dialogs) {
-                if (d != null) syncDialogsOverlay(d);
+            for (Map.Entry<Object, WeakReference<ViewGroup>> e : dialogs) {
+                if (e.getKey() != null) {
+                    ViewGroup cached = e.getValue() != null ? e.getValue().get() : null;
+                    syncDialogsOverlay(e.getKey(), cached);
+                }
             }
 
-            List<Object> chats;
+            List<Map.Entry<Object, WeakReference<ViewGroup>>> chats;
             synchronized (ACTIVE_CHATS) {
-                chats = new ArrayList<>(ACTIVE_CHATS.keySet());
+                chats = new ArrayList<>(ACTIVE_CHATS.entrySet());
             }
-            for (Object c : chats) {
-                if (c != null) syncChatBackgroundOverlay(c);
+            for (Map.Entry<Object, WeakReference<ViewGroup>> e : chats) {
+                if (e.getKey() != null) {
+                    ViewGroup cached = e.getValue() != null ? e.getValue().get() : null;
+                    syncChatBackgroundOverlay(e.getKey(), cached);
+                }
             }
 
             List<Activity> acts;
@@ -125,8 +140,9 @@ public final class TelegramAtmosphereHook {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
                     if (param.thisObject == null) return;
-                    ACTIVE_DIALOGS.put(param.thisObject, Boolean.TRUE);
-                    syncDialogsOverlay(param.thisObject);
+                    ViewGroup returned = param.getResult() instanceof ViewGroup ? (ViewGroup) param.getResult() : null;
+                    ACTIVE_DIALOGS.put(param.thisObject, returned != null ? new WeakReference<>(returned) : null);
+                    syncDialogsOverlay(param.thisObject, returned);
                 }
             });
         }
@@ -137,15 +153,19 @@ public final class TelegramAtmosphereHook {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
                     if (param.thisObject == null) return;
-                    ACTIVE_DIALOGS.put(param.thisObject, Boolean.TRUE);
-                    syncDialogsOverlay(param.thisObject);
+                    WeakReference<ViewGroup> prev = ACTIVE_DIALOGS.get(param.thisObject);
+                    ViewGroup cached = prev != null ? prev.get() : null;
+                    if (!ACTIVE_DIALOGS.containsKey(param.thisObject)) {
+                        ACTIVE_DIALOGS.put(param.thisObject, prev);
+                    }
+                    syncDialogsOverlay(param.thisObject, cached);
                 }
             });
         }
     }
 
     private static void installChatActivityHooks() {
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+        final Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
         if (chatCls == null) return;
 
         Method createView = MappedReflect.resolveMethod(chatCls, "ChatActivity", "createView", Context.class);
@@ -154,20 +174,36 @@ public final class TelegramAtmosphereHook {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
                     if (param.thisObject == null) return;
-                    ACTIVE_CHATS.put(param.thisObject, Boolean.TRUE);
-                    syncChatBackgroundOverlay(param.thisObject);
+                    final Object chat = param.thisObject;
+                    final ViewGroup returned = param.getResult() instanceof ViewGroup
+                            ? (ViewGroup) param.getResult() : null;
+                    ACTIVE_CHATS.put(chat, returned != null ? new WeakReference<>(returned) : null);
+                    syncChatBackgroundOverlay(chat, returned);
+                    if (returned != null) {
+                        returned.post(() -> syncChatBackgroundOverlay(chat, returned));
+                    }
                 }
             });
         }
 
         Method onResume = MappedReflect.resolveMethod(chatCls, "ChatActivity", "onResume");
+        if (onResume == null) {
+            Class<?> baseFragCls = ClassLoad.getClass(ClassNames.BASE_FRAGMENT, Utils.classLoader, false);
+            if (baseFragCls != null) {
+                onResume = MappedReflect.resolveMethod(baseFragCls, "BaseFragment", "onResume");
+            }
+        }
         if (onResume != null) {
             HMethod.hookMethod(onResume, new BaseMethodHook() {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
-                    if (param.thisObject == null) return;
-                    ACTIVE_CHATS.put(param.thisObject, Boolean.TRUE);
-                    syncChatBackgroundOverlay(param.thisObject);
+                    if (param.thisObject == null || !chatCls.isInstance(param.thisObject)) return;
+                    WeakReference<ViewGroup> prev = ACTIVE_CHATS.get(param.thisObject);
+                    ViewGroup cached = prev != null ? prev.get() : null;
+                    if (!ACTIVE_CHATS.containsKey(param.thisObject)) {
+                        ACTIVE_CHATS.put(param.thisObject, prev);
+                    }
+                    syncChatBackgroundOverlay(param.thisObject, cached);
                 }
             });
         }
@@ -191,71 +227,143 @@ public final class TelegramAtmosphereHook {
         }
     }
 
-    private static void syncDialogsOverlay(Object dialogsActivity) {
+    private static void syncDialogsOverlay(Object dialogsActivity, ViewGroup fallbackFragmentView) {
         try {
             int dialogsType = MappedReflect.getInt(dialogsActivity, "DialogsActivity", "dialogsType", 0);
             if (dialogsType != 0) return;
 
             ViewGroup actionBar = resolveActionBar(dialogsActivity);
-            if (actionBar == null) return;
+            ViewGroup fragView = resolveFragmentView(dialogsActivity, fallbackFragmentView);
+            ViewGroup host = fragView != null ? fragView : actionBar;
+            if (host == null) return;
 
-            View existing = actionBar.findViewWithTag(TAG_HEADER_OVERLAY);
-            View existingHat = actionBar.findViewWithTag(TAG_TITLE_HAT_OVERLAY);
+            // Remove any stale legacy overlay mounted inside ActionBar so it never doubles up
+            if (actionBar != null && actionBar != host) {
+                hideLegacyOverlay(actionBar, TAG_HEADER_OVERLAY);
+                hideLegacyOverlay(actionBar, TAG_TITLE_HAT_OVERLAY);
+            }
+
+            View existingParticles = host.findViewWithTag(TAG_DIALOGS_PARTICLES);
+            View existingHeader = host.findViewWithTag(TAG_HEADER_OVERLAY);
+            View existingHat = host.findViewWithTag(TAG_TITLE_HAT_OVERLAY);
+
             DesignConfig.State cfg = DesignConfig.getState();
             AtmospherePack pack = AtmosphereEngine.resolveActivePack();
             boolean show = cfg != null && cfg.applyAtmosphereToTelegram && pack.isActive();
 
             if (!show) {
-                if (existing != null) existing.setVisibility(View.GONE);
+                if (existingParticles != null) existingParticles.setVisibility(View.GONE);
+                if (existingHeader != null) existingHeader.setVisibility(View.GONE);
                 if (existingHat != null) existingHat.setVisibility(View.GONE);
                 return;
             }
 
+            Context ctx = host.getContext();
             boolean light = Theme.isLight();
-            float densityVal = AtmosphereEngine.resolveEffectiveParticleDensity(cfg, pack) * 0.45f;
-            FrameLayout overlay;
-            if (existing instanceof FrameLayout) {
-                overlay = (FrameLayout) existing;
-                overlay.setVisibility(View.VISIBLE);
+            float density = ctx.getResources().getDisplayMetrics().density;
+            int statusBarH = resolveStatusBarHeight(ctx);
+
+            // 1. Subtle full-screen falling particles across the entire DialogsActivity chat list
+            float densityVal = AtmosphereEngine.resolveEffectiveParticleDensity(cfg, pack) * 0.85f;
+            ParticleOverlayView particles;
+            if (existingParticles instanceof ParticleOverlayView) {
+                particles = (ParticleOverlayView) existingParticles;
+                particles.setVisibility(View.VISIBLE);
             } else {
-                overlay = createOverlayContainer(actionBar.getContext(), TAG_HEADER_OVERLAY, 24);
-                actionBar.addView(overlay, new FrameLayout.LayoutParams(
+                particles = new ParticleOverlayView(ctx);
+                particles.setTag(TAG_DIALOGS_PARTICLES);
+                particles.setAlpha(0.86f);
+                host.addView(particles, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             }
-            bindOverlay(overlay, pack, light, densityVal);
-            overlay.bringToFront();
+            particles.configure(pack, light, densityVal);
+            particles.bringToFront();
 
-            // Perch active Atmosphere Pack hat/crown directly onto Telegram's chat list title
+            // 2. Top-edge cultural/holiday garland cleanly beneath the Android status bar
+            if (pack.headerMotif != AtmospherePack.HeaderMotif.NONE) {
+                AtmosphereArtwork.HeaderDecorView headerDecor;
+                int decorH = Math.round(32f * density);
+                int topMargin = Math.max(0, statusBarH - Math.round(3f * density));
+                if (existingHeader instanceof AtmosphereArtwork.HeaderDecorView) {
+                    headerDecor = (AtmosphereArtwork.HeaderDecorView) existingHeader;
+                    headerDecor.setVisibility(View.VISIBLE);
+                    ViewGroup.LayoutParams lp = headerDecor.getLayoutParams();
+                    if (lp instanceof ViewGroup.MarginLayoutParams) {
+                        ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) lp;
+                        if (mlp.topMargin != topMargin || mlp.height != decorH) {
+                            mlp.topMargin = topMargin;
+                            mlp.height = decorH;
+                            headerDecor.setLayoutParams(mlp);
+                        }
+                    }
+                } else {
+                    headerDecor = new AtmosphereArtwork.HeaderDecorView(ctx);
+                    headerDecor.setTag(TAG_HEADER_OVERLAY);
+                    FrameLayout.LayoutParams decorLp = new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, decorH, Gravity.TOP);
+                    decorLp.topMargin = topMargin;
+                    host.addView(headerDecor, decorLp);
+                }
+                headerDecor.configure(pack, light);
+                headerDecor.bringToFront();
+            } else if (existingHeader != null) {
+                existingHeader.setVisibility(View.GONE);
+            }
+
+            // 3. Live-tracked title hat perched onto the real "Telegram" title (Stories OR ActionBar)
             boolean showHat = cfg.applyAtmosphereTitleHat
                     && pack.emblemHatStyle != AtmospherePack.EmblemHatStyle.NONE;
             if (showHat) {
-                View titleAnchor = findActionBarTitleView(actionBar);
                 AtmosphereArtwork.TitleHatOverlayView hatView;
                 if (existingHat instanceof AtmosphereArtwork.TitleHatOverlayView) {
                     hatView = (AtmosphereArtwork.TitleHatOverlayView) existingHat;
                 } else {
-                    hatView = new AtmosphereArtwork.TitleHatOverlayView(actionBar.getContext());
+                    hatView = new AtmosphereArtwork.TitleHatOverlayView(ctx);
                     hatView.setTag(TAG_TITLE_HAT_OVERLAY);
-                    actionBar.addView(hatView, new FrameLayout.LayoutParams(
+                    host.addView(hatView, new FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 }
-                hatView.configure(pack, titleAnchor, light);
+                final WeakReference<Object> dialogsRef = new WeakReference<>(dialogsActivity);
+                final WeakReference<ViewGroup> abRef = new WeakReference<>(actionBar);
+                hatView.configureWithResolver(pack, () -> resolveLiveDialogsTitleAnchor(dialogsRef.get(), abRef.get()), light);
                 hatView.bringToFront();
-                // Reposition once layout settles (handles title width/visibility animations cleanly)
-                actionBar.post(hatView::invalidate);
+                host.post(hatView::invalidate);
             } else if (existingHat != null) {
                 existingHat.setVisibility(View.GONE);
             }
         } catch (Throwable ignored) {}
     }
 
-    private static void syncChatBackgroundOverlay(Object chatActivity) {
-        try {
-            Object fragViewObj = MappedReflect.getObject(chatActivity, "BaseFragment", "fragmentView");
-            if (!(fragViewObj instanceof ViewGroup)) return;
-            ViewGroup contentView = (ViewGroup) fragViewObj;
+    private static void hideLegacyOverlay(ViewGroup container, String tag) {
+        View v = container.findViewWithTag(tag);
+        if (v != null) {
+            v.setVisibility(View.GONE);
+        }
+    }
 
-            View existing = contentView.findViewWithTag(TAG_CHAT_BG_OVERLAY);
+    private static void syncChatBackgroundOverlay(Object chatActivity, ViewGroup fallbackFragmentView) {
+        try {
+            ViewGroup contentView = resolveFragmentView(chatActivity, fallbackFragmentView);
+            View chatListView = resolveChatListView(chatActivity, contentView);
+
+            // Prefer mounting directly inside chatListView's immediate parent right BEFORE chatListView
+            // so particles render ABOVE all 6 wallpaper/blur background layers and BEHIND message bubbles!
+            ViewGroup host = null;
+            int targetIdx = -1;
+            if (chatListView != null && chatListView.getParent() instanceof ViewGroup) {
+                host = (ViewGroup) chatListView.getParent();
+                targetIdx = host.indexOfChild(chatListView);
+            } else if (contentView != null) {
+                host = contentView;
+                targetIdx = findChatParticlesInsertIndex(contentView);
+            }
+            if (host == null) return;
+
+            View existing = host.findViewWithTag(TAG_CHAT_BG_OVERLAY);
+            if (existing == null && contentView != null && contentView != host) {
+                existing = contentView.findViewWithTag(TAG_CHAT_BG_OVERLAY);
+            }
+
             DesignConfig.State cfg = DesignConfig.getState();
             AtmospherePack pack = AtmosphereEngine.resolveActivePack();
             boolean show = cfg != null
@@ -269,38 +377,168 @@ public final class TelegramAtmosphereHook {
             }
 
             boolean light = Theme.isLight();
-            float densityVal = AtmosphereEngine.resolveEffectiveParticleDensity(cfg, pack) * 0.58f;
+            float densityVal = AtmosphereEngine.resolveEffectiveParticleDensity(cfg, pack) * 0.90f;
             ParticleOverlayView particles;
             if (existing instanceof ParticleOverlayView) {
                 particles = (ParticleOverlayView) existing;
                 particles.setVisibility(View.VISIBLE);
+                // Repair z-order if previously inserted behind backgroundView or in wrong parent
+                ViewParent curParent = particles.getParent();
+                int curIdx = (curParent == host) ? host.indexOfChild(particles) : -1;
+                if (targetIdx >= 0 && (curParent != host || curIdx < 0 || curIdx < targetIdx - 1 || curIdx > targetIdx)) {
+                    if (curParent instanceof ViewGroup) {
+                        ((ViewGroup) curParent).removeView(particles);
+                    }
+                    int insertAt = (chatListView != null && chatListView.getParent() == host)
+                            ? host.indexOfChild(chatListView)
+                            : Math.min(targetIdx, host.getChildCount());
+                    if (insertAt < 0) insertAt = Math.min(1, host.getChildCount());
+                    host.addView(particles, insertAt, new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                }
             } else {
-                particles = new ParticleOverlayView(contentView.getContext());
+                particles = new ParticleOverlayView(host.getContext());
                 particles.setTag(TAG_CHAT_BG_OVERLAY);
                 particles.setClickable(false);
                 particles.setFocusable(false);
                 particles.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                particles.setAlpha(0.82f);
+                particles.setAlpha(0.92f);
 
-                // Place right behind the messages RecyclerListView (above the wallpaper drawable)
-                int insertIdx = findChatParticlesInsertIndex(contentView);
-                contentView.addView(particles, insertIdx, new FrameLayout.LayoutParams(
+                int insertAt = Math.max(0, Math.min(targetIdx >= 0 ? targetIdx : host.getChildCount(), host.getChildCount()));
+                host.addView(particles, insertAt, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             }
             particles.configure(pack, light, densityVal);
         } catch (Throwable ignored) {}
     }
 
+    private static View resolveChatListView(Object chatActivity, ViewGroup contentView) {
+        // 1. Prefer AutoMapped ChatActivity#chatListView (verified on R8-obfuscated TG 13.4.6+)
+        Object lvObj = MappedReflect.getObject(chatActivity, "ChatActivity", "chatListView");
+        if (lvObj instanceof View) {
+            return (View) lvObj;
+        }
+        // 2. Scan contentView hierarchy for androidx.recyclerview.widget.RecyclerView (never renamed by R8)
+        if (contentView == null) return null;
+        Class<?> rvCls = getRecyclerViewClass();
+        for (int i = 0; i < contentView.getChildCount(); i++) {
+            View child = contentView.getChildAt(i);
+            if (isRecyclerView(child, rvCls)) {
+                return child;
+            }
+        }
+        return null;
+    }
+
     private static int findChatParticlesInsertIndex(ViewGroup contentView) {
+        Class<?> rvCls = getRecyclerViewClass();
         int count = contentView.getChildCount();
         for (int i = 0; i < count; i++) {
             View child = contentView.getChildAt(i);
-            String clsName = child.getClass().getName().toLowerCase();
-            if (clsName.contains("recycler") || clsName.contains("chatlistview")) {
+            if (isRecyclerView(child, rvCls)) {
                 return i;
             }
         }
-        return 0;
+        // Never bury behind child 0 (SizeNotifierFrameLayout.backgroundView); place above background layers
+        return count > 1 ? Math.min(count - 1, Math.max(1, count - 2)) : count;
+    }
+
+    private static Class<?> getRecyclerViewClass() {
+        if (!recyclerViewClassResolved) {
+            recyclerViewClassResolved = true;
+            cachedRecyclerViewClass = ClassLoad.getClass(
+                    "androidx.recyclerview.widget.RecyclerView", Utils.classLoader, false);
+        }
+        return cachedRecyclerViewClass;
+    }
+
+    private static boolean isRecyclerView(View v, Class<?> rvCls) {
+        if (v == null) return false;
+        if (rvCls != null && rvCls.isInstance(v)) return true;
+        String name = v.getClass().getName().toLowerCase();
+        return name.contains("recycler") || name.contains("chatlistview");
+    }
+
+    /**
+     * Resolves the real visible {@code "Telegram"} title View inside {@code DialogsActivity}:
+     * <ol>
+     *     <li>If Telegram's Stories header ({@code DialogStoriesCell}) is visible, locates the
+     *         actual {@code "Telegram"} title view inside it (skipping the avatar RecyclerView and
+     *         square icons so the hat perches on the letter 'T', NEVER on the circular avatar).</li>
+     *     <li>Otherwise falls back to {@code ActionBar.titleTextView[0]} (when Stories are hidden).</li>
+     *     <li>Returns {@code null} when Search or ActionMode is active so the hat hides cleanly.</li>
+     * </ol>
+     */
+    private static View resolveLiveDialogsTitleAnchor(Object dialogsActivity, ViewGroup actionBar) {
+        if (actionBar != null && isActionBarInOverlayMode(actionBar)) {
+            return null;
+        }
+        // 1. Check DialogStoriesCell (used by Telegram 13.x whenever Stories bar is present)
+        if (dialogsActivity != null) {
+            Object storiesObj = MappedReflect.getObject(dialogsActivity, "DialogsActivity", "dialogStoriesCell");
+            if (storiesObj instanceof ViewGroup) {
+                ViewGroup storiesCell = (ViewGroup) storiesObj;
+                if (storiesCell.getVisibility() == View.VISIBLE && storiesCell.getAlpha() > 0.2f) {
+                    View storiesTitle = findStoriesTitleView(storiesCell);
+                    if (storiesTitle != null) {
+                        return storiesTitle;
+                    }
+                }
+            }
+        }
+        // 2. Fallback to ActionBar's own titleTextView (when Stories bar is hidden or absent)
+        if (actionBar != null) {
+            return findActionBarTitleView(actionBar);
+        }
+        return null;
+    }
+
+    private static View findStoriesTitleView(ViewGroup storiesCell) {
+        float d = storiesCell.getResources().getDisplayMetrics().density;
+        Class<?> simpleTvCls = ClassLoad.getClass(ClassNames.SIMPLE_TEXT_VIEW, Utils.classLoader, false);
+        View bestByDesc = null;
+        View bestFallback = null;
+
+        for (int i = 0; i < storiesCell.getChildCount(); i++) {
+            View child = storiesCell.getChildAt(i);
+            if (child == null || child.getVisibility() != View.VISIBLE || child.getAlpha() <= 0.2f) {
+                continue;
+            }
+            if (child instanceof ViewGroup) continue; // skip stories RecyclerView / containers
+            int w = child.getWidth();
+            int h = child.getHeight();
+            if (w <= 0 || h <= 0) continue;
+
+            CharSequence desc = child.getContentDescription();
+            boolean hasTextDesc = desc != null && desc.length() >= 2;
+            boolean isTitleAspect = w > h * 1.35f && h <= Math.round(58f * d) && w >= Math.round(44f * d);
+
+            // In Telegram 13.4.6 DialogStoriesCell, "Telegram" is an ImageView/TitleView with
+            // contentDescription="Telegram" and horizontal title aspect (e.g. 225x55 px)
+            if (hasTextDesc && isTitleAspect) {
+                return child;
+            }
+            if (hasTextDesc && bestByDesc == null && !(child instanceof ImageView && Math.abs(w - h) < 8 * d)) {
+                bestByDesc = child;
+            }
+            if ((simpleTvCls != null && simpleTvCls.isInstance(child)) || child instanceof TextView) {
+                if (bestFallback == null) bestFallback = child;
+            } else if (isTitleAspect && child.getLeft() >= Math.round(28f * d) && bestFallback == null) {
+                bestFallback = child;
+            }
+        }
+        return bestByDesc != null ? bestByDesc : bestFallback;
+    }
+
+    private static boolean isActionBarInOverlayMode(ViewGroup actionBar) {
+        try {
+            Object actionMode = MappedReflect.invoke(actionBar, "ActionBar", "getActionMode");
+            if (actionMode instanceof View && ((View) actionMode).getVisibility() == View.VISIBLE
+                    && ((View) actionMode).getAlpha() > 0.1f) {
+                return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     private static View findActionBarTitleView(ViewGroup actionBar) {
@@ -308,16 +546,19 @@ public final class TelegramAtmosphereHook {
         Object tv = MappedReflect.getObject(actionBar, "ActionBar", "titleTextView");
         if (tv instanceof View[]) {
             View[] arr = (View[]) tv;
-            if (arr.length > 0 && arr[0] != null) return arr[0];
+            if (arr.length > 0 && arr[0] != null && arr[0].getVisibility() == View.VISIBLE && arr[0].getAlpha() > 0.2f) {
+                return arr[0];
+            }
         } else if (tv instanceof View) {
-            return (View) tv;
+            View v = (View) tv;
+            if (v.getVisibility() == View.VISIBLE && v.getAlpha() > 0.2f) return v;
         }
         // 2. Scan direct children for SimpleTextView or TextView displaying the title
         Class<?> simpleTvCls = ClassLoad.getClass(ClassNames.SIMPLE_TEXT_VIEW, Utils.classLoader, false);
         View fallback = null;
         for (int i = 0; i < actionBar.getChildCount(); i++) {
             View child = actionBar.getChildAt(i);
-            if (child == null || child.getVisibility() != View.VISIBLE) continue;
+            if (child == null || child.getVisibility() != View.VISIBLE || child.getAlpha() <= 0.2f) continue;
             if (simpleTvCls != null && simpleTvCls.isInstance(child)) {
                 return child;
             }
@@ -347,57 +588,57 @@ public final class TelegramAtmosphereHook {
             View existing = drawerHost.findViewWithTag(TAG_DRAWER_OVERLAY);
             DesignConfig.State cfg = DesignConfig.getState();
             AtmospherePack pack = AtmosphereEngine.resolveActivePack();
-            boolean show = cfg != null && cfg.applyAtmosphereToTelegram && pack.isActive();
+            boolean show = cfg != null && cfg.applyAtmosphereToTelegram
+                    && pack.isActive() && pack.headerMotif != AtmospherePack.HeaderMotif.NONE;
 
             if (!show) {
                 if (existing != null) existing.setVisibility(View.GONE);
                 return;
             }
 
+            Context ctx = drawerHost.getContext();
             boolean light = Theme.isLight();
-            FrameLayout overlay;
-            if (existing instanceof FrameLayout) {
-                overlay = (FrameLayout) existing;
-                overlay.setVisibility(View.VISIBLE);
+            float density = ctx.getResources().getDisplayMetrics().density;
+            int statusBarH = resolveStatusBarHeight(ctx);
+            int decorH = Math.round(34f * density);
+            int topMargin = Math.max(0, statusBarH - Math.round(2f * density));
+
+            AtmosphereArtwork.HeaderDecorView decor;
+            if (existing instanceof AtmosphereArtwork.HeaderDecorView) {
+                decor = (AtmosphereArtwork.HeaderDecorView) existing;
+                decor.setVisibility(View.VISIBLE);
             } else {
-                overlay = createOverlayContainer(drawerHost.getContext(), TAG_DRAWER_OVERLAY, 26);
-                int hPx = Math.round(28f * drawerHost.getResources().getDisplayMetrics().density);
-                drawerHost.addView(overlay, new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, hPx, Gravity.TOP));
+                decor = new AtmosphereArtwork.HeaderDecorView(ctx);
+                decor.setTag(TAG_DRAWER_OVERLAY);
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, decorH, Gravity.TOP);
+                lp.topMargin = topMargin;
+                drawerHost.addView(decor, lp);
             }
-            bindOverlay(overlay, pack, light, 0f);
-            overlay.bringToFront();
+            decor.configure(pack, light);
+            decor.bringToFront();
         } catch (Throwable ignored) {}
     }
 
-    private static FrameLayout createOverlayContainer(Context ctx, String tag, int decorHeightDp) {
-        FrameLayout box = new FrameLayout(ctx);
-        box.setTag(tag);
-        box.setClickable(false);
-        box.setFocusable(false);
-        box.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        box.setAlpha(0.88f);
-
-        ParticleOverlayView particles = new ParticleOverlayView(ctx);
-        box.addView(particles, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        AtmosphereArtwork.HeaderDecorView decor = new AtmosphereArtwork.HeaderDecorView(ctx);
-        int decorH = Math.round(decorHeightDp * ctx.getResources().getDisplayMetrics().density);
-        box.addView(decor, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, decorH, Gravity.TOP));
-        return box;
+    private static ViewGroup resolveFragmentView(Object fragment, ViewGroup fallback) {
+        Object fv = MappedReflect.getObject(fragment, "BaseFragment", "fragmentView");
+        if (fv instanceof ViewGroup) return (ViewGroup) fv;
+        try {
+            Object viaMethod = MappedReflect.invoke(fragment, "BaseFragment", "getFragmentView");
+            if (viaMethod instanceof ViewGroup) return (ViewGroup) viaMethod;
+        } catch (Throwable ignored) {}
+        return fallback;
     }
 
-    private static void bindOverlay(FrameLayout overlay, AtmospherePack pack, boolean light, float particleDensity) {
-        for (int i = 0; i < overlay.getChildCount(); i++) {
-            View child = overlay.getChildAt(i);
-            if (child instanceof ParticleOverlayView) {
-                ((ParticleOverlayView) child).configure(pack, light, particleDensity);
-            } else if (child instanceof AtmosphereArtwork.HeaderDecorView) {
-                ((AtmosphereArtwork.HeaderDecorView) child).configure(pack, light);
+    private static int resolveStatusBarHeight(Context ctx) {
+        try {
+            int resId = ctx.getResources().getIdentifier("status_bar_height", "dimen", "android");
+            if (resId > 0) {
+                int h = ctx.getResources().getDimensionPixelSize(resId);
+                if (h > 0) return h;
             }
-        }
+        } catch (Throwable ignored) {}
+        return Math.round(28f * ctx.getResources().getDisplayMetrics().density);
     }
 
     private static ViewGroup resolveActionBar(Object fragment) {

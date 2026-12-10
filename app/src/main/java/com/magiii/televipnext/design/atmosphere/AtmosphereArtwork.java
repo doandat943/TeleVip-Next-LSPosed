@@ -16,21 +16,27 @@ import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewParent;
+import android.view.ViewTreeObserver;
 
 import com.magiii.televipnext.design.custom.CustomThemeCodec;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
+
+import java.util.function.Supplier;
 
 /**
  * Pure programmatic Canvas artwork for TeleVip Next's cultural &amp; holiday Atmosphere Packs.
  * <p>
  * Renders:
  * <ul>
- *     <li>Emblem accessories perched on Ghost icons ({@link #drawEmblemAccessory}) — including
- *         the iconic Vietnamese Nón Lá with woven ribs &amp; crimson strap, Santa Hat, Sakura Crown,
- *         Star Lantern / Moon Halo, Autumn Maple, Witch Hat, and New Year Party Hat</li>
+ *     <li>Emblem accessories perched on Ghost icons &amp; Telegram's chat-list title
+ *         ({@link #drawEmblemAccessory}) — including the Vietnamese Nón Lá with woven ribs &amp;
+ *         crimson strap, glossy Santa Hat, Lantern Crown, Moon Halo, Sakura Crown, Maple Crown,
+ *         Witch Hat, and New Year Party Hat</li>
  *     <li>Pack icon drawables ({@link #createPackIconDrawable})</li>
- *     <li>Top-edge {@link HeaderDecorView} for Settings, Welcome, and opt-in Telegram headers</li>
- *     <li>Compact {@link SettingsTrailBadgeView} for Telegram's Settings entry row</li>
+ *     <li>Top-edge {@link HeaderDecorView} for Settings, Welcome, and Telegram headers</li>
+ *     <li>Animated 4-charm {@link SettingsTrailBadgeView} for Telegram's Settings entry row</li>
+ *     <li>Live-tracked {@link TitleHatOverlayView} perched onto Telegram's chat-list title</li>
  * </ul>
  */
 public final class AtmosphereArtwork {
@@ -95,7 +101,7 @@ public final class AtmosphereArtwork {
         canvas.rotate(-6f);
         // Subtle crimson chin-ribbon loops tucked under the rim
         stroke.setColor(0xFFD62828);
-        stroke.setStrokeWidth(0.7f);
+        stroke.setStrokeWidth(0.75f);
         Path strap = new Path();
         strap.moveTo(-4.8f, 0.3f);
         strap.quadTo(-3.4f, 2.2f, -2.0f, 1.3f);
@@ -105,65 +111,86 @@ public final class AtmosphereArtwork {
 
         // Conical straw body with warm sunlit gradient
         Path cone = new Path();
-        cone.moveTo(0f, -6.4f);
-        cone.lineTo(7.4f, 0.7f);
-        cone.quadTo(0f, 2.1f, -7.4f, 0.7f);
+        cone.moveTo(0f, -6.5f);
+        cone.lineTo(7.6f, 0.75f);
+        cone.quadTo(0f, 2.2f, -7.6f, 0.75f);
         cone.close();
-        fill.setShader(new LinearGradient(-7f, -6f, 7f, 2f, 0xFFFDE68A, 0xFFD99B38, Shader.TileMode.CLAMP));
+        fill.setShader(new LinearGradient(-7f, -6f, 7f, 2f, 0xFFFEF08A, 0xFFD9942A, Shader.TileMode.CLAMP));
         canvas.drawPath(cone, fill);
         fill.setShader(null);
 
         // Woven bamboo horizontal rings & subtle highlight
-        stroke.setColor(0x88925C16);
-        stroke.setStrokeWidth(0.45f);
+        stroke.setColor(0x99925C16);
+        stroke.setStrokeWidth(0.48f);
         Path rib1 = new Path();
-        rib1.moveTo(-4.6f, -1.9f);
-        rib1.quadTo(0f, -1.0f, 4.6f, -1.9f);
+        rib1.moveTo(-4.7f, -1.9f);
+        rib1.quadTo(0f, -1.0f, 4.7f, -1.9f);
         canvas.drawPath(rib1, stroke);
 
         Path rib2 = new Path();
-        rib2.moveTo(-2.5f, -3.9f);
-        rib2.quadTo(0f, -3.3f, 2.5f, -3.9f);
+        rib2.moveTo(-2.6f, -3.9f);
+        rib2.quadTo(0f, -3.3f, 2.6f, -3.9f);
         canvas.drawPath(rib2, stroke);
 
         // Outer rim accent
         stroke.setColor(0xFFB46914);
-        stroke.setStrokeWidth(0.65f);
+        stroke.setStrokeWidth(0.68f);
         canvas.drawPath(cone, stroke);
 
-        // Tiny crimson-gold Vietnamese star emblem on the front slope
+        // Crimson-gold Vietnamese star emblem on the front slope
         fill.setColor(0xFFD62828);
-        canvas.drawCircle(0f, -2.5f, 1.45f, fill);
+        canvas.drawCircle(0f, -2.5f, 1.5f, fill);
         fill.setColor(0xFFFDE047);
-        drawMiniStar(canvas, fill, 0f, -2.5f, 1.05f);
+        drawMiniStar(canvas, fill, 0f, -2.5f, 1.1f);
     }
 
+    /** Flagship crimson Santa hat with glossy fold highlight, tilted fluffy cuff &amp; rim-stroked pom-pom. */
     private static void drawSantaHat(Canvas canvas, Paint fill, Paint stroke) {
-        canvas.rotate(-12f);
+        // Subtle shadow directly under brim so white cuff separates cleanly on light themes
+        fill.setColor(Color.argb(46, 0, 20, 40));
+        canvas.drawOval(new RectF(-6.0f, -0.3f, 5.4f, 1.55f), fill);
+
+        // Main crimson cap curving jauntily to the right
         Path cap = new Path();
-        cap.moveTo(-5.0f, 0.4f);
-        cap.cubicTo(-4.2f, -4.6f, 0.2f, -6.5f, 3.6f, -5.2f);
-        cap.cubicTo(5.6f, -4.4f, 6.4f, -2.1f, 6.6f, -0.5f);
-        cap.cubicTo(5.2f, -1.4f, 3.6f, -1.3f, 2.6f, 0.2f);
-        cap.lineTo(-5.0f, 0.4f);
+        cap.moveTo(-5.4f, -0.2f);
+        cap.cubicTo(-4.6f, -4.6f, -1.2f, -6.9f, 2.3f, -5.6f);
+        cap.cubicTo(4.6f, -4.7f, 6.2f, -3.1f, 6.9f, -1.7f);
+        cap.cubicTo(5.6f, -1.3f, 4.7f, -1.8f, 3.8f, -2.5f);
+        cap.cubicTo(4.3f, -1.5f, 4.7f, -0.7f, 4.8f, -0.2f);
         cap.close();
-        fill.setColor(0xFFE53935);
+        fill.setColor(Color.rgb(229, 57, 53));
         canvas.drawPath(cap, fill);
 
-        // White fluffy brim
-        fill.setColor(0xFFFFFFFF);
-        canvas.drawRoundRect(new RectF(-5.8f, -0.7f, 4.2f, 1.6f), 1.2f, 1.2f, fill);
-        stroke.setColor(0x28000000);
-        stroke.setStrokeWidth(0.4f);
-        canvas.drawRoundRect(new RectF(-5.8f, -0.7f, 4.2f, 1.6f), 1.2f, 1.2f, stroke);
+        // Inner glossy highlight stroke along top-left fold
+        stroke.setStrokeWidth(1.05f);
+        stroke.setColor(Color.argb(120, 255, 165, 160));
+        Path shine = new Path();
+        shine.moveTo(-3.4f, -1.6f);
+        shine.quadTo(-1.4f, -4.7f, 1.7f, -4.4f);
+        canvas.drawPath(shine, stroke);
 
-        // Pom-pom
-        fill.setColor(0xFFFFFFFF);
-        canvas.drawCircle(6.7f, -0.5f, 1.75f, fill);
+        // Fluffy white brim (tilted slightly for charm)
+        canvas.save();
+        canvas.rotate(-3.5f);
+        RectF brim = new RectF(-6.0f, -1.35f, 5.3f, 1.05f);
+        fill.setColor(Color.WHITE);
+        canvas.drawRoundRect(brim, 1.25f, 1.25f, fill);
+        stroke.setStrokeWidth(0.45f);
+        stroke.setColor(Color.argb(85, 148, 178, 210));
+        canvas.drawRoundRect(brim, 1.25f, 1.25f, stroke);
+        canvas.restore();
+
+        // Plump white pom-pom at drooping tail tip
+        fill.setColor(Color.argb(40, 0, 20, 40));
+        canvas.drawCircle(7.15f, -0.85f, 1.75f, fill);
+        fill.setColor(Color.WHITE);
+        canvas.drawCircle(7.05f, -1.25f, 1.75f, fill);
+        stroke.setStrokeWidth(0.4f);
+        stroke.setColor(Color.argb(75, 148, 178, 210));
+        canvas.drawCircle(7.05f, -1.25f, 1.75f, stroke);
     }
 
     private static void drawLanternCrown(Canvas canvas, Paint fill, Paint stroke) {
-        // Golden apricot blossom + mini crimson lantern crest
         fill.setColor(0xFFD62828);
         canvas.drawOval(new RectF(-3.4f, -5.5f, 3.4f, 0.3f), fill);
         fill.setColor(0xFFFBBF24);
@@ -172,7 +199,6 @@ public final class AtmosphereArtwork {
         stroke.setColor(0xFFFDE047);
         stroke.setStrokeWidth(0.55f);
         canvas.drawLine(0f, -5.3f, 0f, 0.1f, stroke);
-        // Side golden flowers
         fill.setColor(0xFFFDE047);
         canvas.drawCircle(-4.6f, -0.8f, 1.35f, fill);
         canvas.drawCircle(4.6f, -0.8f, 1.35f, fill);
@@ -243,7 +269,7 @@ public final class AtmosphereArtwork {
         canvas.drawCircle(1.3f, -0.8f, 0.85f, fill);
     }
 
-    private static void drawMiniStar(Canvas canvas, Paint p, float cx, float cy, float r) {
+    static void drawMiniStar(Canvas canvas, Paint p, float cx, float cy, float r) {
         Path star = new Path();
         for (int i = 0; i < 10; i++) {
             double a = Math.toRadians(i * 36.0 - 90.0);
@@ -257,17 +283,17 @@ public final class AtmosphereArtwork {
         canvas.drawPath(star, p);
     }
 
-    private static void drawFivePetalFlower(
+    static void drawFivePetalFlower(
             Canvas canvas, Paint p, float cx, float cy, float r, int petalColor, int centerColor) {
         p.setColor(petalColor);
         for (int i = 0; i < 5; i++) {
             double a = Math.toRadians(i * 72.0 - 90.0);
-            float px = cx + (float) (Math.cos(a) * r * 0.55f);
-            float py = cy + (float) (Math.sin(a) * r * 0.55f);
+            float px = cx + (float) (Math.cos(a) * r * 0.56f);
+            float py = cy + (float) (Math.sin(a) * r * 0.56f);
             canvas.drawCircle(px, py, r * 0.48f, p);
         }
         p.setColor(centerColor);
-        canvas.drawCircle(cx, cy, r * 0.28f, p);
+        canvas.drawCircle(cx, cy, r * 0.30f, p);
     }
 
     /** Creates a crisp 24x24 vector icon representing any {@link AtmospherePack}. */
@@ -310,16 +336,29 @@ public final class AtmosphereArtwork {
 
     /**
      * Top-edge touch-passthrough header decoration View drawing the active {@link AtmospherePack}'s
-     * cultural/holiday motif (Vietnamese bamboo &amp; mini Nón Lá garland, Tết red lanterns, Christmas
-     * fairy lights, Mid-Autumn moon &amp; stars, Sakura branch, Korean autumn canopy, Halloween
-     * moon &amp; bats, New Year fireworks, or user's custom compressed WebP header banner).
+     * flagship cultural/holiday garland cleanly beneath the status bar (Vietnamese bamboo, Nón Lá
+     * &amp; lotus garland, Tết Hội An lanterns, Christmas glowing fairy lights with socket caps &amp;
+     * 2-ring halos, Mid-Autumn moon &amp; star lanterns, Sakura branch, Korean autumn canopy,
+     * Halloween crescent moon &amp; bats, New Year fireworks, or custom WebP header banner).
      */
     public static final class HeaderDecorView extends View {
+        private static final int[] FAIRY_BULB_COLORS = new int[]{
+                Color.rgb(255, 209, 102), // Warm Gold
+                Color.rgb(255, 90, 110),  // Festive Ruby
+                Color.rgb(52, 211, 153),  // Pine Emerald
+                Color.rgb(96, 165, 250),  // Winter Sky
+                Color.rgb(251, 191, 36),  // Soft Amber
+        };
+
         private final float density;
         private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint specPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path wirePath = new Path();
+        private final Path shapePath = new Path();
         private final RectF dstRect = new RectF();
+        private final RectF bulbRect = new RectF();
 
         private AtmospherePack pack = AtmospherePacks.NONE;
         private boolean light = false;
@@ -335,8 +374,12 @@ public final class AtmosphereArtwork {
             setFocusable(false);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             fillPaint.setStyle(Paint.Style.FILL);
+            glowPaint.setStyle(Paint.Style.FILL);
+            specPaint.setStyle(Paint.Style.FILL);
+            specPaint.setColor(Color.argb(215, 255, 255, 255));
             strokePaint.setStyle(Paint.Style.STROKE);
             strokePaint.setStrokeCap(Paint.Cap.ROUND);
+            strokePaint.setStrokeJoin(Paint.Join.ROUND);
         }
 
         public void configure(AtmospherePack pack, boolean light) {
@@ -393,302 +436,474 @@ public final class AtmosphereArtwork {
             if (w <= 0 || h <= 0) return;
 
             boolean animate = attached && windowVisible && !AtmosphereEngine.isReducedMotion(getContext());
-            float phase = animate ? (SystemClock.uptimeMillis() * 0.002f) : 0f;
+            float tSec = animate ? (SystemClock.uptimeMillis() * 0.001f) : 0.5f;
 
             switch (pack.headerMotif) {
                 case CUSTOM_BANNER:
                     if (decodedBanner != null && !decodedBanner.isRecycled()) {
-                        fillPaint.setAlpha(light ? 190 : 170);
+                        fillPaint.setAlpha(light ? 195 : 175);
                         dstRect.set(0f, 0f, w, h);
                         canvas.drawBitmap(decodedBanner, null, dstRect, fillPaint);
                         fillPaint.setAlpha(255);
                     }
-                    return; // static banner, no animation loop needed
+                    return;
 
                 case VIETNAM_NON_LA_BAMBOO:
-                    drawVietnamBambooHeader(canvas, w, h, phase);
+                    drawVietnamBambooHeader(canvas, w, h, tSec);
                     break;
 
                 case TET_LANTERNS:
-                    drawTetLanternsHeader(canvas, w, h, phase);
+                    drawTetLanternsHeader(canvas, w, h, tSec);
                     break;
 
                 case CHRISTMAS_FAIRY_LIGHTS:
-                    drawFairyLightsHeader(canvas, w, h, phase);
+                    drawFairyLightsHeader(canvas, w, h, tSec);
                     break;
 
                 case MID_AUTUMN_MOON_STARS:
-                    drawMidAutumnHeader(canvas, w, h, phase);
+                    drawMidAutumnHeader(canvas, w, h, tSec);
                     break;
 
                 case SAKURA_BRANCH:
-                    drawSakuraBranchHeader(canvas, w, h, phase);
+                    drawSakuraBranchHeader(canvas, w, h, tSec);
                     break;
 
                 case KOREA_AUTUMN_CANOPY:
-                    drawKoreaAutumnHeader(canvas, w, h, phase);
+                    drawKoreaAutumnHeader(canvas, w, h, tSec);
                     break;
 
                 case HALLOWEEN_MOON_BATS:
-                    drawHalloweenHeader(canvas, w, h, phase);
+                    drawHalloweenHeader(canvas, w, h, tSec);
                     break;
 
                 case NEW_YEAR_FIREWORKS:
-                    drawFireworksHeader(canvas, w, h, phase);
+                    drawFireworksHeader(canvas, w, h, tSec);
                     break;
 
                 default:
                     return;
             }
 
-            if (animate) {
+            if (animate && isShown()) {
                 postInvalidateOnAnimation();
             }
         }
 
-        private void drawVietnamBambooHeader(Canvas canvas, int w, int h, float phase) {
-            // Subtle sweeping silk-gold ribbon + hanging mini Nón Lá & lotus buds
-            float yBase = Math.min(h * 0.34f, 12f * density);
-            float sag = Math.min(h * 0.36f, 12f * density);
-            strokePaint.setColor(light ? 0x66B45309 : 0x88FBBF24);
-            strokePaint.setStrokeWidth(1.3f * density);
+        /**
+         * Flagship Vietnamese festive garland: warm crimson-gold 2-swag silk cord framed by lush
+         * layered emerald bamboo leaves, 3 swaying miniature Nón Lá ornaments suspended by red silk
+         * knots, and 4 glowing layered 5-petal lotus blossoms.
+         */
+        private void drawVietnamBambooHeader(Canvas canvas, int w, int h, float tSec) {
+            float topY = 1.5f * density;
+            float dipMax = Math.min(h * 0.22f, 5.4f * density);
+
+            // Rich lacquered gold-crimson dual-swag cord (crisp on both white and dark headers)
+            strokePaint.setColor(light ? 0xB8B45309 : 0xCCFBBF24);
+            strokePaint.setStrokeWidth(1.35f * density);
             wirePath.reset();
-            wirePath.moveTo(0f, yBase);
-            wirePath.quadTo(w * 0.25f, yBase + sag, w * 0.5f, yBase + 2f * density);
-            wirePath.quadTo(w * 0.75f, yBase + sag, w, yBase);
+            wirePath.moveTo(0f, topY);
+            wirePath.quadTo(w * 0.25f, topY + dipMax * 2f, w * 0.5f, topY + 1.2f * density);
+            wirePath.quadTo(w * 0.75f, topY + dipMax * 2f, w, topY);
             canvas.drawPath(wirePath, strokePaint);
 
-            // Delicate bamboo leaves at left & right corners
-            fillPaint.setColor(light ? 0xAA15803D : 0xAA34D399);
-            drawBambooLeaf(canvas, 14f * density, yBase + 2f * density, 16f * density, 22f);
-            drawBambooLeaf(canvas, 28f * density, yBase + 6f * density, 12f * density, 38f);
-            drawBambooLeaf(canvas, w - 14f * density, yBase + 2f * density, 16f * density, 158f);
-            drawBambooLeaf(canvas, w - 28f * density, yBase + 6f * density, 12f * density, 142f);
+            // Lush layered emerald & jade bamboo clusters at both upper corners
+            drawBambooCluster(canvas, 6f * density, topY + 1.5f * density, false);
+            drawBambooCluster(canvas, w - 6f * density, topY + 1.5f * density, true);
 
-            // Hanging mini Nón Lá & lotus blossoms along the arc
-            int items = 5;
-            for (int i = 0; i < items; i++) {
-                float u = (i + 0.5f) / items;
+            // 7 alternating ornaments along the arc: glowing lotus blossoms & swaying Nón Lá
+            int count = 7;
+            for (int i = 0; i < count; i++) {
+                float u = (i + 0.5f) / (float) count;
                 float x = u * w;
-                float localU = (u < 0.5f) ? (u * 2f) : ((u - 0.5f) * 2f);
-                float y = yBase + 4f * sag * localU * (1f - localU);
-                float sway = (float) Math.sin(phase + i * 1.1f) * 1.4f * density;
+                float seg = (u * 2f) % 1f;
+                float wireY = topY + 4f * dipMax * seg * (1f - seg);
+                float sway = (float) Math.sin(tSec * 1.9f + i * 1.15f) * 1.2f * density;
+                float pulse = 0.72f + 0.28f * (0.5f + 0.5f * (float) Math.sin(tSec * 2.1f + i * 0.9f));
+
+                // Tiny crimson silk knot + short hanger cord
+                strokePaint.setColor(light ? 0xCCD62828 : 0xEEF87171);
+                strokePaint.setStrokeWidth(1.0f * density);
+                canvas.drawLine(x, wireY, x + sway * 0.5f, wireY + 2.4f * density, strokePaint);
+                fillPaint.setColor(0xFFD62828);
+                canvas.drawCircle(x, wireY + 0.4f * density, 1.3f * density, fillPaint);
+
                 if (i % 2 == 1) {
-                    drawEmblemAccessory(canvas, AtmospherePack.EmblemHatStyle.NON_LA, x + sway, y + 7f * density, 0.85f * density);
+                    // Warm golden ambient aura + crisp swaying Nón Lá ornament
+                    float cy = wireY + 8.6f * density;
+                    glowPaint.setColor(ContrastGuard.withAlpha(0xFFFBBF24, Math.round((light ? 34 : 52) * pulse)));
+                    canvas.drawCircle(x + sway, cy - 2.0f * density, 7.6f * density, glowPaint);
+                    drawEmblemAccessory(canvas, AtmospherePack.EmblemHatStyle.NON_LA, x + sway, cy, 0.98f * density);
                 } else {
-                    float pulse = 0.78f + 0.22f * (float) Math.sin(phase * 1.3f + i);
-                    fillPaint.setColor(ContrastGuard.withAlpha(0xFFE85D75, Math.round(180 * pulse)));
-                    canvas.drawCircle(x, y + 4f * density, 3.6f * density, fillPaint);
-                    fillPaint.setColor(ContrastGuard.withAlpha(0xFFFDE047, Math.round(210 * pulse)));
-                    drawMiniStar(canvas, fillPaint, x, y + 4f * density, 2.2f * density);
+                    // Glowing 5-petal layered pink lotus blossom with golden stamen center
+                    float ly = wireY + 6.4f * density;
+                    glowPaint.setColor(ContrastGuard.withAlpha(0xFFF43F5E, Math.round((light ? 32 : 54) * pulse)));
+                    canvas.drawCircle(x + sway * 0.6f, ly, 7.2f * density, glowPaint);
+                    glowPaint.setColor(ContrastGuard.withAlpha(0xFFFB7185, Math.round((light ? 55 : 80) * pulse)));
+                    canvas.drawCircle(x + sway * 0.6f, ly, 4.5f * density, glowPaint);
+                    drawFivePetalFlower(
+                            canvas, fillPaint,
+                            x + sway * 0.6f, ly, 4.2f * density,
+                            light ? 0xFFE11D48 : 0xFFFB7185,
+                            0xFFFDE047);
+                    // Crisp inner highlight petals
+                    fillPaint.setColor(ContrastGuard.withAlpha(0xFFFFE4E6, Math.round(165 * pulse)));
+                    canvas.drawCircle(x + sway * 0.6f - 0.8f * density, ly - 0.9f * density, 0.9f * density, fillPaint);
                 }
             }
+        }
+
+        private void drawBambooCluster(Canvas canvas, float anchorX, float anchorY, boolean mirrorRight) {
+            float dir = mirrorRight ? -1f : 1f;
+            int darkLeaf = light ? 0xD415803D : 0xD810B981;
+            int brightLeaf = light ? 0xE616A34A : 0xEB34D399;
+            fillPaint.setColor(darkLeaf);
+            drawBambooLeaf(canvas, anchorX, anchorY, 17f * density, mirrorRight ? 158f : 22f);
+            drawBambooLeaf(canvas, anchorX + dir * 10f * density, anchorY + 2f * density, 14f * density, mirrorRight ? 136f : 44f);
+            fillPaint.setColor(brightLeaf);
+            drawBambooLeaf(canvas, anchorX + dir * 4f * density, anchorY + 1f * density, 14.5f * density, mirrorRight ? 170f : 10f);
+            drawBambooLeaf(canvas, anchorX + dir * 18f * density, anchorY + 4f * density, 11.5f * density, mirrorRight ? 150f : 30f);
         }
 
         private void drawBambooLeaf(Canvas canvas, float x, float y, float len, float deg) {
             canvas.save();
             canvas.translate(x, y);
             canvas.rotate(deg);
-            Path leaf = new Path();
-            leaf.moveTo(0f, 0f);
-            leaf.quadTo(len * 0.5f, -len * 0.22f, len, 0f);
-            leaf.quadTo(len * 0.5f, len * 0.22f, 0f, 0f);
-            leaf.close();
-            canvas.drawPath(leaf, fillPaint);
+            shapePath.reset();
+            shapePath.moveTo(0f, 0f);
+            shapePath.quadTo(len * 0.5f, -len * 0.23f, len, 0f);
+            shapePath.quadTo(len * 0.5f, len * 0.23f, 0f, 0f);
+            shapePath.close();
+            canvas.drawPath(shapePath, fillPaint);
             canvas.restore();
         }
 
-        private void drawTetLanternsHeader(Canvas canvas, int w, int h, float phase) {
-            float yBase = Math.min(h * 0.30f, 10f * density);
-            float sag = Math.min(h * 0.30f, 10f * density);
-            strokePaint.setColor(light ? 0x88D97706 : 0xAAFFD166);
-            strokePaint.setStrokeWidth(1.2f * density);
+        /** Upgraded Tết Hội An crimson ribbed lanterns with warm 2-ring halos, silk tassels &amp; golden Hoa Mai. */
+        private void drawTetLanternsHeader(Canvas canvas, int w, int h, float tSec) {
+            float topY = 2.0f * density;
+            float dipMax = Math.min(h * 0.25f, 6.4f * density);
+            strokePaint.setColor(light ? 0xB8D97706 : 0xCCFFD166);
+            strokePaint.setStrokeWidth(1.3f * density);
             wirePath.reset();
-            wirePath.moveTo(0f, yBase);
-            wirePath.quadTo(w * 0.5f, yBase + sag, w, yBase);
+            wirePath.moveTo(0f, topY);
+            wirePath.quadTo(w * 0.25f, topY + dipMax * 2f, w * 0.5f, topY + 1.4f * density);
+            wirePath.quadTo(w * 0.75f, topY + dipMax * 2f, w, topY);
             canvas.drawPath(wirePath, strokePaint);
 
-            int count = 6;
+            int count = 7;
             for (int i = 0; i < count; i++) {
-                float u = (i + 0.5f) / count;
+                float u = (i + 0.5f) / (float) count;
                 float x = u * w;
-                float y = yBase + 4f * sag * u * (1f - u);
-                float sway = (float) Math.sin(phase * 1.1f + i * 0.9f) * 1.8f * density;
-                float glow = 0.7f + 0.3f * (float) Math.sin(phase * 1.8f + i);
+                float seg = (u * 2f) % 1f;
+                float wy = topY + 4f * dipMax * seg * (1f - seg);
+                float sway = (float) Math.sin(tSec * 1.8f + i * 0.95f) * 1.4f * density;
+                float glow = 0.68f + 0.32f * (0.5f + 0.5f * (float) Math.sin(tSec * 2.2f + i));
 
-                fillPaint.setColor(ContrastGuard.withAlpha(0xFFFFD166, Math.round(52 * glow)));
-                canvas.drawCircle(x + sway, y + 8f * density, 9f * density, fillPaint);
+                if (i % 2 == 0) {
+                    // Ribbed Hội An lantern with 2-ring warm amber halo
+                    float lx = x + sway;
+                    float ly = wy + 8.5f * density;
+                    glowPaint.setColor(ContrastGuard.withAlpha(0xFFFFD166, Math.round((light ? 36 : 56) * glow)));
+                    canvas.drawCircle(lx, ly, 9.2f * density, glowPaint);
+                    glowPaint.setColor(ContrastGuard.withAlpha(0xFFFB923C, Math.round((light ? 50 : 72) * glow)));
+                    canvas.drawCircle(lx, ly, 5.8f * density, glowPaint);
 
-                fillPaint.setColor(0xFFD62828);
-                canvas.drawOval(new RectF(x + sway - 4.5f * density, y + 3f * density,
-                        x + sway + 4.5f * density, y + 12.5f * density), fillPaint);
-                fillPaint.setColor(0xFFFBBF24);
-                canvas.drawRect(x + sway - 2f * density, y + 2f * density, x + sway + 2f * density, y + 3.5f * density, fillPaint);
-                canvas.drawRect(x + sway - 2f * density, y + 12f * density, x + sway + 2f * density, y + 13.5f * density, fillPaint);
-                strokePaint.setColor(0xFFFDE047);
-                strokePaint.setStrokeWidth(1f * density);
-                canvas.drawLine(x + sway, y + 13.5f * density, x + sway, y + 17.5f * density, strokePaint);
+                    // Top hanger + gold cap
+                    strokePaint.setColor(0xFFF59E0B);
+                    strokePaint.setStrokeWidth(1.0f * density);
+                    canvas.drawLine(x, wy, lx, ly - 5.2f * density, strokePaint);
+
+                    fillPaint.setColor(0xFFD62828);
+                    bulbRect.set(lx - 4.8f * density, ly - 4.4f * density, lx + 4.8f * density, ly + 4.8f * density);
+                    canvas.drawOval(bulbRect, fillPaint);
+
+                    // Golden vertical ribs inside lantern
+                    strokePaint.setColor(0xAAFDE047);
+                    strokePaint.setStrokeWidth(0.75f * density);
+                    canvas.drawLine(lx, ly - 4.2f * density, lx, ly + 4.6f * density, strokePaint);
+                    bulbRect.set(lx - 2.3f * density, ly - 4.2f * density, lx + 2.3f * density, ly + 4.6f * density);
+                    canvas.drawOval(bulbRect, strokePaint);
+
+                    // Gold caps & swaying silk tassel
+                    fillPaint.setColor(0xFFFBBF24);
+                    canvas.drawRect(lx - 2.2f * density, ly - 5.3f * density, lx + 2.2f * density, ly - 3.9f * density, fillPaint);
+                    canvas.drawRect(lx - 2.2f * density, ly + 4.4f * density, lx + 2.2f * density, ly + 5.7f * density, fillPaint);
+                    strokePaint.setColor(0xFFFDE047);
+                    strokePaint.setStrokeWidth(1.1f * density);
+                    canvas.drawLine(lx, ly + 5.7f * density, lx + sway * 0.4f, ly + 9.8f * density, strokePaint);
+                } else {
+                    // Golden Hoa Mai 5-petal blossom tucked along cord
+                    float fy = wy + 6.0f * density;
+                    glowPaint.setColor(ContrastGuard.withAlpha(0xFFFDE047, Math.round(45 * glow)));
+                    canvas.drawCircle(x, fy, 6.2f * density, glowPaint);
+                    drawFivePetalFlower(canvas, fillPaint, x, fy, 4.1f * density, 0xFFFACC15, 0xFFD62828);
+                }
             }
         }
 
-        private void drawFairyLightsHeader(Canvas canvas, int w, int h, float phase) {
-            int swags = 3;
-            float yTop = Math.min(h * 0.22f, 8f * density);
-            float sag = Math.min(h * 0.44f, 14f * density);
-            strokePaint.setColor(light ? 0x55334155 : 0x66CBD5E1);
-            strokePaint.setStrokeWidth(1.1f * density);
+        /**
+         * Flagship Christmas Fairy Lights — faithfully restored to v1.5.2.1 craft:
+         * 3-swag pine-green catenary wire, dark rounded socket caps, teardrop oval glowing bulbs,
+         * hardware-accelerated 2-ring concentric halos, and crisp white specular glints.
+         */
+        private void drawFairyLightsHeader(Canvas canvas, int w, int h, float tSec) {
+            int segs = 3;
+            float segW = w / (float) segs;
+            float topY = 1.6f * density;
+            float dipAmp = 6.8f * density;
+            float ctrlY = topY + dipAmp * 2f;
+
+            strokePaint.setStrokeWidth(Math.max(1f, 1.05f * density));
+            strokePaint.setColor(light ? Color.argb(105, 34, 72, 56) : Color.argb(130, 115, 165, 145));
             wirePath.reset();
-            float segW = w / (float) swags;
-            wirePath.moveTo(0f, yTop);
-            for (int s = 0; s < swags; s++) {
+            wirePath.moveTo(0f, topY);
+            for (int s = 0; s < segs; s++) {
                 float sx = s * segW;
-                wirePath.quadTo(sx + segW * 0.5f, yTop + sag, sx + segW, yTop);
+                wirePath.quadTo(sx + segW * 0.5f, ctrlY, sx + segW, topY);
             }
             canvas.drawPath(wirePath, strokePaint);
 
-            int[] colors = {0xFFFFC107, 0xFFEF4444, 0xFF10B981, 0xFF38BDF8, 0xFFF97316};
-            int bulbs = 11;
-            for (int i = 0; i < bulbs; i++) {
-                float u = (i + 0.5f) / bulbs;
-                float x = u * w;
-                float local = (u * swags) % 1f;
-                float y = yTop + 4f * sag * local * (1f - local);
-                float pulse = 0.62f + 0.38f * (float) Math.sin(phase * 1.9f + i * 0.85f);
-                int c = colors[i % colors.length];
-                fillPaint.setColor(ContrastGuard.withAlpha(c, Math.round((light ? 55 : 85) * pulse)));
-                canvas.drawCircle(x, y + 3.5f * density, 7.5f * density, fillPaint);
-                fillPaint.setColor(ContrastGuard.withAlpha(c, Math.round(235 * pulse)));
-                canvas.drawCircle(x, y + 3.5f * density, 2.9f * density, fillPaint);
+            int bulbCount = 11;
+            float bulbRx = 2.05f * density;
+            float bulbRy = 2.95f * density;
+            int capCol = light ? Color.rgb(52, 74, 64) : Color.rgb(86, 112, 102);
+
+            for (int i = 0; i < bulbCount; i++) {
+                float xNorm = (i + 0.5f) / (float) bulbCount;
+                float bx = xNorm * w;
+                float seg = (xNorm * 3f) % 1f;
+                float dip = 4f * seg * (1f - seg);
+                float wy = topY + dip * dipAmp;
+                float cy = wy + 3.8f * density;
+
+                float speed = 1.4f + (i % 3) * 0.35f;
+                float phase = i * 1.17f;
+                float pulse = 0.62f + 0.38f * (0.5f + 0.5f * (float) Math.sin(tSec * speed + phase));
+                int c = FAIRY_BULB_COLORS[i % FAIRY_BULB_COLORS.length];
+
+                // Soft hardware-accelerated 2-ring halo
+                glowPaint.setColor(c);
+                glowPaint.setAlpha(Math.round((light ? 40 : 52) * pulse));
+                canvas.drawCircle(bx, cy, 7.8f * density * (0.9f + 0.14f * pulse), glowPaint);
+                glowPaint.setAlpha(Math.round((light ? 70 : 88) * pulse));
+                canvas.drawCircle(bx, cy, 4.7f * density, glowPaint);
+
+                // Socket cap
+                fillPaint.setColor(capCol);
+                bulbRect.set(bx - 1.15f * density, wy - 0.3f * density, bx + 1.15f * density, wy + 1.6f * density);
+                canvas.drawRoundRect(bulbRect, 0.6f * density, 0.6f * density, fillPaint);
+
+                // Teardrop glowing bulb body
+                fillPaint.setColor(c);
+                fillPaint.setAlpha(Math.round(188 + 67 * pulse));
+                bulbRect.set(bx - bulbRx, cy - bulbRy, bx + bulbRx, cy + bulbRy);
+                canvas.drawOval(bulbRect, fillPaint);
+                fillPaint.setAlpha(255);
+
+                // Crisp specular glint
+                specPaint.setAlpha(Math.round(155 + 85 * pulse));
+                canvas.drawCircle(bx - 0.65f * density, cy - 0.9f * density, 0.72f * density, specPaint);
             }
         }
 
-        private void drawMidAutumnHeader(Canvas canvas, int w, int h, float phase) {
-            float cy = Math.min(h * 0.48f, 16f * density);
-            // Warm glowing full moon on upper-right
+        private void drawMidAutumnHeader(Canvas canvas, int w, int h, float tSec) {
+            float topY = 2.0f * density;
             float moonX = w - 34f * density;
-            float glow = 0.78f + 0.22f * (float) Math.sin(phase);
-            fillPaint.setColor(ContrastGuard.withAlpha(0xFFFDE047, Math.round(48 * glow)));
-            canvas.drawCircle(moonX, cy, 16f * density, fillPaint);
-            fillPaint.setColor(0xFFFDE68A);
-            canvas.drawCircle(moonX, cy, 8.5f * density, fillPaint);
+            float moonY = Math.min(h * 0.44f, 13.5f * density);
+            float glow = 0.76f + 0.24f * (float) Math.sin(tSec * 1.5f);
 
-            // Twinkling star lanterns across the header
+            // Soft 2-ring warm moonlight aura
+            glowPaint.setColor(ContrastGuard.withAlpha(0xFFFDE047, Math.round(34 * glow)));
+            canvas.drawCircle(moonX, moonY, 17f * density, glowPaint);
+            glowPaint.setColor(ContrastGuard.withAlpha(0xFFFBBF24, Math.round(62 * glow)));
+            canvas.drawCircle(moonX, moonY, 11.5f * density, glowPaint);
+            fillPaint.setColor(0xFFFEF08A);
+            canvas.drawCircle(moonX, moonY, 8.0f * density, fillPaint);
+
+            // Hanging Đèn Ông Sao star lanterns along top gold thread
             for (int i = 0; i < 7; i++) {
-                float x = (0.08f + i * 0.12f) * w;
-                float y = cy + ((i % 2 == 0) ? -4f : 4f) * density;
-                float tw = 0.6f + 0.4f * (float) Math.sin(phase * 2.2f + i * 1.3f);
-                fillPaint.setColor(ContrastGuard.withAlpha(i % 2 == 0 ? 0xFFFBBF24 : 0xFFFB7185, Math.round(220 * tw)));
-                drawMiniStar(canvas, fillPaint, x, y, (i % 2 == 0 ? 4.2f : 3.0f) * density);
+                float x = (0.07f + i * 0.125f) * w;
+                float drop = ((i % 2 == 0) ? 10.5f : 15.5f) * density;
+                float sway = (float) Math.sin(tSec * 1.7f + i * 1.1f) * 1.2f * density;
+                float tw = 0.62f + 0.38f * (float) Math.sin(tSec * 2.5f + i * 1.3f);
+
+                strokePaint.setColor(ContrastGuard.withAlpha(0xFFF59E0B, light ? 130 : 165));
+                strokePaint.setStrokeWidth(0.85f * density);
+                canvas.drawLine(x, topY, x + sway, drop - 2.5f * density, strokePaint);
+
+                int starCol = (i % 2 == 0) ? 0xFFF59E0B : 0xFFFB7185;
+                glowPaint.setColor(ContrastGuard.withAlpha(starCol, Math.round(52 * tw)));
+                canvas.drawCircle(x + sway, drop, 7.2f * density, glowPaint);
+                fillPaint.setColor(ContrastGuard.withAlpha(starCol, Math.round(235 * tw)));
+                drawMiniStar(canvas, fillPaint, x + sway, drop, (i % 2 == 0 ? 4.8f : 3.8f) * density);
+                fillPaint.setColor(ContrastGuard.withAlpha(0xFFFFFBEB, Math.round(210 * tw)));
+                canvas.drawCircle(x + sway, drop, 1.3f * density, fillPaint);
             }
         }
 
-        private void drawSakuraBranchHeader(Canvas canvas, int w, int h, float phase) {
-            float y = Math.min(h * 0.35f, 12f * density);
-            strokePaint.setColor(light ? 0x887C3E4A : 0x99C08497);
-            strokePaint.setStrokeWidth(1.8f * density);
+        private void drawSakuraBranchHeader(Canvas canvas, int w, int h, float tSec) {
+            float y = Math.min(h * 0.32f, 10.5f * density);
+            strokePaint.setColor(light ? 0xAA7C3E4A : 0xBBC08497);
+            strokePaint.setStrokeWidth(2.0f * density);
             wirePath.reset();
-            wirePath.moveTo(0f, y - 3f * density);
-            wirePath.cubicTo(w * 0.3f, y + 9f * density, w * 0.65f, y - 4f * density, w, y + 5f * density);
+            wirePath.moveTo(0f, y - 2f * density);
+            wirePath.cubicTo(w * 0.32f, y + 8.5f * density, w * 0.66f, y - 4.5f * density, w, y + 4.5f * density);
             canvas.drawPath(wirePath, strokePaint);
 
-            for (int i = 0; i < 8; i++) {
-                float u = (i + 0.4f) / 8f;
+            for (int i = 0; i < 9; i++) {
+                float u = (i + 0.4f) / 9f;
                 float x = u * w;
-                float by = y + (float) Math.sin(u * Math.PI * 2.0) * 5f * density;
-                float sway = (float) Math.sin(phase + i) * 1.0f * density;
-                drawFivePetalFlower(canvas, fillPaint, x + sway, by + 3f * density,
-                        (3.4f + (i % 3) * 0.8f) * density,
+                float by = y + (float) Math.sin(u * Math.PI * 2.0) * 4.5f * density;
+                float sway = (float) Math.sin(tSec * 1.8f + i) * 1.1f * density;
+                float r = (3.8f + (i % 3) * 0.85f) * density;
+                glowPaint.setColor(ContrastGuard.withAlpha(0xFFF472B6, light ? 36 : 55));
+                canvas.drawCircle(x + sway, by + 3.2f * density, r * 1.55f, glowPaint);
+                drawFivePetalFlower(canvas, fillPaint, x + sway, by + 3.2f * density, r,
                         (i % 2 == 0) ? 0xFFFBCFE8 : 0xFFF9A8D4, 0xFFDB2777);
             }
         }
 
-        private void drawKoreaAutumnHeader(Canvas canvas, int w, int h, float phase) {
-            float y = Math.min(h * 0.38f, 13f * density);
-            int[] cols = {0xFFDC2626, 0xFFEA580C, 0xFFD97706, 0xFFF59E0B};
+        private void drawKoreaAutumnHeader(Canvas canvas, int w, int h, float tSec) {
+            float y = Math.min(h * 0.30f, 9.5f * density);
+            strokePaint.setColor(light ? 0x889A3412 : 0x99F59E0B);
+            strokePaint.setStrokeWidth(1.25f * density);
+            wirePath.reset();
+            wirePath.moveTo(0f, y);
+            wirePath.quadTo(w * 0.5f, y + 7f * density, w, y);
+            canvas.drawPath(wirePath, strokePaint);
+
+            int[] cols = {0xFFDC2626, 0xFFEA580C, 0xFFF59E0B, 0xFFD97706};
             for (int i = 0; i < 9; i++) {
-                float x = ((i + 0.5f) / 9f) * w;
-                float sway = (float) Math.sin(phase * 1.1f + i * 0.8f) * 2f * density;
+                float u = (i + 0.5f) / 9f;
+                float x = u * w;
+                float wy = y + 4f * 3.5f * density * u * (1f - u);
+                float sway = (float) Math.sin(tSec * 1.6f + i * 0.8f) * 1.8f * density;
+                int c = cols[i % cols.length];
                 canvas.save();
-                canvas.translate(x + sway, y + ((i % 2 == 0) ? -2f : 4f) * density);
-                canvas.rotate((i % 2 == 0 ? -18f : 18f) + sway * 2f);
-                fillPaint.setColor(ContrastGuard.withAlpha(cols[i % cols.length], light ? 205 : 225));
-                drawBambooLeaf(canvas, -4f * density, 0f, 10f * density, 0f);
-                drawBambooLeaf(canvas, -2f * density, 0f, 8f * density, -35f);
-                drawBambooLeaf(canvas, -2f * density, 0f, 8f * density, 35f);
+                canvas.translate(x + sway, wy + 5.2f * density);
+                canvas.rotate((i % 2 == 0 ? -16f : 16f) + sway * 1.6f);
+                glowPaint.setColor(ContrastGuard.withAlpha(c, light ? 30 : 48));
+                canvas.drawCircle(0f, 0f, 7.2f * density, glowPaint);
+                fillPaint.setColor(ContrastGuard.withAlpha(c, light ? 220 : 240));
+                drawMiniMapleLeaf(canvas, 5.4f * density);
                 canvas.restore();
             }
         }
 
-        private void drawHalloweenHeader(Canvas canvas, int w, int h, float phase) {
-            float cy = Math.min(h * 0.46f, 15f * density);
-            // Violet glowing crescent moon
+        private void drawMiniMapleLeaf(Canvas canvas, float r) {
+            shapePath.reset();
+            shapePath.moveTo(0f, -r * 1.25f);
+            shapePath.lineTo(r * 0.34f, -r * 0.45f);
+            shapePath.lineTo(r * 1.12f, -r * 0.35f);
+            shapePath.lineTo(r * 0.54f, r * 0.20f);
+            shapePath.lineTo(r * 0.80f, r * 0.84f);
+            shapePath.lineTo(0f, r * 0.46f);
+            shapePath.lineTo(-r * 0.80f, r * 0.84f);
+            shapePath.lineTo(-r * 0.54f, r * 0.20f);
+            shapePath.lineTo(-r * 1.12f, -r * 0.35f);
+            shapePath.lineTo(-r * 0.34f, -r * 0.45f);
+            shapePath.close();
+            canvas.drawPath(shapePath, fillPaint);
+        }
+
+        private void drawHalloweenHeader(Canvas canvas, int w, int h, float tSec) {
+            float cy = Math.min(h * 0.44f, 13.5f * density);
             float mx = w - 30f * density;
-            fillPaint.setColor(0x44A78BFA);
-            canvas.drawCircle(mx, cy, 14f * density, fillPaint);
+            glowPaint.setColor(0x44A78BFA);
+            canvas.drawCircle(mx, cy, 14f * density, glowPaint);
             fillPaint.setColor(0xFFC4B5FD);
             canvas.drawCircle(mx, cy, 7.5f * density, fillPaint);
-            // Tiny fluttering bats + amber glow dots
-            for (int i = 0; i < 6; i++) {
-                float x = (0.10f + i * 0.14f) * w;
-                float dy = (float) Math.sin(phase * 2.1f + i * 1.2f) * 2.5f * density;
-                fillPaint.setColor(i % 2 == 0 ? (light ? 0xCC4C1D95 : 0xDDA78BFA) : 0xDDFA8B2B);
+            // Carve subtle crescent shadow
+            fillPaint.setColor(light ? 0xDDEDE9FE : 0xDD1E1B4B);
+            canvas.drawCircle(mx + 2.8f * density, cy - 1.5f * density, 6.2f * density, fillPaint);
+
+            for (int i = 0; i < 7; i++) {
+                float x = (0.08f + i * 0.13f) * w;
+                float dy = (float) Math.sin(tSec * 2.5f + i * 1.2f) * 2.4f * density;
                 if (i % 2 == 0) {
-                    Path bat = new Path();
-                    float r = 4.5f * density;
-                    bat.moveTo(x, cy + dy - r * 0.3f);
-                    bat.quadTo(x + r * 0.6f, cy + dy - r, x + r * 1.3f, cy + dy);
-                    bat.quadTo(x + r * 0.6f, cy + dy + r * 0.4f, x, cy + dy + r * 0.4f);
-                    bat.quadTo(x - r * 0.6f, cy + dy + r * 0.4f, x - r * 1.3f, cy + dy);
-                    bat.quadTo(x - r * 0.6f, cy + dy - r, x, cy + dy - r * 0.3f);
-                    bat.close();
-                    canvas.drawPath(bat, fillPaint);
+                    fillPaint.setColor(light ? 0xD84C1D95 : 0xE6A78BFA);
+                    shapePath.reset();
+                    float r = 5.0f * density;
+                    shapePath.moveTo(x, cy + dy - r * 0.3f);
+                    shapePath.quadTo(x + r * 0.65f, cy + dy - r, x + r * 1.35f, cy + dy);
+                    shapePath.quadTo(x + r * 0.62f, cy + dy + r * 0.42f, x, cy + dy + r * 0.42f);
+                    shapePath.quadTo(x - r * 0.62f, cy + dy + r * 0.42f, x - r * 1.35f, cy + dy);
+                    shapePath.quadTo(x - r * 0.65f, cy + dy - r, x, cy + dy - r * 0.3f);
+                    shapePath.close();
+                    canvas.drawPath(shapePath, fillPaint);
                 } else {
-                    canvas.drawCircle(x, cy + dy, 2.5f * density, fillPaint);
+                    float pulse = 0.65f + 0.35f * (float) Math.sin(tSec * 2.2f + i);
+                    glowPaint.setColor(ContrastGuard.withAlpha(0xFFFB923C, Math.round(62 * pulse)));
+                    canvas.drawCircle(x, cy + dy, 6.8f * density, glowPaint);
+                    fillPaint.setColor(0xFFEA580C);
+                    canvas.drawCircle(x, cy + dy, 3.2f * density, fillPaint);
+                    fillPaint.setColor(0xFFFEF08A);
+                    canvas.drawCircle(x - 0.8f * density, cy + dy - 0.8f * density, 0.9f * density, fillPaint);
                 }
             }
         }
 
-        private void drawFireworksHeader(Canvas canvas, int w, int h, float phase) {
-            float cy = Math.min(h * 0.48f, 16f * density);
-            int[] cols = {0xFFFDE047, 0xFF38BDF8, 0xFFF472B6, 0xFFA78BFA, 0xFF34D399};
-            for (int i = 0; i < 5; i++) {
-                float cx = ((i + 0.5f) / 5f) * w;
-                float burst = 0.55f + 0.45f * (float) Math.sin(phase * 2.0f + i * 1.4f);
-                float r = (6f + 6f * burst) * density;
-                strokePaint.setColor(ContrastGuard.withAlpha(cols[i], Math.round(215 * burst)));
-                strokePaint.setStrokeWidth(1.3f * density);
+        private void drawFireworksHeader(Canvas canvas, int w, int h, float tSec) {
+            float cy = Math.min(h * 0.46f, 14.5f * density);
+            int[] cols = {0xFFFDE047, 0xFF38BDF8, 0xFFF472B6, 0xFFA78BFA, 0xFF34D399, 0xFFFB923C};
+            for (int i = 0; i < 6; i++) {
+                float cx = ((i + 0.5f) / 6f) * w;
+                float burst = 0.55f + 0.45f * (float) Math.sin(tSec * 2.4f + i * 1.35f);
+                float r = (5.8f + 5.6f * burst) * density;
+                int c = cols[i % cols.length];
+                glowPaint.setColor(ContrastGuard.withAlpha(c, Math.round(45 * burst)));
+                canvas.drawCircle(cx, cy, r * 1.15f, glowPaint);
+                strokePaint.setColor(ContrastGuard.withAlpha(c, Math.round(230 * burst)));
+                strokePaint.setStrokeWidth(1.35f * density);
                 for (int ray = 0; ray < 8; ray++) {
                     double a = Math.toRadians(ray * 45.0 + i * 15.0);
-                    float x1 = cx + (float) (Math.cos(a) * r * 0.3f);
-                    float y1 = cy + (float) (Math.sin(a) * r * 0.3f);
+                    float x1 = cx + (float) (Math.cos(a) * r * 0.28f);
+                    float y1 = cy + (float) (Math.sin(a) * r * 0.28f);
                     float x2 = cx + (float) (Math.cos(a) * r);
                     float y2 = cy + (float) (Math.sin(a) * r);
                     canvas.drawLine(x1, y1, x2, y2, strokePaint);
                 }
+                fillPaint.setColor(ContrastGuard.withAlpha(Color.WHITE, Math.round(220 * burst)));
+                canvas.drawCircle(cx, cy, 1.5f * density, fillPaint);
             }
         }
     }
 
     /**
-     * Compact atmospheric trailing pill injected into Telegram's Settings entry row
-     * Renders the settings header trail artwork for ALL active Atmosphere Packs.
+     * Bespoke 96x32dp animated frosted trailing charm vignette injected into Telegram's native
+     * Settings entry row for ALL active Atmosphere Packs (including the iconic v1.5.2.1 Christmas
+     * 4-charm pill: candy cane, decorated pine tree, ribboned gift box, twinkling crystal snowflake;
+     * plus custom 4-charm vignettes for Vietnam Nón Lá, Tết, Mid-Autumn, Sakura, Korea Autumn,
+     * Halloween, and New Year Fireworks).
      */
     public static final class SettingsTrailBadgeView extends View {
         private final float density;
         private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF pillRect = new RectF();
+        private final RectF tmpRect = new RectF();
+        private final Path tmpPath = new Path();
         private AtmospherePack pack = AtmospherePacks.NONE;
+        private boolean lightTheme = false;
+        private boolean attached = false;
+        private boolean visibleInWindow = true;
 
         public SettingsTrailBadgeView(Context context, AtmospherePack pack) {
+            this(context, pack, false);
+        }
+
+        public SettingsTrailBadgeView(Context context, AtmospherePack pack, boolean lightTheme) {
             super(context);
             this.density = context.getResources().getDisplayMetrics().density;
             this.pack = pack != null ? pack : AtmospherePacks.NONE;
+            this.lightTheme = lightTheme;
             setClickable(false);
             setFocusable(false);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             fillPaint.setStyle(Paint.Style.FILL);
             strokePaint.setStyle(Paint.Style.STROKE);
+            strokePaint.setStrokeCap(Paint.Cap.ROUND);
+            strokePaint.setStrokeJoin(Paint.Join.ROUND);
         }
 
         public void setPack(AtmospherePack pack) {
@@ -697,9 +912,45 @@ public final class AtmosphereArtwork {
             invalidate();
         }
 
+        public void setLightTheme(boolean lightTheme) {
+            if (this.lightTheme != lightTheme) {
+                this.lightTheme = lightTheme;
+                invalidate();
+            }
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            return false;
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            attached = true;
+            if (pack.isActive() && !AtmosphereEngine.isReducedMotion(getContext())) {
+                postInvalidateOnAnimation();
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            attached = false;
+            super.onDetachedFromWindow();
+        }
+
+        @Override
+        protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            visibleInWindow = (visibility == VISIBLE);
+            if (attached && visibleInWindow && pack.isActive() && !AtmosphereEngine.isReducedMotion(getContext())) {
+                postInvalidateOnAnimation();
+            }
+        }
+
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            setMeasuredDimension(Math.round(58f * density), Math.round(28f * density));
+            setMeasuredDimension(Math.round(96f * density), Math.round(32f * density));
         }
 
         @Override
@@ -709,31 +960,318 @@ public final class AtmosphereArtwork {
             int h = getHeight();
             if (w <= 0 || h <= 0) return;
 
-            pillRect.set(density, density, w - density, h - density);
-            float r = pillRect.height() * 0.5f;
-            fillPaint.setColor(ContrastGuard.withAlpha(pack.accentLight, 34));
+            float d = density;
+            float cy = h * 0.5f;
+            boolean animate = attached && visibleInWindow && !AtmosphereEngine.isReducedMotion(getContext());
+            float tSec = animate ? (SystemClock.uptimeMillis() * 0.001f) : 0.5f;
+            float twinkle = animate ? (0.60f + 0.40f * (0.5f + 0.5f * (float) Math.sin(tSec * 2.5f))) : 0.9f;
+
+            // Frosted pill backdrop matching the active pack's accent
+            pillRect.set(0.5f * d, 1f * d, w - 0.5f * d, h - 1f * d);
+            float r = (h - 2f * d) * 0.5f;
+            int accent = lightTheme ? pack.accentLight : pack.accentDark;
+            fillPaint.setColor(ContrastGuard.withAlpha(accent, lightTheme ? 26 : 40));
             canvas.drawRoundRect(pillRect, r, r, fillPaint);
-            strokePaint.setColor(ContrastGuard.withAlpha(pack.accentLight, 92));
-            strokePaint.setStrokeWidth(density);
+            strokePaint.setStrokeWidth(Math.max(1f, 0.85f * d));
+            strokePaint.setColor(ContrastGuard.withAlpha(accent, lightTheme ? 56 : 78));
             canvas.drawRoundRect(pillRect, r, r, strokePaint);
 
-            drawEmblemAccessory(canvas, pack.emblemHatStyle, w * 0.36f, h * 0.62f, 1.15f * density);
-            fillPaint.setColor(pack.secondaryLight);
-            drawMiniStar(canvas, fillPaint, w * 0.74f, h * 0.50f, 4.2f * density);
+            // 4 symmetrical charm slots across 96dp pill: 16.5, 37.5, 58.5, 79.5 dp
+            float x1 = w * 0.172f;
+            float x2 = w * 0.391f;
+            float x3 = w * 0.609f;
+            float x4 = w * 0.828f;
+
+            switch (pack.emblemHatStyle) {
+                case SANTA_HAT:
+                    // Exact restored flagship Christmas 4-charm vignette (candy cane, tree, gift, crystal flake)
+                    drawCandyCane(canvas, x1, cy - 0.3f * d, d);
+                    drawMiniTree(canvas, x2, cy + 0.4f * d, d);
+                    drawMiniGift(canvas, x3, cy + 0.4f * d, d);
+                    drawTwinklingCrystalFlake(canvas, x4, cy, d, tSec, twinkle, animate);
+                    break;
+
+                case NON_LA:
+                    // Bamboo sprig | Nón Lá | Layered Lotus | Twinkling Vietnam Gold Star
+                    drawMiniBambooSprig(canvas, x1, cy, d);
+                    drawEmblemAccessory(canvas, AtmospherePack.EmblemHatStyle.NON_LA, x2, cy + 3.2f * d, 1.18f * d);
+                    drawFivePetalFlower(canvas, fillPaint, x3, cy, 5.2f * d, 0xFFFB7185, 0xFFFDE047);
+                    drawTwinklingStarCharm(canvas, x4, cy, d, 0xFFF59E0B, twinkle);
+                    break;
+
+                case LANTERN_CROWN:
+                    // Hội An Lantern | Golden Hoa Mai | Red Lì Xì Envelope | Twinkling Gold Star
+                    drawMiniLanternCharm(canvas, x1, cy, d);
+                    drawFivePetalFlower(canvas, fillPaint, x2, cy, 5.4f * d, 0xFFFACC15, 0xFFD62828);
+                    drawMiniRedEnvelope(canvas, x3, cy, d);
+                    drawTwinklingStarCharm(canvas, x4, cy, d, 0xFFFBBF24, twinkle);
+                    break;
+
+                case MOON_HALO:
+                    // Full Moon | Star Lantern | Mini Lantern | Twinkling Spark
+                    fillPaint.setColor(0xFFFDE047);
+                    canvas.drawCircle(x1, cy, 5.6f * d, fillPaint);
+                    fillPaint.setColor(0xFFF59E0B);
+                    drawMiniStar(canvas, fillPaint, x2, cy, 5.6f * d);
+                    drawMiniLanternCharm(canvas, x3, cy, d);
+                    drawTwinklingStarCharm(canvas, x4, cy, d, 0xFFFB7185, twinkle);
+                    break;
+
+                case SAKURA_CROWN:
+                    // Large Sakura | Sakura Crown | Spring Leaf | Twinkling Pink Blossom
+                    drawFivePetalFlower(canvas, fillPaint, x1, cy, 5.4f * d, 0xFFF9A8D4, 0xFFDB2777);
+                    drawEmblemAccessory(canvas, AtmospherePack.EmblemHatStyle.SAKURA_CROWN, x2, cy + 2.5f * d, 1.15f * d);
+                    fillPaint.setColor(0xFF34D399);
+                    drawMiniLeafCharm(canvas, x3, cy, d);
+                    drawTwinklingStarCharm(canvas, x4, cy, d, 0xFFF472B6, twinkle);
+                    break;
+
+                case MAPLE_CROWN:
+                    drawEmblemAccessory(canvas, AtmospherePack.EmblemHatStyle.MAPLE_CROWN, x1, cy + 3.0f * d, 1.18f * d);
+                    fillPaint.setColor(0xFFF59E0B);
+                    drawMiniLeafCharm(canvas, x2, cy, d);
+                    drawEmblemAccessory(canvas, AtmospherePack.EmblemHatStyle.MAPLE_CROWN, x3, cy + 3.0f * d, 1.05f * d);
+                    drawTwinklingStarCharm(canvas, x4, cy, d, 0xFFEA580C, twinkle);
+                    break;
+
+                case WITCH_HAT:
+                    drawEmblemAccessory(canvas, AtmospherePack.EmblemHatStyle.WITCH_HAT, x1, cy + 3.2f * d, 1.15f * d);
+                    fillPaint.setColor(0xFFEA580C);
+                    canvas.drawCircle(x2, cy + 0.6f * d, 5.0f * d, fillPaint);
+                    fillPaint.setColor(0xFF15803D);
+                    canvas.drawRect(x2 - 1.0f * d, cy - 5.6f * d, x2 + 1.0f * d, cy - 3.6f * d, fillPaint);
+                    fillPaint.setColor(0xFFC4B5FD);
+                    canvas.drawCircle(x3, cy, 4.6f * d, fillPaint);
+                    drawTwinklingStarCharm(canvas, x4, cy, d, 0xFFA78BFA, twinkle);
+                    break;
+
+                case PARTY_HAT:
+                default:
+                    drawEmblemAccessory(canvas, pack.emblemHatStyle, x1, cy + 3.2f * d, 1.15f * d);
+                    drawTwinklingStarCharm(canvas, x2, cy, d, 0xFF38BDF8, twinkle);
+                    drawTwinklingStarCharm(canvas, x3, cy, d, 0xFFF472B6, 1.3f - twinkle * 0.4f);
+                    drawTwinklingStarCharm(canvas, x4, cy, d, 0xFFFDE047, twinkle);
+                    break;
+            }
+
+            if (animate && isShown()) {
+                postInvalidateOnAnimation();
+            }
+        }
+
+        private void drawTwinklingCrystalFlake(Canvas canvas, float cx, float cy, float d, float tSec, float twinkle, boolean animate) {
+            strokePaint.setStrokeWidth(Math.max(1f, 1.15f * d));
+            strokePaint.setColor(lightTheme ? Color.rgb(37, 132, 232) : Color.rgb(147, 215, 255));
+            strokePaint.setAlpha(Math.round(255 * twinkle));
+            canvas.save();
+            canvas.translate(cx, cy);
+            canvas.rotate(animate ? ((tSec * 14f) % 60f) : 0f);
+            ParticleOverlayView.drawCrystalSnowflake(canvas, 0f, 0f, 5.6f * d, strokePaint);
+            canvas.restore();
+            strokePaint.setAlpha(255);
+        }
+
+        private void drawTwinklingStarCharm(Canvas canvas, float cx, float cy, float d, int color, float twinkle) {
+            fillPaint.setColor(ContrastGuard.withAlpha(color, Math.round(255 * Math.min(1f, Math.max(0.45f, twinkle)))));
+            drawMiniStar(canvas, fillPaint, cx, cy, 5.0f * d);
+        }
+
+        private void drawMiniBambooSprig(Canvas c, float cx, float cy, float d) {
+            strokePaint.setStrokeWidth(1.5f * d);
+            strokePaint.setColor(0xFF16A34A);
+            c.drawLine(cx - 2.0f * d, cy + 6.0f * d, cx + 1.5f * d, cy - 6.0f * d, strokePaint);
+            fillPaint.setColor(0xFF22C55E);
+            c.save();
+            c.translate(cx, cy - 1.5f * d);
+            c.rotate(-28f);
+            tmpRect.set(0f, -1.6f * d, 6.2f * d, 1.6f * d);
+            c.drawOval(tmpRect, fillPaint);
+            c.restore();
+            c.save();
+            c.translate(cx - 0.5f * d, cy + 1.5f * d);
+            c.rotate(152f);
+            tmpRect.set(0f, -1.5f * d, 5.6f * d, 1.5f * d);
+            c.drawOval(tmpRect, fillPaint);
+            c.restore();
+        }
+
+        private void drawMiniLanternCharm(Canvas c, float cx, float cy, float d) {
+            fillPaint.setColor(0xFFD62828);
+            tmpRect.set(cx - 4.4f * d, cy - 4.6f * d, cx + 4.4f * d, cy + 4.2f * d);
+            c.drawOval(tmpRect, fillPaint);
+            fillPaint.setColor(0xFFFBBF24);
+            c.drawRect(cx - 2.0f * d, cy - 5.6f * d, cx + 2.0f * d, cy - 4.2f * d, fillPaint);
+            c.drawRect(cx - 2.0f * d, cy + 3.8f * d, cx + 2.0f * d, cy + 5.1f * d, fillPaint);
+            strokePaint.setStrokeWidth(0.95f * d);
+            strokePaint.setColor(0xFFFDE047);
+            c.drawLine(cx, cy + 5.1f * d, cx, cy + 7.2f * d, strokePaint);
+        }
+
+        private void drawMiniRedEnvelope(Canvas c, float cx, float cy, float d) {
+            fillPaint.setColor(0xFFDC2626);
+            tmpRect.set(cx - 4.4f * d, cy - 5.6f * d, cx + 4.4f * d, cy + 5.6f * d);
+            c.drawRoundRect(tmpRect, 1.3f * d, 1.3f * d, fillPaint);
+            strokePaint.setStrokeWidth(0.95f * d);
+            strokePaint.setColor(0xFFFBBF24);
+            c.drawLine(cx - 4.0f * d, cy - 2.0f * d, cx, cy + 0.6f * d, strokePaint);
+            c.drawLine(cx + 4.0f * d, cy - 2.0f * d, cx, cy + 0.6f * d, strokePaint);
+            fillPaint.setColor(0xFFFDE047);
+            c.drawCircle(cx, cy + 0.4f * d, 1.5f * d, fillPaint);
+        }
+
+        private void drawMiniLeafCharm(Canvas c, float cx, float cy, float d) {
+            c.save();
+            c.translate(cx, cy);
+            c.rotate(-32f);
+            tmpRect.set(-4.6f * d, -2.4f * d, 4.6f * d, 2.4f * d);
+            c.drawOval(tmpRect, fillPaint);
+            c.restore();
+        }
+
+        private void drawCandyCane(Canvas c, float cx, float cy, float d) {
+            c.save();
+            c.translate(cx, cy);
+            c.rotate(-14f);
+            tmpPath.reset();
+            tmpPath.moveTo(-1.2f * d, 6.8f * d);
+            tmpPath.lineTo(-1.2f * d, -2.6f * d);
+            tmpPath.cubicTo(-1.2f * d, -6.4f * d, 4.2f * d, -6.4f * d, 4.2f * d, -2.6f * d);
+
+            strokePaint.setStrokeWidth(4.0f * d);
+            strokePaint.setColor(lightTheme ? Color.argb(40, 15, 23, 42) : Color.argb(65, 0, 0, 0));
+            c.drawPath(tmpPath, strokePaint);
+
+            strokePaint.setStrokeWidth(3.0f * d);
+            strokePaint.setColor(Color.WHITE);
+            c.drawPath(tmpPath, strokePaint);
+
+            strokePaint.setStrokeWidth(1.55f * d);
+            strokePaint.setColor(Color.rgb(230, 52, 58));
+            c.drawLine(-2.2f * d, 5.2f * d, -0.2f * d, 3.8f * d, strokePaint);
+            c.drawLine(-2.2f * d, 2.0f * d, -0.2f * d, 0.6f * d, strokePaint);
+            c.drawLine(-2.2f * d, -1.2f * d, -0.2f * d, -2.6f * d, strokePaint);
+            c.drawLine(0.3f * d, -5.5f * d, 2.2f * d, -4.4f * d, strokePaint);
+            c.drawLine(3.3f * d, -3.4f * d, 4.9f * d, -2.2f * d, strokePaint);
+            c.restore();
+        }
+
+        private void drawMiniTree(Canvas c, float cx, float cy, float d) {
+            c.save();
+            c.translate(cx, cy);
+            fillPaint.setColor(Color.rgb(148, 92, 50));
+            tmpRect.set(-1.3f * d, 4.4f * d, 1.3f * d, 7.2f * d);
+            c.drawRoundRect(tmpRect, 0.5f * d, 0.5f * d, fillPaint);
+
+            tmpPath.reset();
+            tmpPath.moveTo(0f, -1.5f * d);
+            tmpPath.lineTo(-6.2f * d, 5.1f * d);
+            tmpPath.lineTo(6.2f * d, 5.1f * d);
+            tmpPath.close();
+            fillPaint.setColor(Color.rgb(22, 134, 78));
+            c.drawPath(tmpPath, fillPaint);
+
+            tmpPath.reset();
+            tmpPath.moveTo(0f, -4.6f * d);
+            tmpPath.lineTo(-4.8f * d, 1.4f * d);
+            tmpPath.lineTo(4.8f * d, 1.4f * d);
+            tmpPath.close();
+            fillPaint.setColor(Color.rgb(30, 166, 98));
+            c.drawPath(tmpPath, fillPaint);
+
+            tmpPath.reset();
+            tmpPath.moveTo(0f, -7.2f * d);
+            tmpPath.lineTo(-3.3f * d, -2.0f * d);
+            tmpPath.lineTo(3.3f * d, -2.0f * d);
+            tmpPath.close();
+            fillPaint.setColor(Color.rgb(46, 196, 118));
+            c.drawPath(tmpPath, fillPaint);
+
+            fillPaint.setColor(Color.rgb(255, 212, 71));
+            c.drawCircle(0f, -7.3f * d, 1.5f * d, fillPaint);
+            fillPaint.setColor(Color.rgb(255, 77, 109));
+            c.drawCircle(-2.2f * d, 3.0f * d, 1.05f * d, fillPaint);
+            fillPaint.setColor(Color.rgb(255, 214, 79));
+            c.drawCircle(2.0f * d, 2.3f * d, 1.0f * d, fillPaint);
+            fillPaint.setColor(Color.rgb(96, 184, 255));
+            c.drawCircle(-0.7f * d, -0.5f * d, 0.95f * d, fillPaint);
+            c.restore();
+        }
+
+        private void drawMiniGift(Canvas c, float cx, float cy, float d) {
+            c.save();
+            c.translate(cx, cy);
+            fillPaint.setColor(Color.rgb(228, 56, 68));
+            tmpRect.set(-4.8f * d, -2.5f * d, 4.8f * d, 5.6f * d);
+            c.drawRoundRect(tmpRect, 1.4f * d, 1.4f * d, fillPaint);
+
+            fillPaint.setColor(Color.rgb(245, 78, 92));
+            tmpRect.set(-5.4f * d, -4.4f * d, 5.4f * d, -1.6f * d);
+            c.drawRoundRect(tmpRect, 1.1f * d, 1.1f * d, fillPaint);
+
+            fillPaint.setColor(Color.rgb(255, 210, 72));
+            c.drawRect(-1.05f * d, -4.4f * d, 1.05f * d, 5.6f * d, fillPaint);
+            c.drawRect(-4.8f * d, 0.7f * d, 4.8f * d, 2.5f * d, fillPaint);
+
+            strokePaint.setStrokeWidth(1.25f * d);
+            strokePaint.setColor(Color.rgb(255, 210, 72));
+            tmpRect.set(-3.4f * d, -7.2f * d, 0f, -4.2f * d);
+            c.drawOval(tmpRect, strokePaint);
+            tmpRect.set(0f, -7.2f * d, 3.4f * d, -4.2f * d);
+            c.drawOval(tmpRect, strokePaint);
+            c.restore();
         }
     }
 
     /**
      * Lightweight non-interactive overlay that perches the active {@link AtmospherePack}'s
      * cultural/holiday hat or crown (Vietnamese Nón Lá, Santa Hat, Tết Lantern, Mid-Autumn Moon,
-     * Sakura Crown, Maple Crown, Witch Hat, Party Hat) directly onto Telegram's chat-list
-     * ActionBar title view, adapting cleanly to light/dark themes and RTL layouts.
+     * Sakura Crown, Maple Crown, Witch Hat, Party Hat) directly onto Telegram's live chat-list
+     * title view (supporting BOTH Telegram's Stories-enabled {@code DialogStoriesCell} title and
+     * standard {@code ActionBar.titleTextView}), adapting cleanly to light/dark themes, search/action
+     * transitions, and RTL layouts.
      */
     public static final class TitleHatOverlayView extends View {
         private final float density;
+        private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int[] myLoc = new int[2];
+        private final int[] anchorLoc = new int[2];
+
         private AtmospherePack pack = AtmospherePacks.NONE;
         private java.lang.ref.WeakReference<View> titleAnchorRef;
+        private Supplier<View> anchorResolver;
         private boolean lightTheme = true;
+
+        private int lastLeft = Integer.MIN_VALUE;
+        private int lastTop = Integer.MIN_VALUE;
+        private int lastW = -1;
+        private int lastH = -1;
+        private float lastAlpha = -1f;
+        private boolean preDrawRegistered = false;
+
+        private final ViewTreeObserver.OnPreDrawListener preDrawTracker = () -> {
+            if (getVisibility() != VISIBLE || pack == null || !pack.isActive()) return true;
+            View anchor = resolveLiveAnchor();
+            if (anchor == null || anchor.getVisibility() != VISIBLE || anchor.getWidth() <= 0 || anchor.getHeight() <= 0) {
+                if (lastW != 0) {
+                    lastW = 0;
+                    invalidate();
+                }
+                return true;
+            }
+            anchor.getLocationInWindow(anchorLoc);
+            float effAlpha = computeEffectiveAlpha(anchor);
+            if (anchorLoc[0] != lastLeft || anchorLoc[1] != lastTop
+                    || anchor.getWidth() != lastW || anchor.getHeight() != lastH
+                    || Math.abs(effAlpha - lastAlpha) > 0.04f) {
+                lastLeft = anchorLoc[0];
+                lastTop = anchorLoc[1];
+                lastW = anchor.getWidth();
+                lastH = anchor.getHeight();
+                lastAlpha = effAlpha;
+                invalidate();
+            }
+            return true;
+        };
 
         public TitleHatOverlayView(Context context) {
             super(context);
@@ -741,16 +1279,82 @@ public final class AtmosphereArtwork {
             setClickable(false);
             setFocusable(false);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            shadowPaint.setStyle(Paint.Style.FILL);
         }
 
         public void configure(AtmospherePack pack, View titleAnchor, boolean lightTheme) {
-            this.pack = pack != null ? pack : AtmospherePacks.NONE;
+            this.anchorResolver = null;
             this.titleAnchorRef = titleAnchor != null ? new java.lang.ref.WeakReference<>(titleAnchor) : null;
+            applyCommonConfig(pack, lightTheme);
+        }
+
+        public void configureWithResolver(AtmospherePack pack, Supplier<View> resolver, boolean lightTheme) {
+            this.anchorResolver = resolver;
+            this.titleAnchorRef = null;
+            applyCommonConfig(pack, lightTheme);
+        }
+
+        private void applyCommonConfig(AtmospherePack pack, boolean lightTheme) {
+            this.pack = pack != null ? pack : AtmospherePacks.NONE;
             this.lightTheme = lightTheme;
+            this.lastLeft = Integer.MIN_VALUE;
             boolean visible = this.pack.isActive()
                     && this.pack.emblemHatStyle != AtmospherePack.EmblemHatStyle.NONE;
             setVisibility(visible ? VISIBLE : GONE);
             invalidate();
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            return false;
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (!preDrawRegistered) {
+                ViewTreeObserver vto = getViewTreeObserver();
+                if (vto != null && vto.isAlive()) {
+                    vto.addOnPreDrawListener(preDrawTracker);
+                    preDrawRegistered = true;
+                }
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            if (preDrawRegistered) {
+                ViewTreeObserver vto = getViewTreeObserver();
+                if (vto != null && vto.isAlive()) {
+                    vto.removeOnPreDrawListener(preDrawTracker);
+                }
+                preDrawRegistered = false;
+            }
+            super.onDetachedFromWindow();
+        }
+
+        private View resolveLiveAnchor() {
+            if (anchorResolver != null) {
+                try {
+                    View v = anchorResolver.get();
+                    if (v != null) return v;
+                } catch (Throwable ignored) {}
+            }
+            return titleAnchorRef != null ? titleAnchorRef.get() : null;
+        }
+
+        private float computeEffectiveAlpha(View anchor) {
+            float a = anchor.getAlpha();
+            ViewParent p = anchor.getParent();
+            int steps = 0;
+            while (p instanceof View && p != getParent() && steps < 6) {
+                View pv = (View) p;
+                if (pv.getVisibility() != VISIBLE) return 0f;
+                a *= pv.getAlpha();
+                p = pv.getParent();
+                steps++;
+            }
+            return a;
         }
 
         @Override
@@ -759,14 +1363,14 @@ public final class AtmosphereArtwork {
                     || pack.emblemHatStyle == AtmospherePack.EmblemHatStyle.NONE) {
                 return;
             }
-            View anchor = titleAnchorRef != null ? titleAnchorRef.get() : null;
-            if (anchor == null || anchor.getVisibility() != VISIBLE || anchor.getWidth() <= 0 || anchor.getHeight() <= 0) {
+            View anchor = resolveLiveAnchor();
+            if (anchor == null || anchor.getVisibility() != VISIBLE
+                    || anchor.getWidth() <= 0 || anchor.getHeight() <= 0) {
                 return;
             }
-            if (!(getParent() instanceof View)) return;
+            float effAlpha = computeEffectiveAlpha(anchor);
+            if (effAlpha < 0.15f) return;
 
-            int[] myLoc = new int[2];
-            int[] anchorLoc = new int[2];
             getLocationInWindow(myLoc);
             anchor.getLocationInWindow(anchorLoc);
 
@@ -775,20 +1379,31 @@ public final class AtmosphereArtwork {
             if (relLeft < -32f * density || relLeft > getWidth()) return;
 
             boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            float padStart = rtl ? anchor.getPaddingRight() : anchor.getPaddingLeft();
             float titleMidY = relTop + anchor.getHeight() * 0.5f;
-            // Position the hat neatly over the leading glyph's cap height
+
+            // Perch neatly atop the leading capital letter ("T" of "Telegram") without covering its crossbar
             float hatCx = rtl
-                    ? (relLeft + anchor.getWidth() - 8.5f * density)
-                    : (relLeft + 8.5f * density);
-            float brimY = titleMidY - 7.5f * density;
-            float scale = 1.25f * density;
+                    ? (relLeft + anchor.getWidth() - padStart - 7.5f * density)
+                    : (relLeft + padStart + 7.5f * density);
+            float brimY = titleMidY - 10.6f * density;
+            float scale = 1.10f * density;
 
-            // Subtle halo under light/dark hats so it remains crisp against any ActionBar tint
-            Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
-            shadow.setColor(lightTheme ? 0x16000000 : 0x22FFFFFF);
-            canvas.drawCircle(hatCx, brimY - 1.5f * density, 7.5f * density, shadow);
+            int savedLayer = -1;
+            if (effAlpha < 0.98f) {
+                savedLayer = canvas.saveLayerAlpha(
+                        hatCx - 16f * density, brimY - 16f * density,
+                        hatCx + 16f * density, brimY + 12f * density,
+                        Math.round(effAlpha * 255f));
+            }
 
+            shadowPaint.setColor(lightTheme ? 0x16000000 : 0x24FFFFFF);
+            canvas.drawCircle(hatCx, brimY - 1.5f * density, 7.2f * density, shadowPaint);
             drawEmblemAccessory(canvas, pack.emblemHatStyle, hatCx, brimY, scale);
+
+            if (savedLayer >= 0) {
+                canvas.restoreToCount(savedLayer);
+            }
         }
     }
 }

@@ -392,7 +392,7 @@ public final class WelcomeGate {
                 AtmosphereArtwork.HeaderDecorView headerDecor = new AtmosphereArtwork.HeaderDecorView(context);
                 headerDecor.configure(activePack, p.light);
                 FrameLayout.LayoutParams decorLp = new FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT, dp(28), Gravity.TOP);
+                        FrameLayout.LayoutParams.MATCH_PARENT, dp(34), Gravity.TOP);
                 decorLp.topMargin = Math.max(0, statusBarHeight - dp(2));
                 this.root.addView(headerDecor, decorLp);
             }

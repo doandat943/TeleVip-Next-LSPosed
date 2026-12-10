@@ -1198,8 +1198,12 @@ public final class UiDesign {
         private final Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint thumbBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private int value;
+        private int startValue;
+        private float downX;
+        private float downY;
         private int fillGradW = -1;
         private boolean dragging;
+        private boolean horizontalLocked;
         private boolean enabledState = true;
         private OnValueChangeListener listener;
 
@@ -1277,20 +1281,37 @@ public final class UiDesign {
         public boolean onTouchEvent(MotionEvent event) {
             if (!enabledState) return false;
             int action = event.getActionMasked();
+            float slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
             if (action == MotionEvent.ACTION_DOWN) {
-                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                downX = event.getX();
+                downY = event.getY();
+                startValue = value;
                 dragging = true;
-                int next = valueForX(event.getX());
-                boolean changed = next != value;
-                value = next;
-                invalidate();
-                if (changed && listener != null) {
-                    listener.onChanged(value, true, false);
-                }
+                horizontalLocked = false;
                 return true;
             } else if (action == MotionEvent.ACTION_MOVE) {
-                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 if (!dragging) return false;
+                float dx = Math.abs(event.getX() - downX);
+                float dy = Math.abs(event.getY() - downY);
+                if (!horizontalLocked) {
+                    if (dy > slop && dy > dx) {
+                        // User is scrolling vertically; yield cleanly without corrupting slider value
+                        dragging = false;
+                        if (value != startValue) {
+                            value = startValue;
+                            invalidate();
+                            if (listener != null) listener.onChanged(value, true, false);
+                        }
+                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                        return false;
+                    }
+                    if (dx > slop * 0.6f) {
+                        horizontalLocked = true;
+                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                    } else {
+                        return true;
+                    }
+                }
                 int next = valueForX(event.getX());
                 if (next != value) {
                     value = next;
@@ -1300,15 +1321,30 @@ public final class UiDesign {
                     }
                 }
                 return true;
-            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            } else if (action == MotionEvent.ACTION_UP) {
                 if (dragging) {
                     dragging = false;
-                    int next = action == MotionEvent.ACTION_UP ? valueForX(event.getX()) : value;
+                    horizontalLocked = false;
+                    int next = valueForX(event.getX());
                     value = next;
                     invalidate();
                     if (listener != null) {
                         listener.onChanged(value, true, true);
                     }
+                }
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                return true;
+            } else if (action == MotionEvent.ACTION_CANCEL) {
+                if (dragging) {
+                    dragging = false;
+                    if (!horizontalLocked && value != startValue) {
+                        value = startValue;
+                        invalidate();
+                        if (listener != null) listener.onChanged(value, true, false);
+                    } else if (horizontalLocked && listener != null) {
+                        listener.onChanged(value, true, true);
+                    }
+                    horizontalLocked = false;
                 }
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 return true;

@@ -574,7 +574,10 @@ public class SettingsHook {
             }
             if (existing != null) {
                 if (existing instanceof AtmosphereArtwork.SettingsTrailBadgeView) {
-                    ((AtmosphereArtwork.SettingsTrailBadgeView) existing).setPack(pack);
+                    AtmosphereArtwork.SettingsTrailBadgeView badge =
+                            (AtmosphereArtwork.SettingsTrailBadgeView) existing;
+                    badge.setPack(pack);
+                    badge.setLightTheme(Theme.isLight());
                 }
                 existing.setVisibility(View.VISIBLE);
                 existing.bringToFront();
@@ -582,13 +585,13 @@ public class SettingsHook {
                 return;
             }
             float d = cell.getResources().getDisplayMetrics().density;
-            int w = Math.round(58f * d);
-            int h = Math.round(28f * d);
+            int w = Math.round(96f * d);
+            int h = Math.round(32f * d);
             int endMargin = Math.round(16f * d);
             boolean rtl = LocaleController.isRTL();
 
             AtmosphereArtwork.SettingsTrailBadgeView trail =
-                    new AtmosphereArtwork.SettingsTrailBadgeView(cell.getContext(), pack);
+                    new AtmosphereArtwork.SettingsTrailBadgeView(cell.getContext(), pack, Theme.isLight());
             trail.setTag(TAG_CHRISTMAS_TRAIL);
 
             if (cell instanceof LinearLayout) {
