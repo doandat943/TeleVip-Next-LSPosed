@@ -1,0 +1,423 @@
+package com.magiii.televipnext.features.ai.media;
+
+import android.media.MediaCodec;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.media.MediaMuxer;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiHttpClient;
+import com.magiii.televipnext.features.ai.core.AiProtocol;
+import com.magiii.televipnext.features.ai.core.AiRequest;
+import com.magiii.televipnext.features.ai.core.AiResolvedModel;
+import com.magiii.televipnext.features.ai.core.AiResponse;
+import com.magiii.televipnext.features.ai.core.AiTaskSlot;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.util.Base64;
+import java.util.List;
+import java.util.Locale;
+
+import okhttp3.MediaType;
+import okhttp3.MultipartBody;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
+
+/**
+ * Standard-protocol Speech-to-Text engine supporting:
+ * <ul>
+ *     <li><b>OpenAI Audio API</b> ({@code POST {base}/audio/transcriptions} multipart upload) for
+ *         {@link AiProtocol#OPENAI_RESPONSES} providers.</li>
+ *     <li><b>Google Gemini Native Audio</b> ({@code :generateContent} with {@code inlineData}) for
+ *         {@link AiProtocol#GEMINI_NATIVE} profiles.</li>
+ * </ul>
+ * Automatically strips video frames from round video notes ({@code .mp4}) into a temporary
+ * {@code .m4a} audio track using Android's built-in {@link MediaExtractor} + {@link MediaMuxer}
+ * and guarantees cleanup of temp files in {@code finally}.
+ */
+public final class AiSttEngine {
+
+    public static final long MAX_AUDIO_BYTES = 24L * 1024L * 1024L;
+    private static final MediaType JSON_MEDIA = MediaType.get("application/json; charset=utf-8");
+    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
+
+    public static final class SttResult {
+        public final String transcript;
+        public final String model;
+        public final long latencyMs;
+
+        public SttResult(String transcript, String model, long latencyMs) {
+            this.transcript = transcript != null ? transcript.trim() : "";
+            this.model = model != null ? model : "";
+            this.latencyMs = Math.max(0L, latencyMs);
+        }
+    }
+
+    private AiSttEngine() {}
+
+    // =========================================================================
+    // Pure-Java URL, MIME, and Payload helpers (JVM unit-testable)
+    // =========================================================================
+
+    public static String buildOpenAiAudioTranscriptionsUrl(String rawBaseUrl) {
+        String base = rawBaseUrl != null ? rawBaseUrl.trim() : "";
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        if (base.isEmpty()) {
+            base = AiProtocol.OPENAI_RESPONSES.defaultBaseUrl;
+        }
+        if (base.endsWith("/audio/transcriptions")) return base;
+        if (base.endsWith("/responses")) {
+            base = base.substring(0, base.length() - "/responses".length());
+        }
+        return base + "/audio/transcriptions";
+    }
+
+    public static String buildGeminiGenerateContentUrl(String rawBaseUrl, String model) {
+        String base = rawBaseUrl != null ? rawBaseUrl.trim() : "";
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        if (base.isEmpty()) {
+            base = AiProtocol.GEMINI_NATIVE.defaultBaseUrl;
+        }
+        String cleanModel = model != null ? model.trim() : "";
+        if (cleanModel.startsWith("models/")) {
+            cleanModel = cleanModel.substring("models/".length());
+        }
+        return base + "/models/" + cleanModel + ":generateContent";
+    }
+
+    public static String inferAudioMimeType(String fileName) {
+        String lower = fileName != null ? fileName.toLowerCase(Locale.US) : "";
+        if (lower.endsWith(".ogg") || lower.endsWith(".oga") || lower.endsWith(".opus")) {
+            return "audio/ogg";
+        }
+        if (lower.endsWith(".m4a") || lower.endsWith(".mp4")) {
+            return "audio/mp4";
+        }
+        if (lower.endsWith(".mp3")) {
+            return "audio/mpeg";
+        }
+        if (lower.endsWith(".wav")) {
+            return "audio/wav";
+        }
+        if (lower.endsWith(".webm")) {
+            return "audio/webm";
+        }
+        return "audio/ogg";
+    }
+
+    public static boolean isVideoContainerFile(File file) {
+        if (file == null) return false;
+        String lower = file.getName().toLowerCase(Locale.US);
+        return lower.endsWith(".mp4") || lower.endsWith(".mov") || lower.endsWith(".mkv");
+    }
+
+    public static String buildGeminiAudioRequestJson(String mimeType, byte[] audioBytes) {
+        String b64 = Base64.getEncoder().encodeToString(audioBytes);
+        JsonObject root = new JsonObject();
+        JsonArray contents = new JsonArray();
+        JsonObject userTurn = new JsonObject();
+        userTurn.addProperty("role", "user");
+        JsonArray parts = new JsonArray();
+
+        JsonObject textPart = new JsonObject();
+        textPart.addProperty("text",
+                "Transcribe this audio accurately verbatim in the spoken language. "
+                        + "Preserve punctuation naturally. Output ONLY the transcript text.");
+        parts.add(textPart);
+
+        JsonObject inlineWrap = new JsonObject();
+        JsonObject inlineData = new JsonObject();
+        inlineData.addProperty("mimeType", mimeType != null ? mimeType : "audio/ogg");
+        inlineData.addProperty("data", b64);
+        inlineWrap.add("inlineData", inlineData);
+        parts.add(inlineWrap);
+
+        userTurn.add("parts", parts);
+        contents.add(userTurn);
+        root.add("contents", contents);
+        return GSON.toJson(root);
+    }
+
+    public static String parseOpenAiTranscriptionResponse(String rawJson) {
+        if (rawJson == null || rawJson.trim().isEmpty()) return "";
+        try {
+            JsonElement el = JsonParser.parseString(rawJson.trim());
+            if (el.isJsonObject()) {
+                JsonObject obj = el.getAsJsonObject();
+                if (obj.has("text") && obj.get("text").isJsonPrimitive()) {
+                    return obj.get("text").getAsString().trim();
+                }
+            }
+        } catch (Throwable ignored) {}
+        return rawJson.trim();
+    }
+
+    public static String parseGeminiTranscriptionResponse(String rawJson) {
+        if (rawJson == null || rawJson.trim().isEmpty()) return "";
+        try {
+            JsonElement el = JsonParser.parseString(rawJson.trim());
+            if (!el.isJsonObject()) return "";
+            JsonObject obj = el.getAsJsonObject();
+            if (!obj.has("candidates") || !obj.get("candidates").isJsonArray()) return "";
+            StringBuilder sb = new StringBuilder();
+            for (JsonElement cand : obj.getAsJsonArray("candidates")) {
+                if (!cand.isJsonObject()) continue;
+                JsonObject cObj = cand.getAsJsonObject();
+                if (!cObj.has("content") || !cObj.get("content").isJsonObject()) continue;
+                JsonObject content = cObj.getAsJsonObject("content");
+                if (!content.has("parts") || !content.get("parts").isJsonArray()) continue;
+                for (JsonElement part : content.getAsJsonArray("parts")) {
+                    if (part.isJsonObject() && part.getAsJsonObject().has("text")) {
+                        sb.append(part.getAsJsonObject().get("text").getAsString());
+                    }
+                }
+            }
+            return sb.toString().trim();
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    // =========================================================================
+    // Runtime Transcription & Video-Note Audio Demuxing
+    // =========================================================================
+
+    public static SttResult transcribeFile(File sourceFile, File tempCacheDir, boolean allowCleanupPass) throws IOException {
+        if (sourceFile == null || !sourceFile.isFile() || sourceFile.length() <= 0L) {
+            throw new IOException("Audio file is missing or not downloaded yet");
+        }
+        AiResolvedModel resolved = AiConfig.resolveModel(AiTaskSlot.AUDIO_STT);
+        if (resolved == null || !resolved.isReady()) {
+            throw new IOException("No AI model configured for Audio / STT");
+        }
+        AiProtocol proto = resolved.resolveProtocol();
+        if (proto == AiProtocol.ANTHROPIC) {
+            throw new IOException("Anthropic Messages API does not accept raw audio; assign an OpenAI or Google Gemini model to the Audio / STT slot");
+        }
+
+        File audioToUpload = sourceFile;
+        File tempExtracted = null;
+        long startNs = System.nanoTime();
+        try {
+            if (isVideoContainerFile(sourceFile)) {
+                tempExtracted = extractAudioTrackToTempM4a(sourceFile, tempCacheDir);
+                if (tempExtracted != null && tempExtracted.isFile() && tempExtracted.length() > 0L) {
+                    audioToUpload = tempExtracted;
+                }
+            }
+            if (audioToUpload.length() > MAX_AUDIO_BYTES) {
+                throw new IOException("Audio exceeds 24 MB upload limit");
+            }
+
+            String mime = inferAudioMimeType(audioToUpload.getName());
+            String rawTranscript;
+            if (proto == AiProtocol.GEMINI_NATIVE) {
+                rawTranscript = executeGeminiStt(resolved, audioToUpload, mime);
+            } else {
+                rawTranscript = executeOpenAiStt(resolved, audioToUpload, mime);
+            }
+
+            String finalText = rawTranscript;
+            if (allowCleanupPass && AiConfig.getState().sttCleanupPass && !rawTranscript.isEmpty()) {
+                try {
+                    AiResponse cleaned = AiHttpClient.execute(AiRequest.builder()
+                            .taskSlot(AiTaskSlot.DEFAULT_CHAT)
+                            .systemPrompt("Fix punctuation, capitalization, and obvious speech-to-text typos while "
+                                    + "keeping the exact spoken language and wording. Output ONLY the cleaned transcript.")
+                            .userText(rawTranscript)
+                            .quickTimeout(true)
+                            .build());
+                    if (cleaned != null && !cleaned.text.trim().isEmpty()) {
+                        finalText = cleaned.text.trim();
+                    }
+                } catch (Throwable ignored) {}
+            }
+
+            long latencyMs = (System.nanoTime() - startNs) / 1_000_000L;
+            return new SttResult(finalText, resolved.getModelId(), latencyMs);
+        } finally {
+            if (tempExtracted != null && tempExtracted.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                tempExtracted.delete();
+            }
+        }
+    }
+
+    private static String executeOpenAiStt(AiResolvedModel resolved, File audioFile, String mime) throws IOException {
+        String url = buildOpenAiAudioTranscriptionsUrl(resolved.getBaseUrl());
+        String model = !resolved.getModelId().isEmpty() ? resolved.getModelId() : "whisper-1";
+        List<String> keys = resolved.getApiKeyPool();
+        if (keys.isEmpty()) keys = java.util.Collections.singletonList("");
+
+        OkHttpClient client = AiHttpClient.getAudioHttpClient();
+        IOException lastErr = null;
+        for (int i = 0; i < keys.size(); i++) {
+            String key = keys.get(i);
+            MultipartBody body = new MultipartBody.Builder()
+                    .setType(MultipartBody.FORM)
+                    .addFormDataPart("model", model)
+                    .addFormDataPart("response_format", "json")
+                    .addFormDataPart("file", audioFile.getName(),
+                            RequestBody.create(audioFile, MediaType.parse(mime)))
+                    .build();
+
+            Request.Builder rb = new Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "TeleVipNext-AI/2.0")
+                    .post(body);
+            if (key != null && !key.isEmpty()) {
+                rb.header("Authorization", "Bearer " + key);
+            }
+            AiHttpClient.applyExtraHeaders(rb, resolved.getExtraHeadersJson());
+
+            try (Response resp = client.newCall(rb.build()).execute()) {
+                String respStr = resp.body() != null ? resp.body().string() : "";
+                if (resp.isSuccessful()) {
+                    return parseOpenAiTranscriptionResponse(respStr);
+                }
+                int code = resp.code();
+                lastErr = new IOException("STT HTTP " + code + ": " + truncateErr(respStr));
+                if ((code == 401 || code == 403 || code == 429) && i + 1 < keys.size()) {
+                    continue;
+                }
+                throw lastErr;
+            }
+        }
+        throw (lastErr != null ? lastErr : new IOException("STT failed"));
+    }
+
+    private static String executeGeminiStt(AiResolvedModel resolved, File audioFile, String mime) throws IOException {
+        byte[] bytes = readAllBytes(audioFile);
+        String url = buildGeminiGenerateContentUrl(resolved.getBaseUrl(), resolved.getModelId());
+        String jsonBody = buildGeminiAudioRequestJson(mime, bytes);
+        List<String> keys = resolved.getApiKeyPool();
+        if (keys.isEmpty()) keys = java.util.Collections.singletonList("");
+
+        OkHttpClient client = AiHttpClient.getAudioHttpClient();
+        IOException lastErr = null;
+        for (int i = 0; i < keys.size(); i++) {
+            String key = keys.get(i);
+            Request.Builder rb = new Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "TeleVipNext-AI/2.0")
+                    .post(RequestBody.create(jsonBody, JSON_MEDIA));
+            if (key != null && !key.isEmpty()) {
+                rb.header("x-goog-api-key", key);
+            }
+            AiHttpClient.applyExtraHeaders(rb, resolved.getExtraHeadersJson());
+            try (Response resp = client.newCall(rb.build()).execute()) {
+                String respStr = resp.body() != null ? resp.body().string() : "";
+                if (resp.isSuccessful()) {
+                    return parseGeminiTranscriptionResponse(respStr);
+                }
+                int code = resp.code();
+                lastErr = new IOException("Gemini STT HTTP " + code + ": " + truncateErr(respStr));
+                if ((code == 401 || code == 403 || code == 429) && i + 1 < keys.size()) {
+                    continue;
+                }
+                throw lastErr;
+            }
+        }
+        throw (lastErr != null ? lastErr : new IOException("Gemini STT failed"));
+    }
+
+    /**
+     * Extracts ONLY the audio track from an MP4 video note into a temporary {@code .m4a} file
+     * without re-encoding, reducing upload payload size by ~90%.
+     */
+    public static File extractAudioTrackToTempM4a(File videoFile, File cacheDir) {
+        if (videoFile == null || !videoFile.isFile()) return null;
+        MediaExtractor extractor = null;
+        MediaMuxer muxer = null;
+        File outFile = null;
+        boolean started = false;
+        try {
+            extractor = new MediaExtractor();
+            extractor.setDataSource(videoFile.getAbsolutePath());
+            int audioTrackIdx = -1;
+            MediaFormat audioFormat = null;
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat fmt = extractor.getTrackFormat(i);
+                String mime = fmt.getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("audio/")) {
+                    audioTrackIdx = i;
+                    audioFormat = fmt;
+                    break;
+                }
+            }
+            if (audioTrackIdx < 0 || audioFormat == null) return null;
+
+            File dir = (cacheDir != null && cacheDir.isDirectory()) ? cacheDir : videoFile.getParentFile();
+            outFile = File.createTempFile("tv_stt_", ".m4a", dir);
+            extractor.selectTrack(audioTrackIdx);
+            muxer = new MediaMuxer(outFile.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            int dstTrack = muxer.addTrack(audioFormat);
+            muxer.start();
+            started = true;
+
+            ByteBuffer buf = ByteBuffer.allocate(256 * 1024);
+            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            while (true) {
+                int sampleSize = extractor.readSampleData(buf, 0);
+                if (sampleSize < 0) break;
+                info.offset = 0;
+                info.size = sampleSize;
+                info.presentationTimeUs = extractor.getSampleTime();
+                info.flags = extractor.getSampleFlags();
+                muxer.writeSampleData(dstTrack, buf, info);
+                extractor.advance();
+            }
+            return outFile;
+        } catch (Throwable ignored) {
+            if (outFile != null && outFile.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                outFile.delete();
+            }
+            return null;
+        } finally {
+            if (muxer != null) {
+                try {
+                    if (started) muxer.stop();
+                } catch (Throwable ignored) {}
+                try { muxer.release(); } catch (Throwable ignored) {}
+            }
+            if (extractor != null) {
+                try { extractor.release(); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    private static byte[] readAllBytes(File file) throws IOException {
+        try (FileInputStream fis = new FileInputStream(file);
+             ByteArrayOutputStream bos = new ByteArrayOutputStream((int) Math.min(file.length(), 1024 * 1024))) {
+            byte[] buf = new byte[16 * 1024];
+            int r;
+            while ((r = fis.read(buf)) != -1) {
+                bos.write(buf, 0, r);
+            }
+            return bos.toByteArray();
+        }
+    }
+
+    private static String truncateErr(String s) {
+        if (s == null) return "";
+        String clean = s.replace('\n', ' ').trim();
+        return clean.length() > 160 ? clean.substring(0, 160) + "…" : clean;
+    }
+}
