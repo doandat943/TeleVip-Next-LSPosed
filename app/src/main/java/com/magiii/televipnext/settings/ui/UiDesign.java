@@ -2125,7 +2125,16 @@ public final class UiDesign {
             bg.setCornerRadius(cornerRadiusPx);
 
             int iconColor = solid ? fgColor : bgColor;
-            Drawable fg = new VectorDrawable24(iconColor, false) {
+            Drawable fg = iconDrawable(iconType, iconColor);
+
+            LayerDrawable layer = new LayerDrawable(new Drawable[]{bg, fg});
+            int inset = Math.max(2, Math.round(cornerRadiusPx * 0.55f));
+            layer.setLayerInset(1, inset, inset, inset, inset);
+            return layer;
+        }
+
+        public static Drawable iconDrawable(int iconType, int iconColor) {
+            return new VectorDrawable24(iconColor, false) {
                 @Override
                 protected void draw24(Canvas c, Paint fill, Paint stroke) {
                     stroke.setStrokeWidth(2.0f);
@@ -2440,11 +2449,6 @@ public final class UiDesign {
                     }
                 }
             };
-
-            LayerDrawable layer = new LayerDrawable(new Drawable[]{bg, fg});
-            int inset = Math.max(2, Math.round(cornerRadiusPx * 0.55f));
-            layer.setLayerInset(1, inset, inset, inset, inset);
-            return layer;
         }
 
         private static int lightenColor(int color, float factor) {

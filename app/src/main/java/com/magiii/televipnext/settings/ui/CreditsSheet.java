@@ -1160,7 +1160,7 @@ public final class CreditsSheet {
         return card;
     }
 
-    static LinearLayout createSectionHeaderRow(
+    public static LinearLayout createSectionHeaderRow(
             Activity activity,
             UiDesign.Palette p,
             Typeface mediumTf,
@@ -1400,7 +1400,7 @@ public final class CreditsSheet {
         }
     }
 
-    static View createDivider(Context ctx, UiDesign.Palette p) {
+    public static View createDivider(Context ctx, UiDesign.Palette p) {
         View div = new View(ctx);
         div.setBackgroundColor(p.divider);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(

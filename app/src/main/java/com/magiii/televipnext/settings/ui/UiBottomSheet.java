@@ -143,6 +143,8 @@ public final class UiBottomSheet {
         final View scrollHairline;
         ScrollView scrollView;
         final LinearLayout content;
+        final View footerHairline;
+        final LinearLayout footerBox;
         HorizontalTabPager tabPager;
         UiDesign.SegmentedTabBar tabBarView;
         final Runnable onPop;
@@ -156,6 +158,8 @@ public final class UiBottomSheet {
                 View scrollHairline,
                 ScrollView scrollView,
                 LinearLayout content,
+                View footerHairline,
+                LinearLayout footerBox,
                 Runnable onPop) {
             this.title = title;
             this.subtitle = subtitle;
@@ -164,7 +168,19 @@ public final class UiBottomSheet {
             this.scrollHairline = scrollHairline;
             this.scrollView = scrollView;
             this.content = content;
+            this.footerHairline = footerHairline;
+            this.footerBox = footerBox;
             this.onPop = onPop;
+        }
+
+        boolean hasPinnedFooter() {
+            return footerBox != null && footerBox.getVisibility() == View.VISIBLE;
+        }
+
+        void applyFooterBottomPadding(int hPadPx, int topPadPx, int bottomPadPx) {
+            if (footerBox != null) {
+                footerBox.setPadding(hPadPx, topPadPx, hPadPx, bottomPadPx);
+            }
         }
 
         ScrollView getCurrentScrollView() {
@@ -349,10 +365,18 @@ public final class UiBottomSheet {
                 int contentBottom = (keyboardInsetsEnabled && imeBottom > 0)
                         ? dp(activity, 14)
                         : (navBottom + dp(activity, 22));
+                int footerBottom = (keyboardInsetsEnabled && imeBottom > 0)
+                        ? dp(activity, 8)
+                        : (navBottom + dp(activity, 12));
                 int hPad = dp(activity, 14);
                 int topPad = dp(activity, 6);
                 for (PageEntry entry : pageStack) {
-                    entry.applyContentBottomPadding(hPad, topPad, contentBottom);
+                    if (entry.hasPinnedFooter()) {
+                        entry.applyContentBottomPadding(hPad, topPad, dp(activity, 12));
+                        entry.applyFooterBottomPadding(hPad, dp(activity, 8), footerBottom);
+                    } else {
+                        entry.applyContentBottomPadding(hPad, topPad, contentBottom);
+                    }
                 }
                 if (attachedToastView != null
                         && attachedToastView.getLayoutParams() instanceof FrameLayout.LayoutParams) {
@@ -448,6 +472,55 @@ public final class UiBottomSheet {
     }
 
     /**
+     * Pins a view below the root page's scrollable body (ideal for sticky action bars or multi-turn
+     * follow-up input bars). Respects system navigation and IME insets automatically.
+     */
+    public void addPinnedFooter(View view, LinearLayout.LayoutParams lp) {
+        if (view == null) return;
+        rootPage.footerHairline.setVisibility(View.VISIBLE);
+        rootPage.footerBox.setVisibility(View.VISIBLE);
+        int navBottom = appliedNavInsetBottom >= 0 ? appliedNavInsetBottom : getNavBarHeight(activity);
+        int footerBottom = (keyboardInsetsEnabled && appliedImeInsetBottom > 0)
+                ? dp(activity, 8)
+                : (navBottom + dp(activity, 12));
+        rootPage.applyFooterBottomPadding(dp(activity, 14), dp(activity, 8), footerBottom);
+        rootPage.applyContentBottomPadding(dp(activity, 14), dp(activity, 6), dp(activity, 12));
+        if (lp != null) {
+            rootPage.footerBox.addView(view, lp);
+        } else {
+            rootPage.footerBox.addView(view);
+        }
+    }
+
+    /**
+     * Returns whether the active scroll view is scrolled within {@code thresholdPx} of its bottom.
+     */
+    public boolean isNearBottom(int thresholdPx) {
+        ScrollView sv = activeScrollView;
+        if (sv == null || sv.getChildCount() == 0) return true;
+        View child = sv.getChildAt(0);
+        int maxScroll = Math.max(0, child.getHeight() - sv.getHeight());
+        return (maxScroll - sv.getScrollY()) <= Math.max(0, thresholdPx);
+    }
+
+    /**
+     * Scrolls the active scrollable pane to its bottom.
+     */
+    public void scrollToBottom(boolean smooth) {
+        ScrollView sv = activeScrollView;
+        if (sv == null || sv.getChildCount() == 0) return;
+        sv.post(() -> {
+            if (sv.getChildCount() == 0) return;
+            int targetY = Math.max(0, sv.getChildAt(0).getHeight() - sv.getHeight());
+            if (smooth) {
+                sv.smoothScrollTo(0, targetY);
+            } else {
+                sv.scrollTo(0, targetY);
+            }
+        });
+    }
+
+    /**
      * Installs a pinned {@link UiDesign.SegmentedTabBar} and a swipeable multi-tab pager on the
      * root page. Automatically enables {@link #setFixedHeight(boolean) fixed height} so switching
      * tabs never jumps vertically, gives each tab its own independent {@link ScrollView}, and wires
@@ -485,8 +558,14 @@ public final class UiBottomSheet {
         if (pageStack.size() == 1) {
             activeScrollView = rootPage.scrollView;
         }
-        rootPage.rootView.addView(pager, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        int insertAt = rootPage.rootView.indexOfChild(rootPage.footerHairline);
+        LinearLayout.LayoutParams pagerLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        if (insertAt >= 0) {
+            rootPage.rootView.addView(pager, insertAt, pagerLp);
+        } else {
+            rootPage.rootView.addView(pager, pagerLp);
+        }
 
         return new TabController(tabBar, pager.tabContents, pager);
     }
@@ -647,7 +726,19 @@ public final class UiBottomSheet {
         pageRoot.addView(sv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        return new PageEntry(title, subtitle, pageRoot, pinnedBox, hairline, sv, col, onPop);
+        View footerHairline = new View(activity);
+        footerHairline.setBackgroundColor(palette.divider);
+        footerHairline.setVisibility(View.GONE);
+        pageRoot.addView(footerHairline, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(activity, 0.75f))));
+
+        LinearLayout footerBox = new LinearLayout(activity);
+        footerBox.setOrientation(LinearLayout.VERTICAL);
+        footerBox.setVisibility(View.GONE);
+        pageRoot.addView(footerBox, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        return new PageEntry(title, subtitle, pageRoot, pinnedBox, hairline, sv, col, footerHairline, footerBox, onPop);
     }
 
     private ScrollView createStyledScrollView(

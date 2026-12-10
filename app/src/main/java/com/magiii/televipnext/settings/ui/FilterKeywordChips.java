@@ -33,7 +33,7 @@ import java.util.Locale;
  * green Whitelist exception chips, tap {@code +} to add blocked keyword, long-press {@code +} to
  * add whitelist keyword) used inside {@link MessageFilterSheet}'s unified rule composer.
  */
-final class FilterKeywordChips {
+public final class FilterKeywordChips {
 
     static final int BLOCK_FG_LIGHT = 0xFFD93025;
     static final int BLOCK_FG_DARK = 0xFFFF6B6B;
@@ -54,12 +54,12 @@ final class FilterKeywordChips {
     /**
      * Simple multi-row wrapping layout for keyword tags and option pills, supporting LTR & RTL.
      */
-    static final class WrapChipGroup extends ViewGroup {
+    public static final class WrapChipGroup extends ViewGroup {
         private final int hGap;
         private final int vGap;
         private final boolean rtl;
 
-        WrapChipGroup(Context ctx, float hGapDp, float vGapDp, boolean rtl) {
+        public WrapChipGroup(Context ctx, float hGapDp, float vGapDp, boolean rtl) {
             super(ctx);
             this.hGap = CreditsSheet.dp(ctx, hGapDp);
             this.vGap = CreditsSheet.dp(ctx, vGapDp);

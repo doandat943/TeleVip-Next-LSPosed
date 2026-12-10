@@ -1,0 +1,467 @@
+package com.magiii.televipnext.features.ai.tools;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
+import com.magiii.televipnext.features.ai.core.AiCallHandle;
+import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiHttpClient;
+import com.magiii.televipnext.features.ai.core.AiRequest;
+import com.magiii.televipnext.features.ai.core.AiStreamListener;
+import com.magiii.televipnext.features.ai.core.AiToolConnector;
+import com.magiii.televipnext.features.ai.core.AiToolDefinition;
+import com.magiii.televipnext.settings.ui.AiPlatformSheet;
+import com.magiii.televipnext.settings.ui.AiResponseSheet;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
+import okio.BufferedSource;
+
+/**
+ * Modular Remote MCP (Streamable HTTP JSON-RPC 2.0) &amp; HTTPS REST Search client.
+ * <p>
+ * Capabilities:
+ * <ul>
+ *     <li>Strict SSRF enforcement via {@link AiWebSearchClient#validateEndpointWithDns(String)}
+ *         (HTTPS-only, zero redirects, private/metadata IP block, 256 KB response cap).</li>
+ *     <li>Live MCP {@code initialize} + {@code tools/list} discovery and {@code tools/call} execution
+ *         supporting both {@code application/json} and {@code text/event-stream} Streamable HTTP responses.</li>
+ *     <li>Aggregates all enabled {@link AiToolConnector} entries into a clean {@link AiToolDefinition}
+ *         catalog and runs native multi-protocol tool-calling loops via {@link AiHttpClient}.</li>
+ * </ul>
+ */
+public final class AiMcpClient {
+
+    public static final int MAX_TOOLS_CATALOG = 16;
+    private static final int MAX_TOOL_OUTPUT_CHARS = 6_000;
+    private static final String DEFAULT_SEARCH_SCHEMA =
+            "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"description\":\"Search query\"}},\"required\":[\"query\"]}";
+
+    private static final MediaType JSON_MEDIA = MediaType.get("application/json; charset=utf-8");
+    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
+
+    private static final OkHttpClient MCP_HTTP = new OkHttpClient.Builder()
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .writeTimeout(12, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build();
+
+    public static final class BoundTool {
+        public final AiToolConnector connector;
+        public final String remoteToolName;
+        public final AiToolDefinition definition;
+
+        public BoundTool(AiToolConnector connector, String remoteToolName, AiToolDefinition definition) {
+            this.connector = connector;
+            this.remoteToolName = remoteToolName;
+            this.definition = definition;
+        }
+    }
+
+    private AiMcpClient() {}
+
+    public static void init() {
+        AiPlatformSheet.setToolDiscoveryHook(AiMcpClient::discoverTools);
+        AiResponseSheet.setToolRuntimeHook(new AiResponseSheet.ToolRuntimeHook() {
+            @Override
+            public boolean isAvailable() {
+                return AiMcpClient.hasEnabledConnectors();
+            }
+
+            @Override
+            public AiCallHandle streamWithTools(AiRequest request, AiStreamListener listener) {
+                return AiMcpClient.streamWithConfiguredTools(request, listener);
+            }
+        });
+    }
+
+    public static boolean hasEnabledConnectors() {
+        for (AiToolConnector tc : AiConfig.getState().getEnabledToolConnectors()) {
+            if (tc != null && tc.isReady() && AiWebSearchClient.validateEndpointUrlSyntax(tc.endpointUrl) == null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Builds the active bound-tool catalog across all enabled {@link AiToolConnector} entries,
+     * sanitizing wire names to match OpenAI / Anthropic / Gemini function naming rules.
+     */
+    public static List<BoundTool> resolveActiveCatalog() {
+        List<BoundTool> out = new ArrayList<>();
+        Map<String, Integer> usedNames = new LinkedHashMap<>();
+        for (AiToolConnector tc : AiConfig.getState().getEnabledToolConnectors()) {
+            if (tc == null || !tc.isReady()) continue;
+            if (AiWebSearchClient.validateEndpointUrlSyntax(tc.endpointUrl) != null) continue;
+
+            if (tc.isMcp() && tc.discoveredTools != null && !tc.discoveredTools.isEmpty()) {
+                for (AiToolConnector.ToolSpec ts : tc.discoveredTools) {
+                    if (ts == null || ts.name.isEmpty()) continue;
+                    String wire = uniqueSafeToolName(ts.name, usedNames);
+                    String desc = !ts.description.isEmpty() ? ts.description : ("Call " + ts.name + " on " + tc.name);
+                    out.add(new BoundTool(tc, ts.name, new AiToolDefinition(wire, desc, ts.inputSchemaJson)));
+                    if (out.size() >= MAX_TOOLS_CATALOG) return out;
+                }
+            } else {
+                String remote = !tc.defaultToolName.isEmpty() ? tc.defaultToolName : "web_search";
+                String wire = uniqueSafeToolName(remote, usedNames);
+                String desc = "Query " + tc.name + " for up-to-date web or external information.";
+                out.add(new BoundTool(tc, remote, new AiToolDefinition(wire, desc, DEFAULT_SEARCH_SCHEMA)));
+                if (out.size() >= MAX_TOOLS_CATALOG) return out;
+            }
+        }
+        return out;
+    }
+
+    public static AiCallHandle streamWithConfiguredTools(AiRequest request, AiStreamListener listener) {
+        List<BoundTool> catalog = resolveActiveCatalog();
+        if (catalog.isEmpty()) {
+            return AiHttpClient.stream(request, listener);
+        }
+        List<AiToolDefinition> defs = new ArrayList<>(catalog.size());
+        Map<String, BoundTool> byWire = new LinkedHashMap<>();
+        for (BoundTool bt : catalog) {
+            defs.add(bt.definition);
+            byWire.put(bt.definition.name, bt);
+        }
+        return AiHttpClient.streamWithTools(request, defs, (toolName, argsJson) -> {
+            BoundTool bt = byWire.get(toolName);
+            if (bt == null && !catalog.isEmpty()) {
+                bt = catalog.get(0);
+            }
+            if (bt == null) {
+                throw new IOException("Unknown tool: " + toolName);
+            }
+            JsonObject argsObj = parseJsonObjectSafe(argsJson);
+            String rawOutput = executeBoundTool(bt, argsObj);
+            if (rawOutput.length() > MAX_TOOL_OUTPUT_CHARS) {
+                rawOutput = rawOutput.substring(0, MAX_TOOL_OUTPUT_CHARS) + "\n...[truncated]";
+            }
+            return AiActionRegistry.wrapUntrustedData(rawOutput);
+        }, listener);
+    }
+
+    /**
+     * Discovers available tools from an {@link AiToolConnector} via Streamable HTTP JSON-RPC 2.0
+     * ({@code tools/list}, with automatic {@code initialize} handshake if required by the server).
+     */
+    public static List<AiToolConnector.ToolSpec> discoverTools(AiToolConnector connector) throws IOException {
+        if (connector == null || connector.endpointUrl == null || connector.endpointUrl.trim().isEmpty()) {
+            throw new IOException("Connector endpoint URL is empty");
+        }
+        AiWebSearchClient.validateEndpointWithDns(connector.endpointUrl);
+
+        if (!connector.isMcp()) {
+            String name = !connector.defaultToolName.isEmpty() ? connector.defaultToolName : "web_search";
+            List<AiToolConnector.ToolSpec> single = new ArrayList<>();
+            single.add(new AiToolConnector.ToolSpec(
+                    name,
+                    "Search the web via " + connector.name,
+                    DEFAULT_SEARCH_SCHEMA));
+            return single;
+        }
+
+        String sessionId = null;
+        try {
+            McpHttpResult listRes = postJsonRpc(connector, buildToolsListRequestJson(1), null);
+            List<AiToolConnector.ToolSpec> parsed = parseToolsListResponse(listRes.jsonPayload);
+            if (!parsed.isEmpty()) return parsed;
+            sessionId = listRes.sessionId;
+        } catch (IOException ignored) {
+            // Some strict MCP servers require initialize handshake first
+        }
+
+        McpHttpResult initRes = postJsonRpc(connector, buildInitializeRequestJson(1), sessionId);
+        String activeSession = initRes.sessionId != null ? initRes.sessionId : sessionId;
+        McpHttpResult listRes = postJsonRpc(connector, buildToolsListRequestJson(2), activeSession);
+        return parseToolsListResponse(listRes.jsonPayload);
+    }
+
+    /**
+     * Executes a single bound tool invocation against either a Remote MCP HTTP server or a REST Search endpoint.
+     */
+    public static String executeBoundTool(BoundTool bound, JsonObject arguments) throws IOException {
+        AiToolConnector conn = bound.connector;
+        AiWebSearchClient.validateEndpointWithDns(conn.endpointUrl);
+
+        if (conn.isMcp()) {
+            String payload = buildToolsCallRequestJson(3, bound.remoteToolName, arguments);
+            McpHttpResult res = postJsonRpc(conn, payload, null);
+            return parseToolsCallResponse(res.jsonPayload);
+        }
+
+        // Standard REST Search endpoint
+        String query = "";
+        if (arguments != null && arguments.has("query") && arguments.get("query").isJsonPrimitive()) {
+            query = arguments.get("query").getAsString().trim();
+        }
+        if (query.isEmpty() && arguments != null) {
+            query = GSON.toJson(arguments);
+        }
+        if (query.length() > 300) query = query.substring(0, 300);
+
+        JsonObject body = new JsonObject();
+        body.addProperty("query", query);
+        body.addProperty("max_results", 5);
+
+        Request.Builder rb = new Request.Builder()
+                .url(conn.endpointUrl.trim())
+                .header("Accept", "application/json")
+                .post(RequestBody.create(GSON.toJson(body), JSON_MEDIA));
+        applyConnectorAuthAndHeaders(rb, conn);
+
+        try (Response resp = MCP_HTTP.newCall(rb.build()).execute()) {
+            if (resp.isRedirect()) throw new IOException("Tool redirects are blocked for security");
+            if (!resp.isSuccessful()) throw new IOException("Tool HTTP " + resp.code());
+            String raw = readBoundedBody(resp.body());
+            List<AiWebSearchClient.SearchSnippet> snippets = AiWebSearchClient.parseSearchResponse(raw);
+            String formatted = AiWebSearchClient.formatSnippetsForPrompt(snippets);
+            return formatted.isEmpty() ? raw : formatted;
+        }
+    }
+
+    // =========================================================================
+    // Pure-Java JSON-RPC 2.0 MCP builders & parsers (JVM unit-testable)
+    // =========================================================================
+
+    public static String buildInitializeRequestJson(int id) {
+        JsonObject root = new JsonObject();
+        root.addProperty("jsonrpc", "2.0");
+        root.addProperty("id", id);
+        root.addProperty("method", "initialize");
+        JsonObject params = new JsonObject();
+        params.addProperty("protocolVersion", "2025-03-26");
+        params.add("capabilities", new JsonObject());
+        JsonObject clientInfo = new JsonObject();
+        clientInfo.addProperty("name", "TeleVipNext");
+        clientInfo.addProperty("version", "2.0");
+        params.add("clientInfo", clientInfo);
+        root.add("params", params);
+        return GSON.toJson(root);
+    }
+
+    public static String buildToolsListRequestJson(int id) {
+        JsonObject root = new JsonObject();
+        root.addProperty("jsonrpc", "2.0");
+        root.addProperty("id", id);
+        root.addProperty("method", "tools/list");
+        root.add("params", new JsonObject());
+        return GSON.toJson(root);
+    }
+
+    public static String buildToolsCallRequestJson(int id, String toolName, JsonObject arguments) {
+        JsonObject root = new JsonObject();
+        root.addProperty("jsonrpc", "2.0");
+        root.addProperty("id", id);
+        root.addProperty("method", "tools/call");
+        JsonObject params = new JsonObject();
+        params.addProperty("name", toolName != null ? toolName.trim() : "");
+        params.add("arguments", arguments != null ? arguments : new JsonObject());
+        root.add("params", params);
+        return GSON.toJson(root);
+    }
+
+    /**
+     * Extracts the JSON-RPC object payload from either plain JSON or an MCP Streamable HTTP SSE stream.
+     */
+    public static String extractJsonPayloadFromHttpBody(String rawBody, String contentType) {
+        if (rawBody == null) return "";
+        String trimmed = rawBody.trim();
+        boolean isSse = (contentType != null && contentType.toLowerCase(Locale.US).contains("text/event-stream"))
+                || trimmed.startsWith("event:")
+                || trimmed.startsWith("data:");
+        if (!isSse) return trimmed;
+
+        String lastJson = "";
+        String[] lines = trimmed.replace("\r\n", "\n").split("\n");
+        for (String line : lines) {
+            String t = line.trim();
+            if (t.startsWith("data:")) {
+                String data = t.substring(5).trim();
+                if (data.startsWith("{") && data.endsWith("}")) {
+                    lastJson = data;
+                }
+            }
+        }
+        return lastJson;
+    }
+
+    public static List<AiToolConnector.ToolSpec> parseToolsListResponse(String json) throws IOException {
+        List<AiToolConnector.ToolSpec> out = new ArrayList<>();
+        if (json == null || json.trim().isEmpty()) return out;
+        JsonElement el = JsonParser.parseString(json.trim());
+        if (!el.isJsonObject()) return out;
+        JsonObject root = el.getAsJsonObject();
+        checkJsonRpcError(root);
+        JsonObject result = root.has("result") && root.get("result").isJsonObject()
+                ? root.getAsJsonObject("result") : root;
+        if (!result.has("tools") || !result.get("tools").isJsonArray()) return out;
+        for (JsonElement item : result.getAsJsonArray("tools")) {
+            if (!item.isJsonObject()) continue;
+            JsonObject obj = item.getAsJsonObject();
+            String name = getStr(obj, "name");
+            if (name.isEmpty()) continue;
+            String desc = getStr(obj, "description");
+            String schema = "";
+            if (obj.has("inputSchema") && obj.get("inputSchema").isJsonObject()) {
+                schema = GSON.toJson(obj.getAsJsonObject("inputSchema"));
+            }
+            out.add(new AiToolConnector.ToolSpec(name, desc, schema));
+        }
+        return out;
+    }
+
+    public static String parseToolsCallResponse(String json) throws IOException {
+        if (json == null || json.trim().isEmpty()) return "";
+        JsonElement el = JsonParser.parseString(json.trim());
+        if (!el.isJsonObject()) return json.trim();
+        JsonObject root = el.getAsJsonObject();
+        checkJsonRpcError(root);
+        JsonObject result = root.has("result") && root.get("result").isJsonObject()
+                ? root.getAsJsonObject("result") : root;
+
+        StringBuilder sb = new StringBuilder();
+        if (result.has("content") && result.get("content").isJsonArray()) {
+            for (JsonElement item : result.getAsJsonArray("content")) {
+                if (!item.isJsonObject()) continue;
+                JsonObject c = item.getAsJsonObject();
+                String t = getStr(c, "text");
+                if (!t.isEmpty()) {
+                    if (sb.length() > 0) sb.append("\n\n");
+                    sb.append(t);
+                }
+            }
+        }
+        if (sb.length() == 0 && result.has("structuredContent")) {
+            sb.append(GSON.toJson(result.get("structuredContent")));
+        }
+        if (sb.length() == 0) {
+            sb.append(GSON.toJson(result));
+        }
+        return sb.toString().trim();
+    }
+
+    public static String uniqueSafeToolName(String rawName, Map<String, Integer> used) {
+        String clean = (rawName != null ? rawName.trim() : "tool").replaceAll("[^a-zA-Z0-9_-]", "_");
+        if (clean.isEmpty() || !Character.isLetter(clean.charAt(0))) {
+            clean = "t_" + clean;
+        }
+        if (clean.length() > 56) clean = clean.substring(0, 56);
+        Integer count = used.get(clean);
+        if (count == null) {
+            used.put(clean, 1);
+            return clean;
+        }
+        used.put(clean, count + 1);
+        return clean + "_" + (count + 1);
+    }
+
+    // =========================================================================
+    // HTTP transport helpers
+    // =========================================================================
+
+    private static final class McpHttpResult {
+        final String jsonPayload;
+        final String sessionId;
+
+        McpHttpResult(String jsonPayload, String sessionId) {
+            this.jsonPayload = jsonPayload;
+            this.sessionId = sessionId;
+        }
+    }
+
+    private static McpHttpResult postJsonRpc(
+            AiToolConnector conn, String jsonBody, String sessionId) throws IOException {
+        Request.Builder rb = new Request.Builder()
+                .url(conn.endpointUrl.trim())
+                .header("Accept", "application/json, text/event-stream")
+                .post(RequestBody.create(jsonBody, JSON_MEDIA));
+        if (sessionId != null && !sessionId.isEmpty()) {
+            rb.header("Mcp-Session-Id", sessionId);
+        }
+        applyConnectorAuthAndHeaders(rb, conn);
+
+        try (Response resp = MCP_HTTP.newCall(rb.build()).execute()) {
+            if (resp.isRedirect()) throw new IOException("MCP redirects are blocked for security");
+            String raw = readBoundedBody(resp.body());
+            if (!resp.isSuccessful()) {
+                throw new IOException("MCP HTTP " + resp.code()
+                        + (raw.isEmpty() ? "" : (": " + (raw.length() > 120 ? raw.substring(0, 120) : raw))));
+            }
+            String contentType = resp.header("Content-Type", "");
+            String payload = extractJsonPayloadFromHttpBody(raw, contentType);
+            String sid = resp.header("Mcp-Session-Id");
+            return new McpHttpResult(payload, sid);
+        }
+    }
+
+    private static void applyConnectorAuthAndHeaders(Request.Builder rb, AiToolConnector conn) {
+        if (conn.apiKey != null && !conn.apiKey.trim().isEmpty()) {
+            rb.header("Authorization", "Bearer " + conn.apiKey.trim());
+        }
+        if (conn.extraHeadersJson != null && !conn.extraHeadersJson.trim().isEmpty()) {
+            try {
+                JsonElement el = JsonParser.parseString(conn.extraHeadersJson);
+                if (el.isJsonObject()) {
+                    for (Map.Entry<String, JsonElement> e : el.getAsJsonObject().entrySet()) {
+                        if (e.getKey() != null && !e.getKey().trim().isEmpty()
+                                && e.getValue() != null && e.getValue().isJsonPrimitive()) {
+                            rb.header(e.getKey().trim(), e.getValue().getAsString());
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static String readBoundedBody(ResponseBody body) throws IOException {
+        if (body == null) return "";
+        BufferedSource src = body.source();
+        src.request(AiWebSearchClient.MAX_RESPONSE_BYTES + 1L);
+        long len = Math.min(src.getBuffer().size(), AiWebSearchClient.MAX_RESPONSE_BYTES);
+        return src.getBuffer().readString(len, StandardCharsets.UTF_8);
+    }
+
+    private static void checkJsonRpcError(JsonObject root) throws IOException {
+        if (root.has("error") && root.get("error").isJsonObject()) {
+            JsonObject err = root.getAsJsonObject("error");
+            String msg = getStr(err, "message");
+            throw new IOException("MCP error: " + (!msg.isEmpty() ? msg : GSON.toJson(err)));
+        }
+    }
+
+    private static JsonObject parseJsonObjectSafe(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return new JsonObject();
+        try {
+            JsonElement el = JsonParser.parseString(raw.trim());
+            if (el.isJsonObject()) return el.getAsJsonObject();
+        } catch (Throwable ignored) {}
+        return new JsonObject();
+    }
+
+    private static String getStr(JsonObject obj, String key) {
+        if (obj == null || !obj.has(key)) return "";
+        JsonElement el = obj.get(key);
+        return (el != null && el.isJsonPrimitive()) ? el.getAsString().trim() : "";
+    }
+}
