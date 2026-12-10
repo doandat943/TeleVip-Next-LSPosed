@@ -307,9 +307,7 @@ final class CopyAttributionSheet {
                         ssb.setSpan(new StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         break;
                     case BLOCKQUOTE:
-                        Object qSpan = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                                ? new QuoteSpan(p.accentBlue, CreditsSheet.dp(ctx, 3), CreditsSheet.dp(ctx, 8))
-                                : new QuoteSpan(p.accentBlue);
+                        Object qSpan = new QuoteSpan(p.accentBlue, CreditsSheet.dp(ctx, 3), CreditsSheet.dp(ctx, 8));
                         ssb.setSpan(qSpan, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         int quoteBg = Color.argb(p.light ? 20 : 34,
                                 Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue));

@@ -11,7 +11,7 @@ import java.util.Arrays;
 import java.util.Locale;
 
 /**
- * Framework-agnostic hooking & logging dispatcher backed by either Modern (libxposed) or Legacy backend.
+ * Framework hooking &amp; logging dispatcher backed by the Modern libxposed API 101+ backend.
  */
 public final class XposedCompat {
 
@@ -50,8 +50,7 @@ public final class XposedCompat {
 
     /**
      * Returns a human-readable identifier for the active Xposed framework implementation
-     * (e.g. {@code "Vector v1.0.0 (100) · API 102"}, {@code "LSPosed (Legacy API 93)"},
-     * or {@code "LSPatch (Legacy API 93)"}).
+     * (e.g. {@code "Vector v1.0.0 (100) · API 102"} or {@code "LSPosed v1.10.2 (7182) · API 101"}).
      */
     public static String getFrameworkSummary() {
         Backend b = backend;
@@ -95,38 +94,6 @@ public final class XposedCompat {
             sb.append(" · API ").append(apiVersion);
         }
         return sb.toString();
-    }
-
-    /** Infers and formats the Xposed framework name for Legacy API backends. */
-    public static String formatLegacyFrameworkSummary(
-            String bridgeTag,
-            String classLoaderDesc,
-            boolean hasLspatchMarker,
-            int xposedApiVersion) {
-        String name;
-        if (hasLspatchMarker) {
-            name = "LSPatch";
-        } else {
-            name = inferFrameworkFromToken(bridgeTag);
-            if (name.isEmpty()) {
-                name = inferFrameworkFromToken(classLoaderDesc);
-            }
-            if (name.isEmpty() && bridgeTag != null) {
-                String cleaned = bridgeTag.trim();
-                if (cleaned.endsWith("-Bridge")) {
-                    cleaned = cleaned.substring(0, cleaned.length() - "-Bridge".length()).trim();
-                }
-                if (!cleaned.isEmpty() && !"Xposed".equalsIgnoreCase(cleaned)) {
-                    name = cleaned;
-                }
-            }
-            if (name.isEmpty()) {
-                name = "Xposed";
-            }
-        }
-        return xposedApiVersion > 0
-                ? (name + " (Legacy API " + xposedApiVersion + ")")
-                : (name + " (Legacy)");
     }
 
     private static String inferFrameworkFromToken(String token) {

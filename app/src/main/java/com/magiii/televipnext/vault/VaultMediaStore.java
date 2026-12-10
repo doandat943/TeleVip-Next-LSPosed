@@ -408,49 +408,47 @@ public final class VaultMediaStore {
     }
 
     /**
-     * Exports a backed-up media file into the user's Downloads folder (API 29+ via MediaStore,
-     * returning a shareable {@code content://} Uri for {@code ACTION_VIEW}) or TeleVip's Vault
-     * directory on API 27–28.
+     * Exports a backed-up media file into the user's Downloads folder via MediaStore
+     * (returning a shareable {@code content://} Uri for {@code ACTION_VIEW}), falling back to
+     * app-private external storage if MediaStore insertion fails.
      */
     public static ExportResult exportToDownloads(Context ctx, File src) {
         if (ctx == null || src == null || !src.isFile() || src.length() <= 0L) return null;
         String mime = guessMimeType(src.getName());
         String displayName = "TeleVip_" + src.getName();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try {
-                String relPath = SmartSavePathBuilder.buildVaultExportRelativePath(StoragePathConfig.load());
-                ContentValues cv = new ContentValues();
-                cv.put(MediaStore.Downloads.DISPLAY_NAME, displayName);
-                cv.put(MediaStore.Downloads.MIME_TYPE, mime);
-                cv.put(MediaStore.Downloads.RELATIVE_PATH, relPath);
-                cv.put(MediaStore.Downloads.IS_PENDING, 1);
-                ContentResolver cr = ctx.getContentResolver();
-                Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
-                if (uri != null) {
-                    boolean wrote = false;
-                    try (InputStream in = new FileInputStream(src);
-                         OutputStream out = cr.openOutputStream(uri)) {
-                        if (out != null) {
-                            byte[] buf = new byte[COPY_BUF_BYTES];
-                            int n;
-                            while ((n = in.read(buf)) != -1) {
-                                out.write(buf, 0, n);
-                            }
-                            out.flush();
-                            wrote = true;
-                            ContentValues done = new ContentValues();
-                            done.put(MediaStore.Downloads.IS_PENDING, 0);
-                            try { cr.update(uri, done, null, null); } catch (Throwable ignored) {}
-                            return new ExportResult(uri, relPath + "/" + displayName, mime);
+        try {
+            String relPath = SmartSavePathBuilder.buildVaultExportRelativePath(StoragePathConfig.load());
+            ContentValues cv = new ContentValues();
+            cv.put(MediaStore.Downloads.DISPLAY_NAME, displayName);
+            cv.put(MediaStore.Downloads.MIME_TYPE, mime);
+            cv.put(MediaStore.Downloads.RELATIVE_PATH, relPath);
+            cv.put(MediaStore.Downloads.IS_PENDING, 1);
+            ContentResolver cr = ctx.getContentResolver();
+            Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+            if (uri != null) {
+                boolean wrote = false;
+                try (InputStream in = new FileInputStream(src);
+                     OutputStream out = cr.openOutputStream(uri)) {
+                    if (out != null) {
+                        byte[] buf = new byte[COPY_BUF_BYTES];
+                        int n;
+                        while ((n = in.read(buf)) != -1) {
+                            out.write(buf, 0, n);
                         }
-                    } finally {
-                        if (!wrote) {
-                            try { cr.delete(uri, null, null); } catch (Throwable ignored) {}
-                        }
+                        out.flush();
+                        wrote = true;
+                        ContentValues done = new ContentValues();
+                        done.put(MediaStore.Downloads.IS_PENDING, 0);
+                        try { cr.update(uri, done, null, null); } catch (Throwable ignored) {}
+                        return new ExportResult(uri, relPath + "/" + displayName, mime);
+                    }
+                } finally {
+                    if (!wrote) {
+                        try { cr.delete(uri, null, null); } catch (Throwable ignored) {}
                     }
                 }
-            } catch (Throwable ignored) {}
-        }
+            }
+        } catch (Throwable ignored) {}
         try {
             File baseDir = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
             if (baseDir == null) baseDir = ctx.getExternalFilesDir(null);

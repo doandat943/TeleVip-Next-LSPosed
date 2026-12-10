@@ -95,9 +95,7 @@ public final class ModuleSnapshot {
                 PackageInfo info = pm.getPackageInfo(modulePackage, 0);
                 if (info != null) {
                     pmVisible = true;
-                    pmVersionCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                            ? info.getLongVersionCode()
-                            : info.versionCode;
+                    pmVersionCode = info.getLongVersionCode();
                     pmVersionName = info.versionName;
                     pmLastUpdateTime = info.lastUpdateTime;
                     pmSourceDir = info.applicationInfo != null ? info.applicationInfo.sourceDir : null;

@@ -519,22 +519,18 @@ public final class HiddenChatsHooks {
         try {
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                NotificationChannel ch = new NotificationChannel(
-                        MASKED_CHANNEL_ID,
-                        Translator.get(Keys.HiddenChatsNotifMasked),
-                        NotificationManager.IMPORTANCE_DEFAULT);
-                nm.createNotificationChannel(ch);
-            }
+            NotificationChannel ch = new NotificationChannel(
+                    MASKED_CHANNEL_ID,
+                    Translator.get(Keys.HiddenChatsNotifMasked),
+                    NotificationManager.IMPORTANCE_DEFAULT);
+            nm.createNotificationChannel(ch);
             Intent launch = ctx.getPackageManager().getLaunchIntentForPackage(ctx.getPackageName());
             PendingIntent pi = launch != null
                     ? PendingIntent.getActivity(ctx, 0, launch,
                             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)
                     : null;
 
-            Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                    ? new Notification.Builder(ctx, MASKED_CHANNEL_ID)
-                    : new Notification.Builder(ctx);
+            Notification.Builder b = new Notification.Builder(ctx, MASKED_CHANNEL_ID);
             b.setSmallIcon(android.R.drawable.ic_dialog_email)
                     .setContentTitle(Translator.get(Keys.HiddenChatsMaskedTitle))
                     .setContentText(Translator.get(Keys.HiddenChatsMaskedBody))

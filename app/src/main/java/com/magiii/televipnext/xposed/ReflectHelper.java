@@ -11,7 +11,7 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Pure Java reflection helper replacing XposedHelpers without touching de.robv.android.xposed.
+ * Pure Java reflection helper with cached field, method, and constructor lookups.
  */
 public final class ReflectHelper {
 

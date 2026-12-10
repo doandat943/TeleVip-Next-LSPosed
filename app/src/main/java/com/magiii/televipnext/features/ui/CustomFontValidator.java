@@ -156,15 +156,11 @@ public final class CustomFontValidator {
     public static Typeface buildTypefaceSafe(File file, String variationSettings) {
         if (file == null || !file.isFile()) return null;
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Typeface.Builder builder = new Typeface.Builder(file);
-                if (variationSettings != null && !variationSettings.isEmpty()
-                        && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    builder.setFontVariationSettings(variationSettings);
-                }
-                return builder.build();
+            Typeface.Builder builder = new Typeface.Builder(file);
+            if (variationSettings != null && !variationSettings.isEmpty()) {
+                builder.setFontVariationSettings(variationSettings);
             }
-            return Typeface.createFromFile(file);
+            return builder.build();
         } catch (Throwable ignored) {
             return null;
         }

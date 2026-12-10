@@ -397,7 +397,6 @@ public final class StoragePathHooks {
     }
 
     private static void installContentResolverInsertHook() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
         BaseMethodHook insertHook = new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
@@ -450,12 +449,10 @@ public final class StoragePathHooks {
             Method m2 = ContentResolver.class.getDeclaredMethod("insert", Uri.class, ContentValues.class);
             HMethod.hookMethod(m2, insertHook);
         } catch (Throwable ignored) {}
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                Method m3 = ContentResolver.class.getDeclaredMethod("insert", Uri.class, ContentValues.class, Bundle.class);
-                HMethod.hookMethod(m3, insertHook);
-            } catch (Throwable ignored) {}
-        }
+        try {
+            Method m3 = ContentResolver.class.getDeclaredMethod("insert", Uri.class, ContentValues.class, Bundle.class);
+            HMethod.hookMethod(m3, insertHook);
+        } catch (Throwable ignored) {}
     }
 
     private static long extractDialogIdFromTlMessage(Object tlMsg) {

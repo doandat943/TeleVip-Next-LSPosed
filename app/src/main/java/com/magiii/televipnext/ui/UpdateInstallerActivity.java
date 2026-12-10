@@ -392,9 +392,7 @@ public class UpdateInstallerActivity extends Activity {
             }
         }
         PackageManager pm = getPackageManager();
-        int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                ? PackageManager.GET_SIGNING_CERTIFICATES
-                : PackageManager.GET_SIGNATURES;
+        int flags = PackageManager.GET_SIGNING_CERTIFICATES;
         PackageInfo archiveInfo = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), flags);
         if (archiveInfo == null || !getPackageName().equals(archiveInfo.packageName)) {
             return false;
@@ -407,7 +405,6 @@ public class UpdateInstallerActivity extends Activity {
         return true;
     }
 
-    @SuppressWarnings("deprecation")
     private PackageInfo getInstalledPackageInfo(PackageManager pm, int flags) {
         try {
             return pm.getPackageInfo(getPackageName(), flags);
@@ -416,21 +413,15 @@ public class UpdateInstallerActivity extends Activity {
         }
     }
 
-    @SuppressWarnings("deprecation")
     private static Set<String> extractCertHashes(PackageInfo info) {
         Set<String> hashes = new HashSet<>();
         if (info == null) return hashes;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            SigningInfo si = info.signingInfo;
-            if (si != null) {
-                Signature[] signers = si.hasMultipleSigners()
-                        ? si.getApkContentsSigners()
-                        : si.getSigningCertificateHistory();
-                addSignatureHashes(hashes, signers);
-            }
-        }
-        if (hashes.isEmpty() && info.signatures != null) {
-            addSignatureHashes(hashes, info.signatures);
+        SigningInfo si = info.signingInfo;
+        if (si != null) {
+            Signature[] signers = si.hasMultipleSigners()
+                    ? si.getApkContentsSigners()
+                    : si.getSigningCertificateHistory();
+            addSignatureHashes(hashes, signers);
         }
         return hashes;
     }
@@ -497,10 +488,7 @@ public class UpdateInstallerActivity extends Activity {
 
                 Intent statusIntent = new Intent(ACTION_INSTALL_SESSION_STATUS);
                 statusIntent.setPackage(getPackageName());
-                int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    piFlags |= PendingIntent.FLAG_MUTABLE;
-                }
+                int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE;
                 PendingIntent sender = PendingIntent.getBroadcast(this, sessionId, statusIntent, piFlags);
                 session.commit(sender.getIntentSender());
                 session.close();

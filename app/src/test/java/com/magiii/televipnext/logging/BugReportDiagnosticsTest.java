@@ -148,7 +148,7 @@ public class BugReportDiagnosticsTest {
     }
 
     @Test
-    public void frameworkDetectionIdentifiesModernAndLegacyFrameworks() {
+    public void frameworkDetectionIdentifiesModernFrameworks() {
         assertEquals(
                 "Vector v1.2.0 (120) · API 102",
                 XposedCompat.formatModernFrameworkSummary("Vector", "1.2.0", 120L, 102, "org.matrix.vector.XposedImpl"));
@@ -161,25 +161,6 @@ public class BugReportDiagnosticsTest {
         assertEquals(
                 "Modern Xposed · API 101",
                 XposedCompat.formatModernFrameworkSummary("", "", 0L, 101, "com.example.UnknownImpl"));
-
-        assertEquals(
-                "LSPosed (Legacy API 93)",
-                XposedCompat.formatLegacyFrameworkSummary("LSPosed-Bridge", "", false, 93));
-        assertEquals(
-                "LSPatch (Legacy API 93)",
-                XposedCompat.formatLegacyFrameworkSummary("LSPosed-Bridge", "", true, 93));
-        assertEquals(
-                "Vector (Legacy API 93)",
-                XposedCompat.formatLegacyFrameworkSummary("Vector-Bridge", "", false, 93));
-        assertEquals(
-                "EdXposed (Legacy API 93)",
-                XposedCompat.formatLegacyFrameworkSummary("EdXposed-Bridge", "", false, 93));
-        assertEquals(
-                "TaiChi (Legacy API 89)",
-                XposedCompat.formatLegacyFrameworkSummary("Xposed", "me.weishu.exposed.Loader", false, 89));
-        assertEquals(
-                "Xposed (Legacy)",
-                XposedCompat.formatLegacyFrameworkSummary("Xposed", "", false, 0));
     }
 
     @Test

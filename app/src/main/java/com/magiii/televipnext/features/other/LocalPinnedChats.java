@@ -1346,7 +1346,6 @@ public final class LocalPinnedChats {
             if (clsName.startsWith(selfName)
                     || "dalvik.system.VMStack".equals(clsName)
                     || "java.lang.Thread".equals(clsName)
-                    || clsName.startsWith("de.robv.android.xposed")
                     || clsName.startsWith("io.github.libxposed")
                     || clsName.startsWith("LSPHooker_")) {
                 continue;

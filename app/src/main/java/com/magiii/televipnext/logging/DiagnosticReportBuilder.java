@@ -493,8 +493,8 @@ public final class DiagnosticReportBuilder {
 
     /**
      * Saves the full diagnostic report as a plain-text file in the user's Downloads folder
-     * (API 29+ via MediaStore, returning a shareable {@code content://} URI) or TeleVip's
-     * internal storage fallback on API 27–28.
+     * via MediaStore (returning a shareable {@code content://} URI), falling back to TeleVip's
+     * internal storage if MediaStore insertion fails.
      */
     public static ExportedReport exportReportToDownloadsWithUri(Context ctx, String reportText) {
         if (ctx == null || reportText == null || reportText.isEmpty()) return null;
@@ -502,31 +502,29 @@ public final class DiagnosticReportBuilder {
                 + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".txt";
         byte[] bytes = reportText.getBytes(StandardCharsets.UTF_8);
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try {
-                ContentValues cv = new ContentValues();
-                cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
-                cv.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
-                cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-                ContentResolver cr = ctx.getContentResolver();
-                Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
-                if (uri != null) {
-                    boolean wrote = false;
-                    try (OutputStream os = cr.openOutputStream(uri)) {
-                        if (os != null) {
-                            os.write(bytes);
-                            os.flush();
-                            wrote = true;
-                            return new ExportedReport(uri, "Downloads/" + fileName);
-                        }
-                    } finally {
-                        if (!wrote) {
-                            try { cr.delete(uri, null, null); } catch (Throwable ignored) {}
-                        }
+        try {
+            ContentValues cv = new ContentValues();
+            cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+            cv.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
+            cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            ContentResolver cr = ctx.getContentResolver();
+            Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+            if (uri != null) {
+                boolean wrote = false;
+                try (OutputStream os = cr.openOutputStream(uri)) {
+                    if (os != null) {
+                        os.write(bytes);
+                        os.flush();
+                        wrote = true;
+                        return new ExportedReport(uri, "Downloads/" + fileName);
+                    }
+                } finally {
+                    if (!wrote) {
+                        try { cr.delete(uri, null, null); } catch (Throwable ignored) {}
                     }
                 }
-            } catch (Throwable ignored) {}
-        }
+            }
+        } catch (Throwable ignored) {}
 
         try {
             File outFile = new File(MessageStorage.getStorageFile(), fileName);
@@ -809,8 +807,7 @@ public final class DiagnosticReportBuilder {
             if (pi == null || pi.versionName == null) return new String[]{"", ""};
             String vn = ClientManager.normalizeVersion(pi.versionName);
             if (vn.isEmpty()) return new String[]{"", ""};
-            long code = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                    ? pi.getLongVersionCode() : pi.versionCode;
+            long code = pi.getLongVersionCode();
             String display = code > 0 ? ("v" + vn + " (" + code + ")") : ("v" + vn);
             return new String[]{vn, display};
         } catch (Throwable ignored) {

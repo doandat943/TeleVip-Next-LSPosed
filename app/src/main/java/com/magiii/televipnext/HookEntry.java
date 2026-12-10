@@ -18,8 +18,8 @@ import com.magiii.televipnext.updater.UpdateManager;
 import com.magiii.televipnext.utils.Utils;
 
 /**
- * Shared target-package initialization invoked by either ModernMainHook or legacy MainHook.
- * Must not reference de.robv.android.xposed or io.github.libxposed APIs.
+ * Target-package initialization invoked by ModernMainHook.
+ * Keeps target hook wiring decoupled from libxposed API classes.
  */
 public final class HookEntry {
 

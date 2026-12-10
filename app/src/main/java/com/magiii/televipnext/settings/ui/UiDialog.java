@@ -340,9 +340,7 @@ public final class UiDialog {
             Dialog dialog, FrameLayout scrim, LinearLayout card, boolean forInput, View focusTarget) {
         if (forInput) {
             scrim.setOnApplyWindowInsetsListener((v, insets) -> {
-                int imeBottom = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-                        ? insets.getInsets(WindowInsets.Type.ime()).bottom
-                        : insets.getSystemWindowInsetBottom();
+                int imeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom;
                 v.setPadding(0, 0, 0, imeBottom);
                 return insets;
             });

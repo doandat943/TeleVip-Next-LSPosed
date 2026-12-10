@@ -1480,7 +1480,7 @@ public final class CreditsSheet {
             if (pi == null || pi.versionName == null) return "";
             String vn = ClientManager.normalizeVersion(pi.versionName);
             if (vn.isEmpty()) return "";
-            long code = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? pi.getLongVersionCode() : pi.versionCode;
+            long code = pi.getLongVersionCode();
             return code > 0 ? ("v" + vn + " (" + code + ")") : ("v" + vn);
         } catch (Throwable ignored) {
             return "";

@@ -257,9 +257,7 @@ public class SettingsActivity {
         rootView.setClickable(true);
         rootView.setFocusable(true);
         rootView.setOnApplyWindowInsetsListener((v, insets) -> {
-            int navBottom = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-                    ? insets.getInsets(WindowInsets.Type.systemBars()).bottom
-                    : insets.getSystemWindowInsetBottom();
+            int navBottom = insets.getInsets(WindowInsets.Type.systemBars()).bottom;
             if (navBottom != appliedNavInsetBottom) {
                 appliedNavInsetBottom = navBottom;
                 lastNavPadBottom = navBottom + dp(28);
@@ -2643,9 +2641,7 @@ public class SettingsActivity {
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setPadding(dp(14), dp(8), dp(16), dp(8));
         pill.setBackground(UiDesign.createPillDrawable(p, dp(20)));
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            pill.setElevation(dp(4));
-        }
+        pill.setElevation(dp(4));
 
         pullHintIcon = new ImageView(context);
         pullHintIcon.setImageDrawable(UiDesign.UiIcons.searchIcon(p.textSecondary));
@@ -3121,15 +3117,13 @@ public class SettingsActivity {
 
     private void pulseHighlightRow(final View target, UiDesign.Palette p) {
         if (target == null || p == null) return;
-        final Drawable prevFg = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? target.getForeground() : null;
+        final Drawable prevFg = target.getForeground();
         final ColorDrawable overlay = new ColorDrawable(Color.argb(
                 p.light ? 56 : 78,
                 Color.red(p.accentBlue),
                 Color.green(p.accentBlue),
                 Color.blue(p.accentBlue)));
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            target.setForeground(overlay);
-        }
+        target.setForeground(overlay);
 
         ValueAnimator anim = ValueAnimator.ofInt(p.light ? 56 : 78, 0);
         anim.setStartDelay(160);
@@ -3138,16 +3132,12 @@ public class SettingsActivity {
         anim.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    target.setForeground(prevFg);
-                }
+                target.setForeground(prevFg);
             }
 
             @Override
             public void onAnimationCancel(Animator animation) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    target.setForeground(prevFg);
-                }
+                target.setForeground(prevFg);
             }
         });
         anim.start();

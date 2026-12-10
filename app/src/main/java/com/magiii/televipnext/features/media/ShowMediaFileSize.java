@@ -1204,14 +1204,11 @@ public class ShowMediaFileSize {
         Layout.Alignment align = template != null ? template.getAlignment() : Layout.Alignment.ALIGN_NORMAL;
         float mult = template != null ? template.getSpacingMultiplier() : 1.0f;
         float add = template != null ? template.getSpacingAdd() : 0.0f;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return StaticLayout.Builder.obtain(text, 0, text.length(), paint, width)
-                    .setAlignment(align)
-                    .setLineSpacing(add, mult)
-                    .setIncludePad(false)
-                    .build();
-        }
-        return new StaticLayout(text, paint, width, align, mult, add, false);
+        return StaticLayout.Builder.obtain(text, 0, text.length(), paint, width)
+                .setAlignment(align)
+                .setLineSpacing(add, mult)
+                .setIncludePad(false)
+                .build();
     }
 
     private static long extractDocumentSizeBytes(Object msgObj, Object owner, Object document) {

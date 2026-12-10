@@ -9,7 +9,7 @@ import java.lang.reflect.Method;
 import io.github.libxposed.api.XposedInterface;
 
 /**
- * Modern Xposed backend (libxposed API 101/102). Must never reference de.robv.android.xposed.
+ * Modern Xposed backend (libxposed API 101/102).
  */
 public final class ModernXposedBackend implements XposedCompat.Backend {
 

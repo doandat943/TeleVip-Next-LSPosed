@@ -938,7 +938,7 @@ public final class ConfirmSendingHooks {
     }
 
     private static boolean isMissingCallPermission(Activity activity, boolean videoCall) {
-        if (activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false;
+        if (activity == null) return false;
         try {
             if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 return true;

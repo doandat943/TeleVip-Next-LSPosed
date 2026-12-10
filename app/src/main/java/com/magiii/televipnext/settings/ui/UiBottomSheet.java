@@ -347,15 +347,10 @@ public final class UiBottomSheet {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         this.scrim.setOnApplyWindowInsetsListener((v, insets) -> {
-            int navBottom = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-                    ? insets.getInsets(WindowInsets.Type.systemBars()).bottom
-                    : insets.getSystemWindowInsetBottom();
-            int imeBottom = 0;
-            if (keyboardInsetsEnabled) {
-                imeBottom = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-                        ? insets.getInsets(WindowInsets.Type.ime()).bottom
-                        : Math.max(0, insets.getSystemWindowInsetBottom() - getNavBarHeight(activity));
-            }
+            int navBottom = insets.getInsets(WindowInsets.Type.systemBars()).bottom;
+            int imeBottom = keyboardInsetsEnabled
+                    ? insets.getInsets(WindowInsets.Type.ime()).bottom
+                    : 0;
             if (navBottom != appliedNavInsetBottom || imeBottom != appliedImeInsetBottom) {
                 appliedNavInsetBottom = navBottom;
                 appliedImeInsetBottom = imeBottom;

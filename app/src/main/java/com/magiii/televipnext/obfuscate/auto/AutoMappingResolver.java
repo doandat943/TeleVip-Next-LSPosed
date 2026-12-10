@@ -71,10 +71,7 @@ public class AutoMappingResolver {
     private static long getVersionCode(Context context) {
         try {
             PackageInfo pi = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                return pi.getLongVersionCode();
-            }
-            return pi.versionCode;
+            return pi.getLongVersionCode();
         } catch (Throwable t) {
             return -1L;
         }

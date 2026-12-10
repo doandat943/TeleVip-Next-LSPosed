@@ -1039,26 +1039,16 @@ public final class UiDesign {
         win.setDimAmount(light ? 0.26f : 0.48f);
         win.setStatusBarColor(Color.TRANSPARENT);
         win.setNavigationBarColor(Color.TRANSPARENT);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            win.setNavigationBarContrastEnforced(false);
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            win.setDecorFitsSystemWindows(false);
-        } else {
-            int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
-            if (light && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            }
-            win.getDecorView().setSystemUiVisibility(flags);
-        }
+        win.setNavigationBarContrastEnforced(false);
+        win.setDecorFitsSystemWindows(false);
     }
 
     /**
-     * Updates navigation bar icon contrast on API 30+ once the sheet Dialog window is shown.
+     * Updates navigation bar icon contrast once the sheet Dialog window is shown.
      */
     public static void applySheetSystemBarAppearance(Dialog dialog, boolean light) {
         Window win = dialog.getWindow();
-        if (win != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (win != null) {
             WindowInsetsController ic = win.getInsetsController();
             if (ic != null) {
                 int mask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;

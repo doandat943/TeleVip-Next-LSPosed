@@ -13,11 +13,8 @@ import android.graphics.RenderEffect;
 import android.graphics.RenderNode;
 import android.graphics.Shader;
 import android.graphics.Typeface;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-
-import androidx.annotation.RequiresApi;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextPaint;
@@ -254,9 +251,7 @@ public final class MessageFilterHooks {
         REHIDE_SYNC_HEIGHT.clear();
         REHIDE_DRAWN_SIDE.clear();
         CELL_BUBBLE_SHAPES.clear();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            BlurRenderNodeHelper.clear();
-        }
+        BlurRenderNodeHelper.clear();
         MAIN_HANDLER.post(() -> {
             List<Object> chatActivities;
             synchronized (LIVE_CHAT_ACTIVITIES) {
@@ -784,8 +779,7 @@ public final class MessageFilterHooks {
                     }
                     return true;
                 }
-                if (dec.displayMode == MessageFilterConfig.MODE_BLUR
-                        && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (dec.displayMode == MessageFilterConfig.MODE_BLUR) {
                     Canvas origCanvas = canvasHolder[0];
                     int cw = cell.getWidth();
                     int ch = cell.getHeight();
@@ -830,7 +824,7 @@ public final class MessageFilterHooks {
                     session = null;
                 }
                 Object blurEntry = session != null ? session.blurEntry : null;
-                if (session != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (session != null) {
                     if (session.bgDepth > 0) {
                         session.bgDepth = 0;
                         if (session.bgRecCanvas != null) {
@@ -876,7 +870,7 @@ public final class MessageFilterHooks {
                     // Inside ChatMessageCell#onDraw: redirect bubble background drawing away from
                     // the blurred content RenderNode into our crisp unblurred bg RenderNode.
                     ActiveBlurSession session = ACTIVE_BLUR_SESSION.get();
-                    if (session != null && session.cell == cell && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (session != null && session.cell == cell) {
                         if (session.bgDepth == 0 && !session.bgRecorded) {
                             session.bgRecCanvas = BlurRenderNodeHelper.beginBgRecording(
                                     session.blurEntry, cell.getWidth(), cell.getHeight());
@@ -903,7 +897,7 @@ public final class MessageFilterHooks {
 
             @Override
             public void onAfterBackgroundDraw(View cell, boolean insideOnDraw, boolean returnedTrue) {
-                if (!insideOnDraw || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+                if (!insideOnDraw) return;
                 ActiveBlurSession session = ACTIVE_BLUR_SESSION.get();
                 if (session == null || session.cell != cell) return;
                 if (returnedTrue) {
@@ -1431,7 +1425,7 @@ public final class MessageFilterHooks {
             resolveBlurFallbackRect(cell, bounds);
         }
 
-        if (blurEntry != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (blurEntry != null) {
             // Layer 1: crisp unblurred native Telegram bubble + curved tail + drop shadow (when drawn inside onDraw)
             BlurRenderNodeHelper.drawBgNodeIfPresent(canvas, blurEntry);
             // Layer 2: GPU-blurred message content strictly clipped to Telegram's exact MessageDrawable Path
@@ -1448,7 +1442,7 @@ public final class MessageFilterHooks {
                 BlurRenderNodeHelper.drawContentNode(canvas, blurEntry);
             }
         } else {
-            // API < 31 / software canvas fallback: still matches exact native bubble Path when available
+            // Software canvas fallback: still matches exact native bubble Path when available
             SCRIM_PAINT.setStyle(Paint.Style.FILL);
             SCRIM_PAINT.setColor(light ? Color.argb(236, 238, 243, 250) : Color.argb(236, 24, 33, 45));
             if (shape != null) {
@@ -1589,7 +1583,6 @@ public final class MessageFilterHooks {
         }
     }
 
-    @RequiresApi(Build.VERSION_CODES.S)
     private static final class BlurRenderNodeHelper {
         private static final long ASYNC_MEDIA_REFRESH_DELAY_MS = 280L;
         private static final int MAX_ASYNC_MEDIA_RECORDS = 3;

@@ -64,7 +64,7 @@ public final class HiddenChatsAuth {
             return;
         }
 
-        if (st.biometricEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        if (st.biometricEnabled) {
             if (tryBiometricUnlock(activity, () -> {
                 HiddenChatsSession.markUnlocked(false);
                 callback.onUnlocked(false);
@@ -96,7 +96,6 @@ public final class HiddenChatsAuth {
     }
 
     private static boolean tryBiometricUnlock(Activity activity, Runnable onSuccess, Runnable onFallbackToPin) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false;
         try {
             CancellationSignal cancel = new CancellationSignal();
             BiometricPrompt prompt = new BiometricPrompt.Builder(activity)

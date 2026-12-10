@@ -12,7 +12,6 @@ import io.github.libxposed.api.XposedModule;
 
 /**
  * Modern Xposed entry point (libxposed API 101/102).
- * Must never touch de.robv.android.xposed classes.
  */
 public class ModernMainHook extends XposedModule {
 

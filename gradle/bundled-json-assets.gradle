@@ -6,7 +6,7 @@
 def bundledAssetsDir = layout.buildDirectory.dir("generated/source/bundledAssets")
 
 android {
-    // Keep assets/xposed_init in APK, but avoid duplicating the bundled JSON assets.
+    // Avoid duplicating bundled JSON assets in the APK since they are embedded in BundledJsonAssets.
     androidResources {
         ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!credits.json:!lang'
     }

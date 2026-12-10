@@ -84,8 +84,8 @@ public final class SettingsBackupManager {
     }
 
     /**
-     * Writes UTF-8 JSON to the user's {@code Downloads/} folder via {@link MediaStore.Downloads} on
-     * Android 10+, falling back to {@code TeleVip/} app-private external storage on Android 8.1–9.
+     * Writes UTF-8 JSON to the user's {@code Downloads/} folder via {@link MediaStore.Downloads},
+     * falling back to app-private external downloads storage if MediaStore insertion fails.
      *
      * @return user-facing saved target label (e.g. {@code "Downloads/TeleVip_Settings_....json"}), or {@code null} on failure.
      */
@@ -93,35 +93,33 @@ public final class SettingsBackupManager {
         if (ctx == null || fileName == null || json == null) return null;
         byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try {
-                ContentValues cv = new ContentValues();
-                cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
-                cv.put(MediaStore.Downloads.MIME_TYPE, "application/json");
-                cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-                cv.put(MediaStore.Downloads.IS_PENDING, 1);
-                ContentResolver cr = ctx.getContentResolver();
-                Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
-                if (uri != null) {
-                    boolean wrote = false;
-                    try (OutputStream os = cr.openOutputStream(uri)) {
-                        if (os != null) {
-                            os.write(bytes);
-                            os.flush();
-                            wrote = true;
-                            ContentValues done = new ContentValues();
-                            done.put(MediaStore.Downloads.IS_PENDING, 0);
-                            try { cr.update(uri, done, null, null); } catch (Throwable ignored) {}
-                            return "Downloads/" + fileName;
-                        }
-                    } finally {
-                        if (!wrote) {
-                            try { cr.delete(uri, null, null); } catch (Throwable ignored) {}
-                        }
+        try {
+            ContentValues cv = new ContentValues();
+            cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+            cv.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+            cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            cv.put(MediaStore.Downloads.IS_PENDING, 1);
+            ContentResolver cr = ctx.getContentResolver();
+            Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+            if (uri != null) {
+                boolean wrote = false;
+                try (OutputStream os = cr.openOutputStream(uri)) {
+                    if (os != null) {
+                        os.write(bytes);
+                        os.flush();
+                        wrote = true;
+                        ContentValues done = new ContentValues();
+                        done.put(MediaStore.Downloads.IS_PENDING, 0);
+                        try { cr.update(uri, done, null, null); } catch (Throwable ignored) {}
+                        return "Downloads/" + fileName;
+                    }
+                } finally {
+                    if (!wrote) {
+                        try { cr.delete(uri, null, null); } catch (Throwable ignored) {}
                     }
                 }
-            } catch (Throwable ignored) {}
-        }
+            }
+        } catch (Throwable ignored) {}
 
         try {
             File baseDir = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);

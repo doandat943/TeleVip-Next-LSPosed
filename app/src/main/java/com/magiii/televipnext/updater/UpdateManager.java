@@ -243,9 +243,7 @@ public final class UpdateManager {
             boolean archiveValid = archiveInfo != null && MODULE_PACKAGE.equals(archiveInfo.packageName);
             if (!archiveValid) return;
 
-            long archiveVersionCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                    ? archiveInfo.getLongVersionCode()
-                    : archiveInfo.versionCode;
+            long archiveVersionCode = archiveInfo.getLongVersionCode();
             String archiveVersionName = archiveInfo.versionName;
             long newLastUpdateTime = intent.getLongExtra(EXTRA_MODULE_LAST_UPDATE_TIME, 0L);
 

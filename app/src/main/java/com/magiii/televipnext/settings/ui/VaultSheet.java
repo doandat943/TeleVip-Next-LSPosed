@@ -1420,36 +1420,34 @@ public final class VaultSheet {
             long ownerUserId,
             String ownerLabel,
             List<VaultModels.ChatNote> chatNotes) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try {
-                ContentValues cv = new ContentValues();
-                cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
-                cv.put(MediaStore.Downloads.MIME_TYPE, "application/zip");
-                cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-                cv.put(MediaStore.Downloads.IS_PENDING, 1);
-                ContentResolver cr = ctx.getContentResolver();
-                Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
-                if (uri != null) {
-                    boolean wrote = false;
-                    try (OutputStream os = cr.openOutputStream(uri)) {
-                        if (os != null) {
-                            VaultBackupCodec.ExportResult res = VaultBackupCodec.exportToZip(
-                                    os, deletedList, editedList, includeMedia,
-                                    accountState, ownerUserId, ownerLabel, chatNotes);
-                            wrote = true;
-                            ContentValues done = new ContentValues();
-                            done.put(MediaStore.Downloads.IS_PENDING, 0);
-                            try { cr.update(uri, done, null, null); } catch (Throwable ignored) {}
-                            return new ExportWriteOutcome("Downloads/" + fileName, res);
-                        }
-                    } finally {
-                        if (!wrote) {
-                            try { cr.delete(uri, null, null); } catch (Throwable ignored) {}
-                        }
+        try {
+            ContentValues cv = new ContentValues();
+            cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+            cv.put(MediaStore.Downloads.MIME_TYPE, "application/zip");
+            cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            cv.put(MediaStore.Downloads.IS_PENDING, 1);
+            ContentResolver cr = ctx.getContentResolver();
+            Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+            if (uri != null) {
+                boolean wrote = false;
+                try (OutputStream os = cr.openOutputStream(uri)) {
+                    if (os != null) {
+                        VaultBackupCodec.ExportResult res = VaultBackupCodec.exportToZip(
+                                os, deletedList, editedList, includeMedia,
+                                accountState, ownerUserId, ownerLabel, chatNotes);
+                        wrote = true;
+                        ContentValues done = new ContentValues();
+                        done.put(MediaStore.Downloads.IS_PENDING, 0);
+                        try { cr.update(uri, done, null, null); } catch (Throwable ignored) {}
+                        return new ExportWriteOutcome("Downloads/" + fileName, res);
+                    }
+                } finally {
+                    if (!wrote) {
+                        try { cr.delete(uri, null, null); } catch (Throwable ignored) {}
                     }
                 }
-            } catch (Throwable ignored) {}
-        }
+            }
+        } catch (Throwable ignored) {}
         try {
             File baseDir = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
             if (baseDir == null) baseDir = ctx.getExternalFilesDir(null);
