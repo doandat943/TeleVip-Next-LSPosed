@@ -515,6 +515,7 @@ public final class OutgoingReadTimeHook {
         }
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView lbl = new TextView(ctx);

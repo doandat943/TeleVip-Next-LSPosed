@@ -48,6 +48,7 @@ final class GhostModeSheet {
 
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.GhostOptionsAndExceptions), 0.88f, 680);
+            sheet.enableKeyboardInsets();
 
             UiBottomSheet.TabController tabs = sheet.setupTabs(
                     new String[]{
@@ -236,8 +237,7 @@ final class GhostModeSheet {
 
         int account = UserConfig.getSelectedAccount();
         Map<Long, String> dialogs = GhostConfig.getDialogsWithMode(mode);
-        WrapChipGroup group = new WrapChipGroup(
-                activity, UiSheetComponents.dp(activity, 8), UiSheetComponents.dp(activity, 8), rtl);
+        WrapChipGroup group = new WrapChipGroup(activity, 8f, 8f, rtl);
         int visibleCount = 0;
         for (Map.Entry<Long, String> e : dialogs.entrySet()) {
             final long did = e.getKey();
@@ -272,8 +272,7 @@ final class GhostModeSheet {
         holder.removeAllViews();
 
         Map<Long, GhostConfig.OverrideEntry> custom = GhostConfig.getCustomDialogs();
-        WrapChipGroup group = new WrapChipGroup(
-                activity, UiSheetComponents.dp(activity, 8), UiSheetComponents.dp(activity, 8), rtl);
+        WrapChipGroup group = new WrapChipGroup(activity, 8f, 8f, rtl);
         int account = UserConfig.getSelectedAccount();
         int visibleCount = 0;
         for (Map.Entry<Long, GhostConfig.OverrideEntry> e : custom.entrySet()) {
@@ -300,6 +299,7 @@ final class GhostModeSheet {
         chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         chip.setTypeface(mediumTf);
         chip.setSingleLine(true);
+        chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
         chip.setPadding(UiSheetComponents.dp(activity, 11), UiSheetComponents.dp(activity, 6),
                 UiSheetComponents.dp(activity, 11), UiSheetComponents.dp(activity, 6));
         GradientDrawable bg = new GradientDrawable();

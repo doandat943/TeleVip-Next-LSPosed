@@ -314,7 +314,8 @@ public final class VaultSheet {
         final LinearLayout chipsRow = new LinearLayout(activity);
         chipsRow.setOrientation(LinearLayout.HORIZONTAL);
         chipsRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        chipsScroll.addView(chipsRow, wrapWrap());
+        chipsScroll.addView(chipsRow, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams chipsLp = matchWrap();
         chipsLp.topMargin = dp(activity, 10);
         parent.addView(chipsScroll, chipsLp);
@@ -733,7 +734,8 @@ public final class VaultSheet {
         final LinearLayout chipsRow = new LinearLayout(activity);
         chipsRow.setOrientation(LinearLayout.HORIZONTAL);
         chipsRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        chipsScroll.addView(chipsRow, wrapWrap());
+        chipsScroll.addView(chipsRow, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams chipsLp = matchWrap();
         chipsLp.topMargin = dp(activity, 10);
         parent.addView(chipsScroll, chipsLp);
@@ -1067,21 +1069,21 @@ public final class VaultSheet {
 
         // 1. Storage Overview Card
         LinearLayout storageCard = createCard(activity, p);
-        storageCard.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 14));
-        storageCard.addView(createSectionCaption(activity, p, mediumTf, rtl, Translator.get(Keys.VaultSectionStorage)), matchWrap());
+        LinearLayout statsWrap = new LinearLayout(activity);
+        statsWrap.setOrientation(LinearLayout.VERTICAL);
+        statsWrap.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 10));
+        statsWrap.addView(createSectionCaption(activity, p, mediumTf, rtl, Translator.get(Keys.VaultSectionStorage)), matchWrap());
 
-        final TextView delStatVal = addStatRow(activity, storageCard, p, mediumTf, rtl, Translator.get(Keys.VaultTabDeleted), "0");
-        final TextView editStatVal = addStatRow(activity, storageCard, p, mediumTf, rtl, Translator.get(Keys.VaultTabEdited), "0");
-        final TextView notesStatVal = addStatRow(activity, storageCard, p, mediumTf, rtl, Translator.get(Keys.PrivateChatNotes), "0");
-        final TextView accStateStatVal = addStatRow(activity, storageCard, p, mediumTf, rtl, Translator.get(Keys.VaultAccountState), "0");
-        final TextView dbSizeVal = addStatRow(activity, storageCard, p, mediumTf, rtl, Translator.get(Keys.VaultStorageDb), "0 KB");
-        final TextView mediaSizeVal = addStatRow(activity, storageCard, p, mediumTf, rtl, Translator.get(Keys.VaultStorageMedia), "0 KB");
-        final TextView totalSizeVal = addStatRow(activity, storageCard, p, mediumTf, rtl, Translator.get(Keys.VaultStorageTotal), "0 KB");
+        final TextView delStatVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultTabDeleted), "0");
+        final TextView editStatVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultTabEdited), "0");
+        final TextView notesStatVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.PrivateChatNotes), "0");
+        final TextView accStateStatVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultAccountState), "0");
+        final TextView dbSizeVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultStorageDb), "0 KB");
+        final TextView mediaSizeVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultStorageMedia), "0 KB");
+        final TextView totalSizeVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultStorageTotal), "0 KB");
         totalSizeVal.setTextColor(p.accentBlue);
-        View storageDiv = CreditsSheet.createDivider(activity, p);
-        LinearLayout.LayoutParams sdLp = matchWrap();
-        sdLp.topMargin = dp(activity, 10);
-        storageCard.addView(storageDiv, sdLp);
+        storageCard.addView(statsWrap, matchWrap());
+        storageCard.addView(CreditsSheet.createDivider(activity, p));
         storageCard.addView(buildSwitchRow(activity, p, mediumTf, rtl,
                 Translator.get(Keys.VaultUnlimitedStorage),
                 Translator.get(Keys.VaultUnlimitedStorageDesc),
@@ -1950,6 +1952,7 @@ public final class VaultSheet {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(UiDesign.createCardDrawable(p, dp(activity, p.cardRadiusDp)));
+        card.setClipToOutline(true);
         card.setClipToPadding(false);
         return card;
     }

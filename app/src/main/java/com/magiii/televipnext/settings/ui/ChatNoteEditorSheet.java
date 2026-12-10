@@ -208,9 +208,9 @@ public final class ChatNoteEditorSheet {
                 }));
 
                 LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, CreditsSheet.dp(activity, 42), 1f);
-                dlp.rightMargin = CreditsSheet.dp(activity, 8);
+                dlp.setMarginEnd(CreditsSheet.dp(activity, 8));
                 LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, CreditsSheet.dp(activity, 42), 1f);
-                clp.rightMargin = CreditsSheet.dp(activity, 8);
+                clp.setMarginEnd(CreditsSheet.dp(activity, 8));
                 LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, CreditsSheet.dp(activity, 42), 1.3f);
                 actions.addView(delBtn, dlp);
                 actions.addView(copyBtn, clp);

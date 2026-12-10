@@ -249,6 +249,7 @@ public final class CreditsSheet {
         // Compact horizontal header: [40dp emblem] [AppName + VersionTag / Tagline]
         LinearLayout topRow = new LinearLayout(activity);
         topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
 
         ImageView emblem = new ImageView(activity);
@@ -261,6 +262,7 @@ public final class CreditsSheet {
 
         LinearLayout titleLine = new LinearLayout(activity);
         titleLine.setOrientation(LinearLayout.HORIZONTAL);
+        titleLine.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         titleLine.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
 
         TextView nameTv = new TextView(activity);
@@ -457,6 +459,7 @@ public final class CreditsSheet {
         card.addView(createDivider(activity, p));
         LinearLayout checkRow = new LinearLayout(activity);
         checkRow.setOrientation(LinearLayout.HORIZONTAL);
+        checkRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         checkRow.setGravity(Gravity.CENTER_VERTICAL);
         checkRow.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 12));
         checkRow.setMinimumHeight(dp(activity, 52));
@@ -523,6 +526,7 @@ public final class CreditsSheet {
 
         LinearLayout changelogHeader = new LinearLayout(activity);
         changelogHeader.setOrientation(LinearLayout.HORIZONTAL);
+        changelogHeader.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         changelogHeader.setGravity(Gravity.CENTER_VERTICAL);
 
         final TextView changelogTitle = new TextView(activity);
@@ -690,6 +694,7 @@ public final class CreditsSheet {
         final boolean rtl = Translator.isRtl();
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(activity, 16), dp(activity, 13), dp(activity, 16), dp(activity, 13));
         card.setMinimumHeight(dp(activity, 58));
@@ -746,6 +751,7 @@ public final class CreditsSheet {
 
         LinearLayout endGroup = new LinearLayout(activity);
         endGroup.setOrientation(LinearLayout.HORIZONTAL);
+        endGroup.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         endGroup.setGravity(Gravity.CENTER_VERTICAL);
         if (rtl) {
             chevLp.rightMargin = dp(activity, 6);
@@ -811,6 +817,7 @@ public final class CreditsSheet {
 
         LinearLayout headerRow = new LinearLayout(activity);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         headerRow.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         headerRow.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 10));
 
@@ -849,6 +856,7 @@ public final class CreditsSheet {
         final boolean rtl = Translator.isRtl();
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 12));
         row.setMinimumHeight(dp(activity, 52));
@@ -927,6 +935,7 @@ public final class CreditsSheet {
 
             LinearLayout row = new LinearLayout(activity);
             row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setMinimumHeight(dp(activity, 46));
             row.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
@@ -1111,6 +1120,7 @@ public final class CreditsSheet {
         final boolean rtl = Translator.isRtl();
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(activity, 16), dp(activity, 13), dp(activity, 16), dp(activity, 13));
         card.setMinimumHeight(dp(activity, 58));
@@ -1220,6 +1230,7 @@ public final class CreditsSheet {
 
         LinearLayout endGroup = new LinearLayout(activity);
         endGroup.setOrientation(LinearLayout.HORIZONTAL);
+        endGroup.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         endGroup.setGravity(Gravity.CENTER_VERTICAL);
         if (rtl) {
             chevLp.rightMargin = dp(activity, 6);
@@ -1355,6 +1366,7 @@ public final class CreditsSheet {
         final boolean rtl = Translator.isRtl();
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(activity, rtl ? 14 : 16), dp(activity, 11), dp(activity, rtl ? 16 : 14), dp(activity, 11));
         if (clickable) {
@@ -1390,6 +1402,7 @@ public final class CreditsSheet {
 
         LinearLayout nameLine = new LinearLayout(activity);
         nameLine.setOrientation(LinearLayout.HORIZONTAL);
+        nameLine.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         nameLine.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
 
         TextView nameTv = new TextView(activity);

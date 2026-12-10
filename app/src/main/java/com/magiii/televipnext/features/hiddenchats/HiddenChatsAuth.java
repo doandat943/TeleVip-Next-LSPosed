@@ -239,6 +239,7 @@ public final class HiddenChatsAuth {
         for (int r = 0; r < rows.length; r++) {
             LinearLayout rowLayout = new LinearLayout(activity);
             rowLayout.setOrientation(LinearLayout.HORIZONTAL);
+            rowLayout.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             rowLayout.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -260,6 +261,9 @@ public final class HiddenChatsAuth {
                 kbg.setCornerRadius(dp(activity, 14));
                 kbg.setColor(isOk ? p.accentBlue : p.accentSoft);
                 keyBtn.setBackground(kbg);
+                keyBtn.setForeground(UiDesign.createPillRippleOverlay(
+                        isOk ? Color.argb(48, 255, 255, 255) : p.ripple, dp(activity, 14)));
+                UiDesign.attachPressScale(keyBtn);
 
                 keyBtn.setOnClickListener(v -> {
                     v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);

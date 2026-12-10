@@ -135,6 +135,7 @@ final class SupportedClientsSheet {
 
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(CreditsSheet.dp(activity, rtl ? 14 : 16), CreditsSheet.dp(activity, 11),
                 CreditsSheet.dp(activity, rtl ? 16 : 14), CreditsSheet.dp(activity, 11));
@@ -156,6 +157,7 @@ final class SupportedClientsSheet {
 
         LinearLayout titleLine = new LinearLayout(activity);
         titleLine.setOrientation(LinearLayout.HORIZONTAL);
+        titleLine.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         titleLine.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
 
         TextView nameTv = new TextView(activity);
@@ -173,6 +175,11 @@ final class SupportedClientsSheet {
                 ? createCheckCircleBadge(activity, p.accentBlue)
                 : null;
 
+        LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        nameTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        nameTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+
         if (rtl) {
             if (checkBadge != null) {
                 LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
@@ -186,9 +193,9 @@ final class SupportedClientsSheet {
                 vLp.rightMargin = CreditsSheet.dp(activity, 6);
                 titleLine.addView(varPill, vLp);
             }
-            titleLine.addView(nameTv);
+            titleLine.addView(nameTv, nameLp);
         } else {
-            titleLine.addView(nameTv);
+            titleLine.addView(nameTv, nameLp);
             if (varPill != null) {
                 LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -202,7 +209,8 @@ final class SupportedClientsSheet {
                 titleLine.addView(checkBadge, cLp);
             }
         }
-        textCol.addView(titleLine);
+        textCol.addView(titleLine, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView pkgTv = new TextView(activity);
         pkgTv.setText(pkg);

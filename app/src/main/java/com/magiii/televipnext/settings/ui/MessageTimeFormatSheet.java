@@ -45,6 +45,7 @@ final class MessageTimeFormatSheet {
 
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.CustomMessageTimeFormat), 0.88f, 680);
+            sheet.enableKeyboardInsets();
             LinearLayout content = sheet.content;
 
             // Live preview card
@@ -69,9 +70,9 @@ final class MessageTimeFormatSheet {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             cardLp.topMargin = CreditsSheet.dp(activity, 12);
 
-            final EditText patternEt = createStyledInput(activity, p,
+            final EditText patternEt = createStyledInput(activity, p, rtl,
                     Translator.get(Keys.MessageTimePatternHint), working.pattern);
-            final EditText tzEt = createStyledInput(activity, p,
+            final EditText tzEt = createStyledInput(activity, p, rtl,
                     Translator.get(Keys.MessageTimeTimezoneHint), working.timezoneId);
 
             final Runnable[] syncChipsRef = new Runnable[2];
@@ -192,21 +193,10 @@ final class MessageTimeFormatSheet {
         return s;
     }
 
-    private static EditText createStyledInput(Context ctx, UiDesign.Palette p, String hint, String initial) {
-        EditText et = new EditText(ctx);
-        et.setHint(hint);
+    private static EditText createStyledInput(Context ctx, UiDesign.Palette p, boolean rtl, String hint, String initial) {
+        EditText et = UiSheetComponents.createInput(ctx, p, rtl, hint);
         et.setText(initial != null ? initial : "");
-        et.setSingleLine(true);
         et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        et.setTextColor(p.textPrimary);
-        et.setHintTextColor(p.textMuted);
-        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        et.setPadding(CreditsSheet.dp(ctx, 12), CreditsSheet.dp(ctx, 9),
-                CreditsSheet.dp(ctx, 12), CreditsSheet.dp(ctx, 9));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(CreditsSheet.dp(ctx, 10));
-        bg.setColor(p.divider);
-        et.setBackground(bg);
         return et;
     }
 

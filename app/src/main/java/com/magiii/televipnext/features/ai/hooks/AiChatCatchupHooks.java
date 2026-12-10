@@ -319,33 +319,14 @@ public final class AiChatCatchupHooks {
         card.addView(styleGroup, stLp);
 
         // Optional focus question
-        EditText focusEt = new EditText(activity);
-        focusEt.setHint(Translator.get(Keys.AiCatchupFocusHint));
-        focusEt.setHintTextColor(p.textMuted);
-        focusEt.setTextColor(p.textPrimary);
-        focusEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        focusEt.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
-        GradientDrawable inputBg = new GradientDrawable();
-        inputBg.setColor(p.light ? 0xFFF1F5F9 : 0xFF1A2230);
-        inputBg.setCornerRadius(dp(activity, 10));
-        inputBg.setStroke(Math.max(1, dp(activity, 1)), p.divider);
-        focusEt.setBackground(inputBg);
+        EditText focusEt = UiSheetComponents.createInput(activity, p, rtl, Translator.get(Keys.AiCatchupFocusHint));
         LinearLayout.LayoutParams flp = UiSheetComponents.matchWrap();
         flp.setMargins(padH, 0, padH, dp(activity, 14));
         card.addView(focusEt, flp);
 
         // Summarize CTA button
-        TextView runBtn = new TextView(activity);
-        runBtn.setText(Translator.get(Keys.AiCatchupRun));
-        runBtn.setTextColor(Color.WHITE);
-        runBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        runBtn.setTypeface(mediumTf);
-        runBtn.setGravity(Gravity.CENTER);
-        runBtn.setPadding(dp(activity, 16), dp(activity, 11), dp(activity, 16), dp(activity, 11));
-        GradientDrawable btnBg = new GradientDrawable();
-        btnBg.setColor(p.accentBlue);
-        btnBg.setCornerRadius(dp(activity, 12));
-        runBtn.setBackground(btnBg);
+        TextView runBtn = UiSheetComponents.createActionButton(
+                activity, p, mediumTf, Translator.get(Keys.AiCatchupRun), UiSheetComponents.BUTTON_PRIMARY);
         LinearLayout.LayoutParams blp = UiSheetComponents.matchWrap();
         blp.setMargins(padH, 0, padH, dp(activity, 16));
         runBtn.setOnClickListener(v -> {

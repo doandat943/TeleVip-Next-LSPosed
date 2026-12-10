@@ -37,7 +37,8 @@ final class AutoForwardSheet {
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.AutoForward), 0.88f, 640);
+                    activity, p, mediumTf, Translator.get(Keys.AutoForward), 0.88f, 660).setFixedHeight(true);
+            sheet.enableKeyboardInsets();
             LinearLayout content = sheet.content;
 
             final AutoForwardConfig.State state = AutoForwardConfig.loadCopy();
@@ -106,6 +107,8 @@ final class AutoForwardSheet {
                     title.setTextColor(p.textPrimary);
                     title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
                     title.setTypeface(mediumTf);
+                    title.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                    title.setTextAlignment(android.view.View.TEXT_ALIGNMENT_GRAVITY);
                     row.addView(title, UiSheetComponents.matchWrap());
 
                     StringBuilder meta = new StringBuilder();
@@ -121,6 +124,8 @@ final class AutoForwardSheet {
                     sub.setText(meta.toString());
                     sub.setTextColor(p.textSecondary);
                     sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f);
+                    sub.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                    sub.setTextAlignment(android.view.View.TEXT_ALIGNMENT_GRAVITY);
                     row.addView(sub, UiSheetComponents.matchWrap());
 
                     LinearLayout actions = new LinearLayout(activity);
@@ -174,9 +179,14 @@ final class AutoForwardSheet {
             Runnable onSaved) {
         final AutoForwardConfig.Rule draft = existing != null ? existing.copy() : new AutoForwardConfig.Rule();
 
-        LinearLayout box = new LinearLayout(activity);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int pad = UiSheetComponents.dp(activity, 4);
+        // Push rule editor as a sub-page on parentSheet so UiChatPickerPage stacks cleanly above it
+        LinearLayout page = parentSheet.pushPage(
+                Translator.get(existing != null ? Keys.AutoForwardEditRule : Keys.AutoForwardAddRule), null);
+        if (page == null) return;
+
+        int pad = UiSheetComponents.dp(activity, 14);
+        LinearLayout chatsCard = UiSheetComponents.createCard(activity, p);
+        chatsCard.setPadding(pad, pad, pad, pad);
 
         TextView srcBtn = UiSheetComponents.createActionButton(
                 activity, p, mediumTf,
@@ -190,7 +200,7 @@ final class AutoForwardSheet {
                     draft.sourceTitle = title;
                     srcBtn.setText(Translator.get(Keys.AutoForwardSourceChat) + ": " + title);
                 }));
-        box.addView(srcBtn, UiSheetComponents.matchWrap());
+        chatsCard.addView(srcBtn, UiSheetComponents.matchWrap());
 
         TextView dstBtn = UiSheetComponents.createActionButton(
                 activity, p, mediumTf,
@@ -204,11 +214,13 @@ final class AutoForwardSheet {
                     draft.targetTitle = title;
                     dstBtn.setText(Translator.get(Keys.AutoForwardTargetChat) + ": " + title);
                 }));
-        box.addView(dstBtn, UiSheetComponents.topMarginLp(activity, 8));
+        chatsCard.addView(dstBtn, UiSheetComponents.topMarginLp(activity, 8));
 
-        EditText kwEdit = UiDialog.createEditText(activity, Translator.get(Keys.AutoForwardKeywordHint), InputType.TYPE_CLASS_TEXT);
+        EditText kwEdit = UiSheetComponents.createInput(activity, p, rtl, Translator.get(Keys.AutoForwardKeywordHint));
+        kwEdit.setInputType(InputType.TYPE_CLASS_TEXT);
         kwEdit.setText(draft.keywordFilter);
-        box.addView(kwEdit, UiSheetComponents.topMarginLp(activity, 10));
+        chatsCard.addView(kwEdit, UiSheetComponents.topMarginLp(activity, 10));
+        page.addView(chatsCard, UiSheetComponents.matchWrap());
 
         LinearLayout optsCard = UiSheetComponents.createCard(activity, p);
         UiSheetComponents.addToggleRow(activity, p, null, rtl, optsCard,
@@ -220,29 +232,27 @@ final class AutoForwardSheet {
         UiSheetComponents.addToggleRow(activity, p, null, rtl, optsCard,
                 Translator.get(Keys.AutoForwardHideCaption), null,
                 () -> draft.hideCaption, v -> draft.hideCaption = v, null, true);
-        box.addView(optsCard, UiSheetComponents.topMarginLp(activity, 10));
-        box.setPadding(pad, pad, pad, pad);
+        page.addView(optsCard, UiSheetComponents.topMarginLp(activity, 12));
 
-        new UiDialog.Builder(activity)
-                .setTitle(Translator.get(existing != null ? Keys.AutoForwardEditRule : Keys.AutoForwardAddRule))
-                .setView(box)
-                .setPositiveButton(Translator.get(Keys.Done), () -> {
-                    if (draft.sourceDialogId == 0L || draft.targetDialogId == 0L
-                            || draft.sourceDialogId == draft.targetDialogId) {
-                        Toast.makeText(activity, Translator.get(Keys.AutoForwardInvalidChats), Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    draft.keywordFilter = kwEdit.getText() != null ? kwEdit.getText().toString().trim() : "";
-                    if (existing != null) {
-                        int idx = state.rules.indexOf(existing);
-                        if (idx >= 0) state.rules.set(idx, draft);
-                    } else if (state.rules.size() < AutoForwardConfig.MAX_RULES) {
-                        state.rules.add(draft);
-                    }
-                    if (onSaved != null) onSaved.run();
-                })
-                .setNegativeButton(Translator.get(Keys.Cancel), null)
-                .show();
+        TextView saveBtn = UiSheetComponents.createActionButton(
+                activity, p, mediumTf, Translator.get(Keys.Done), UiSheetComponents.BUTTON_PRIMARY);
+        saveBtn.setOnClickListener(v -> {
+            if (draft.sourceDialogId == 0L || draft.targetDialogId == 0L
+                    || draft.sourceDialogId == draft.targetDialogId) {
+                Toast.makeText(activity, Translator.get(Keys.AutoForwardInvalidChats), Toast.LENGTH_SHORT).show();
+                return;
+            }
+            draft.keywordFilter = kwEdit.getText() != null ? kwEdit.getText().toString().trim() : "";
+            if (existing != null) {
+                int idx = state.rules.indexOf(existing);
+                if (idx >= 0) state.rules.set(idx, draft);
+            } else if (state.rules.size() < AutoForwardConfig.MAX_RULES) {
+                state.rules.add(draft);
+            }
+            if (onSaved != null) onSaved.run();
+            parentSheet.popPage();
+        });
+        page.addView(saveBtn, UiSheetComponents.topMarginLp(activity, 12));
     }
 
     private interface SingleChatCallback {

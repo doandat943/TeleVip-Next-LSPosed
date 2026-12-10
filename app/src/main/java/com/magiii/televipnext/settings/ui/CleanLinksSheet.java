@@ -40,7 +40,7 @@ final class CleanLinksSheet {
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.CleanTrackingLinks), 0.88f, 640);
+                    activity, p, mediumTf, Translator.get(Keys.CleanTrackingLinks), 0.88f, 680);
             LinearLayout content = sheet.content;
 
             final CleanLinksConfig.State state = CleanLinksConfig.load().copy();
@@ -68,7 +68,7 @@ final class CleanLinksSheet {
             // 2. Cleaning, Routing & Preview Options Card
             optionsCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.CleanLinksOptionsSection),
-                    Color.rgb(139, 107, 255), UiDesign.ICON_GHOST));
+                    Color.rgb(139, 107, 255), UiDesign.ICON_CONNECTIONS));
 
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.CleanLinksIncoming), Translator.get(Keys.CleanLinksIncomingDesc),
@@ -120,7 +120,7 @@ final class CleanLinksSheet {
             // 3. ClearURLs Custom Rules File Card
             clearUrlsCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.CleanLinksClearUrlsSection),
-                    Color.rgb(42, 196, 155), UiDesign.ICON_GHOST));
+                    Color.rgb(42, 196, 155), UiDesign.ICON_VAULT));
 
             TextView statusTv = new TextView(activity);
             statusTv.setTextColor(p.textSecondary);
@@ -195,15 +195,9 @@ final class CleanLinksSheet {
 
     private static void showPreviewRulesDialog(
             Activity activity, UiDesign.Palette p, CleanLinksConfig.State state, Runnable onSaved) {
-        EditText edit = new EditText(activity);
+        EditText edit = UiDialog.createMultilineEditText(
+                activity, LinkPreviewFixer.DEFAULT_RULES, 6, true);
         edit.setText(state.linkPreviewRules != null ? state.linkPreviewRules : LinkPreviewFixer.DEFAULT_RULES);
-        edit.setTextColor(p.textPrimary);
-        edit.setHintTextColor(p.textSecondary);
-        edit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        edit.setTypeface(Typeface.MONOSPACE);
-        edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        edit.setMinLines(6);
-        edit.setGravity(Gravity.TOP | Gravity.START);
 
         new UiDialog.Builder(activity)
                 .setTitle(Translator.get(Keys.CleanLinksPreviewRulesBtn))

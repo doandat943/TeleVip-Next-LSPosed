@@ -440,7 +440,8 @@ public final class ComposeTranslateHooks {
                     activity, p, mediumTf, Translator.get(Keys.TranslatorBeforeSendDraft),
                     Color.rgb(14, 165, 233), UiDesign.ICON_MESSAGES));
 
-            UiSheetComponents.addActionRow(activity, p, mediumTf, rtl, draftCard,
+            final TextView[] draftRowRef = new TextView[1];
+            draftRowRef[0] = UiSheetComponents.addActionRow(activity, p, mediumTf, rtl, draftCard,
                     Translator.get(Keys.TranslatorBeforeSendDraft) + " (" + langRef[0].toUpperCase(Locale.US) + ")",
                     p.accentBlue, true, () -> {
                         EditText et = findComposerEditTextForFragment(chatFrag);
@@ -492,7 +493,7 @@ public final class ComposeTranslateHooks {
             LinearLayout langCard = UiSheetComponents.createCard(activity, p);
             langCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.TranslatorBeforeSendLang),
-                    Color.rgb(120, 92, 246), UiDesign.ICON_UI));
+                    Color.rgb(120, 92, 246), UiDesign.ICON_LANGUAGE));
 
             LinearLayout chipsContainer = new LinearLayout(activity);
             chipsContainer.setOrientation(LinearLayout.VERTICAL);
@@ -515,16 +516,23 @@ public final class ComposeTranslateHooks {
                     chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
                     chip.setTypeface(selected ? mediumTf : Typeface.DEFAULT);
                     chip.setTextColor(selected ? Color.WHITE : p.textPrimary);
+                    chip.setSingleLine(true);
+                    chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     chip.setPadding(UiSheetComponents.dp(activity, 11), UiSheetComponents.dp(activity, 6),
                             UiSheetComponents.dp(activity, 11), UiSheetComponents.dp(activity, 6));
                     GradientDrawable bg = new GradientDrawable();
                     bg.setColor(selected ? p.accentBlue : p.accentSoft);
                     bg.setCornerRadius(UiSheetComponents.dp(activity, 14));
                     chip.setBackground(bg);
+                    chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, UiSheetComponents.dp(activity, 14)));
                     UiDesign.attachPressScale(chip);
                     chip.setOnClickListener(v -> {
                         langRef[0] = code;
                         setChatConfig(dialogId, autoRef[0], langRef[0]);
+                        if (draftRowRef[0] != null) {
+                            draftRowRef[0].setText(Translator.get(Keys.TranslatorBeforeSendDraft)
+                                    + " (" + langRef[0].toUpperCase(Locale.US) + ")");
+                        }
                         rebuildLangs[0].run();
                     });
                     group.addView(chip);

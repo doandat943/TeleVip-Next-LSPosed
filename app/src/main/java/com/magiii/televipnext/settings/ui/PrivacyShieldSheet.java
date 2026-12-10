@@ -67,7 +67,7 @@ final class PrivacyShieldSheet {
             // 2. Telemetry & Leak Protection
             telemetryCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PrivacyShieldTelemetrySection),
-                    Color.rgb(90, 145, 255), UiDesign.ICON_GHOST));
+                    Color.rgb(90, 145, 255), UiDesign.ICON_VAULT));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, telemetryCard,
                     Translator.get(Keys.PrivacyShieldDisableAnalytics),
                     Translator.get(Keys.PrivacyShieldDisableAnalyticsDesc),
@@ -119,7 +119,7 @@ final class PrivacyShieldSheet {
             // 4. Drafts, Search & Secret Chat Guards
             draftsCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PrivacyShieldDraftsSection),
-                    Color.rgb(139, 107, 255), UiDesign.ICON_GHOST));
+                    Color.rgb(139, 107, 255), UiDesign.ICON_MESSAGES));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, draftsCard,
                     Translator.get(Keys.PrivacyShieldDisableDraftPreviews),
                     Translator.get(Keys.PrivacyShieldDisableDraftPreviewsDesc),
@@ -141,7 +141,7 @@ final class PrivacyShieldSheet {
             // 5. Device, Power-Off Accounts & Duress Safety
             safetyCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PrivacyShieldSafetySection),
-                    Color.rgb(235, 110, 90), UiDesign.ICON_GHOST));
+                    Color.rgb(235, 110, 90), UiDesign.ICON_DEVICES));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, safetyCard,
                     Translator.get(Keys.PrivacyShieldInstantLock),
                     Translator.get(Keys.PrivacyShieldInstantLockDesc),
@@ -152,9 +152,16 @@ final class PrivacyShieldSheet {
                     () -> state.receiveOnlyMode, v -> state.receiveOnlyMode = v, persistAndRefresh, true);
 
             // Power-off accounts (per-slot pause toggles 1..4)
-            UiSheetComponents.addCardHint(activity, p, rtl, safetyCard,
+            safetyCard.addView(UiSheetComponents.createDivider(activity, p));
+            TextView powerHint = UiSheetComponents.addCardHint(activity, p, rtl, safetyCard,
                     Translator.get(Keys.PrivacyShieldPowerOffAccounts) + " — "
                             + Translator.get(Keys.PrivacyShieldPowerOffAccountsDesc));
+            if (powerHint.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams hp = (LinearLayout.LayoutParams) powerHint.getLayoutParams();
+                hp.topMargin = UiSheetComponents.dp(activity, 10);
+                hp.bottomMargin = UiSheetComponents.dp(activity, 4);
+                powerHint.setLayoutParams(hp);
+            }
             for (int slot = 0; slot < 4; slot++) {
                 final int accountSlot = slot;
                 UiSheetComponents.addToggleRow(activity, p, null, rtl, safetyCard,

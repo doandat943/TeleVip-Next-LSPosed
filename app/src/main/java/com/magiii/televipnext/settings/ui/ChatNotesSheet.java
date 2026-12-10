@@ -227,6 +227,7 @@ final class ChatNotesSheet {
             LinearLayout card = new LinearLayout(activity);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+            card.setClipToOutline(true);
             card.setPadding(CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 12),
                     CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 10));
 
@@ -257,20 +258,28 @@ final class ChatNotesSheet {
             bodyLp.topMargin = CreditsSheet.dp(activity, 4);
             card.addView(bodyTv, bodyLp);
 
-            LinearLayout footer = new LinearLayout(activity);
-            footer.setOrientation(LinearLayout.HORIZONTAL);
-            footer.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams footLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            footLp.topMargin = CreditsSheet.dp(activity, 8);
-
             TextView dateTv = new TextView(activity);
             dateTv.setText(fmt.format(new Date(note.updatedAtMs)));
             dateTv.setTextColor(p.textSecondary);
             dateTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            footer.addView(dateTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            dateTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            dateTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams dateLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            dateLp.topMargin = CreditsSheet.dp(activity, 6);
+            card.addView(dateTv, dateLp);
+
+            LinearLayout footer = new LinearLayout(activity);
+            footer.setOrientation(LinearLayout.HORIZONTAL);
+            footer.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams footLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            footLp.topMargin = CreditsSheet.dp(activity, 4);
 
             TextView openAction = createMiniTextAction(activity, mediumTf, Translator.get(Keys.ChatNoteOpenChat), p.accentBlue);
+            openAction.setBackground(UiDesign.createPillRippleOverlay(p.ripple, CreditsSheet.dp(activity, 8)));
+            openAction.setPadding(CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 6),
+                    CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 6));
             openAction.setOnClickListener(v -> {
                 sheet.dismiss();
                 ChatNotesHooks.openChat(activity, note.dialogId);
@@ -278,6 +287,9 @@ final class ChatNotesSheet {
             footer.addView(openAction);
 
             TextView editAction = createMiniTextAction(activity, mediumTf, Translator.get(Keys.ChatNoteEdit), p.accentBlue);
+            editAction.setBackground(UiDesign.createPillRippleOverlay(p.ripple, CreditsSheet.dp(activity, 8)));
+            editAction.setPadding(CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 6),
+                    CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 6));
             editAction.setOnClickListener(v -> ChatNoteEditorSheet.show(
                     activity, note.account, note.dialogId, note.dialogTitle, () -> {
                         ChatNotesHooks.refreshAllBanners();
@@ -287,6 +299,9 @@ final class ChatNotesSheet {
             footer.addView(editAction);
 
             TextView copyAction = createMiniTextAction(activity, mediumTf, Translator.get(Keys.SafeLinkPreviewCopy), p.textSecondary);
+            copyAction.setBackground(UiDesign.createPillRippleOverlay(p.ripple, CreditsSheet.dp(activity, 8)));
+            copyAction.setPadding(CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 6),
+                    CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 6));
             copyAction.setOnClickListener(v -> {
                 try {
                     ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -297,6 +312,9 @@ final class ChatNotesSheet {
             footer.addView(copyAction);
 
             TextView delAction = createMiniTextAction(activity, mediumTf, Translator.get(Keys.ChatNoteDelete), Color.rgb(229, 72, 77));
+            delAction.setBackground(UiDesign.createPillRippleOverlay(p.ripple, CreditsSheet.dp(activity, 8)));
+            delAction.setPadding(CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 6),
+                    CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 6));
             delAction.setOnClickListener(v -> MessageStorage.getStorage().post(() -> {
                 VaultDatabase db = VaultDatabase.getInstance();
                 if (db != null) db.deleteNoteSync(note.account, note.dialogId);

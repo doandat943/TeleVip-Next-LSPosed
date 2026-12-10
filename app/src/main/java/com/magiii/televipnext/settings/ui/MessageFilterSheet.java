@@ -123,7 +123,7 @@ public final class MessageFilterSheet {
                     : (dialogId != 0L ? MessageSnapshotExtractor.resolveLocalPeerTitle(dialogId) : null);
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.FilterQuickTitle), resolvedTitle, 0.88f, 680);
+                    activity, p, mediumTf, Translator.get(Keys.FilterQuickTitle), resolvedTitle, 0.88f, 680).setFixedHeight(true);
             sheet.enableKeyboardInsets();
             TextView toastView = sheet.attachToastOverlay();
             LinearLayout content = sheet.content;
@@ -916,7 +916,8 @@ public final class MessageFilterSheet {
             }));
 
             impUrlBtn.setOnClickListener(v -> {
-                EditText urlEt = UiDialog.createEditText(activity, "https://example.com/anti-ad.txt", InputType.TYPE_TEXT_VARIATION_URI);
+                EditText urlEt = UiDialog.createEditText(activity, "https://example.com/anti-ad.txt",
+                        InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
                 new UiDialog.Builder(activity)
                         .setTitle(Translator.get(Keys.FilterSyncUrl))
                         .setView(urlEt)
@@ -2241,6 +2242,7 @@ public final class MessageFilterSheet {
         chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         chip.setTypeface(tf);
         chip.setSingleLine(true);
+        chip.setEllipsize(TextUtils.TruncateAt.END);
         chip.setPadding(dp(ctx, 11), dp(ctx, 6), dp(ctx, 11), dp(ctx, 6));
         chip.setBackground(new GradientDrawable());
         chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(ctx, 13)));
@@ -2258,6 +2260,7 @@ public final class MessageFilterSheet {
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         tv.setTypeface(tf);
         tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
         tv.setGravity(Gravity.CENTER);
         tv.setPadding(dp(ctx, 14), dp(ctx, 9), dp(ctx, 14), dp(ctx, 9));
         tv.setBackground(primary ? UiDesign.createPrimaryButtonDrawable(p, r) : UiDesign.createPillDrawable(p, r));

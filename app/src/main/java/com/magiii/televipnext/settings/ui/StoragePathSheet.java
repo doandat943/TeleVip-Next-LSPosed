@@ -140,6 +140,9 @@ final class StoragePathSheet {
                 chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
                 chip.setTypeface(mediumTf);
                 chip.setGravity(Gravity.CENTER);
+                chip.setSingleLine(true);
+                chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                chip.setMinimumHeight(CreditsSheet.dp(activity, 36));
                 chip.setPadding(CreditsSheet.dp(activity, 6), CreditsSheet.dp(activity, 8),
                         CreditsSheet.dp(activity, 6), CreditsSheet.dp(activity, 8));
                 chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipRadius));
@@ -150,7 +153,7 @@ final class StoragePathSheet {
                 });
                 chips[i] = chip;
                 LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (i > 0) clp.leftMargin = CreditsSheet.dp(activity, 6);
+                if (i > 0) clp.setMarginStart(CreditsSheet.dp(activity, 6));
                 chipRow.addView(chip, clp);
             }
             modeABox.addView(chipRow, matchWrap());
@@ -174,31 +177,24 @@ final class StoragePathSheet {
             inputRow.setOrientation(LinearLayout.HORIZONTAL);
             inputRow.setGravity(Gravity.CENTER_VERTICAL);
 
-            EditText customPathEt = new EditText(activity);
-            customPathEt.setHint("/sdcard/Telegram");
+            EditText customPathEt = UiSheetComponents.createInput(activity, p, rtl, "/sdcard/Telegram");
             customPathEt.setText(state.customMediaPath);
-            customPathEt.setSingleLine(true);
-            customPathEt.setTextColor(p.textPrimary);
-            customPathEt.setHintTextColor(p.textSecondary);
             customPathEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-            customPathEt.setPadding(CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 9),
-                    CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 9));
-            customPathEt.setBackground(UiDesign.createPillDrawable(p, CreditsSheet.dp(activity, 10)));
 
             TextView testBtn = UiSheetComponents.createActionButton(
                     activity, p, mediumTf, Translator.get(Keys.StorageTestPathBtn), UiSheetComponents.BUTTON_PRIMARY);
             testBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            testBtn.setPadding(CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 9),
-                    CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 9));
 
             LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            etLp.rightMargin = CreditsSheet.dp(activity, 8);
+            etLp.setMarginEnd(CreditsSheet.dp(activity, 8));
             inputRow.addView(customPathEt, etLp);
             inputRow.addView(testBtn);
             customPathBox.addView(inputRow, matchWrap());
 
             TextView probeStatusTv = new TextView(activity);
             probeStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            probeStatusTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            probeStatusTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             probeStatusTv.setVisibility(View.GONE);
             LinearLayout.LayoutParams psLp = matchWrap();
             psLp.topMargin = CreditsSheet.dp(activity, 6);

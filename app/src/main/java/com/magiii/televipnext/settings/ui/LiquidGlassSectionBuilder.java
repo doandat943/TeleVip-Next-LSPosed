@@ -58,6 +58,7 @@ final class LiquidGlassSectionBuilder {
         if (p.usesInsideSectionHeaders) {
             LinearLayout headerRow = new LinearLayout(context);
             headerRow.setOrientation(LinearLayout.HORIZONTAL);
+            headerRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             headerRow.setGravity((isRtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
             headerRow.setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 12));
 
@@ -97,6 +98,7 @@ final class LiquidGlassSectionBuilder {
             // Outside header row: quiet accent title + borderless Reset action
             LinearLayout headerRow = new LinearLayout(context);
             headerRow.setOrientation(LinearLayout.HORIZONTAL);
+            headerRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             headerRow.setGravity(Gravity.CENTER_VERTICAL);
             headerRow.setPadding(dp(context, 16), dp(context, 2), dp(context, 16), dp(context, 7));
 
@@ -130,6 +132,7 @@ final class LiquidGlassSectionBuilder {
         // Mode selector row (first row -> no top divider)
         LinearLayout modeRow = new LinearLayout(context);
         modeRow.setOrientation(LinearLayout.HORIZONTAL);
+        modeRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         modeRow.setGravity(Gravity.CENTER_VERTICAL);
         modeRow.setPadding(dp(context, 16), dp(context, 13), dp(context, 16), dp(context, 13));
         modeRow.setMinimumHeight(dp(context, 52));
@@ -212,15 +215,16 @@ final class LiquidGlassSectionBuilder {
             chip.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             chip.setGravity(Gravity.CENTER);
             chip.setSingleLine(true);
+            chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
             chip.setPadding(dp(context, 6), dp(context, 8), dp(context, 6), dp(context, 8));
+            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(context, p.usesFloatingChrome ? 11f : 9f)));
             UiDesign.attachPressScale(chip);
             presetChips[i] = chip;
 
             LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             if (i > 0) {
-                if (isRtl) chipLp.rightMargin = dp(context, 8);
-                else chipLp.leftMargin = dp(context, 8);
+                chipLp.setMarginStart(dp(context, 8));
             }
             chipsRow.addView(chip, chipLp);
         }
@@ -282,6 +286,7 @@ final class LiquidGlassSectionBuilder {
         tuningBox.addView(createDivider(context, p, isRtl, dp(context, 16)));
         LinearLayout expandRow = new LinearLayout(context);
         expandRow.setOrientation(LinearLayout.HORIZONTAL);
+        expandRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         expandRow.setGravity(Gravity.CENTER_VERTICAL);
         expandRow.setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14));
         expandRow.setMinimumHeight(dp(context, 56));
@@ -377,6 +382,7 @@ final class LiquidGlassSectionBuilder {
 
         LinearLayout topRow = new LinearLayout(context);
         topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
 
         LinearLayout textCol = buildTitleDescColumn(

@@ -369,7 +369,7 @@ final class ContributorsSheet {
         final boolean rtl = Translator.isRtl();
         int avatarColor = CreditsSheet.resolveAutoAvatarColor(contributor.login, p.accentBlue);
         int rank = index + 1;
-        int rankAccent = resolveRankAccent(rank, p.accentBlue);
+        int rankAccent = resolveRankAccent(rank, p.light, p.accentBlue);
         int rankSoft = Color.argb(p.light ? 34 : 46,
                 Color.red(rankAccent), Color.green(rankAccent), Color.blue(rankAccent));
 
@@ -510,10 +510,10 @@ final class ContributorsSheet {
         return tile;
     }
 
-    private static int resolveRankAccent(int rank, int fallback) {
-        if (rank == 1) return Color.rgb(245, 158, 11);
-        if (rank == 2) return Color.rgb(148, 163, 184);
-        if (rank == 3) return Color.rgb(217, 119, 6);
+    private static int resolveRankAccent(int rank, boolean light, int fallback) {
+        if (rank == 1) return light ? Color.rgb(180, 83, 9) : Color.rgb(245, 158, 11);
+        if (rank == 2) return light ? Color.rgb(71, 85, 105) : Color.rgb(148, 163, 184);
+        if (rank == 3) return light ? Color.rgb(154, 52, 18) : Color.rgb(217, 119, 6);
         return fallback;
     }
 }

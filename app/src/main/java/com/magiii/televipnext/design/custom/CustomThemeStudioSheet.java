@@ -127,10 +127,10 @@ public final class CustomThemeStudioSheet {
                     Translator.get(Keys.DesignCustomImportJson), UiSheetComponents.BUTTON_SECONDARY);
             TextView exportBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
                     Translator.get(Keys.DesignCustomExportJson), UiSheetComponents.BUTTON_SECONDARY);
-            LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, dp(activity, 40), 1f);
-            b1.rightMargin = dp(activity, 8);
+            LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, dp(activity, 42), 1f);
+            b1.setMarginEnd(dp(activity, 8));
             ioBtns.addView(importBtn, b1);
-            ioBtns.addView(exportBtn, new LinearLayout.LayoutParams(0, dp(activity, 40), 1f));
+            ioBtns.addView(exportBtn, new LinearLayout.LayoutParams(0, dp(activity, 42), 1f));
             ioCard.addView(ioBtns);
             content.addView(ioCard, UiSheetComponents.topMarginLp(activity, 12));
 

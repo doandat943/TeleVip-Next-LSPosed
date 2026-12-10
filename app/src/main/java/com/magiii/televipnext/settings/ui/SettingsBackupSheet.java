@@ -921,6 +921,7 @@ public final class SettingsBackupSheet {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(UiDesign.createCardDrawable(p, dp(activity, p.cardRadiusDp)));
+        card.setClipToOutline(true);
         card.setClipToPadding(false);
         return card;
     }

@@ -67,16 +67,19 @@ public final class AutoReplySheet {
         // Reply message editor card
         LinearLayout msgCard = UiSheetComponents.createCard(activity, p);
         int pad = UiSheetComponents.dp(activity, 14);
-        msgCard.setPadding(pad, pad, pad, pad);
-        UiSheetComponents.addCardHint(activity, p, rtl, msgCard, Translator.get(Keys.AutoReplyMessageLabel));
+        TextView msgLabel = UiSheetComponents.addCardHint(activity, p, rtl, msgCard, Translator.get(Keys.AutoReplyMessageLabel));
+        if (msgLabel.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+            LinearLayout.LayoutParams lblLp = (LinearLayout.LayoutParams) msgLabel.getLayoutParams();
+            lblLp.setMargins(pad, pad, pad, UiSheetComponents.dp(activity, 6));
+            msgLabel.setLayoutParams(lblLp);
+        }
 
         EditText replyEt = UiSheetComponents.createInput(activity, p, rtl, AutoReplyConfig.DEFAULT_REPLY_TEXT);
         replyEt.setSingleLine(false);
         replyEt.setMaxLines(4);
         replyEt.setText(state.replyText);
         LinearLayout.LayoutParams rlp = UiSheetComponents.matchWrap();
-        rlp.topMargin = UiSheetComponents.dp(activity, 6);
-        rlp.bottomMargin = UiSheetComponents.dp(activity, 10);
+        rlp.setMargins(pad, 0, pad, UiSheetComponents.dp(activity, 10));
         msgCard.addView(replyEt, rlp);
 
         TextView saveMsgBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
@@ -85,8 +88,10 @@ public final class AutoReplySheet {
             state.replyText = replyEt.getText().toString().trim();
             persist.run();
         });
-        msgCard.addView(saveMsgBtn, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, UiSheetComponents.dp(activity, 42)));
+        LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, UiSheetComponents.dp(activity, 42));
+        sblp.setMargins(pad, 0, pad, pad);
+        msgCard.addView(saveMsgBtn, sblp);
 
         LinearLayout.LayoutParams mlp = UiSheetComponents.matchWrap();
         mlp.bottomMargin = UiSheetComponents.dp(activity, 10);
@@ -115,7 +120,8 @@ public final class AutoReplySheet {
 
         // Excluded chats card
         LinearLayout exCard = UiSheetComponents.createCard(activity, p);
-        UiSheetComponents.addActionRow(activity, p, mediumTf, rtl, exCard,
+        final TextView[] exRowRef = new TextView[1];
+        exRowRef[0] = UiSheetComponents.addActionRow(activity, p, mediumTf, rtl, exCard,
                 Translator.get(Keys.AutoReplyExcludedChats) + " (" + state.excludedChats.size() + ")",
                 p.accentBlue,
                 false,
@@ -123,7 +129,13 @@ public final class AutoReplySheet {
                         activity, sheet, p, mediumTf, rtl,
                         Translator.get(Keys.AutoReplyExcludedChats),
                         UiChatPickerPage.forMap(state.excludedChats),
-                        persist));
+                        () -> {
+                            persist.run();
+                            if (exRowRef[0] != null) {
+                                exRowRef[0].setText(Translator.get(Keys.AutoReplyExcludedChats)
+                                        + " (" + state.excludedChats.size() + ")");
+                            }
+                        }));
         UiSheetComponents.addCardHint(activity, p, rtl, exCard, Translator.get(Keys.AutoReplyExcludedChatsDesc));
         sheet.content.addView(exCard, UiSheetComponents.matchWrap());
 

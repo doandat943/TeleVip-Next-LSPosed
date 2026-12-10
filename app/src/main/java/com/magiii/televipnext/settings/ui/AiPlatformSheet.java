@@ -1492,8 +1492,8 @@ public final class AiPlatformSheet {
             copy.builtin = false;
             copy.title = displayTitle;
             copy.description = displayDesc;
-            sheet.popPage();
-            openActionEditor(activity, sheet, p, mediumTf, rtl, copy, true, showToast, onChanged);
+            sheet.popPageThen(() ->
+                    openActionEditor(activity, sheet, p, mediumTf, rtl, copy, true, showToast, onChanged));
         });
         LinearLayout.LayoutParams blp = UiSheetComponents.matchWrap();
         blp.topMargin = dp(activity, 14);
@@ -2325,6 +2325,7 @@ public final class AiPlatformSheet {
         chip.setTypeface(selected ? mediumTf : Typeface.DEFAULT);
         chip.setTextColor(selected ? Color.WHITE : p.textPrimary);
         chip.setSingleLine(true);
+        chip.setEllipsize(TextUtils.TruncateAt.END);
         chip.setPadding(dp(activity, 11), dp(activity, 6), dp(activity, 11), dp(activity, 6));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(selected ? p.accentBlue : p.accentSoft);
@@ -2342,6 +2343,7 @@ public final class AiPlatformSheet {
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         btn.setTypeface(mediumTf);
         btn.setSingleLine(true);
+        btn.setEllipsize(TextUtils.TruncateAt.END);
         btn.setPadding(dp(activity, 14), dp(activity, 8), dp(activity, 14), dp(activity, 8));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(bgColor);

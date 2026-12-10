@@ -278,7 +278,6 @@ public final class AiMessageMenuHooks {
 
         // 1. Message preview + optional recent context toggle
         LinearLayout previewCard = UiSheetComponents.createCard(activity, p);
-        previewCard.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 12));
         LinearLayout.LayoutParams pclp = UiSheetComponents.matchWrap();
         pclp.bottomMargin = dp(activity, 10);
 
@@ -290,7 +289,10 @@ public final class AiMessageMenuHooks {
         previewTv.setTextColor(p.textSecondary);
         previewTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         previewTv.setLineSpacing(dp(activity, 2f), 1f);
-        previewCard.addView(previewTv);
+        previewTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        previewTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        previewTv.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 12));
+        previewCard.addView(previewTv, UiSheetComponents.matchWrap());
 
         final boolean[] includeContext = {false};
         if (recentContextProvider != null && dialogId != 0L) {
@@ -314,19 +316,8 @@ public final class AiMessageMenuHooks {
         askRow.setOrientation(LinearLayout.HORIZONTAL);
         askRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        EditText askEt = new EditText(activity);
-        askEt.setHint(Translator.get(Keys.AiAskAboutMessageHint));
-        askEt.setHintTextColor(p.textMuted);
-        askEt.setTextColor(p.textPrimary);
-        askEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        askEt.setSingleLine(true);
+        EditText askEt = UiSheetComponents.createInput(activity, p, rtl, Translator.get(Keys.AiAskAboutMessageHint));
         askEt.setImeOptions(EditorInfo.IME_ACTION_SEND);
-        askEt.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8));
-        GradientDrawable inputBg = new GradientDrawable();
-        inputBg.setColor(p.light ? 0xFFF1F5F9 : 0xFF1A2230);
-        inputBg.setCornerRadius(dp(activity, 12));
-        inputBg.setStroke(Math.max(1, dp(activity, 0.75f)), p.divider);
-        askEt.setBackground(inputBg);
         askRow.addView(askEt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         Runnable submitCustom = () -> {
@@ -354,19 +345,11 @@ public final class AiMessageMenuHooks {
             return false;
         });
 
-        TextView goBtn = new TextView(activity);
-        goBtn.setText(Translator.get(Keys.AiSend));
-        goBtn.setTextColor(Color.WHITE);
-        goBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        goBtn.setTypeface(mediumTf);
-        goBtn.setPadding(dp(activity, 14), dp(activity, 8), dp(activity, 14), dp(activity, 8));
-        GradientDrawable goBg = new GradientDrawable();
-        goBg.setColor(p.accentBlue);
-        goBg.setCornerRadius(dp(activity, 12));
-        goBtn.setBackground(goBg);
+        TextView goBtn = UiSheetComponents.createActionButton(
+                activity, p, mediumTf, Translator.get(Keys.AiSend), UiSheetComponents.BUTTON_PRIMARY);
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        glp.leftMargin = dp(activity, 8);
+        glp.setMarginStart(dp(activity, 8));
         goBtn.setOnClickListener(v -> submitCustom.run());
         askRow.addView(goBtn, glp);
         askCard.addView(askRow);
@@ -401,6 +384,8 @@ public final class AiMessageMenuHooks {
             t.setTextColor(p.textPrimary);
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
             t.setTypeface(mediumTf);
+            t.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            t.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             row.addView(t);
 
             String descText = AiActionRegistry.getDisplayDescription(action);
@@ -409,6 +394,8 @@ public final class AiMessageMenuHooks {
                 sub.setText(descText);
                 sub.setTextColor(p.textSecondary);
                 sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                sub.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                sub.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 LinearLayout.LayoutParams slp = UiSheetComponents.matchWrap();
                 slp.topMargin = dp(activity, 2f);
                 row.addView(sub, slp);

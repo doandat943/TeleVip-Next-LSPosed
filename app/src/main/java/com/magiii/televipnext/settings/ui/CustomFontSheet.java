@@ -85,6 +85,7 @@ final class CustomFontSheet {
             LinearLayout previewCard = new LinearLayout(activity);
             previewCard.setOrientation(LinearLayout.VERTICAL);
             previewCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+            previewCard.setClipToOutline(true);
             previewCard.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 14),
                     CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 14));
 
@@ -93,6 +94,8 @@ final class CustomFontSheet {
             prevHeader.setTextColor(p.accentBlue);
             prevHeader.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             prevHeader.setTypeface(mediumTf);
+            prevHeader.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            prevHeader.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             previewCard.addView(prevHeader);
 
             TextView prevBold = createPreviewLine(activity, p.textPrimary, 16.5f);
@@ -176,6 +179,7 @@ final class CustomFontSheet {
             // Master Toggle Row
             LinearLayout masterRow = new LinearLayout(activity);
             masterRow.setOrientation(LinearLayout.HORIZONTAL);
+            masterRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             masterRow.setGravity(Gravity.CENTER_VERTICAL);
             masterRow.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12),
                     CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));

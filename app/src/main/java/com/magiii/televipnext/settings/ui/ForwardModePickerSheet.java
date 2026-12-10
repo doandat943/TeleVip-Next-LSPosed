@@ -159,6 +159,7 @@ public final class ForwardModePickerSheet {
             Runnable onClick) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(CreditsSheet.dp(activity, 58));
         row.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12),

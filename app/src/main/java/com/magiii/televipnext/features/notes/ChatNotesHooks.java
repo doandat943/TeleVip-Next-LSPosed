@@ -310,9 +310,11 @@ public final class ChatNotesHooks {
         LinearLayout banner = new LinearLayout(ctx);
         banner.setTag(TAG_NOTE_BANNER);
         banner.setOrientation(LinearLayout.HORIZONTAL);
+        banner.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         banner.setGravity(Gravity.CENTER_VERTICAL);
-        banner.setPadding(dp(ctx, 12), dp(ctx, 8), dp(ctx, 8), dp(ctx, 8));
+        banner.setPadding(dp(ctx, 12), dp(ctx, 8), dp(ctx, 12), dp(ctx, 8));
         banner.setElevation(dp(ctx, 3));
+        banner.setClipToOutline(true);
 
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(ctx, 12));
@@ -320,6 +322,7 @@ public final class ChatNotesHooks {
         bg.setStroke(Math.max(1, dp(ctx, 0.8f)),
                 light ? Color.argb(90, 217, 155, 0) : Color.argb(100, 245, 195, 68));
         banner.setBackground(bg);
+        banner.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(ctx, 12)));
 
         TextView pinBadge = new TextView(ctx);
         pinBadge.setText("\uD83D\uDCCC");

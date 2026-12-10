@@ -503,18 +503,21 @@ public final class MessageMenuHooks {
         android.graphics.Typeface mediumTf = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL);
         boolean rtl = Translator.isRtl();
         UiBottomSheet sheet = UiBottomSheet.create(
-                activity, p, mediumTf, Translator.get(Keys.MsgMenuForwardPlainText), 0.75f, 560);
+                activity, p, mediumTf, Translator.get(Keys.MsgMenuForwardPlainText), 0.78f, 580).setFixedHeight(true);
+        sheet.enableKeyboardInsets();
         final Map<Long, String> chosen = new LinkedHashMap<>();
         UiChatPickerPage.SelectionAdapter adapter = UiChatPickerPage.forMap(chosen);
         UiChatPickerPage.open(activity, sheet, p, mediumTf, rtl,
                 Translator.get(Keys.MsgMenuForwardPlainText), adapter, () -> {
-                    int sent = 0;
-                    for (Long targetId : chosen.keySet()) {
-                        if (targetId != null && targetId != 0L && sendPlainTextMessage(account, targetId, plainText)) {
-                            sent++;
+                    if (!chosen.isEmpty()) {
+                        int sent = 0;
+                        for (Long targetId : chosen.keySet()) {
+                            if (targetId != null && targetId != 0L && sendPlainTextMessage(account, targetId, plainText)) {
+                                sent++;
+                            }
                         }
+                        showToast(activity, Translator.get(sent > 0 ? Keys.MsgMenuForwardedToast : Keys.MsgMenuActionFailed));
                     }
-                    showToast(activity, Translator.get(sent > 0 ? Keys.MsgMenuForwardedToast : Keys.MsgMenuActionFailed));
                     sheet.dismiss();
                 });
         sheet.present(p.light);
@@ -606,6 +609,7 @@ public final class MessageMenuHooks {
 
         UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
         android.graphics.Typeface mediumTf = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL);
+        boolean rtl = Translator.isRtl();
         UiBottomSheet sheet = UiBottomSheet.create(
                 activity, p, mediumTf,
                 Translator.get(Keys.MsgMenuCopyPart),
@@ -620,6 +624,8 @@ public final class MessageMenuHooks {
         selectable.setTextColor(p.textPrimary);
         selectable.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
         selectable.setLineSpacing(dp(activity, 3f), 1f);
+        selectable.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        selectable.setTextAlignment(android.view.View.TEXT_ALIGNMENT_GRAVITY);
         selectable.setTextIsSelectable(true);
         textCard.addView(selectable);
         LinearLayout.LayoutParams clp = UiSheetComponents.matchWrap();
@@ -638,7 +644,7 @@ public final class MessageMenuHooks {
             sheet.dismiss();
         });
         LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, dp(activity, 44), 1f);
-        b1.rightMargin = dp(activity, 8);
+        b1.setMarginEnd(dp(activity, 8));
         btnRow.addView(copyAll, b1);
 
         TextView copyNoLinks = UiSheetComponents.createActionButton(activity, p, mediumTf,
@@ -663,6 +669,7 @@ public final class MessageMenuHooks {
                 activity, p, mediumTf,
                 Translator.get(Keys.MsgMenuForwardNoQuote),
                 null, 0.88f, 700).setFixedHeight(true);
+        sheet.enableKeyboardInsets();
 
         final boolean[] stripCaption = {false};
         LinearLayout optCard = UiSheetComponents.createCard(activity, p);

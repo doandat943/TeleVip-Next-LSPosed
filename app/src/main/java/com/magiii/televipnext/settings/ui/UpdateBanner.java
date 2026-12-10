@@ -193,7 +193,9 @@ public final class UpdateBanner {
             ctaBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
             ctaBtn.setTypeface(mediumTf);
             ctaBtn.setSingleLine(true);
+            ctaBtn.setEllipsize(android.text.TextUtils.TruncateAt.END);
             ctaBtn.setGravity(Gravity.CENTER);
+            ctaBtn.setMinimumHeight(dp(activity, 34));
             ctaBtn.setPadding(dp(activity, 12), dp(activity, 6), dp(activity, 12), dp(activity, 6));
             float ctaRadius = dp(activity, p.usesFloatingChrome ? 12f : 10f);
             final android.graphics.drawable.Drawable ctaBg;
@@ -214,7 +216,7 @@ public final class UpdateBanner {
             ctaBtn.setOnClickListener(v -> triggerAction.run());
 
             LinearLayout.LayoutParams ctaLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(activity, 32));
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             if (rtl) {
                 ctaLp.leftMargin = dp(activity, 6);
             } else {
@@ -224,8 +226,8 @@ public final class UpdateBanner {
 
             ImageView closeBtn = UiDesign.createCloseCircleButton(
                     activity, p, () -> animateDismiss(card, root, onDismiss));
-            int closeSize = dp(activity, 28);
-            int closePad = dp(activity, 8);
+            int closeSize = dp(activity, 34);
+            int closePad = dp(activity, 9);
             closeBtn.setPadding(closePad, closePad, closePad, closePad);
             card.addView(closeBtn, new LinearLayout.LayoutParams(closeSize, closeSize));
 

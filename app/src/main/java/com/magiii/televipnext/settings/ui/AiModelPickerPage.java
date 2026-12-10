@@ -192,12 +192,13 @@ public final class AiModelPickerPage {
         tv.setText(formatCapabilityLabel(cap));
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
         tv.setSingleLine(true);
+        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
         tv.setPadding(dp(activity, 7), dp(activity, 2), dp(activity, 7), dp(activity, 2));
         int tint;
-        if (AiModelEntry.CAP_VISION.equals(cap)) tint = 0xFF0EA5E9;
-        else if (AiModelEntry.CAP_REASONING.equals(cap)) tint = 0xFF8B5CF6;
-        else if (AiModelEntry.CAP_AUDIO.equals(cap)) tint = 0xFF10B981;
-        else tint = 0xFFF59E0B;
+        if (AiModelEntry.CAP_VISION.equals(cap)) tint = p.light ? 0xFF0369A1 : 0xFF38BDF8;
+        else if (AiModelEntry.CAP_REASONING.equals(cap)) tint = p.light ? 0xFF6D28D9 : 0xFFA78BFA;
+        else if (AiModelEntry.CAP_AUDIO.equals(cap)) tint = p.light ? 0xFF047857 : 0xFF34D399;
+        else tint = p.light ? 0xFFB45309 : 0xFFFBBF24;
         tv.setTextColor(tint);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(activity, 8));

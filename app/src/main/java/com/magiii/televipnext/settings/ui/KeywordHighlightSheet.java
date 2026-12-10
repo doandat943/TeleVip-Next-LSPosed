@@ -163,20 +163,29 @@ public final class KeywordHighlightSheet {
                 dot.setBackground(gd);
                 LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                         UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 14));
-                dlp.rightMargin = UiSheetComponents.dp(activity, 10);
+                dlp.setMarginEnd(UiSheetComponents.dp(activity, 10));
                 row.addView(dot, dlp);
 
                 TextView tv = new TextView(activity);
                 tv.setText(r.keyword);
                 tv.setTextColor(p.textPrimary);
                 tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+                tv.setSingleLine(true);
+                tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                tv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 row.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
                 TextView del = new TextView(activity);
                 del.setText("×");
                 del.setTextColor(p.textMuted);
                 del.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
-                del.setPadding(UiSheetComponents.dp(activity, 8), 0, UiSheetComponents.dp(activity, 4), 0);
+                del.setGravity(Gravity.CENTER);
+                del.setMinimumWidth(UiSheetComponents.dp(activity, 32));
+                del.setMinimumHeight(UiSheetComponents.dp(activity, 32));
+                del.setPadding(UiSheetComponents.dp(activity, 8), UiSheetComponents.dp(activity, 4),
+                        UiSheetComponents.dp(activity, 8), UiSheetComponents.dp(activity, 4));
+                del.setBackground(UiDesign.createPillRippleOverlay(p.ripple, UiSheetComponents.dp(activity, 16)));
                 del.setOnClickListener(v -> {
                     state.rules.remove(idx);
                     persist.run();

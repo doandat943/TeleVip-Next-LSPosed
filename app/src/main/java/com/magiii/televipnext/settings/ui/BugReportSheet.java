@@ -166,6 +166,7 @@ final class BugReportSheet {
     private View buildIntroBanner() {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         box.setGravity(Gravity.CENTER_VERTICAL);
         box.setPadding(dp(14), dp(12), dp(14), dp(12));
         GradientDrawable bg = new GradientDrawable();
@@ -272,6 +273,7 @@ final class BugReportSheet {
 
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(16), dp(10), dp(16), dp(10));
 
@@ -311,7 +313,7 @@ final class BugReportSheet {
 
     private View buildPrivacyCard() {
         LinearLayout card = CreditsSheet.createOptionsCard(
-                activity, p, mediumTf, Color.rgb(52, 199, 89), UiDesign.ICON_GHOST, Keys.BugReportSectionPrivacy);
+                activity, p, mediumTf, Color.rgb(52, 199, 89), UiDesign.ICON_VAULT, Keys.BugReportSectionPrivacy);
 
         card.addView(CreditsSheet.createDivider(activity, p));
         card.addView(CreditsSheet.createSwitchRow(

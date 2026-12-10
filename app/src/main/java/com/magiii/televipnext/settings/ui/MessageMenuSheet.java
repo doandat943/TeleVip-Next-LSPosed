@@ -153,8 +153,14 @@ public final class MessageMenuSheet {
 
         // Tab 1: Hide Native Menu Items
         LinearLayout hideCard = UiSheetComponents.createCard(activity, p);
-        UiSheetComponents.addCardHint(activity, p, rtl, hideCard,
+        TextView hideHint = UiSheetComponents.addCardHint(activity, p, rtl, hideCard,
                 Translator.get(Keys.MsgMenuHideNativeHint));
+        if (hideHint.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+            LinearLayout.LayoutParams hlp = (LinearLayout.LayoutParams) hideHint.getLayoutParams();
+            hlp.topMargin = UiSheetComponents.dp(activity, 12);
+            hlp.bottomMargin = UiSheetComponents.dp(activity, 6);
+            hideHint.setLayoutParams(hlp);
+        }
         boolean first = true;
         for (Map.Entry<Integer, String> entry : MessageMenuConfig.CUSTOMIZABLE_NATIVE_OPTIONS.entrySet()) {
             final int optId = entry.getKey();

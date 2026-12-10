@@ -215,6 +215,8 @@ public final class EditHistorySheet {
             filterCard.setOrientation(LinearLayout.HORIZONTAL);
             filterCard.setGravity(Gravity.CENTER_VERTICAL);
             filterCard.setBackground(UiDesign.createCardDrawable(p, dp(activity, p.cardRadiusDp)));
+            filterCard.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(activity, p.cardRadiusDp)));
+            filterCard.setClipToOutline(true);
             filterCard.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 10));
             LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -224,7 +226,7 @@ public final class EditHistorySheet {
             View badge = new View(activity);
             badge.setBackground(createBadgeDrawable(activity, p, Color.parseColor("#26A6C8"), gitCompareGlyph()));
             LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(dp(activity, 28), dp(activity, 28));
-            bLp.rightMargin = dp(activity, 10);
+            bLp.setMarginEnd(dp(activity, 10));
             filterCard.addView(badge, bLp);
 
             LinearLayout textCol = new LinearLayout(activity);
@@ -237,17 +239,19 @@ public final class EditHistorySheet {
             ft.setTextColor(p.textPrimary);
             ft.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
             ft.setTypeface(mediumTf);
+            ft.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
             textCol.addView(ft);
 
             TextView fs = new TextView(activity);
             fs.setText(Translator.get(Keys.HideContextLines));
             fs.setTextColor(p.textMuted);
             fs.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            fs.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
             textCol.addView(fs);
 
             final UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, showUnchangedDiff[0], p);
             LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(activity, 46), dp(activity, 26));
-            swLp.leftMargin = dp(activity, 10);
+            swLp.setMarginStart(dp(activity, 10));
             filterCard.addView(sw, swLp);
 
             filterCard.setOnClickListener(v -> {
@@ -264,6 +268,7 @@ public final class EditHistorySheet {
         LinearLayout currentCard = new LinearLayout(activity);
         currentCard.setOrientation(LinearLayout.VERTICAL);
         currentCard.setBackground(UiDesign.createCardDrawable(p, dp(activity, p.cardRadiusDp)));
+        currentCard.setClipToOutline(true);
         LinearLayout.LayoutParams ccLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ccLp.bottomMargin = dp(activity, 12);
@@ -279,30 +284,38 @@ public final class EditHistorySheet {
         View ccBadge = new View(activity);
         ccBadge.setBackground(createBadgeDrawable(activity, p, Color.parseColor("#26A6C8"), checkCircleGlyph()));
         LinearLayout.LayoutParams ccbLp = new LinearLayout.LayoutParams(dp(activity, 28), dp(activity, 28));
-        ccbLp.rightMargin = dp(activity, 10);
+        ccbLp.setMarginEnd(dp(activity, 10));
         ccHeader.addView(ccBadge, ccbLp);
+
+        LinearLayout titleWrap = new LinearLayout(activity);
+        titleWrap.setOrientation(LinearLayout.HORIZONTAL);
+        titleWrap.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams twLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        twLp.setMarginEnd(dp(activity, 8));
 
         TextView ccTitle = new TextView(activity);
         ccTitle.setText(Translator.get(Keys.CurrentVersion));
         ccTitle.setTextColor(p.accentBlue);
         ccTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
         ccTitle.setTypeface(boldTf);
+        ccTitle.setSingleLine(true);
+        ccTitle.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams cctLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cctLp.rightMargin = dp(activity, 8);
-        ccHeader.addView(ccTitle, cctLp);
+        cctLp.setMarginEnd(dp(activity, 8));
+        titleWrap.addView(ccTitle, cctLp);
 
         TextView latestPill = new TextView(activity);
         latestPill.setText(Translator.get(Keys.LatestBadge));
         latestPill.setTextColor(dc.copyText);
         latestPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
         latestPill.setTypeface(boldTf);
+        latestPill.setSingleLine(true);
         latestPill.setPadding(dp(activity, 8), dp(activity, 2), dp(activity, 8), dp(activity, 2));
         latestPill.setBackground(createSolidPillBg(dc.copyBg, dp(activity, 12)));
-        ccHeader.addView(latestPill, new LinearLayout.LayoutParams(
+        titleWrap.addView(latestPill, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        ccHeader.addView(new View(activity), new LinearLayout.LayoutParams(0, 1, 1f));
+        ccHeader.addView(titleWrap, twLp);
 
         final String copyLabel = Translator.get(Keys.CopyAction);
         View ccCopy = buildCopyPillButton(activity, dc, p.ripple, copyLabel, copyGlyph(dc.copyText), v -> {

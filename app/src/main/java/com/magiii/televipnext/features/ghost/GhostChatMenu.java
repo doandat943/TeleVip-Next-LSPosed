@@ -640,6 +640,7 @@ public final class GhostChatMenu {
         panelBg.setColor(p.accentSoft);
         panelBg.setCornerRadius(dp(activity, 12));
         customPanel.setBackground(panelBg);
+        customPanel.setClipToOutline(true);
         customPanel.setPadding(dp(activity, 12), dp(activity, 6), dp(activity, 12), dp(activity, 6));
 
         final int[] capBits = {
@@ -670,6 +671,7 @@ public final class GhostChatMenu {
             final int bit = capBits[i];
             LinearLayout capRow = new LinearLayout(activity);
             capRow.setOrientation(LinearLayout.HORIZONTAL);
+            capRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             capRow.setGravity(Gravity.CENTER_VERTICAL);
             capRow.setPadding(dp(activity, 4), dp(activity, 7), dp(activity, 4), dp(activity, 7));
             capRow.setBackground(UiDesign.createRowRipple(p.ripple));
@@ -684,6 +686,7 @@ public final class GhostChatMenu {
             TextView pill = new TextView(activity);
             pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             pill.setTypeface(mediumTf);
+            pill.setSingleLine(true);
             pill.setPadding(dp(activity, 10), dp(activity, 4), dp(activity, 10), dp(activity, 4));
             capPills[i] = pill;
 
@@ -732,6 +735,7 @@ public final class GhostChatMenu {
             final int targetMode = modes[i];
             LinearLayout row = new LinearLayout(activity);
             row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(activity, 8), dp(activity, 9), dp(activity, 8), dp(activity, 9));
             row.setBackground(UiDesign.createRowRipple(p.ripple));
@@ -839,15 +843,15 @@ public final class GhostChatMenu {
         if (state == GhostConfig.STATE_HIDE) {
             pill.setText(Translator.get(Keys.GhostStateHide));
             pill.setTextColor(0xFFFFFFFF);
-            bg.setColor(0xFF8B6BFF);
+            bg.setColor(0xFF6D4CE6);
         } else if (state == GhostConfig.STATE_SHOW) {
             pill.setText(Translator.get(Keys.GhostStateShow));
             pill.setTextColor(0xFFFFFFFF);
-            bg.setColor(0xFF34C759);
+            bg.setColor(0xFF15803D);
         } else {
             pill.setText(Translator.get(Keys.GhostStateDefault));
             pill.setTextColor(p.textSecondary);
-            bg.setColor(p.divider);
+            bg.setColor(p.nativeMutedPillBg);
         }
         pill.setBackground(bg);
     }

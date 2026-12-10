@@ -262,6 +262,7 @@ public final class MessageInspector {
 
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.MsgMenuDetailsTitle), 0.88f, 660);
+            sheet.enableKeyboardInsets();
             LinearLayout content = sheet.content;
             int pad = UiSheetComponents.dp(activity, 14);
 
@@ -302,7 +303,7 @@ public final class MessageInspector {
             LinearLayout jsonCard = UiSheetComponents.createCard(activity, p);
             jsonCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.MsgMenuDetailsRawJson),
-                    Color.rgb(42, 196, 155), UiDesign.ICON_UI));
+                    Color.rgb(42, 196, 155), UiDesign.ICON_CODE));
 
             final String[] fullJson = {serializeObjectToJson(jsonTarget, false)};
 
@@ -314,13 +315,9 @@ public final class MessageInspector {
             jsonTv.setPadding(pad, UiSheetComponents.dp(activity, 8), pad, UiSheetComponents.dp(activity, 12));
             jsonTv.setText(fullJson[0]);
 
-            EditText searchEt = new EditText(activity);
-            searchEt.setHint(Translator.get(Keys.MsgMenuDetailsSearchJson));
-            searchEt.setTextColor(p.textPrimary);
-            searchEt.setHintTextColor(p.textSecondary);
+            EditText searchEt = UiSheetComponents.createInput(
+                    activity, p, rtl, Translator.get(Keys.MsgMenuDetailsSearchJson));
             searchEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-            searchEt.setSingleLine(true);
-            searchEt.setPadding(pad, UiSheetComponents.dp(activity, 8), pad, UiSheetComponents.dp(activity, 8));
 
             Runnable applyFilter = () -> {
                 String q = searchEt.getText() != null ? searchEt.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
@@ -353,7 +350,9 @@ public final class MessageInspector {
                         applyFilter.run();
                     },
                     null, true);
-            jsonCard.addView(searchEt, UiSheetComponents.matchWrap());
+            LinearLayout.LayoutParams searchLp = UiSheetComponents.matchWrap();
+            searchLp.setMargins(pad, UiSheetComponents.dp(activity, 8), pad, UiSheetComponents.dp(activity, 6));
+            jsonCard.addView(searchEt, searchLp);
 
             LinearLayout btnRow = new LinearLayout(activity);
             btnRow.setOrientation(LinearLayout.HORIZONTAL);

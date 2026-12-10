@@ -300,11 +300,12 @@ public final class PlaybackHooks {
                     .format(new java.util.Date(msgDateSec * 1000L));
             baseSub = baseSub + " · " + dateStr;
         }
+        boolean rtl = Translator.isRtl();
         UiBottomSheet sheet = UiBottomSheet.create(
                 activity, p, mediumTf,
                 Translator.get(Keys.PlaybackLyricsTitle),
                 baseSub,
-                0.85f, 640);
+                0.85f, 640).setFixedHeight(true);
         LinearLayout card = UiSheetComponents.createCard(activity, p);
         card.addView(CreditsSheet.createSectionHeaderRow(
                 activity, p, mediumTf, "lrclib.net",
@@ -316,6 +317,8 @@ public final class PlaybackHooks {
         bodyTv.setTextColor(p.textPrimary);
         bodyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
         bodyTv.setLineSpacing(UiSheetComponents.dp(activity, 3f), 1f);
+        bodyTv.setGravity(rtl ? android.view.Gravity.RIGHT : android.view.Gravity.LEFT);
+        bodyTv.setTextAlignment(android.view.View.TEXT_ALIGNMENT_GRAVITY);
         bodyTv.setTextIsSelectable(true);
         bodyTv.setPadding(pad, UiSheetComponents.dp(activity, 10), pad, UiSheetComponents.dp(activity, 14));
         card.addView(bodyTv, UiSheetComponents.matchWrap());

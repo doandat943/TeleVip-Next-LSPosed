@@ -226,7 +226,8 @@ public final class UpdateReleaseDialog {
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setClickable(true);
         pill.setFocusable(true);
-        pill.setPadding(dp(ctx, 8), dp(ctx, 3.5f), dp(ctx, 8), dp(ctx, 3.5f));
+        pill.setMinimumHeight(dp(ctx, 30));
+        pill.setPadding(dp(ctx, 9), dp(ctx, 5), dp(ctx, 9), dp(ctx, 5));
         pill.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(ctx, 8)));
         UiDesign.attachPressScale(pill);
 
@@ -243,6 +244,7 @@ public final class UpdateReleaseDialog {
         label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         label.setTypeface(mediumTf);
         label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
 
         pill.addView(icon, iconLp);
         pill.addView(label);

@@ -69,6 +69,7 @@ public final class DesignStudioSectionBuilder {
         LinearLayout card = new LinearLayout(ctx);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(UiDesign.createCardDrawable(p, dp(ctx, p.cardRadiusDp)));
+        card.setClipToOutline(true);
         card.setClipToPadding(false);
         if (!p.usesFloatingChrome) {
             card.setElevation(dp(ctx, 1.5f));
@@ -77,6 +78,7 @@ public final class DesignStudioSectionBuilder {
         // 1. Section Header
         LinearLayout header = new LinearLayout(ctx);
         header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(ctx, 16), dp(ctx, 14), dp(ctx, 16), dp(ctx, 6));
 
@@ -91,6 +93,9 @@ public final class DesignStudioSectionBuilder {
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         titleTv.setSingleLine(true);
+        titleTv.setEllipsize(TextUtils.TruncateAt.END);
+        titleTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
         if (isRtl) {
             badgeLp.leftMargin = dp(ctx, 10);
@@ -366,12 +371,15 @@ public final class DesignStudioSectionBuilder {
 
         LinearLayout top = new LinearLayout(ctx);
         top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         top.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView labelTv = new TextView(ctx);
         labelTv.setText(Translator.get(Keys.DesignAtmosphereIntensity));
         labelTv.setTextColor(p.textSecondary);
         labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        labelTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        labelTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
         final TextView valTv = new TextView(ctx);
         valTv.setText(currentVal + "%");
@@ -455,7 +463,7 @@ public final class DesignStudioSectionBuilder {
             ImageView iv = new ImageView(ctx);
             iv.setImageDrawable(AtmosphereArtwork.createPackIconDrawable(pack, accent));
             LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(dp(ctx, 16), dp(ctx, 16));
-            ivLp.rightMargin = dp(ctx, 6);
+            ivLp.setMarginEnd(dp(ctx, 6));
             chip.addView(iv, ivLp);
         }
 
@@ -469,7 +477,7 @@ public final class DesignStudioSectionBuilder {
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = dp(ctx, 7);
+        lp.setMarginEnd(dp(ctx, 7));
         chip.setLayoutParams(lp);
         return chip;
     }
@@ -480,6 +488,7 @@ public final class DesignStudioSectionBuilder {
             java.util.function.Consumer<Boolean> onToggle) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(ctx, 16), dp(ctx, 11), dp(ctx, 16), dp(ctx, 11));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
@@ -534,6 +543,7 @@ public final class DesignStudioSectionBuilder {
             View trailingPill, Runnable onClick) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(ctx, 16), dp(ctx, 11), dp(ctx, 16), dp(ctx, 11));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
@@ -593,6 +603,9 @@ public final class DesignStudioSectionBuilder {
         tv.setTextColor(p.accentBlue);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        tv.setMaxWidth(dp(ctx, 165));
         tv.setPadding(dp(ctx, 10), dp(ctx, 5), dp(ctx, 10), dp(ctx, 5));
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(ctx, 10));
