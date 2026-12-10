@@ -79,6 +79,11 @@ public final class MessageMenuHooks {
     public static final int OPTION_REPLY_IN_PRIVATE = 8353914;
     public static final int OPTION_DELETE_FROM_CACHE = 8353915;
     public static final int OPTION_BOOKMARK_MESSAGE = 8353916;
+    public static final int OPTION_MESSAGE_DETAILS = 8353917;
+    public static final int OPTION_FORWARD_PLAIN_TEXT = 8353918;
+    public static final int OPTION_SAVE_COVER_ART = 8353919;
+    public static final int OPTION_HIDE_FOR_ME = 8353920;
+    public static final int OPTION_SEND_READ_HERE = 8353921;
 
     /** Signed-byte menu ID (-128..-2) for R8 ActionBarMenuItem narrowing compatibility. */
     public static final int ID_CHAT_MENU_BOOKMARKS = -114;
@@ -174,7 +179,7 @@ public final class MessageMenuHooks {
                         long selfId = UserConfig.getInstance(account).getClientUserId();
                         String text = extractMessageText(rawMsgObj);
                         boolean hasText = !TextUtils.isEmpty(text);
-                        boolean hasCachedMedia = cfg.deleteFromCache
+                        boolean hasCachedMedia = (cfg.deleteFromCache || cfg.saveCoverArt)
                                 && ForwardAsCopyHelper.resolveLocalMediaFile(account, rawMsgObj) != null;
 
                         if (cfg.saveToSavedMessages && selfId != 0L && dialogId != selfId) {
@@ -202,7 +207,7 @@ public final class MessageMenuHooks {
                                     Translator.get(Keys.MsgMenuReplyInPrivate),
                                     "msg_reply", "msg_message");
                         }
-                        if (hasCachedMedia) {
+                        if (cfg.deleteFromCache && hasCachedMedia) {
                             addMenuEntry(items, options, icons, OPTION_DELETE_FROM_CACHE,
                                     Translator.get(Keys.MsgMenuDeleteFromCache),
                                     "msg_clear", "msg_delete");
@@ -212,6 +217,33 @@ public final class MessageMenuHooks {
                             addMenuEntry(items, options, icons, OPTION_BOOKMARK_MESSAGE,
                                     Translator.get(bookmarked ? Keys.MsgMenuRemoveBookmark : Keys.MsgMenuBookmark),
                                     "msg_fave", "msg_saved", "msg_pin");
+                        }
+                        if (cfg.messageDetails && msgId > 0) {
+                            addMenuEntry(items, options, icons, OPTION_MESSAGE_DETAILS,
+                                    Translator.get(Keys.MsgMenuDetails),
+                                    "msg_info", "msg_help");
+                        }
+                        if (cfg.forwardPlainText && hasText) {
+                            addMenuEntry(items, options, icons, OPTION_FORWARD_PLAIN_TEXT,
+                                    Translator.get(Keys.MsgMenuForwardPlainText),
+                                    "msg_forward", "msg_copy");
+                        }
+                        if (cfg.saveCoverArt && hasCachedMedia) {
+                            addMenuEntry(items, options, icons, OPTION_SAVE_COVER_ART,
+                                    Translator.get(Keys.MsgMenuSaveCoverArt),
+                                    "msg_gallery", "msg_download");
+                        }
+                        if (cfg.hideForMe && dialogId != 0L && msgId > 0) {
+                            addMenuEntry(items, options, icons, OPTION_HIDE_FOR_ME,
+                                    Translator.get(Keys.MsgMenuHideForMe),
+                                    "msg_block", "msg_delete");
+                        }
+                        if (cfg.sendReadReceiptHere && dialogId != 0L && msgId > 0
+                                && !isOutgoingMessage(rawMsgObj)
+                                && com.magiii.televipnext.features.ghost.GhostPolicy.shouldHideRead(account, dialogId)) {
+                            addMenuEntry(items, options, icons, OPTION_SEND_READ_HERE,
+                                    Translator.get(Keys.MsgMenuSendReadHere),
+                                    "msg_markread", "msg_seen");
                         }
                     } catch (Throwable t) {
                         Logger.e(t);
@@ -229,7 +261,7 @@ public final class MessageMenuHooks {
                             return;
                         }
                         int opt = (Integer) param.args[0];
-                        if (opt < OPTION_SAVE_TO_SAVED || opt > OPTION_BOOKMARK_MESSAGE) return;
+                        if (opt < OPTION_SAVE_TO_SAVED || opt > OPTION_SEND_READ_HERE) return;
                         param.setResult(null);
 
                         Object chatFrag = param.thisObject;
@@ -415,8 +447,156 @@ public final class MessageMenuHooks {
                 showToast(act, Translator.get(added ? Keys.MsgMenuBookmarkedToast : Keys.MsgMenuBookmarkRemovedToast));
                 break;
             }
+            case OPTION_MESSAGE_DETAILS: {
+                if (act != null && !act.isFinishing()) {
+                    MessageInspector.showInspectorSheet(act, account, rawMsgObj, dialogId);
+                }
+                break;
+            }
+            case OPTION_FORWARD_PLAIN_TEXT: {
+                if (act != null && !act.isFinishing()) {
+                    String plain = extractMessageText(rawMsgObj);
+                    if (!TextUtils.isEmpty(plain)) {
+                        showForwardPlainTextPicker(act, account, plain);
+                    }
+                }
+                break;
+            }
+            case OPTION_SAVE_COVER_ART: {
+                File f = ForwardAsCopyHelper.resolveLocalMediaFile(account, rawMsgObj);
+                boolean saved = act != null && f != null && f.exists() && extractAndSaveCoverArt(act, f);
+                showToast(act, Translator.get(saved ? Keys.MsgMenuCoverSavedToast : Keys.MsgMenuCoverNotFoundToast));
+                break;
+            }
+            case OPTION_HIDE_FOR_ME: {
+                int msgId = resolveMessageId(rawMsgObj);
+                if (dialogId != 0L && msgId > 0) {
+                    LocalHiddenMessagesStore.hide(account, dialogId, msgId);
+                    com.magiii.televipnext.features.filters.MessageFilterHooks.init();
+                    com.magiii.televipnext.features.filters.MessageFilterHooks.refreshVisibleViews();
+                    showToast(act, Translator.get(Keys.MsgMenuHiddenForMeToast));
+                }
+                break;
+            }
+            case OPTION_SEND_READ_HERE: {
+                int msgId = resolveMessageId(rawMsgObj);
+                if (dialogId != 0L && msgId > 0) {
+                    com.magiii.televipnext.features.ghost.GhostActions.markDialogReadUpTo(
+                            account, dialogId, msgId,
+                            () -> showToast(act, Translator.get(Keys.MsgMenuReadSentToast)),
+                            () -> showToast(act, Translator.get(Keys.MsgMenuActionFailed)));
+                }
+                break;
+            }
             default:
                 break;
+        }
+    }
+
+    private static boolean isOutgoingMessage(Object rawMsgObj) {
+        Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
+        return owner != null && MappedReflect.getBoolean(owner, "TLRPC$Message", "out", false);
+    }
+
+    private static void showForwardPlainTextPicker(Activity activity, int account, String plainText) {
+        UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
+        android.graphics.Typeface mediumTf = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL);
+        boolean rtl = Translator.isRtl();
+        UiBottomSheet sheet = UiBottomSheet.create(
+                activity, p, mediumTf, Translator.get(Keys.MsgMenuForwardPlainText), 0.75f, 560);
+        final Map<Long, String> chosen = new LinkedHashMap<>();
+        UiChatPickerPage.SelectionAdapter adapter = UiChatPickerPage.forMap(chosen);
+        UiChatPickerPage.open(activity, sheet, p, mediumTf, rtl,
+                Translator.get(Keys.MsgMenuForwardPlainText), adapter, () -> {
+                    int sent = 0;
+                    for (Long targetId : chosen.keySet()) {
+                        if (targetId != null && targetId != 0L && sendPlainTextMessage(account, targetId, plainText)) {
+                            sent++;
+                        }
+                    }
+                    showToast(activity, Translator.get(sent > 0 ? Keys.MsgMenuForwardedToast : Keys.MsgMenuActionFailed));
+                    sheet.dismiss();
+                });
+        sheet.present(p.light);
+    }
+
+    private static boolean sendPlainTextMessage(int account, long peerId, String text) {
+        try {
+            Class<?> smhCls = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
+            Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
+            if (smhCls == null || paramsCls == null) return false;
+            String getInst = Obfuscate.getMethodName("SendMessagesHelper", "getInstance");
+            Object smh = ReflectHelper.callStaticMethod(smhCls, getInst, account);
+            if (smh == null) return false;
+            String ofName = Obfuscate.getMethodName("SendMessageParams", "of");
+            Object params = null;
+            for (Method m : paramsCls.getDeclaredMethods()) {
+                if (!Modifier.isStatic(m.getModifiers())) continue;
+                if (!ofName.equals(m.getName()) && !"of".equals(m.getName())) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length >= 2 && pt[0] == String.class && pt[1] == long.class) {
+                    Object[] args = new Object[pt.length];
+                    args[0] = text;
+                    args[1] = peerId;
+                    for (int i = 2; i < pt.length; i++) {
+                        if (pt[i] == boolean.class) args[i] = false;
+                        else if (pt[i] == int.class) args[i] = 0;
+                        else if (pt[i] == long.class) args[i] = 0L;
+                    }
+                    m.setAccessible(true);
+                    params = m.invoke(null, args);
+                    if (params != null) break;
+                }
+            }
+            if (params == null) return false;
+            String sendM = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageParams");
+            Method sm = ReflectHelper.findMethodExactIfExists(smhCls, sendM, paramsCls);
+            if (sm == null) sm = ReflectHelper.findMethodExactIfExists(smhCls, "sendMessage", paramsCls);
+            if (sm == null) return false;
+            sm.setAccessible(true);
+            sm.invoke(smh, params);
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
+    private static boolean extractAndSaveCoverArt(Context ctx, File mediaFile) {
+        android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
+        try {
+            mmr.setDataSource(mediaFile.getAbsolutePath());
+            byte[] jpegBytes = mmr.getEmbeddedPicture();
+            if (jpegBytes == null || jpegBytes.length == 0) {
+                android.graphics.Bitmap frame = mmr.getFrameAtTime(0L);
+                if (frame != null) {
+                    java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                    frame.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, baos);
+                    frame.recycle();
+                    jpegBytes = baos.toByteArray();
+                }
+            }
+            if (jpegBytes == null || jpegBytes.length == 0) return false;
+
+            String name = "TeleVip_Cover_" + System.currentTimeMillis() + ".jpg";
+            android.content.ContentValues cv = new android.content.ContentValues();
+            cv.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name);
+            cv.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+            cv.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH,
+                    android.os.Environment.DIRECTORY_PICTURES + "/Telegram");
+            android.net.Uri uri = ctx.getContentResolver().insert(
+                    android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+            if (uri == null) return false;
+            try (java.io.OutputStream os = ctx.getContentResolver().openOutputStream(uri)) {
+                if (os == null) return false;
+                os.write(jpegBytes);
+                os.flush();
+                return true;
+            }
+        } catch (Throwable ignored) {
+            return false;
+        } finally {
+            try { mmr.release(); } catch (Throwable ignored) {}
         }
     }
 

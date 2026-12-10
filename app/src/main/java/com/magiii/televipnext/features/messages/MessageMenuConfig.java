@@ -47,6 +47,11 @@ public final class MessageMenuConfig {
         public boolean replyInPrivate = false;
         public boolean deleteFromCache = true;
         public boolean bookmarkMessage = true;
+        public boolean messageDetails = true;
+        public boolean forwardPlainText = false;
+        public boolean saveCoverArt = false;
+        public boolean hideForMe = false;
+        public boolean sendReadReceiptHere = true;
         public final Set<Integer> hiddenNativeOptionIds = new LinkedHashSet<>();
 
         public State copy() {
@@ -59,6 +64,11 @@ public final class MessageMenuConfig {
             c.replyInPrivate = this.replyInPrivate;
             c.deleteFromCache = this.deleteFromCache;
             c.bookmarkMessage = this.bookmarkMessage;
+            c.messageDetails = this.messageDetails;
+            c.forwardPlainText = this.forwardPlainText;
+            c.saveCoverArt = this.saveCoverArt;
+            c.hideForMe = this.hideForMe;
+            c.sendReadReceiptHere = this.sendReadReceiptHere;
             c.hiddenNativeOptionIds.addAll(this.hiddenNativeOptionIds);
             return c;
         }
@@ -72,6 +82,11 @@ public final class MessageMenuConfig {
             if (replyInPrivate) n++;
             if (deleteFromCache) n++;
             if (bookmarkMessage) n++;
+            if (messageDetails) n++;
+            if (forwardPlainText) n++;
+            if (saveCoverArt) n++;
+            if (hideForMe) n++;
+            if (sendReadReceiptHere) n++;
             return n;
         }
     }
@@ -112,6 +127,11 @@ public final class MessageMenuConfig {
         o.addProperty("replyInPrivate", s.replyInPrivate);
         o.addProperty("deleteFromCache", s.deleteFromCache);
         o.addProperty("bookmarkMessage", s.bookmarkMessage);
+        o.addProperty("messageDetails", s.messageDetails);
+        o.addProperty("forwardPlainText", s.forwardPlainText);
+        o.addProperty("saveCoverArt", s.saveCoverArt);
+        o.addProperty("hideForMe", s.hideForMe);
+        o.addProperty("sendReadReceiptHere", s.sendReadReceiptHere);
         JsonArray arr = new JsonArray();
         for (Integer id : s.hiddenNativeOptionIds) {
             if (id != null) arr.add(id);
@@ -132,6 +152,11 @@ public final class MessageMenuConfig {
         s.replyInPrivate = JsonConfigStore.optBool(o, "replyInPrivate", false);
         s.deleteFromCache = JsonConfigStore.optBool(o, "deleteFromCache", true);
         s.bookmarkMessage = JsonConfigStore.optBool(o, "bookmarkMessage", true);
+        s.messageDetails = JsonConfigStore.optBool(o, "messageDetails", true);
+        s.forwardPlainText = JsonConfigStore.optBool(o, "forwardPlainText", false);
+        s.saveCoverArt = JsonConfigStore.optBool(o, "saveCoverArt", false);
+        s.hideForMe = JsonConfigStore.optBool(o, "hideForMe", false);
+        s.sendReadReceiptHere = JsonConfigStore.optBool(o, "sendReadReceiptHere", true);
         if (o.has("hiddenNativeOptionIds") && o.get("hiddenNativeOptionIds").isJsonArray()) {
             for (JsonElement el : o.getAsJsonArray("hiddenNativeOptionIds")) {
                 try {
@@ -148,7 +173,7 @@ public final class MessageMenuConfig {
         int hidden = s.hiddenNativeOptionIds.size();
         if (actions == 0 && hidden == 0) return offLabel;
         if (hidden > 0) return actions + " · -" + hidden;
-        return actions + "/7";
+        return actions + "/12";
     }
 
     /** Strips HTTP/HTTPS/t.me URLs from text for "Copy Without Links". */

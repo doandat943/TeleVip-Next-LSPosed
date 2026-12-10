@@ -633,8 +633,14 @@ public final class MessageFilterHooks {
         List<Object> siblings = (gid != 0L) ? albumSiblings.get(gid) : null;
         MessageSnapshot snap = MessageSnapshotExtractor.fromMessageObjectWithSiblings(rawMsgObj, siblings);
         boolean hide = false;
-        if (snap != null && MessageFilterEngine.evaluateCachedForChatView(snap).isMatched()) {
-            hide = !isMessageOrAlbumRevealed(snap, siblings);
+        if (snap != null) {
+            if (com.magiii.televipnext.features.messages.LocalHiddenMessagesStore.isHidden(
+                    com.magiii.televipnext.virtuals.messenger.UserConfig.getSelectedAccount(),
+                    snap.dialogId, snap.messageId)) {
+                hide = true;
+            } else if (MessageFilterEngine.evaluateCachedForChatView(snap).isMatched()) {
+                hide = !isMessageOrAlbumRevealed(snap, siblings);
+            }
         }
 
         if (gid != 0L && albumDecisionCache != null) {

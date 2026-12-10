@@ -102,6 +102,53 @@ public final class MessageMenuSheet {
                 () -> state.bookmarkMessage,
                 v -> { state.bookmarkMessage = v; persist.run(); },
                 null, true);
+        UiSheetComponents.addToggleRow(activity, p, null, rtl, actionsCard,
+                Translator.get(Keys.MsgMenuDetails),
+                Translator.get(Keys.MsgMenuDetailsDesc),
+                () -> state.messageDetails,
+                v -> { state.messageDetails = v; persist.run(); },
+                null, true);
+        UiSheetComponents.addToggleRow(activity, p, null, rtl, actionsCard,
+                Translator.get(Keys.MsgMenuForwardPlainText),
+                Translator.get(Keys.MsgMenuForwardPlainTextDesc),
+                () -> state.forwardPlainText,
+                v -> { state.forwardPlainText = v; persist.run(); },
+                null, true);
+        UiSheetComponents.addToggleRow(activity, p, null, rtl, actionsCard,
+                Translator.get(Keys.MsgMenuSaveCoverArt),
+                Translator.get(Keys.MsgMenuSaveCoverArtDesc),
+                () -> state.saveCoverArt,
+                v -> { state.saveCoverArt = v; persist.run(); },
+                null, true);
+        UiSheetComponents.addToggleRow(activity, p, null, rtl, actionsCard,
+                Translator.get(Keys.MsgMenuHideForMe),
+                Translator.get(Keys.MsgMenuHideForMeDesc),
+                () -> state.hideForMe,
+                v -> { state.hideForMe = v; persist.run(); },
+                null, true);
+        UiSheetComponents.addToggleRow(activity, p, null, rtl, actionsCard,
+                Translator.get(Keys.MsgMenuSendReadHere),
+                Translator.get(Keys.MsgMenuSendReadHereDesc),
+                () -> state.sendReadReceiptHere,
+                v -> { state.sendReadReceiptHere = v; persist.run(); },
+                null, true);
+
+        int hiddenCount = com.magiii.televipnext.features.messages.LocalHiddenMessagesStore.count();
+        if (hiddenCount > 0) {
+            TextView restoreHiddenBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf,
+                    Translator.get(Keys.MsgMenuRestoreHiddenBtn, String.valueOf(hiddenCount)),
+                    UiSheetComponents.BUTTON_SECONDARY);
+            restoreHiddenBtn.setOnClickListener(v -> {
+                com.magiii.televipnext.features.messages.LocalHiddenMessagesStore.clearAll();
+                com.magiii.televipnext.features.filters.MessageFilterHooks.refreshVisibleViews();
+                restoreHiddenBtn.setVisibility(android.view.View.GONE);
+            });
+            LinearLayout.LayoutParams rlp = UiSheetComponents.matchWrap();
+            int pad = UiSheetComponents.dp(activity, 14);
+            rlp.setMargins(pad, UiSheetComponents.dp(activity, 8), pad, pad);
+            actionsCard.addView(restoreHiddenBtn, rlp);
+        }
         tc.pages[0].addView(actionsCard, UiSheetComponents.matchWrap());
 
         // Tab 1: Hide Native Menu Items

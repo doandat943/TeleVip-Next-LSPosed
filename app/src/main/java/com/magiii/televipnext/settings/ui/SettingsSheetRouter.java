@@ -21,6 +21,8 @@ import com.magiii.televipnext.features.chats.AutoForwardConfig;
 import com.magiii.televipnext.features.chats.AutoForwardHooks;
 import com.magiii.televipnext.features.chats.AutoReplyConfig;
 import com.magiii.televipnext.features.chats.AutoReplyHooks;
+import com.magiii.televipnext.features.chats.ChatUxConfig;
+import com.magiii.televipnext.features.chats.ChatUxHooks;
 import com.magiii.televipnext.features.chats.NotificationGuardConfig;
 import com.magiii.televipnext.features.chats.NotificationGuardHooks;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
@@ -84,6 +86,7 @@ final class SettingsSheetRouter {
                 || Keys.AutoReply.equals(key)
                 || Keys.AutoForward.equals(key)
                 || Keys.NotificationGuard.equals(key)
+                || Keys.ChatUxPack.equals(key)
                 || Keys.CustomMessageTimeFormat.equals(key)
                 || Keys.PeerBadges.equals(key)
                 || Keys.PrivateChatNotes.equals(key)
@@ -176,6 +179,12 @@ final class SettingsSheetRouter {
                     Translator.get(Keys.CopyAttrOn),
                     Translator.get(Keys.CopyAttrOff),
                     Translator.get(Keys.NotificationGuardDndBadge));
+        }
+        if (Keys.ChatUxPack.equals(key)) {
+            return ChatUxConfig.formatSummaryLabel(
+                    ChatUxConfig.load(),
+                    Translator.get(Keys.CopyAttrOn),
+                    Translator.get(Keys.CopyAttrOff));
         }
         if (Keys.CustomMessageTimeFormat.equals(key)) {
             return MessageTimeConfig.formatSummaryLabel(
@@ -356,6 +365,13 @@ final class SettingsSheetRouter {
                 item.setEnable(enabled);
                 cb.onLabelChanged(resolveSummaryLabel(context, key));
                 if (enabled) NotificationGuardHooks.init();
+            });
+        } else if (Keys.ChatUxPack.equals(key)) {
+            ChatUxSheet.show(context, p, () -> {
+                boolean enabled = ChatUxConfig.isEnabled();
+                item.setEnable(enabled);
+                cb.onLabelChanged(resolveSummaryLabel(context, key));
+                if (enabled) ChatUxHooks.init();
             });
         } else if (Keys.CustomMessageTimeFormat.equals(key)) {
             MessageTimeFormatSheet.show(context, p, () -> {

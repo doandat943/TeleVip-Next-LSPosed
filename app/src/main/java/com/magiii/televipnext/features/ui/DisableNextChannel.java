@@ -218,7 +218,10 @@ public class DisableNextChannel {
     }
 
     static boolean shouldBlockPullUp(boolean enabled, boolean isTopic) {
-        return enabled && !isTopic;
+        if (isTopic) {
+            return com.magiii.televipnext.features.chats.ChatUxConfig.isDisablePullToNextTopic();
+        }
+        return enabled;
     }
 
     static boolean shouldResetOffset(float pullingDownOffset) {

@@ -78,6 +78,8 @@ import com.magiii.televipnext.features.chats.AutoReplyConfig;
 import com.magiii.televipnext.features.chats.AutoReplyHooks;
 import com.magiii.televipnext.features.chats.ChatHistoryExporter;
 import com.magiii.televipnext.features.chats.ChatMuteGuardHooks;
+import com.magiii.televipnext.features.chats.ChatUxConfig;
+import com.magiii.televipnext.features.chats.ChatUxHooks;
 import com.magiii.televipnext.features.chats.FixStuckMentions;
 import com.magiii.televipnext.features.chats.NotificationGuardConfig;
 import com.magiii.televipnext.features.chats.NotificationGuardHooks;
@@ -176,6 +178,7 @@ public class ConfigManager {
     public static ConfigItem autoReply;
     public static ConfigItem autoForward;
     public static ConfigItem notificationGuard;
+    public static ConfigItem chatUxPack;
     public static ConfigItem lockMuteToggle;
     public static ConfigItem hideBottomMuteBar;
     public static ConfigItem sayWhereCopyCameFrom;
@@ -435,6 +438,9 @@ public class ConfigManager {
 
         notificationGuard = new ConfigItem(ConfigItem.TEXT, Keys.NotificationGuard, NotificationGuardConfig.isEnabled(), NotificationGuardHooks::init);
         items.add(notificationGuard);
+
+        chatUxPack = new ConfigItem(ConfigItem.TEXT, Keys.ChatUxPack, ChatUxConfig.isEnabled(), ChatUxHooks::init);
+        items.add(chatUxPack);
 
         lockMuteToggle = new ConfigItem(ConfigItem.SWITCH, Keys.LockMuteToggle, ConfigPreferences.getBoolean(Keys.LockMuteToggle), ChatMuteGuardHooks::init);
         items.add(lockMuteToggle);

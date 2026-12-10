@@ -34,7 +34,7 @@ public final class DeletedMessagesConfig {
             0xFF8E8E93  // Neutral Gray
     };
 
-    public static final int[] TTL_PRESET_DAYS = {0, 7, 30, 90};
+    public static final int[] TTL_PRESET_DAYS = {0, 1, 7, 30, 90};
 
     private static final String PREF_IGNORE_BOTS = "showDeletedIgnoreBots";
     private static final String PREF_IGNORE_OWN = "showDeletedIgnoreOwn";

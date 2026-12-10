@@ -279,6 +279,85 @@ public final class GhostActions {
         return 0;
     }
 
+    /**
+     * Marks a cloud chat read up to a specific {@code maxId} message (used by per-message
+     * "Send Read Receipt" in Ghost Mode without disabling Ghost Mode globally).
+     */
+    public static void markDialogReadUpTo(
+            int account,
+            long dialogId,
+            int maxId,
+            Runnable onSuccess,
+            Runnable onFailure) {
+        if (dialogId == 0L || maxId <= 0 || GhostPeerResolver.isEncryptedDialog(dialogId)) {
+            runUi(onFailure);
+            return;
+        }
+        try {
+            Object rawPeer = MessagesController.getInstance(account).getInputPeer(dialogId);
+            if (rawPeer == null) {
+                runUi(onFailure);
+                return;
+            }
+            dispatchCloudRead(account, dialogId, rawPeer, maxId, onSuccess, onFailure);
+        } catch (Throwable t) {
+            Logger.e(t);
+            runUi(onFailure);
+        }
+    }
+
+    private static final java.util.Map<String, Runnable> ACTIVE_FAKE_TYPING =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long FAKE_TYPING_DURATION_MS = 10L * 60L * 1000L;
+    private static final long FAKE_TYPING_INTERVAL_MS = 4500L;
+    private static final class FakeTypingHandlerHolder {
+        static final android.os.Handler INSTANCE = new android.os.Handler(android.os.Looper.getMainLooper());
+    }
+
+    public static boolean isFakeTypingActive(int account, long dialogId) {
+        return dialogId != 0L && ACTIVE_FAKE_TYPING.containsKey(account + ":" + dialogId);
+    }
+
+    /**
+     * Toggles a 10-minute periodic fake "typing..." indicator for {@code dialogId},
+     * bypassing Hide Typing via {@link GhostRpcClassifier#allowRequest}.
+     */
+    public static boolean toggleFakeTyping(int account, long dialogId) {
+        if (dialogId == 0L || GhostPeerResolver.isEncryptedDialog(dialogId)) return false;
+        String key = account + ":" + dialogId;
+        Runnable existing = ACTIVE_FAKE_TYPING.remove(key);
+        if (existing != null) {
+            FakeTypingHandlerHolder.INSTANCE.removeCallbacks(existing);
+            return false;
+        }
+        final long endAtMs = System.currentTimeMillis() + FAKE_TYPING_DURATION_MS;
+        final Runnable[] tickRef = new Runnable[1];
+        tickRef[0] = () -> {
+            if (!ACTIVE_FAKE_TYPING.containsKey(key) || System.currentTimeMillis() >= endAtMs) {
+                ACTIVE_FAKE_TYPING.remove(key);
+                return;
+            }
+            sendSingleTypingPulse(account, dialogId);
+            FakeTypingHandlerHolder.INSTANCE.postDelayed(tickRef[0], FAKE_TYPING_INTERVAL_MS);
+        };
+        ACTIVE_FAKE_TYPING.put(key, tickRef[0]);
+        tickRef[0].run();
+        return true;
+    }
+
+    private static void sendSingleTypingPulse(int account, long dialogId) {
+        try {
+            Object rawPeer = MessagesController.getInstance(account).getInputPeer(dialogId);
+            Object req = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_SET_TYPING);
+            Object act = ClassLoad.newTlInstance(ClassNames.TL_SEND_MESSAGE_TYPING_ACTION);
+            if (rawPeer == null || req == null || act == null) return;
+            GhostPeerResolver.setMappedObject(req, "TLRPC$TL_messages_setTyping", "peer", rawPeer);
+            GhostPeerResolver.setMappedObject(req, "TLRPC$TL_messages_setTyping", "action", act);
+            GhostRpcClassifier.allowRequest(req);
+            ConnectionsManager.getInstance(account).sendRequest(req, RequestDelegate.run((res, err) -> {}));
+        } catch (Throwable ignored) {}
+    }
+
     private static void runUi(Runnable r) {
         if (r == null) return;
         AndroidUtilities.runOnUIThread(r);

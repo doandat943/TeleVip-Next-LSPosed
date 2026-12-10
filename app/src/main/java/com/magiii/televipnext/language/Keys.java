@@ -1625,4 +1625,58 @@ public class Keys {
     public static final String AutoForwardHideSender = "AutoForwardHideSender";
     public static final String AutoForwardHideCaption = "AutoForwardHideCaption";
     public static final String AutoForwardInvalidChats = "AutoForwardInvalidChats";
+
+    // Message Menu Pack Expansion & Message Inspector / Raw JSON
+    public static final String LocalHiddenMessagesData = "LocalHiddenMessagesData";
+    public static final String MsgMenuDetails = "MsgMenuDetails";
+    public static final String MsgMenuDetailsDesc = "MsgMenuDetailsDesc";
+    public static final String MsgMenuDetailsTitle = "MsgMenuDetailsTitle";
+    public static final String MsgMenuDetailsSummary = "MsgMenuDetailsSummary";
+    public static final String MsgMenuDetailsRawJson = "MsgMenuDetailsRawJson";
+    public static final String MsgMenuDetailsSearchJson = "MsgMenuDetailsSearchJson";
+    public static final String MsgMenuDetailsRevealHashes = "MsgMenuDetailsRevealHashes";
+    public static final String MsgMenuDetailsRevealHashesDesc = "MsgMenuDetailsRevealHashesDesc";
+    public static final String MsgMenuDetailsCopySummary = "MsgMenuDetailsCopySummary";
+    public static final String MsgMenuDetailsCopyJson = "MsgMenuDetailsCopyJson";
+    public static final String MsgMenuForwardPlainText = "MsgMenuForwardPlainText";
+    public static final String MsgMenuForwardPlainTextDesc = "MsgMenuForwardPlainTextDesc";
+    public static final String MsgMenuSaveCoverArt = "MsgMenuSaveCoverArt";
+    public static final String MsgMenuSaveCoverArtDesc = "MsgMenuSaveCoverArtDesc";
+    public static final String MsgMenuCoverSavedToast = "MsgMenuCoverSavedToast";
+    public static final String MsgMenuCoverNotFoundToast = "MsgMenuCoverNotFoundToast";
+    public static final String MsgMenuHideForMe = "MsgMenuHideForMe";
+    public static final String MsgMenuHideForMeDesc = "MsgMenuHideForMeDesc";
+    public static final String MsgMenuHiddenForMeToast = "MsgMenuHiddenForMeToast";
+    public static final String MsgMenuRestoreHiddenBtn = "MsgMenuRestoreHiddenBtn";
+    public static final String MsgMenuSendReadHere = "MsgMenuSendReadHere";
+    public static final String MsgMenuSendReadHereDesc = "MsgMenuSendReadHereDesc";
+    public static final String MsgMenuReadSentToast = "MsgMenuReadSentToast";
+
+    // Chat & Composer UX Pack
+    public static final String ChatUxPack = "ChatUxPack";
+    public static final String ChatUxPackDesc = "ChatUxPackDesc";
+    public static final String ChatUxPackData = "ChatUxPackData";
+    public static final String ChatUxPackHint = "ChatUxPackHint";
+    public static final String ChatUxComposerSection = "ChatUxComposerSection";
+    public static final String ChatUxDeclutterSection = "ChatUxDeclutterSection";
+    public static final String ChatUxMentionById = "ChatUxMentionById";
+    public static final String ChatUxMentionByIdDesc = "ChatUxMentionByIdDesc";
+    public static final String ChatUxNormalPaste = "ChatUxNormalPaste";
+    public static final String ChatUxNormalPasteDesc = "ChatUxNormalPasteDesc";
+    public static final String ChatUxHideKeyboardScroll = "ChatUxHideKeyboardScroll";
+    public static final String ChatUxHideKeyboardScrollDesc = "ChatUxHideKeyboardScrollDesc";
+    public static final String ChatUxDisableNextTopic = "ChatUxDisableNextTopic";
+    public static final String ChatUxDisableNextTopicDesc = "ChatUxDisableNextTopicDesc";
+    public static final String ChatUxHideChannelShare = "ChatUxHideChannelShare";
+    public static final String ChatUxHideChannelShareDesc = "ChatUxHideChannelShareDesc";
+    public static final String ChatUxHideReactions = "ChatUxHideReactions";
+    public static final String ChatUxHideReactionsDesc = "ChatUxHideReactionsDesc";
+    public static final String ChatUxMyMessages = "ChatUxMyMessages";
+    public static final String ChatUxMyMessagesDesc = "ChatUxMyMessagesDesc";
+    public static final String ChatUxFakeTyping = "ChatUxFakeTyping";
+    public static final String ChatUxFakeTypingDesc = "ChatUxFakeTypingDesc";
+    public static final String ChatUxStartFakeTyping = "ChatUxStartFakeTyping";
+    public static final String ChatUxStopFakeTyping = "ChatUxStopFakeTyping";
+    public static final String ChatUxFakeTypingOn = "ChatUxFakeTypingOn";
+    public static final String ChatUxFakeTypingOff = "ChatUxFakeTypingOff";
 }

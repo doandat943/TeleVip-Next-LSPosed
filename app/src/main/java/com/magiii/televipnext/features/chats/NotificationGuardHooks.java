@@ -225,7 +225,7 @@ public final class NotificationGuardHooks {
 
     private static void hookOverflowClick(Class<?> listenerCls) {
         if (!HOOKED_MENU_CALLBACKS.add(listenerCls)) return;
-        String clickName = Obfuscate.getMethodName("ActionBarMenuOnItemClick", "onItemClick");
+        String clickName = Obfuscate.getMethodName("ActionBar$ActionBarMenuOnItemClick", "onItemClick");
         Method m = ReflectHelper.findMethodInHierarchy(listenerCls, clickName, int.class);
         if (m == null && !"onItemClick".equals(clickName)) {
             m = ReflectHelper.findMethodInHierarchy(listenerCls, "onItemClick", int.class);
