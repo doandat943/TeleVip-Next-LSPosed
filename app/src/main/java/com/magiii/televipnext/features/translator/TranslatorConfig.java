@@ -24,9 +24,6 @@ public final class TranslatorConfig {
     public static final String PROVIDER_DEEPL = "deepl";
     public static final String PROVIDER_OPENAI = "openai";
 
-    public static final String DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
-    public static final String DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
-
     public static final String[] ALL_PROVIDERS = new String[]{
             PROVIDER_GOOGLE,
             PROVIDER_BING,
@@ -76,10 +73,12 @@ public final class TranslatorConfig {
         public String targetLangOverride = "";
         public String deeplApiKey = "";
         public String deeplCustomUrl = "";
-        public String openaiBaseUrl = DEFAULT_OPENAI_BASE_URL;
-        public String openaiApiKey = "";
-        public String openaiModel = DEFAULT_OPENAI_MODEL;
         public String openaiPrompt = "";
+        public boolean bilingualMode = false;
+        public boolean alwaysShowTranslate = false;
+        public int contextWindow = 5;
+        public boolean translateBeforeSend = false;
+        public boolean translateBeforeSendReview = true;
 
         public State copy() {
             State s = new State();
@@ -91,10 +90,12 @@ public final class TranslatorConfig {
             s.targetLangOverride = targetLangOverride;
             s.deeplApiKey = deeplApiKey;
             s.deeplCustomUrl = deeplCustomUrl;
-            s.openaiBaseUrl = openaiBaseUrl;
-            s.openaiApiKey = openaiApiKey;
-            s.openaiModel = openaiModel;
             s.openaiPrompt = openaiPrompt;
+            s.bilingualMode = bilingualMode;
+            s.alwaysShowTranslate = alwaysShowTranslate;
+            s.contextWindow = contextWindow;
+            s.translateBeforeSend = translateBeforeSend;
+            s.translateBeforeSendReview = translateBeforeSendReview;
             return s;
         }
 
@@ -104,16 +105,9 @@ public final class TranslatorConfig {
             targetLangOverride = safeTrim(targetLangOverride);
             deeplApiKey = safeTrim(deeplApiKey);
             deeplCustomUrl = safeTrim(deeplCustomUrl);
-            openaiBaseUrl = safeTrim(openaiBaseUrl);
-            if (openaiBaseUrl.isEmpty()) {
-                openaiBaseUrl = DEFAULT_OPENAI_BASE_URL;
-            }
-            openaiApiKey = safeTrim(openaiApiKey);
-            openaiModel = safeTrim(openaiModel);
-            if (openaiModel.isEmpty()) {
-                openaiModel = DEFAULT_OPENAI_MODEL;
-            }
             openaiPrompt = safeTrim(openaiPrompt);
+            if (contextWindow < 0) contextWindow = 0;
+            if (contextWindow > 10) contextWindow = 10;
         }
     }
 
@@ -207,7 +201,7 @@ public final class TranslatorConfig {
             case PROVIDER_DEEPL:
                 return "DeepL / DeepLX";
             case PROVIDER_OPENAI:
-                return "OpenAI AI";
+                return "TeleVip AI Core";
             case PROVIDER_GOOGLE:
             default:
                 return "Google Translate";
@@ -223,7 +217,7 @@ public final class TranslatorConfig {
             case PROVIDER_DEEPL:
                 return "DeepL";
             case PROVIDER_OPENAI:
-                return "OpenAI";
+                return "AI Core";
             case PROVIDER_GOOGLE:
             default:
                 return "Google";

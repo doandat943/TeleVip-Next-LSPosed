@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Trageți în jos în Setări pentru a căuta rapid. Pentru elementele marcate Reporniți, atingeți butonul de repornire din bara de sus.",
   "WelcomeNoticeTipsTitle": "Sfaturi rapide",
   "WelcomeSubtitle": "Câteva note rapide înainte de a începe",
-  "YesterdayAt": "Ieri la ",
-  "TranslatorOpenAIBaseUrlLabel": "Adresa URL de bază API",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Model",
-  "TranslatorOpenAIPromptHint": "Lăsați necompletat pentru traducerea naturală implicită"
+  "YesterdayAt": "Ieri la "
 }

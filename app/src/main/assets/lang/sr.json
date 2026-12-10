@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Повуците надоле у подешавањима да бисте брзо претражили. За ставке означене Поново покрени, додирните дугме за поновно покретање на горњој траци.",
   "WelcomeNoticeTipsTitle": "Брзи савети",
   "WelcomeSubtitle": "Неколико брзих белешки пре него што почнете",
-  "YesterdayAt": "Јуче у ",
-  "TranslatorOpenAIBaseUrlLabel": "АПИ основна УРЛ адреса",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Модел",
-  "TranslatorOpenAIPromptHint": "Оставите празно за подразумевани природни превод"
+  "YesterdayAt": "Јуче у "
 }

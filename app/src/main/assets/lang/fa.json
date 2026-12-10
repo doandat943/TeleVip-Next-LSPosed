@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "برای جستجوی سریع، در تنظیمات پایین بکشید. برای مواردی که Restart دارند، روی دکمه راه‌اندازی مجدد در نوار بالا ضربه بزنید.",
   "WelcomeNoticeTipsTitle": "نکات سریع",
   "WelcomeSubtitle": "چند یادداشت سریع قبل از شروع",
-  "YesterdayAt": "دیروز در ",
-  "TranslatorOpenAIBaseUrlLabel": "URL پایه API",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "مدل",
-  "TranslatorOpenAIPromptHint": "برای ترجمه طبیعی پیش فرض خالی بگذارید"
+  "YesterdayAt": "دیروز در "
 }

@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "빠르게 검색하려면 설정에서 아래로 당겨보세요. 다시 시작이라고 표시된 항목의 경우 상단 표시줄에서 다시 시작 버튼을 탭하세요.",
   "WelcomeNoticeTipsTitle": "빠른 팁",
   "WelcomeSubtitle": "시작하기 전에 몇 가지 간단한 참고 사항",
-  "YesterdayAt": "어제 ",
-  "TranslatorOpenAIBaseUrlLabel": "API 기본 URL",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "모델",
-  "TranslatorOpenAIPromptHint": "비워 두면 기본 자연 번역 프롬프트 사용"
+  "YesterdayAt": "어제 "
 }

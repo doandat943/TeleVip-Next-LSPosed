@@ -9,6 +9,8 @@ import android.os.Environment;
 import android.provider.MediaStore;
 
 import com.magiii.televipnext.BuildConfig;
+import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
+import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
@@ -148,6 +150,8 @@ public final class SettingsBackupManager {
         safeRun(StoragePathConfig::invalidateCache);
         safeRun(MessageTimeModifier::refreshAllVisibleDeletedCells);
         safeRun(MessageFilterConfig::reloadFromPrefs);
+        safeRun(AiConfig::reloadFromPrefs);
+        safeRun(AiActionRegistry::reloadFromPrefs);
         safeRun(TranslatorConfig::reloadFromPrefs);
         safeRun(Translator::reloadFromPrefs);
         safeRun(ConfigManager::load);

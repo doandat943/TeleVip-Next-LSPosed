@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "A gyors kereséshez húzza le a Beállításokban. Az Újraindítás megjelölésű elemek esetén érintse meg az újraindítás gombot a felső sávban.",
   "WelcomeNoticeTipsTitle": "Gyors tippek",
   "WelcomeSubtitle": "Néhány gyors megjegyzés a kezdés előtt",
-  "YesterdayAt": "Tegnap ",
-  "TranslatorOpenAIBaseUrlLabel": "API alap URL",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Modell",
-  "TranslatorOpenAIPromptHint": "Hagyja üresen az alapértelmezett természetes fordításhoz"
+  "YesterdayAt": "Tegnap "
 }

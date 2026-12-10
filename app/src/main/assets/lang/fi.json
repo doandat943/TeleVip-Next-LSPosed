@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Hae nopeasti vetämällä alas Asetuksissa. Napauta uudelleenkäynnistyspainiketta yläpalkissa, jos kohteet on merkitty uudelleen.",
   "WelcomeNoticeTipsTitle": "Pikavinkkejä",
   "WelcomeSubtitle": "Muutama nopea huomautus ennen aloittamista",
-  "YesterdayAt": "Eilen klo ",
-  "TranslatorOpenAIBaseUrlLabel": "API-perus-URL-osoite",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Malli",
-  "TranslatorOpenAIPromptHint": "Jätä tyhjäksi oletusarvoiselle luonnolliselle käännökselle"
+  "YesterdayAt": "Eilen klo "
 }

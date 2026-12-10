@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Tarik ke bawah di Pengaturan untuk mencari dengan cepat. Untuk item bertanda Mulai Ulang, ketuk tombol mulai ulang di bilah atas.",
   "WelcomeNoticeTipsTitle": "Tip Cepat",
   "WelcomeSubtitle": "Beberapa catatan singkat sebelum memulai",
-  "YesterdayAt": "Kemarin pukul ",
-  "TranslatorOpenAIBaseUrlLabel": "URL Basis API",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Model",
-  "TranslatorOpenAIPromptHint": "Biarkan kosong untuk terjemahan alami default"
+  "YesterdayAt": "Kemarin pukul "
 }

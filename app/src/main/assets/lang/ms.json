@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Tarik ke bawah dalam Tetapan untuk mencari dengan cepat. Untuk item bertanda Mulakan Semula, ketik butang mulakan semula di bar atas.",
   "WelcomeNoticeTipsTitle": "Petua Pantas",
   "WelcomeSubtitle": "Beberapa nota ringkas sebelum bermula",
-  "YesterdayAt": "Semalam pada ",
-  "TranslatorOpenAIBaseUrlLabel": "URL Pangkalan API",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Model",
-  "TranslatorOpenAIPromptHint": "Biarkan kosong untuk terjemahan semula jadi lalai"
+  "YesterdayAt": "Semalam pada "
 }

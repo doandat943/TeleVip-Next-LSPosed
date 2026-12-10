@@ -587,11 +587,7 @@ public class Keys {
     public static final String TranslatorDeepLKeyHint = "TranslatorDeepLKeyHint";
     public static final String TranslatorDeepLUrlLabel = "TranslatorDeepLUrlLabel";
     public static final String TranslatorDeepLUrlHint = "TranslatorDeepLUrlHint";
-    public static final String TranslatorOpenAIBaseUrlLabel = "TranslatorOpenAIBaseUrlLabel";
-    public static final String TranslatorOpenAIKeyHint = "TranslatorOpenAIKeyHint";
-    public static final String TranslatorOpenAIModelLabel = "TranslatorOpenAIModelLabel";
     public static final String TranslatorOpenAIPromptLabel = "TranslatorOpenAIPromptLabel";
-    public static final String TranslatorOpenAIPromptHint = "TranslatorOpenAIPromptHint";
     public static final String TranslatorSaveConfig = "TranslatorSaveConfig";
     public static final String TranslatorConfigSaved = "TranslatorConfigSaved";
     public static final String TranslatorSectionOptions = "TranslatorSectionOptions";

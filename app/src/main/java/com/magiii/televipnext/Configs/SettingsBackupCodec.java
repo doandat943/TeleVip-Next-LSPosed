@@ -7,6 +7,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiProvider;
+import com.magiii.televipnext.features.ai.core.AiToolConnector;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.language.Keys;
@@ -32,7 +35,7 @@ import java.util.Set;
  *         {@code LocalPinnedDialogIds_*}, {@code LocalAllChatsIndex_*}, {@code showDeletedExcludedChats},
  *         Message Filter {@code shadowBans}, {@code whitelistedChats}, and per-rule chat bindings),
  *         as well as runtime/HTTP caches ({@code ProxyScraperPeerCache}, ETag caches, {@code WelcomeGate}).</li>
- *     <li><b>Sensitive secrets</b>: Translator API keys ({@code deeplApiKey}, {@code openaiApiKey}) are stripped
+ *     <li><b>Sensitive secrets</b>: Translator ({@code deeplApiKey}) and AI Settings API keys are stripped
  *         by default unless explicitly opted in via {@code includeApiKeys = true}.</li>
  * </ul>
  */
@@ -214,6 +217,7 @@ public final class SettingsBackupCodec {
         allow(Keys.DisableAppLogging, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.AutoUpdateCheck, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.AllowNativeClientFeatures, ValueType.BOOLEAN, CAT_OTHER);
+        allow(Keys.AiActionsData, ValueType.STRING, CAT_TRANSLATOR);
     }
 
     private static void allow(String key, ValueType type, String category) {
@@ -281,6 +285,7 @@ public final class SettingsBackupCodec {
         public final Map<String, Integer> categoryCounts;
         public final PortableFilterConfig messageFilters;
         public final TranslatorConfig.State translator;
+        public final AiConfig.State aiPlatform;
 
         public ParseResult(
                 boolean validFormat,
@@ -294,6 +299,23 @@ public final class SettingsBackupCodec {
                 Map<String, Integer> categoryCounts,
                 PortableFilterConfig messageFilters,
                 TranslatorConfig.State translator) {
+            this(validFormat, isVaultBackup, unsupportedVersion, schemaVersion, exportedAtMs,
+                    appVersion, hasApiKeys, flatSettings, categoryCounts, messageFilters, translator, null);
+        }
+
+        public ParseResult(
+                boolean validFormat,
+                boolean isVaultBackup,
+                boolean unsupportedVersion,
+                int schemaVersion,
+                long exportedAtMs,
+                String appVersion,
+                boolean hasApiKeys,
+                Map<String, Object> flatSettings,
+                Map<String, Integer> categoryCounts,
+                PortableFilterConfig messageFilters,
+                TranslatorConfig.State translator,
+                AiConfig.State aiPlatform) {
             this.validFormat = validFormat;
             this.isVaultBackup = isVaultBackup;
             this.unsupportedVersion = unsupportedVersion;
@@ -309,18 +331,20 @@ public final class SettingsBackupCodec {
                     : Collections.emptyMap();
             this.messageFilters = messageFilters;
             this.translator = translator;
+            this.aiPlatform = aiPlatform;
         }
 
         public static ParseResult invalid(boolean isVaultBackup, boolean unsupportedVersion) {
             return new ParseResult(
                     false, isVaultBackup, unsupportedVersion, 0, 0L, "", false,
-                    Collections.emptyMap(), Collections.emptyMap(), null, null);
+                    Collections.emptyMap(), Collections.emptyMap(), null, null, null);
         }
 
         public int totalSettingItems() {
             int total = flatSettings.size();
             if (messageFilters != null) total++;
             if (translator != null) total++;
+            if (aiPlatform != null) total++;
             return total;
         }
 
@@ -395,9 +419,21 @@ public final class SettingsBackupCodec {
         boolean actuallyIncludedApiKeys = false;
         if (snap.containsKey(Keys.TranslatorProvider) || snap.containsKey(Keys.TranslatorProviderData)) {
             TranslatorConfig.State trState = parseTranslatorStateFromSnapshot(snap);
-            boolean hasKeys = !trState.deeplApiKey.isEmpty() || !trState.openaiApiKey.isEmpty();
+            boolean hasKeys = !trState.deeplApiKey.isEmpty();
             actuallyIncludedApiKeys = includeApiKeys && hasKeys;
             translatorObj = serializePortableTranslator(trState, includeApiKeys);
+        }
+
+        // AI Platform (all profile API keys stripped unless includeApiKeys == true)
+        JsonObject aiObj = null;
+        if (snap.containsKey(Keys.AiPlatformData)) {
+            AiConfig.State aiState = parseAiStateFromSnapshot(snap);
+            if (aiState != null) {
+                if (includeApiKeys && aiState.hasAnyApiKey()) {
+                    actuallyIncludedApiKeys = true;
+                }
+                aiObj = serializePortableAiPlatform(aiState, includeApiKeys);
+            }
         }
 
         root.addProperty("includes_api_keys", actuallyIncludedApiKeys);
@@ -408,19 +444,31 @@ public final class SettingsBackupCodec {
         if (translatorObj != null) {
             root.add("translator", translatorObj);
         }
+        if (aiObj != null) {
+            root.add("ai_platform", aiObj);
+        }
 
-        int totalCount = flatCount + (filtersObj != null ? 1 : 0) + (translatorObj != null ? 1 : 0);
+        int totalCount = flatCount
+                + (filtersObj != null ? 1 : 0)
+                + (translatorObj != null ? 1 : 0)
+                + (aiObj != null ? 1 : 0);
         return new ExportOutcome(PRETTY_GSON.toJson(root) + "\n", totalCount, exportedFilterRules, actuallyIncludedApiKeys);
     }
 
     /**
-     * Checks whether {@code prefsSnapshot} currently contains any non-empty Translator API keys.
+     * Checks whether {@code prefsSnapshot} currently contains any non-empty Translator or AI Platform API keys.
      */
     public static boolean hasStoredApiKeys(Map<String, Object> prefsSnapshot) {
         if (prefsSnapshot == null) return false;
-        if (!prefsSnapshot.containsKey(Keys.TranslatorProviderData)) return false;
-        TranslatorConfig.State st = parseTranslatorStateFromSnapshot(prefsSnapshot);
-        return !st.deeplApiKey.isEmpty() || !st.openaiApiKey.isEmpty();
+        if (prefsSnapshot.containsKey(Keys.TranslatorProviderData)) {
+            TranslatorConfig.State st = parseTranslatorStateFromSnapshot(prefsSnapshot);
+            if (!st.deeplApiKey.isEmpty()) return true;
+        }
+        if (prefsSnapshot.containsKey(Keys.AiPlatformData)) {
+            AiConfig.State ai = parseAiStateFromSnapshot(prefsSnapshot);
+            if (ai != null && ai.hasAnyApiKey()) return true;
+        }
+        return false;
     }
 
     // =========================================================================
@@ -502,8 +550,18 @@ public final class SettingsBackupCodec {
         JsonElement trEl = root.get("translator");
         if (trEl != null && trEl.isJsonObject()) {
             trState = parsePortableTranslator(trEl.getAsJsonObject());
-            hasApiKeys = !trState.deeplApiKey.isEmpty() || !trState.openaiApiKey.isEmpty();
+            hasApiKeys = !trState.deeplApiKey.isEmpty();
             incrementCount(catCounts, CAT_TRANSLATOR);
+        }
+
+        AiConfig.State aiState = null;
+        JsonElement aiEl = root.get("ai_platform");
+        if (aiEl != null && aiEl.isJsonObject()) {
+            aiState = parsePortableAiPlatform(aiEl.getAsJsonObject());
+            if (aiState != null) {
+                if (aiState.hasAnyApiKey()) hasApiKeys = true;
+                incrementCount(catCounts, CAT_TRANSLATOR);
+            }
         }
 
         return new ParseResult(
@@ -517,7 +575,8 @@ public final class SettingsBackupCodec {
                 flat,
                 catCounts,
                 filterCfg,
-                trState);
+                trState,
+                aiState);
     }
 
     // =========================================================================
@@ -554,6 +613,8 @@ public final class SettingsBackupCodec {
             removals.addAll(LEGACY_MIGRATION_KEYS);
             removals.add(Keys.TranslatorProvider);
             removals.add(Keys.TranslatorProviderData);
+            removals.add(Keys.AiPlatform);
+            removals.add(Keys.AiPlatformData);
         }
 
         int applied = 0;
@@ -603,15 +664,48 @@ public final class SettingsBackupCodec {
                 if (nextTr.deeplApiKey.isEmpty() && !curTr.deeplApiKey.isEmpty()) {
                     nextTr.deeplApiKey = curTr.deeplApiKey;
                 }
-                if (nextTr.openaiApiKey.isEmpty() && !curTr.openaiApiKey.isEmpty()) {
-                    nextTr.openaiApiKey = curTr.openaiApiKey;
-                }
             }
             nextTr.normalize();
             writes.put(Keys.TranslatorProvider, nextTr.enabled);
             writes.put(Keys.TranslatorProviderData, COMPACT_GSON.toJson(nextTr));
             removals.remove(Keys.TranslatorProvider);
             removals.remove(Keys.TranslatorProviderData);
+            applied++;
+        }
+
+        // AI Platform: in Merge mode, preserve existing provider & tool API keys when imported backup redacted them
+        if (parsed.aiPlatform != null) {
+            AiConfig.State nextAi = parsed.aiPlatform.copy();
+            if (!resetFirst) {
+                AiConfig.State curAi = parseAiStateFromSnapshot(cur);
+                if (curAi != null) {
+                    if (curAi.providers != null) {
+                        for (AiProvider incomingP : nextAi.providers) {
+                            if (incomingP != null && !incomingP.hasApiKey()) {
+                                AiProvider match = curAi.findProviderById(incomingP.id);
+                                if (match != null && match.hasApiKey()) {
+                                    incomingP.apiKeys = match.apiKeys;
+                                }
+                            }
+                        }
+                    }
+                    if (curAi.toolConnectors != null) {
+                        for (AiToolConnector incomingT : nextAi.toolConnectors) {
+                            if (incomingT != null && !incomingT.hasApiKey()) {
+                                AiToolConnector match = curAi.findToolConnectorById(incomingT.id);
+                                if (match != null && match.hasApiKey()) {
+                                    incomingT.apiKey = match.apiKey;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            nextAi.normalize();
+            writes.put(Keys.AiPlatform, nextAi.hasAnyReadyModel());
+            writes.put(Keys.AiPlatformData, AiConfig.serializeForStorage(nextAi));
+            removals.remove(Keys.AiPlatform);
+            removals.remove(Keys.AiPlatformData);
             applied++;
         }
 
@@ -794,15 +888,15 @@ public final class SettingsBackupCodec {
         obj.addProperty("auto_fallback", state.autoFallback);
         obj.addProperty("target_lang_override", state.targetLangOverride);
         obj.addProperty("deepl_custom_url", state.deeplCustomUrl);
-        obj.addProperty("openai_base_url", state.openaiBaseUrl);
-        obj.addProperty("openai_model", state.openaiModel);
         obj.addProperty("openai_prompt", state.openaiPrompt);
+        obj.addProperty("bilingual_mode", state.bilingualMode);
+        obj.addProperty("always_show_translate", state.alwaysShowTranslate);
+        obj.addProperty("context_window", state.contextWindow);
+        obj.addProperty("translate_before_send", state.translateBeforeSend);
+        obj.addProperty("translate_before_send_review", state.translateBeforeSendReview);
         if (includeApiKeys) {
             if (!state.deeplApiKey.isEmpty()) {
                 obj.addProperty("deepl_api_key", state.deeplApiKey);
-            }
-            if (!state.openaiApiKey.isEmpty()) {
-                obj.addProperty("openai_api_key", state.openaiApiKey);
             }
         }
         return obj;
@@ -816,13 +910,51 @@ public final class SettingsBackupCodec {
         s.autoFallback = getBoolean(obj, "auto_fallback", true);
         s.targetLangOverride = getString(obj, "target_lang_override", "");
         s.deeplCustomUrl = getString(obj, "deepl_custom_url", "");
-        s.openaiBaseUrl = getString(obj, "openai_base_url", TranslatorConfig.DEFAULT_OPENAI_BASE_URL);
-        s.openaiModel = getString(obj, "openai_model", TranslatorConfig.DEFAULT_OPENAI_MODEL);
         s.openaiPrompt = getString(obj, "openai_prompt", "");
+        s.bilingualMode = getBoolean(obj, "bilingual_mode", false);
+        s.alwaysShowTranslate = getBoolean(obj, "always_show_translate", false);
+        s.contextWindow = getInt(obj, "context_window", 5);
+        s.translateBeforeSend = getBoolean(obj, "translate_before_send", false);
+        s.translateBeforeSendReview = getBoolean(obj, "translate_before_send_review", true);
         s.deeplApiKey = getString(obj, "deepl_api_key", "");
-        s.openaiApiKey = getString(obj, "openai_api_key", "");
         s.normalize();
         return s;
+    }
+
+    private static AiConfig.State parseAiStateFromSnapshot(Map<String, Object> snap) {
+        Object rawData = snap.get(Keys.AiPlatformData);
+        if (rawData instanceof String && !((String) rawData).trim().isEmpty()) {
+            return AiConfig.parseFromStorageJson((String) rawData);
+        }
+        return null;
+    }
+
+    private static JsonObject serializePortableAiPlatform(AiConfig.State state, boolean includeApiKeys) {
+        AiConfig.State clean = state.copy();
+        clean.normalize();
+        if (!includeApiKeys) {
+            for (AiProvider p : clean.providers) {
+                p.apiKeys = "";
+            }
+            for (AiToolConnector tc : clean.toolConnectors) {
+                tc.apiKey = "";
+            }
+        }
+        JsonElement el = JsonParser.parseString(COMPACT_GSON.toJson(clean));
+        return el.isJsonObject() ? el.getAsJsonObject() : new JsonObject();
+    }
+
+    private static AiConfig.State parsePortableAiPlatform(JsonObject obj) {
+        try {
+            JsonObject clean = obj != null ? AiConfig.sanitizeStorageJsonObject(obj.deepCopy()) : null;
+            AiConfig.State s = clean != null ? COMPACT_GSON.fromJson(clean, AiConfig.State.class) : null;
+            if (s != null) {
+                s.normalize();
+            }
+            return s;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static boolean isChatOnlyRule(MessageFilterConfig.FilterRule r) {

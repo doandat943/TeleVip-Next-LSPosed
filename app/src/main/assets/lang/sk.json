@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Ak chcete rýchlo vyhľadávať, potiahnite nadol v časti Nastavenia. Pri položkách označených Reštartovať klepnite na tlačidlo reštartu v hornej lište.",
   "WelcomeNoticeTipsTitle": "Rýchle tipy",
   "WelcomeSubtitle": "Niekoľko rýchlych poznámok pred začatím",
-  "YesterdayAt": "Včera o ",
-  "TranslatorOpenAIBaseUrlLabel": "Základná adresa URL rozhrania API",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Model",
-  "TranslatorOpenAIPromptHint": "Pre predvolený prirodzený preklad nechajte prázdne"
+  "YesterdayAt": "Včera o "
 }

@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Dra ned i Inställningar för att söka snabbt. För objekt märkta Starta om, tryck på omstartsknappen i det övre fältet.",
   "WelcomeNoticeTipsTitle": "Snabba tips",
   "WelcomeSubtitle": "Några snabba anteckningar innan du börjar",
-  "YesterdayAt": "Igår kl. ",
-  "TranslatorOpenAIBaseUrlLabel": "API Bas URL",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Modell",
-  "TranslatorOpenAIPromptHint": "Lämna tomt för naturlig standardöversättning"
+  "YesterdayAt": "Igår kl. "
 }

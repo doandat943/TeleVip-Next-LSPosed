@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Pociągnij w dół w Ustawieniach, aby szybko wyszukać. W przypadku elementów oznaczonych jako Uruchom ponownie, dotknij przycisku Uruchom ponownie na górnym pasku.",
   "WelcomeNoticeTipsTitle": "Szybkie porady",
   "WelcomeSubtitle": "Kilka krótkich notatek przed rozpoczęciem",
-  "YesterdayAt": "Wczoraj o ",
-  "TranslatorOpenAIBaseUrlLabel": "Podstawowy adres URL interfejsu API",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Model",
-  "TranslatorOpenAIPromptHint": "Pozostaw puste dla domyślnego tłumaczenia naturalnego"
+  "YesterdayAt": "Wczoraj o "
 }

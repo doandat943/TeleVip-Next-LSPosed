@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Hızlı arama yapmak için Ayarlar'ı aşağı çekin. Yeniden Başlat olarak işaretlenmiş öğeler için üst çubuktaki yeniden başlat düğmesine dokunun.",
   "WelcomeNoticeTipsTitle": "Hızlı İpuçları",
   "WelcomeSubtitle": "Başlamadan önce birkaç kısa not",
-  "YesterdayAt": "Dün ",
-  "TranslatorOpenAIBaseUrlLabel": "API Temel URL'si",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Modeli",
-  "TranslatorOpenAIPromptHint": "Varsayılan doğal çeviri için boş bırakın"
+  "YesterdayAt": "Dün "
 }

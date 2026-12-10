@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Tez qidirish uchun Sozlamalarni pastga torting. Qayta ishga tushirish deb belgilangan elementlar uchun yuqori paneldagi qayta ishga tushirish tugmasini bosing.",
   "WelcomeNoticeTipsTitle": "Tezkor maslahatlar",
   "WelcomeSubtitle": "Boshlashdan oldin bir nechta tezkor eslatmalar",
-  "YesterdayAt": "Kecha soat ",
-  "TranslatorOpenAIBaseUrlLabel": "API bazasi URL",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Model",
-  "TranslatorOpenAIPromptHint": "Standart tabiiy tarjima uchun boʻsh qoldiring"
+  "YesterdayAt": "Kecha soat "
 }

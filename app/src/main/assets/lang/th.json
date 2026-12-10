@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "ดึงลงในการตั้งค่าเพื่อค้นหาอย่างรวดเร็ว สำหรับรายการที่ทำเครื่องหมายว่ารีสตาร์ท ให้แตะปุ่มรีสตาร์ทในแถบด้านบน",
   "WelcomeNoticeTipsTitle": "เคล็ดลับด่วน",
   "WelcomeSubtitle": "บันทึกย่อสั้นๆ ก่อนเริ่มต้นใช้งาน",
-  "YesterdayAt": "เมื่อวาน เวลา ",
-  "TranslatorOpenAIBaseUrlLabel": "URL ฐาน API",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "แบบอย่าง",
-  "TranslatorOpenAIPromptHint": "เว้นว่างไว้เพื่อใช้การแปลตามธรรมชาติที่เป็นค่าเริ่มต้น"
+  "YesterdayAt": "เมื่อวาน เวลา "
 }

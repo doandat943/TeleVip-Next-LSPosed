@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Hilahin pababa sa Mga Setting upang mabilis na maghanap. Para sa mga item na may markang I-restart, i-tap ang restart button sa itaas na bar.",
   "WelcomeNoticeTipsTitle": "Mga Mabilisang Tip",
   "WelcomeSubtitle": "Ilang maikling tala bago magsimula",
-  "YesterdayAt": "Kahapon sa ",
-  "TranslatorOpenAIBaseUrlLabel": "API Base URL",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Modelo",
-  "TranslatorOpenAIPromptHint": "Iwanang walang laman para sa default na natural na pagsasalin"
+  "YesterdayAt": "Kahapon sa "
 }

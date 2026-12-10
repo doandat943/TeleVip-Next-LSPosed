@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Потяните вниз в настройках, чтобы выполнить быстрый поиск. Для элементов с пометкой «Перезапустить» нажмите кнопку перезапуска на верхней панели.",
   "WelcomeNoticeTipsTitle": "Краткие советы",
   "WelcomeSubtitle": "Несколько быстрых заметок перед началом работы",
-  "YesterdayAt": "Вчера в ",
-  "TranslatorOpenAIBaseUrlLabel": "Базовый URL API",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Модель",
-  "TranslatorOpenAIPromptHint": "Оставьте пустым для стандартного перевода"
+  "YesterdayAt": "Вчера в "
 }

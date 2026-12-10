@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Trek naar beneden in Instellingen om snel te zoeken. Voor items gemarkeerd met Opnieuw opstarten tikt u op de herstartknop in de bovenste balk.",
   "WelcomeNoticeTipsTitle": "Snelle tips",
   "WelcomeSubtitle": "Een paar korte opmerkingen voordat u aan de slag gaat",
-  "YesterdayAt": "Gisteren om ",
-  "TranslatorOpenAIBaseUrlLabel": "API-basis-URL",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Model",
-  "TranslatorOpenAIPromptHint": "Laat leeg voor standaard natuurlijke vertaling"
+  "YesterdayAt": "Gisteren om "
 }

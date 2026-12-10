@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Déroulez dans Paramètres pour effectuer une recherche rapide. Pour les éléments marqués Redémarrer, appuyez sur le bouton de redémarrage dans la barre supérieure.",
   "WelcomeNoticeTipsTitle": "Conseils rapides",
   "WelcomeSubtitle": "Quelques notes rapides avant de commencer",
-  "YesterdayAt": "Hier à ",
-  "TranslatorOpenAIBaseUrlLabel": "URL de base de l'API",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Modèle",
-  "TranslatorOpenAIPromptHint": "Laisser vide pour la traduction naturelle par défaut"
+  "YesterdayAt": "Hier à "
 }

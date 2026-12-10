@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Жылдам іздеу үшін «Параметрлер» тармағын төмен қарай тартыңыз. Қайта іске қосу деп белгіленген элементтер үшін жоғарғы жолақтағы қайта іске қосу түймесін түртіңіз.",
   "WelcomeNoticeTipsTitle": "Жылдам кеңестер",
   "WelcomeSubtitle": "Бастамас бұрын бірнеше қысқа ескертулер",
-  "YesterdayAt": "Кеше сағат ",
-  "TranslatorOpenAIBaseUrlLabel": "API негізі URL",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Үлгі",
-  "TranslatorOpenAIPromptHint": "Әдепкі табиғи аударма үшін бос қалдырыңыз"
+  "YesterdayAt": "Кеше сағат "
 }

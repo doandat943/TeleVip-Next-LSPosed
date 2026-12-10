@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "اسحب للأسفل في الإعدادات للبحث بسرعة. بالنسبة للعناصر التي تم وضع علامة إعادة التشغيل عليها، اضغط على زر إعادة التشغيل في الشريط العلوي.",
   "WelcomeNoticeTipsTitle": "نصائح سريعة",
   "WelcomeSubtitle": "بعض الملاحظات السريعة قبل البدء",
-  "YesterdayAt": "أمس عند ",
-  "TranslatorOpenAIBaseUrlLabel": "عنوان URL الأساسي لواجهة برمجة التطبيقات",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "نموذج",
-  "TranslatorOpenAIPromptHint": "اتركه فارغًا للترجمة الطبيعية الافتراضية"
+  "YesterdayAt": "أمس عند "
 }

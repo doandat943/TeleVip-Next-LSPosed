@@ -4085,6 +4085,20 @@ final class CoreMappingResolver {
                 ctx.addMethod("TranslateController", "pushToTranslateMethods", String.join(",", pushMethods));
             }
         }
+
+        // getRestrictedLanguages() -> Set<String> (references "do_not_translate" pref key)
+        String restrictedLangsM = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+            if (m.paramDescs.length == 0
+                    && ("Ljava/util/HashSet;".equals(m.returnDesc) || "Ljava/util/Set;".equals(m.returnDesc))
+                    && ("getRestrictedLanguages".equals(m.name) || m.usesString("do_not_translate"))) {
+                restrictedLangsM = m.name;
+                break;
+            }
+        }
+        if (restrictedLangsM != null) {
+            ctx.addMethod("TranslateController", "getRestrictedLanguages", restrictedLangsM);
+        }
     }
 
     private static boolean callsMethodNamed(

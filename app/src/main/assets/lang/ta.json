@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "விரைவாகத் தேட, அமைப்புகளில் கீழே இழுக்கவும். மறுதொடக்கம் எனக் குறிக்கப்பட்ட உருப்படிகளுக்கு, மேல் பட்டியில் உள்ள மறுதொடக்கம் பொத்தானைத் தட்டவும்.",
   "WelcomeNoticeTipsTitle": "விரைவு குறிப்புகள்",
   "WelcomeSubtitle": "தொடங்குவதற்கு முன் சில விரைவான குறிப்புகள்",
-  "YesterdayAt": "நேற்று ",
-  "TranslatorOpenAIBaseUrlLabel": "API அடிப்படை URL",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "மாதிரி",
-  "TranslatorOpenAIPromptHint": "இயல்புநிலை இயற்கை மொழிபெயர்ப்புக்கு காலியாக விடவும்"
+  "YesterdayAt": "நேற்று "
 }

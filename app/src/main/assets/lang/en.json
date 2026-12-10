@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Pull down in Settings to search quickly. For items marked Restart, tap the restart button in the top bar.",
   "WelcomeNoticeTipsTitle": "Quick Tips",
   "WelcomeSubtitle": "A few quick notes before getting started",
-  "YesterdayAt": "Yesterday at ",
-  "TranslatorOpenAIBaseUrlLabel": "API Base URL",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Model",
-  "TranslatorOpenAIPromptHint": "Leave empty for default natural translation"
+  "YesterdayAt": "Yesterday at "
 }

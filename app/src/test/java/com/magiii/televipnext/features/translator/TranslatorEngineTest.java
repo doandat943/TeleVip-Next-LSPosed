@@ -31,14 +31,12 @@ public class TranslatorEngineTest {
     public void configNormalizeAndSummary() {
         State st = new State();
         st.provider = "  DEEPL  ";
-        st.openaiBaseUrl = "   ";
-        st.openaiModel = "";
+        st.openaiPrompt = "  keep slang  ";
         st.targetLangOverride = " vi ";
         st.normalize();
 
         assertEquals(TranslatorConfig.PROVIDER_DEEPL, st.provider);
-        assertEquals(TranslatorConfig.DEFAULT_OPENAI_BASE_URL, st.openaiBaseUrl);
-        assertEquals(TranslatorConfig.DEFAULT_OPENAI_MODEL, st.openaiModel);
+        assertEquals("keep slang", st.openaiPrompt);
         assertEquals("vi", st.targetLangOverride);
         assertEquals("Off", TranslatorConfig.formatSummaryLabel(st, "Off"));
 
@@ -134,21 +132,75 @@ public class TranslatorEngineTest {
         String deeplx = "{\"code\":200,\"data\":\"こんにちは\"}";
         assertEquals("こんにちは", TranslatorEngine.parseDeepLXResponse(deeplx));
 
-        String openai = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"```json\\n[\\\"Một\\\", \\\"Hai\\\"]\\n```\"}}]}";
-        String rawContent = TranslatorEngine.parseOpenAIChatResponse(openai);
-        assertEquals(Arrays.asList("Một", "Hai"), TranslatorEngine.parseOpenAIBatchArray(rawContent, 2));
+        assertEquals(Arrays.asList("Một", "Hai"),
+                TranslatorEngine.parseOpenAIBatchArray("```json\n[\"Một\", \"Hai\"]\n```", 2));
     }
 
     @Test
     public void skipOnlyBatchReturnsWithoutNetwork() throws Exception {
         State st = new State();
         st.provider = TranslatorConfig.PROVIDER_OPENAI;
-        st.openaiApiKey = ""; // Would throw if it actually attempted network call
         st.autoFallback = false;
 
         TranslatorEngine.TranslationResponse res = TranslatorEngine.translateBatch(
                 st, Arrays.asList("😂😂", "https://t.me/televipnext", "2026"), "vi");
         assertTrue(res.fromCache);
         assertEquals(Arrays.asList("😂😂", "https://t.me/televipnext", "2026"), res.texts);
+    }
+
+    @Test
+    public void entityCodec_preservesNestedSpoilersAndMergesBilingualEntities() {
+        String original = "Hello secret world!";
+        List<TranslationEntityCodec.EntitySpan> origSpans = Arrays.asList(
+                new TranslationEntityCodec.EntitySpan(6, 6, null, "spoiler"),
+                new TranslationEntityCodec.EntitySpan(0, 18, null, "bold"));
+
+        TranslationEntityCodec.EncodedText enc = TranslationEntityCodec.encode(original, origSpans);
+        assertEquals("<e0>Hello <e1>secret</e1> world</e0>!", enc.markedText);
+
+        // Simulated translation where positions shift completely
+        String translatedMarked = "<e0>Xin chào thế giới <e1>bí mật</e1></e0>!";
+        TranslationEntityCodec.DecodedText dec = TranslationEntityCodec.decode(translatedMarked, enc.indexedSpans);
+        assertEquals("Xin chào thế giới bí mật!", dec.plainText);
+        assertEquals(2, dec.spans.size());
+
+        TranslationEntityCodec.EntitySpan spoiler = null;
+        TranslationEntityCodec.EntitySpan bold = null;
+        for (TranslationEntityCodec.EntitySpan s : dec.spans) {
+            if ("spoiler".equals(s.kind)) spoiler = s;
+            if ("bold".equals(s.kind)) bold = s;
+        }
+        assertTrue(spoiler != null);
+        assertTrue(bold != null);
+        assertEquals("bí mật", dec.plainText.substring(spoiler.offset, spoiler.offset + spoiler.length));
+        assertEquals("Xin chào thế giới bí mật", dec.plainText.substring(bold.offset, bold.offset + bold.length));
+
+        // Bilingual merge keeps BOTH original and translated entities aligned
+        TranslationEntityCodec.DecodedText bilingual = TranslationEntityCodec.buildBilingual(
+                original, origSpans, dec.plainText, dec.spans);
+        assertEquals(original + TranslationEntityCodec.BILINGUAL_SEPARATOR + dec.plainText, bilingual.plainText);
+        assertEquals(4, bilingual.spans.size());
+        TranslationEntityCodec.EntitySpan translatedSpoiler = bilingual.spans.get(2);
+        assertEquals("bí mật", bilingual.plainText.substring(
+                translatedSpoiler.offset, translatedSpoiler.offset + translatedSpoiler.length));
+    }
+
+    @Test
+    public void aiPromptIncludesCustomInstructionsInBatchAndStripsThinkTags() throws Exception {
+        String batchPrompt = TranslatorEngine.buildAiSystemPrompt(
+                "Vietnamese",
+                "Use casual slang in {{to}}",
+                Arrays.asList("How's it going?", "Pretty good!"),
+                true,
+                3,
+                "data-123456");
+        assertTrue(batchPrompt.contains("Use casual slang in Vietnamese"));
+        assertTrue(batchPrompt.contains("<CONTEXT>"));
+        assertTrue(batchPrompt.contains("JSON array of exactly 3"));
+        assertTrue(batchPrompt.contains("<data-123456>"));
+
+        List<String> parsed = TranslatorEngine.parseOpenAIBatchArray(
+                "<think>translating carefully...</think>\n```json\n[\"Chào\", \"Khỏe không\"]\n```", 2);
+        assertEquals(Arrays.asList("Chào", "Khỏe không"), parsed);
     }
 }

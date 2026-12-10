@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "משוך למטה בהגדרות כדי לחפש במהירות. עבור פריטים המסומנים מחדש, הקש על כפתור ההפעלה מחדש בסרגל העליון.",
   "WelcomeNoticeTipsTitle": "טיפים מהירים",
   "WelcomeSubtitle": "כמה הערות מהירות לפני שמתחילים",
-  "YesterdayAt": "אתמול בשעה ",
-  "TranslatorOpenAIBaseUrlLabel": "כתובת האתר של בסיס API",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "דֶגֶם",
-  "TranslatorOpenAIPromptHint": "השאר ריק לתרגום טבעי המוגדר כברירת מחדל"
+  "YesterdayAt": "אתמול בשעה "
 }

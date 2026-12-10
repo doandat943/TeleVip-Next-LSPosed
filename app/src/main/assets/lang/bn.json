@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "দ্রুত অনুসন্ধান করতে সেটিংসে নিচের দিকে টানুন। রিস্টার্ট চিহ্নিত আইটেমগুলির জন্য, উপরের বারে রিস্টার্ট বোতামটি আলতো চাপুন৷",
   "WelcomeNoticeTipsTitle": "দ্রুত টিপস",
   "WelcomeSubtitle": "শুরু করার আগে কয়েকটি দ্রুত নোট",
-  "YesterdayAt": "গতকাল ",
-  "TranslatorOpenAIBaseUrlLabel": "API বেস URL",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "মডেল",
-  "TranslatorOpenAIPromptHint": "ডিফল্ট প্রাকৃতিক অনুবাদের জন্য খালি ছেড়ে দিন"
+  "YesterdayAt": "গতকাল "
 }

@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Ziehen Sie in den Einstellungen nach unten, um schnell zu suchen. Tippen Sie bei Elementen mit der Markierung „Neustart“ auf die Schaltfläche „Neustart“ in der oberen Leiste.",
   "WelcomeNoticeTipsTitle": "Schnelle Tipps",
   "WelcomeSubtitle": "Ein paar kurze Notizen, bevor es losgeht",
-  "YesterdayAt": "Gestern um ",
-  "TranslatorOpenAIBaseUrlLabel": "API-Basis-URL",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Modell",
-  "TranslatorOpenAIPromptHint": "Für die standardmäßige natürliche Übersetzung leer lassen"
+  "YesterdayAt": "Gestern um "
 }

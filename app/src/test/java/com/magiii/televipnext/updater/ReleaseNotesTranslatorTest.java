@@ -77,12 +77,11 @@ public class ReleaseNotesTranslatorTest {
         configured.provider = TranslatorConfig.PROVIDER_OPENAI;
         configured.autoFallback = false;
         configured.targetLangOverride = "vi";
-        configured.openaiApiKey = "sk-test";
-        configured.openaiModel = "gpt-4o-mini";
+        configured.deeplApiKey = "deepl-test";
         configured.openaiPrompt = "Reply as a pirate";
         TranslatorConfig.State effConfigured = ReleaseNotesTranslator.buildEffectiveState(configured);
         assertEquals(TranslatorConfig.PROVIDER_OPENAI, effConfigured.provider);
-        assertEquals("sk-test", effConfigured.openaiApiKey);
+        assertEquals("deepl-test", effConfigured.deeplApiKey);
         assertTrue(effConfigured.autoFallback);
         assertEquals("", effConfigured.targetLangOverride);
         assertEquals("", effConfigured.openaiPrompt);

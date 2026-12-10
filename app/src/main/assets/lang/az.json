@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Tez axtarmaq üçün Parametrlərdə aşağı çəkin. Yenidən başladın qeyd olunan elementlər üçün yuxarı paneldəki yenidən başladın düyməsinə klikləyin.",
   "WelcomeNoticeTipsTitle": "Tez məsləhətlər",
   "WelcomeSubtitle": "Başlamazdan əvvəl bir neçə qısa qeyd",
-  "YesterdayAt": "Dünən saat ",
-  "TranslatorOpenAIBaseUrlLabel": "API Əsas URL",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Model",
-  "TranslatorOpenAIPromptHint": "Defolt təbii tərcümə üçün boş buraxın"
+  "YesterdayAt": "Dünən saat "
 }

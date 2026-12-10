@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Τραβήξτε προς τα κάτω στις Ρυθμίσεις για γρήγορη αναζήτηση. Για στοιχεία με την επισήμανση Επανεκκίνηση, πατήστε το κουμπί επανεκκίνησης στην επάνω γραμμή.",
   "WelcomeNoticeTipsTitle": "Γρήγορες συμβουλές",
   "WelcomeSubtitle": "Μερικές γρήγορες σημειώσεις πριν ξεκινήσετε",
-  "YesterdayAt": "Χθες στις ",
-  "TranslatorOpenAIBaseUrlLabel": "URL βάσης API",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Μοντέλο",
-  "TranslatorOpenAIPromptHint": "Αφήστε κενό για προεπιλεγμένη φυσική μετάφραση"
+  "YesterdayAt": "Χθες στις "
 }

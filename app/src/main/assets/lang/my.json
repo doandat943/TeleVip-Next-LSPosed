@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "လျင်မြန်စွာရှာဖွေရန် ဆက်တင်များတွင် ဆွဲချပါ။ ပြန်လည်စတင်ခြင်းဟု အမှတ်အသားပြုထားသည့်အရာများအတွက် ထိပ်ဘားရှိ ပြန်လည်စတင်သည့်ခလုတ်ကို နှိပ်ပါ။",
   "WelcomeNoticeTipsTitle": "အမြန်အကြံဥာဏ်များ",
   "WelcomeSubtitle": "မစတင်မီ အမြန်မှတ်စုအချို့",
-  "YesterdayAt": "မနေ့ ",
-  "TranslatorOpenAIBaseUrlLabel": "API အခြေခံ URL",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "မော်ဒယ်",
-  "TranslatorOpenAIPromptHint": "မူရင်းသဘာဝဘာသာပြန်အတွက် ဗလာချန်ထားပါ။"
+  "YesterdayAt": "မနေ့ "
 }

@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "വേഗത്തിൽ തിരയാൻ ക്രമീകരണങ്ങളിൽ താഴേക്ക് വലിക്കുക. റീസ്റ്റാർട്ട് എന്ന് അടയാളപ്പെടുത്തിയിരിക്കുന്ന ഇനങ്ങൾക്ക്, മുകളിലെ ബാറിലെ റീസ്റ്റാർട്ട് ബട്ടൺ ടാപ്പ് ചെയ്യുക.",
   "WelcomeNoticeTipsTitle": "ദ്രുത നുറുങ്ങുകൾ",
   "WelcomeSubtitle": "ആരംഭിക്കുന്നതിന് മുമ്പ് കുറച്ച് ദ്രുത കുറിപ്പുകൾ",
-  "YesterdayAt": "ഇന്നലെ ",
-  "TranslatorOpenAIBaseUrlLabel": "API അടിസ്ഥാന URL",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "മോഡൽ",
-  "TranslatorOpenAIPromptHint": "ഡിഫോൾട്ട് സ്വാഭാവിക വിവർത്തനത്തിനായി ശൂന്യമായി വിടുക"
+  "YesterdayAt": "ഇന്നലെ "
 }

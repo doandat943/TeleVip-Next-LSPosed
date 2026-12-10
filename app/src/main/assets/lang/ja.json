@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "設定画面を下にスワイプすると、設定項目をすばやく検索できます。「再起動が必要」と表示されている項目を変更した場合は、上部バーの再起動ボタンをタップしてください。",
   "WelcomeNoticeTipsTitle": "便利な使い方",
   "WelcomeSubtitle": "使い始める前に知っておきたいこと",
-  "YesterdayAt": "昨日 ",
-  "TranslatorOpenAIBaseUrlLabel": "APIベースURL",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "モデル",
-  "TranslatorOpenAIPromptHint": "空欄にすると、標準のプロンプトで自然な翻訳を行います。"
+  "YesterdayAt": "昨日 "
 }

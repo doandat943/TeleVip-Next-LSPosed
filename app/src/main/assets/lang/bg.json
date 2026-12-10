@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Издърпайте надолу в Настройки за бързо търсене. За елементи, отбелязани с Рестартиране, докоснете бутона за рестартиране в горната лента.",
   "WelcomeNoticeTipsTitle": "Бързи съвети",
   "WelcomeSubtitle": "Няколко бързи бележки преди да започнете",
-  "YesterdayAt": "Вчера в ",
-  "TranslatorOpenAIBaseUrlLabel": "Базов URL адрес на API",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Модел",
-  "TranslatorOpenAIPromptHint": "Оставете празно за естествен превод по подразбиране"
+  "YesterdayAt": "Вчера в "
 }

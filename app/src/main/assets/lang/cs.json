@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Chcete-li rychle vyhledávat, potáhněte v Nastavení dolů. U položek označených Restartovat klepněte na tlačítko restartování v horní liště.",
   "WelcomeNoticeTipsTitle": "Rychlé tipy",
   "WelcomeSubtitle": "Pár rychlých poznámek, než začnete",
-  "YesterdayAt": "Včera v ",
-  "TranslatorOpenAIBaseUrlLabel": "API Base URL",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Model",
-  "TranslatorOpenAIPromptHint": "Pro výchozí přirozený překlad ponechte prázdné"
+  "YesterdayAt": "Včera v "
 }

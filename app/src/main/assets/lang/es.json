@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Desplácese hacia abajo en Configuración para buscar rápidamente. Para los elementos marcados como Reiniciar, toque el botón de reinicio en la barra superior.",
   "WelcomeNoticeTipsTitle": "Consejos rápidos",
   "WelcomeSubtitle": "Algunas notas rápidas antes de comenzar",
-  "YesterdayAt": "Ayer a las ",
-  "TranslatorOpenAIBaseUrlLabel": "URL básica de la API",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Modelo",
-  "TranslatorOpenAIPromptHint": "Déjelo vacío para la traducción natural predeterminada."
+  "YesterdayAt": "Ayer a las "
 }

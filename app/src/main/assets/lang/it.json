@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Scorri verso il basso in Impostazioni per effettuare una ricerca rapida. Per gli elementi contrassegnati con Riavvia, tocca il pulsante di riavvio nella barra in alto.",
   "WelcomeNoticeTipsTitle": "Suggerimenti rapidi",
   "WelcomeSubtitle": "Alcune brevi note prima di iniziare",
-  "YesterdayAt": "Ieri alle ",
-  "TranslatorOpenAIBaseUrlLabel": "URL di base dell'API",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Modello",
-  "TranslatorOpenAIPromptHint": "Lascia vuoto per la traduzione naturale predefinita"
+  "YesterdayAt": "Ieri alle "
 }

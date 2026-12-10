@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Puxe para baixo em Configurações para pesquisar rapidamente. Para itens marcados como Reiniciar, toque no botão reiniciar na barra superior.",
   "WelcomeNoticeTipsTitle": "Dicas rápidas",
   "WelcomeSubtitle": "Algumas notas rápidas antes de começar",
-  "YesterdayAt": "Ontem às ",
-  "TranslatorOpenAIBaseUrlLabel": "URL base da API",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Modelo",
-  "TranslatorOpenAIPromptHint": "Deixe em branco para tradução natural padrão"
+  "YesterdayAt": "Ontem às "
 }

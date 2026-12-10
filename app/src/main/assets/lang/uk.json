@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Потягніть вниз у налаштуваннях, щоб швидко шукати. Для елементів, позначених Перезапустити, торкніться кнопки перезапуску на верхній панелі.",
   "WelcomeNoticeTipsTitle": "Швидкі поради",
   "WelcomeSubtitle": "Кілька коротких приміток перед початком роботи",
-  "YesterdayAt": "Учора о ",
-  "TranslatorOpenAIBaseUrlLabel": "Базовий URL API",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Модель",
-  "TranslatorOpenAIPromptHint": "Залиште порожнім для стандартного перекладу"
+  "YesterdayAt": "Учора о "
 }

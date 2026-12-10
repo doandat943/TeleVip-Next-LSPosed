@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "在“设置”中下拉即可快速搜索。对于标记为“重新启动”的项目，请点击顶部栏中的“重新启动”按钮。",
   "WelcomeNoticeTipsTitle": "快速提示",
   "WelcomeSubtitle": "开始之前的一些简短说明",
-  "YesterdayAt": "昨天 ",
-  "TranslatorOpenAIBaseUrlLabel": "API 基础地址",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "模型",
-  "TranslatorOpenAIPromptHint": "留空则使用默认自然翻译提示词"
+  "YesterdayAt": "昨天 "
 }

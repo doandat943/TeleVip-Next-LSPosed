@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "త్వరగా శోధించడానికి సెట్టింగ్‌లలో క్రిందికి లాగండి. రీస్టార్ట్ అని గుర్తు పెట్టబడిన అంశాల కోసం, ఎగువ బార్‌లోని రీస్టార్ట్ బటన్‌ను నొక్కండి.",
   "WelcomeNoticeTipsTitle": "త్వరిత చిట్కాలు",
   "WelcomeSubtitle": "ప్రారంభించడానికి ముందు కొన్ని శీఘ్ర గమనికలు",
-  "YesterdayAt": "నిన్న ",
-  "TranslatorOpenAIBaseUrlLabel": "API బేస్ URL",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "మోడల్",
-  "TranslatorOpenAIPromptHint": "డిఫాల్ట్ సహజ అనువాదం కోసం ఖాళీగా ఉంచండి"
+  "YesterdayAt": "నిన్న "
 }

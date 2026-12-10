@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "शीघ्रता से खोजने के लिए सेटिंग्स में नीचे खींचें। रीस्टार्ट चिह्नित आइटम के लिए, शीर्ष बार में रीस्टार्ट बटन पर टैप करें।",
   "WelcomeNoticeTipsTitle": "त्वरित सुझाव",
   "WelcomeSubtitle": "आरंभ करने से पहले कुछ त्वरित नोट्स",
-  "YesterdayAt": "कल ",
-  "TranslatorOpenAIBaseUrlLabel": "एपीआई बेस यूआरएल",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "नमूना",
-  "TranslatorOpenAIPromptHint": "डिफ़ॉल्ट प्राकृतिक अनुवाद के लिए खाली छोड़ दें"
+  "YesterdayAt": "कल "
 }

@@ -1239,9 +1239,5 @@
   "WelcomeNoticeTipsDesc": "Vuta chini katika Mipangilio ili utafute haraka. Kwa vipengee vilivyo alama Anzisha upya, gusa kitufe cha kuwasha upya kwenye upau wa juu.",
   "WelcomeNoticeTipsTitle": "Vidokezo vya Haraka",
   "WelcomeSubtitle": "Vidokezo vichache vya haraka kabla ya kuanza",
-  "YesterdayAt": "Jana ",
-  "TranslatorOpenAIBaseUrlLabel": "URL ya Msingi wa API",
-  "TranslatorOpenAIKeyHint": "sk-...",
-  "TranslatorOpenAIModelLabel": "Mfano",
-  "TranslatorOpenAIPromptHint": "Acha tupu kwa tafsiri chaguomsingi ya asili"
+  "YesterdayAt": "Jana "
 }

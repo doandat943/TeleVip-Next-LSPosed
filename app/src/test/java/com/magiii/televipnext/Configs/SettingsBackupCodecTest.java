@@ -97,13 +97,11 @@ public class SettingsBackupCodecTest {
         prefs.put(Keys.MessageFilters, true);
         prefs.put(Keys.MessageFiltersData, GSON.toJson(fState));
 
-        // Translator with sensitive API keys
+        // Translator with sensitive API key
         TranslatorConfig.State tr = new TranslatorConfig.State();
         tr.enabled = true;
         tr.provider = TranslatorConfig.PROVIDER_OPENAI;
         tr.targetLangOverride = "vi";
-        tr.openaiModel = "gpt-4.1-mini";
-        tr.openaiApiKey = "sk-super-secret-openai-key";
         tr.deeplApiKey = "deepl-super-secret-key:fx";
         prefs.put(Keys.TranslatorProvider, true);
         prefs.put(Keys.TranslatorProviderData, GSON.toJson(tr));
@@ -135,7 +133,6 @@ public class SettingsBackupCodecTest {
         assertFalse(safeExport.json.contains("My Secret Group"));
         assertFalse(safeExport.json.contains("Personal Chat"));
         assertFalse(safeExport.json.contains("secret_keyword"));
-        assertFalse(safeExport.json.contains("sk-super-secret-openai-key"));
         assertFalse(safeExport.json.contains("deepl-super-secret-key:fx"));
 
         // Parse back and verify all portable values intact
@@ -174,8 +171,6 @@ public class SettingsBackupCodecTest {
         assertNotNull(parsed.translator);
         assertTrue(parsed.translator.enabled);
         assertEquals(TranslatorConfig.PROVIDER_OPENAI, parsed.translator.provider);
-        assertEquals("gpt-4.1-mini", parsed.translator.openaiModel);
-        assertEquals("", parsed.translator.openaiApiKey);
         assertEquals("", parsed.translator.deeplApiKey);
 
         // Export with includeApiKeys = true preserves keys & marks hasApiKeys
@@ -185,7 +180,6 @@ public class SettingsBackupCodecTest {
         SettingsBackupCodec.ParseResult parsedWithKeys = SettingsBackupCodec.parseFromJson(withKeys.json);
         assertTrue(parsedWithKeys.validFormat);
         assertTrue(parsedWithKeys.hasApiKeys);
-        assertEquals("sk-super-secret-openai-key", parsedWithKeys.translator.openaiApiKey);
         assertEquals("deepl-super-secret-key:fx", parsedWithKeys.translator.deeplApiKey);
     }
 
@@ -206,8 +200,8 @@ public class SettingsBackupCodecTest {
 
         TranslatorConfig.State curTr = new TranslatorConfig.State();
         curTr.enabled = true;
-        curTr.provider = TranslatorConfig.PROVIDER_OPENAI;
-        curTr.openaiApiKey = "sk-my-existing-key";
+        curTr.provider = TranslatorConfig.PROVIDER_DEEPL;
+        curTr.deeplApiKey = "deepl-my-existing-key:fx";
         existingPrefs.put(Keys.TranslatorProvider, true);
         existingPrefs.put(Keys.TranslatorProviderData, GSON.toJson(curTr));
 
@@ -242,7 +236,7 @@ public class SettingsBackupCodecTest {
                 (String) mergePlan.valuesToWrite.get(Keys.TranslatorProviderData),
                 TranslatorConfig.State.class);
         assertEquals(TranslatorConfig.PROVIDER_GOOGLE, mergedTr.provider);
-        assertEquals("sk-my-existing-key", mergedTr.openaiApiKey);
+        assertEquals("deepl-my-existing-key:fx", mergedTr.deeplApiKey);
 
         // Existing rule + incoming rule merged, AND shadowBans + whitelistedChats preserved
         MessageFilterConfig.State mergedFilter = GSON.fromJson(
