@@ -1,0 +1,304 @@
+package com.magiii.televipnext.design.custom;
+
+import com.magiii.televipnext.core.config.JsonConfigStore;
+import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
+import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
+import com.magiii.televipnext.design.material.MaterialSpec;
+import com.magiii.televipnext.design.material.SurfaceMaterial;
+import com.magiii.televipnext.design.tokens.PaletteEngine;
+import com.magiii.televipnext.design.tokens.PaletteSource;
+import com.magiii.televipnext.language.Keys;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+/**
+ * Single Source of Truth for TeleVip Next's 3-Axis Design, Material, Atmosphere &amp; Custom Theme
+ * configuration, backed by {@link JsonConfigStore}.
+ */
+public final class DesignConfig {
+
+    public static final int SCHEMA_VERSION = 1;
+    public static final int MAX_CUSTOM_THEMES = 24;
+
+    public static final class State {
+        public int schemaVersion = SCHEMA_VERSION;
+        /** Axis 2: Surface Material slug ({@code clean}, {@code material_you}, {@code liquid_glass}, {@code neon_aurora}). */
+        public String material = SurfaceMaterial.CLEAN.slug;
+        /** Axis 1: Palette source ({@code telegram}, {@code material_you}, {@code preset}, {@code custom}). */
+        public String paletteSource = PaletteSource.TELEGRAM.id;
+        /** Curated preset ID when {@code paletteSource == "preset"}. */
+        public String palettePreset = PaletteEngine.PRESET_DEFAULT_BLUE;
+        /** Corner scale factor in {@code [0.70, 1.35]}. */
+        public float cornerScale = 1.0f;
+        /** Axis 3: Atmosphere mode ({@code auto}, {@code pack}, {@code off}). */
+        public String atmosphereMode = AtmosphereEngine.MODE_AUTO;
+        /** Pinned cultural/holiday pack ID when {@code atmosphereMode == "pack"}. */
+        public String atmospherePackId = AtmospherePacks.ID_VIETNAM_NON_LA;
+        /** Particle intensity percentage in {@code [0, 100]}. */
+        public int particleIntensity = 80;
+        /** User reduced-motion preference (disables ambient particle animation). */
+        public boolean reducedMotion = false;
+        /** Opt-in projection of active Atmosphere pack onto Telegram's top header &amp; drawer. */
+        public boolean applyAtmosphereToTelegram = false;
+        /** Active custom theme ID when {@code paletteSource == "custom"}. */
+        public String activeCustomThemeId = "";
+        /** Saved custom themes created in Custom Theme Studio or imported via {@code .tvtheme.json}. */
+        public List<CustomThemeSpec> customThemes = new ArrayList<>();
+
+        public State copy() {
+            State c = new State();
+            c.schemaVersion = schemaVersion;
+            c.material = material;
+            c.paletteSource = paletteSource;
+            c.palettePreset = palettePreset;
+            c.cornerScale = cornerScale;
+            c.atmosphereMode = atmosphereMode;
+            c.atmospherePackId = atmospherePackId;
+            c.particleIntensity = particleIntensity;
+            c.reducedMotion = reducedMotion;
+            c.applyAtmosphereToTelegram = applyAtmosphereToTelegram;
+            c.activeCustomThemeId = activeCustomThemeId;
+            c.customThemes = new ArrayList<>();
+            if (customThemes != null) {
+                for (CustomThemeSpec t : customThemes) {
+                    if (t != null) c.customThemes.add(t.copy());
+                }
+            }
+            return c;
+        }
+
+        public void normalize() {
+            schemaVersion = SCHEMA_VERSION;
+            material = SurfaceMaterial.fromSlug(material).slug;
+            paletteSource = PaletteSource.fromId(paletteSource).id;
+            palettePreset = PaletteEngine.normalizePresetId(palettePreset);
+            cornerScale = MaterialSpec.clampCornerScale(cornerScale);
+            atmosphereMode = AtmosphereEngine.normalizeMode(atmosphereMode);
+            if (!AtmospherePacks.isBuiltInId(atmospherePackId) || AtmospherePacks.ID_NONE.equals(atmospherePackId)) {
+                atmospherePackId = AtmospherePacks.ID_VIETNAM_NON_LA;
+            }
+            particleIntensity = Math.max(0, Math.min(100, particleIntensity));
+            if (customThemes == null) {
+                customThemes = new ArrayList<>();
+            }
+            List<CustomThemeSpec> clean = new ArrayList<>();
+            for (CustomThemeSpec t : customThemes) {
+                if (t == null) continue;
+                t.normalize();
+                clean.add(t);
+                if (clean.size() >= MAX_CUSTOM_THEMES) break;
+            }
+            customThemes = clean;
+            if (activeCustomThemeId == null) {
+                activeCustomThemeId = "";
+            }
+            if (PaletteSource.CUSTOM.id.equals(paletteSource) && findCustomTheme(activeCustomThemeId) == null) {
+                if (!customThemes.isEmpty()) {
+                    activeCustomThemeId = customThemes.get(0).id;
+                } else {
+                    paletteSource = PaletteSource.TELEGRAM.id;
+                    activeCustomThemeId = "";
+                }
+            }
+        }
+
+        public SurfaceMaterial resolveMaterial() {
+            CustomThemeSpec custom = getActiveCustomTheme();
+            if (custom != null && PaletteSource.CUSTOM.id.equals(paletteSource)) {
+                return custom.resolveMaterial();
+            }
+            return SurfaceMaterial.fromSlug(material);
+        }
+
+        public PaletteSource resolvePaletteSource() {
+            return PaletteSource.fromId(paletteSource);
+        }
+
+        public float resolveCornerScale() {
+            CustomThemeSpec custom = getActiveCustomTheme();
+            if (custom != null && PaletteSource.CUSTOM.id.equals(paletteSource)) {
+                return custom.cornerScale;
+            }
+            return cornerScale;
+        }
+
+        public CustomThemeSpec findCustomTheme(String id) {
+            if (id == null || id.isEmpty() || customThemes == null) return null;
+            for (CustomThemeSpec t : customThemes) {
+                if (t != null && id.equals(t.id)) return t;
+            }
+            return null;
+        }
+
+        public CustomThemeSpec getActiveCustomTheme() {
+            return findCustomTheme(activeCustomThemeId);
+        }
+    }
+
+    private static final JsonConfigStore<State> STORE = JsonConfigStore
+            .builder(State.class, JsonConfigStore.configPrefsStorage(Keys.DesignEngineData, null), State::new)
+            .copy(State::copy)
+            .normalizer(State::normalize)
+            .build();
+
+    private DesignConfig() {}
+
+    public static State getState() {
+        return STORE.get();
+    }
+
+    public static State getStateCopy() {
+        return STORE.getCopy();
+    }
+
+    public static boolean saveState(State state) {
+        return STORE.save(state);
+    }
+
+    public static State update(Consumer<State> mutator) {
+        return STORE.update(mutator);
+    }
+
+    public static void invalidateCache() {
+        STORE.invalidateCache();
+    }
+
+    public static int getVersion() {
+        return STORE.getVersion();
+    }
+
+    public static void addListener(Runnable listener) {
+        STORE.addListener(listener);
+    }
+
+    public static void removeListener(Runnable listener) {
+        STORE.removeListener(listener);
+    }
+
+    public static SurfaceMaterial getCurrentMaterial() {
+        return getState().resolveMaterial();
+    }
+
+    public static void setMaterial(SurfaceMaterial material) {
+        if (material == null) return;
+        update(s -> {
+            s.material = material.slug;
+            if (PaletteSource.CUSTOM.id.equals(s.paletteSource)) {
+                CustomThemeSpec active = s.getActiveCustomTheme();
+                if (active != null) {
+                    active.material = material.slug;
+                }
+            }
+        });
+    }
+
+    public static void setPaletteSource(PaletteSource source) {
+        if (source == null) return;
+        update(s -> {
+            s.paletteSource = source.id;
+            if (source == PaletteSource.CUSTOM && s.getActiveCustomTheme() == null) {
+                if (s.customThemes.isEmpty()) {
+                    CustomThemeSpec starter = CustomThemeSpec.createVietnamNonLaStarter();
+                    starter.normalize();
+                    s.customThemes.add(starter);
+                }
+                s.activeCustomThemeId = s.customThemes.get(0).id;
+            }
+        });
+    }
+
+    public static void setPalettePreset(String presetId) {
+        update(s -> {
+            s.paletteSource = PaletteSource.PRESET.id;
+            s.palettePreset = PaletteEngine.normalizePresetId(presetId);
+        });
+    }
+
+    public static void setAtmosphereMode(String mode, String packId) {
+        update(s -> {
+            s.atmosphereMode = AtmosphereEngine.normalizeMode(mode);
+            if (packId != null && AtmospherePacks.isBuiltInId(packId) && !AtmospherePacks.ID_NONE.equals(packId)) {
+                s.atmospherePackId = packId;
+            }
+        });
+    }
+
+    public static void setParticleIntensity(int intensityPercent) {
+        update(s -> s.particleIntensity = Math.max(0, Math.min(100, intensityPercent)));
+    }
+
+    public static void setApplyAtmosphereToTelegram(boolean enabled) {
+        update(s -> s.applyAtmosphereToTelegram = enabled);
+    }
+
+    public static CustomThemeSpec upsertCustomTheme(CustomThemeSpec theme, boolean activate) {
+        if (theme == null) return null;
+        CustomThemeSpec clean = theme.copy();
+        clean.normalize();
+        update(s -> {
+            boolean replaced = false;
+            for (int i = 0; i < s.customThemes.size(); i++) {
+                if (clean.id.equals(s.customThemes.get(i).id)) {
+                    s.customThemes.set(i, clean);
+                    replaced = true;
+                    break;
+                }
+            }
+            if (!replaced) {
+                if (s.customThemes.size() >= MAX_CUSTOM_THEMES) {
+                    s.customThemes.remove(s.customThemes.size() - 1);
+                }
+                s.customThemes.add(0, clean);
+            }
+            if (activate) {
+                s.paletteSource = PaletteSource.CUSTOM.id;
+                s.activeCustomThemeId = clean.id;
+                s.material = clean.material;
+            }
+        });
+        return clean;
+    }
+
+    public static boolean deleteCustomTheme(String id) {
+        if (id == null || id.isEmpty()) return false;
+        final boolean[] removed = {false};
+        update(s -> {
+            for (int i = 0; i < s.customThemes.size(); i++) {
+                if (id.equals(s.customThemes.get(i).id)) {
+                    s.customThemes.remove(i);
+                    removed[0] = true;
+                    break;
+                }
+            }
+            if (id.equals(s.activeCustomThemeId)) {
+                if (!s.customThemes.isEmpty()) {
+                    s.activeCustomThemeId = s.customThemes.get(0).id;
+                } else {
+                    s.activeCustomThemeId = "";
+                    if (PaletteSource.CUSTOM.id.equals(s.paletteSource)) {
+                        s.paletteSource = PaletteSource.TELEGRAM.id;
+                    }
+                }
+            }
+        });
+        return removed[0];
+    }
+
+    public static State parseFromJson(String json) {
+        return STORE.parseFromJson(json);
+    }
+
+    public static String toJson(State state) {
+        return STORE.toJson(state);
+    }
+
+    public static void setTestStorage(JsonConfigStore.StorageAdapter storage) {
+        STORE.setTestStorage(storage);
+    }
+
+    public static void resetForTests() {
+        STORE.resetForTests();
+    }
+}
