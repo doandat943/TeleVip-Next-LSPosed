@@ -153,8 +153,7 @@ public final class SettingsBackupCodec {
         allow(Keys.ProxyScraperChannels, ValueType.STRING, CAT_CONNECTIONS);
 
         // UI & Appearance
-        allow(Keys.UiStyle, ValueType.INT, CAT_APPEARANCE);
-        allow(Keys.ChristmasMode, ValueType.INT, CAT_APPEARANCE);
+        allow(Keys.DesignEngineData, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.Language, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.BottomTabSlot2Mode, ValueType.INT, CAT_APPEARANCE);
         allow(Keys.BottomTabSlot3Mode, ValueType.INT, CAT_APPEARANCE);

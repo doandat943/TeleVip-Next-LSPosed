@@ -9,6 +9,7 @@ import android.os.Environment;
 import android.provider.MediaStore;
 
 import com.magiii.televipnext.BuildConfig;
+import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
@@ -143,6 +144,7 @@ public final class SettingsBackupManager {
 
     private static void reloadAllInMemoryConfigs() {
         safeRun(DeletedMessagesConfig::invalidateCache);
+        safeRun(DesignConfig::invalidateCache);
         safeRun(AutoSplitConfig::invalidateCache);
         safeRun(CleanLinksConfig::invalidateCache);
         safeRun(StoragePathConfig::invalidateCache);

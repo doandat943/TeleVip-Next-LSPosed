@@ -7,6 +7,7 @@ import android.animation.ValueAnimator;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -40,6 +41,17 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
+import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
+import com.magiii.televipnext.design.atmosphere.AtmospherePack;
+import com.magiii.televipnext.design.custom.CustomThemeCodec;
+import com.magiii.televipnext.design.custom.DesignConfig;
+import com.magiii.televipnext.design.material.MaterialRenderer;
+import com.magiii.televipnext.design.material.SurfaceMaterial;
+import com.magiii.televipnext.design.tokens.ColorTokens;
+import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.design.tokens.PaletteEngine;
+
 /**
  * Self-contained multi-style UI primitives, programmatic icons, segmented tab bar,
  * and iOS-inspired pill switch drawn directly on Canvas so it works cleanly inside any
@@ -66,11 +78,13 @@ public final class UiDesign {
     public static final int ICON_BUG = 17;
     public static final int ICON_VAULT = 18;
     public static final int ICON_BACKUP = 19;
+    public static final int ICON_PALETTE = 20;
 
     private UiDesign() {}
 
     public static final class Palette {
-        public final UiStyle style;
+        public final SurfaceMaterial style;
+        public final ColorTokens tokens;
         public final boolean light;
         public final float cardRadiusDp;
         public final float dialogRadiusDp;
@@ -133,351 +147,82 @@ public final class UiDesign {
         public final int switchDisabledTrack;
         public final int switchDisabledThumb;
 
-        private Palette(boolean light, UiStyle style) {
-            this.style = style != null ? style : UiStyle.CLEAN;
-            this.light = light;
-            this.usesFloatingChrome = this.style.usesFloatingChrome();
-            this.usesInsideSectionHeaders = this.style.usesInsideSectionHeaders();
-            this.usesSolidBadges = this.style.usesSolidBadges();
-            this.cardRadiusDp = this.style.cardRadiusDp();
-            this.dialogRadiusDp = this.style.dialogRadiusDp();
-            this.sheetTopRadiusDp = this.style.sheetTopRadiusDp();
-            this.pillRadiusDp = this.style.pillRadiusDp();
+        private Palette(ColorTokens t) {
+            this.tokens = t;
+            this.style = t.material;
+            this.light = t.light;
+            this.usesFloatingChrome = (t.material == SurfaceMaterial.LIQUID_GLASS
+                    || t.material == SurfaceMaterial.NEON_AURORA);
+            this.usesInsideSectionHeaders = (t.material != SurfaceMaterial.CLEAN);
+            this.usesSolidBadges = (t.material == SurfaceMaterial.LIQUID_GLASS
+                    || t.material == SurfaceMaterial.NEON_AURORA);
+            this.cardRadiusDp = t.spec.cardRadiusDp;
+            this.dialogRadiusDp = t.spec.dialogRadiusDp;
+            this.sheetTopRadiusDp = t.spec.dialogRadiusDp;
+            this.pillRadiusDp = t.spec.pillRadiusDp;
 
-            if (this.style == UiStyle.LIQUID_GLASS) {
-                if (light) {
-                    baseBg = Color.rgb(238, 243, 250);
-                    glowTopLeft = Color.argb(175, 198, 229, 255);
-                    glowMidRight = Color.argb(165, 221, 214, 252);
-                    glowBottomLeft = Color.argb(150, 206, 240, 246);
-                    scrimTop = Color.argb(235, 238, 243, 250);
-                    scrimMid = Color.argb(170, 238, 243, 250);
+            this.baseBg = t.baseBg;
+            this.glowTopLeft = t.glowPrimary;
+            this.glowMidRight = t.glowSecondary;
+            this.glowBottomLeft = t.glowTertiary;
+            this.scrimTop = t.headerScrimTop;
+            this.scrimMid = t.headerScrimMid;
 
-                    cardFillTop = Color.argb(232, 255, 255, 255);
-                    cardFillBottom = Color.argb(214, 248, 251, 255);
-                    cardBorderTop = Color.argb(255, 255, 255, 255);
-                    cardBorderBottom = Color.argb(30, 15, 30, 60);
-                    dialogFillTop = Color.argb(252, 252, 253, 255);
-                    dialogFillBottom = Color.argb(250, 241, 246, 252);
+            this.cardFillTop = t.cardFillTop;
+            this.cardFillBottom = t.cardFillBottom;
+            this.cardBorderTop = t.cardBorderTop;
+            this.cardBorderBottom = t.cardBorderBottom;
+            this.dialogFillTop = t.dialogFillTop;
+            this.dialogFillBottom = t.dialogFillBottom;
 
-                    pillFillTop = Color.argb(210, 255, 255, 255);
-                    pillFillBottom = Color.argb(175, 238, 243, 250);
-                    pillBorderTop = Color.argb(255, 255, 255, 255);
-                    pillBorderBottom = Color.argb(32, 15, 30, 60);
-                    tabThumbFill = Color.argb(245, 255, 255, 255);
-                    tabThumbBorder = Color.argb(26, 0, 20, 50);
+            this.pillFillTop = t.pillFillTop;
+            this.pillFillBottom = t.pillFillBottom;
+            this.pillBorderTop = t.pillBorderTop;
+            this.pillBorderBottom = t.pillBorderBottom;
+            this.tabThumbFill = t.tabThumbTop;
+            this.tabThumbBorder = t.tabThumbBorderTop;
 
-                    textPrimary = Color.rgb(18, 24, 34);
-                    textSecondary = Color.rgb(100, 112, 128);
-                    textMuted = Color.rgb(130, 140, 155);
-                    textDisabled = Color.argb(122, 18, 24, 34);
-                    textDisabledSub = Color.argb(128, 100, 112, 128);
-                    accentBlue = Color.rgb(28, 128, 232);
-                    accentSoft = Color.argb(26, 28, 128, 232);
-                    nativeChipBg = Color.argb(20, 28, 128, 232);
-                    nativeChipBorder = Color.argb(34, 28, 128, 232);
-                    nativeChipText = Color.rgb(24, 98, 182);
-                    nativeChipOnBg = Color.argb(28, 22, 163, 74);
-                    nativeChipOnBorder = Color.argb(72, 22, 163, 74);
-                    nativeChipOnText = Color.rgb(16, 108, 52);
-                    nativeChipConflictBg = Color.argb(28, 220, 38, 38);
-                    nativeChipConflictBorder = Color.argb(76, 220, 38, 38);
-                    nativeChipConflictText = Color.rgb(200, 30, 30);
-                    nativeChipOffBg = Color.argb(20, 100, 116, 139);
-                    nativeChipOffBorder = Color.argb(44, 100, 116, 139);
-                    nativeChipOffText = Color.rgb(88, 100, 116);
-                    nativeMutedPillBg = Color.argb(26, 120, 130, 145);
-                    restartBadgeBg = Color.argb(36, 235, 138, 24);
-                    restartBadgeBorder = Color.argb(82, 235, 138, 24);
-                    restartBadgeText = Color.rgb(176, 92, 12);
-                    divider = Color.argb(18, 15, 25, 45);
-                    ripple = Color.argb(20, 0, 0, 0);
+            this.textPrimary = t.textPrimary;
+            this.textSecondary = t.textSecondary;
+            this.textMuted = t.textTertiary;
+            this.textDisabled = ContrastGuard.withAlpha(t.textPrimary, light ? 112 : 122);
+            this.textDisabledSub = ContrastGuard.withAlpha(t.textSecondary, light ? 116 : 128);
+            this.accentBlue = t.accentBlue;
+            this.accentSoft = ContrastGuard.withAlpha(t.accentBlue, light ? 28 : 42);
 
-                    switchOnStart = Color.rgb(42, 148, 245);
-                    switchOnEnd = Color.rgb(74, 174, 255);
-                    switchOff = Color.argb(56, 120, 130, 145);
-                    switchDisabledTrack = Color.argb(30, 120, 130, 145);
-                    switchDisabledThumb = Color.argb(170, 255, 255, 255);
-                } else {
-                    baseBg = Color.rgb(14, 21, 31);
-                    glowTopLeft = Color.argb(165, 21, 56, 74);
-                    glowMidRight = Color.argb(150, 38, 32, 78);
-                    glowBottomLeft = Color.argb(145, 16, 52, 60);
-                    scrimTop = Color.argb(236, 15, 23, 34);
-                    scrimMid = Color.argb(175, 15, 23, 34);
+            this.nativeChipBg = t.nativeChipBg;
+            this.nativeChipBorder = t.nativeChipBorder;
+            this.nativeChipText = t.nativeChipText;
+            this.nativeChipOnBg = ContrastGuard.withAlpha(t.successGreen, light ? 24 : 34);
+            this.nativeChipOnBorder = ContrastGuard.withAlpha(t.successGreen, light ? 64 : 78);
+            this.nativeChipOnText = t.successGreen;
+            this.nativeChipConflictBg = ContrastGuard.withAlpha(t.dangerRed, light ? 26 : 36);
+            this.nativeChipConflictBorder = ContrastGuard.withAlpha(t.dangerRed, light ? 68 : 82);
+            this.nativeChipConflictText = t.dangerRed;
+            this.nativeChipOffBg = ContrastGuard.withAlpha(t.textSecondary, light ? 22 : 28);
+            this.nativeChipOffBorder = ContrastGuard.withAlpha(t.textSecondary, light ? 44 : 50);
+            this.nativeChipOffText = t.textSecondary;
+            this.nativeMutedPillBg = t.pillFillTop;
 
-                    cardFillTop = Color.argb(192, 27, 36, 48);
-                    cardFillBottom = Color.argb(172, 21, 29, 39);
-                    cardBorderTop = Color.argb(56, 255, 255, 255);
-                    cardBorderBottom = Color.argb(18, 255, 255, 255);
-                    dialogFillTop = Color.argb(252, 26, 35, 48);
-                    dialogFillBottom = Color.argb(250, 20, 28, 39);
+            this.restartBadgeBg = t.restartBadgeBg;
+            this.restartBadgeBorder = ContrastGuard.withAlpha(t.warningOrange, light ? 72 : 84);
+            this.restartBadgeText = t.restartBadgeText;
+            this.divider = t.divider;
+            this.ripple = t.ripple;
 
-                    pillFillTop = Color.argb(172, 46, 56, 70);
-                    pillFillBottom = Color.argb(142, 34, 43, 55);
-                    pillBorderTop = Color.argb(72, 255, 255, 255);
-                    pillBorderBottom = Color.argb(22, 255, 255, 255);
-                    tabThumbFill = Color.argb(155, 84, 96, 112);
-                    tabThumbBorder = Color.argb(74, 255, 255, 255);
-
-                    textPrimary = Color.rgb(242, 246, 252);
-                    textSecondary = Color.rgb(154, 167, 184);
-                    textMuted = Color.rgb(122, 135, 152);
-                    textDisabled = Color.argb(122, 242, 246, 252);
-                    textDisabledSub = Color.argb(128, 154, 167, 184);
-                    accentBlue = Color.rgb(88, 178, 255);
-                    accentSoft = Color.argb(36, 88, 178, 255);
-                    nativeChipBg = Color.argb(30, 88, 178, 255);
-                    nativeChipBorder = Color.argb(46, 88, 178, 255);
-                    nativeChipText = Color.rgb(122, 190, 252);
-                    nativeChipOnBg = Color.argb(42, 52, 211, 153);
-                    nativeChipOnBorder = Color.argb(90, 52, 211, 153);
-                    nativeChipOnText = Color.rgb(74, 222, 128);
-                    nativeChipConflictBg = Color.argb(46, 248, 113, 113);
-                    nativeChipConflictBorder = Color.argb(96, 248, 113, 113);
-                    nativeChipConflictText = Color.rgb(252, 129, 129);
-                    nativeChipOffBg = Color.argb(30, 148, 163, 184);
-                    nativeChipOffBorder = Color.argb(54, 148, 163, 184);
-                    nativeChipOffText = Color.rgb(154, 167, 184);
-                    nativeMutedPillBg = Color.argb(30, 160, 175, 195);
-                    restartBadgeBg = Color.argb(46, 255, 179, 64);
-                    restartBadgeBorder = Color.argb(105, 255, 179, 64);
-                    restartBadgeText = Color.rgb(255, 200, 92);
-                    divider = Color.argb(22, 255, 255, 255);
-                    ripple = Color.argb(28, 255, 255, 255);
-
-                    switchOnStart = Color.rgb(54, 156, 246);
-                    switchOnEnd = Color.rgb(92, 184, 255);
-                    switchOff = Color.argb(66, 160, 175, 195);
-                    switchDisabledTrack = Color.argb(34, 160, 175, 195);
-                    switchDisabledThumb = Color.argb(125, 230, 238, 248);
-                }
-            } else if (this.style == UiStyle.NEON_AURORA) {
-                if (light) {
-                    baseBg = Color.rgb(245, 241, 252);
-                    glowTopLeft = Color.argb(175, 218, 192, 255);
-                    glowMidRight = Color.argb(160, 255, 198, 232);
-                    glowBottomLeft = Color.argb(150, 186, 236, 255);
-                    scrimTop = Color.argb(236, 245, 241, 252);
-                    scrimMid = Color.argb(172, 245, 241, 252);
-
-                    cardFillTop = Color.argb(236, 255, 255, 255);
-                    cardFillBottom = Color.argb(218, 250, 245, 255);
-                    cardBorderTop = Color.argb(255, 255, 255, 255);
-                    cardBorderBottom = Color.argb(38, 124, 58, 237);
-                    dialogFillTop = Color.argb(252, 254, 252, 255);
-                    dialogFillBottom = Color.argb(250, 245, 240, 255);
-
-                    pillFillTop = Color.argb(215, 255, 255, 255);
-                    pillFillBottom = Color.argb(182, 243, 236, 254);
-                    pillBorderTop = Color.argb(255, 255, 255, 255);
-                    pillBorderBottom = Color.argb(38, 124, 58, 237);
-                    tabThumbFill = Color.argb(248, 255, 255, 255);
-                    tabThumbBorder = Color.argb(34, 124, 58, 237);
-
-                    textPrimary = Color.rgb(24, 16, 42);
-                    textSecondary = Color.rgb(104, 92, 130);
-                    textMuted = Color.rgb(138, 126, 162);
-                    textDisabled = Color.argb(122, 24, 16, 42);
-                    textDisabledSub = Color.argb(128, 104, 92, 130);
-                    accentBlue = Color.rgb(124, 58, 237);
-                    accentSoft = Color.argb(26, 124, 58, 237);
-                    nativeChipBg = Color.argb(20, 124, 58, 237);
-                    nativeChipBorder = Color.argb(36, 124, 58, 237);
-                    nativeChipText = Color.rgb(109, 40, 217);
-                    nativeChipOnBg = Color.argb(28, 22, 163, 74);
-                    nativeChipOnBorder = Color.argb(72, 22, 163, 74);
-                    nativeChipOnText = Color.rgb(16, 108, 52);
-                    nativeChipConflictBg = Color.argb(28, 220, 38, 38);
-                    nativeChipConflictBorder = Color.argb(76, 220, 38, 38);
-                    nativeChipConflictText = Color.rgb(200, 30, 30);
-                    nativeChipOffBg = Color.argb(20, 104, 92, 130);
-                    nativeChipOffBorder = Color.argb(44, 104, 92, 130);
-                    nativeChipOffText = Color.rgb(92, 80, 118);
-                    nativeMutedPillBg = Color.argb(26, 124, 58, 237);
-                    restartBadgeBg = Color.argb(34, 236, 72, 153);
-                    restartBadgeBorder = Color.argb(76, 236, 72, 153);
-                    restartBadgeText = Color.rgb(190, 24, 93);
-                    divider = Color.argb(20, 76, 29, 149);
-                    ripple = Color.argb(20, 124, 58, 237);
-
-                    switchOnStart = Color.rgb(124, 58, 237);
-                    switchOnEnd = Color.rgb(236, 72, 153);
-                    switchOff = Color.argb(56, 120, 112, 145);
-                    switchDisabledTrack = Color.argb(30, 120, 112, 145);
-                    switchDisabledThumb = Color.argb(170, 255, 255, 255);
-                } else {
-                    baseBg = Color.rgb(5, 6, 11);
-                    glowTopLeft = Color.argb(155, 98, 36, 180);
-                    glowMidRight = Color.argb(130, 170, 32, 118);
-                    glowBottomLeft = Color.argb(135, 14, 116, 144);
-                    scrimTop = Color.argb(242, 6, 7, 13);
-                    scrimMid = Color.argb(180, 6, 7, 13);
-
-                    cardFillTop = Color.argb(206, 18, 20, 34);
-                    cardFillBottom = Color.argb(188, 12, 14, 24);
-                    cardBorderTop = Color.argb(72, 210, 185, 255);
-                    cardBorderBottom = Color.argb(24, 167, 139, 250);
-                    dialogFillTop = Color.argb(252, 20, 22, 36);
-                    dialogFillBottom = Color.argb(250, 13, 15, 26);
-
-                    pillFillTop = Color.argb(184, 34, 36, 56);
-                    pillFillBottom = Color.argb(156, 22, 24, 40);
-                    pillBorderTop = Color.argb(78, 210, 185, 255);
-                    pillBorderBottom = Color.argb(26, 167, 139, 250);
-                    tabThumbFill = Color.argb(176, 74, 58, 118);
-                    tabThumbBorder = Color.argb(84, 210, 185, 255);
-
-                    textPrimary = Color.rgb(245, 243, 255);
-                    textSecondary = Color.rgb(164, 158, 192);
-                    textMuted = Color.rgb(124, 118, 152);
-                    textDisabled = Color.argb(122, 245, 243, 255);
-                    textDisabledSub = Color.argb(128, 164, 158, 192);
-                    accentBlue = Color.rgb(176, 132, 255);
-                    accentSoft = Color.argb(38, 176, 132, 255);
-                    nativeChipBg = Color.argb(32, 176, 132, 255);
-                    nativeChipBorder = Color.argb(52, 176, 132, 255);
-                    nativeChipText = Color.rgb(196, 166, 255);
-                    nativeChipOnBg = Color.argb(42, 52, 211, 153);
-                    nativeChipOnBorder = Color.argb(90, 52, 211, 153);
-                    nativeChipOnText = Color.rgb(74, 222, 128);
-                    nativeChipConflictBg = Color.argb(46, 248, 113, 113);
-                    nativeChipConflictBorder = Color.argb(96, 248, 113, 113);
-                    nativeChipConflictText = Color.rgb(252, 129, 129);
-                    nativeChipOffBg = Color.argb(30, 164, 158, 192);
-                    nativeChipOffBorder = Color.argb(54, 164, 158, 192);
-                    nativeChipOffText = Color.rgb(164, 158, 192);
-                    nativeMutedPillBg = Color.argb(32, 176, 132, 255);
-                    restartBadgeBg = Color.argb(44, 244, 114, 182);
-                    restartBadgeBorder = Color.argb(102, 244, 114, 182);
-                    restartBadgeText = Color.rgb(249, 168, 212);
-                    divider = Color.argb(26, 210, 185, 255);
-                    ripple = Color.argb(30, 210, 185, 255);
-
-                    switchOnStart = Color.rgb(139, 92, 246);
-                    switchOnEnd = Color.rgb(236, 72, 153);
-                    switchOff = Color.argb(68, 138, 132, 172);
-                    switchDisabledTrack = Color.argb(34, 138, 132, 172);
-                    switchDisabledThumb = Color.argb(135, 235, 232, 255);
-                }
-            } else {
-                // UiStyle.CLEAN — Porcelain & Obsidian Tactile UI
-                if (light) {
-                    baseBg = Color.rgb(242, 243, 245);
-                    glowTopLeft = Color.TRANSPARENT;
-                    glowMidRight = Color.TRANSPARENT;
-                    glowBottomLeft = Color.TRANSPARENT;
-                    scrimTop = Color.rgb(255, 255, 255);
-                    scrimMid = Color.rgb(255, 255, 255);
-
-                    cardFillTop = Color.rgb(255, 255, 255);
-                    cardFillBottom = Color.rgb(255, 255, 255);
-                    cardBorderTop = Color.argb(18, 0, 0, 0);
-                    cardBorderBottom = Color.argb(18, 0, 0, 0);
-                    dialogFillTop = cardFillTop;
-                    dialogFillBottom = cardFillBottom;
-
-                    pillFillTop = Color.rgb(235, 238, 242);
-                    pillFillBottom = Color.rgb(235, 238, 242);
-                    pillBorderTop = Color.argb(14, 0, 0, 0);
-                    pillBorderBottom = Color.argb(14, 0, 0, 0);
-                    tabThumbFill = Color.rgb(255, 255, 255);
-                    tabThumbBorder = Color.argb(18, 0, 0, 0);
-
-                    textPrimary = Color.rgb(15, 20, 25);
-                    textSecondary = Color.rgb(91, 101, 114);
-                    textMuted = Color.rgb(133, 144, 158);
-                    textDisabled = Color.argb(122, 15, 20, 25);
-                    textDisabledSub = Color.argb(128, 91, 101, 114);
-                    accentBlue = Color.rgb(0, 122, 255);
-                    accentSoft = Color.argb(22, 0, 122, 255);
-                    nativeChipBg = Color.argb(18, 0, 122, 255);
-                    nativeChipBorder = Color.argb(32, 0, 122, 255);
-                    nativeChipText = Color.rgb(0, 102, 214);
-                    nativeChipOnBg = Color.argb(22, 22, 163, 74);
-                    nativeChipOnBorder = Color.argb(56, 22, 163, 74);
-                    nativeChipOnText = Color.rgb(16, 118, 56);
-                    nativeChipConflictBg = Color.argb(22, 220, 38, 38);
-                    nativeChipConflictBorder = Color.argb(56, 220, 38, 38);
-                    nativeChipConflictText = Color.rgb(198, 34, 34);
-                    nativeChipOffBg = Color.argb(16, 91, 101, 114);
-                    nativeChipOffBorder = Color.argb(36, 91, 101, 114);
-                    nativeChipOffText = Color.rgb(82, 92, 104);
-                    nativeMutedPillBg = Color.rgb(235, 238, 242);
-                    restartBadgeBg = Color.argb(26, 217, 119, 6);
-                    restartBadgeBorder = Color.argb(64, 217, 119, 6);
-                    restartBadgeText = Color.rgb(180, 83, 9);
-                    divider = Color.argb(18, 0, 0, 0);
-                    ripple = Color.argb(16, 0, 0, 0);
-
-                    switchOnStart = Color.rgb(0, 122, 255);
-                    switchOnEnd = Color.rgb(0, 122, 255);
-                    switchOff = Color.rgb(209, 214, 221);
-                    switchDisabledTrack = Color.rgb(228, 231, 236);
-                    switchDisabledThumb = Color.rgb(255, 255, 255);
-                } else {
-                    baseBg = Color.rgb(13, 16, 20);
-                    glowTopLeft = Color.TRANSPARENT;
-                    glowMidRight = Color.TRANSPARENT;
-                    glowBottomLeft = Color.TRANSPARENT;
-                    scrimTop = Color.rgb(20, 25, 32);
-                    scrimMid = Color.rgb(20, 25, 32);
-
-                    cardFillTop = Color.rgb(22, 27, 34);
-                    cardFillBottom = Color.rgb(22, 27, 34);
-                    cardBorderTop = Color.argb(22, 255, 255, 255);
-                    cardBorderBottom = Color.argb(22, 255, 255, 255);
-                    dialogFillTop = cardFillTop;
-                    dialogFillBottom = cardFillBottom;
-
-                    pillFillTop = Color.rgb(31, 38, 48);
-                    pillFillBottom = Color.rgb(31, 38, 48);
-                    pillBorderTop = Color.argb(16, 255, 255, 255);
-                    pillBorderBottom = Color.argb(16, 255, 255, 255);
-                    tabThumbFill = Color.rgb(42, 51, 64);
-                    tabThumbBorder = Color.argb(24, 255, 255, 255);
-
-                    textPrimary = Color.rgb(240, 243, 247);
-                    textSecondary = Color.rgb(139, 149, 165);
-                    textMuted = Color.rgb(104, 115, 133);
-                    textDisabled = Color.argb(122, 240, 243, 247);
-                    textDisabledSub = Color.argb(128, 139, 149, 165);
-                    accentBlue = Color.rgb(59, 158, 255);
-                    accentSoft = Color.argb(30, 59, 158, 255);
-                    nativeChipBg = Color.argb(24, 59, 158, 255);
-                    nativeChipBorder = Color.argb(42, 59, 158, 255);
-                    nativeChipText = Color.rgb(108, 182, 255);
-                    nativeChipOnBg = Color.argb(30, 52, 211, 153);
-                    nativeChipOnBorder = Color.argb(72, 52, 211, 153);
-                    nativeChipOnText = Color.rgb(74, 222, 128);
-                    nativeChipConflictBg = Color.argb(34, 248, 113, 113);
-                    nativeChipConflictBorder = Color.argb(78, 248, 113, 113);
-                    nativeChipConflictText = Color.rgb(252, 129, 129);
-                    nativeChipOffBg = Color.argb(24, 139, 149, 165);
-                    nativeChipOffBorder = Color.argb(46, 139, 149, 165);
-                    nativeChipOffText = Color.rgb(154, 165, 180);
-                    nativeMutedPillBg = Color.rgb(31, 38, 48);
-                    restartBadgeBg = Color.argb(34, 245, 158, 11);
-                    restartBadgeBorder = Color.argb(80, 245, 158, 11);
-                    restartBadgeText = Color.rgb(251, 191, 36);
-                    divider = Color.argb(20, 255, 255, 255);
-                    ripple = Color.argb(22, 255, 255, 255);
-
-                    switchOnStart = Color.rgb(59, 158, 255);
-                    switchOnEnd = Color.rgb(59, 158, 255);
-                    switchOff = Color.rgb(48, 57, 70);
-                    switchDisabledTrack = Color.rgb(35, 42, 52);
-                    switchDisabledThumb = Color.argb(150, 240, 243, 247);
-                }
-            }
+            this.switchOnStart = t.switchTrackOnStart;
+            this.switchOnEnd = t.switchTrackOnEnd;
+            this.switchOff = t.switchTrackOff;
+            this.switchDisabledTrack = ContrastGuard.withAlpha(t.switchTrackOff, light ? 120 : 110);
+            this.switchDisabledThumb = ContrastGuard.withAlpha(t.switchThumb, light ? 225 : 150);
         }
 
         public static Palette of(boolean light) {
-            return of(light, UiStyle.current());
+            return new Palette(PaletteEngine.resolve(light));
         }
 
-        public static Palette of(boolean light, UiStyle style) {
-            return new Palette(light, style);
+        public static Palette of(boolean light, SurfaceMaterial material) {
+            return new Palette(PaletteEngine.resolve(light, material));
         }
     }
 
@@ -485,67 +230,57 @@ public final class UiDesign {
         return createAuroraBackground(p, true);
     }
 
-    public static Drawable createAuroraBackground(Palette p, boolean allowFestive) {
-        boolean festive = allowFestive && ChristmasTheme.isActive();
-        if (!p.usesFloatingChrome) {
-            return festive ? ChristmasDecor.createCleanFestiveBackdrop(p) : new ColorDrawable(p.baseBg);
+    public static Drawable createAuroraBackground(Palette p, boolean allowAtmosphere) {
+        if (!allowAtmosphere && p.tokens.atmosphere != null && p.tokens.atmosphere.isActive()) {
+            return new ColorDrawable(p.baseBg);
         }
-        return new AuroraDrawable(p, festive);
+        return MaterialRenderer.createBackdropDrawable(p.tokens);
     }
 
     public static Drawable createTopScrimDrawable(Palette p) {
-        if (!p.usesFloatingChrome) {
-            return new ColorDrawable(p.scrimTop);
-        }
-        return new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{p.scrimTop, p.scrimMid, Color.TRANSPARENT}
-        );
+        return MaterialRenderer.createTopScrimDrawable(p.tokens);
     }
 
     public static Drawable createCardDrawable(Palette p, float radiusPx) {
-        if (!p.usesFloatingChrome) {
-            GradientDrawable d = new GradientDrawable();
-            d.setColor(p.cardFillTop);
-            d.setCornerRadius(radiusPx);
-            d.setStroke(Math.max(1, Math.min(2, Math.round(radiusPx * 0.04f))), p.cardBorderTop);
-            return d;
+        if (p.tokens.spec.specularRim) {
+            return new MaterialRenderer.SpecularGlassDrawable(
+                    p.cardFillTop, p.cardFillBottom,
+                    p.cardBorderTop, p.cardBorderBottom,
+                    radiusPx, Math.max(1.5f, radiusPx * 0.048f));
         }
-        return new SpecularGlassDrawable(
-                p.cardFillTop, p.cardFillBottom,
-                p.cardBorderTop, p.cardBorderBottom,
-                radiusPx, Math.max(1.5f, radiusPx * 0.048f)
-        );
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(p.cardFillTop);
+        d.setCornerRadius(radiusPx);
+        d.setStroke(Math.max(1, Math.min(2, Math.round(radiusPx * 0.04f))), p.cardBorderTop);
+        return d;
     }
 
     public static Drawable createDialogDrawable(Palette p, float radiusPx) {
-        if (!p.usesFloatingChrome) {
-            GradientDrawable d = new GradientDrawable();
-            d.setColor(p.dialogFillTop);
-            d.setCornerRadius(radiusPx);
-            d.setStroke(Math.max(1, Math.min(2, Math.round(radiusPx * 0.04f))), p.cardBorderTop);
-            return d;
+        if (p.tokens.spec.specularRim) {
+            return new MaterialRenderer.SpecularGlassDrawable(
+                    p.dialogFillTop, p.dialogFillBottom,
+                    p.cardBorderTop, p.cardBorderBottom,
+                    radiusPx, Math.max(1.5f, radiusPx * 0.048f));
         }
-        return new SpecularGlassDrawable(
-                p.dialogFillTop, p.dialogFillBottom,
-                p.cardBorderTop, p.cardBorderBottom,
-                radiusPx, Math.max(1.5f, radiusPx * 0.048f)
-        );
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(p.dialogFillTop);
+        d.setCornerRadius(radiusPx);
+        d.setStroke(Math.max(1, Math.min(2, Math.round(radiusPx * 0.04f))), p.cardBorderTop);
+        return d;
     }
 
     public static Drawable createPillDrawable(Palette p, float radiusPx) {
-        if (!p.usesFloatingChrome) {
-            GradientDrawable d = new GradientDrawable();
-            d.setColor(p.pillFillTop);
-            d.setCornerRadius(radiusPx);
-            d.setStroke(Math.max(1, Math.min(2, Math.round(radiusPx * 0.05f))), p.pillBorderTop);
-            return d;
+        if (p.tokens.spec.specularRim) {
+            return new MaterialRenderer.SpecularGlassDrawable(
+                    p.pillFillTop, p.pillFillBottom,
+                    p.pillBorderTop, p.pillBorderBottom,
+                    radiusPx, Math.max(1.5f, radiusPx * 0.055f));
         }
-        return new SpecularGlassDrawable(
-                p.pillFillTop, p.pillFillBottom,
-                p.pillBorderTop, p.pillBorderBottom,
-                radiusPx, Math.max(1.5f, radiusPx * 0.055f)
-        );
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(p.pillFillTop);
+        d.setCornerRadius(radiusPx);
+        d.setStroke(Math.max(1, Math.min(2, Math.round(radiusPx * 0.05f))), p.pillBorderTop);
+        return d;
     }
 
     public static Drawable createPrimaryButtonDrawable(Palette p, float radiusPx) {
@@ -563,20 +298,7 @@ public final class UiDesign {
     }
 
     public static Drawable createFloatingToastDrawable(Palette p, float radiusPx) {
-        GradientDrawable d = new GradientDrawable();
-        d.setCornerRadius(radiusPx);
-        int strokeW = Math.max(1, Math.min(3, Math.round(radiusPx * 0.05f)));
-        if (p.style == UiStyle.NEON_AURORA) {
-            d.setColor(Color.argb(242, 20, 16, 36));
-            d.setStroke(strokeW, Color.argb(82, 196, 166, 255));
-        } else if (p.style == UiStyle.LIQUID_GLASS) {
-            d.setColor(Color.argb(236, 18, 28, 42));
-            d.setStroke(strokeW, Color.argb(58, 255, 255, 255));
-        } else {
-            d.setColor(Color.argb(238, 20, 25, 32));
-            d.setStroke(strokeW, Color.argb(38, 255, 255, 255));
-        }
-        return d;
+        return MaterialRenderer.createFloatingToastDrawable(p.tokens, radiusPx, 2.5f);
     }
 
     public static Drawable createInsetSurfaceDrawable(Palette p, float radiusPx) {
@@ -1059,144 +781,6 @@ public final class UiDesign {
 
     private static int dp(Context ctx, float v) {
         return Math.round(v * ctx.getResources().getDisplayMetrics().density);
-    }
-
-    /**
-     * Ambient mesh/aurora backdrop with soft radial glows behind translucent glass cards.
-     */
-    private static final class AuroraDrawable extends Drawable {
-        private final Palette p;
-        private final boolean festive;
-        private final Paint basePaint = new Paint();
-        private final Paint glow1 = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint glow2 = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint glow3 = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private int cachedW = -1;
-        private int cachedH = -1;
-
-        AuroraDrawable(Palette p, boolean festive) {
-            this.p = p;
-            this.festive = festive;
-            basePaint.setColor(p.baseBg);
-        }
-
-        @Override
-        protected void onBoundsChange(Rect bounds) {
-            super.onBoundsChange(bounds);
-            int w = bounds.width();
-            int h = bounds.height();
-            if (w <= 0 || h <= 0 || (w == cachedW && h == cachedH)) return;
-            cachedW = w;
-            cachedH = h;
-
-            int c1 = p.glowTopLeft;
-            int c2 = p.glowMidRight;
-            int c3 = p.glowBottomLeft;
-            if (festive) {
-                if (p.light) {
-                    c1 = Color.argb(170, 186, 232, 255); // Frost sky
-                    c2 = Color.argb(135, 255, 212, 218); // Soft holiday rose-champagne
-                    c3 = Color.argb(150, 194, 244, 224); // Pale winter pine-mint
-                } else {
-                    c1 = Color.argb(175, 16, 78, 62);    // Nordic evergreen pine
-                    c2 = Color.argb(135, 118, 28, 46);   // Candlelit holiday crimson
-                    c3 = Color.argb(155, 18, 62, 92);    // Frosty winter twilight
-                }
-            }
-
-            float r1 = Math.max(w, h) * 0.65f;
-            glow1.setShader(new RadialGradient(
-                    w * 0.14f, h * 0.12f, r1,
-                    new int[]{c1, Color.TRANSPARENT},
-                    new float[]{0f, 1f}, Shader.TileMode.CLAMP));
-
-            float r2 = Math.max(w, h) * 0.62f;
-            glow2.setShader(new RadialGradient(
-                    w * 0.92f, h * 0.42f, r2,
-                    new int[]{c2, Color.TRANSPARENT},
-                    new float[]{0f, 1f}, Shader.TileMode.CLAMP));
-
-            float r3 = Math.max(w, h) * 0.68f;
-            glow3.setShader(new RadialGradient(
-                    w * 0.18f, h * 0.88f, r3,
-                    new int[]{c3, Color.TRANSPARENT},
-                    new float[]{0f, 1f}, Shader.TileMode.CLAMP));
-        }
-
-        @Override
-        public void draw(Canvas canvas) {
-            Rect b = getBounds();
-            canvas.drawRect(b, basePaint);
-            if (cachedW > 0 && cachedH > 0) {
-                canvas.save();
-                canvas.translate(b.left, b.top);
-                canvas.drawRect(0, 0, cachedW, cachedH, glow1);
-                canvas.drawRect(0, 0, cachedW, cachedH, glow2);
-                canvas.drawRect(0, 0, cachedW, cachedH, glow3);
-                canvas.restore();
-            }
-        }
-
-        @Override public void setAlpha(int alpha) {}
-        @Override public void setColorFilter(ColorFilter colorFilter) {}
-        @Override public int getOpacity() { return PixelFormat.OPAQUE; }
-    }
-
-    /**
-     * Rounded glass surface with vertical translucent gradient fill and top-lit specular border.
-     */
-    private static final class SpecularGlassDrawable extends Drawable {
-        private final int fillTop;
-        private final int fillBottom;
-        private final int borderTop;
-        private final int borderBottom;
-        private final float radius;
-        private final float strokeWidth;
-        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF rect = new RectF();
-        private int cachedH = -1;
-
-        SpecularGlassDrawable(int fillTop, int fillBottom, int borderTop, int borderBottom,
-                              float radius, float strokeWidth) {
-            this.fillTop = fillTop;
-            this.fillBottom = fillBottom;
-            this.borderTop = borderTop;
-            this.borderBottom = borderBottom;
-            this.radius = radius;
-            this.strokeWidth = strokeWidth;
-            strokePaint.setStyle(Paint.Style.STROKE);
-            strokePaint.setStrokeWidth(strokeWidth);
-        }
-
-        @Override
-        protected void onBoundsChange(Rect bounds) {
-            super.onBoundsChange(bounds);
-            int h = bounds.height();
-            if (h <= 0 || h == cachedH) return;
-            cachedH = h;
-            fillPaint.setShader(new LinearGradient(
-                    0, bounds.top, 0, bounds.bottom,
-                    fillTop, fillBottom, Shader.TileMode.CLAMP));
-            strokePaint.setShader(new LinearGradient(
-                    0, bounds.top, 0, bounds.bottom,
-                    borderTop, borderBottom, Shader.TileMode.CLAMP));
-        }
-
-        @Override
-        public void draw(Canvas canvas) {
-            Rect b = getBounds();
-            if (b.width() <= 0 || b.height() <= 0) return;
-            float half = strokeWidth * 0.5f;
-            rect.set(b.left + half, b.top + half, b.right - half, b.bottom - half);
-            float r = Math.min(radius, Math.min(rect.width(), rect.height()) * 0.5f);
-            canvas.drawRoundRect(rect, r, r, fillPaint);
-            canvas.drawRoundRect(rect, r, r, strokePaint);
-        }
-
-        @Override public void setAlpha(int alpha) {}
-        @Override public void setColorFilter(ColorFilter colorFilter) {}
-        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     public interface OnTabSelectedListener {
@@ -2000,36 +1584,58 @@ public final class UiDesign {
         }
 
         public static Drawable brandEmblemDrawable(int cornerRadiusPx) {
-            return brandEmblemDrawable(UiStyle.current(), cornerRadiusPx);
+            return brandEmblemDrawable(DesignConfig.getCurrentMaterial(), cornerRadiusPx);
         }
 
         public static Drawable brandEmblemDrawable(Palette p, int cornerRadiusPx) {
-            return brandEmblemDrawable(p != null ? p.style : UiStyle.current(), cornerRadiusPx);
+            return brandEmblemDrawable(p != null ? p.style : DesignConfig.getCurrentMaterial(), cornerRadiusPx);
         }
 
-        public static Drawable brandEmblemDrawable(UiStyle style, int cornerRadiusPx) {
-            UiStyle s = style != null ? style : UiStyle.CLEAN;
-            final boolean christmas = ChristmasTheme.isActive();
+        public static Drawable brandEmblemDrawable(SurfaceMaterial material, int cornerRadiusPx) {
+            SurfaceMaterial m = material != null ? material : SurfaceMaterial.CLEAN;
+            final AtmospherePack pack = AtmosphereEngine.resolveActivePack();
+            final boolean hasCustomBadge = pack.isActive() && !pack.customBadgeBase64.isEmpty();
+            if (hasCustomBadge) {
+                final Bitmap bmp = CustomThemeCodec.decodeBase64Bitmap(pack.customBadgeBase64);
+                if (bmp != null) {
+                    return new Drawable() {
+                        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                        private final Path clip = new Path();
+                        private final RectF rect = new RectF();
+                        @Override
+                        public void draw(Canvas canvas) {
+                            Rect b = getBounds();
+                            if (b.isEmpty() || bmp.isRecycled()) return;
+                            rect.set(b);
+                            clip.reset();
+                            clip.addRoundRect(rect, cornerRadiusPx, cornerRadiusPx, Path.Direction.CW);
+                            canvas.save();
+                            canvas.clipPath(clip);
+                            canvas.drawBitmap(bmp, null, rect, paint);
+                            canvas.restore();
+                        }
+                        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+                        @Override public void setColorFilter(ColorFilter cf) { paint.setColorFilter(cf); }
+                        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+                    };
+                }
+            }
+
+            final boolean hasAccessory = pack.isActive()
+                    && pack.emblemHatStyle != AtmospherePack.EmblemHatStyle.NONE;
             final GradientDrawable bg;
             final int eyeColor;
-            if (christmas) {
-                if (s == UiStyle.NEON_AURORA) {
-                    bg = new GradientDrawable(
-                            GradientDrawable.Orientation.TL_BR,
-                            new int[]{Color.rgb(91, 33, 182), Color.rgb(15, 118, 110)});
-                    eyeColor = Color.rgb(42, 82, 138);
-                } else {
-                    bg = new GradientDrawable(
-                            GradientDrawable.Orientation.TL_BR,
-                            new int[]{Color.rgb(28, 156, 102), Color.rgb(13, 104, 86)});
-                    eyeColor = Color.rgb(18, 126, 92);
-                }
-            } else if (s == UiStyle.LIQUID_GLASS) {
+            if (pack.isActive()) {
+                bg = new GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR,
+                        new int[]{pack.accentLight, pack.secondaryLight});
+                eyeColor = ContrastGuard.blend(pack.accentLight, pack.secondaryLight, 0.45f);
+            } else if (m == SurfaceMaterial.LIQUID_GLASS) {
                 bg = new GradientDrawable(
                         GradientDrawable.Orientation.TL_BR,
                         new int[]{Color.rgb(56, 189, 248), Color.rgb(0, 122, 255)});
                 eyeColor = Color.rgb(24, 150, 252);
-            } else if (s == UiStyle.NEON_AURORA) {
+            } else if (m == SurfaceMaterial.NEON_AURORA) {
                 bg = new GradientDrawable(
                         GradientDrawable.Orientation.TL_BR,
                         new int[]{Color.rgb(139, 92, 246), Color.rgb(236, 72, 153)});
@@ -2045,7 +1651,6 @@ public final class UiDesign {
             Drawable fg = new VectorDrawable24(Color.WHITE, false) {
                 @Override
                 protected void draw24(Canvas c, Paint fill, Paint stroke) {
-                    // Stylized TeleVip Next ghost silhouette with eyes
                     Path ghost = new Path();
                     ghost.moveTo(5.6f, 19.6f);
                     ghost.lineTo(5.6f, 10.6f);
@@ -2062,15 +1667,7 @@ public final class UiDesign {
                     eyeCut.setColor(eyeColor);
                     eyeCut.setStyle(Paint.Style.FILL);
 
-                    if (christmas) {
-                        // Tiny golden holiday star flecks in upper corners
-                        Paint starP = new Paint(Paint.ANTI_ALIAS_FLAG);
-                        starP.setStyle(Paint.Style.FILL);
-                        starP.setColor(Color.argb(215, 255, 224, 120));
-                        c.drawCircle(4.0f, 5.2f, 0.95f, starP);
-                        starP.setColor(Color.argb(180, 220, 248, 255));
-                        c.drawCircle(20.2f, 14.4f, 0.8f, starP);
-
+                    if (hasAccessory) {
                         c.save();
                         c.translate(12f, 20.8f);
                         c.scale(0.84f, 0.84f);
@@ -2080,7 +1677,7 @@ public final class UiDesign {
                         c.drawCircle(14.2f, 10.8f, 1.35f, eyeCut);
                         c.restore();
 
-                        ChristmasDecor.drawSantaHat(c, 12.0f, 7.6f, 0.92f);
+                        AtmosphereArtwork.drawEmblemAccessory(c, pack.emblemHatStyle, 12.0f, 7.6f, 0.92f);
                     } else {
                         c.drawPath(ghost, fill);
                         c.drawCircle(9.8f, 10.8f, 1.35f, eyeCut);
@@ -2090,13 +1687,15 @@ public final class UiDesign {
             };
 
             LayerDrawable layer = new LayerDrawable(new Drawable[]{bg, fg});
-            int inset = Math.max(2, Math.round(cornerRadiusPx * (christmas ? 0.30f : 0.42f)));
+            int inset = Math.max(2, Math.round(cornerRadiusPx * (hasAccessory ? 0.30f : 0.42f)));
             layer.setLayerInset(1, inset, inset, inset, inset);
             return layer;
         }
 
         public static Drawable badgeDrawable(int bgColor, int cornerRadiusPx, int iconType, int fgColor) {
-            return badgeDrawable(UiStyle.current().usesSolidBadges(), bgColor, cornerRadiusPx, iconType, fgColor);
+            SurfaceMaterial m = DesignConfig.getCurrentMaterial();
+            boolean solid = (m == SurfaceMaterial.LIQUID_GLASS || m == SurfaceMaterial.NEON_AURORA);
+            return badgeDrawable(solid, bgColor, cornerRadiusPx, iconType, fgColor);
         }
 
         public static Drawable badgeDrawable(Palette p, int bgColor, int cornerRadiusPx, int iconType, int fgColor) {
@@ -2421,6 +2020,14 @@ public final class UiDesign {
                             downHead.lineTo(15.0f, 14.4f);
                             downHead.lineTo(17.6f, 11.8f);
                             c.drawPath(downHead, stroke);
+                            break;
+                        }
+                        case ICON_PALETTE: {
+                            c.drawCircle(12f, 12f, 8.2f, stroke);
+                            c.drawCircle(9.0f, 9.5f, 1.3f, fill);
+                            c.drawCircle(14.5f, 9.0f, 1.3f, fill);
+                            c.drawCircle(15.5f, 13.8f, 1.3f, fill);
+                            c.drawCircle(9.2f, 14.5f, 1.3f, fill);
                             break;
                         }
                         case ICON_RESTART:

@@ -29,6 +29,12 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
+import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
+import com.magiii.televipnext.design.atmosphere.AtmospherePack;
+import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
+import com.magiii.televipnext.design.custom.DesignConfig;
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.virtuals.tgnet.TelegramChannelClient;
@@ -108,7 +114,8 @@ public final class WelcomeGate {
         this.mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
         Typeface boldTf = Typeface.create("sans-serif-medium", Typeface.BOLD);
 
-        final boolean christmas = ChristmasTheme.isActive();
+        final AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
+        final boolean hasAtm = activePack.isActive();
 
         this.root = new FrameLayout(context);
         this.root.setBackground(UiDesign.createAuroraBackground(p));
@@ -123,7 +130,7 @@ public final class WelcomeGate {
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         topBar.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(14), statusBarHeight + dp(christmas ? 18 : 10), dp(14), dp(4));
+        topBar.setPadding(dp(14), statusBarHeight + dp(hasAtm ? 18 : 10), dp(14), dp(4));
 
         ImageView exitBtn = UiDesign.createBackCircleButton(context, p, () -> {
             if (callbacks != null) callbacks.onCloseRequested();
@@ -176,11 +183,11 @@ public final class WelcomeGate {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         subLp.leftMargin = dp(8);
         subLp.rightMargin = dp(8);
-        subLp.bottomMargin = dp(christmas ? 10 : 18);
+        subLp.bottomMargin = dp(hasAtm ? 10 : 18);
         contentWrap.addView(subtitleTv, subLp);
 
-        if (christmas) {
-            LinearLayout greetPill = buildChristmasGreetingPill(p);
+        if (hasAtm) {
+            LinearLayout greetPill = buildAtmosphereGreetingPill(p, activePack);
             LinearLayout.LayoutParams greetLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             greetLp.gravity = Gravity.CENTER_HORIZONTAL;
@@ -373,18 +380,22 @@ public final class WelcomeGate {
         this.root.addView(column, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        if (christmas) {
-            ChristmasDecor.SnowfallOverlayView snowfall =
-                    new ChristmasDecor.SnowfallOverlayView(context, p.light);
-            this.root.addView(snowfall, new FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-
-            ChristmasDecor.FairyLightsView lights =
-                    new ChristmasDecor.FairyLightsView(context, p.light);
-            FrameLayout.LayoutParams lightsLp = new FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, dp(26), Gravity.TOP);
-            lightsLp.topMargin = Math.max(0, statusBarHeight - dp(2));
-            this.root.addView(lights, lightsLp);
+        if (hasAtm) {
+            float densityVal = AtmosphereEngine.resolveEffectiveParticleDensity(DesignConfig.getState(), activePack);
+            if (densityVal > 0.02f) {
+                ParticleOverlayView particles = new ParticleOverlayView(context);
+                particles.configure(activePack, p.light, densityVal);
+                this.root.addView(particles, new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            }
+            if (activePack.headerMotif != AtmospherePack.HeaderMotif.NONE) {
+                AtmosphereArtwork.HeaderDecorView headerDecor = new AtmosphereArtwork.HeaderDecorView(context);
+                headerDecor.configure(activePack, p.light);
+                FrameLayout.LayoutParams decorLp = new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, dp(28), Gravity.TOP);
+                decorLp.topMargin = Math.max(0, statusBarHeight - dp(2));
+                this.root.addView(headerDecor, decorLp);
+            }
         }
 
         syncUiState(false);
@@ -412,7 +423,7 @@ public final class WelcomeGate {
         cancelActiveHandle();
     }
 
-    private LinearLayout buildChristmasGreetingPill(UiDesign.Palette p) {
+    private LinearLayout buildAtmosphereGreetingPill(UiDesign.Palette p, AtmospherePack pack) {
         LinearLayout pill = new LinearLayout(context);
         pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -421,30 +432,32 @@ public final class WelcomeGate {
 
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(999));
-        int tintText = p.light ? Color.rgb(190, 32, 54) : Color.rgb(255, 168, 178);
-        bg.setColor(p.light ? Color.argb(24, 225, 48, 70) : Color.argb(42, 239, 68, 92));
-        bg.setStroke(Math.max(1, dp(0.8f)),
-                p.light ? Color.argb(56, 225, 48, 70) : Color.argb(85, 255, 130, 145));
+        int tintText = p.light ? pack.accentLight : pack.accentDark;
+        bg.setColor(ContrastGuard.withAlpha(tintText, p.light ? 26 : 42));
+        bg.setStroke(Math.max(1, dp(0.8f)), ContrastGuard.withAlpha(tintText, p.light ? 64 : 92));
         pill.setBackground(bg);
 
-        ImageView flakeIv = new ImageView(context);
-        flakeIv.setImageDrawable(ChristmasDecor.createSnowflakeIcon(tintText));
-        LinearLayout.LayoutParams flakeLp = new LinearLayout.LayoutParams(dp(13), dp(13));
+        ImageView iconIv = new ImageView(context);
+        iconIv.setImageDrawable(AtmosphereArtwork.createPackIconDrawable(pack, tintText));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(14), dp(14));
 
+        String greetText = !pack.greetingKey.isEmpty()
+                ? Translator.get(pack.greetingKey)
+                : (!pack.customTitle.isEmpty() ? pack.customTitle : Translator.get(pack.titleKey));
         TextView tv = new TextView(context);
-        tv.setText(Translator.get(Keys.ChristmasGreeting));
+        tv.setText(greetText);
         tv.setTextColor(tintText);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         tv.setTypeface(mediumTf);
         tv.setSingleLine(true);
 
         if (rtl) {
-            flakeLp.leftMargin = dp(6);
+            iconLp.leftMargin = dp(6);
             pill.addView(tv);
-            pill.addView(flakeIv, flakeLp);
+            pill.addView(iconIv, iconLp);
         } else {
-            flakeLp.rightMargin = dp(6);
-            pill.addView(flakeIv, flakeLp);
+            iconLp.rightMargin = dp(6);
+            pill.addView(iconIv, iconLp);
             pill.addView(tv);
         }
         return pill;

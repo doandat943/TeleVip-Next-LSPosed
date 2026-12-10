@@ -41,7 +41,7 @@ public class SettingsBackupCodecTest {
         prefs.put(Keys.ProxyScraper, true);
         prefs.put(Keys.ProxyScraperMaxCount, 50);
         prefs.put(Keys.ProxyScraperChannels, "ProxyMTProto,FastProxies");
-        prefs.put(Keys.UiStyle, 1);
+        prefs.put(Keys.DesignEngineData, "{\"material\":\"liquid_glass\",\"atmospherePackId\":\"vietnam_non_la\"}");
         prefs.put(Keys.Language, "vi");
         prefs.put("LiquidGlassOpacityInt", 55);
         prefs.put("LiquidGlassExpandAll", true);
@@ -267,9 +267,9 @@ public class SettingsBackupCodecTest {
         existingPrefs.put(Keys.MessageFilters, true);
         existingPrefs.put(Keys.MessageFiltersData, GSON.toJson(curFilter));
 
-        // Minimal incoming backup (only sets UiStyle = 2, no filters section, no translator section)
+        // Minimal incoming backup (only sets DesignEngineData, no filters section, no translator section)
         String minimalJson = SettingsBackupCodec.exportToJson(
-                Collections.singletonMap(Keys.UiStyle, 2), "1.0", false).json;
+                Collections.singletonMap(Keys.DesignEngineData, "{\"material\":\"neon_aurora\"}"), "1.0", false).json;
         SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(minimalJson);
 
         SettingsBackupCodec.ApplyPlan resetPlan =
@@ -281,8 +281,8 @@ public class SettingsBackupCodecTest {
         assertTrue(resetPlan.keysToRemove.contains(Keys.HideStoriesChatList));
         assertTrue(resetPlan.keysToRemove.contains(Keys.TranslatorProviderData));
         // Imported key is written, NOT removed
-        assertFalse(resetPlan.keysToRemove.contains(Keys.UiStyle));
-        assertEquals(2, resetPlan.valuesToWrite.get(Keys.UiStyle));
+        assertFalse(resetPlan.keysToRemove.contains(Keys.DesignEngineData));
+        assertEquals("{\"material\":\"neon_aurora\"}", resetPlan.valuesToWrite.get(Keys.DesignEngineData));
 
         // NEVER touches account-scoped keys or runtime gates
         assertFalse(resetPlan.keysToRemove.contains("LocalPinnedDialogIds_0"));
@@ -324,12 +324,12 @@ public class SettingsBackupCodecTest {
 
         // UTF-8 BOM handled cleanly + wrong value types skipped gracefully without failing parse
         String withBom = "\uFEFF{\"format\":\"televip_settings\",\"version\":1,"
-                + "\"settings\":{\"HideTypingText\":true,\"UiStyle\":\"not_an_int\",\"UnknownKey\":123}}";
+                + "\"settings\":{\"HideTypingText\":true,\"ProxyScraperMaxCount\":\"not_an_int\",\"UnknownKey\":123}}";
         SettingsBackupCodec.ParseResult bomRes = SettingsBackupCodec.parseFromJson(withBom);
         assertTrue(bomRes.validFormat);
         assertEquals(1, bomRes.flatSettings.size());
         assertEquals(Boolean.TRUE, bomRes.flatSettings.get(Keys.HideTypingText));
-        assertNull(bomRes.flatSettings.get(Keys.UiStyle));
+        assertNull(bomRes.flatSettings.get(Keys.ProxyScraperMaxCount));
     }
 
     @Test

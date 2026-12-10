@@ -29,6 +29,10 @@ import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.config.NativeFeatureRegistry;
+import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
+import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
+import com.magiii.televipnext.design.atmosphere.AtmospherePack;
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.DiagnosticReportBuilder;
@@ -362,27 +366,31 @@ public final class CreditsSheet {
         clientBg.setColor(p.pillFillTop);
         clientPill.setBackground(clientBg);
 
-        if (ChristmasTheme.isActive()) {
+        AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
+        if (activePack.isActive()) {
             clientPill.setMaxWidth(dp(activity, 185));
             LinearLayout holidayPill = new LinearLayout(activity);
             holidayPill.setOrientation(LinearLayout.HORIZONTAL);
             holidayPill.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             holidayPill.setGravity(Gravity.CENTER_VERTICAL);
             holidayPill.setPadding(dp(activity, 9), dp(activity, 4.5f), dp(activity, 10), dp(activity, 4.5f));
-            int tintText = p.light ? Color.rgb(190, 32, 54) : Color.rgb(255, 168, 178);
+            int tintText = p.light ? activePack.accentLight : activePack.accentDark;
             GradientDrawable holBg = new GradientDrawable();
             holBg.setCornerRadius(dp(activity, 8));
-            holBg.setColor(p.light ? Color.argb(24, 225, 48, 70) : Color.argb(42, 239, 68, 92));
+            holBg.setColor(ContrastGuard.withAlpha(tintText, p.light ? 26 : 42));
             holBg.setStroke(Math.max(1, dp(activity, 0.8f)),
-                    p.light ? Color.argb(56, 225, 48, 70) : Color.argb(85, 255, 130, 145));
+                    ContrastGuard.withAlpha(tintText, p.light ? 64 : 92));
             holidayPill.setBackground(holBg);
 
             ImageView flakeIv = new ImageView(activity);
-            flakeIv.setImageDrawable(ChristmasDecor.createSnowflakeIcon(tintText));
-            LinearLayout.LayoutParams flakeLp = new LinearLayout.LayoutParams(dp(activity, 12), dp(activity, 12));
+            flakeIv.setImageDrawable(AtmosphereArtwork.createPackIconDrawable(activePack, tintText));
+            LinearLayout.LayoutParams flakeLp = new LinearLayout.LayoutParams(dp(activity, 14), dp(activity, 14));
 
+            String greetText = !activePack.greetingKey.isEmpty()
+                    ? Translator.get(activePack.greetingKey)
+                    : (!activePack.customTitle.isEmpty() ? activePack.customTitle : Translator.get(activePack.titleKey));
             TextView holTv = new TextView(activity);
-            holTv.setText(Translator.get(Keys.ChristmasGreeting));
+            holTv.setText(greetText);
             holTv.setTextColor(tintText);
             holTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             holTv.setTypeface(mediumTf);

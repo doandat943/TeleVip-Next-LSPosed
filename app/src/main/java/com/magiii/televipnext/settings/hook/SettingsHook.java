@@ -17,8 +17,9 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.controller.SettingsController;
-import com.magiii.televipnext.settings.ui.ChristmasDecor;
-import com.magiii.televipnext.settings.ui.ChristmasTheme;
+import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
+import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
+import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.adapters.DrawerLayoutAdapter;
@@ -106,9 +107,9 @@ public class SettingsHook {
                                 }
                             }
                             if (arrayList != null) {
-                                boolean christmas = ChristmasTheme.isActive();
-                                int color1 = christmas ? 0xFF22A06B : 0xFFF46F6F;
-                                int color2 = christmas ? 0xFF13734E : 0xFFDF5555;
+                                AtmospherePack pack = AtmosphereEngine.resolveActivePack();
+                                int color1 = pack.isActive() ? pack.accentLight : 0xFFF46F6F;
+                                int color2 = pack.isActive() ? pack.secondaryLight : 0xFFDF5555;
 
                                 Object uItem = null;
                                 try {
@@ -563,7 +564,8 @@ public class SettingsHook {
         try {
             ViewGroup cell = (ViewGroup) cellObj;
             View existing = cell.findViewWithTag(TAG_CHRISTMAS_TRAIL);
-            boolean show = isTeleVipRow && ChristmasTheme.isActive();
+            AtmospherePack pack = AtmosphereEngine.resolveActivePack();
+            boolean show = isTeleVipRow && pack.isActive();
             if (!show) {
                 if (existing != null) {
                     existing.setVisibility(View.GONE);
@@ -571,8 +573,8 @@ public class SettingsHook {
                 return;
             }
             if (existing != null) {
-                if (existing instanceof ChristmasDecor.SettingsTrailDecorView) {
-                    ((ChristmasDecor.SettingsTrailDecorView) existing).setLightTheme(Theme.isLight());
+                if (existing instanceof AtmosphereArtwork.SettingsTrailBadgeView) {
+                    ((AtmosphereArtwork.SettingsTrailBadgeView) existing).setPack(pack);
                 }
                 existing.setVisibility(View.VISIBLE);
                 existing.bringToFront();
@@ -580,13 +582,13 @@ public class SettingsHook {
                 return;
             }
             float d = cell.getResources().getDisplayMetrics().density;
-            int w = Math.round(96f * d);
-            int h = Math.round(32f * d);
+            int w = Math.round(58f * d);
+            int h = Math.round(28f * d);
             int endMargin = Math.round(16f * d);
             boolean rtl = LocaleController.isRTL();
 
-            ChristmasDecor.SettingsTrailDecorView trail =
-                    new ChristmasDecor.SettingsTrailDecorView(cell.getContext(), Theme.isLight());
+            AtmosphereArtwork.SettingsTrailBadgeView trail =
+                    new AtmosphereArtwork.SettingsTrailBadgeView(cell.getContext(), pack);
             trail.setTag(TAG_CHRISTMAS_TRAIL);
 
             if (cell instanceof LinearLayout) {

@@ -26,7 +26,7 @@ import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.settings.ui.UiStyle;
+import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.settings.ui.UpdateBanner;
 import com.magiii.televipnext.settings.ui.UpdateReleaseDialog;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
@@ -387,7 +387,7 @@ public final class UpdateManager {
                             Translator.get(Keys.UpdateDownloading))
                     .putExtra(UpdateInstallerActivity.EXTRA_MSG_FAILED,
                             Translator.get(Keys.UpdateCheckFailed))
-                    .putExtra(UpdateInstallerActivity.EXTRA_UI_STYLE, UiStyle.current().id)
+                    .putExtra(UpdateInstallerActivity.EXTRA_UI_STYLE, DesignConfig.getCurrentMaterial().id)
                     .putExtra(UpdateInstallerActivity.EXTRA_LIGHT_THEME, Theme.isLight());
 
             if (!TextUtils.isEmpty(info.apkSha256)) {

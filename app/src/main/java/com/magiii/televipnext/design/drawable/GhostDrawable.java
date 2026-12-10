@@ -10,8 +10,9 @@ import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 
-import com.magiii.televipnext.settings.ui.ChristmasDecor;
-import com.magiii.televipnext.settings.ui.ChristmasTheme;
+import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
+import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
+import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 
 public class GhostDrawable extends Drawable {
 
@@ -70,8 +71,9 @@ public class GhostDrawable extends Drawable {
             canvas.scale(scaleX, scaleY);
         }
 
-        if (ChristmasTheme.isActive()) {
-            // Center combined ghost + tilted crimson Santa hat silhouette inside 24x24 icon
+        AtmospherePack pack = AtmosphereEngine.resolveActivePack();
+        if (pack.isActive() && pack.emblemHatStyle != AtmospherePack.EmblemHatStyle.NONE) {
+            // Center combined ghost + cultural/holiday emblem hat (e.g. Vietnamese Nón Lá, Santa Hat)
             canvas.save();
             canvas.translate(12f, 21.6f);
             canvas.scale(0.78f, 0.78f);
@@ -81,7 +83,7 @@ public class GhostDrawable extends Drawable {
             canvas.drawPath(eyeRight, eyePaint);
             canvas.restore();
 
-            ChristmasDecor.drawSantaHat(canvas, 11.6f, 7.45f, 0.94f);
+            AtmosphereArtwork.drawEmblemAccessory(canvas, pack.emblemHatStyle, 11.6f, 7.45f, 0.94f);
         } else {
             // رسم الجسم
             canvas.drawPath(bodyPath, paint);

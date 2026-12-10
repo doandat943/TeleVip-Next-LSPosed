@@ -38,7 +38,9 @@ import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.obfuscate.struct.ClientObfuscationData;
 import com.magiii.televipnext.obfuscate.struct.ResolverRegistry;
-import com.magiii.televipnext.settings.ui.ChristmasTheme;
+import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
+import com.magiii.televipnext.design.atmosphere.AtmospherePack;
+import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.xposed.XposedCompat;
@@ -620,13 +622,15 @@ public final class DiagnosticReportBuilder {
 
     private static String resolveUiSummary(String lang) {
         String styleName = "Clean";
-        boolean christmas = false;
+        String atmosphereId = "";
         try {
             if (ConfigPreferences.isInitialized()) {
-                int styleId = ConfigPreferences.getInt(Keys.UiStyle);
-                if (styleId == 1) styleName = "LiquidGlass";
-                else if (styleId == 2) styleName = "NeonAurora";
-                christmas = ChristmasTheme.isActive();
+                DesignConfig.State ds = DesignConfig.getState();
+                styleName = ds.resolveMaterial().name();
+                AtmospherePack pack = AtmosphereEngine.resolveActivePack();
+                if (pack.isActive()) {
+                    atmosphereId = pack.id;
+                }
             }
         } catch (Throwable ignored) {}
 
@@ -637,7 +641,7 @@ public final class DiagnosticReportBuilder {
 
         StringBuilder sb = new StringBuilder();
         sb.append(styleName).append(" · ").append(themeName);
-        if (christmas) sb.append(" · Holiday");
+        if (!atmosphereId.isEmpty()) sb.append(" · Pack: ").append(atmosphereId);
         sb.append(" · Lang: ").append(lang.isEmpty() ? "auto" : lang);
         try {
             if (Translator.isRtl()) sb.append(" (RTL)");

@@ -33,8 +33,8 @@ import android.widget.Toast;
 import androidx.core.content.FileProvider;
 
 import com.magiii.televipnext.BuildConfig;
+import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.settings.ui.UiDesign;
-import com.magiii.televipnext.settings.ui.UiStyle;
 import com.magiii.televipnext.updater.UpdateVersion;
 
 import java.io.File;
@@ -103,7 +103,7 @@ public class UpdateInstallerActivity extends Activity {
     private String msgAllowUnknown;
     private String msgDownloading;
     private String msgFailed;
-    private UiStyle uiStyle = UiStyle.CLEAN;
+    private SurfaceMaterial surfaceMaterial = SurfaceMaterial.CLEAN;
     private Boolean lightThemeOverride;
     private Dialog progressDialog;
 
@@ -217,7 +217,7 @@ public class UpdateInstallerActivity extends Activity {
                 "Downloading update...");
         msgFailed = nonEmptyOr(intent != null ? intent.getStringExtra(EXTRA_MSG_FAILED) : null,
                 "Failed to prepare update package");
-        uiStyle = UiStyle.fromId(intent != null ? intent.getIntExtra(EXTRA_UI_STYLE, UiStyle.CLEAN.id) : UiStyle.CLEAN.id);
+        surfaceMaterial = SurfaceMaterial.fromId(intent != null ? intent.getIntExtra(EXTRA_UI_STYLE, SurfaceMaterial.CLEAN.id) : SurfaceMaterial.CLEAN.id);
         lightThemeOverride = (intent != null && intent.hasExtra(EXTRA_LIGHT_THEME))
                 ? intent.getBooleanExtra(EXTRA_LIGHT_THEME, true)
                 : null;
@@ -658,7 +658,7 @@ public class UpdateInstallerActivity extends Activity {
             boolean night = (getResources().getConfiguration().uiMode
                     & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
             boolean light = lightThemeOverride != null ? lightThemeOverride : !night;
-            UiDesign.Palette p = UiDesign.Palette.of(light, uiStyle);
+            UiDesign.Palette p = UiDesign.Palette.of(light, surfaceMaterial);
             box.setBackground(UiDesign.createDialogDrawable(p, dp(p.dialogRadiusDp)));
             box.setClipToOutline(true);
 

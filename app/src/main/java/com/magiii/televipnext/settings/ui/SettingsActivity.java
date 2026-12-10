@@ -67,6 +67,12 @@ import com.magiii.televipnext.features.storage.StoragePathHooks;
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
 import com.magiii.televipnext.features.ui.CustomFontConfig;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
+import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
+import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
+import com.magiii.televipnext.design.atmosphere.AtmospherePack;
+import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
+import com.magiii.televipnext.design.custom.DesignConfig;
+import com.magiii.televipnext.design.ui.DesignStudioSectionBuilder;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -411,12 +417,15 @@ public class SettingsActivity {
 
             populateContent(p);
 
-            boolean christmas = ChristmasTheme.isActive();
-            if (christmas) {
-                ChristmasDecor.SnowfallOverlayView snowfall =
-                        new ChristmasDecor.SnowfallOverlayView(context, p.light);
-                rootView.addView(snowfall, new FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
+            if (activePack.isActive()) {
+                float pDensity = AtmosphereEngine.resolveEffectiveParticleDensity(DesignConfig.getState(), activePack);
+                if (pDensity > 0.02f) {
+                    ParticleOverlayView particles = new ParticleOverlayView(context);
+                    particles.configure(activePack, p.light, pDensity);
+                    rootView.addView(particles, new FrameLayout.LayoutParams(
+                            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                }
             }
 
             // 2. Pull-to-Search floating hint pill (shown while pulling down at top)
@@ -432,13 +441,13 @@ public class SettingsActivity {
             rootView.addView(normalHeader, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP));
 
-            if (christmas) {
-                ChristmasDecor.FairyLightsView lights =
-                        new ChristmasDecor.FairyLightsView(context, p.light);
-                FrameLayout.LayoutParams lightsLp = new FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT, dp(26), Gravity.TOP);
-                lightsLp.topMargin = Math.max(0, statusH - dp(2));
-                rootView.addView(lights, lightsLp);
+            if (activePack.isActive() && activePack.headerMotif != AtmospherePack.HeaderMotif.NONE) {
+                AtmosphereArtwork.HeaderDecorView headerDecor = new AtmosphereArtwork.HeaderDecorView(context);
+                headerDecor.configure(activePack, p.light);
+                FrameLayout.LayoutParams decorLp = new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, dp(28), Gravity.TOP);
+                decorLp.topMargin = Math.max(0, statusH - dp(2));
+                rootView.addView(headerDecor, decorLp);
             }
 
             // 4. Fullscreen Search Overlay (results + header, supports reverse Pull-to-Search dismiss)
@@ -565,9 +574,10 @@ public class SettingsActivity {
                 Translator.get(Keys.TabTools)
         };
 
-        final boolean christmas = ChristmasTheme.isActive();
+        final AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
+        final boolean hasAtm = activePack.isActive();
         if (p.usesFloatingChrome) {
-            headerBox.setPadding(0, statusH + dp(christmas ? 16 : 8), 0, dp(10));
+            headerBox.setPadding(0, statusH + dp(hasAtm ? 16 : 8), 0, dp(10));
 
             LinearLayout topBar = new LinearLayout(context);
             topBar.setOrientation(LinearLayout.HORIZONTAL);
@@ -627,12 +637,12 @@ public class SettingsActivity {
                     devLp.rightMargin = dp(6);
                     brandPill.addView(devBadge, devLp);
                 }
-                if (christmas) {
-                    ImageView hollyIv = new ImageView(context);
-                    hollyIv.setImageDrawable(ChristmasDecor.createHollyDrawable());
+                if (hasAtm) {
+                    ImageView packIv = new ImageView(context);
+                    packIv.setImageDrawable(AtmosphereArtwork.createPackIconDrawable(activePack, p.accentBlue));
                     LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(dp(16), dp(16));
                     hLp.rightMargin = dp(5);
-                    brandPill.addView(hollyIv, hLp);
+                    brandPill.addView(packIv, hLp);
                 }
                 brandPill.addView(titleTv, titleTextLp);
                 brandPill.addView(emblemIv, emblemLp);
@@ -642,12 +652,12 @@ public class SettingsActivity {
                 chevLp.leftMargin = dp(4);
                 brandPill.addView(emblemIv, emblemLp);
                 brandPill.addView(titleTv, titleTextLp);
-                if (christmas) {
-                    ImageView hollyIv = new ImageView(context);
-                    hollyIv.setImageDrawable(ChristmasDecor.createHollyDrawable());
+                if (hasAtm) {
+                    ImageView packIv = new ImageView(context);
+                    packIv.setImageDrawable(AtmosphereArtwork.createPackIconDrawable(activePack, p.accentBlue));
                     LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(dp(16), dp(16));
                     hLp.leftMargin = dp(5);
-                    brandPill.addView(hollyIv, hLp);
+                    brandPill.addView(packIv, hLp);
                 }
                 if (devBadge != null) {
                     LinearLayout.LayoutParams devLp = new LinearLayout.LayoutParams(
@@ -716,7 +726,7 @@ public class SettingsActivity {
             tabLp.setMargins(dp(14), dp(10), dp(14), 0);
             headerBox.addView(segBar, tabLp);
         } else {
-            headerBox.setPadding(0, statusH + dp(christmas ? 12 : 0), 0, 0);
+            headerBox.setPadding(0, statusH + dp(hasAtm ? 12 : 0), 0, 0);
 
             // Top Bar: [Back] [Title] [Theme | Restart | About]
             LinearLayout topBar = new LinearLayout(context);
@@ -756,22 +766,22 @@ public class SettingsActivity {
                     devLp.rightMargin = dp(6);
                     titleGroup.addView(classicDevBadge, devLp);
                 }
-                if (christmas) {
-                    ImageView hollyIv = new ImageView(context);
-                    hollyIv.setImageDrawable(ChristmasDecor.createHollyDrawable());
+                if (hasAtm) {
+                    ImageView packIv = new ImageView(context);
+                    packIv.setImageDrawable(AtmosphereArtwork.createPackIconDrawable(activePack, p.accentBlue));
                     LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(dp(18), dp(18));
                     hLp.rightMargin = dp(6);
-                    titleGroup.addView(hollyIv, hLp);
+                    titleGroup.addView(packIv, hLp);
                 }
                 titleGroup.addView(titleTv);
             } else {
                 titleGroup.addView(titleTv);
-                if (christmas) {
-                    ImageView hollyIv = new ImageView(context);
-                    hollyIv.setImageDrawable(ChristmasDecor.createHollyDrawable());
+                if (hasAtm) {
+                    ImageView packIv = new ImageView(context);
+                    packIv.setImageDrawable(AtmosphereArtwork.createPackIconDrawable(activePack, p.accentBlue));
                     LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(dp(18), dp(18));
                     hLp.leftMargin = dp(6);
-                    titleGroup.addView(hollyIv, hLp);
+                    titleGroup.addView(packIv, hLp);
                 }
                 if (classicDevBadge != null) {
                     LinearLayout.LayoutParams devLp = new LinearLayout.LayoutParams(
@@ -903,19 +913,21 @@ public class SettingsActivity {
         if (appearanceCol != null) {
             indexingTab = TAB_APPEARANCE;
             indexingTabTitle = getTabTitle(TAB_APPEARANCE);
-            indexingSectionTitle = Translator.get(Keys.UiStyleSettings);
-            LinearLayout styleCard = UiStyleSectionBuilder.buildCard(context, p, isRtl, this::onUiStyleChanged);
-            String uiStyleExtra = Translator.get(Keys.UiStyleClean) + " "
-                    + Translator.get(Keys.UiStyleLiquidGlass) + " "
-                    + Translator.get(Keys.UiStyleNeonAurora);
-            registerSearchEntry(Keys.UiStyleSettings, styleCard,
-                    Translator.get(Keys.UiStyleSettings),
-                    Translator.getOrDefault(Keys.UiStyleDesc, null),
-                    null, uiStyleExtra);
-            registerSearchEntry(Keys.ChristmasMode, styleCard,
-                    Translator.get(Keys.ChristmasMode),
-                    Translator.getOrDefault(Keys.ChristmasModeDesc, null),
-                    null, "christmas noel xmas snow santa winter holiday giang sinh tuyet");
+            indexingSectionTitle = Translator.get(Keys.DesignStudioTitle);
+            LinearLayout styleCard = DesignStudioSectionBuilder.buildCard(context, p, isRtl, this::onUiStyleChanged);
+            String designExtra = Translator.get(Keys.DesignMaterialClean) + " "
+                    + Translator.get(Keys.DesignMaterialYou) + " "
+                    + Translator.get(Keys.DesignMaterialLiquidGlass) + " "
+                    + Translator.get(Keys.DesignMaterialNeonAurora) + " "
+                    + Translator.get(Keys.DesignPackVietnamNonLa) + " "
+                    + Translator.get(Keys.DesignPackTet) + " "
+                    + Translator.get(Keys.DesignPackChristmas) + " "
+                    + Translator.get(Keys.DesignPackSakura) + " "
+                    + "non la vietnam tet trung thu sakura korea halloween fireworks theme custom material you";
+            registerSearchEntry(Keys.DesignStudioTitle, styleCard,
+                    Translator.get(Keys.DesignStudioTitle),
+                    Translator.get(Keys.DesignStudioDesc),
+                    null, designExtra);
             appearanceCol.addView(styleCard, marginLp(hMargin, 0, hMargin, bMargin));
         }
 
