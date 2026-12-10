@@ -63,6 +63,18 @@ final class PlaybackSheet {
                     Translator.get(Keys.PlaybackStartVideosMuted), Translator.get(Keys.PlaybackStartVideosMutedDesc),
                     () -> state.startVideosMuted, v -> state.startVideosMuted = v, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
+                    Translator.get(Keys.PlaybackVolumeKeysKeepMuted), Translator.get(Keys.PlaybackVolumeKeysKeepMutedDesc),
+                    () -> state.keepVideosMutedOnVolumeKeys, v -> state.keepVideosMutedOnVolumeKeys = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
+                    Translator.get(Keys.PlaybackVoiceFullPlayer), Translator.get(Keys.PlaybackVoiceFullPlayerDesc),
+                    () -> state.voiceInFullMusicPlayer, v -> state.voiceInFullMusicPlayer = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
+                    Translator.get(Keys.PlaybackBestQualityMedia), Translator.get(Keys.PlaybackBestQualityMediaDesc),
+                    () -> state.sendBestQualityMedia, v -> state.sendBestQualityMedia = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
+                    Translator.get(Keys.PlaybackSequentialDownloads), Translator.get(Keys.PlaybackSequentialDownloadsDesc),
+                    () -> state.sequentialDownloadQueue, v -> state.sequentialDownloadQueue = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.PlaybackDataSaverHold), Translator.get(Keys.PlaybackDataSaverHoldDesc),
                     () -> state.holdAutoDownloadOnDataSaver, v -> state.holdAutoDownloadOnDataSaver = v, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,

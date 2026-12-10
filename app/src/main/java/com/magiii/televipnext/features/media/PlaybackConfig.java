@@ -6,15 +6,11 @@ import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.language.Keys;
 
 /**
- * Configuration store for Media Playback &amp; Data Saver enhancements:
- * <ul>
- *     <li>Play voice/round-video messages one at a time (stop auto-advancing)</li>
- *     <li>Keep voice messages quiet while device is locked</li>
- *     <li>Start videos muted in PhotoViewer</li>
- *     <li>Custom video double-tap skip duration (3, 5, 10, 15, or 30 seconds)</li>
- *     <li>Hold automatic downloads while Android Data Saver is active on metered networks</li>
- *     <li>On-demand song lyrics lookup via {@code lrclib.net}</li>
- * </ul>
+ * Configuration store for Media Playback, Quality &amp; Data Saver enhancements:
+ * voice playback guards, start videos muted, keep videos muted on volume keys,
+ * voice messages in full music player + headset controls, custom double-tap skip duration,
+ * HD photo/video defaults, sequential download queue, Data Saver auto-download hold,
+ * and on-demand synced lyrics lookup via {@code lrclib.net}.
  */
 public final class PlaybackConfig {
 
@@ -29,6 +25,11 @@ public final class PlaybackConfig {
         public int doubleTapSkipSeconds = DEFAULT_SKIP_SECONDS;
         public boolean holdAutoDownloadOnDataSaver = false;
         public boolean enableLyricsLookup = true;
+        // Wave 2 Playback & Media Quality
+        public boolean keepVideosMutedOnVolumeKeys = false;
+        public boolean voiceInFullMusicPlayer = false;
+        public boolean sendBestQualityMedia = false;
+        public boolean sequentialDownloadQueue = false;
 
         public State copy() {
             State c = new State();
@@ -39,6 +40,10 @@ public final class PlaybackConfig {
             c.doubleTapSkipSeconds = sanitizeSkipSeconds(this.doubleTapSkipSeconds);
             c.holdAutoDownloadOnDataSaver = this.holdAutoDownloadOnDataSaver;
             c.enableLyricsLookup = this.enableLyricsLookup;
+            c.keepVideosMutedOnVolumeKeys = this.keepVideosMutedOnVolumeKeys;
+            c.voiceInFullMusicPlayer = this.voiceInFullMusicPlayer;
+            c.sendBestQualityMedia = this.sendBestQualityMedia;
+            c.sequentialDownloadQueue = this.sequentialDownloadQueue;
             return c;
         }
 
@@ -50,6 +55,10 @@ public final class PlaybackConfig {
             if (doubleTapSkipSeconds != DEFAULT_SKIP_SECONDS) n++;
             if (holdAutoDownloadOnDataSaver) n++;
             if (enableLyricsLookup) n++;
+            if (keepVideosMutedOnVolumeKeys) n++;
+            if (voiceInFullMusicPlayer) n++;
+            if (sendBestQualityMedia) n++;
+            if (sequentialDownloadQueue) n++;
             return n;
         }
     }
@@ -96,10 +105,6 @@ public final class PlaybackConfig {
         return DEFAULT_SKIP_SECONDS;
     }
 
-    /**
-     * Pure-Java helper scaling Telegram's native ±10,000ms double-tap video skip delta to the user's
-     * configured skip duration, leaving non-double-tap scrubber seeks untouched.
-     */
     public static long adjustSeekTargetMs(long currentPosMs, long requestedTargetMs, int configuredSkipSec) {
         int sec = sanitizeSkipSeconds(configuredSkipSec);
         if (sec == DEFAULT_SKIP_SECONDS || currentPosMs < 0L || requestedTargetMs < 0L) {
@@ -123,6 +128,10 @@ public final class PlaybackConfig {
         o.addProperty("doubleTapSkipSeconds", sanitizeSkipSeconds(s.doubleTapSkipSeconds));
         o.addProperty("holdAutoDownloadOnDataSaver", s.holdAutoDownloadOnDataSaver);
         o.addProperty("enableLyricsLookup", s.enableLyricsLookup);
+        o.addProperty("keepVideosMutedOnVolumeKeys", s.keepVideosMutedOnVolumeKeys);
+        o.addProperty("voiceInFullMusicPlayer", s.voiceInFullMusicPlayer);
+        o.addProperty("sendBestQualityMedia", s.sendBestQualityMedia);
+        o.addProperty("sequentialDownloadQueue", s.sequentialDownloadQueue);
         return o.toString();
     }
 
@@ -137,6 +146,10 @@ public final class PlaybackConfig {
         s.doubleTapSkipSeconds = sanitizeSkipSeconds(JsonConfigStore.optInt(o, "doubleTapSkipSeconds", DEFAULT_SKIP_SECONDS));
         s.holdAutoDownloadOnDataSaver = JsonConfigStore.optBool(o, "holdAutoDownloadOnDataSaver", false);
         s.enableLyricsLookup = JsonConfigStore.optBool(o, "enableLyricsLookup", true);
+        s.keepVideosMutedOnVolumeKeys = JsonConfigStore.optBool(o, "keepVideosMutedOnVolumeKeys", false);
+        s.voiceInFullMusicPlayer = JsonConfigStore.optBool(o, "voiceInFullMusicPlayer", false);
+        s.sendBestQualityMedia = JsonConfigStore.optBool(o, "sendBestQualityMedia", false);
+        s.sequentialDownloadQueue = JsonConfigStore.optBool(o, "sequentialDownloadQueue", false);
         return s;
     }
 
@@ -144,6 +157,6 @@ public final class PlaybackConfig {
         if (s == null || !s.enabled) return offLabel;
         int n = s.activeFeatureCount();
         if (n <= 0) return offLabel;
-        return onLabel + " (" + n + "/6)";
+        return onLabel + " (" + n + ")";
     }
 }

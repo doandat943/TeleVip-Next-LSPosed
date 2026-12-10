@@ -1835,4 +1835,14 @@ public class Keys {
     public static final String SpecialContactsUntrackedToast = "SpecialContactsUntrackedToast";
     public static final String SpecialContactsEmpty = "SpecialContactsEmpty";
     public static final String SpecialContactsClearLog = "SpecialContactsClearLog";
+
+    // Playback Pack Wave 2 (Volume Keys Mute, Voice Full Player, HD Media, Sequential Downloads)
+    public static final String PlaybackVolumeKeysKeepMuted = "PlaybackVolumeKeysKeepMuted";
+    public static final String PlaybackVolumeKeysKeepMutedDesc = "PlaybackVolumeKeysKeepMutedDesc";
+    public static final String PlaybackVoiceFullPlayer = "PlaybackVoiceFullPlayer";
+    public static final String PlaybackVoiceFullPlayerDesc = "PlaybackVoiceFullPlayerDesc";
+    public static final String PlaybackBestQualityMedia = "PlaybackBestQualityMedia";
+    public static final String PlaybackBestQualityMediaDesc = "PlaybackBestQualityMediaDesc";
+    public static final String PlaybackSequentialDownloads = "PlaybackSequentialDownloads";
+    public static final String PlaybackSequentialDownloadsDesc = "PlaybackSequentialDownloadsDesc";
 }

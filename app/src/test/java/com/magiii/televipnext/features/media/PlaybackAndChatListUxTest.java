@@ -31,10 +31,16 @@ public class PlaybackAndChatListUxTest {
         st.startVideosMuted = true;
         st.doubleTapSkipSeconds = 5;
         st.holdAutoDownloadOnDataSaver = true;
+        st.keepVideosMutedOnVolumeKeys = true;
+        st.voiceInFullMusicPlayer = true;
+        st.sendBestQualityMedia = true;
+        st.sequentialDownloadQueue = true;
         PlaybackConfig.State parsed = PlaybackConfig.deserialize(PlaybackConfig.serialize(st));
         assertTrue(parsed.enabled && parsed.voicePlayOneAtATime && parsed.startVideosMuted);
+        assertTrue(parsed.keepVideosMutedOnVolumeKeys && parsed.voiceInFullMusicPlayer
+                && parsed.sendBestQualityMedia && parsed.sequentialDownloadQueue);
         assertEquals(5, parsed.doubleTapSkipSeconds);
-        assertEquals("On (6/6)", PlaybackConfig.formatSummaryLabel(parsed, "On", "Off"));
+        assertEquals("On (10)", PlaybackConfig.formatSummaryLabel(parsed, "On", "Off"));
     }
 
     @Test
@@ -44,6 +50,13 @@ public class PlaybackAndChatListUxTest {
         assertNotNull(res);
         assertTrue(res.hasLyrics());
         assertEquals("Hello world\nSecond line", res.getBestDisplayText());
+
+        java.util.List<LrclibLyricsClient.LrcLine> lines = LrclibLyricsClient.parseSyncedLines(res.syncedLyrics);
+        assertEquals(2, lines.size());
+        assertEquals(12340L, lines.get(0).timeMs);
+        assertEquals(0, LrclibLyricsClient.findActiveLineIndex(lines, 13000L));
+        assertEquals(1, LrclibLyricsClient.findActiveLineIndex(lines, 16000L));
+        assertEquals(-1, LrclibLyricsClient.findActiveLineIndex(lines, 5000L));
     }
 
     @Test

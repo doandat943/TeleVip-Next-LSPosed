@@ -7,10 +7,12 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.media.AudioManager;
 import android.net.ConnectivityManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.TypedValue;
+import android.view.KeyEvent;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -73,6 +75,9 @@ public final class PlaybackHooks {
             hookPhotoViewer();
             hookDownloadController();
             hookLyricsMessageMenu();
+            hookVolumeKeyKeepMuted();
+            hookVoiceFullPlayer();
+            hookBestQualityMediaDefault();
         } catch (Throwable t) {
             initialized = false;
             Logger.e(t);
@@ -280,18 +285,25 @@ public final class PlaybackHooks {
                 if (meta == null) return;
                 Activity act = Utils.getCurrentActivity();
                 if (act == null || act.isFinishing()) return;
-                MainHandlerHolder.INSTANCE.post(() -> openLyricsSheet(act, meta[0], meta[1]));
+                long msgDateSec = extractMessageDateSeconds(msgObj);
+                MainHandlerHolder.INSTANCE.post(() -> openLyricsSheet(act, meta[0], meta[1], msgDateSec));
             }
         });
     }
 
-    private static void openLyricsSheet(Activity activity, String title, String artist) {
+    private static void openLyricsSheet(Activity activity, String title, String artist, long msgDateSec) {
         UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
         Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        String baseSub = artist.isEmpty() ? title : (artist + " — " + title);
+        if (msgDateSec > 0L) {
+            String dateStr = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
+                    .format(new java.util.Date(msgDateSec * 1000L));
+            baseSub = baseSub + " · " + dateStr;
+        }
         UiBottomSheet sheet = UiBottomSheet.create(
                 activity, p, mediumTf,
                 Translator.get(Keys.PlaybackLyricsTitle),
-                (artist.isEmpty() ? title : (artist + " — " + title)),
+                baseSub,
                 0.85f, 640);
         LinearLayout card = UiSheetComponents.createCard(activity, p);
         card.addView(CreditsSheet.createSectionHeaderRow(
@@ -326,7 +338,21 @@ public final class PlaybackHooks {
                     bodyTv.setText(Translator.get(Keys.PlaybackLyricsNotFound));
                     return;
                 }
-                String text = res.getBestDisplayText();
+                List<LrclibLyricsClient.LrcLine> synced = LrclibLyricsClient.parseSyncedLines(res.syncedLyrics);
+                final String text;
+                if (!synced.isEmpty()) {
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 0; i < synced.size(); i++) {
+                        LrclibLyricsClient.LrcLine line = synced.get(i);
+                        long min = line.timeMs / 60_000L;
+                        long sec = (line.timeMs % 60_000L) / 1_000L;
+                        sb.append(String.format(java.util.Locale.US, "[%02d:%02d] %s", min, sec, line.text));
+                        if (i + 1 < synced.size()) sb.append('\n');
+                    }
+                    text = sb.toString();
+                } else {
+                    text = res.getBestDisplayText();
+                }
                 bodyTv.setText(text);
                 copyBtn.setVisibility(android.view.View.VISIBLE);
                 copyBtn.setOnClickListener(v -> {
@@ -456,6 +482,90 @@ public final class PlaybackHooks {
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    private static void hookVolumeKeyKeepMuted() {
+        Class<?> launchCls = ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY, Utils.classLoader, false);
+        if (launchCls == null) return;
+        Method onKeyDown = ReflectHelper.findMethodInHierarchy(launchCls, "onKeyDown", int.class, KeyEvent.class);
+        if (onKeyDown == null) return;
+        HMethod.hookMethod(onKeyDown, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                PlaybackConfig.State cfg = PlaybackConfig.load();
+                if (!cfg.enabled || !cfg.keepVideosMutedOnVolumeKeys) return;
+                if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Integer)) return;
+                int keyCode = (Integer) param.args[0];
+                if (keyCode != KeyEvent.KEYCODE_VOLUME_UP && keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return;
+                if (!(param.thisObject instanceof Context)) return;
+                try {
+                    AudioManager am = (AudioManager) ((Context) param.thisObject).getSystemService(Context.AUDIO_SERVICE);
+                    if (am != null) {
+                        int dir = keyCode == KeyEvent.KEYCODE_VOLUME_UP
+                                ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER;
+                        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI);
+                        param.setResult(Boolean.TRUE);
+                    }
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    private static void hookVoiceFullPlayer() {
+        Class<?> fcvCls = ClassLoad.getClass("org.telegram.ui.Components.FragmentContextView", Utils.classLoader, false);
+        if (fcvCls != null) {
+            Method isVoice = ReflectHelper.findMethodExactIfExists(fcvCls, "isPlayingVoice");
+            if (isVoice != null && isVoice.getReturnType() == boolean.class) {
+                HMethod.hookMethod(isVoice, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        PlaybackConfig.State cfg = PlaybackConfig.load();
+                        if (cfg.enabled && cfg.voiceInFullMusicPlayer) {
+                            param.setResult(Boolean.FALSE);
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    private static void hookBestQualityMediaDefault() {
+        Class<?> pvCls = ClassLoad.getClass(ClassNames.PHOTO_VIEWER, Utils.classLoader, false);
+        if (pvCls == null) return;
+        String openName = Obfuscate.getMethodName("PhotoViewer", "openPhoto");
+        if (openName != null && !openName.isEmpty()) {
+            XposedCompat.hookAllMethods(pvCls, openName, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    PlaybackConfig.State cfg = PlaybackConfig.load();
+                    if (!cfg.enabled || !cfg.sendBestQualityMedia || param.thisObject == null) return;
+                    try {
+                        Field hq = ReflectHelper.findFieldIfExists(pvCls, "sendPhotoHighQuality");
+                        if (hq != null && hq.getType() == boolean.class) {
+                            hq.setAccessible(true);
+                            hq.setBoolean(param.thisObject, true);
+                        }
+                        Context ctx = ApplicationLoaderHook.getApplicationContext();
+                        if (ctx != null) {
+                            ctx.getSharedPreferences("mainconfig", Context.MODE_PRIVATE)
+                                    .edit()
+                                    .putInt("compress_video2", 0)
+                                    .apply();
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            });
+        }
+    }
+
+    private static long extractMessageDateSeconds(Object rawMsgObj) {
+        try {
+            Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
+            if (owner != null) {
+                return MappedReflect.getInt(owner, "TLRPC$Message", "date", 0);
+            }
+        } catch (Throwable ignored) {}
+        return 0L;
     }
 
     private static String readStrField(Object obj, String name) {

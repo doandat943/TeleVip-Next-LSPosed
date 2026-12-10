@@ -11,9 +11,13 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Privacy-respecting on-demand lyrics lookup client for {@code lrclib.net}.
@@ -27,6 +31,18 @@ public final class LrclibLyricsClient {
     private static final int TIMEOUT_MS = 8_000;
     private static final int MAX_RESPONSE_BYTES = 256 * 1024;
     private static final Map<String, LyricsResult> SESSION_CACHE = new ConcurrentHashMap<>();
+    private static final Pattern LRC_LINE_PATTERN =
+            Pattern.compile("\\[(\\d{1,2}):(\\d{2})(?:\\.(\\d{1,3}))?\\]\\s*(.*)");
+
+    public static final class LrcLine {
+        public final long timeMs;
+        public final String text;
+
+        public LrcLine(long timeMs, String text) {
+            this.timeMs = timeMs;
+            this.text = text != null ? text : "";
+        }
+    }
 
     public static final class LyricsResult {
         public final String trackName;
@@ -123,6 +139,51 @@ public final class LrclibLyricsClient {
     public static String stripLrcTimestamps(String lrc) {
         if (lrc == null || lrc.isEmpty()) return "";
         return lrc.replaceAll("\\[\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?\\]\\s*", "");
+    }
+
+    /**
+     * Parses synced {@code [mm:ss.xx]} LRC lyrics into timestamped lines sorted in file order.
+     */
+    public static List<LrcLine> parseSyncedLines(String lrc) {
+        List<LrcLine> out = new ArrayList<>();
+        if (lrc == null || lrc.trim().isEmpty()) return out;
+        for (String rawLine : lrc.split("\r?\n")) {
+            Matcher m = LRC_LINE_PATTERN.matcher(rawLine.trim());
+            if (!m.matches()) continue;
+            try {
+                long min = Long.parseLong(m.group(1));
+                long sec = Long.parseLong(m.group(2));
+                String frac = m.group(3);
+                long ms = 0L;
+                if (frac != null && !frac.isEmpty()) {
+                    if (frac.length() == 1) ms = Long.parseLong(frac) * 100L;
+                    else if (frac.length() == 2) ms = Long.parseLong(frac) * 10L;
+                    else ms = Long.parseLong(frac.substring(0, 3));
+                }
+                long totalMs = (min * 60_000L) + (sec * 1_000L) + ms;
+                String text = m.group(4) != null ? m.group(4).trim() : "";
+                if (!text.isEmpty()) {
+                    out.add(new LrcLine(totalMs, text));
+                }
+            } catch (NumberFormatException ignored) {}
+        }
+        return out;
+    }
+
+    /**
+     * Finds the active synced lyric line index for {@code positionMs}, or {@code -1} if none yet.
+     */
+    public static int findActiveLineIndex(List<LrcLine> lines, long positionMs) {
+        if (lines == null || lines.isEmpty() || positionMs < 0L) return -1;
+        int active = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).timeMs <= positionMs) {
+                active = i;
+            } else {
+                break;
+            }
+        }
+        return active;
     }
 
     private static String optStr(JsonObject o, String key) {
