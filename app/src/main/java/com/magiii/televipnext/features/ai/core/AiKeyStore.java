@@ -1,0 +1,101 @@
+package com.magiii.televipnext.features.ai.core;
+
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+
+/**
+ * Encrypts AI API keys at rest using AndroidKeyStore AES-256-GCM ({@code enc:v1:<iv>:<ct>}),
+ * falling back gracefully to plaintext on JVM unit tests or restricted host environments
+ * where AndroidKeyStore is unavailable.
+ */
+public final class AiKeyStore {
+
+    private static final String KEYSTORE_PROVIDER = "AndroidKeyStore";
+    private static final String KEY_ALIAS = "televip_ai_keys_v1";
+    private static final String TRANSFORMATION = "AES/GCM/NoPadding";
+    private static final String PREFIX = "enc:v1:";
+    private static final int GCM_TAG_BITS = 128;
+
+    private static volatile boolean keyStoreBroken = false;
+
+    private AiKeyStore() {}
+
+    public static String protect(String plaintext) {
+        if (plaintext == null || plaintext.isEmpty()) return "";
+        if (plaintext.startsWith(PREFIX)) return plaintext;
+        if (keyStoreBroken) return plaintext;
+        try {
+            SecretKey key = getOrCreateKey();
+            if (key == null) return plaintext;
+            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+            cipher.init(Cipher.ENCRYPT_MODE, key);
+            byte[] iv = cipher.getIV();
+            byte[] ct = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
+            String ivB64 = Base64.encodeToString(iv, Base64.NO_WRAP);
+            String ctB64 = Base64.encodeToString(ct, Base64.NO_WRAP);
+            return PREFIX + ivB64 + ":" + ctB64;
+        } catch (Throwable ignored) {
+            keyStoreBroken = true;
+            return plaintext;
+        }
+    }
+
+    public static String unprotect(String stored) {
+        if (stored == null || stored.isEmpty()) return "";
+        if (!stored.startsWith(PREFIX)) return stored;
+        if (keyStoreBroken) return "";
+        try {
+            String rest = stored.substring(PREFIX.length());
+            int colon = rest.indexOf(':');
+            if (colon <= 0 || colon + 1 >= rest.length()) return "";
+            byte[] iv = Base64.decode(rest.substring(0, colon), Base64.NO_WRAP);
+            byte[] ct = Base64.decode(rest.substring(colon + 1), Base64.NO_WRAP);
+            SecretKey key = getExistingKey();
+            if (key == null) return "";
+            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
+            byte[] pt = cipher.doFinal(ct);
+            return new String(pt, StandardCharsets.UTF_8);
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    public static boolean isProtected(String value) {
+        return value != null && value.startsWith(PREFIX);
+    }
+
+    private static synchronized SecretKey getExistingKey() throws Exception {
+        KeyStore ks = KeyStore.getInstance(KEYSTORE_PROVIDER);
+        ks.load(null);
+        if (!ks.containsAlias(KEY_ALIAS)) return null;
+        return (SecretKey) ks.getKey(KEY_ALIAS, null);
+    }
+
+    private static synchronized SecretKey getOrCreateKey() throws Exception {
+        KeyStore ks = KeyStore.getInstance(KEYSTORE_PROVIDER);
+        ks.load(null);
+        if (ks.containsAlias(KEY_ALIAS)) {
+            return (SecretKey) ks.getKey(KEY_ALIAS, null);
+        }
+        KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER);
+        KeyGenParameterSpec spec = new KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build();
+        kg.init(spec);
+        return kg.generateKey();
+    }
+}

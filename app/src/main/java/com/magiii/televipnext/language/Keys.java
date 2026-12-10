@@ -995,4 +995,266 @@ public class Keys {
     public static final String GhostTabExceptions = "GhostTabExceptions";
     public static final String GhostAutoReadSection = "GhostAutoReadSection";
     public static final String GhostShortcutsSection = "GhostShortcutsSection";
+
+    // TeleVip AI Settings (Providers -> Models, Role Routing & Translator 2.0)
+    public static final String AiPlatform = "AiPlatform";
+    public static final String AiPlatformDesc = "AiPlatformDesc";
+    public static final String AiPlatformData = "AiPlatformData";
+    public static final String AiTabRouting = "AiTabRouting";
+    public static final String AiTabPrivacy = "AiTabPrivacy";
+    public static final String AiProtocolLabel = "AiProtocolLabel";
+    public static final String AiBaseUrlLabel = "AiBaseUrlLabel";
+    public static final String AiApiKeysLabel = "AiApiKeysLabel";
+    public static final String AiApiKeysHint = "AiApiKeysHint";
+    public static final String AiFetchingModels = "AiFetchingModels";
+    public static final String AiModelsLoaded = "AiModelsLoaded";
+    public static final String AiModelsFailed = "AiModelsFailed";
+    public static final String AiSearchModelsHint = "AiSearchModelsHint";
+    public static final String AiReasoningLabel = "AiReasoningLabel";
+    public static final String AiReasoningAuto = "AiReasoningAuto";
+    public static final String AiReasoningOff = "AiReasoningOff";
+    public static final String AiReasoningLow = "AiReasoningLow";
+    public static final String AiReasoningMedium = "AiReasoningMedium";
+    public static final String AiReasoningHigh = "AiReasoningHigh";
+    public static final String AiTemperatureLabel = "AiTemperatureLabel";
+    public static final String AiMaxTokensLabel = "AiMaxTokensLabel";
+    public static final String AiTestConnection = "AiTestConnection";
+    public static final String AiTestSuccess = "AiTestSuccess";
+    public static final String AiTestFailed = "AiTestFailed";
+    public static final String AiSaveProfile = "AiSaveProfile";
+    public static final String AiSlotDefault = "AiSlotDefault";
+    public static final String AiSlotDefaultDesc = "AiSlotDefaultDesc";
+    public static final String AiSlotTranslate = "AiSlotTranslate";
+    public static final String AiSlotTranslateDesc = "AiSlotTranslateDesc";
+    public static final String AiSlotSummary = "AiSlotSummary";
+    public static final String AiSlotSummaryDesc = "AiSlotSummaryDesc";
+    public static final String AiSlotVision = "AiSlotVision";
+    public static final String AiSlotVisionDesc = "AiSlotVisionDesc";
+    public static final String AiSlotAudio = "AiSlotAudio";
+    public static final String AiSlotAudioDesc = "AiSlotAudioDesc";
+    public static final String AiInheritDefault = "AiInheritDefault";
+    public static final String AiPrivacySecretChats = "AiPrivacySecretChats";
+    public static final String AiPrivacySecretChatsDesc = "AiPrivacySecretChatsDesc";
+    public static final String AiPrivacyHiddenChats = "AiPrivacyHiddenChats";
+    public static final String AiPrivacyHiddenChatsDesc = "AiPrivacyHiddenChatsDesc";
+    public static final String AiMaxConcurrency = "AiMaxConcurrency";
+    public static final String AiMaxConcurrencyDesc = "AiMaxConcurrencyDesc";
+    public static final String AiStatusUnconfigured = "AiStatusUnconfigured";
+
+    public static final String TranslatorAiCoreTitle = "TranslatorAiCoreTitle";
+    public static final String TranslatorConfigureAi = "TranslatorConfigureAi";
+    public static final String TranslatorActiveProfile = "TranslatorActiveProfile";
+    public static final String TranslatorBilingualMode = "TranslatorBilingualMode";
+    public static final String TranslatorBilingualModeDesc = "TranslatorBilingualModeDesc";
+    public static final String TranslatorAlwaysShow = "TranslatorAlwaysShow";
+    public static final String TranslatorAlwaysShowDesc = "TranslatorAlwaysShowDesc";
+    public static final String TranslatorContextWindow = "TranslatorContextWindow";
+    public static final String TranslatorContextWindowDesc = "TranslatorContextWindowDesc";
+    public static final String TranslatorPromptHint = "TranslatorPromptHint";
+    public static final String TranslatorBeforeSend = "TranslatorBeforeSend";
+    public static final String TranslatorBeforeSendDesc = "TranslatorBeforeSendDesc";
+    public static final String TranslatorBeforeSendReview = "TranslatorBeforeSendReview";
+    public static final String TranslatorBeforeSendReviewDesc = "TranslatorBeforeSendReviewDesc";
+    public static final String TranslatorBeforeSendAuto = "TranslatorBeforeSendAuto";
+    public static final String TranslatorBeforeSendDraft = "TranslatorBeforeSendDraft";
+    public static final String TranslatorBeforeSendLang = "TranslatorBeforeSendLang";
+    public static final String TranslatorBeforeSendToast = "TranslatorBeforeSendToast";
+    public static final String TranslatorBeforeSendEmpty = "TranslatorBeforeSendEmpty";
+    public static final String TranslatorOutgoingData = "TranslatorOutgoingData";
+
+    // AI Response Sheet & Streaming Markdown
+    public static final String AiThinking = "AiThinking";
+    public static final String AiStreaming = "AiStreaming";
+    public static final String AiThoughtProcess = "AiThoughtProcess";
+    public static final String AiStop = "AiStop";
+    public static final String AiRetry = "AiRetry";
+    public static final String AiCopy = "AiCopy";
+    public static final String AiCopied = "AiCopied";
+    public static final String AiInsertComposer = "AiInsertComposer";
+    public static final String AiInsertQuote = "AiInsertQuote";
+    public static final String AiFollowUpHint = "AiFollowUpHint";
+    public static final String AiSend = "AiSend";
+    public static final String AiContextPreview = "AiContextPreview";
+    public static final String AiErrorPrefix = "AiErrorPrefix";
+    public static final String AiNotConfiguredTitle = "AiNotConfiguredTitle";
+    public static final String AiNotConfiguredDesc = "AiNotConfiguredDesc";
+    public static final String AiOpenPlatform = "AiOpenPlatform";
+    public static final String AiCitationsLabel = "AiCitationsLabel";
+    public static final String AiMetaTokens = "AiMetaTokens";
+    public static final String AiMetaLatency = "AiMetaLatency";
+
+    // AI Action Registry & Message AI Menu
+    public static final String AiActionsData = "AiActionsData";
+    public static final String AiTabActions = "AiTabActions";
+    public static final String AiAddAction = "AiAddAction";
+    public static final String AiEditAction = "AiEditAction";
+    public static final String AiDeleteAction = "AiDeleteAction";
+    public static final String AiSaveAction = "AiSaveAction";
+    public static final String AiGenerateAction = "AiGenerateAction";
+    public static final String AiGenerateActionPrompt = "AiGenerateActionPrompt";
+    public static final String AiGenerateActionHint = "AiGenerateActionHint";
+    public static final String AiExportActions = "AiExportActions";
+    public static final String AiImportActions = "AiImportActions";
+    public static final String AiActionsExported = "AiActionsExported";
+    public static final String AiActionsImported = "AiActionsImported";
+    public static final String AiActionsImportInvalid = "AiActionsImportInvalid";
+    public static final String AiActionTitleLabel = "AiActionTitleLabel";
+    public static final String AiActionDescLabel = "AiActionDescLabel";
+    public static final String AiActionScopeLabel = "AiActionScopeLabel";
+    public static final String AiActionSystemPromptLabel = "AiActionSystemPromptLabel";
+    public static final String AiActionTemplateLabel = "AiActionTemplateLabel";
+    public static final String AiMessageMenuTitle = "AiMessageMenuTitle";
+    public static final String AiMediaAttachedSubtitle = "AiMediaAttachedSubtitle";
+    public static final String AiMediaOnlyPreview = "AiMediaOnlyPreview";
+    public static final String AiIncludeRecentContext = "AiIncludeRecentContext";
+    public static final String AiIncludeRecentContextDesc = "AiIncludeRecentContextDesc";
+    public static final String AiAskAboutMessageHint = "AiAskAboutMessageHint";
+
+    // Chat & Unread Catch-up Summarizer
+    public static final String AiCatchupTitle = "AiCatchupTitle";
+    public static final String AiCatchupScopeHeader = "AiCatchupScopeHeader";
+    public static final String AiCatchupUnread = "AiCatchupUnread";
+    public static final String AiCatchupUnreadCount = "AiCatchupUnreadCount";
+    public static final String AiCatchupStyleLabel = "AiCatchupStyleLabel";
+    public static final String AiCatchupStyleBrief = "AiCatchupStyleBrief";
+    public static final String AiCatchupStyleBullets = "AiCatchupStyleBullets";
+    public static final String AiCatchupStyleDetailed = "AiCatchupStyleDetailed";
+    public static final String AiCatchupFocusHint = "AiCatchupFocusHint";
+    public static final String AiCatchupRun = "AiCatchupRun";
+    public static final String AiCatchupSubtitle = "AiCatchupSubtitle";
+    public static final String AiCatchupNoMessages = "AiCatchupNoMessages";
+    public static final String AiCatchupPrivacyBlocked = "AiCatchupPrivacyBlocked";
+
+    // Web Search Grounding & Native Telegram AI Hijack
+    public static final String AiIntegrationsSection = "AiIntegrationsSection";
+    public static final String AiReplaceNativeTelegram = "AiReplaceNativeTelegram";
+    public static final String AiReplaceNativeTelegramDesc = "AiReplaceNativeTelegramDesc";
+    public static final String AiWebSearchEndpointLabel = "AiWebSearchEndpointLabel";
+    public static final String AiWebSearchApiKeyLabel = "AiWebSearchApiKeyLabel";
+    public static final String AiWebSearchToolNameLabel = "AiWebSearchToolNameLabel";
+    public static final String AiSaveWebSearch = "AiSaveWebSearch";
+    public static final String AiWebSearchSaved = "AiWebSearchSaved";
+
+    // Voice & Video Note AI Transcription (STT)
+    public static final String AiHijackNativeTranscribe = "AiHijackNativeTranscribe";
+    public static final String AiHijackNativeTranscribeDesc = "AiHijackNativeTranscribeDesc";
+    public static final String AiSttCleanupPass = "AiSttCleanupPass";
+    public static final String AiSttCleanupPassDesc = "AiSttCleanupPassDesc";
+    public static final String AiVoiceTranscribeMenu = "AiVoiceTranscribeMenu";
+    public static final String AiVoiceTranscribingToast = "AiVoiceTranscribingToast";
+    public static final String AiVoiceNotDownloaded = "AiVoiceNotDownloaded";
+    public static final String AiVoiceEmptyResult = "AiVoiceEmptyResult";
+    public static final String AiVoiceTranscriptTitle = "AiVoiceTranscriptTitle";
+    public static final String AiVoiceSummarizeAction = "AiVoiceSummarizeAction";
+    public static final String AiVoiceTranslateAction = "AiVoiceTranslateAction";
+
+    // Vision & OCR on Photos and PhotoViewer
+    public static final String AiVisionPreparing = "AiVisionPreparing";
+    public static final String AiVisionReadFailed = "AiVisionReadFailed";
+    public static final String AiVisionOcrAction = "AiVisionOcrAction";
+    public static final String AiVisionTranslateAction = "AiVisionTranslateAction";
+    public static final String AiVisionExplainAction = "AiVisionExplainAction";
+
+    // Outgoing Voice Dictation
+    public static final String AiVoiceDictation = "AiVoiceDictation";
+    public static final String AiVoiceDictationDesc = "AiVoiceDictationDesc";
+    public static final String AiVoiceDictatingToast = "AiVoiceDictatingToast";
+    public static final String AiVoiceDictatedReady = "AiVoiceDictatedReady";
+
+    // Vault Deleted-Message AI Actions
+    public static final String AiVaultTranslate = "AiVaultTranslate";
+    public static final String AiVaultSummarize = "AiVaultSummarize";
+
+    // Modern AI Architecture (Providers -> Models, Fallback, Tools/MCP)
+    public static final String AiTabProviders = "AiTabProviders";
+    public static final String AiTabModels = "AiTabModels";
+    public static final String AiTabTools = "AiTabTools";
+    public static final String AiAddProvider = "AiAddProvider";
+    public static final String AiEditProvider = "AiEditProvider";
+    public static final String AiDeleteProvider = "AiDeleteProvider";
+    public static final String AiProviderName = "AiProviderName";
+    public static final String AiNoProviders = "AiNoProviders";
+    public static final String AiExtraHeadersLabel = "AiExtraHeadersLabel";
+    public static final String AiModelsSection = "AiModelsSection";
+    public static final String AiAddManualModelHint = "AiAddManualModelHint";
+    public static final String AiSyncModels = "AiSyncModels";
+    public static final String AiSyncModelsTitle = "AiSyncModelsTitle";
+    public static final String AiSyncModelsApply = "AiSyncModelsApply";
+    public static final String AiEditModel = "AiEditModel";
+    public static final String AiModelDisplayName = "AiModelDisplayName";
+    public static final String AiModelCapabilities = "AiModelCapabilities";
+    public static final String AiCapVision = "AiCapVision";
+    public static final String AiCapReasoning = "AiCapReasoning";
+    public static final String AiCapAudio = "AiCapAudio";
+    public static final String AiCapTools = "AiCapTools";
+    public static final String AiModelCount = "AiModelCount";
+    public static final String AiFallbackSection = "AiFallbackSection";
+    public static final String AiFallbackModel = "AiFallbackModel";
+    public static final String AiFallbackModelDesc = "AiFallbackModelDesc";
+    public static final String AiNone = "AiNone";
+    public static final String AiRecentModels = "AiRecentModels";
+    public static final String AiPickModelTitle = "AiPickModelTitle";
+    public static final String AiToolsMcpSection = "AiToolsMcpSection";
+    public static final String AiAddToolConnector = "AiAddToolConnector";
+    public static final String AiEditToolConnector = "AiEditToolConnector";
+    public static final String AiDeleteToolConnector = "AiDeleteToolConnector";
+    public static final String AiNoToolConnectors = "AiNoToolConnectors";
+    public static final String AiToolTypeLabel = "AiToolTypeLabel";
+    public static final String AiToolTypeMcp = "AiToolTypeMcp";
+    public static final String AiToolTypeRest = "AiToolTypeRest";
+    public static final String AiToolNameLabel = "AiToolNameLabel";
+    public static final String AiToolDiscoveredCount = "AiToolDiscoveredCount";
+
+    // Inline Per-Turn Controls & Context Attachment Chips
+    public static final String AiInlineParams = "AiInlineParams";
+    public static final String AiSessionParamsTitle = "AiSessionParamsTitle";
+    public static final String AiSessionParamsReset = "AiSessionParamsReset";
+    public static final String AiContextAttachedTitle = "AiContextAttachedTitle";
+    public static final String AiContextChipMessages = "AiContextChipMessages";
+    public static final String AiContextChipRecent = "AiContextChipRecent";
+    public static final String AiContextChipPhoto = "AiContextChipPhoto";
+    public static final String AiContextRemoved = "AiContextRemoved";
+    public static final String AiToolsToggleOn = "AiToolsToggleOn";
+    public static final String AiToolsToggleOff = "AiToolsToggleOff";
+
+    // Modern Conversation UX & Actionable Error Recovery
+    public static final String AiThoughtForSec = "AiThoughtForSec";
+    public static final String AiThinkingElapsed = "AiThinkingElapsed";
+    public static final String AiTryAnotherModel = "AiTryAnotherModel";
+    public static final String AiEditPromptTitle = "AiEditPromptTitle";
+    public static final String AiEditResend = "AiEditResend";
+    public static final String AiFixProvider = "AiFixProvider";
+    public static final String AiTrimAndRetry = "AiTrimAndRetry";
+    public static final String AiFallbackTag = "AiFallbackTag";
+
+    // Modular Tools, Remote MCP & Tool Execution Trace
+    public static final String AiDiscoverTools = "AiDiscoverTools";
+    public static final String AiToolOutputTitle = "AiToolOutputTitle";
+    public static final String AiToolRunning = "AiToolRunning";
+
+    // Structured Actions Tab & Localized Built-in Quick Actions
+    public static final String AiActionsIntroHint = "AiActionsIntroHint";
+    public static final String AiActionsCustomSection = "AiActionsCustomSection";
+    public static final String AiActionsCustomEmpty = "AiActionsCustomEmpty";
+    public static final String AiActionsMessageSection = "AiActionsMessageSection";
+    public static final String AiActionsMessageSectionHint = "AiActionsMessageSectionHint";
+    public static final String AiActionsMediaSection = "AiActionsMediaSection";
+    public static final String AiActionsMediaSectionHint = "AiActionsMediaSectionHint";
+    public static final String AiScopeMessage = "AiScopeMessage";
+    public static final String AiScopeMedia = "AiScopeMedia";
+    public static final String AiScopeAll = "AiScopeAll";
+    public static final String AiDuplicateAction = "AiDuplicateAction";
+    public static final String AiBuiltinActionBadge = "AiBuiltinActionBadge";
+    public static final String AiBuiltinExplainTitle = "AiBuiltinExplainTitle";
+    public static final String AiBuiltinExplainDesc = "AiBuiltinExplainDesc";
+    public static final String AiBuiltinSummarizeTitle = "AiBuiltinSummarizeTitle";
+    public static final String AiBuiltinSummarizeDesc = "AiBuiltinSummarizeDesc";
+    public static final String AiBuiltinDraftReplyTitle = "AiBuiltinDraftReplyTitle";
+    public static final String AiBuiltinDraftReplyDesc = "AiBuiltinDraftReplyDesc";
+    public static final String AiBuiltinFactCheckTitle = "AiBuiltinFactCheckTitle";
+    public static final String AiBuiltinFactCheckDesc = "AiBuiltinFactCheckDesc";
+    public static final String AiBuiltinOcrTitle = "AiBuiltinOcrTitle";
+    public static final String AiBuiltinOcrDesc = "AiBuiltinOcrDesc";
+    public static final String AiBuiltinExplainImageTitle = "AiBuiltinExplainImageTitle";
+    public static final String AiBuiltinExplainImageDesc = "AiBuiltinExplainImageDesc";
 }

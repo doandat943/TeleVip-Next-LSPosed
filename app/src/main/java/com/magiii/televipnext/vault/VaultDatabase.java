@@ -33,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class VaultDatabase extends SQLiteOpenHelper {
 
-    private static final int DB_VERSION = 2;
+    public static final int DB_VERSION = 4;
     private static final String TABLE_DELETED = "deleted_messages";
     private static final String TABLE_EDITED = "edited_messages";
     private static final String TABLE_CHAT_NOTES = "chat_notes";
@@ -126,6 +126,11 @@ public final class VaultDatabase extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        if (oldVersion < 4) {
+            db.execSQL("DROP TABLE IF EXISTS ai_sessions;");
+            db.execSQL("DROP TABLE IF EXISTS ai_messages;");
+            db.execSQL("DROP TABLE IF EXISTS ai_transcripts;");
+        }
         onCreate(db);
     }
 

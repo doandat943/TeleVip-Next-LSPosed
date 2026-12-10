@@ -44,9 +44,9 @@ public final class DiagnosticLogBuffer {
     private static final Pattern BOT_TOKEN_PATTERN =
             Pattern.compile("\\b\\d{6,12}:[A-Za-z0-9_-]{25,}\\b");
     private static final Pattern OPENAI_KEY_PATTERN =
-            Pattern.compile("\\b(?:sk|gsk)-[A-Za-z0-9_-]{16,}\\b|\\bAIza[0-9A-Za-z_-]{20,}\\b");
+            Pattern.compile("\\b(?:sk-ant-|sk-or-|sk-|gsk_|gsk-|xai-|csk-|hf_)[A-Za-z0-9_-]{12,}\\b|\\bAIza[0-9A-Za-z_-]{20,}\\b");
     private static final Pattern BEARER_TOKEN_PATTERN =
-            Pattern.compile("(?i)((?:Bearer|DeepL-Auth-Key)\\s+)[A-Za-z0-9._:-]{12,}");
+            Pattern.compile("(?i)((?:Bearer|DeepL-Auth-Key|x-api-key:|x-goog-api-key:)\\s*)[A-Za-z0-9._:-]{12,}");
     private static final Pattern QUERY_SECRET_PATTERN =
             Pattern.compile("(?i)([?&](?:api_?key|key|token|secret)=)[^&\\s]+");
     private static final Pattern PHONE_PATTERN =
