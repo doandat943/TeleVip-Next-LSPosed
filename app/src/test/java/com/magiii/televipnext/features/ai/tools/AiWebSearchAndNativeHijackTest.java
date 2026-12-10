@@ -1,0 +1,178 @@
+package com.magiii.televipnext.features.ai.tools;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.magiii.televipnext.features.ai.core.AiHttpClient;
+import com.magiii.televipnext.features.ai.core.AiProtocol;
+import com.magiii.televipnext.features.ai.core.AiToolCall;
+import com.magiii.televipnext.features.ai.core.AiToolConnector;
+import com.magiii.televipnext.features.ai.core.AiToolDefinition;
+import com.magiii.televipnext.features.ai.hooks.NativeTelegramAiHooks;
+
+import org.junit.Test;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+public class AiWebSearchAndNativeHijackTest {
+
+    @Test
+    public void validateEndpointUrlSyntax_blocksHttpAndPrivateRanges() {
+        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("http://example.com/search"));
+        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://localhost/search"));
+        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://127.0.0.1/search"));
+        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://10.0.0.5/search"));
+        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://192.168.1.1/search"));
+        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://172.16.4.2/search"));
+        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://169.254.169.254/latest/meta-data"));
+        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://100.64.1.1/search"));
+        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://[::1]/search"));
+        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://metadata.google.internal/v1"));
+        assertNotNull(AiWebSearchClient.validateEndpointUrlSyntax("https://service.local/mcp"));
+
+        assertNull(AiWebSearchClient.validateEndpointUrlSyntax("https://api.tavily.com/search"));
+        assertNull(AiWebSearchClient.validateEndpointUrlSyntax("https://search.example.org/mcp"));
+    }
+
+    @Test
+    public void buildRequestJson_usesMcpJsonRpcOrRestAutomatically() {
+        String mcp = AiWebSearchClient.buildRequestJson("https://search.example.org/mcp", "web_search", "telegram layer 225");
+        assertTrue(mcp.contains("\"jsonrpc\":\"2.0\""));
+        assertTrue(mcp.contains("\"method\":\"tools/call\""));
+        assertTrue(mcp.contains("\"name\":\"web_search\""));
+
+        String rest = AiWebSearchClient.buildRequestJson("https://api.example.org/search", "web_search", "telegram");
+        assertFalse(rest.contains("jsonrpc"));
+        assertTrue(rest.contains("\"query\":\"telegram\""));
+    }
+
+    @Test
+    public void parseSearchResponse_supportsRestAndMcpFormats() {
+        String restJson = "{\"results\":[{\"title\":\"Docs\",\"url\":\"https://example.org\",\"content\":\"Details here\"}]}";
+        List<AiWebSearchClient.SearchSnippet> r1 = AiWebSearchClient.parseSearchResponse(restJson);
+        assertEquals(1, r1.size());
+        assertEquals("Docs", r1.get(0).title);
+        assertEquals("https://example.org", r1.get(0).url);
+
+        String mcpJson = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"MCP search answer\"}]}}";
+        List<AiWebSearchClient.SearchSnippet> r2 = AiWebSearchClient.parseSearchResponse(mcpJson);
+        assertEquals(1, r2.size());
+        assertEquals("MCP search answer", r2.get(0).content);
+    }
+
+    @Test
+    public void nativeTelegramAiPrompts_reflectRequestedFlags() {
+        String sum = NativeTelegramAiHooks.buildSummarizeSystemPrompt("vi", "professional");
+        assertTrue(sum.contains("vi"));
+        assertTrue(sum.contains("professional"));
+
+        String comp = NativeTelegramAiHooks.buildComposeSystemPrompt(true, true, "en", "friendly");
+        assertTrue(comp.contains("grammar"));
+        assertTrue(comp.contains("emojis"));
+        assertTrue(comp.contains("translate into en"));
+        assertTrue(comp.contains("friendly"));
+
+        assertEquals("TELEVIP_AI_ERROR", NativeTelegramAiHooks.formatNativeAiError(new RuntimeException()));
+        assertEquals("TELEVIP_AI_ERROR: HTTP 403: Blocked",
+                NativeTelegramAiHooks.formatNativeAiError(new RuntimeException("HTTP 403: Blocked\n")));
+
+        // Telegram 13.4.6 InputAiComposeTone subclasses + legacy String tone
+        assertEquals("formal", NativeTelegramAiHooks.extractToneDescriptor(" formal "));
+        assertEquals("", NativeTelegramAiHooks.extractToneDescriptor(new Object() {
+            final String tone = null;
+        }));
+        assertEquals("casual", NativeTelegramAiHooks.extractToneDescriptor(new Object() {
+            final String tone = "casual";
+        }));
+        assertEquals("custom:Write like a pirate", NativeTelegramAiHooks.extractToneDescriptor(new Object() {
+            final String custom_prompt = "Write like a pirate";
+        }));
+        assertEquals("concise", NativeTelegramAiHooks.extractToneDescriptor(new Object() {
+            final String slug = "concise";
+        }));
+        String customComp = NativeTelegramAiHooks.buildComposeSystemPrompt(
+                false, false, null, "custom:Write like a pirate");
+        assertTrue(customComp.contains("Write like a pirate"));
+        assertFalse(customComp.contains("custom:"));
+    }
+
+    @Test
+    public void mcpClient_parsesToolsListToolsCallAndSsePayload() throws Exception {
+        String sseBody = "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[{\"name\":\"search_docs\",\"description\":\"Search docs\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"}}}}]}}\n\n";
+        String extracted = AiMcpClient.extractJsonPayloadFromHttpBody(sseBody, "text/event-stream");
+        List<AiToolConnector.ToolSpec> specs = AiMcpClient.parseToolsListResponse(extracted);
+        assertEquals(1, specs.size());
+        assertEquals("search_docs", specs.get(0).name);
+        assertEquals("Search docs", specs.get(0).description);
+        assertTrue(specs.get(0).inputSchemaJson.contains("\"query\""));
+
+        String callResp = "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Result A\"},{\"type\":\"text\",\"text\":\"Result B\"}]}}";
+        assertEquals("Result A\n\nResult B", AiMcpClient.parseToolsCallResponse(callResp));
+
+        Map<String, Integer> used = new LinkedHashMap<>();
+        assertEquals("web_search", AiMcpClient.uniqueSafeToolName("web.search", used));
+        assertEquals("web_search_2", AiMcpClient.uniqueSafeToolName("web_search", used));
+    }
+
+    @Test
+    public void httpClient_nativeToolCallingWorksAcrossAllThreeProtocols() {
+        AiToolDefinition def = new AiToolDefinition(
+                "web_search",
+                "Search the web",
+                "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"query\":{\"type\":\"string\"}}}");
+        List<AiToolDefinition> defs = Collections.singletonList(def);
+
+        // 1. OpenAI Responses
+        JsonObject respBody = new JsonObject();
+        respBody.add("input", new JsonArray());
+        AiHttpClient.attachToolsToRequestBody(respBody, AiProtocol.OPENAI_RESPONSES, defs);
+        assertEquals("web_search", respBody.getAsJsonArray("tools").get(0).getAsJsonObject().get("name").getAsString());
+        String respJson = "{\"output\":[{\"type\":\"function_call\",\"call_id\":\"fc_9\",\"name\":\"web_search\",\"arguments\":\"{\\\"query\\\":\\\"x\\\"}\"}]}";
+        List<AiToolCall> rCalls = AiHttpClient.parseToolCallsFromResponse(respJson, AiProtocol.OPENAI_RESPONSES);
+        assertEquals(1, rCalls.size());
+        assertEquals("fc_9", rCalls.get(0).id);
+        AiHttpClient.appendToolExchangeToBody(respBody, respJson, AiProtocol.OPENAI_RESPONSES, rCalls, Collections.singletonList("res"));
+        assertEquals("function_call_output", respBody.getAsJsonArray("input").get(1).getAsJsonObject().get("type").getAsString());
+
+        // 3. Anthropic Messages
+        JsonObject antBody = new JsonObject();
+        antBody.add("messages", new JsonArray());
+        AiHttpClient.attachToolsToRequestBody(antBody, AiProtocol.ANTHROPIC, defs);
+        assertTrue(antBody.getAsJsonArray("tools").get(0).getAsJsonObject().has("input_schema"));
+        String antResp = "{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"web_search\",\"input\":{\"query\":\"claude\"}}]}";
+        List<AiToolCall> aCalls = AiHttpClient.parseToolCallsFromResponse(antResp, AiProtocol.ANTHROPIC);
+        assertEquals(1, aCalls.size());
+        assertEquals("toolu_1", aCalls.get(0).id);
+        AiHttpClient.appendToolExchangeToBody(antBody, antResp, AiProtocol.ANTHROPIC, aCalls, Collections.singletonList("done"));
+        assertEquals(2, antBody.getAsJsonArray("messages").size());
+        assertEquals("tool_result",
+                antBody.getAsJsonArray("messages").get(1).getAsJsonObject()
+                        .getAsJsonArray("content").get(0).getAsJsonObject().get("type").getAsString());
+
+        // 4. Google Gemini Native (also verifies $schema & additionalProperties stripped!)
+        JsonObject gemBody = new JsonObject();
+        gemBody.add("contents", new JsonArray());
+        AiHttpClient.attachToolsToRequestBody(gemBody, AiProtocol.GEMINI_NATIVE, defs);
+        JsonObject gemParams = gemBody.getAsJsonArray("tools").get(0).getAsJsonObject()
+                .getAsJsonArray("functionDeclarations").get(0).getAsJsonObject()
+                .getAsJsonObject("parameters");
+        assertFalse(gemParams.has("$schema"));
+        assertFalse(gemParams.has("additionalProperties"));
+        String gemResp = "{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"functionCall\":{\"name\":\"web_search\",\"args\":{\"query\":\"gemini\"}}}]}}]}";
+        List<AiToolCall> gCalls = AiHttpClient.parseToolCallsFromResponse(gemResp, AiProtocol.GEMINI_NATIVE);
+        assertEquals(1, gCalls.size());
+        assertEquals("web_search", gCalls.get(0).name);
+        AiHttpClient.appendToolExchangeToBody(gemBody, gemResp, AiProtocol.GEMINI_NATIVE, gCalls, Collections.singletonList("gem_ok"));
+        assertEquals(2, gemBody.getAsJsonArray("contents").size());
+        assertTrue(gemBody.getAsJsonArray("contents").get(1).getAsJsonObject()
+                .getAsJsonArray("parts").get(0).getAsJsonObject().has("functionResponse"));
+    }
+}

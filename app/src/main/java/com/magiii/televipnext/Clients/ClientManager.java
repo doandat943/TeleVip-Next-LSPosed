@@ -15,7 +15,7 @@ import java.util.Locale;
 public class ClientManager {
 
     public enum Client {
-        Telegram("org.telegram.messenger", "Telegram", false, null, true, "", "13.4.5"),
+        Telegram("org.telegram.messenger", "Telegram", false, null, true, "", "13.4.6"),
         TelegramWeb("org.telegram.messenger.web", "Telegram", false, null, true, "Web", "13.4.6"),
         TelegramBeta("org.telegram.messenger.beta", "Telegram", false, null, true, "Beta", "13.4.5"),
         TelegramPlus("org.telegram.plus", "Plus Messenger", false, null, false, "", "13.4.3.0"),

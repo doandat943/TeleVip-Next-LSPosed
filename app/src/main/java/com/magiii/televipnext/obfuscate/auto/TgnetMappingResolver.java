@@ -584,6 +584,11 @@ final class TgnetMappingResolver {
         ctorTargets.put(0xa5eec345, ClassNames.TL_MESSAGES_TRANSLATE_TEXT);
         ctorTargets.put(0x33db32f8, ClassNames.TL_MESSAGES_TRANSLATE_RESULT);
         ctorTargets.put(0x1a542004, ClassNames.TL_MESSAGES_TRANSLATE_RICH_MESSAGE);
+        ctorTargets.put(0xabbbd346, ClassNames.TL_MESSAGES_SUMMARIZE_TEXT);
+        ctorTargets.put(0xdaecc589, ClassNames.TL_MESSAGES_COMPOSE_MESSAGE_WITH_AI);
+        ctorTargets.put(0x90d7adfa, ClassNames.TL_COMPOSED_MESSAGE_WITH_AI);
+        ctorTargets.put(0x269e9a49, ClassNames.TL_MESSAGES_TRANSCRIBE_AUDIO);
+        ctorTargets.put(0xcfb9d957, ClassNames.TL_MESSAGES_TRANSCRIBED_AUDIO);
         ctorTargets.put(0x4203998f, ClassNames.TL_MESSAGES_TRANSLATED_RICH_MESSAGE);
         ctorTargets.put(0x751f3146, ClassNames.TL_TEXT_WITH_ENTITIES);
         ctorTargets.put(0xc4b9f9bb, ClassNames.TL_ERROR);
@@ -1336,6 +1341,205 @@ final class TgnetMappingResolver {
                 if (!durs.isEmpty()) {
                     ctx.addField("TLRPC$DocumentAttribute", "duration", durs.get(0));
                 }
+            }
+        }
+
+        // 10. Translate TL request/response & TL_error fields (for R8 tgnetObfuscated clients)
+        String inputPeerBase = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$InputPeer");
+        String tlTranslateDesc = found.get(ClassNames.TL_MESSAGES_TRANSLATE_TEXT);
+        if (tlTranslateDesc != null) {
+            if (inputPeerBase != null && !MappingContext.hasFieldNamed(scanner, tlTranslateDesc, "peer")) {
+                String peerF = scanner.findSingleField(tlTranslateDesc, false, inputPeerBase);
+                if (peerF != null) ctx.addField("TL_messages_translateText", "peer", peerF);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlTranslateDesc, "id")
+                    || !MappingContext.hasFieldNamed(scanner, tlTranslateDesc, "text")) {
+                List<String> lists = collectDistinctReadFieldsInSerialize(
+                        scanner, tlTranslateDesc, tlTranslateDesc, "Ljava/util/ArrayList;");
+                if (lists.size() >= 2) {
+                    if (!MappingContext.hasFieldNamed(scanner, tlTranslateDesc, "id")) {
+                        ctx.addField("TL_messages_translateText", "id", lists.get(0));
+                    }
+                    if (!MappingContext.hasFieldNamed(scanner, tlTranslateDesc, "text")) {
+                        ctx.addField("TL_messages_translateText", "text", lists.get(1));
+                    }
+                }
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlTranslateDesc, "to_lang")) {
+                List<String> strs = collectDistinctReadFieldsInSerialize(
+                        scanner, tlTranslateDesc, tlTranslateDesc, "Ljava/lang/String;");
+                if (!strs.isEmpty()) ctx.addField("TL_messages_translateText", "to_lang", strs.get(0));
+            }
+        }
+
+        String tlTranslateRichDesc = found.get(ClassNames.TL_MESSAGES_TRANSLATE_RICH_MESSAGE);
+        if (tlTranslateRichDesc != null) {
+            if (inputPeerBase != null && !MappingContext.hasFieldNamed(scanner, tlTranslateRichDesc, "peer")) {
+                String peerF = scanner.findSingleField(tlTranslateRichDesc, false, inputPeerBase);
+                if (peerF != null) ctx.addField("TL_messages_translateRichMessage", "peer", peerF);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlTranslateRichDesc, "id")
+                    || !MappingContext.hasFieldNamed(scanner, tlTranslateRichDesc, "text")) {
+                List<String> lists = collectDistinctReadFieldsInSerialize(
+                        scanner, tlTranslateRichDesc, tlTranslateRichDesc, "Ljava/util/ArrayList;");
+                if (lists.size() >= 2) {
+                    if (!MappingContext.hasFieldNamed(scanner, tlTranslateRichDesc, "id")) {
+                        ctx.addField("TL_messages_translateRichMessage", "id", lists.get(0));
+                    }
+                    if (!MappingContext.hasFieldNamed(scanner, tlTranslateRichDesc, "text")) {
+                        ctx.addField("TL_messages_translateRichMessage", "text", lists.get(1));
+                    }
+                }
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlTranslateRichDesc, "to_lang")) {
+                List<String> strs = collectDistinctReadFieldsInSerialize(
+                        scanner, tlTranslateRichDesc, tlTranslateRichDesc, "Ljava/lang/String;");
+                if (!strs.isEmpty()) ctx.addField("TL_messages_translateRichMessage", "to_lang", strs.get(0));
+            }
+        }
+
+        String tlTweDesc = found.get(ClassNames.TL_TEXT_WITH_ENTITIES);
+        if (tlTweDesc != null) {
+            if (!MappingContext.hasFieldNamed(scanner, tlTweDesc, "text")) {
+                String f = scanner.findSingleField(tlTweDesc, false, "Ljava/lang/String;");
+                if (f != null) ctx.addField("TL_textWithEntities", "text", f);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlTweDesc, "entities")) {
+                String f = scanner.findSingleField(tlTweDesc, false, "Ljava/util/ArrayList;");
+                if (f != null) ctx.addField("TL_textWithEntities", "entities", f);
+            }
+        }
+
+        String tlTrResDesc = found.get(ClassNames.TL_MESSAGES_TRANSLATE_RESULT);
+        if (tlTrResDesc != null && !MappingContext.hasFieldNamed(scanner, tlTrResDesc, "result")) {
+            String f = scanner.findSingleField(tlTrResDesc, false, "Ljava/util/ArrayList;");
+            if (f != null) ctx.addField("TL_messages_translateResult", "result", f);
+        }
+
+        String tlErrDesc = found.get(ClassNames.TL_ERROR);
+        if (tlErrDesc != null) {
+            if (!MappingContext.hasFieldNamed(scanner, tlErrDesc, "code")) {
+                String f = scanner.findSingleField(tlErrDesc, false, "I");
+                if (f != null) ctx.addField("TL_error", "code", f);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlErrDesc, "text")) {
+                String f = scanner.findSingleField(tlErrDesc, false, "Ljava/lang/String;");
+                if (f != null) ctx.addField("TL_error", "text", f);
+            }
+        }
+
+        // 11. Layer 225 Native AI TL classes (TL_messages_summarizeText & composeMessageWithAI)
+        String tlSumDesc = found.get(ClassNames.TL_MESSAGES_SUMMARIZE_TEXT);
+        if (tlSumDesc != null) {
+            if (inputPeerBase != null && !MappingContext.hasFieldNamed(scanner, tlSumDesc, "peer")) {
+                String f = scanner.findSingleField(tlSumDesc, false, inputPeerBase);
+                if (f != null) ctx.addField("TL_messages_summarizeText", "peer", f);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlSumDesc, "id")) {
+                List<String> ints = collectDistinctReadFieldsInSerialize(scanner, tlSumDesc, tlSumDesc, "I");
+                if (ints.size() >= 2) ctx.addField("TL_messages_summarizeText", "id", ints.get(1));
+                else if (ints.size() == 1) ctx.addField("TL_messages_summarizeText", "id", ints.get(0));
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlSumDesc, "to_lang")
+                    || !MappingContext.hasFieldNamed(scanner, tlSumDesc, "tone")) {
+                List<String> strs = collectDistinctReadFieldsInSerialize(
+                        scanner, tlSumDesc, tlSumDesc, "Ljava/lang/String;");
+                if (strs.size() >= 1 && !MappingContext.hasFieldNamed(scanner, tlSumDesc, "to_lang")) {
+                    ctx.addField("TL_messages_summarizeText", "to_lang", strs.get(0));
+                }
+                if (strs.size() >= 2 && !MappingContext.hasFieldNamed(scanner, tlSumDesc, "tone")) {
+                    ctx.addField("TL_messages_summarizeText", "tone", strs.get(1));
+                }
+            }
+        }
+
+        String tlCompDesc = found.get(ClassNames.TL_MESSAGES_COMPOSE_MESSAGE_WITH_AI);
+        if (tlCompDesc != null) {
+            if (tlTweDesc != null && !MappingContext.hasFieldNamed(scanner, tlCompDesc, "text")) {
+                String f = scanner.findSingleField(tlCompDesc, false, tlTweDesc);
+                if (f != null) ctx.addField("TL_messages_composeMessageWithAI", "text", f);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlCompDesc, "proofread")
+                    || !MappingContext.hasFieldNamed(scanner, tlCompDesc, "emojify")) {
+                List<String> bools = collectDistinctReadFieldsInSerialize(scanner, tlCompDesc, tlCompDesc, "Z");
+                if (bools.size() >= 1 && !MappingContext.hasFieldNamed(scanner, tlCompDesc, "proofread")) {
+                    ctx.addField("TL_messages_composeMessageWithAI", "proofread", bools.get(0));
+                }
+                if (bools.size() >= 2 && !MappingContext.hasFieldNamed(scanner, tlCompDesc, "emojify")) {
+                    ctx.addField("TL_messages_composeMessageWithAI", "emojify", bools.get(1));
+                }
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlCompDesc, "translate_to_lang")
+                    || !MappingContext.hasFieldNamed(scanner, tlCompDesc, "tone")) {
+                List<String> strs = collectDistinctReadFieldsInSerialize(
+                        scanner, tlCompDesc, tlCompDesc, "Ljava/lang/String;");
+                if (strs.size() >= 1 && !MappingContext.hasFieldNamed(scanner, tlCompDesc, "translate_to_lang")) {
+                    ctx.addField("TL_messages_composeMessageWithAI", "translate_to_lang", strs.get(0));
+                }
+                if (strs.size() >= 2 && !MappingContext.hasFieldNamed(scanner, tlCompDesc, "tone")) {
+                    ctx.addField("TL_messages_composeMessageWithAI", "tone", strs.get(1));
+                } else if (!MappingContext.hasFieldNamed(scanner, tlCompDesc, "tone")) {
+                    // Layer 225+ (Telegram 13.4.6+): tone is TL_aicompose$InputAiComposeTone object
+                    String toneCandidate = null;
+                    int objCount = 0;
+                    for (DexScanner.FieldInfo fi : scanner.getFields(tlCompDesc)) {
+                        if (fi.isStatic || fi.typeDesc == null || !fi.typeDesc.startsWith("L")) continue;
+                        if ("Ljava/lang/String;".equals(fi.typeDesc)) continue;
+                        if (tlTweDesc != null && tlTweDesc.equals(fi.typeDesc)) continue;
+                        toneCandidate = fi.name;
+                        objCount++;
+                    }
+                    if (objCount == 1 && toneCandidate != null) {
+                        ctx.addField("TL_messages_composeMessageWithAI", "tone", toneCandidate);
+                    }
+                }
+            }
+        }
+
+        String tlCompedDesc = found.get(ClassNames.TL_COMPOSED_MESSAGE_WITH_AI);
+        if (tlCompedDesc != null && tlTweDesc != null) {
+            if (!MappingContext.hasFieldNamed(scanner, tlCompedDesc, "result_text")) {
+                List<String> twes = collectDistinctReadFieldsInSerialize(
+                        scanner, tlCompedDesc, tlCompedDesc, tlTweDesc);
+                if (!twes.isEmpty()) {
+                    ctx.addField("TL_composedMessageWithAI", "result_text", twes.get(0));
+                } else {
+                    String single = scanner.findSingleField(tlCompedDesc, false, tlTweDesc);
+                    if (single != null) ctx.addField("TL_composedMessageWithAI", "result_text", single);
+                }
+            }
+        }
+
+        // 12. Voice Transcription TL classes (TL_messages_transcribeAudio & transcribedAudio)
+        String tlTransReqDesc = found.get(ClassNames.TL_MESSAGES_TRANSCRIBE_AUDIO);
+        if (tlTransReqDesc != null) {
+            if (inputPeerBase != null && !MappingContext.hasFieldNamed(scanner, tlTransReqDesc, "peer")) {
+                String f = scanner.findSingleField(tlTransReqDesc, false, inputPeerBase);
+                if (f != null) ctx.addField("TL_messages_transcribeAudio", "peer", f);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlTransReqDesc, "msg_id")) {
+                String f = scanner.findSingleField(tlTransReqDesc, false, "I");
+                if (f != null) ctx.addField("TL_messages_transcribeAudio", "msg_id", f);
+            }
+        }
+
+        String tlTransRespDesc = found.get(ClassNames.TL_MESSAGES_TRANSCRIBED_AUDIO);
+        if (tlTransRespDesc != null) {
+            if (!MappingContext.hasFieldNamed(scanner, tlTransRespDesc, "flags")) {
+                String f = scanner.findSingleField(tlTransRespDesc, false, "I");
+                if (f != null) ctx.addField("TL_messages_transcribedAudio", "flags", f);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlTransRespDesc, "pending")) {
+                String f = scanner.findSingleField(tlTransRespDesc, false, "Z");
+                if (f != null) ctx.addField("TL_messages_transcribedAudio", "pending", f);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlTransRespDesc, "transcription_id")) {
+                String f = scanner.findSingleField(tlTransRespDesc, false, "J");
+                if (f != null) ctx.addField("TL_messages_transcribedAudio", "transcription_id", f);
+            }
+            if (!MappingContext.hasFieldNamed(scanner, tlTransRespDesc, "text")) {
+                String f = scanner.findSingleField(tlTransRespDesc, false, "Ljava/lang/String;");
+                if (f != null) ctx.addField("TL_messages_transcribedAudio", "text", f);
             }
         }
     }

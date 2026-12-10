@@ -242,4 +242,9 @@ public class ClassNames {
     public static final String TLRPC_USER_STATUS = "org.telegram.tgnet.TLRPC$UserStatus";
     public static final String TL_USER_STATUS_ONLINE = "org.telegram.tgnet.TLRPC$TL_userStatusOnline";
     public static final String TL_USER_STATUS_OFFLINE = "org.telegram.tgnet.TLRPC$TL_userStatusOffline";
+    public static final String TL_MESSAGES_SUMMARIZE_TEXT = "org.telegram.tgnet.TLRPC$TL_messages_summarizeText";
+    public static final String TL_MESSAGES_COMPOSE_MESSAGE_WITH_AI = "org.telegram.tgnet.TLRPC$TL_messages_composeMessageWithAI";
+    public static final String TL_COMPOSED_MESSAGE_WITH_AI = "org.telegram.tgnet.TLRPC$TL_composedMessageWithAI";
+    public static final String TL_MESSAGES_TRANSCRIBE_AUDIO = "org.telegram.tgnet.TLRPC$TL_messages_transcribeAudio";
+    public static final String TL_MESSAGES_TRANSCRIBED_AUDIO = "org.telegram.tgnet.TLRPC$TL_messages_transcribedAudio";
 }
