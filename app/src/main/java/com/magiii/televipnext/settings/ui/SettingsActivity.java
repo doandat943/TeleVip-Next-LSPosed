@@ -987,10 +987,20 @@ public class SettingsActivity {
     }
 
     private int resolveTabForSection(String headerKey) {
-        if (Keys.GhostModeSettings.equals(headerKey)) return TAB_PRIVACY;
-        if (Keys.MessagesSettings.equals(headerKey) || Keys.MediaSettings.equals(headerKey)) return TAB_CHATS;
-        if (Keys.UiSettings.equals(headerKey) || Keys.StoriesSettings.equals(headerKey)
-                || Keys.LiquidGlassSettings.equals(headerKey)) return TAB_APPEARANCE;
+        if (Keys.GhostModeSettings.equals(headerKey)
+                || Keys.PrivacyProtectionSettings.equals(headerKey)) {
+            return TAB_PRIVACY;
+        }
+        if (Keys.MessagesSettings.equals(headerKey)
+                || Keys.SendingInteractionSettings.equals(headerKey)
+                || Keys.MediaSettings.equals(headerKey)) {
+            return TAB_CHATS;
+        }
+        if (Keys.LiquidGlassSettings.equals(headerKey)
+                || Keys.DisplayFormattingSettings.equals(headerKey)
+                || Keys.InterfaceLayoutSettings.equals(headerKey)) {
+            return TAB_APPEARANCE;
+        }
         return TAB_TOOLS;
     }
 
@@ -1327,6 +1337,7 @@ public class SettingsActivity {
         row.setOnClickListener(v -> {
             boolean next = !sw.isChecked();
             sw.setChecked(next, true);
+            sw.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
             item.setEnable(next);
             item.run();
             if (next) {
@@ -1499,10 +1510,24 @@ public class SettingsActivity {
                 TextView childTitle = new TextView(context);
                 childTitle.setText(Translator.get(child.getKey()));
                 childTitle.setTextColor(p.textPrimary);
-                childTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+                childTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
                 childTitle.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
                 childTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 cTextCol.addView(childTitle);
+                String childSub = buildSubtitleText(child);
+                if (childSub != null && !childSub.isEmpty()) {
+                    TextView childSubTv = new TextView(context);
+                    childSubTv.setText(childSub);
+                    childSubTv.setTextColor(p.textSecondary);
+                    childSubTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f);
+                    childSubTv.setLineSpacing(dp(1.5f), 1.0f);
+                    childSubTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+                    childSubTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+                    LinearLayout.LayoutParams csLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    csLp.topMargin = dp(2f);
+                    cTextCol.addView(childSubTv, csLp);
+                }
                 if (child.isRestartRequired()) {
                     attachRestartRequiredBadge(cTextCol, p);
                 }
@@ -1531,6 +1556,7 @@ public class SettingsActivity {
                     boolean next = !childSw.isChecked();
                     child.setEnable(next);
                     syncExpandableUi.run();
+                    childSw.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
                     child.run();
                     if (next) {
                         nativeChipController.onTeleVipItemEnabled(child);
@@ -1549,6 +1575,7 @@ public class SettingsActivity {
         parentSw.setOnClickListener(v -> {
             boolean next = !parentSw.isChecked();
             parentSw.setChecked(next, true);
+            parentSw.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
             parentItem.setEnable(next);
             if (children != null) {
                 for (int i = 0; i < children.size(); i++) {
@@ -1628,7 +1655,7 @@ public class SettingsActivity {
         boolean isCustomAppFont = Keys.CustomAppFont.equals(key);
         boolean isCustomStoragePath = Keys.CustomStoragePath.equals(key);
         boolean isHiddenChatsVault = Keys.HiddenChatsVault.equals(key);
-        boolean isGhostChatExceptions = Keys.GhostChatExceptions.equals(key);
+        boolean isGhostOptions = Keys.GhostOptionsAndExceptions.equals(key);
 
         ImageView iconBadge = null;
         LinearLayout.LayoutParams iconLp = null;
@@ -1681,7 +1708,7 @@ public class SettingsActivity {
         }
 
         boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
-        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages || isConfirmBeforeSending || isAutoSplitLongMessages || isPrivateChatNotes || isCleanTrackingLinks || isCustomAppFont || isCustomStoragePath || isHiddenChatsVault || isGhostChatExceptions;
+        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages || isConfirmBeforeSending || isAutoSplitLongMessages || isPrivateChatNotes || isCleanTrackingLinks || isCustomAppFont || isCustomStoragePath || isHiddenChatsVault || isGhostOptions;
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
         if (isInlinePicker) {
@@ -1798,8 +1825,8 @@ public class SettingsActivity {
                 valTv.setText(getCustomStoragePathLabel());
             } else if (isHiddenChatsVault) {
                 valTv.setText(getHiddenChatsVaultLabel());
-            } else if (isGhostChatExceptions) {
-                valTv.setText(getGhostChatExceptionsLabel());
+            } else if (isGhostOptions) {
+                valTv.setText(getGhostOptionsLabel());
             } else {
                 valTv.setText(getBottomBarTabsLabel());
             }
@@ -1843,8 +1870,8 @@ public class SettingsActivity {
                     valTv.setText(getCustomStoragePathLabel());
                 } else if (isHiddenChatsVault) {
                     valTv.setText(getHiddenChatsVaultLabel());
-                } else if (isGhostChatExceptions) {
-                    valTv.setText(getGhostChatExceptionsLabel());
+                } else if (isGhostOptions) {
+                    valTv.setText(getGhostOptionsLabel());
                 } else {
                     valTv.setText(getBottomBarTabsLabel());
                 }
@@ -1964,9 +1991,14 @@ public class SettingsActivity {
                         item.setEnable(enabled);
                         valTv.setText(getHiddenChatsVaultLabel());
                     });
-                } else if (isGhostChatExceptions) {
-                    GhostExceptionsSheet.show(context, p, () -> {
-                        valTv.setText(getGhostChatExceptionsLabel());
+                } else if (isGhostOptions) {
+                    GhostModeSheet.show(context, p, () -> {
+                        valTv.setText(getGhostOptionsLabel());
+                        if (ConfigManager.markReadAfterSend != null && ConfigManager.markReadAfterSend.isEnable()) {
+                            nativeChipController.onTeleVipItemEnabled(ConfigManager.markReadAfterSend);
+                        } else {
+                            nativeChipController.refreshNativeChipStates();
+                        }
                     });
                 } else {
                     BottomBarTabsSheet.show(context, p, () -> {
@@ -2079,11 +2111,16 @@ public class SettingsActivity {
                     + Translator.get(Keys.HiddenChatsNotifModeTitle) + " "
                     + Translator.get(Keys.HiddenChatsStealthSettings)
                     + " hidden chats vault lock pin fingerprint biometric decoy secret hide privacy";
-        } else if (isGhostChatExceptions) {
-            extraTerms = Translator.get(Keys.GhostAlwaysHide) + " "
+        } else if (isGhostOptions) {
+            extraTerms = Translator.get(Keys.MarkReadAfterSend) + " "
+                    + Translator.get(Keys.MarkReadOnReaction) + " "
+                    + Translator.get(Keys.GhostQuickToggle) + " "
+                    + Translator.get(Keys.GhostChatIndicator) + " "
+                    + Translator.get(Keys.GhostChatExceptions) + " "
+                    + Translator.get(Keys.GhostAlwaysHide) + " "
                     + Translator.get(Keys.GhostAlwaysVisible) + " "
                     + Translator.get(Keys.GhostMarkAsRead)
-                    + " ghost exception override whitelist per chat";
+                    + " ghost exception override whitelist per chat mark read reaction quick toggle badge indicator";
         }
         registerSearchEntry(key, row, Translator.get(key), subtitle, null, extraTerms);
         return wrapper;
@@ -2275,21 +2312,27 @@ public class SettingsActivity {
         if (Keys.GhostModeSettings.equals(headerKey)) {
             bgColor = Color.rgb(139, 107, 255);
             iconType = UiDesign.ICON_GHOST;
+        } else if (Keys.PrivacyProtectionSettings.equals(headerKey)) {
+            bgColor = Color.rgb(88, 86, 214);
+            iconType = UiDesign.ICON_VAULT;
         } else if (Keys.MessagesSettings.equals(headerKey)) {
             bgColor = Color.rgb(52, 199, 89);
             iconType = UiDesign.ICON_MESSAGES;
+        } else if (Keys.SendingInteractionSettings.equals(headerKey)) {
+            bgColor = Color.rgb(14, 165, 233);
+            iconType = UiDesign.ICON_TELEGRAM;
         } else if (Keys.MediaSettings.equals(headerKey)) {
             bgColor = Color.rgb(255, 77, 126);
             iconType = UiDesign.ICON_MEDIA;
+        } else if (Keys.DisplayFormattingSettings.equals(headerKey)) {
+            bgColor = Color.rgb(42, 196, 155);
+            iconType = UiDesign.ICON_UI;
+        } else if (Keys.InterfaceLayoutSettings.equals(headerKey)) {
+            bgColor = Color.rgb(175, 82, 222);
+            iconType = UiDesign.ICON_STORIES;
         } else if (Keys.ConnectionsSettings.equals(headerKey)) {
             bgColor = Color.rgb(14, 165, 233);
             iconType = UiDesign.ICON_CONNECTIONS;
-        } else if (Keys.UiSettings.equals(headerKey)) {
-            bgColor = Color.rgb(42, 196, 155);
-            iconType = UiDesign.ICON_UI;
-        } else if (Keys.StoriesSettings.equals(headerKey)) {
-            bgColor = Color.rgb(175, 82, 222);
-            iconType = UiDesign.ICON_STORIES;
         } else if (Keys.PremiumSettings.equals(headerKey)) {
             bgColor = Color.rgb(120, 92, 246);
             iconType = UiDesign.ICON_PREMIUM;
@@ -2385,9 +2428,17 @@ public class SettingsActivity {
                 Translator.get(Keys.HiddenChatsStatusProtected));
     }
 
-    private String getGhostChatExceptionsLabel() {
-        return com.magiii.televipnext.features.ghostMode.GhostConfig.formatExceptionsSummary(
-                Translator.get(Keys.CopyAttrOff));
+    private String getGhostOptionsLabel() {
+        int active = 0;
+        if (ConfigManager.markReadAfterSend != null && ConfigManager.markReadAfterSend.isEnable()) active++;
+        if (ConfigManager.markReadOnReaction != null && ConfigManager.markReadOnReaction.isEnable()) active++;
+        if (ConfigManager.ghostQuickToggle != null && ConfigManager.ghostQuickToggle.isEnable()) active++;
+        if (ConfigManager.ghostChatIndicator != null && ConfigManager.ghostChatIndicator.isEnable()) active++;
+        int account = UserConfig.getSelectedAccount();
+        int exceptions = com.magiii.televipnext.features.ghostMode.GhostConfig.getVisibleOverrideCount(
+                HiddenChatsSession.getConcealedDialogs(account));
+        return com.magiii.televipnext.features.ghostMode.GhostConfig
+                .formatOptionsAndExceptionsSummary(active, 4, exceptions);
     }
 
     private String getBottomBarTabsLabel() {

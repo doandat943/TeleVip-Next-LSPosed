@@ -968,4 +968,31 @@ public class Keys {
     public static final String OutgoingReadSourceLive = "OutgoingReadSourceLive";
     public static final String OutgoingReadSourceServer = "OutgoingReadSourceServer";
     public static final String OutgoingReadApproxHint = "OutgoingReadApproxHint";
+
+    // Settings Reorganization — Sections, Expandable Groups, and Ghost Options Sheet
+    public static final String PrivacyProtectionSettings = "PrivacyProtectionSettings";
+    public static final String SendingInteractionSettings = "SendingInteractionSettings";
+    public static final String DisplayFormattingSettings = "DisplayFormattingSettings";
+    public static final String InterfaceLayoutSettings = "InterfaceLayoutSettings";
+    public static final String SystemFixesSettings = "SystemFixesSettings";
+
+    public static final String BlockAdsGroup = "BlockAdsGroup";
+    public static final String BlockAdsGroupDesc = "BlockAdsGroupDesc";
+    public static final String MessageMetadataGroup = "MessageMetadataGroup";
+    public static final String MessageMetadataGroupDesc = "MessageMetadataGroupDesc";
+    public static final String SecretMediaGroup = "SecretMediaGroup";
+    public static final String SecretMediaGroupDesc = "SecretMediaGroupDesc";
+    public static final String ExtraMediaSavingGroup = "ExtraMediaSavingGroup";
+    public static final String ExtraMediaSavingGroupDesc = "ExtraMediaSavingGroupDesc";
+    public static final String HideStoriesGroup = "HideStoriesGroup";
+    public static final String HideStoriesGroupDesc = "HideStoriesGroupDesc";
+    public static final String DisableGesturesGroup = "DisableGesturesGroup";
+    public static final String DisableGesturesGroupDesc = "DisableGesturesGroupDesc";
+
+    public static final String GhostOptionsAndExceptions = "GhostOptionsAndExceptions";
+    public static final String GhostOptionsAndExceptionsDesc = "GhostOptionsAndExceptionsDesc";
+    public static final String GhostTabOptions = "GhostTabOptions";
+    public static final String GhostTabExceptions = "GhostTabExceptions";
+    public static final String GhostAutoReadSection = "GhostAutoReadSection";
+    public static final String GhostShortcutsSection = "GhostShortcutsSection";
 }

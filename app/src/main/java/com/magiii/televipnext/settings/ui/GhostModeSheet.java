@@ -12,6 +12,8 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.magiii.televipnext.Configs.ConfigItem;
+import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.features.ghostMode.GhostChatMenu;
 import com.magiii.televipnext.features.ghostMode.GhostConfig;
 import com.magiii.televipnext.features.ghostMode.GhostMode;
@@ -26,16 +28,16 @@ import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import java.util.Map;
 
 /**
- * Bottom sheet for managing per-chat Ghost Mode overrides:
+ * Unified 2-tab bottom sheet for Ghost Mode Options &amp; Per-Chat Exceptions:
  * <ul>
- *     <li><b>Always ghost</b>: hides read receipts, typing, and story views even when global switches are off.</li>
- *     <li><b>Always visible</b>: disables Ghost Mode for these chats even when global switches are on.</li>
- *     <li><b>Custom per-chat rules</b>: lists chats with granular capability overrides (tap chip to edit).</li>
+ *     <li><b>Options</b>: Auto-mark-as-read triggers (on send / on reaction) and UI shortcuts
+ *         (chat-list quick toggle button &amp; chat header badge).</li>
+ *     <li><b>Exceptions</b>: Always Ghost, Always Visible, and Custom per-chat overrides.</li>
  * </ul>
  */
-final class GhostExceptionsSheet {
+final class GhostModeSheet {
 
-    private GhostExceptionsSheet() {}
+    private GhostModeSheet() {}
 
     static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
@@ -43,17 +45,55 @@ final class GhostExceptionsSheet {
         try {
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
-            UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.GhostChatExceptions), 0.88f, 620);
-            LinearLayout content = sheet.content;
 
-            final Runnable[] refreshHolder = new Runnable[1];
+            UiBottomSheet sheet = UiBottomSheet.create(
+                    activity, p, mediumTf, Translator.get(Keys.GhostOptionsAndExceptions), 0.88f, 680);
+
+            UiBottomSheet.TabController tabs = sheet.setupTabs(
+                    new String[]{
+                            Translator.get(Keys.GhostTabOptions),
+                            Translator.get(Keys.GhostTabExceptions)
+                    },
+                    0);
+            LinearLayout optionsPage = tabs.pages[0];
+            LinearLayout exceptionsPage = tabs.pages[1];
+
+            final Runnable[] refreshExceptionsHolder = new Runnable[1];
             Runnable notifyAll = () -> {
                 GhostMode.init();
-                if (refreshHolder[0] != null) refreshHolder[0].run();
+                GhostConfig.notifyUiStateChanged();
+                if (refreshExceptionsHolder[0] != null) refreshExceptionsHolder[0].run();
                 if (onChanged != null) onChanged.run();
             };
 
+            // =================================================================
+            // TAB 0: OPTIONS (Auto Mark as Read + Shortcuts & Indicator)
+            // =================================================================
+            LinearLayout autoReadCard = UiSheetComponents.createCard(activity, p);
+            autoReadCard.addView(CreditsSheet.createSectionHeaderRow(
+                    activity, p, mediumTf, Translator.get(Keys.GhostAutoReadSection),
+                    Color.rgb(52, 199, 89), UiDesign.ICON_MESSAGES));
+
+            addConfigToggleRow(activity, p, rtl, autoReadCard, ConfigManager.markReadAfterSend,
+                    Keys.MarkReadAfterSend, notifyAll);
+            addConfigToggleRow(activity, p, rtl, autoReadCard, ConfigManager.markReadOnReaction,
+                    Keys.MarkReadOnReaction, notifyAll);
+            optionsPage.addView(autoReadCard, UiSheetComponents.matchWrap());
+
+            LinearLayout shortcutsCard = UiSheetComponents.createCard(activity, p);
+            shortcutsCard.addView(CreditsSheet.createSectionHeaderRow(
+                    activity, p, mediumTf, Translator.get(Keys.GhostShortcutsSection),
+                    Color.rgb(139, 107, 255), UiDesign.ICON_GHOST));
+
+            addConfigToggleRow(activity, p, rtl, shortcutsCard, ConfigManager.ghostQuickToggle,
+                    Keys.GhostQuickToggle, notifyAll);
+            addConfigToggleRow(activity, p, rtl, shortcutsCard, ConfigManager.ghostChatIndicator,
+                    Keys.GhostChatIndicator, notifyAll);
+            optionsPage.addView(shortcutsCard, UiSheetComponents.topMarginLp(activity, 12));
+
+            // =================================================================
+            // TAB 1: EXCEPTIONS (Always Ghost / Always Visible / Custom Rules)
+            // =================================================================
             LinearLayout forceCard = buildModeCard(
                     activity, sheet, p, mediumTf, rtl,
                     Keys.GhostAlwaysHide, Keys.GhostAlwaysHideDesc,
@@ -68,30 +108,43 @@ final class GhostExceptionsSheet {
 
             LinearLayout customCard = buildCustomCard(activity, p, mediumTf, rtl);
 
-            refreshHolder[0] = () -> {
+            refreshExceptionsHolder[0] = () -> {
                 populateModeChips(activity, p, mediumTf, rtl, forceCard, GhostConfig.OVERRIDE_FORCE_GHOST, notifyAll);
                 populateModeChips(activity, p, mediumTf, rtl, visibleCard, GhostConfig.OVERRIDE_ALWAYS_VISIBLE, notifyAll);
                 populateCustomChips(activity, p, mediumTf, rtl, customCard, notifyAll);
             };
 
-            content.addView(forceCard, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            exceptionsPage.addView(forceCard, UiSheetComponents.matchWrap());
+            exceptionsPage.addView(visibleCard, UiSheetComponents.topMarginLp(activity, 12));
+            exceptionsPage.addView(customCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            LinearLayout.LayoutParams visLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            visLp.topMargin = dp(activity, 12);
-            content.addView(visibleCard, visLp);
-
-            LinearLayout.LayoutParams cusLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            cusLp.topMargin = dp(activity, 12);
-            content.addView(customCard, cusLp);
-
-            refreshHolder[0].run();
+            refreshExceptionsHolder[0].run();
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static void addConfigToggleRow(
+            Activity activity,
+            UiDesign.Palette p,
+            boolean rtl,
+            LinearLayout card,
+            ConfigItem item,
+            String key,
+            Runnable onChanged) {
+        if (item == null) return;
+        String title = Translator.get(key);
+        String desc = Translator.getOrDefault(key + "Desc", null);
+        UiSheetComponents.addToggleRow(
+                activity, p, null, rtl, card, title, desc,
+                item::isEnable,
+                val -> {
+                    item.setEnable(val);
+                    item.run();
+                },
+                onChanged,
+                true);
     }
 
     private static LinearLayout buildModeCard(
@@ -106,10 +159,7 @@ final class GhostExceptionsSheet {
             int badgeIcon,
             int mode,
             Runnable onUpdated) {
-        LinearLayout card = new LinearLayout(activity);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiDesign.createCardDrawable(p, dp(activity, p.cardRadiusDp)));
-        card.setClipToOutline(true);
+        LinearLayout card = UiSheetComponents.createCard(activity, p);
 
         card.addView(CreditsSheet.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(titleKey), badgeColor, badgeIcon));
@@ -118,46 +168,32 @@ final class GhostExceptionsSheet {
         descTv.setText(Translator.get(descKey));
         descTv.setTextColor(p.textSecondary);
         descTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        descTv.setLineSpacing(dp(activity, 2f), 1.0f);
+        descTv.setLineSpacing(UiSheetComponents.dp(activity, 2f), 1.0f);
         descTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         descTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        descLp.setMargins(dp(activity, 16), 0, dp(activity, 16), dp(activity, 8));
+        LinearLayout.LayoutParams descLp = UiSheetComponents.matchWrap();
+        descLp.setMargins(UiSheetComponents.dp(activity, 16), 0,
+                UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 8));
         card.addView(descTv, descLp);
 
         LinearLayout chipsHolder = new LinearLayout(activity);
         chipsHolder.setOrientation(LinearLayout.VERTICAL);
         chipsHolder.setTag("chips_holder");
-        LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        chLp.setMargins(dp(activity, 16), 0, dp(activity, 16), dp(activity, 8));
+        LinearLayout.LayoutParams chLp = UiSheetComponents.matchWrap();
+        chLp.setMargins(UiSheetComponents.dp(activity, 16), 0,
+                UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 8));
         card.addView(chipsHolder, chLp);
 
-        card.addView(CreditsSheet.createDivider(activity, p));
-
-        TextView addBtn = new TextView(activity);
-        addBtn.setText("+ " + Translator.get(Keys.GhostAddChat));
-        addBtn.setTextColor(p.accentBlue);
-        addBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        addBtn.setTypeface(mediumTf);
-        addBtn.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        addBtn.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        addBtn.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 12));
-        addBtn.setBackground(UiDesign.createRowRipple(p.ripple));
-        addBtn.setOnClickListener(v -> openPicker(activity, sheet, p, mediumTf, rtl, titleKey, mode, onUpdated));
-        card.addView(addBtn, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        UiSheetComponents.addActionRow(activity, p, mediumTf, rtl, card,
+                "+ " + Translator.get(Keys.GhostAddChat), p.accentBlue, true,
+                () -> openPicker(activity, sheet, p, mediumTf, rtl, titleKey, mode, onUpdated));
 
         return card;
     }
 
     private static LinearLayout buildCustomCard(
             Activity activity, UiDesign.Palette p, Typeface mediumTf, boolean rtl) {
-        LinearLayout card = new LinearLayout(activity);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiDesign.createCardDrawable(p, dp(activity, p.cardRadiusDp)));
-        card.setClipToOutline(true);
+        LinearLayout card = UiSheetComponents.createCard(activity, p);
 
         card.addView(CreditsSheet.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.GhostCustomRules),
@@ -167,20 +203,20 @@ final class GhostExceptionsSheet {
         descTv.setText(Translator.get(Keys.GhostCustomRulesDesc));
         descTv.setTextColor(p.textSecondary);
         descTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        descTv.setLineSpacing(dp(activity, 2f), 1.0f);
+        descTv.setLineSpacing(UiSheetComponents.dp(activity, 2f), 1.0f);
         descTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         descTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        descLp.setMargins(dp(activity, 16), 0, dp(activity, 16), dp(activity, 8));
+        LinearLayout.LayoutParams descLp = UiSheetComponents.matchWrap();
+        descLp.setMargins(UiSheetComponents.dp(activity, 16), 0,
+                UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 8));
         card.addView(descTv, descLp);
 
         LinearLayout chipsHolder = new LinearLayout(activity);
         chipsHolder.setOrientation(LinearLayout.VERTICAL);
         chipsHolder.setTag("chips_holder");
-        LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        chLp.setMargins(dp(activity, 16), 0, dp(activity, 16), dp(activity, 12));
+        LinearLayout.LayoutParams chLp = UiSheetComponents.matchWrap();
+        chLp.setMargins(UiSheetComponents.dp(activity, 16), 0,
+                UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
         card.addView(chipsHolder, chLp);
 
         return card;
@@ -200,7 +236,8 @@ final class GhostExceptionsSheet {
 
         int account = UserConfig.getSelectedAccount();
         Map<Long, String> dialogs = GhostConfig.getDialogsWithMode(mode);
-        WrapChipGroup group = new WrapChipGroup(activity, dp(activity, 8), dp(activity, 8), rtl);
+        WrapChipGroup group = new WrapChipGroup(
+                activity, UiSheetComponents.dp(activity, 8), UiSheetComponents.dp(activity, 8), rtl);
         int visibleCount = 0;
         for (Map.Entry<Long, String> e : dialogs.entrySet()) {
             final long did = e.getKey();
@@ -208,7 +245,7 @@ final class GhostExceptionsSheet {
             String display = UiChatPickerPage.resolveChatDisplayName(did, e.getValue());
             if (display == null || display.isEmpty()) display = "Chat " + did;
 
-            TextView chip = buildChip(activity, p, mediumTf, display + "  ×");
+            TextView chip = buildChip(activity, p, mediumTf, display + "  \u00D7");
             chip.setOnClickListener(v -> {
                 GhostConfig.removeChatOverride(did);
                 onUpdated.run();
@@ -220,8 +257,7 @@ final class GhostExceptionsSheet {
             addEmptyHint(activity, p, rtl, holder);
             return;
         }
-        holder.addView(group, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        holder.addView(group, UiSheetComponents.matchWrap());
     }
 
     private static void populateCustomChips(
@@ -236,7 +272,8 @@ final class GhostExceptionsSheet {
         holder.removeAllViews();
 
         Map<Long, GhostConfig.OverrideEntry> custom = GhostConfig.getCustomDialogs();
-        WrapChipGroup group = new WrapChipGroup(activity, dp(activity, 8), dp(activity, 8), rtl);
+        WrapChipGroup group = new WrapChipGroup(
+                activity, UiSheetComponents.dp(activity, 8), UiSheetComponents.dp(activity, 8), rtl);
         int account = UserConfig.getSelectedAccount();
         int visibleCount = 0;
         for (Map.Entry<Long, GhostConfig.OverrideEntry> e : custom.entrySet()) {
@@ -246,15 +283,14 @@ final class GhostExceptionsSheet {
             String display = UiChatPickerPage.resolveChatDisplayName(did, entry.title);
             if (display == null || display.isEmpty()) display = "Chat " + did;
 
-            TextView chip = buildChip(activity, p, mediumTf, display + "  ⚙");
+            TextView chip = buildChip(activity, p, mediumTf, display + "  \u2699");
             chip.setOnClickListener(v -> GhostChatMenu.showPerChatGhostDialog(account, did, onUpdated));
             group.addView(chip);
             visibleCount++;
         }
         card.setVisibility(visibleCount == 0 ? View.GONE : View.VISIBLE);
         if (visibleCount == 0) return;
-        holder.addView(group, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        holder.addView(group, UiSheetComponents.matchWrap());
     }
 
     private static TextView buildChip(Activity activity, UiDesign.Palette p, Typeface mediumTf, String text) {
@@ -264,11 +300,13 @@ final class GhostExceptionsSheet {
         chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         chip.setTypeface(mediumTf);
         chip.setSingleLine(true);
-        chip.setPadding(dp(activity, 11), dp(activity, 6), dp(activity, 11), dp(activity, 6));
+        chip.setPadding(UiSheetComponents.dp(activity, 11), UiSheetComponents.dp(activity, 6),
+                UiSheetComponents.dp(activity, 11), UiSheetComponents.dp(activity, 6));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(p.accentSoft);
-        bg.setCornerRadius(dp(activity, 14));
+        bg.setCornerRadius(UiSheetComponents.dp(activity, 14));
         chip.setBackground(bg);
+        UiDesign.attachPressScale(chip);
         return chip;
     }
 
@@ -279,8 +317,7 @@ final class GhostExceptionsSheet {
         emptyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         emptyTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         emptyTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        holder.addView(emptyTv, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        holder.addView(emptyTv, UiSheetComponents.matchWrap());
     }
 
     private static void openPicker(
@@ -320,9 +357,5 @@ final class GhostExceptionsSheet {
                     }
                 },
                 onUpdated);
-    }
-
-    private static int dp(Context ctx, float dp) {
-        return CreditsSheet.dp(ctx, dp);
     }
 }

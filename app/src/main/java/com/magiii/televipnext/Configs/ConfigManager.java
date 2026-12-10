@@ -93,106 +93,118 @@ public class ConfigManager {
     private static boolean baseHooksInstalled = false;
 
 
-    // GhostMode
+    // Tab 0 — Privacy: Ghost Mode
     public static ConfigItem ghostModeSettings;
     public static ConfigItem hideSeenPrivateChat;
     public static ConfigItem hideSeenGroups;
     public static ConfigItem hideSeenChannel;
     public static ConfigItem hideSeen;
-    public static ConfigItem markReadAfterSend;
-    public static ConfigItem markReadOnReaction;
     public static ConfigItem hideTypingText;
     public static ConfigItem hideTypingMedia;
     public static ConfigItem hideTyping;
     public static ConfigItem hideStoryView;
-    public static ConfigItem ghostChatExceptions;
+    public static ConfigItem hideOnline;
+    public static ConfigItem markReadAfterSend;
+    public static ConfigItem markReadOnReaction;
     public static ConfigItem ghostQuickToggle;
     public static ConfigItem ghostChatIndicator;
-    public static ConfigItem showOutgoingReadTime;
+    public static ConfigItem ghostOptionsAndExceptions;
+    public static ConfigItem onlineInfo;
+
+    // Tab 0 — Privacy: Privacy & Protection
+    public static ConfigItem privacyProtectionSettings;
+    public static ConfigItem hiddenChatsVault;
     public static ConfigItem hidePhone;
     public static ConfigItem cleanTrackingLinks;
-    public static ConfigItem hiddenChatsVault;
-    public static ConfigItem hideOnline;
-    public static ConfigItem onlineInfo;
+    public static ConfigItem hideSponsoredAds;
+    public static ConfigItem hideProxySponsor;
+    public static ConfigItem blockAdsGroup;
+    public static ConfigItem disableAppLogging;
 
     public static ConfigItem shadows;
 
-    // Stories
-    public static ConfigItem stories;
-    public static ConfigItem hideStoriesChatList;
-    public static ConfigItem hideStoriesRings;
-    public static ConfigItem hideStoriesProfile;
-    public static ConfigItem disableStoriesPosting;
-
-    // Messages
+    // Tab 1 — Chats: Messages
     public static ConfigItem messages;
     public static ConfigItem showDeletedPrivate;
     public static ConfigItem showDeletedGroups;
     public static ConfigItem showDeletedChannels;
     public static ConfigItem showDeletedMessages;
-    public static ConfigItem showMessageId;
-    public static ConfigItem showForwardedDate;
     public static ConfigItem saveEditsHistory;
-    public static ConfigItem revealSpoilers;
     public static ConfigItem messageFilters;
     public static ConfigItem translatorProvider;
+    public static ConfigItem privateChatNotes;
+    public static ConfigItem showMessageId;
+    public static ConfigItem showTimeSeconds;
+    public static ConfigItem showForwardedDate;
+    public static ConfigItem showOutgoingReadTime;
+    public static ConfigItem messageMetadataGroup;
+
+    // Tab 1 — Chats: Sending & Interaction
+    public static ConfigItem sendingInteractionSettings;
     public static ConfigItem confirmBeforeSending;
     public static ConfigItem autoSplitLongMessages;
-    public static ConfigItem privateChatNotes;
+    public static ConfigItem sayWhereCopyCameFrom;
+    public static ConfigItem revealSpoilers;
 
-    // Connections
+    // Tab 1 — Chats: Media & Saving
+    public static ConfigItem media;
+    public static ConfigItem preventMedia;
+    public static ConfigItem secretMediaSave;
+    public static ConfigItem secretMediaGroup;
+    public static ConfigItem removesContentSaving;
+    public static ConfigItem enableSavingStories;
+    public static ConfigItem enableVoiceMessageSaving;
+    public static ConfigItem extraMediaSavingGroup;
+    public static ConfigItem showMediaFileSize;
+    public static ConfigItem customStoragePath;
+
+    // Tab 2 — Appearance: Liquid Glass
+    public static ConfigItem liquidGlassSettings;
+    public static ConfigItem liquidGlass;
+
+    // Tab 2 — Appearance: Display & Profiles
+    public static ConfigItem displayFormattingSettings;
+    public static ConfigItem customAppFont;
+    public static ConfigItem showUserID;
+    public static ConfigItem showMutualContactBadge;
+    public static ConfigItem disableNumberRounding;
+    public static ConfigItem customCalendar;
+
+    // Tab 2 — Appearance: Interface & Navigation
+    public static ConfigItem interfaceLayoutSettings;
+    public static ConfigItem hideBottomBarTabs;
+    public static ConfigItem hideStoriesChatList;
+    public static ConfigItem hideStoriesRings;
+    public static ConfigItem hideStoriesProfile;
+    public static ConfigItem disableStoriesPosting;
+    public static ConfigItem hideStoriesGroup;
+    public static ConfigItem disableChannelSwipeBack;
+    public static ConfigItem disableProfileSwipeBack;
+    public static ConfigItem disableNextChannel;
+    public static ConfigItem disableGesturesGroup;
+    public static ConfigItem hideNewChatButton;
+    public static ConfigItem hidePinnedMessages;
+    public static ConfigItem alwaysShowProxy;
+    public static ConfigItem alwaysShowDownloads;
+
+    // Tab 3 — Tools: Connections
     public static ConfigItem connections;
     public static ConfigItem downloadSpeed;
     public static ConfigItem uploadSpeed;
     public static ConfigItem proxyScraper;
 
-    // Media
-    public static ConfigItem media;
-    public static ConfigItem secretMediaSave;
-    public static ConfigItem preventMedia;
-    public static ConfigItem enableSavingStories;
-    public static ConfigItem enableVoiceMessageSaving;
-    public static ConfigItem showMediaFileSize;
-    public static ConfigItem customStoragePath;
-
-    //UI
-    public static ConfigItem ui;
-    public static ConfigItem hideBottomBarTabs;
-    public static ConfigItem hideNewChatButton;
-    public static ConfigItem hidePinnedMessages;
-    public static ConfigItem disableChannelSwipeBack;
-    public static ConfigItem disableProfileSwipeBack;
-    public static ConfigItem disableNextChannel;
-    public static ConfigItem hideProxySponsor;
-    public static ConfigItem hideSponsoredAds;
-    public static ConfigItem showUserID;
-    public static ConfigItem showMutualContactBadge;
-    public static ConfigItem customCalendar;
-    public static ConfigItem showTimeSeconds;
-    public static ConfigItem alwaysShowProxy;
-    public static ConfigItem alwaysShowDownloads;
-    public static ConfigItem customAppFont;
-
-    // Liquid Glass
-    public static ConfigItem liquidGlassSettings;
-    public static ConfigItem liquidGlass;
-
-    // Telegram Premium
+    // Tab 3 — Tools: Telegram Premium
     public static ConfigItem premiumSettings;
     public static ConfigItem localPremiumStatus;
     public static ConfigItem customDefaultFolder;
     public static ConfigItem unlimitedPinnedChats;
 
-    // Other Features
-    public static ConfigItem otherFeatures;
-    public static ConfigItem removesContentSaving;
-    public static ConfigItem sayWhereCopyCameFrom;
-    public static ConfigItem disableNumberRounding;
+    // Tab 3 — Tools: System & Fixes
+    public static ConfigItem systemFixesSettings;
     public static ConfigItem hideUpdateApp;
     public static ConfigItem fixTLError;
-    public static ConfigItem disableAppLogging;
 
-    // Button
+    // Tab 3 — Tools: Actions
     public static ConfigItem btnChannel;
     public static ConfigItem btnRestartApp;
 
@@ -205,8 +217,11 @@ public class ConfigManager {
         items.clear();
         allowNativeClientFeatures = ConfigPreferences.isInitialized()
                 && ConfigPreferences.getBoolean(Keys.AllowNativeClientFeatures);
+        shadows = new ConfigItem(ConfigItem.DIVIDER);
 
-        // GhostMode
+        // =====================================================================
+        // TAB 0 — PRIVACY: Ghost Mode
+        // =====================================================================
         GhostConfig.migrateLegacyKeysIfNeeded();
         ghostModeSettings = new ConfigItem(ConfigItem.HEADER, Keys.GhostModeSettings);
         items.add(ghostModeSettings);
@@ -217,56 +232,62 @@ public class ConfigManager {
         };
 
         List<ConfigItem> childrenHideSeen = new ArrayList<>();
-
         hideSeenPrivateChat = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideSeenPrivateChat, ConfigPreferences.getBoolean(Keys.HideSeenPrivateChat), onGhostToggleChanged));
-        childrenHideSeen.add(hideSeenPrivateChat);
-
         hideSeenGroups = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideSeenGroups, ConfigPreferences.getBoolean(Keys.HideSeenGroups), onGhostToggleChanged));
-        childrenHideSeen.add(hideSeenGroups);
-
         hideSeenChannel = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideSeenChannel, ConfigPreferences.getBoolean(Keys.HideSeenChannel), onGhostToggleChanged));
+        childrenHideSeen.add(hideSeenPrivateChat);
+        childrenHideSeen.add(hideSeenGroups);
         childrenHideSeen.add(hideSeenChannel);
-
         hideSeen = bindNative(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.HideSeen, childrenHideSeen));
         items.add(hideSeen);
 
-        markReadAfterSend = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.MarkReadAfterSend, ConfigPreferences.getBoolean(Keys.MarkReadAfterSend), onGhostToggleChanged));
-        items.add(markReadAfterSend);
-
-        markReadOnReaction = new ConfigItem(ConfigItem.SWITCH, Keys.MarkReadOnReaction, ConfigPreferences.getBoolean(Keys.MarkReadOnReaction), onGhostToggleChanged);
-        items.add(markReadOnReaction);
-
         List<ConfigItem> childrenHideTyping = new ArrayList<>();
-
         hideTypingText = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideTypingText, ConfigPreferences.getBoolean(Keys.HideTypingText), onGhostToggleChanged));
-        childrenHideTyping.add(hideTypingText);
-
         hideTypingMedia = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideTypingMedia, ConfigPreferences.getBoolean(Keys.HideTypingMedia), onGhostToggleChanged));
+        childrenHideTyping.add(hideTypingText);
         childrenHideTyping.add(hideTypingMedia);
-
         hideTyping = bindNative(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.HideTyping, childrenHideTyping));
         items.add(hideTyping);
 
         hideStoryView = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideStoryView, ConfigPreferences.getBoolean(Keys.HideStoryView), onGhostToggleChanged));
         items.add(hideStoryView);
 
-        ghostChatExceptions = new ConfigItem(ConfigItem.TEXT, Keys.GhostChatExceptions, false, onGhostToggleChanged);
-        items.add(ghostChatExceptions);
+        hideOnline = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideOnline, false, ConfigPreferences.getBoolean(Keys.HideOnline), () -> {
+            GhostMode.init();
+            if (hideOnline != null && hideOnline.isEnable() && !GhostConfig.isMasterPaused()) {
+                GhostActions.sendOfflineNow(com.magiii.televipnext.virtuals.messenger.UserConfig.getSelectedAccount());
+            }
+            GhostConfig.notifyUiStateChanged();
+        }));
+        items.add(hideOnline);
 
+        // Sub-options hosted inside GhostModeSheet (Options & Exceptions)
+        markReadAfterSend = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.MarkReadAfterSend, ConfigPreferences.getBoolean(Keys.MarkReadAfterSend), onGhostToggleChanged));
+        markReadOnReaction = new ConfigItem(ConfigItem.SWITCH, Keys.MarkReadOnReaction, ConfigPreferences.getBoolean(Keys.MarkReadOnReaction), onGhostToggleChanged);
         ghostQuickToggle = new ConfigItem(ConfigItem.SWITCH, Keys.GhostQuickToggle,
                 !ConfigPreferences.contains(Keys.GhostQuickToggle) || ConfigPreferences.getBoolean(Keys.GhostQuickToggle),
                 onGhostToggleChanged);
-        items.add(ghostQuickToggle);
-
         ghostChatIndicator = new ConfigItem(ConfigItem.SWITCH, Keys.GhostChatIndicator,
                 !ConfigPreferences.contains(Keys.GhostChatIndicator) || ConfigPreferences.getBoolean(Keys.GhostChatIndicator),
                 onGhostToggleChanged);
-        items.add(ghostChatIndicator);
 
-        showOutgoingReadTime = new ConfigItem(ConfigItem.SWITCH, Keys.ShowOutgoingReadTime,
-                ConfigPreferences.getBoolean(Keys.ShowOutgoingReadTime),
-                OutgoingReadTimeHook::init);
-        items.add(showOutgoingReadTime);
+        ghostOptionsAndExceptions = new ConfigItem(ConfigItem.TEXT, Keys.GhostOptionsAndExceptions, false, onGhostToggleChanged);
+        items.add(ghostOptionsAndExceptions);
+
+        onlineInfo = new ConfigItem(ConfigItem.INFO, Keys.OfflineVisibilityInfo);
+        items.add(onlineInfo);
+        items.add(shadows);
+
+        // =====================================================================
+        // TAB 0 — PRIVACY: Privacy & Protection
+        // =====================================================================
+        privacyProtectionSettings = new ConfigItem(ConfigItem.HEADER, Keys.PrivacyProtectionSettings);
+        items.add(privacyProtectionSettings);
+
+        hiddenChatsVault = new ConfigItem(ConfigItem.TEXT, Keys.HiddenChatsVault, HiddenChatsConfig.isEnabled(), HiddenChatsHooks::init);
+        if (!HiddenChatsConfig.isStealthHiddenInSettings()) {
+            items.add(hiddenChatsVault);
+        }
 
         if (!ConfigPreferences.contains(Keys.HidePhone + "Int")
                 && ConfigPreferences.getBoolean(Keys.HidePhone)) {
@@ -278,29 +299,169 @@ public class ConfigManager {
         cleanTrackingLinks = new ConfigItem(ConfigItem.TEXT, Keys.CleanTrackingLinks, CleanLinksConfig.isEnabled(), CleanLinksHooks::init);
         items.add(cleanTrackingLinks);
 
-        hiddenChatsVault = new ConfigItem(ConfigItem.TEXT, Keys.HiddenChatsVault, HiddenChatsConfig.isEnabled(), HiddenChatsHooks::init);
-        if (!HiddenChatsConfig.isStealthHiddenInSettings()) {
-            items.add(hiddenChatsVault);
-        }
+        List<ConfigItem> childrenBlockAds = new ArrayList<>();
+        hideSponsoredAds = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideSponsoredAds,
+                ConfigPreferences.getBoolean(Keys.HideSponsoredAds), HideSponsoredAds::init));
+        hideProxySponsor = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideProxySponsor, true,
+                ConfigPreferences.getBoolean(Keys.HideProxySponsor), HideProxySponsor::init));
+        childrenBlockAds.add(hideSponsoredAds);
+        childrenBlockAds.add(hideProxySponsor);
+        blockAdsGroup = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.BlockAdsGroup, childrenBlockAds);
+        items.add(blockAdsGroup);
 
-        hideOnline = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideOnline, false, ConfigPreferences.getBoolean(Keys.HideOnline), () -> {
-            GhostMode.init();
-            if (hideOnline != null && hideOnline.isEnable() && !GhostConfig.isMasterPaused()) {
-                GhostActions.sendOfflineNow(com.magiii.televipnext.virtuals.messenger.UserConfig.getSelectedAccount());
-            }
-            GhostConfig.notifyUiStateChanged();
-        }));
-        items.add(hideOnline);
-
-        onlineInfo = new ConfigItem(ConfigItem.INFO, Keys.OfflineVisibilityInfo);
-        items.add(onlineInfo);
-
-        shadows = new ConfigItem(ConfigItem.DIVIDER);
+        disableAppLogging = new ConfigItem(ConfigItem.SWITCH, Keys.DisableAppLogging, true,
+                ConfigPreferences.getBoolean(Keys.DisableAppLogging), DisableAppLogging::init);
+        items.add(disableAppLogging);
         items.add(shadows);
 
-        // Stories
-        stories = new ConfigItem(ConfigItem.HEADER, Keys.StoriesSettings);
-        items.add(stories);
+        // =====================================================================
+        // TAB 1 — CHATS: Messages
+        // =====================================================================
+        messages = new ConfigItem(ConfigItem.HEADER, Keys.MessagesSettings);
+        items.add(messages);
+
+        if (!ConfigPreferences.contains(Keys.ShowDeletedPrivate)
+                && ConfigPreferences.getBoolean(Keys.ShowDeletedMessages)) {
+            ConfigPreferences.putBoolean(Keys.ShowDeletedPrivate, true);
+            ConfigPreferences.putBoolean(Keys.ShowDeletedGroups, true);
+            ConfigPreferences.putBoolean(Keys.ShowDeletedChannels, false);
+        }
+        showDeletedPrivate = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowDeletedPrivate, ConfigPreferences.getBoolean(Keys.ShowDeletedPrivate), ShowDeletedMessages::init));
+        showDeletedGroups = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowDeletedGroups, ConfigPreferences.getBoolean(Keys.ShowDeletedGroups), ShowDeletedMessages::init));
+        showDeletedChannels = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowDeletedChannels, ConfigPreferences.getBoolean(Keys.ShowDeletedChannels), ShowDeletedMessages::init));
+
+        showDeletedMessages = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ShowDeletedMessages, isShowDeletedAnyEnabled(), ShowDeletedMessages::init));
+        items.add(showDeletedMessages);
+
+        saveEditsHistory = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.SaveEditsHistory, ConfigPreferences.getBoolean(Keys.SaveEditsHistory), SaveEditsHistory::init));
+        items.add(saveEditsHistory);
+
+        messageFilters = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.MessageFilters, MessageFilterConfig.isEnabled(), MessageFilterHooks::init));
+        items.add(messageFilters);
+
+        translatorProvider = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.TranslatorProvider, TranslatorConfig.isEnabled(), TranslatorHooks::init));
+        items.add(translatorProvider);
+
+        privateChatNotes = new ConfigItem(ConfigItem.TEXT, Keys.PrivateChatNotes, false, ChatNotesHooks::init);
+        items.add(privateChatNotes);
+
+        List<ConfigItem> childrenMetadata = new ArrayList<>();
+        showMessageId = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowMessageID, ConfigPreferences.getBoolean(Keys.ShowMessageID), MessageTimeModifier::init));
+        showTimeSeconds = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowTimeSeconds, ConfigPreferences.getBoolean(Keys.ShowTimeSeconds), MessageTimeModifier::init));
+        showForwardedDate = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowForwardedDate, ConfigPreferences.getBoolean(Keys.ShowForwardedDate), ForwardedMessageDate::init));
+        showOutgoingReadTime = new ConfigItem(ConfigItem.SWITCH, Keys.ShowOutgoingReadTime,
+                ConfigPreferences.getBoolean(Keys.ShowOutgoingReadTime), OutgoingReadTimeHook::init);
+        childrenMetadata.add(showMessageId);
+        childrenMetadata.add(showTimeSeconds);
+        childrenMetadata.add(showForwardedDate);
+        childrenMetadata.add(showOutgoingReadTime);
+        messageMetadataGroup = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.MessageMetadataGroup, childrenMetadata);
+        items.add(messageMetadataGroup);
+        items.add(shadows);
+
+        // =====================================================================
+        // TAB 1 — CHATS: Sending & Interaction
+        // =====================================================================
+        sendingInteractionSettings = new ConfigItem(ConfigItem.HEADER, Keys.SendingInteractionSettings);
+        items.add(sendingInteractionSettings);
+
+        confirmBeforeSending = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ConfirmBeforeSending, ConfirmSendingConfig.isEnabled(), ConfirmSendingHooks::init));
+        items.add(confirmBeforeSending);
+
+        autoSplitLongMessages = new ConfigItem(ConfigItem.TEXT, Keys.AutoSplitLongMessages, AutoSplitConfig.isEnabled(), AutoSplitHooks::init);
+        items.add(autoSplitLongMessages);
+
+        CopyAttributionConfig.migrateIfNeeded();
+        sayWhereCopyCameFrom = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.SayWhereCopyCameFrom, CopyAttributionConfig.isEnabled(), ForwardAsCopyHelper::init));
+        items.add(sayWhereCopyCameFrom);
+
+        revealSpoilers = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.RevealSpoilers, ConfigPreferences.getBoolean(Keys.RevealSpoilers), RevealSpoilers::init));
+        items.add(revealSpoilers);
+        items.add(shadows);
+
+        // =====================================================================
+        // TAB 1 — CHATS: Media & Saving
+        // =====================================================================
+        media = new ConfigItem(ConfigItem.HEADER, Keys.MediaSettings);
+        items.add(media);
+
+        List<ConfigItem> childrenSecretMedia = new ArrayList<>();
+        preventMedia = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.PreventMedia, ConfigPreferences.getBoolean(Keys.PreventMedia), PreventMedia::init));
+        secretMediaSave = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.SecretMediaSave, ConfigPreferences.getBoolean(Keys.SecretMediaSave), SecretMediaSave::init));
+        childrenSecretMedia.add(preventMedia);
+        childrenSecretMedia.add(secretMediaSave);
+        secretMediaGroup = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.SecretMediaGroup, childrenSecretMedia);
+        items.add(secretMediaGroup);
+
+        removesContentSaving = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.RemovesContentSaving, ConfigPreferences.getBoolean(Keys.RemovesContentSaving), RemovesContentSaving::init));
+        items.add(removesContentSaving);
+
+        List<ConfigItem> childrenExtraSaving = new ArrayList<>();
+        enableSavingStories = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.EnableSavingStories, ConfigPreferences.getBoolean(Keys.EnableSavingStories), EnableSavingStories::init));
+        enableVoiceMessageSaving = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.EnableVoiceMessageSaving, ConfigPreferences.getBoolean(Keys.EnableVoiceMessageSaving), VoiceToMusicHook::init));
+        childrenExtraSaving.add(enableSavingStories);
+        childrenExtraSaving.add(enableVoiceMessageSaving);
+        extraMediaSavingGroup = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.ExtraMediaSavingGroup, childrenExtraSaving);
+        items.add(extraMediaSavingGroup);
+
+        showMediaFileSize = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ShowMediaFileSize, MediaFileSizeConfig.isEnabled(), ShowMediaFileSize::init));
+        items.add(showMediaFileSize);
+
+        customStoragePath = new ConfigItem(ConfigItem.TEXT, Keys.CustomStoragePath, StoragePathConfig.isEnabled(), StoragePathHooks::init);
+        items.add(customStoragePath);
+        items.add(shadows);
+
+        // =====================================================================
+        // TAB 2 — APPEARANCE: Liquid Glass (immediately beneath App Style)
+        // =====================================================================
+        liquidGlassSettings = null;
+        liquidGlass = null;
+        if (LiquidGlass.isSupported()) {
+            liquidGlassSettings = new ConfigItem(ConfigItem.HEADER, Keys.LiquidGlassSettings);
+            items.add(liquidGlassSettings);
+
+            liquidGlass = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.LiquidGlass, false, LiquidGlass::init));
+            items.add(liquidGlass);
+            items.add(shadows);
+        }
+
+        // =====================================================================
+        // TAB 2 — APPEARANCE: Display & Profiles
+        // =====================================================================
+        displayFormattingSettings = new ConfigItem(ConfigItem.HEADER, Keys.DisplayFormattingSettings);
+        items.add(displayFormattingSettings);
+
+        customAppFont = new ConfigItem(ConfigItem.TEXT, Keys.CustomAppFont, CustomFontConfig.isEnabled(), CustomFont::init);
+        items.add(customAppFont);
+
+        showUserID = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowUserID, ConfigPreferences.getBoolean(Keys.ShowUserID), ShowProfileIdDc::init));
+        items.add(showUserID);
+
+        showMutualContactBadge = new ConfigItem(ConfigItem.SWITCH, Keys.ShowMutualContactBadge, ConfigPreferences.getBoolean(Keys.ShowMutualContactBadge), MutualContactBadge::init);
+        items.add(showMutualContactBadge);
+
+        disableNumberRounding = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNumberRounding, "5.3K -> 5300", ConfigPreferences.getBoolean(Keys.DisableNumberRounding), DisableNumberRounding::init));
+        items.add(disableNumberRounding);
+
+        customCalendar = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.Calendar, true, HijriDate::init));
+        items.add(customCalendar);
+        items.add(shadows);
+
+        // =====================================================================
+        // TAB 2 — APPEARANCE: Interface & Navigation
+        // =====================================================================
+        interfaceLayoutSettings = new ConfigItem(ConfigItem.HEADER, Keys.InterfaceLayoutSettings);
+        items.add(interfaceLayoutSettings);
+
+        hideBottomBarTabs = null;
+        if (HideBottomBarTabs.isSupported()) {
+            hideBottomBarTabs = bindNative(new ConfigItem(
+                    ConfigItem.TEXT,
+                    Keys.HideBottomBarTabs,
+                    BottomBarTabsConfig.isCustomized(),
+                    HideBottomBarTabs::init));
+            items.add(hideBottomBarTabs);
+        }
 
         if (!ConfigPreferences.contains(Keys.HideStoriesChatList)
                 && ConfigPreferences.getBoolean(Keys.DisableStories)) {
@@ -313,73 +474,54 @@ public class ConfigManager {
             ConfigPreferences.putBoolean(Keys.HideStoriesRings, true);
         }
 
+        List<ConfigItem> childrenHideStories = new ArrayList<>();
         hideStoriesChatList = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideStoriesChatList, ConfigPreferences.getBoolean(Keys.HideStoriesChatList), DisableStories::init));
-        items.add(hideStoriesChatList);
-
         hideStoriesRings = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideStoriesRings, ConfigPreferences.getBoolean(Keys.HideStoriesRings), DisableStories::init));
-        items.add(hideStoriesRings);
-
         hideStoriesProfile = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideStoriesProfile, ConfigPreferences.getBoolean(Keys.HideStoriesProfile), DisableStories::init));
-        items.add(hideStoriesProfile);
-
         disableStoriesPosting = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableStoriesPosting, ConfigPreferences.getBoolean(Keys.DisableStoriesPosting), DisableStories::init));
-        items.add(disableStoriesPosting);
+        childrenHideStories.add(hideStoriesChatList);
+        childrenHideStories.add(hideStoriesRings);
+        childrenHideStories.add(hideStoriesProfile);
+        childrenHideStories.add(disableStoriesPosting);
+        hideStoriesGroup = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.HideStoriesGroup, childrenHideStories);
+        items.add(hideStoriesGroup);
 
-        items.add(shadows);
+        List<ConfigItem> childrenGestures = new ArrayList<>();
+        disableChannelSwipeBack = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableChannelSwipeBack, ConfigPreferences.getBoolean(Keys.DisableChannelSwipeBack), DisableChannelSwipeBack::init));
+        disableProfileSwipeBack = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableProfileSwipeBack, ConfigPreferences.getBoolean(Keys.DisableProfileSwipeBack), DisableProfileSwipeBack::init));
+        disableNextChannel = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNextChannel, ConfigPreferences.getBoolean(Keys.DisableNextChannel), DisableNextChannel::init));
+        childrenGestures.add(disableChannelSwipeBack);
+        childrenGestures.add(disableProfileSwipeBack);
+        childrenGestures.add(disableNextChannel);
+        disableGesturesGroup = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.DisableGesturesGroup, childrenGestures);
+        items.add(disableGesturesGroup);
 
-        // Messages
-        messages = new ConfigItem(ConfigItem.HEADER, Keys.MessagesSettings);
-        items.add(messages);
+        hideNewChatButton = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideNewChatButton,
+                ConfigPreferences.getBoolean(Keys.HideNewChatButton), HideNewChatButton::init));
+        items.add(hideNewChatButton);
 
-        if (!ConfigPreferences.contains(Keys.ShowDeletedPrivate)
-                && ConfigPreferences.getBoolean(Keys.ShowDeletedMessages)) {
-            ConfigPreferences.putBoolean(Keys.ShowDeletedPrivate, true);
-            ConfigPreferences.putBoolean(Keys.ShowDeletedGroups, true);
-            ConfigPreferences.putBoolean(Keys.ShowDeletedChannels, false);
+        hidePinnedMessages = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HidePinnedMessages, ConfigPreferences.getBoolean(Keys.HidePinnedMessages), HidePinnedMessages::init));
+        items.add(hidePinnedMessages);
+
+        if (!ConfigPreferences.contains(Keys.AlwaysShowProxy + "Int")
+                && ConfigPreferences.getBoolean(Keys.AlwaysShowProxy)) {
+            ConfigPreferences.putInt(Keys.AlwaysShowProxy + "Int", AlwaysShowProxy.MODE_TOP_BAR);
         }
+        alwaysShowProxy = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.AlwaysShowProxy, false, AlwaysShowProxy::init));
+        items.add(alwaysShowProxy);
 
-        showDeletedPrivate = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowDeletedPrivate, ConfigPreferences.getBoolean(Keys.ShowDeletedPrivate), ShowDeletedMessages::init));
-        showDeletedGroups = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowDeletedGroups, ConfigPreferences.getBoolean(Keys.ShowDeletedGroups), ShowDeletedMessages::init));
-        showDeletedChannels = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowDeletedChannels, ConfigPreferences.getBoolean(Keys.ShowDeletedChannels), ShowDeletedMessages::init));
-
-        showDeletedMessages = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ShowDeletedMessages, isShowDeletedAnyEnabled(), ShowDeletedMessages::init));
-        items.add(showDeletedMessages);
-
-        showMessageId = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowMessageID, ConfigPreferences.getBoolean(Keys.ShowMessageID), MessageTimeModifier::init));
-        items.add(showMessageId);
-
-        showForwardedDate = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowForwardedDate, ConfigPreferences.getBoolean(Keys.ShowForwardedDate), ForwardedMessageDate::init));
-        items.add(showForwardedDate);
-
-        saveEditsHistory = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.SaveEditsHistory, ConfigPreferences.getBoolean(Keys.SaveEditsHistory), SaveEditsHistory::init));
-        items.add(saveEditsHistory);
-
-        revealSpoilers = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.RevealSpoilers, ConfigPreferences.getBoolean(Keys.RevealSpoilers), RevealSpoilers::init));
-        items.add(revealSpoilers);
-
-        messageFilters = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.MessageFilters, MessageFilterConfig.isEnabled(), MessageFilterHooks::init));
-        items.add(messageFilters);
-
-        translatorProvider = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.TranslatorProvider, TranslatorConfig.isEnabled(), TranslatorHooks::init));
-        items.add(translatorProvider);
-
-        confirmBeforeSending = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ConfirmBeforeSending, ConfirmSendingConfig.isEnabled(), ConfirmSendingHooks::init));
-        items.add(confirmBeforeSending);
-
-        autoSplitLongMessages = new ConfigItem(ConfigItem.TEXT, Keys.AutoSplitLongMessages, AutoSplitConfig.isEnabled(), AutoSplitHooks::init);
-        items.add(autoSplitLongMessages);
-
-        privateChatNotes = new ConfigItem(ConfigItem.TEXT, Keys.PrivateChatNotes, false, ChatNotesHooks::init);
-        items.add(privateChatNotes);
-
+        alwaysShowDownloads = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.AlwaysShowDownloads,
+                ConfigPreferences.getBoolean(Keys.AlwaysShowDownloads), AlwaysShowDownloads::init));
+        items.add(alwaysShowDownloads);
         items.add(shadows);
 
-        // Connections
+        // =====================================================================
+        // TAB 3 — TOOLS: Connections
+        // =====================================================================
         if (!ConfigPreferences.contains(Keys.DownloadSpeed + "Int")
                 && ConfigPreferences.getBoolean(Keys.DownloadSpeed)) {
             ConfigPreferences.putInt(Keys.DownloadSpeed + "Int", DownloadSpeed.MODE_FAST);
         }
-
         connections = new ConfigItem(ConfigItem.HEADER, Keys.ConnectionsSettings);
         items.add(connections);
 
@@ -398,124 +540,18 @@ public class ConfigManager {
                 ProxyScraperConfig.isEnabled(),
                 ProxyScraper::init);
         items.add(proxyScraper);
-
         items.add(shadows);
 
-        // Media
-        media = new ConfigItem(ConfigItem.HEADER, Keys.MediaSettings);
-        items.add(media);
-
-        secretMediaSave = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.SecretMediaSave, ConfigPreferences.getBoolean(Keys.SecretMediaSave), SecretMediaSave::init));
-        items.add(secretMediaSave);
-
-        preventMedia = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.PreventMedia, ConfigPreferences.getBoolean(Keys.PreventMedia), PreventMedia::init));
-        items.add(preventMedia);
-
-        enableSavingStories = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.EnableSavingStories, ConfigPreferences.getBoolean(Keys.EnableSavingStories), EnableSavingStories::init));
-        items.add(enableSavingStories);
-
-        enableVoiceMessageSaving = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.EnableVoiceMessageSaving, ConfigPreferences.getBoolean(Keys.EnableVoiceMessageSaving), VoiceToMusicHook::init));
-        items.add(enableVoiceMessageSaving);
-
-        showMediaFileSize = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ShowMediaFileSize, MediaFileSizeConfig.isEnabled(), ShowMediaFileSize::init));
-        items.add(showMediaFileSize);
-
-        customStoragePath = new ConfigItem(ConfigItem.TEXT, Keys.CustomStoragePath, StoragePathConfig.isEnabled(), StoragePathHooks::init);
-        items.add(customStoragePath);
-
-        items.add(shadows);
-
-        // UI
-        ui = new ConfigItem(ConfigItem.HEADER, Keys.UiSettings);
-        items.add(ui);
-
-        hideBottomBarTabs = null;
-        if (HideBottomBarTabs.isSupported()) {
-            hideBottomBarTabs = bindNative(new ConfigItem(
-                    ConfigItem.TEXT,
-                    Keys.HideBottomBarTabs,
-                    BottomBarTabsConfig.isCustomized(),
-                    HideBottomBarTabs::init));
-            items.add(hideBottomBarTabs);
-        }
-
-        hideNewChatButton = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideNewChatButton,
-                ConfigPreferences.getBoolean(Keys.HideNewChatButton), HideNewChatButton::init));
-        items.add(hideNewChatButton);
-
-        hidePinnedMessages = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HidePinnedMessages, ConfigPreferences.getBoolean(Keys.HidePinnedMessages), HidePinnedMessages::init));
-        items.add(hidePinnedMessages);
-
-        disableChannelSwipeBack = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableChannelSwipeBack, ConfigPreferences.getBoolean(Keys.DisableChannelSwipeBack), DisableChannelSwipeBack::init));
-        items.add(disableChannelSwipeBack);
-
-        disableProfileSwipeBack = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableProfileSwipeBack, ConfigPreferences.getBoolean(Keys.DisableProfileSwipeBack), DisableProfileSwipeBack::init));
-        items.add(disableProfileSwipeBack);
-
-        disableNextChannel = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNextChannel, ConfigPreferences.getBoolean(Keys.DisableNextChannel), DisableNextChannel::init));
-        items.add(disableNextChannel);
-
-        hideProxySponsor = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideProxySponsor, true, ConfigPreferences.getBoolean(Keys.HideProxySponsor), HideProxySponsor::init));
-        items.add(hideProxySponsor);
-
-        hideSponsoredAds = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideSponsoredAds,
-                ConfigPreferences.getBoolean(Keys.HideSponsoredAds), HideSponsoredAds::init));
-        items.add(hideSponsoredAds);
-
-        showUserID = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowUserID, ConfigPreferences.getBoolean(Keys.ShowUserID), ShowProfileIdDc::init));
-        items.add(showUserID);
-
-        showMutualContactBadge = new ConfigItem(ConfigItem.SWITCH, Keys.ShowMutualContactBadge, ConfigPreferences.getBoolean(Keys.ShowMutualContactBadge), MutualContactBadge::init);
-        items.add(showMutualContactBadge);
-
-        showTimeSeconds = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowTimeSeconds, ConfigPreferences.getBoolean(Keys.ShowTimeSeconds), MessageTimeModifier::init));
-        items.add(showTimeSeconds);
-
-        disableNumberRounding = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNumberRounding, "5.3K -> 5300", ConfigPreferences.getBoolean(Keys.DisableNumberRounding), DisableNumberRounding::init));
-        items.add(disableNumberRounding);
-
-        if (!ConfigPreferences.contains(Keys.AlwaysShowProxy + "Int")
-                && ConfigPreferences.getBoolean(Keys.AlwaysShowProxy)) {
-            ConfigPreferences.putInt(Keys.AlwaysShowProxy + "Int", AlwaysShowProxy.MODE_TOP_BAR);
-        }
-        alwaysShowProxy = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.AlwaysShowProxy, false, AlwaysShowProxy::init));
-        items.add(alwaysShowProxy);
-
-        alwaysShowDownloads = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.AlwaysShowDownloads,
-                ConfigPreferences.getBoolean(Keys.AlwaysShowDownloads), AlwaysShowDownloads::init));
-        items.add(alwaysShowDownloads);
-
-        customAppFont = new ConfigItem(ConfigItem.TEXT, Keys.CustomAppFont, CustomFontConfig.isEnabled(), CustomFont::init);
-        items.add(customAppFont);
-
-        customCalendar = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.Calendar, true, HijriDate::init));
-        items.add(customCalendar);
-
-        items.add(shadows);
-
-        // Liquid Glass
-        liquidGlassSettings = null;
-        liquidGlass = null;
-        if (LiquidGlass.isSupported()) {
-            liquidGlassSettings = new ConfigItem(ConfigItem.HEADER, Keys.LiquidGlassSettings);
-            items.add(liquidGlassSettings);
-
-            liquidGlass = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.LiquidGlass, false, LiquidGlass::init));
-            items.add(liquidGlass);
-
-            items.add(shadows);
-        }
-
-        // Telegram Premium
+        // =====================================================================
+        // TAB 3 — TOOLS: Telegram Premium
+        // =====================================================================
         premiumSettings = new ConfigItem(ConfigItem.HEADER, Keys.PremiumSettings);
         items.add(premiumSettings);
 
-        // One-time migration from legacy Keys.TelegramPremium preference
         if (!ConfigPreferences.contains(Keys.LocalPremiumStatus)
                 && ConfigPreferences.getBoolean(Keys.TelegramPremium)) {
             ConfigPreferences.putBoolean(Keys.LocalPremiumStatus, true);
         }
-
         localPremiumStatus = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.LocalPremiumStatus,
                 ConfigPreferences.getBoolean(Keys.LocalPremiumStatus), TelePremium::init));
         items.add(localPremiumStatus);
@@ -527,27 +563,18 @@ public class ConfigManager {
         unlimitedPinnedChats = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.UnlimitedPinnedChats,
                 ConfigPreferences.getBoolean(Keys.UnlimitedPinnedChats), LocalPinnedChats::init));
         items.add(unlimitedPinnedChats);
-
         items.add(shadows);
 
-        // Other Features
-        otherFeatures = new ConfigItem(ConfigItem.HEADER, Keys.OtherFeaturesSettings);
-        items.add(otherFeatures);
-
-        removesContentSaving = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.RemovesContentSaving, ConfigPreferences.getBoolean(Keys.RemovesContentSaving), RemovesContentSaving::init));
-        items.add(removesContentSaving);
-
-        CopyAttributionConfig.migrateIfNeeded();
-        sayWhereCopyCameFrom = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.SayWhereCopyCameFrom, CopyAttributionConfig.isEnabled(), ForwardAsCopyHelper::init));
-        items.add(sayWhereCopyCameFrom);
+        // =====================================================================
+        // TAB 3 — TOOLS: System & Fixes
+        // =====================================================================
+        systemFixesSettings = new ConfigItem(ConfigItem.HEADER, Keys.SystemFixesSettings);
+        items.add(systemFixesSettings);
 
         hideUpdateApp = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideUpdateApp, true, ConfigPreferences.getBoolean(Keys.HideUpdateApp), HideUpdateApp::init));
         fixTLError = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.FixTLError, ConfigPreferences.getBoolean(Keys.FixTLError), FixTLError::init));
-        disableAppLogging = new ConfigItem(ConfigItem.SWITCH, Keys.DisableAppLogging, true, ConfigPreferences.getBoolean(Keys.DisableAppLogging), DisableAppLogging::init);
         items.add(hideUpdateApp);
         items.add(fixTLError);
-        items.add(disableAppLogging);
-
         items.add(shadows);
 
         // Ensure auto-update check defaults to enabled (controlled in Credits sheet)
@@ -557,12 +584,10 @@ public class ConfigManager {
 
         btnChannel = new ConfigItem(ConfigItem.TEXT, Keys.DeveloperChannel);
         items.add(btnChannel);
-
         items.add(shadows);
 
         btnRestartApp = new ConfigItem(ConfigItem.TEXT, Keys.RestartApp);
         items.add(btnRestartApp);
-
         items.add(shadows);
 
         if (!allowNativeClientFeatures) {
@@ -629,6 +654,12 @@ public class ConfigManager {
             if (Keys.ShowDeletedMessages.equals(key)) {
                 return isShowDeletedAnyEnabled();
             }
+            if (Keys.GhostOptionsAndExceptions.equals(key)) {
+                return (markReadAfterSend != null && markReadAfterSend.isEnable())
+                        || (markReadOnReaction != null && markReadOnReaction.isEnable())
+                        || (ghostQuickToggle != null && ghostQuickToggle.isEnable())
+                        || (ghostChatIndicator != null && ghostChatIndicator.isEnable());
+            }
             if (Keys.HideBottomBarTabs.equals(key)) {
                 return BottomBarTabsConfig.isCustomized();
             }
@@ -678,6 +709,10 @@ public class ConfigManager {
             if (showDeletedChannels != null && showDeletedChannels.isEnable()) {
                 addUniqueTarget(out, showDeletedChannels.getNativeTarget());
             }
+        }
+        if (Keys.GhostOptionsAndExceptions.equals(item.getKey())
+                && markReadAfterSend != null && markReadAfterSend.isEnable()) {
+            addUniqueTarget(out, markReadAfterSend.getNativeTarget());
         }
         return out;
     }
@@ -863,6 +898,10 @@ public class ConfigManager {
             syncShowDeletedMaster();
             affectedKeys.add(Keys.ShowDeletedMessages);
         }
+        if (markReadAfterSend != null && sameNativeTarget(markReadAfterSend.getNativeTarget(), target)
+                && disableTeleVipItem(markReadAfterSend)) {
+            affectedKeys.add(Keys.GhostOptionsAndExceptions);
+        }
         return affectedKeys;
     }
 
@@ -926,6 +965,13 @@ public class ConfigManager {
         if (deletedChanged) {
             syncShowDeletedMaster();
             affectedKeys.add(Keys.ShowDeletedMessages);
+        }
+        if (markReadAfterSend != null && markReadAfterSend.hasNativeEquivalent()
+                && isItemActive(markReadAfterSend)
+                && Boolean.TRUE.equals(nativeReader.apply(markReadAfterSend.getNativeTarget()))) {
+            if (disableTeleVipItem(markReadAfterSend)) {
+                affectedKeys.add(Keys.GhostOptionsAndExceptions);
+            }
         }
         return affectedKeys;
     }

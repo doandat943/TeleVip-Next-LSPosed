@@ -12,6 +12,7 @@ import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Single source of truth for all Ghost Mode settings, Master Pause state,
@@ -621,9 +622,35 @@ public final class GhostConfig {
         }
     }
 
+    public static int getVisibleOverrideCount(Set<Long> concealedDialogs) {
+        ensureOverridesLoaded();
+        synchronized (LOCK) {
+            if (concealedDialogs == null || concealedDialogs.isEmpty()) {
+                return OVERRIDES.size();
+            }
+            int visible = 0;
+            for (Long dialogId : OVERRIDES.keySet()) {
+                if (!concealedDialogs.contains(dialogId)) {
+                    visible++;
+                }
+            }
+            return visible;
+        }
+    }
+
     public static String formatExceptionsSummary(String noneLabel) {
         int total = getTotalOverrideCount();
         return total <= 0 ? noneLabel : String.valueOf(total);
+    }
+
+    public static String formatOptionsAndExceptionsSummary(int activeControls, int totalControls, int exceptionsCount) {
+        int safeActive = Math.max(0, activeControls);
+        int safeTotal = Math.max(0, totalControls);
+        String base = safeActive + "/" + safeTotal;
+        if (exceptionsCount > 0) {
+            return base + " \u00B7 +" + exceptionsCount;
+        }
+        return base;
     }
 
     private static int countMode(int mode) {

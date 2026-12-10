@@ -4,6 +4,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -491,5 +492,22 @@ public class GhostUnifiedTest {
         assertEquals("3h 5m", OutgoingReadTimeStore.formatReadDelta(1000L, 1000L + 3 * 3600L + 5 * 60L));
         assertEquals("2d 4h", OutgoingReadTimeStore.formatReadDelta(1000L, 1000L + 2 * 86400L + 4 * 3600L));
         assertEquals("", OutgoingReadTimeStore.formatReadDelta(2000L, 1000L));
+    }
+
+    @Test
+    public void ghostOptionsAndExceptionsSummary_formatsCountsAndRespectsConcealedDialogs() {
+        assertEquals("0/4", GhostConfig.formatOptionsAndExceptionsSummary(0, 4, 0));
+        assertEquals("2/4", GhostConfig.formatOptionsAndExceptionsSummary(2, 4, 0));
+        assertEquals("2/4 \u00B7 +3", GhostConfig.formatOptionsAndExceptionsSummary(2, 4, 3));
+        assertEquals("4/4 \u00B7 +1", GhostConfig.formatOptionsAndExceptionsSummary(4, 4, 1));
+
+        GhostConfig.setChatOverride(1001L, GhostConfig.OVERRIDE_FORCE_GHOST, "Alice");
+        GhostConfig.setChatOverride(1002L, GhostConfig.OVERRIDE_ALWAYS_VISIBLE, "Secret Bob");
+        GhostConfig.setCustomChatOverride(1003L, GhostConfig.CAP_READ, 0, "Custom Group");
+
+        assertEquals(3, GhostConfig.getTotalOverrideCount());
+        assertEquals(3, GhostConfig.getVisibleOverrideCount(null));
+        assertEquals(3, GhostConfig.getVisibleOverrideCount(Collections.emptySet()));
+        assertEquals(2, GhostConfig.getVisibleOverrideCount(Collections.singleton(1002L)));
     }
 }
