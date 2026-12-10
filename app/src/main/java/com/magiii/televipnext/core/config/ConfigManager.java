@@ -50,6 +50,7 @@ import com.magiii.televipnext.features.other.LocalFolderOrder;
 import com.magiii.televipnext.features.other.LocalPinnedChats;
 import com.magiii.televipnext.features.ui.HijriDate;
 import com.magiii.televipnext.features.ui.LiquidGlass;
+import com.magiii.televipnext.features.ui.TelegramAtmosphereHook;
 import com.magiii.televipnext.features.ui.MutualContactBadge;
 import com.magiii.televipnext.features.media.PreventMedia;
 import com.magiii.televipnext.features.other.RemovesContentSaving;
@@ -1079,6 +1080,7 @@ public class ConfigManager {
             }
             ForwardAsCopyHelper.init();
             AiFeatureBootstrap.init();
+            TelegramAtmosphereHook.init();
         } catch (Throwable e) {
             Logger.e(e);
         }
