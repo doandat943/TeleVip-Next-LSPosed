@@ -66,6 +66,11 @@ import com.magiii.televipnext.features.messages.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.ForwardedMessageDate;
+import com.magiii.televipnext.features.chats.AutoReplyConfig;
+import com.magiii.televipnext.features.chats.AutoReplyHooks;
+import com.magiii.televipnext.features.chats.ChatMuteGuardHooks;
+import com.magiii.televipnext.features.messages.KeywordHighlightConfig;
+import com.magiii.televipnext.features.messages.KeywordHighlightHooks;
 import com.magiii.televipnext.features.messages.MessageMenuConfig;
 import com.magiii.televipnext.features.messages.MessageMenuHooks;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
@@ -148,6 +153,10 @@ public class ConfigManager {
     public static ConfigItem confirmBeforeSending;
     public static ConfigItem autoSplitLongMessages;
     public static ConfigItem messageContextMenu;
+    public static ConfigItem keywordHighlight;
+    public static ConfigItem autoReply;
+    public static ConfigItem lockMuteToggle;
+    public static ConfigItem hideBottomMuteBar;
     public static ConfigItem sayWhereCopyCameFrom;
     public static ConfigItem revealSpoilers;
 
@@ -368,6 +377,18 @@ public class ConfigManager {
 
         messageContextMenu = new ConfigItem(ConfigItem.TEXT, Keys.MessageContextMenu, MessageMenuConfig.isEnabled(), MessageMenuHooks::init);
         items.add(messageContextMenu);
+
+        keywordHighlight = new ConfigItem(ConfigItem.TEXT, Keys.KeywordHighlight, KeywordHighlightConfig.isEnabled(), KeywordHighlightHooks::init);
+        items.add(keywordHighlight);
+
+        autoReply = new ConfigItem(ConfigItem.TEXT, Keys.AutoReply, AutoReplyConfig.isEnabled(), AutoReplyHooks::init);
+        items.add(autoReply);
+
+        lockMuteToggle = new ConfigItem(ConfigItem.SWITCH, Keys.LockMuteToggle, ConfigPreferences.getBoolean(Keys.LockMuteToggle), ChatMuteGuardHooks::init);
+        items.add(lockMuteToggle);
+
+        hideBottomMuteBar = new ConfigItem(ConfigItem.SWITCH, Keys.HideBottomMuteBar, ConfigPreferences.getBoolean(Keys.HideBottomMuteBar), ChatMuteGuardHooks::init);
+        items.add(hideBottomMuteBar);
 
         sayWhereCopyCameFrom = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.SayWhereCopyCameFrom, CopyAttributionConfig.isEnabled(), ForwardAsCopyHelper::init));
         items.add(sayWhereCopyCameFrom);
@@ -1086,6 +1107,15 @@ public class ConfigManager {
             }
             ForwardAsCopyHelper.init();
             MessageMenuHooks.init();
+            if (KeywordHighlightConfig.isEnabled()) {
+                KeywordHighlightHooks.init();
+            }
+            if (AutoReplyConfig.isEnabled()) {
+                AutoReplyHooks.init();
+            }
+            if (ChatMuteGuardHooks.isLockMuteEnabled() || ChatMuteGuardHooks.isHideBottomMuteBarEnabled()) {
+                ChatMuteGuardHooks.init();
+            }
             AiFeatureBootstrap.init();
             TelegramAtmosphereHook.init();
         } catch (Throwable e) {

@@ -1357,4 +1357,25 @@ public class Keys {
     public static final String BookmarksAllChats = "BookmarksAllChats";
     public static final String BookmarksEmpty = "BookmarksEmpty";
     public static final String BookmarksClearAll = "BookmarksClearAll";
+
+    // Wave 3 — Chat Mute Guard, Keyword Highlighting & Auto-Reply
+    public static final String LockMuteToggle = "LockMuteToggle";
+    public static final String LockMuteConfirmMsg = "LockMuteConfirmMsg";
+    public static final String LockMuteConfirmGeneric = "LockMuteConfirmGeneric";
+    public static final String HideBottomMuteBar = "HideBottomMuteBar";
+    public static final String KeywordHighlight = "KeywordHighlight";
+    public static final String KeywordHighlightDesc = "KeywordHighlightDesc";
+    public static final String KeywordHighlightData = "KeywordHighlightData";
+    public static final String KeywordHighlightTintBubble = "KeywordHighlightTintBubble";
+    public static final String KeywordHighlightCaseSensitive = "KeywordHighlightCaseSensitive";
+    public static final String KeywordHighlightInputHint = "KeywordHighlightInputHint";
+    public static final String AutoReply = "AutoReply";
+    public static final String AutoReplyDesc = "AutoReplyDesc";
+    public static final String AutoReplyData = "AutoReplyData";
+    public static final String AutoReplyPrivateOnly = "AutoReplyPrivateOnly";
+    public static final String AutoReplyIgnoreBots = "AutoReplyIgnoreBots";
+    public static final String AutoReplyMessageLabel = "AutoReplyMessageLabel";
+    public static final String AutoReplyCooldownLabel = "AutoReplyCooldownLabel";
+    public static final String AutoReplyExcludedChats = "AutoReplyExcludedChats";
+    public static final String AutoReplyExcludedChatsDesc = "AutoReplyExcludedChatsDesc";
 }

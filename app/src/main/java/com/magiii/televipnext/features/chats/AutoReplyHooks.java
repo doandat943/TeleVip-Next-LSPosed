@@ -1,0 +1,180 @@
+package com.magiii.televipnext.features.chats;
+
+import android.os.Handler;
+import android.os.Looper;
+
+import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.xposed.ReflectHelper;
+
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Hooks {@code NotificationsController#processNewMessages} to send an automatic Out-of-Office
+ * reply on newly received private messages with strict per-peer cooldown and loop prevention.
+ */
+public final class AutoReplyHooks {
+
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final Map<String, Long> LAST_REPLY_MS = new ConcurrentHashMap<>();
+    private static volatile boolean initialized = false;
+
+    private AutoReplyHooks() {}
+
+    public static void init() {
+        if (initialized) return;
+        initialized = true;
+        try {
+            Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATIONS_CONTROLLER, Utils.classLoader, false);
+            if (ncCls == null) {
+                initialized = false;
+                return;
+            }
+            String mName = Obfuscate.getMethodName("NotificationsController", "processNewMessages");
+            Method target = null;
+            for (Method m : ncCls.getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers())) continue;
+                if (mName.equals(m.getName()) || "processNewMessages".equals(m.getName())) {
+                    Class<?>[] pt = m.getParameterTypes();
+                    if (pt.length >= 1 && ArrayList.class.isAssignableFrom(pt[0])) {
+                        target = m;
+                        break;
+                    }
+                }
+            }
+            if (target == null) return;
+
+            HMethod.hookMethod(target, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    AutoReplyConfig.State cfg = AutoReplyConfig.peek();
+                    if (!cfg.enabled || cfg.replyText == null || cfg.replyText.trim().isEmpty()) return;
+                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof List)) return;
+                    try {
+                        int account = MappedReflect.getInt(param.thisObject, "BaseController", "currentAccount",
+                                UserConfig.getSelectedAccount());
+                        long selfId = UserConfig.getInstance(account).getClientUserId();
+                        List<?> list = (List<?>) param.args[0];
+                        long now = System.currentTimeMillis();
+
+                        for (Object rawMsgObj : list) {
+                            if (rawMsgObj == null) continue;
+                            Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
+                            if (owner == null) continue;
+                            boolean isOut = MappedReflect.getBoolean(owner, "TLRPC$Message", "out", false);
+                            long dialogId = resolveDialogId(rawMsgObj, owner);
+                            if (dialogId == 0L) continue;
+
+                            // Ignore messages older than 90s (sync backlog on reconnect)
+                            int msgDateSec = MappedReflect.getInt(owner, "TLRPC$Message", "date", 0);
+                            if (msgDateSec > 0 && Math.abs((now / 1000L) - msgDateSec) > 90L) continue;
+
+                            boolean isBot = dialogId > 0L && isBotUser(account, dialogId);
+                            String key = account + ":" + dialogId;
+                            long lastTs = LAST_REPLY_MS.getOrDefault(key, 0L);
+                            if (!AutoReplyConfig.shouldAutoReply(cfg, dialogId, selfId, isOut, isBot, lastTs, now)) {
+                                continue;
+                            }
+                            LAST_REPLY_MS.put(key, now);
+                            final String reply = cfg.replyText.trim();
+                            final int fAcc = account;
+                            final long fDid = dialogId;
+                            MAIN.postDelayed(() -> sendPlainText(fAcc, fDid, reply), 900L);
+                        }
+                    } catch (Throwable t) {
+                        Logger.e(t);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            initialized = false;
+            Logger.e(t);
+        }
+    }
+
+    private static long resolveDialogId(Object rawMsgObj, Object owner) {
+        try {
+            String mName = Obfuscate.getMethodName("MessageObject", "getDialogId");
+            Method m = ReflectHelper.findMethodExactIfExists(rawMsgObj.getClass(), mName);
+            if (m != null) {
+                Object r = m.invoke(rawMsgObj);
+                if (r instanceof Long && (Long) r != 0L) return (Long) r;
+            }
+        } catch (Throwable ignored) {}
+        Object peerId = MappedReflect.getObject(owner, "TLRPC$Message", "peer_id");
+        if (peerId != null) {
+            long uid = MappedReflect.getLong(peerId, "TLRPC$Peer", "user_id", 0L);
+            if (uid > 0L) return uid;
+            long cid = MappedReflect.getLong(peerId, "TLRPC$Peer", "chat_id", 0L);
+            if (cid > 0L) return -cid;
+            long chid = MappedReflect.getLong(peerId, "TLRPC$Peer", "channel_id", 0L);
+            if (chid > 0L) return -chid;
+        }
+        return 0L;
+    }
+
+    private static boolean isBotUser(int account, long userId) {
+        try {
+            MessagesController mc = MessagesController.getInstance(account);
+            if (mc == null) return false;
+            Object user = mc.getUser(userId);
+            return user != null && MappedReflect.getBoolean(user, "TLRPC$User", "bot", false);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void sendPlainText(int account, long peerId, String text) {
+        try {
+            Class<?> smhCls = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
+            Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
+            if (smhCls == null || paramsCls == null) return;
+            String getInst = Obfuscate.getMethodName("SendMessagesHelper", "getInstance");
+            Object smh = ReflectHelper.callStaticMethod(smhCls, getInst, account);
+            if (smh == null) return;
+
+            String ofText = Obfuscate.getMethodName("SendMessageParams", "of");
+            Object params = null;
+            for (Method m : paramsCls.getDeclaredMethods()) {
+                if (!Modifier.isStatic(m.getModifiers())) continue;
+                if (!ofText.equals(m.getName()) && !"of".equals(m.getName())) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length >= 2 && pt[0] == String.class && pt[1] == long.class) {
+                    Object[] args = new Object[pt.length];
+                    args[0] = text;
+                    args[1] = peerId;
+                    for (int i = 2; i < pt.length; i++) {
+                        if (pt[i] == boolean.class) args[i] = false;
+                        else if (pt[i] == int.class) args[i] = 0;
+                        else if (pt[i] == long.class) args[i] = 0L;
+                    }
+                    m.setAccessible(true);
+                    params = m.invoke(null, args);
+                    if (params != null) break;
+                }
+            }
+            if (params == null) return;
+            String sendM = Obfuscate.getMethodName("SendMessagesHelper", "sendMessage");
+            Method sendMethod = ReflectHelper.findMethodExactIfExists(smhCls, sendM, paramsCls);
+            if (sendMethod != null) {
+                sendMethod.setAccessible(true);
+                sendMethod.invoke(smh, params);
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+}

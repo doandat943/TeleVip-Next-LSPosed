@@ -1,0 +1,221 @@
+package com.magiii.televipnext.features.chats;
+
+import android.app.Activity;
+import android.content.Context;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+
+import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.settings.ui.UiDialog;
+import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog;
+import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.XposedCompat;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.Locale;
+
+/**
+ * Chat mute safety hooks:
+ * <ul>
+ *     <li><b>Mute / Unmute Lock (FR-059)</b>: intercepts {@code NotificationsController#muteDialog}
+ *         and {@code muteUntil} toggles for groups/channels to ask for confirmation before changing
+ *         mute state.</li>
+ *     <li><b>Hide Bottom Mute/Unmute Bar (FR-060)</b>: hides the bottom overlay bar in channels and
+ *         groups when it displays a Mute/Unmute action, keeping Join/Start/Unblock bars intact.</li>
+ * </ul>
+ */
+public final class ChatMuteGuardHooks {
+
+    private static final ThreadLocal<Boolean> BYPASS_MUTE_LOCK = new ThreadLocal<>();
+    private static volatile boolean initialized = false;
+
+    private ChatMuteGuardHooks() {}
+
+    public static void init() {
+        if (initialized) return;
+        initialized = true;
+        try {
+            hookMuteLock();
+            hookBottomMuteBar();
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    public static boolean isLockMuteEnabled() {
+        return ConfigManager.lockMuteToggle != null && ConfigManager.lockMuteToggle.isEnable();
+    }
+
+    public static boolean isHideBottomMuteBarEnabled() {
+        return ConfigManager.hideBottomMuteBar != null && ConfigManager.hideBottomMuteBar.isEnable();
+    }
+
+    /** Pure-Java classifier identifying Mute/Unmute button labels across major languages. */
+    public static boolean isMuteBarLabel(CharSequence text) {
+        if (text == null) return false;
+        String s = text.toString().trim().toLowerCase(Locale.ROOT);
+        if (s.isEmpty() || s.length() > 32) return false;
+        return s.equals("mute") || s.equals("unmute")
+                || s.equals("mute notifications") || s.equals("unmute notifications")
+                || s.equals("tắt tiếng") || s.equals("bật tiếng")
+                || s.equals("tắt thông báo") || s.equals("bật thông báo")
+                || s.equals("выключить звук") || s.equals("включить звук")
+                || s.equals("без звука") || s.equals("со звуком")
+                || s.equals("静音") || s.equals("取消静音") || s.equals("開啟通知") || s.equals("關閉通知")
+                || s.equals("ミュート") || s.equals("ミュート解除")
+                || s.equals("silenciar") || s.equals("activar sonido")
+                || s.equals("stummschalten") || s.equals("ton an");
+    }
+
+    private static void hookMuteLock() {
+        Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATIONS_CONTROLLER, Utils.classLoader, false);
+        if (ncCls == null) return;
+        for (Method m : ncCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers())) continue;
+            String n = m.getName();
+            Class<?>[] pt = m.getParameterTypes();
+            boolean isMuteMethod = "muteDialog".equals(n)
+                    || "muteUntil".equals(n)
+                    || (n.toLowerCase(Locale.ROOT).contains("mute")
+                        && pt.length >= 2 && pt[0] == long.class);
+            if (!isMuteMethod) continue;
+
+            HMethod.hookMethod(m, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (!isLockMuteEnabled()) return;
+                    if (Boolean.TRUE.equals(BYPASS_MUTE_LOCK.get())) return;
+                    if (param.args == null || param.args.length < 2 || !(param.args[0] instanceof Long)) return;
+                    long dialogId = (Long) param.args[0];
+                    // Guard groups & channels (negative dialogIds) where accidental unmute is painful
+                    if (dialogId >= 0L) return;
+
+                    Activity act = Utils.getCurrentActivity();
+                    if (act == null || act.isFinishing()) return;
+
+                    param.setResult(null);
+                    final Object target = param.thisObject;
+                    final Object[] clonedArgs = param.args.clone();
+                    final Method methodRef = m;
+                    String title = LocalDialogCatalog.resolvePeerTitle(dialogId);
+                    String msg = title != null && !title.isEmpty()
+                            ? String.format(Locale.getDefault(), Translator.get(Keys.LockMuteConfirmMsg), title)
+                            : Translator.get(Keys.LockMuteConfirmGeneric);
+
+                    act.runOnUiThread(() -> {
+                        try {
+                            new UiDialog.Builder(act)
+                                    .setTitle(Translator.get(Keys.LockMuteToggle))
+                                    .setMessage(msg)
+                                    .setPositiveButton(Translator.get(Keys.Done), () -> {
+                                        BYPASS_MUTE_LOCK.set(Boolean.TRUE);
+                                        try {
+                                            methodRef.setAccessible(true);
+                                            methodRef.invoke(target, clonedArgs);
+                                        } catch (Throwable t) {
+                                            Logger.e(t);
+                                        } finally {
+                                            BYPASS_MUTE_LOCK.remove();
+                                        }
+                                    })
+                                    .setNegativeButton(Translator.get(Keys.Cancel), null)
+                                    .show();
+                        } catch (Throwable t) {
+                            Logger.e(t);
+                        }
+                    });
+                }
+            });
+        }
+    }
+
+    private static void hookBottomMuteBar() {
+        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+        if (chatCls == null) return;
+
+        // Hook ChatActivity#updateBottomOverlay() (or mapped name) plus createView
+        Method updateMethod = ReflectHelper.findMethodInHierarchy(chatCls, "updateBottomOverlay");
+        if (updateMethod != null) {
+            HMethod.hookMethod(updateMethod, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (!isHideBottomMuteBarEnabled()) return;
+                    applyBottomMuteBarHide(param.thisObject);
+                }
+            });
+        }
+
+        String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
+        Method createView = ReflectHelper.findMethodInHierarchy(chatCls, createViewName, Context.class);
+        if (createView != null) {
+            HMethod.hookMethod(createView, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (!isHideBottomMuteBarEnabled()) return;
+                    if (param.getResult() instanceof View) {
+                        View root = (View) param.getResult();
+                        root.post(() -> applyBottomMuteBarHide(param.thisObject));
+                    }
+                }
+            });
+        }
+    }
+
+    private static void applyBottomMuteBarHide(Object chatActivity) {
+        if (chatActivity == null) return;
+        try {
+            // Check known field names first, then scan FrameLayout/View overlay fields
+            for (String fname : new String[]{"bottomOverlay", "bottomOverlayChat"}) {
+                Field f = ReflectHelper.findFieldIfExists(chatActivity.getClass(), fname);
+                if (f != null) {
+                    f.setAccessible(true);
+                    Object v = f.get(chatActivity);
+                    if (v instanceof View && containsMuteLabel((View) v)) {
+                        ((View) v).setVisibility(View.GONE);
+                        return;
+                    }
+                }
+            }
+            // R8 fallback: inspect ChatActivity's direct View fields with small bottom-bar height
+            for (Field f : chatActivity.getClass().getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                if (!View.class.isAssignableFrom(f.getType())) continue;
+                f.setAccessible(true);
+                Object obj = f.get(chatActivity);
+                if (!(obj instanceof ViewGroup)) continue;
+                ViewGroup vg = (ViewGroup) obj;
+                if (vg.getVisibility() != View.VISIBLE) continue;
+                if (vg.getChildCount() >= 1 && vg.getChildCount() <= 4 && containsMuteLabel(vg)) {
+                    vg.setVisibility(View.GONE);
+                    return;
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static boolean containsMuteLabel(View view) {
+        if (view == null) return false;
+        if (view instanceof TextView) {
+            return isMuteBarLabel(((TextView) view).getText());
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) view;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                if (containsMuteLabel(vg.getChildAt(i))) return true;
+            }
+        }
+        return false;
+    }
+}
