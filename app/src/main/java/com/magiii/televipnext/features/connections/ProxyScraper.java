@@ -12,6 +12,7 @@ import android.widget.Toast;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
@@ -84,12 +85,6 @@ public final class ProxyScraper {
     private static final long REQUEST_TIMEOUT_MS = 12_000L;
     private static final long PER_CHANNEL_TIMEOUT_MS = 8_000L;
     private static final long MAX_SESSION_TIMEOUT_MS = 35_000L;
-    private static final int MAX_WALK_DEPTH = 7;
-    private static final int MAX_WALK_ELEMENTS = 64;
-
-    private static final Pattern PROXY_LINK_PATTERN = Pattern.compile(
-            "(?:tg://proxy|https?://(?:t|telegram)\\.me/proxy)\\?[^\"'<>\\s]+",
-            Pattern.CASE_INSENSITIVE);
 
     private static final Map<Object, ActivityState> ACTIVITY_STATES =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -123,8 +118,8 @@ public final class ProxyScraper {
             this.server = server;
             this.port = port;
             this.secret = secret;
-            this.canonicalUrl = "https://t.me/proxy?server=" + percentEncode(server)
-                    + "&port=" + port + "&secret=" + percentEncode(secret);
+            this.canonicalUrl = "https://t.me/proxy?server=" + ProxyScraperParser.percentEncode(server)
+                    + "&port=" + port + "&secret=" + ProxyScraperParser.percentEncode(secret);
         }
 
         public String dedupKey() {
@@ -159,7 +154,7 @@ public final class ProxyScraper {
         void onResult(ChannelVerifyResult result);
     }
 
-    private static final class ResolvedChannel {
+    static final class ResolvedChannel {
         final long channelId;
         final long accessHash;
         final String canonicalUsername;
@@ -270,7 +265,7 @@ public final class ProxyScraper {
             if (reqId <= 0) return;
             synchronized (lock) {
                 if (completed.get()) {
-                    cancelMtprotoRequest(connMgr, reqId);
+                    ProxyScraperMtproto.cancelMtprotoRequest(connMgr, reqId);
                 } else {
                     activeReqIds.add(reqId);
                 }
@@ -291,7 +286,7 @@ public final class ProxyScraper {
                 activeReqIds.clear();
             }
             for (int id : ids) {
-                cancelMtprotoRequest(connMgr, id);
+                ProxyScraperMtproto.cancelMtprotoRequest(connMgr, id);
             }
         }
 
@@ -452,7 +447,7 @@ public final class ProxyScraper {
                 if (!done.compareAndSet(false, true)) return;
                 int id = currentReqId.getAndSet(0);
                 session.untrackRequest(id);
-                cancelMtprotoRequest(session.connMgr, id);
+                ProxyScraperMtproto.cancelMtprotoRequest(session.connMgr, id);
                 // Per-channel timeout is transient — never mark channel dead
                 session.onChannelSettled(index, null, false, false);
             };
@@ -1248,13 +1243,6 @@ public final class ProxyScraper {
         return dead;
     }
 
-    static boolean isProxyDead(boolean isCurrent, boolean checking, boolean available, long availableCheckTime) {
-        return !isCurrent && !checking && !available && availableCheckTime > 0L;
-    }
-
-    // -------------------------------------------------------------------------
-    // Public MTProto channel verifier (used by ProxyScraperSheet)
-    // -------------------------------------------------------------------------
 
     public static VerifyHandle verifyChannel(String rawUsername, ChannelVerifyCallback callback) {
         final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -1268,9 +1256,9 @@ public final class ProxyScraper {
             return () -> {};
         }
 
-        final int account = resolveAccountIndex(null);
-        final long userId = resolveUserId(account);
-        final Object connMgr = getConnectionsManagerInstance(account);
+        final int account = ProxyScraperMtproto.resolveAccountIndex(null);
+        final long userId = ProxyScraperMtproto.resolveUserId(account);
+        final Object connMgr = ProxyScraperMtproto.getConnectionsManagerInstance(account);
         if (connMgr == null) {
             mainHandler.post(() -> {
                 if (callback != null) {
@@ -1284,7 +1272,7 @@ public final class ProxyScraper {
         final AtomicInteger activeReqId = new AtomicInteger(0);
         final Runnable timeoutTask = () -> {
             if (!done.compareAndSet(false, true)) return;
-            cancelMtprotoRequest(connMgr, activeReqId.get());
+            ProxyScraperMtproto.cancelMtprotoRequest(connMgr, activeReqId.get());
             if (callback != null) {
                 callback.onResult(new ChannelVerifyResult(cleaned, VerifyStatus.NETWORK_ERROR, 0));
             }
@@ -1293,7 +1281,7 @@ public final class ProxyScraper {
         final VerifyHandle handle = () -> {
             if (done.compareAndSet(false, true)) {
                 mainHandler.removeCallbacks(timeoutTask);
-                cancelMtprotoRequest(connMgr, activeReqId.get());
+                ProxyScraperMtproto.cancelMtprotoRequest(connMgr, activeReqId.get());
             }
         };
 
@@ -1324,7 +1312,7 @@ public final class ProxyScraper {
             AtomicInteger activeReqId,
             ChannelVerifyCallback complete) {
         try {
-            Object resolveReq = buildResolveUsernameRequest(cleaned);
+            Object resolveReq = ProxyScraperMtproto.buildResolveUsernameRequest(cleaned);
             if (resolveReq == null) {
                 complete.onResult(new ChannelVerifyResult(cleaned, VerifyStatus.NETWORK_ERROR, 0));
                 return;
@@ -1332,15 +1320,15 @@ public final class ProxyScraper {
             Object resolveDelegate = RequestDelegate.run((response, error) -> {
                 if (done.get()) return;
                 if (error != null || response == null) {
-                    String errText = extractTlErrorText(error);
+                    String errText = ProxyScraperMtproto.extractTlErrorText(error);
                     VerifyStatus status = isPermanentChannelError(errText)
                             ? VerifyStatus.NOT_FOUND
                             : VerifyStatus.NETWORK_ERROR;
-                    Logger.w("ProxyScraper.verifyChannel(@" + cleaned + ") resolve failed: " + formatTlError(error));
+                    Logger.w("ProxyScraper.verifyChannel(@" + cleaned + ") resolve failed: " + ProxyScraperMtproto.formatTlError(error));
                     complete.onResult(new ChannelVerifyResult(cleaned, status, 0));
                     return;
                 }
-                ResolvedChannel channel = extractChannelFromResolvedPeer(response);
+                ResolvedChannel channel = ProxyScraperMtproto.extractChannelFromResolvedPeer(response);
                 if (channel == null) {
                     complete.onResult(new ChannelVerifyResult(cleaned, VerifyStatus.NOT_FOUND, 0));
                     return;
@@ -1354,7 +1342,7 @@ public final class ProxyScraper {
                 }
                 verifyChannelHistory(userId, connMgr, resolvedName, channel, false, done, activeReqId, complete);
             });
-            int reqId = sendMtprotoRequest(connMgr, resolveReq, resolveDelegate);
+            int reqId = ProxyScraperMtproto.sendMtprotoRequest(connMgr, resolveReq, resolveDelegate);
             if (reqId < 0) {
                 complete.onResult(new ChannelVerifyResult(cleaned, VerifyStatus.NETWORK_ERROR, 0));
             } else {
@@ -1379,7 +1367,7 @@ public final class ProxyScraper {
             String resolvedName = (channel.canonicalUsername != null && !channel.canonicalUsername.isEmpty())
                     ? channel.canonicalUsername
                     : username;
-            Object histReq = buildGetHistoryRequest(channel.channelId, channel.accessHash, HISTORY_LIMIT);
+            Object histReq = ProxyScraperMtproto.buildGetHistoryRequest(channel.channelId, channel.accessHash, HISTORY_LIMIT);
             if (histReq == null) {
                 complete.onResult(new ChannelVerifyResult(resolvedName, VerifyStatus.NETWORK_ERROR, 0));
                 return;
@@ -1392,15 +1380,15 @@ public final class ProxyScraper {
                         verifyChannelResolve(userId, connMgr, username, done, activeReqId, complete);
                         return;
                     }
-                    String errText = extractTlErrorText(hErr);
+                    String errText = ProxyScraperMtproto.extractTlErrorText(hErr);
                     VerifyStatus status = isPermanentChannelError(errText)
                             ? VerifyStatus.NOT_FOUND
                             : VerifyStatus.NETWORK_ERROR;
-                    Logger.w("ProxyScraper.verifyChannel(@" + resolvedName + ") history failed: " + formatTlError(hErr));
+                    Logger.w("ProxyScraper.verifyChannel(@" + resolvedName + ") history failed: " + ProxyScraperMtproto.formatTlError(hErr));
                     complete.onResult(new ChannelVerifyResult(resolvedName, status, 0));
                     return;
                 }
-                List<?> messages = extractMessagesList(hResp);
+                List<?> messages = ProxyScraperMtproto.extractMessagesList(hResp);
                 List<ScrapedProxy> scraped = extractProxiesFromMessages(messages, MAX_IMPORT_PER_SCRAPE);
                 if (scraped.isEmpty()) {
                     complete.onResult(new ChannelVerifyResult(resolvedName, VerifyStatus.NO_PROXIES, 0));
@@ -1408,7 +1396,7 @@ public final class ProxyScraper {
                     complete.onResult(new ChannelVerifyResult(resolvedName, VerifyStatus.OK, scraped.size()));
                 }
             });
-            int histReqId = sendMtprotoRequest(connMgr, histReq, histDelegate);
+            int histReqId = ProxyScraperMtproto.sendMtprotoRequest(connMgr, histReq, histDelegate);
             if (histReqId < 0) {
                 complete.onResult(new ChannelVerifyResult(resolvedName, VerifyStatus.NETWORK_ERROR, 0));
             } else {
@@ -1426,15 +1414,15 @@ public final class ProxyScraper {
 
     private static void onScrapeClicked(Object activity, ActivityState state) {
         if (state.scraping) return;
-        int account = resolveAccountIndex(activity);
-        Object connMgr = getConnectionsManagerInstance(account);
+        int account = ProxyScraperMtproto.resolveAccountIndex(activity);
+        Object connMgr = ProxyScraperMtproto.getConnectionsManagerInstance(account);
         if (connMgr == null) {
             showToast(resolveToastContext(state), Translator.get(Keys.ProxyScraperFailed));
             return;
         }
 
         List<String> channels = getConfiguredChannels();
-        long userId = resolveUserId(account);
+        long userId = ProxyScraperMtproto.resolveUserId(account);
         Set<String> existingKeys = collectExistingProxyKeys();
         int maxCount = ProxyScraperConfig.getMaxCount();
         int fetchMode = ProxyScraperConfig.getFetchMode();
@@ -1466,7 +1454,7 @@ public final class ProxyScraper {
 
     private static void resolveChannelAndFetch(ChannelTask task) {
         try {
-            Object req = buildResolveUsernameRequest(task.username);
+            Object req = ProxyScraperMtproto.buildResolveUsernameRequest(task.username);
             if (req == null) {
                 Logger.w("ProxyScraper: failed building TL_contacts_resolveUsername");
                 task.settle(null, false, false);
@@ -1475,12 +1463,12 @@ public final class ProxyScraper {
             Object delegate = RequestDelegate.run((response, error) -> {
                 if (task.done.get() || task.session.completed.get()) return;
                 if (error != null || response == null) {
-                    Logger.w("ProxyScraper: resolveUsername(@" + task.username + ") failed: " + formatTlError(error));
-                    boolean dead = isPermanentChannelError(extractTlErrorText(error));
+                    Logger.w("ProxyScraper: resolveUsername(@" + task.username + ") failed: " + ProxyScraperMtproto.formatTlError(error));
+                    boolean dead = isPermanentChannelError(ProxyScraperMtproto.extractTlErrorText(error));
                     task.settle(null, false, dead);
                     return;
                 }
-                ResolvedChannel channel = extractChannelFromResolvedPeer(response);
+                ResolvedChannel channel = ProxyScraperMtproto.extractChannelFromResolvedPeer(response);
                 if (channel == null) {
                     Logger.w("ProxyScraper: could not extract channel @" + task.username);
                     task.settle(null, false, true);
@@ -1489,7 +1477,7 @@ public final class ProxyScraper {
                 saveCachedChannel(task.session.userId, task.username, channel);
                 fetchChannelHistory(task, channel, false);
             });
-            int reqId = sendMtprotoRequest(task.session.connMgr, req, delegate);
+            int reqId = ProxyScraperMtproto.sendMtprotoRequest(task.session.connMgr, req, delegate);
             if (reqId < 0) {
                 task.settle(null, false, false);
             } else {
@@ -1503,7 +1491,7 @@ public final class ProxyScraper {
 
     private static void fetchChannelHistory(ChannelTask task, ResolvedChannel channel, boolean allowCacheRetry) {
         try {
-            Object req = buildGetHistoryRequest(channel.channelId, channel.accessHash, task.session.perChannelLimit);
+            Object req = ProxyScraperMtproto.buildGetHistoryRequest(channel.channelId, channel.accessHash, task.session.perChannelLimit);
             if (req == null) {
                 Logger.w("ProxyScraper: failed building TL_messages_getHistory");
                 task.settle(null, false, false);
@@ -1517,19 +1505,19 @@ public final class ProxyScraper {
                         resolveChannelAndFetch(task);
                         return;
                     }
-                    Logger.w("ProxyScraper: getHistory(@" + task.username + ") failed: " + formatTlError(error));
-                    boolean dead = isPermanentChannelError(extractTlErrorText(error));
+                    Logger.w("ProxyScraper: getHistory(@" + task.username + ") failed: " + ProxyScraperMtproto.formatTlError(error));
+                    boolean dead = isPermanentChannelError(ProxyScraperMtproto.extractTlErrorText(error));
                     task.settle(null, false, dead);
                     return;
                 }
 
-                List<?> messages = extractMessagesList(response);
+                List<?> messages = ProxyScraperMtproto.extractMessagesList(response);
                 // Extract plenty per channel so already-saved proxies don't starve fresh ones
                 int extractCap = Math.max(task.session.maxCount * 2, 60);
                 List<ScrapedProxy> scraped = extractProxiesFromMessages(messages, extractCap);
                 task.settle(scraped, true, scraped.isEmpty());
             });
-            int reqId = sendMtprotoRequest(task.session.connMgr, req, delegate);
+            int reqId = ProxyScraperMtproto.sendMtprotoRequest(task.session.connMgr, req, delegate);
             if (reqId < 0) {
                 task.settle(null, false, false);
             } else {
@@ -1541,262 +1529,6 @@ public final class ProxyScraper {
         }
     }
 
-    private static Object buildResolveUsernameRequest(String username) {
-        try {
-            Class<?> cls = ClassLoad.getClass(ClassNames.TL_CONTACTS_RESOLVE_USERNAME, Utils.classLoader, false);
-            if (cls == null) return null;
-            Object req = ClassLoad.instantiateTlClass(
-                    cls, Obfuscate.getTlDiscriminator(ClassNames.TL_CONTACTS_RESOLVE_USERNAME));
-            if (req == null) return null;
-            Field f = findMappedField(cls, "TL_contacts_resolveUsername", "username");
-            if (f == null) return null;
-            f.set(req, username);
-            return req;
-        } catch (Throwable t) {
-            Logger.e(t);
-            return null;
-        }
-    }
-
-    private static ResolvedChannel extractChannelFromResolvedPeer(Object resolvedPeer) {
-        try {
-            Class<?> cls = resolvedPeer.getClass();
-            Field chatsField = findMappedField(cls, "TL_contacts_resolvedPeer", "chats");
-            List<?> chats = null;
-            if (chatsField != null) {
-                Object v = chatsField.get(resolvedPeer);
-                if (v instanceof List) chats = (List<?>) v;
-            }
-            if (chats == null || chats.isEmpty()) {
-                // Fallback: find any non-empty List containing a TLRPC$Chat instance
-                Class<?> chatCls = ClassLoad.getClass(ClassNames.TLRPC_CHAT, Utils.classLoader, false);
-                for (Field f : cls.getDeclaredFields()) {
-                    if (Modifier.isStatic(f.getModifiers()) || !List.class.isAssignableFrom(f.getType())) continue;
-                    f.setAccessible(true);
-                    Object v = f.get(resolvedPeer);
-                    if (v instanceof List && !((List<?>) v).isEmpty()) {
-                        Object first = ((List<?>) v).get(0);
-                        if (chatCls == null || chatCls.isInstance(first)) {
-                            chats = (List<?>) v;
-                            break;
-                        }
-                    }
-                }
-            }
-            if (chats == null || chats.isEmpty()) return null;
-
-            Object chat = chats.get(0);
-            if (chat == null) return null;
-
-            long id = readLongField(chat, "TLRPC$Chat", "id");
-            long accessHash = readLongField(chat, "TLRPC$Chat", "access_hash");
-            if (id == 0L) return null;
-            String canonicalUsername = readStringField(chat, "TLRPC$Chat", "username");
-            if (canonicalUsername != null) {
-                canonicalUsername = ProxyScraperConfig.normalizeChannelToken(canonicalUsername);
-            }
-            return new ResolvedChannel(id, accessHash, canonicalUsername);
-        } catch (Throwable t) {
-            Logger.e(t);
-            return null;
-        }
-    }
-
-    private static Object buildGetHistoryRequest(long channelId, long accessHash, int limit) {
-        try {
-            Class<?> inputPeerCls = ClassLoad.getClass(ClassNames.TL_INPUT_PEER_CHANNEL, Utils.classLoader, false);
-            Class<?> reqCls = ClassLoad.getClass(ClassNames.TL_MESSAGES_GET_HISTORY, Utils.classLoader, false);
-            if (inputPeerCls == null || reqCls == null) return null;
-
-            Object inputPeer = ClassLoad.instantiateTlClass(
-                    inputPeerCls, Obfuscate.getTlDiscriminator(ClassNames.TL_INPUT_PEER_CHANNEL));
-            if (inputPeer == null) return null;
-            if (!writeLongField(inputPeer, "TLRPC$InputPeer", "channel_id", channelId)) return null;
-            writeLongField(inputPeer, "TLRPC$InputPeer", "access_hash", accessHash);
-
-            Object req = ClassLoad.instantiateTlClass(
-                    reqCls, Obfuscate.getTlDiscriminator(ClassNames.TL_MESSAGES_GET_HISTORY));
-            if (req == null) return null;
-            Field peerField = findMappedField(reqCls, "TL_messages_getHistory", "peer");
-            if (peerField == null) {
-                for (Field f : reqCls.getDeclaredFields()) {
-                    if (!Modifier.isStatic(f.getModifiers()) && f.getType().isAssignableFrom(inputPeerCls)) {
-                        f.setAccessible(true);
-                        peerField = f;
-                        break;
-                    }
-                }
-            }
-            if (peerField == null) return null;
-            peerField.set(req, inputPeer);
-
-            Field limitField = findMappedField(reqCls, "TL_messages_getHistory", "limit");
-            if (limitField != null) {
-                limitField.setInt(req, limit);
-            }
-            return req;
-        } catch (Throwable t) {
-            Logger.e(t);
-            return null;
-        }
-    }
-
-    private static List<?> extractMessagesList(Object response) {
-        if (response == null) return Collections.emptyList();
-        try {
-            Class<?> cls = response.getClass();
-            Field f = findMappedField(cls, "TLRPC$messages_Messages", "messages");
-            if (f != null) {
-                Object v = f.get(response);
-                if (v instanceof List) return (List<?>) v;
-            }
-            Class<?> msgCls = ClassLoad.getClass(ClassNames.MESSAGE, Utils.classLoader, false);
-            for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
-                for (Field cand : c.getDeclaredFields()) {
-                    if (Modifier.isStatic(cand.getModifiers()) || !List.class.isAssignableFrom(cand.getType())) {
-                        continue;
-                    }
-                    cand.setAccessible(true);
-                    Object v = cand.get(response);
-                    if (v instanceof List && !((List<?>) v).isEmpty()) {
-                        Object first = ((List<?>) v).get(0);
-                        if (msgCls == null || msgCls.isInstance(first)) {
-                            return (List<?>) v;
-                        }
-                    }
-                }
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
-        return Collections.emptyList();
-    }
-
-    private static Object getConnectionsManagerInstance(int account) {
-        try {
-            Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
-            if (cmCls == null) return null;
-            String getInst = Obfuscate.getMethodName("ConnectionsManager", "getInstance");
-            Method m = ReflectHelper.findMethodExactIfExists(cmCls, getInst, int.class);
-            if (m == null && !"getInstance".equals(getInst)) {
-                m = ReflectHelper.findMethodExactIfExists(cmCls, "getInstance", int.class);
-            }
-            if (m == null) return null;
-            m.setAccessible(true);
-            return m.invoke(null, account);
-        } catch (Throwable t) {
-            Logger.e(t);
-            return null;
-        }
-    }
-
-    private static int sendMtprotoRequest(Object connMgr, Object req, Object delegate) {
-        if (connMgr == null || req == null || delegate == null) return -1;
-        try {
-            Class<?> tlObjCls = ClassLoad.getClass(ClassNames.TL_OBJECT, Utils.classLoader, false);
-            Class<?> delCls = ClassLoad.getClass(ClassNames.REQUEST_DELEGATE, Utils.classLoader, false);
-            String sendName = Obfuscate.getMethodName("ConnectionsManager", "sendRequest");
-            Method m = null;
-            if (tlObjCls != null && delCls != null) {
-                m = ReflectHelper.findMethodExactIfExists(connMgr.getClass(), sendName, tlObjCls, delCls);
-                if (m == null && !"sendRequest".equals(sendName)) {
-                    m = ReflectHelper.findMethodExactIfExists(connMgr.getClass(), "sendRequest", tlObjCls, delCls);
-                }
-            }
-            if (m == null) {
-                Object res = ReflectHelper.callMethod(connMgr, sendName, req, delegate);
-                return res instanceof Integer ? (Integer) res : 0;
-            }
-            m.setAccessible(true);
-            Object res = m.invoke(connMgr, req, delegate);
-            return res instanceof Integer ? (Integer) res : 0;
-        } catch (Throwable t) {
-            Logger.e(t);
-            return -1;
-        }
-    }
-
-    private static void cancelMtprotoRequest(Object connMgr, int reqId) {
-        if (connMgr == null || reqId <= 0) return;
-        try {
-            Method cancel = ReflectHelper.findMethodExactIfExists(
-                    connMgr.getClass(), "cancelRequest", int.class, boolean.class);
-            if (cancel != null) {
-                cancel.setAccessible(true);
-                cancel.invoke(connMgr, reqId, true);
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    private static String extractTlErrorText(Object error) {
-        if (error == null) return "";
-        try {
-            Field textF = ReflectHelper.findFieldIfExists(error.getClass(), "text");
-            if (textF != null) {
-                textF.setAccessible(true);
-                Object v = textF.get(error);
-                if (v != null) return v.toString();
-            }
-        } catch (Throwable ignored) {}
-        return error.toString();
-    }
-
-    static boolean isPermanentChannelError(String errorText) {
-        if (errorText == null || errorText.isEmpty()) return false;
-        String upper = errorText.toUpperCase(Locale.US);
-        return upper.contains("USERNAME_NOT_OCCUPIED")
-                || upper.contains("USERNAME_INVALID")
-                || upper.contains("CHANNEL_INVALID")
-                || upper.contains("CHANNEL_PRIVATE")
-                || upper.contains("PEER_ID_INVALID")
-                || upper.contains("CHAT_INVALID")
-                || upper.contains("CHAT_ID_INVALID");
-    }
-
-    private static String formatTlError(Object error) {
-        if (error == null) return "null";
-        try {
-            Field codeF = ReflectHelper.findFieldIfExists(error.getClass(), "code");
-            Field textF = ReflectHelper.findFieldIfExists(error.getClass(), "text");
-            if (codeF != null && textF != null) {
-                codeF.setAccessible(true);
-                textF.setAccessible(true);
-                return codeF.get(error) + " " + textF.get(error);
-            }
-        } catch (Throwable ignored) {}
-        return error.toString();
-    }
-
-    private static int resolveAccountIndex(Object activity) {
-        if (activity != null) {
-            for (Class<?> c = activity.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                try {
-                    Field f = c.getDeclaredField("currentAccount");
-                    if (f.getType() == int.class && !Modifier.isStatic(f.getModifiers())) {
-                        f.setAccessible(true);
-                        int acct = f.getInt(activity);
-                        if (acct >= 0) return acct;
-                    }
-                } catch (Throwable ignored) {}
-            }
-        }
-        try {
-            return UserConfig.getSelectedAccount();
-        } catch (Throwable ignored) {
-            return 0;
-        }
-    }
-
-    private static long resolveUserId(int account) {
-        try {
-            UserConfig uc = UserConfig.getInstance(account);
-            if (uc != null) {
-                long uid = uc.getClientUserId();
-                if (uid > 0L) return uid;
-            }
-        } catch (Throwable ignored) {}
-        return account;
-    }
 
     private static Set<String> collectExistingProxyKeys() {
         Set<String> keys = new HashSet<>();
@@ -2069,301 +1801,53 @@ public final class ProxyScraper {
      * {@code existingProxyKeys} and deduplicating across channels) using either round-robin
      * interleaving or sequential channel priority.
      */
+
+    // -------------------------------------------------------------------------
+    // Delegators to ProxyScraperParser & MappedReflect helpers
+    // -------------------------------------------------------------------------
+
+    static boolean isProxyDead(boolean isCurrent, boolean checking, boolean available, long availableCheckTime) {
+        return ProxyScraperParser.isProxyDead(isCurrent, checking, available, availableCheckTime);
+    }
+
+    static boolean isPermanentChannelError(String errorText) {
+        return ProxyScraperParser.isPermanentChannelError(errorText);
+    }
+
     static List<ScrapedProxy> selectProxies(
-            List<List<ScrapedProxy>> perChannelLists,
-            Set<String> existingProxyKeys,
+            List<List<ScrapedProxy>> perChannel,
+            Set<String> existingKeys,
             int maxCount,
             int fetchMode) {
-        if (perChannelLists == null || perChannelLists.isEmpty() || maxCount <= 0) {
-            return Collections.emptyList();
-        }
-        Set<String> existing = existingProxyKeys != null ? existingProxyKeys : Collections.emptySet();
-        Set<String> seen = new HashSet<>();
-        List<ScrapedProxy> out = new ArrayList<>(Math.min(maxCount, 64));
-
-        if (ProxyScraperConfig.sanitizeFetchMode(fetchMode) == ProxyScraperConfig.MODE_SEQUENTIAL) {
-            for (List<ScrapedProxy> list : perChannelLists) {
-                if (list == null) continue;
-                for (ScrapedProxy sp : list) {
-                    if (sp == null) continue;
-                    String key = sp.dedupKey();
-                    if (existing.contains(key) || !seen.add(key)) continue;
-                    out.add(sp);
-                    if (out.size() >= maxCount) return out;
-                }
-            }
-            return out;
-        }
-
-        // MODE_ROUND_ROBIN: take one fresh proxy from each channel per round so every source contributes
-        int n = perChannelLists.size();
-        int[] cursors = new int[n];
-        while (out.size() < maxCount) {
-            boolean progressed = false;
-            for (int c = 0; c < n && out.size() < maxCount; c++) {
-                List<ScrapedProxy> list = perChannelLists.get(c);
-                if (list == null) continue;
-                while (cursors[c] < list.size()) {
-                    ScrapedProxy sp = list.get(cursors[c]++);
-                    if (sp == null) continue;
-                    String key = sp.dedupKey();
-                    if (existing.contains(key) || !seen.add(key)) continue;
-                    out.add(sp);
-                    progressed = true;
-                    break;
-                }
-            }
-            if (!progressed) break;
-        }
-        return out;
+        return ProxyScraperParser.selectProxies(perChannel, existingKeys, maxCount, fetchMode);
     }
 
-    /**
-     * Extracts proxy URLs from MTProto {@code messages.getHistory} message objects (already
-     * ordered newest-first). Walks nested {@code reply_markup} inline keyboard buttons,
-     * {@code entities}, and message text without depending on obfuscated field names.
-     */
     static List<ScrapedProxy> extractProxiesFromMessages(List<?> messages, int maxCount) {
-        if (messages == null || messages.isEmpty() || maxCount <= 0) {
-            return Collections.emptyList();
-        }
-        LinkedHashMap<String, ScrapedProxy> unique = new LinkedHashMap<>();
-        IdentityHashMap<Object, Boolean> visited = new IdentityHashMap<>();
-        List<String> rawUrls = new ArrayList<>();
-
-        for (Object msg : messages) {
-            if (msg == null) continue;
-            rawUrls.clear();
-            collectProxyUrlsFromObject(msg, 0, visited, rawUrls);
-            for (String url : rawUrls) {
-                ScrapedProxy parsed = parseProxyUrl(url);
-                if (parsed == null) continue;
-                String key = parsed.dedupKey();
-                if (!unique.containsKey(key)) {
-                    unique.put(key, parsed);
-                    if (unique.size() >= maxCount) {
-                        return new ArrayList<>(unique.values());
-                    }
-                }
-            }
-        }
-        return new ArrayList<>(unique.values());
-    }
-
-    private static void collectProxyUrlsFromObject(
-            Object obj, int depth, IdentityHashMap<Object, Boolean> visited, List<String> out) {
-        if (obj == null || depth > MAX_WALK_DEPTH) return;
-
-        if (obj instanceof CharSequence) {
-            String s = obj.toString();
-            if (s.indexOf('?') >= 0) {
-                Matcher m = PROXY_LINK_PATTERN.matcher(s);
-                while (m.find()) {
-                    out.add(m.group());
-                }
-            }
-            return;
-        }
-
-        Class<?> cls = obj.getClass();
-        if (cls.isPrimitive() || obj instanceof Number || obj instanceof Boolean || obj instanceof Character) {
-            return;
-        }
-        if (visited.put(obj, Boolean.TRUE) != null) return;
-
-        if (obj instanceof Collection) {
-            int count = 0;
-            for (Object elem : (Collection<?>) obj) {
-                if (count++ >= MAX_WALK_ELEMENTS) break;
-                collectProxyUrlsFromObject(elem, depth, visited, out);
-            }
-            return;
-        }
-        if (cls.isArray()) {
-            if (cls.getComponentType() != null && cls.getComponentType().isPrimitive()) return;
-            int len = Math.min(Array.getLength(obj), MAX_WALK_ELEMENTS);
-            for (int i = 0; i < len; i++) {
-                collectProxyUrlsFromObject(Array.get(obj, i), depth, visited, out);
-            }
-            return;
-        }
-
-        String pkg = cls.getName();
-        if (pkg.startsWith("java.") || pkg.startsWith("javax.") || pkg.startsWith("android.")) {
-            return;
-        }
-
-        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
-            String cn = c.getName();
-            if (cn.startsWith("java.") || cn.startsWith("javax.") || cn.startsWith("android.")) break;
-            for (Field f : c.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers())) continue;
-                Class<?> ft = f.getType();
-                if (ft.isPrimitive() || ft == byte[].class || ft == int[].class || ft == long[].class) {
-                    continue;
-                }
-                try {
-                    f.setAccessible(true);
-                    Object val = f.get(obj);
-                    if (val != null) {
-                        collectProxyUrlsFromObject(val, depth + 1, visited, out);
-                    }
-                } catch (Throwable ignored) {}
-            }
-        }
+        return ProxyScraperParser.extractProxiesFromMessages(messages, maxCount);
     }
 
     static ScrapedProxy parseProxyUrl(String url) {
-        if (url == null || url.isEmpty()) return null;
-        int q = url.indexOf('?');
-        if (q < 0 || q + 1 >= url.length()) return null;
-        String query = url.substring(q + 1);
-        int hash = query.indexOf('#');
-        if (hash >= 0) query = query.substring(0, hash);
-
-        String server = null;
-        String portStr = null;
-        String secret = null;
-
-        String[] pairs = query.split("&");
-        for (String pair : pairs) {
-            int eq = pair.indexOf('=');
-            if (eq <= 0) continue;
-            String k = percentDecode(pair.substring(0, eq)).trim().toLowerCase(Locale.US);
-            String v = percentDecode(pair.substring(eq + 1)).trim();
-            if ("server".equals(k) || ("host".equals(k) && server == null)) {
-                server = v;
-            } else if ("port".equals(k)) {
-                portStr = v;
-            } else if ("secret".equals(k)) {
-                secret = v;
-            }
-        }
-
-        if (server == null || portStr == null || secret == null) return null;
-
-        // Strip trailing DNS root dot (e.g. "example.co.uk.") for clean host resolution & dedup
-        while (server.endsWith(".")) {
-            server = server.substring(0, server.length() - 1);
-        }
-        if (server.isEmpty() || server.length() > 253 || containsWhitespaceOrControl(server)) {
-            return null;
-        }
-
-        int port;
-        try {
-            port = Integer.parseInt(portStr);
-        } catch (NumberFormatException ignored) {
-            return null;
-        }
-        if (port < 1 || port > 65535) return null;
-
-        if (secret.length() < 8 || containsWhitespaceOrControl(secret)) {
-            return null;
-        }
-        return new ScrapedProxy(server, port, secret);
+        return ProxyScraperParser.parseProxyUrl(url);
     }
 
-    /**
-     * Decodes {@code %XX} UTF-8 sequences without converting {@code '+'} into spaces
-     * (preserving standard base64 MTProto secrets).
-     */
     static String percentDecode(String s) {
-        if (s == null || s.indexOf('%') < 0) return s != null ? s : "";
-        byte[] buf = new byte[s.length()];
-        int len = 0;
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c == '%' && i + 2 < s.length()) {
-                int hi = Character.digit(s.charAt(i + 1), 16);
-                int lo = Character.digit(s.charAt(i + 2), 16);
-                if (hi >= 0 && lo >= 0) {
-                    buf[len++] = (byte) ((hi << 4) | lo);
-                    i += 2;
-                    continue;
-                }
-            }
-            byte[] utf8 = String.valueOf(c).getBytes(StandardCharsets.UTF_8);
-            if (len + utf8.length > buf.length) {
-                byte[] grown = new byte[Math.max(buf.length * 2, len + utf8.length)];
-                System.arraycopy(buf, 0, grown, 0, len);
-                buf = grown;
-            }
-            System.arraycopy(utf8, 0, buf, len, utf8.length);
-            len += utf8.length;
-        }
-        return new String(buf, 0, len, StandardCharsets.UTF_8);
+        return ProxyScraperParser.percentDecode(s);
     }
 
-    private static String percentEncode(String s) {
-        StringBuilder sb = new StringBuilder(s.length() + 8);
-        byte[] bytes = s.getBytes(StandardCharsets.UTF_8);
-        for (byte b : bytes) {
-            int c = b & 0xFF;
-            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
-                    || c == '-' || c == '_' || c == '.' || c == '~') {
-                sb.append((char) c);
-            } else {
-                sb.append(String.format(Locale.US, "%%%02X", c));
-            }
-        }
-        return sb.toString();
+    static Field findMappedField(Class<?> cls, String ownerKey, String logicalName) {
+        return MappedReflect.resolveField(cls, ownerKey, logicalName);
     }
 
-    private static boolean containsWhitespaceOrControl(String s) {
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c <= 0x20 || c == 0x7F) return true;
-        }
-        return false;
+    static long readLongField(Object obj, String ownerKey, String logicalName) {
+        return MappedReflect.getLong(obj, ownerKey, logicalName, 0L);
     }
 
-    // -------------------------------------------------------------------------
-    // Reflection helpers (obfuscated + unobfuscated clients)
-    // -------------------------------------------------------------------------
-
-    private static Field findMappedField(Class<?> cls, String ownerKey, String logicalName) {
-        String mapped = Obfuscate.getFieldName(ownerKey, logicalName);
-        Field f = ReflectHelper.findFieldIfExists(cls, mapped);
-        if (f == null && !logicalName.equals(mapped)) {
-            f = ReflectHelper.findFieldIfExists(cls, logicalName);
-        }
-        if (f != null) {
-            f.setAccessible(true);
-        }
-        return f;
+    static String readStringField(Object obj, String ownerKey, String logicalName) {
+        return MappedReflect.getString(obj, ownerKey, logicalName);
     }
 
-    private static long readLongField(Object obj, String ownerKey, String logicalName) {
-        Field f = findMappedField(obj.getClass(), ownerKey, logicalName);
-        if (f != null && f.getType() == long.class) {
-            try {
-                return f.getLong(obj);
-            } catch (Throwable ignored) {}
-        }
-        return 0L;
-    }
-
-    private static String readStringField(Object obj, String ownerKey, String logicalName) {
-        Field f = findMappedField(obj.getClass(), ownerKey, logicalName);
-        if (f != null && f.getType() == String.class) {
-            try {
-                Object v = f.get(obj);
-                return v instanceof String ? (String) v : null;
-            } catch (Throwable ignored) {}
-        }
-        return null;
-    }
-
-    private static boolean writeLongField(Object obj, String ownerKey, String logicalName, long value) {
-        Field f = findMappedField(obj.getClass(), ownerKey, logicalName);
-        if (f != null && f.getType() == long.class) {
-            try {
-                f.setLong(obj, value);
-                return true;
-            } catch (Throwable ignored) {}
-        }
-        return false;
+    static boolean writeLongField(Object obj, String ownerKey, String logicalName, long value) {
+        return MappedReflect.setLong(obj, ownerKey, logicalName, value);
     }
 
     private static ActivityState getOrCreateState(Object activity) {
