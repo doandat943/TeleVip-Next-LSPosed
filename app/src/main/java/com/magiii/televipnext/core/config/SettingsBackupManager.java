@@ -99,6 +99,20 @@ public final class SettingsBackupManager {
     }
 
     /**
+     * Applies one of the built-in one-tap {@link QuickSetupPresets.Preset} bundles cleanly without
+     * touching personal Vault or Hidden Chats data.
+     */
+    public static int applyQuickPreset(QuickSetupPresets.Preset preset) {
+        if (preset == null || !ConfigPreferences.isInitialized()) return 0;
+        Map<String, Object> values = QuickSetupPresets.buildPresetValues(preset);
+        if (values.isEmpty()) return 0;
+        boolean written = ConfigPreferences.applyBatch(values, null);
+        if (!written) return 0;
+        reloadAllInMemoryConfigs();
+        return values.size();
+    }
+
+    /**
      * Resets all TeleVip Next settings back to clean defaults (FR-058) while keeping personal
      * account data (Vault SQLite database, Bookmarks, Hidden Chats Vault, Pinned Chats) untouched.
      */

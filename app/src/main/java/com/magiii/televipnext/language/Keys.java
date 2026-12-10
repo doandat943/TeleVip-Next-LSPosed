@@ -1728,4 +1728,15 @@ public class Keys {
     public static final String ChatListUxRenameLocalBtn = "ChatListUxRenameLocalBtn";
     public static final String ChatListUxRenameLocalHint = "ChatListUxRenameLocalHint";
     public static final String LocalPeerAliasesData = "LocalPeerAliasesData";
+
+    // Proxy VPN Guard, Safe Mode (Pause TeleVip) & Quick Setup Presets
+    public static final String ProxyPauseOnVpn = "ProxyPauseOnVpn";
+    public static final String ProxyPauseOnVpnDesc = "ProxyPauseOnVpnDesc";
+    public static final String PauseTeleVipHooks = "PauseTeleVipHooks";
+    public static final String PauseTeleVipHooksDesc = "PauseTeleVipHooksDesc";
+    public static final String QuickPresetsSection = "QuickPresetsSection";
+    public static final String QuickPresetsHint = "QuickPresetsHint";
+    public static final String QuickPresetQuietBtn = "QuickPresetQuietBtn";
+    public static final String QuickPresetPrivacyBtn = "QuickPresetPrivacyBtn";
+    public static final String QuickPresetAppliedToast = "QuickPresetAppliedToast";
 }

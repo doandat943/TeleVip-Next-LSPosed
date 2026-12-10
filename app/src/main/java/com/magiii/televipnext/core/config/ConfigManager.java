@@ -21,6 +21,7 @@ import com.magiii.televipnext.features.connections.CallPeerInfoHook;
 import com.magiii.televipnext.features.connections.DownloadSpeed;
 import com.magiii.televipnext.features.connections.ProxyScraper;
 import com.magiii.televipnext.features.connections.ProxyScraperConfig;
+import com.magiii.televipnext.features.connections.ProxyVpnGuard;
 import com.magiii.televipnext.features.connections.UploadSpeed;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
@@ -240,6 +241,7 @@ public class ConfigManager {
     public static ConfigItem downloadSpeed;
     public static ConfigItem uploadSpeed;
     public static ConfigItem proxyScraper;
+    public static ConfigItem proxyPauseOnVpn;
     public static ConfigItem showCallPeerInfo;
 
     // Tab 3 — Tools: Telegram Premium
@@ -250,6 +252,7 @@ public class ConfigManager {
 
     // Tab 3 — Tools: System & Fixes
     public static ConfigItem systemFixesSettings;
+    public static ConfigItem pauseTeleVipHooks;
     public static ConfigItem hideUpdateApp;
     public static ConfigItem suppressLanguagePopup;
     public static ConfigItem fixStuckMentions;
@@ -627,6 +630,10 @@ public class ConfigManager {
                 ProxyScraper::init);
         items.add(proxyScraper);
 
+        proxyPauseOnVpn = new ConfigItem(ConfigItem.SWITCH, Keys.ProxyPauseOnVpn,
+                ConfigPreferences.getBoolean(Keys.ProxyPauseOnVpn), ProxyVpnGuard::init);
+        items.add(proxyPauseOnVpn);
+
         showCallPeerInfo = new ConfigItem(ConfigItem.SWITCH, Keys.ShowCallPeerInfo,
                 ConfigPreferences.getBoolean(Keys.ShowCallPeerInfo), CallPeerInfoHook::init);
         items.add(showCallPeerInfo);
@@ -656,6 +663,10 @@ public class ConfigManager {
         // =====================================================================
         systemFixesSettings = new ConfigItem(ConfigItem.HEADER, Keys.SystemFixesSettings);
         items.add(systemFixesSettings);
+
+        pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, true,
+                ConfigPreferences.getBoolean(Keys.PauseTeleVipHooks), null);
+        items.add(pauseTeleVipHooks);
 
         hideUpdateApp = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideUpdateApp, true, ConfigPreferences.getBoolean(Keys.HideUpdateApp), HideUpdateApp::init));
         suppressLanguagePopup = new ConfigItem(ConfigItem.SWITCH, Keys.SuppressLanguagePopup,
@@ -1090,7 +1101,15 @@ public class ConfigManager {
         return items;
     }
 
+    public static boolean isTeleVipPaused() {
+        return pauseTeleVipHooks != null && pauseTeleVipHooks.isEnable();
+    }
+
     public static void readFeature() {
+        if (isTeleVipPaused()) {
+            Logger.w("TeleVip Next: Safe Mode (Pause TeleVip) is ON — skipping all feature hooks");
+            return;
+        }
         syncToggleableFeatures();
         if (baseHooksInstalled) return;
         baseHooksInstalled = true;
@@ -1211,6 +1230,27 @@ public class ConfigManager {
             }
             if (CleanLinksConfig.isEnabled()) {
                 CleanLinksHooks.init();
+            }
+            if (PrivacyShieldConfig.isEnabled()) {
+                PrivacyShieldHooks.init();
+            }
+            if (NotificationGuardConfig.isEnabled()) {
+                NotificationGuardHooks.init();
+            }
+            if (AutoForwardConfig.isEnabled()) {
+                AutoForwardHooks.init();
+            }
+            if (ChatUxConfig.isEnabled()) {
+                ChatUxHooks.init();
+            }
+            if (PlaybackConfig.isEnabled()) {
+                PlaybackHooks.init();
+            }
+            if (ChatListUxConfig.isEnabled() || !com.magiii.televipnext.features.ui.LocalPeerAliasStore.getAllSnapshot().isEmpty()) {
+                ChatListUxHooks.init();
+            }
+            if (ProxyVpnGuard.isEnabled()) {
+                ProxyVpnGuard.init();
             }
             if (CustomFontConfig.isEnabled()) {
                 CustomFont.init();

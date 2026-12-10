@@ -25,6 +25,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.magiii.televipnext.core.config.QuickSetupPresets;
 import com.magiii.televipnext.core.config.SettingsBackupCodec;
 import com.magiii.televipnext.core.config.SettingsBackupManager;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
@@ -192,6 +193,60 @@ public final class SettingsBackupSheet {
             importBtnRow.addView(pasteJsonBtn, new LinearLayout.LayoutParams(0, dp(activity, 42), 1f));
             importCard.addView(importBtnRow, matchWrap());
             content.addView(importCard, imCardLp);
+
+            // 4. Quick Setup Presets Card (Quiet & Clean / Privacy Fortress)
+            LinearLayout presetCard = createCard(activity, p);
+            LinearLayout.LayoutParams prCardLp = matchWrap();
+            prCardLp.topMargin = dp(activity, 12);
+
+            TextView presetHeader = createSectionCaption(activity, p, mediumTf, rtl,
+                    Translator.get(Keys.QuickPresetsSection));
+            presetHeader.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 4));
+            presetCard.addView(presetHeader, matchWrap());
+
+            TextView presetHintTv = new TextView(activity);
+            presetHintTv.setText(Translator.get(Keys.QuickPresetsHint));
+            presetHintTv.setTextColor(p.textSecondary);
+            presetHintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            presetHintTv.setLineSpacing(dp(activity, 1.8f), 1f);
+            presetHintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            presetHintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            presetHintTv.setPadding(dp(activity, 16), dp(activity, 2), dp(activity, 16), dp(activity, 4));
+            presetCard.addView(presetHintTv, matchWrap());
+
+            LinearLayout presetBtnRow = new LinearLayout(activity);
+            presetBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+            presetBtnRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            presetBtnRow.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 14));
+
+            TextView quietPresetBtn = createActionPill(activity, p, mediumTf,
+                    Translator.get(Keys.QuickPresetQuietBtn), p.textPrimary, p.nativeMutedPillBg);
+            TextView privacyPresetBtn = createActionPill(activity, p, mediumTf,
+                    Translator.get(Keys.QuickPresetPrivacyBtn), Color.WHITE, p.accentBlue);
+
+            quietPresetBtn.setOnClickListener(v -> {
+                int applied = SettingsBackupManager.applyQuickPreset(QuickSetupPresets.Preset.QUIET_AND_CLEAN);
+                if (applied > 0) {
+                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                            Translator.get(Keys.QuickPresetAppliedToast, Translator.get(Keys.QuickPresetQuietBtn)));
+                    if (onSettingsRestored != null) onSettingsRestored.run();
+                }
+            });
+            privacyPresetBtn.setOnClickListener(v -> {
+                int applied = SettingsBackupManager.applyQuickPreset(QuickSetupPresets.Preset.PRIVACY_FORTRESS);
+                if (applied > 0) {
+                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                            Translator.get(Keys.QuickPresetAppliedToast, Translator.get(Keys.QuickPresetPrivacyBtn)));
+                    if (onSettingsRestored != null) onSettingsRestored.run();
+                }
+            });
+
+            LinearLayout.LayoutParams pb1Lp = new LinearLayout.LayoutParams(0, dp(activity, 42), 1f);
+            pb1Lp.setMarginEnd(dp(activity, 8));
+            presetBtnRow.addView(quietPresetBtn, pb1Lp);
+            presetBtnRow.addView(privacyPresetBtn, new LinearLayout.LayoutParams(0, dp(activity, 42), 1f));
+            presetCard.addView(presetBtnRow, matchWrap());
+            content.addView(presetCard, prCardLp);
 
             final Runnable syncBusy = () -> {
                 boolean busy = ioBusy.get();
