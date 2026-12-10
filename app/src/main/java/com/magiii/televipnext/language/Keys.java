@@ -1584,4 +1584,45 @@ public class Keys {
     public static final String CleanLinksClearUrlsStatusCustom = "CleanLinksClearUrlsStatusCustom";
     public static final String CleanLinksClearUrlsLoaded = "CleanLinksClearUrlsLoaded";
     public static final String CleanLinksClearUrlsInvalid = "CleanLinksClearUrlsInvalid";
+
+    // Smart Notifications & Auto-Forwarding Suite
+    public static final String NotificationGuard = "NotificationGuard";
+    public static final String NotificationGuardDesc = "NotificationGuardDesc";
+    public static final String NotificationGuardData = "NotificationGuardData";
+    public static final String NotificationGuardHint = "NotificationGuardHint";
+    public static final String NotificationGuardRulesSection = "NotificationGuardRulesSection";
+    public static final String NotificationGuardSilenceNonContacts = "NotificationGuardSilenceNonContacts";
+    public static final String NotificationGuardSilenceNonContactsDesc = "NotificationGuardSilenceNonContactsDesc";
+    public static final String NotificationGuardIgnoreMutedMentions = "NotificationGuardIgnoreMutedMentions";
+    public static final String NotificationGuardIgnoreMutedMentionsDesc = "NotificationGuardIgnoreMutedMentionsDesc";
+    public static final String NotificationGuardShowDndMenu = "NotificationGuardShowDndMenu";
+    public static final String NotificationGuardShowDndMenuDesc = "NotificationGuardShowDndMenuDesc";
+    public static final String NotificationGuardDndSection = "NotificationGuardDndSection";
+    public static final String NotificationGuardDndNow = "NotificationGuardDndNow";
+    public static final String NotificationGuardDndNowDesc = "NotificationGuardDndNowDesc";
+    public static final String NotificationGuardDndBadge = "NotificationGuardDndBadge";
+    public static final String NotificationGuardDndTurnOn = "NotificationGuardDndTurnOn";
+    public static final String NotificationGuardDndTurnOff = "NotificationGuardDndTurnOff";
+    public static final String NotificationGuardDndToastOn = "NotificationGuardDndToastOn";
+    public static final String NotificationGuardDndToastOff = "NotificationGuardDndToastOff";
+
+    public static final String AutoForward = "AutoForward";
+    public static final String AutoForwardDesc = "AutoForwardDesc";
+    public static final String AutoForwardData = "AutoForwardData";
+    public static final String AutoForwardHint = "AutoForwardHint";
+    public static final String AutoForwardRulesSection = "AutoForwardRulesSection";
+    public static final String AutoForwardAddRule = "AutoForwardAddRule";
+    public static final String AutoForwardEditRule = "AutoForwardEditRule";
+    public static final String AutoForwardDeleteRule = "AutoForwardDeleteRule";
+    public static final String AutoForwardEmpty = "AutoForwardEmpty";
+    public static final String AutoForwardSourceChat = "AutoForwardSourceChat";
+    public static final String AutoForwardTargetChat = "AutoForwardTargetChat";
+    public static final String AutoForwardPickSource = "AutoForwardPickSource";
+    public static final String AutoForwardPickTarget = "AutoForwardPickTarget";
+    public static final String AutoForwardKeywordHint = "AutoForwardKeywordHint";
+    public static final String AutoForwardAllMessages = "AutoForwardAllMessages";
+    public static final String AutoForwardMediaOnly = "AutoForwardMediaOnly";
+    public static final String AutoForwardHideSender = "AutoForwardHideSender";
+    public static final String AutoForwardHideCaption = "AutoForwardHideCaption";
+    public static final String AutoForwardInvalidChats = "AutoForwardInvalidChats";
 }

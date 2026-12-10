@@ -72,11 +72,15 @@ import com.magiii.televipnext.features.messages.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.ForwardedMessageDate;
+import com.magiii.televipnext.features.chats.AutoForwardConfig;
+import com.magiii.televipnext.features.chats.AutoForwardHooks;
 import com.magiii.televipnext.features.chats.AutoReplyConfig;
 import com.magiii.televipnext.features.chats.AutoReplyHooks;
 import com.magiii.televipnext.features.chats.ChatHistoryExporter;
 import com.magiii.televipnext.features.chats.ChatMuteGuardHooks;
 import com.magiii.televipnext.features.chats.FixStuckMentions;
+import com.magiii.televipnext.features.chats.NotificationGuardConfig;
+import com.magiii.televipnext.features.chats.NotificationGuardHooks;
 import com.magiii.televipnext.features.messages.KeywordHighlightConfig;
 import com.magiii.televipnext.features.messages.KeywordHighlightHooks;
 import com.magiii.televipnext.features.messages.MessageMenuConfig;
@@ -170,6 +174,8 @@ public class ConfigManager {
     public static ConfigItem messageContextMenu;
     public static ConfigItem keywordHighlight;
     public static ConfigItem autoReply;
+    public static ConfigItem autoForward;
+    public static ConfigItem notificationGuard;
     public static ConfigItem lockMuteToggle;
     public static ConfigItem hideBottomMuteBar;
     public static ConfigItem sayWhereCopyCameFrom;
@@ -423,6 +429,12 @@ public class ConfigManager {
 
         autoReply = new ConfigItem(ConfigItem.TEXT, Keys.AutoReply, AutoReplyConfig.isEnabled(), AutoReplyHooks::init);
         items.add(autoReply);
+
+        autoForward = new ConfigItem(ConfigItem.TEXT, Keys.AutoForward, AutoForwardConfig.isEnabled(), AutoForwardHooks::init);
+        items.add(autoForward);
+
+        notificationGuard = new ConfigItem(ConfigItem.TEXT, Keys.NotificationGuard, NotificationGuardConfig.isEnabled(), NotificationGuardHooks::init);
+        items.add(notificationGuard);
 
         lockMuteToggle = new ConfigItem(ConfigItem.SWITCH, Keys.LockMuteToggle, ConfigPreferences.getBoolean(Keys.LockMuteToggle), ChatMuteGuardHooks::init);
         items.add(lockMuteToggle);

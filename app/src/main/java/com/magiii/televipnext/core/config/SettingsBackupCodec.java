@@ -131,6 +131,8 @@ public final class SettingsBackupCodec {
         allow(Keys.MessageMenuData, ValueType.STRING, CAT_MESSAGES);
         allow(Keys.KeywordHighlightData, ValueType.STRING, CAT_MESSAGES);
         allow(Keys.AutoReplyData, ValueType.STRING, CAT_MESSAGES);
+        allow(Keys.NotificationGuard, ValueType.BOOLEAN, CAT_MESSAGES);
+        allow(Keys.NotificationGuardData, ValueType.STRING, CAT_MESSAGES);
         allow(Keys.LockMuteToggle, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.HideBottomMuteBar, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.CustomMessageTimeFormat, ValueType.BOOLEAN, CAT_MESSAGES);

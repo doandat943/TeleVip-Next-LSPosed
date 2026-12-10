@@ -12,7 +12,9 @@ import com.magiii.televipnext.BuildConfig;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.chats.AutoForwardConfig;
 import com.magiii.televipnext.features.chats.AutoReplyConfig;
+import com.magiii.televipnext.features.chats.NotificationGuardConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.ghost.HidePhone;
@@ -172,6 +174,8 @@ public final class SettingsBackupManager {
         safeRun(MessageMenuConfig::invalidateCache);
         safeRun(KeywordHighlightConfig::invalidateCache);
         safeRun(AutoReplyConfig::invalidateCache);
+        safeRun(AutoForwardConfig::invalidateCache);
+        safeRun(NotificationGuardConfig::invalidateCache);
         safeRun(MessageTimeConfig::invalidateCache);
         safeRun(MessageTimeModifier::refreshAllVisibleDeletedCells);
         safeRun(MessageFilterConfig::reloadFromPrefs);

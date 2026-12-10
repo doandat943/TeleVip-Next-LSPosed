@@ -1,0 +1,93 @@
+package com.magiii.televipnext.settings.ui;
+
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.widget.LinearLayout;
+
+import com.magiii.televipnext.features.chats.NotificationGuardConfig;
+import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.utils.Utils;
+
+/**
+ * Bottom sheet for Smart Notification Controls (Silence Non-Contacts, Ignore Mentions in Muted Chats,
+ * and Quick Do Not Disturb).
+ */
+final class NotificationGuardSheet {
+
+    private NotificationGuardSheet() {}
+
+    static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
+        Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
+        if (activity == null || activity.isFinishing()) return;
+        try {
+            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            boolean rtl = Translator.isRtl();
+            UiBottomSheet sheet = UiBottomSheet.create(
+                    activity, p, mediumTf, Translator.get(Keys.NotificationGuard), 0.82f, 580);
+            LinearLayout content = sheet.content;
+
+            final NotificationGuardConfig.State state = NotificationGuardConfig.loadCopy();
+
+            LinearLayout masterCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout optionsCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout dndCard = UiSheetComponents.createCard(activity, p);
+
+            Runnable persistAndRefresh = () -> {
+                NotificationGuardConfig.save(state);
+                optionsCard.setAlpha(state.enabled ? 1.0f : 0.55f);
+                if (onChanged != null) onChanged.run();
+            };
+
+            UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
+                    Translator.get(Keys.NotificationGuard), null,
+                    () -> state.enabled, v -> state.enabled = v, persistAndRefresh, false);
+            UiSheetComponents.addCardHint(activity, p, rtl, masterCard,
+                    Translator.get(Keys.NotificationGuardHint));
+            content.addView(masterCard, UiSheetComponents.matchWrap());
+
+            optionsCard.addView(CreditsSheet.createSectionHeaderRow(
+                    activity, p, mediumTf, Translator.get(Keys.NotificationGuardRulesSection),
+                    Color.rgb(90, 145, 255), UiDesign.ICON_MESSAGES));
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
+                    Translator.get(Keys.NotificationGuardSilenceNonContacts),
+                    Translator.get(Keys.NotificationGuardSilenceNonContactsDesc),
+                    () -> state.silenceNonContacts, v -> state.silenceNonContacts = v,
+                    persistAndRefresh, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
+                    Translator.get(Keys.NotificationGuardIgnoreMutedMentions),
+                    Translator.get(Keys.NotificationGuardIgnoreMutedMentionsDesc),
+                    () -> state.ignoreMentionsInMuted, v -> state.ignoreMentionsInMuted = v,
+                    persistAndRefresh, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
+                    Translator.get(Keys.NotificationGuardShowDndMenu),
+                    Translator.get(Keys.NotificationGuardShowDndMenuDesc),
+                    () -> state.showDndInChatListMenu, v -> state.showDndInChatListMenu = v,
+                    persistAndRefresh, true);
+            content.addView(optionsCard, UiSheetComponents.topMarginLp(activity, 12));
+
+            // Quick session-only Do Not Disturb toggle right inside the sheet too!
+            dndCard.addView(CreditsSheet.createSectionHeaderRow(
+                    activity, p, mediumTf, Translator.get(Keys.NotificationGuardDndSection),
+                    Color.rgb(235, 110, 90), UiDesign.ICON_GHOST));
+            UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, dndCard,
+                    Translator.get(Keys.NotificationGuardDndNow),
+                    Translator.get(Keys.NotificationGuardDndNowDesc),
+                    NotificationGuardConfig::isDndActive,
+                    v -> {
+                        NotificationGuardConfig.setDndActive(v);
+                        if (onChanged != null) onChanged.run();
+                    },
+                    null, true);
+            content.addView(dndCard, UiSheetComponents.topMarginLp(activity, 12));
+
+            optionsCard.setAlpha(state.enabled ? 1.0f : 0.55f);
+            sheet.present(p.light);
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+}

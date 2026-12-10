@@ -1,0 +1,285 @@
+package com.magiii.televipnext.settings.ui;
+
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.text.InputType;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.magiii.televipnext.features.chats.AutoForwardConfig;
+import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.utils.Utils;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Bottom sheet for managing Auto-Forwarding Rules (source chat -> target chat, media-only,
+ * keywords, without sender name, without caption).
+ */
+final class AutoForwardSheet {
+
+    private AutoForwardSheet() {}
+
+    static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
+        Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
+        if (activity == null || activity.isFinishing()) return;
+        try {
+            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            boolean rtl = Translator.isRtl();
+            UiBottomSheet sheet = UiBottomSheet.create(
+                    activity, p, mediumTf, Translator.get(Keys.AutoForward), 0.88f, 640);
+            LinearLayout content = sheet.content;
+
+            final AutoForwardConfig.State state = AutoForwardConfig.loadCopy();
+
+            LinearLayout masterCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout rulesCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout rulesList = new LinearLayout(activity);
+            rulesList.setOrientation(LinearLayout.VERTICAL);
+
+            Runnable[] rebuildRef = new Runnable[1];
+            Runnable persist = () -> {
+                AutoForwardConfig.save(state);
+                rulesCard.setAlpha(state.enabled ? 1.0f : 0.55f);
+                if (onChanged != null) onChanged.run();
+            };
+
+            UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
+                    Translator.get(Keys.AutoForward), null,
+                    () -> state.enabled, v -> state.enabled = v, persist, false);
+            UiSheetComponents.addCardHint(activity, p, rtl, masterCard,
+                    Translator.get(Keys.AutoForwardHint));
+            content.addView(masterCard, UiSheetComponents.matchWrap());
+
+            rulesCard.addView(CreditsSheet.createSectionHeaderRow(
+                    activity, p, mediumTf, Translator.get(Keys.AutoForwardRulesSection),
+                    Color.rgb(14, 165, 233), UiDesign.ICON_TELEGRAM));
+
+            int pad = UiSheetComponents.dp(activity, 14);
+            TextView addBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf, Translator.get(Keys.AutoForwardAddRule), UiSheetComponents.BUTTON_PRIMARY);
+            addBtn.setOnClickListener(v -> showRuleEditor(activity, sheet, p, mediumTf, rtl, state, null, () -> {
+                persist.run();
+                if (rebuildRef[0] != null) rebuildRef[0].run();
+            }));
+            LinearLayout.LayoutParams addLp = UiSheetComponents.matchWrap();
+            addLp.setMargins(pad, UiSheetComponents.dp(activity, 8), pad, UiSheetComponents.dp(activity, 8));
+            rulesCard.addView(addBtn, addLp);
+            rulesCard.addView(rulesList, UiSheetComponents.matchWrap());
+
+            rebuildRef[0] = () -> {
+                rulesList.removeAllViews();
+                if (state.rules.isEmpty()) {
+                    TextView empty = new TextView(activity);
+                    empty.setText(Translator.get(Keys.AutoForwardEmpty));
+                    empty.setTextColor(p.textSecondary);
+                    empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                    empty.setGravity(Gravity.CENTER);
+                    empty.setPadding(pad, UiSheetComponents.dp(activity, 14), pad, UiSheetComponents.dp(activity, 18));
+                    rulesList.addView(empty, UiSheetComponents.matchWrap());
+                    return;
+                }
+                for (int i = 0; i < state.rules.size(); i++) {
+                    final int idx = i;
+                    final AutoForwardConfig.Rule rule = state.rules.get(i);
+                    rulesList.addView(UiSheetComponents.createDivider(activity, p));
+
+                    LinearLayout row = new LinearLayout(activity);
+                    row.setOrientation(LinearLayout.VERTICAL);
+                    row.setPadding(pad, UiSheetComponents.dp(activity, 10), pad, UiSheetComponents.dp(activity, 10));
+                    row.setBackground(UiDesign.createRowRipple(p.ripple));
+
+                    String src = !rule.sourceTitle.isEmpty() ? rule.sourceTitle : String.valueOf(rule.sourceDialogId);
+                    String dst = !rule.targetTitle.isEmpty() ? rule.targetTitle : String.valueOf(rule.targetDialogId);
+                    TextView title = new TextView(activity);
+                    title.setText(src + "  →  " + dst);
+                    title.setTextColor(p.textPrimary);
+                    title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+                    title.setTypeface(mediumTf);
+                    row.addView(title, UiSheetComponents.matchWrap());
+
+                    StringBuilder meta = new StringBuilder();
+                    meta.append(rule.mediaOnly
+                            ? Translator.get(Keys.AutoForwardMediaOnly)
+                            : Translator.get(Keys.AutoForwardAllMessages));
+                    if (rule.hideSenderName) meta.append(" · ").append(Translator.get(Keys.AutoForwardHideSender));
+                    if (rule.hideCaption) meta.append(" · ").append(Translator.get(Keys.AutoForwardHideCaption));
+                    if (rule.keywordFilter != null && !rule.keywordFilter.trim().isEmpty()) {
+                        meta.append(" · ").append(rule.keywordFilter.trim());
+                    }
+                    TextView sub = new TextView(activity);
+                    sub.setText(meta.toString());
+                    sub.setTextColor(p.textSecondary);
+                    sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f);
+                    row.addView(sub, UiSheetComponents.matchWrap());
+
+                    LinearLayout actions = new LinearLayout(activity);
+                    actions.setOrientation(LinearLayout.HORIZONTAL);
+                    actions.setPadding(0, UiSheetComponents.dp(activity, 6), 0, 0);
+
+                    TextView editBtn = UiSheetComponents.createActionButton(
+                            activity, p, mediumTf, Translator.get(Keys.AutoForwardEditRule), UiSheetComponents.BUTTON_SECONDARY);
+                    editBtn.setOnClickListener(v -> showRuleEditor(activity, sheet, p, mediumTf, rtl, state, rule, () -> {
+                        persist.run();
+                        rebuildRef[0].run();
+                    }));
+
+                    TextView delBtn = UiSheetComponents.createActionButton(
+                            activity, p, mediumTf, Translator.get(Keys.AutoForwardDeleteRule), UiSheetComponents.BUTTON_DANGER);
+                    delBtn.setOnClickListener(v -> {
+                        if (idx >= 0 && idx < state.rules.size()) {
+                            state.rules.remove(idx);
+                            persist.run();
+                            rebuildRef[0].run();
+                        }
+                    });
+
+                    LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    lp1.setMarginEnd(UiSheetComponents.dp(activity, 8));
+                    actions.addView(editBtn, lp1);
+                    actions.addView(delBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                    row.addView(actions, UiSheetComponents.matchWrap());
+
+                    rulesList.addView(row, UiSheetComponents.matchWrap());
+                }
+            };
+            rebuildRef[0].run();
+
+            content.addView(rulesCard, UiSheetComponents.topMarginLp(activity, 12));
+            rulesCard.setAlpha(state.enabled ? 1.0f : 0.55f);
+            sheet.present(p.light);
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void showRuleEditor(
+            Activity activity,
+            UiBottomSheet parentSheet,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            AutoForwardConfig.State state,
+            AutoForwardConfig.Rule existing,
+            Runnable onSaved) {
+        final AutoForwardConfig.Rule draft = existing != null ? existing.copy() : new AutoForwardConfig.Rule();
+
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = UiSheetComponents.dp(activity, 4);
+
+        TextView srcBtn = UiSheetComponents.createActionButton(
+                activity, p, mediumTf,
+                draft.sourceDialogId != 0L
+                        ? (Translator.get(Keys.AutoForwardSourceChat) + ": " + draft.sourceTitle)
+                        : Translator.get(Keys.AutoForwardPickSource),
+                UiSheetComponents.BUTTON_SECONDARY);
+        srcBtn.setOnClickListener(v -> pickSingleChat(activity, parentSheet, p, mediumTf, rtl,
+                Translator.get(Keys.AutoForwardPickSource), (did, title) -> {
+                    draft.sourceDialogId = did;
+                    draft.sourceTitle = title;
+                    srcBtn.setText(Translator.get(Keys.AutoForwardSourceChat) + ": " + title);
+                }));
+        box.addView(srcBtn, UiSheetComponents.matchWrap());
+
+        TextView dstBtn = UiSheetComponents.createActionButton(
+                activity, p, mediumTf,
+                draft.targetDialogId != 0L
+                        ? (Translator.get(Keys.AutoForwardTargetChat) + ": " + draft.targetTitle)
+                        : Translator.get(Keys.AutoForwardPickTarget),
+                UiSheetComponents.BUTTON_SECONDARY);
+        dstBtn.setOnClickListener(v -> pickSingleChat(activity, parentSheet, p, mediumTf, rtl,
+                Translator.get(Keys.AutoForwardPickTarget), (did, title) -> {
+                    draft.targetDialogId = did;
+                    draft.targetTitle = title;
+                    dstBtn.setText(Translator.get(Keys.AutoForwardTargetChat) + ": " + title);
+                }));
+        box.addView(dstBtn, UiSheetComponents.topMarginLp(activity, 8));
+
+        EditText kwEdit = UiDialog.createEditText(activity, Translator.get(Keys.AutoForwardKeywordHint), InputType.TYPE_CLASS_TEXT);
+        kwEdit.setText(draft.keywordFilter);
+        box.addView(kwEdit, UiSheetComponents.topMarginLp(activity, 10));
+
+        LinearLayout optsCard = UiSheetComponents.createCard(activity, p);
+        UiSheetComponents.addToggleRow(activity, p, null, rtl, optsCard,
+                Translator.get(Keys.AutoForwardMediaOnly), null,
+                () -> draft.mediaOnly, v -> draft.mediaOnly = v, null, false);
+        UiSheetComponents.addToggleRow(activity, p, null, rtl, optsCard,
+                Translator.get(Keys.AutoForwardHideSender), null,
+                () -> draft.hideSenderName, v -> draft.hideSenderName = v, null, true);
+        UiSheetComponents.addToggleRow(activity, p, null, rtl, optsCard,
+                Translator.get(Keys.AutoForwardHideCaption), null,
+                () -> draft.hideCaption, v -> draft.hideCaption = v, null, true);
+        box.addView(optsCard, UiSheetComponents.topMarginLp(activity, 10));
+        box.setPadding(pad, pad, pad, pad);
+
+        new UiDialog.Builder(activity)
+                .setTitle(Translator.get(existing != null ? Keys.AutoForwardEditRule : Keys.AutoForwardAddRule))
+                .setView(box)
+                .setPositiveButton(Translator.get(Keys.Done), () -> {
+                    if (draft.sourceDialogId == 0L || draft.targetDialogId == 0L
+                            || draft.sourceDialogId == draft.targetDialogId) {
+                        Toast.makeText(activity, Translator.get(Keys.AutoForwardInvalidChats), Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    draft.keywordFilter = kwEdit.getText() != null ? kwEdit.getText().toString().trim() : "";
+                    if (existing != null) {
+                        int idx = state.rules.indexOf(existing);
+                        if (idx >= 0) state.rules.set(idx, draft);
+                    } else if (state.rules.size() < AutoForwardConfig.MAX_RULES) {
+                        state.rules.add(draft);
+                    }
+                    if (onSaved != null) onSaved.run();
+                })
+                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                .show();
+    }
+
+    private interface SingleChatCallback {
+        void onPicked(long dialogId, String title);
+    }
+
+    private static void pickSingleChat(
+            Activity activity,
+            UiBottomSheet parentSheet,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            String title,
+            SingleChatCallback cb) {
+        final Map<Long, String> chosen = new LinkedHashMap<>();
+        UiChatPickerPage.SelectionAdapter adapter = new UiChatPickerPage.SelectionAdapter() {
+            @Override
+            public Map<Long, String> getSelectedSnapshot() {
+                return new LinkedHashMap<>(chosen);
+            }
+            @Override
+            public boolean isSelected(long dialogId) {
+                return chosen.containsKey(dialogId);
+            }
+            @Override
+            public void setSelected(long dialogId, String chatTitle, boolean selected) {
+                chosen.clear();
+                if (selected) {
+                    chosen.put(dialogId, chatTitle != null && !chatTitle.isEmpty() ? chatTitle : String.valueOf(dialogId));
+                }
+            }
+        };
+        UiChatPickerPage.open(activity, parentSheet, p, mediumTf, rtl, title, adapter, () -> {
+            if (!chosen.isEmpty() && cb != null) {
+                Map.Entry<Long, String> first = chosen.entrySet().iterator().next();
+                cb.onPicked(first.getKey(), first.getValue());
+            }
+        });
+    }
+}

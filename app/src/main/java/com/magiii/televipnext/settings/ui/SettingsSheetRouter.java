@@ -17,8 +17,12 @@ import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.messages.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.AutoSplitHooks;
+import com.magiii.televipnext.features.chats.AutoForwardConfig;
+import com.magiii.televipnext.features.chats.AutoForwardHooks;
 import com.magiii.televipnext.features.chats.AutoReplyConfig;
 import com.magiii.televipnext.features.chats.AutoReplyHooks;
+import com.magiii.televipnext.features.chats.NotificationGuardConfig;
+import com.magiii.televipnext.features.chats.NotificationGuardHooks;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.KeywordHighlightConfig;
@@ -78,6 +82,8 @@ final class SettingsSheetRouter {
                 || Keys.MessageContextMenu.equals(key)
                 || Keys.KeywordHighlight.equals(key)
                 || Keys.AutoReply.equals(key)
+                || Keys.AutoForward.equals(key)
+                || Keys.NotificationGuard.equals(key)
                 || Keys.CustomMessageTimeFormat.equals(key)
                 || Keys.PeerBadges.equals(key)
                 || Keys.PrivateChatNotes.equals(key)
@@ -157,6 +163,19 @@ final class SettingsSheetRouter {
                     AutoReplyConfig.load(),
                     Translator.get(Keys.CopyAttrOn),
                     Translator.get(Keys.CopyAttrOff));
+        }
+        if (Keys.AutoForward.equals(key)) {
+            return AutoForwardConfig.formatSummaryLabel(
+                    AutoForwardConfig.load(),
+                    Translator.get(Keys.CopyAttrOn),
+                    Translator.get(Keys.CopyAttrOff));
+        }
+        if (Keys.NotificationGuard.equals(key)) {
+            return NotificationGuardConfig.formatSummaryLabel(
+                    NotificationGuardConfig.load(),
+                    Translator.get(Keys.CopyAttrOn),
+                    Translator.get(Keys.CopyAttrOff),
+                    Translator.get(Keys.NotificationGuardDndBadge));
         }
         if (Keys.CustomMessageTimeFormat.equals(key)) {
             return MessageTimeConfig.formatSummaryLabel(
@@ -323,6 +342,20 @@ final class SettingsSheetRouter {
                 item.setEnable(enabled);
                 cb.onLabelChanged(resolveSummaryLabel(context, key));
                 if (enabled) AutoReplyHooks.init();
+            });
+        } else if (Keys.AutoForward.equals(key)) {
+            AutoForwardSheet.show(context, p, () -> {
+                boolean enabled = AutoForwardConfig.isEnabled();
+                item.setEnable(enabled);
+                cb.onLabelChanged(resolveSummaryLabel(context, key));
+                if (enabled) AutoForwardHooks.init();
+            });
+        } else if (Keys.NotificationGuard.equals(key)) {
+            NotificationGuardSheet.show(context, p, () -> {
+                boolean enabled = NotificationGuardConfig.isEnabled();
+                item.setEnable(enabled);
+                cb.onLabelChanged(resolveSummaryLabel(context, key));
+                if (enabled) NotificationGuardHooks.init();
             });
         } else if (Keys.CustomMessageTimeFormat.equals(key)) {
             MessageTimeFormatSheet.show(context, p, () -> {
