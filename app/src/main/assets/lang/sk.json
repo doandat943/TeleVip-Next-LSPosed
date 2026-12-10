@@ -489,7 +489,6 @@
   "DesignCustomAttachBanner": "Attach Header Banner",
   "DesignCustomBaseAtmosphere": "Header & Emblem Motif",
   "DesignCustomClearImage": "Remove Image",
-  "DesignCustomContrastAuto": "Contrast auto-adjusted for readability",
   "DesignCustomContrastOk": "Contrast %s:1 (WCAG OK)",
   "DesignCustomCornerScale": "Corner Roundness",
   "DesignCustomDeleteTheme": "Delete",

@@ -5,7 +5,7 @@ import com.magiii.televipnext.language.Keys;
 /**
  * Axis 2 — Surface Material for TeleVip Next's 3-Axis Design Engine.
  * <p>
- * Replaces legacy {@code UiStyle} with 4 distinct surface languages:
+ * Defines the 4 Clean Core v2 surface material languages:
  * <ul>
  *     <li>{@link #CLEAN} — crisp elevated cards, hairline borders, underline tabs</li>
  *     <li>{@link #MATERIAL_YOU} — Android 12+ Material 3 tonal surfaces &amp; plush rounded geometry</li>

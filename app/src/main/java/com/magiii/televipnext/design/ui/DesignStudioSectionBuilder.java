@@ -43,7 +43,7 @@ import java.util.List;
 /**
  * Interactive 3-Axis Design Studio card rendered at the top of Settings -> Appearance.
  * <p>
- * Replaces legacy {@code UiStyleSectionBuilder}:
+ * Design Studio section builder for the Appearance tab:
  * <ul>
  *     <li>4 live-rendered Surface Material tiles (Clean, Material You, Liquid Glass, Neon Aurora)</li>
  *     <li>Color Palette Source selector (Follow Telegram, Material You, Curated Presets, Custom Theme)</li>

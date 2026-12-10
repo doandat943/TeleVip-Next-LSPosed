@@ -671,7 +671,7 @@ public final class AtmosphereArtwork {
 
     /**
      * Compact atmospheric trailing pill injected into Telegram's Settings entry row
-     * (replaces {@code ChristmasDecor.SettingsTrailDecorView} for ALL 8+ Atmosphere Packs).
+     * Renders the settings header trail artwork for ALL active Atmosphere Packs.
      */
     public static final class SettingsTrailBadgeView extends View {
         private final float density;

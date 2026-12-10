@@ -86,7 +86,6 @@ public class Keys {
     public static final String Deleted = "Deleted";
     public static final String Copied = "Copied";
     public static final String UserOffline = "UserOffline";
-    public static final String DisableStories = "DisableStories";
     public static final String HideStoriesChatList = "HideStoriesChatList";
     public static final String HideStoriesRings = "HideStoriesRings";
     public static final String HideStoriesProfile = "HideStoriesProfile";
@@ -1314,5 +1313,4 @@ public class Keys {
     public static final String DesignCustomNewFromPreset = "DesignCustomNewFromPreset";
     public static final String DesignCustomDeleteTheme = "DesignCustomDeleteTheme";
     public static final String DesignCustomContrastOk = "DesignCustomContrastOk";
-    public static final String DesignCustomContrastAuto = "DesignCustomContrastAuto";
 }

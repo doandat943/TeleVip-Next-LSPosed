@@ -540,7 +540,7 @@ public class SettingsActivity {
         }
     }
 
-    private void onUiStyleChanged() {
+    private void onDesignChanged() {
         if (rootView == null) return;
         rebuildUi();
         rootView.setAlpha(0.88f);
@@ -915,7 +915,7 @@ public class SettingsActivity {
             indexingTab = TAB_APPEARANCE;
             indexingTabTitle = getTabTitle(TAB_APPEARANCE);
             indexingSectionTitle = Translator.get(Keys.DesignStudioTitle);
-            LinearLayout styleCard = DesignStudioSectionBuilder.buildCard(context, p, isRtl, this::onUiStyleChanged);
+            LinearLayout styleCard = DesignStudioSectionBuilder.buildCard(context, p, isRtl, this::onDesignChanged);
             String designExtra = Translator.get(Keys.DesignMaterialClean) + " "
                     + Translator.get(Keys.DesignMaterialYou) + " "
                     + Translator.get(Keys.DesignMaterialLiquidGlass) + " "
@@ -981,7 +981,7 @@ public class SettingsActivity {
             toolsColTop.addView(aiPlatformCard, marginLp(hMargin, 0, hMargin, bMargin));
         }
 
-        // Render feature sections as grouped surface cards styled by the active UiStyle
+        // Render feature sections as grouped surface cards styled by the active SurfaceMaterial
         for (SectionData sec : featureSections) {
             int tab = resolveTabForSection(sec.headerKey);
             indexingTab = tab;
@@ -1276,7 +1276,7 @@ public class SettingsActivity {
             row.addView(openPill, pillLp);
         }
 
-        row.setOnClickListener(v -> SettingsBackupSheet.show(context, p, this::onUiStyleChanged));
+        row.setOnClickListener(v -> SettingsBackupSheet.show(context, p, this::onDesignChanged));
         card.addView(row);
         return card;
     }
