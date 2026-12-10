@@ -72,6 +72,7 @@ import com.magiii.televipnext.features.otherFeatures.AlwaysSaveMedia;
 import com.magiii.televipnext.features.otherFeatures.CopyNameHook;
 import com.magiii.televipnext.features.otherFeatures.EditOnlineTextView;
 import com.magiii.televipnext.features.otherFeatures.ChatHook;
+import com.magiii.televipnext.features.ai.AiFeatureBootstrap;
 import com.magiii.televipnext.features.otherFeatures.ShowProfileIdDc;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.logging.Logger;
@@ -1111,6 +1112,7 @@ public class ConfigManager {
                 StoragePathHooks.init();
             }
             ForwardAsCopyHelper.init();
+            AiFeatureBootstrap.init();
         } catch (Throwable e) {
             Logger.e(e);
         }
