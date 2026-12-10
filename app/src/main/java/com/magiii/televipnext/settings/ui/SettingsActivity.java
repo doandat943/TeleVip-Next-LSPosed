@@ -1730,21 +1730,6 @@ public class SettingsActivity {
         boolean isDownloadSpeed = Keys.DownloadSpeed.equals(key);
         boolean isAlwaysShowProxy = Keys.AlwaysShowProxy.equals(key);
         boolean isHidePhone = Keys.HidePhone.equals(key);
-        boolean isCopyAttribution = Keys.SayWhereCopyCameFrom.equals(key);
-        boolean isShowMediaFileSize = Keys.ShowMediaFileSize.equals(key);
-        boolean isBottomBarTabs = Keys.HideBottomBarTabs.equals(key);
-        boolean isProxyScraper = Keys.ProxyScraper.equals(key);
-        boolean isMessageFilters = Keys.MessageFilters.equals(key);
-        boolean isTranslatorProvider = Keys.TranslatorProvider.equals(key);
-        boolean isShowDeletedMessages = Keys.ShowDeletedMessages.equals(key);
-        boolean isConfirmBeforeSending = Keys.ConfirmBeforeSending.equals(key);
-        boolean isAutoSplitLongMessages = Keys.AutoSplitLongMessages.equals(key);
-        boolean isPrivateChatNotes = Keys.PrivateChatNotes.equals(key);
-        boolean isCleanTrackingLinks = Keys.CleanTrackingLinks.equals(key);
-        boolean isCustomAppFont = Keys.CustomAppFont.equals(key);
-        boolean isCustomStoragePath = Keys.CustomStoragePath.equals(key);
-        boolean isHiddenChatsVault = Keys.HiddenChatsVault.equals(key);
-        boolean isGhostOptions = Keys.GhostOptionsAndExceptions.equals(key);
 
         ImageView iconBadge = null;
         LinearLayout.LayoutParams iconLp = null;
@@ -1797,7 +1782,7 @@ public class SettingsActivity {
         }
 
         boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
-        boolean isSheetPicker = isCopyAttribution || isShowMediaFileSize || isBottomBarTabs || isProxyScraper || isMessageFilters || isTranslatorProvider || isShowDeletedMessages || isConfirmBeforeSending || isAutoSplitLongMessages || isPrivateChatNotes || isCleanTrackingLinks || isCustomAppFont || isCustomStoragePath || isHiddenChatsVault || isGhostOptions;
+        boolean isSheetPicker = SettingsSheetRouter.isSheetKey(key);
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
         if (isInlinePicker) {
@@ -1888,37 +1873,7 @@ public class SettingsActivity {
             valTv.setBackground(pill);
             valTv.setPadding(dp(10), dp(4), dp(10), dp(4));
 
-            if (isCopyAttribution) {
-                valTv.setText(getCopyAttributionLabel(CopyAttributionConfig.isEnabled()));
-            } else if (isShowMediaFileSize) {
-                valTv.setText(getMediaFileSizeLabel());
-            } else if (isProxyScraper) {
-                valTv.setText(getProxyScraperLabel());
-            } else if (isMessageFilters) {
-                valTv.setText(getMessageFiltersLabel());
-            } else if (isTranslatorProvider) {
-                valTv.setText(getTranslatorProviderLabel());
-            } else if (isShowDeletedMessages) {
-                valTv.setText(getShowDeletedLabel());
-            } else if (isConfirmBeforeSending) {
-                valTv.setText(getConfirmBeforeSendingLabel());
-            } else if (isAutoSplitLongMessages) {
-                valTv.setText(getAutoSplitLongMessagesLabel());
-            } else if (isPrivateChatNotes) {
-                valTv.setText(getPrivateChatNotesLabel());
-            } else if (isCleanTrackingLinks) {
-                valTv.setText(getCleanTrackingLinksLabel());
-            } else if (isCustomAppFont) {
-                valTv.setText(getCustomAppFontLabel());
-            } else if (isCustomStoragePath) {
-                valTv.setText(getCustomStoragePathLabel());
-            } else if (isHiddenChatsVault) {
-                valTv.setText(getHiddenChatsVaultLabel());
-            } else if (isGhostOptions) {
-                valTv.setText(getGhostOptionsLabel());
-            } else {
-                valTv.setText(getBottomBarTabsLabel());
-            }
+            valTv.setText(SettingsSheetRouter.resolveSummaryLabel(context, key));
 
             if (isRtl) {
                 LinearLayout.LayoutParams valLp = new LinearLayout.LayoutParams(
@@ -1932,177 +1887,18 @@ public class SettingsActivity {
                 row.addView(valTv);
             }
 
-            final Runnable syncSheetLabel = () -> {
-                if (isCopyAttribution) {
-                    valTv.setText(getCopyAttributionLabel(CopyAttributionConfig.isEnabled()));
-                } else if (isShowMediaFileSize) {
-                    valTv.setText(getMediaFileSizeLabel());
-                } else if (isProxyScraper) {
-                    valTv.setText(getProxyScraperLabel());
-                } else if (isMessageFilters) {
-                    valTv.setText(getMessageFiltersLabel());
-                } else if (isTranslatorProvider) {
-                    valTv.setText(getTranslatorProviderLabel());
-                } else if (isShowDeletedMessages) {
-                    valTv.setText(getShowDeletedLabel());
-                } else if (isConfirmBeforeSending) {
-                    valTv.setText(getConfirmBeforeSendingLabel());
-                } else if (isAutoSplitLongMessages) {
-                    valTv.setText(getAutoSplitLongMessagesLabel());
-                } else if (isPrivateChatNotes) {
-                    valTv.setText(getPrivateChatNotesLabel());
-                } else if (isCleanTrackingLinks) {
-                    valTv.setText(getCleanTrackingLinksLabel());
-                } else if (isCustomAppFont) {
-                    valTv.setText(getCustomAppFontLabel());
-                } else if (isCustomStoragePath) {
-                    valTv.setText(getCustomStoragePathLabel());
-                } else if (isHiddenChatsVault) {
-                    valTv.setText(getHiddenChatsVaultLabel());
-                } else if (isGhostOptions) {
-                    valTv.setText(getGhostOptionsLabel());
-                } else {
-                    valTv.setText(getBottomBarTabsLabel());
-                }
-            };
+            final Runnable syncSheetLabel = () -> valTv.setText(SettingsSheetRouter.resolveSummaryLabel(context, key));
             if (key != null) {
                 rowUiSyncRunners.put(key, syncSheetLabel);
             }
 
-            row.setOnClickListener(v -> {
-                if (isCopyAttribution) {
-                    CopyAttributionSheet.show(context, p, () -> {
-                        boolean enabled = CopyAttributionConfig.isEnabled();
-                        item.setEnable(enabled);
-                        valTv.setText(getCopyAttributionLabel(enabled));
-                        ForwardAsCopyHelper.init();
-                        updateHeaderRestartIndicator();
-                    });
-                } else if (isShowMediaFileSize) {
-                    MediaFileSizeSheet.show(context, p, () -> {
-                        boolean enabled = MediaFileSizeConfig.isEnabled();
-                        item.setEnable(enabled);
-                        valTv.setText(getMediaFileSizeLabel());
-                        if (enabled) {
-                            ShowMediaFileSize.init();
-                        }
-                    });
-                } else if (isProxyScraper) {
-                    ProxyScraperSheet.show(context, p, () -> {
-                        boolean enabled = ProxyScraperConfig.isEnabled();
-                        item.setEnable(enabled);
-                        valTv.setText(getProxyScraperLabel());
-                        if (enabled) {
-                            ProxyScraper.init();
-                        }
-                    });
-                } else if (isMessageFilters) {
-                    MessageFilterSheet.show(context, p, () -> {
-                        boolean enabled = MessageFilterConfig.isEnabled();
-                        item.setEnable(enabled);
-                        valTv.setText(getMessageFiltersLabel());
-                        if (enabled) {
-                            MessageFilterHooks.init();
-                            nativeChipController.onTeleVipItemEnabled(item);
-                        } else {
-                            nativeChipController.refreshNativeChipStates();
-                        }
-                        MessageFilterHooks.refreshVisibleViews();
-                    });
-                } else if (isTranslatorProvider) {
-                    TranslatorSheet.show(context, p, () -> {
-                        boolean enabled = TranslatorConfig.isEnabled();
-                        item.setEnable(enabled);
-                        valTv.setText(getTranslatorProviderLabel());
-                        if (enabled) {
-                            TranslatorHooks.init();
-                            nativeChipController.onTeleVipItemEnabled(item);
-                        } else {
-                            nativeChipController.refreshNativeChipStates();
-                        }
-                    });
-                } else if (isShowDeletedMessages) {
-                    DeletedMessagesSheet.show(context, p, () -> {
-                        valTv.setText(getShowDeletedLabel());
-                        if (ConfigManager.isShowDeletedAnyEnabled()) {
-                            nativeChipController.onTeleVipItemEnabled(item);
-                        } else {
-                            nativeChipController.refreshNativeChipStates();
-                        }
-                    });
-                } else if (isConfirmBeforeSending) {
-                    ConfirmSendingSheet.show(context, p, () -> {
-                        boolean enabled = ConfirmSendingConfig.isEnabled();
-                        item.setEnable(enabled);
-                        valTv.setText(getConfirmBeforeSendingLabel());
-                        if (enabled) {
-                            ConfirmSendingHooks.init();
-                        }
-                    });
-                } else if (isAutoSplitLongMessages) {
-                    AutoSplitSheet.show(context, p, () -> {
-                        boolean enabled = AutoSplitConfig.isEnabled();
-                        item.setEnable(enabled);
-                        valTv.setText(getAutoSplitLongMessagesLabel());
-                        if (enabled) {
-                            AutoSplitHooks.init();
-                        }
-                    });
-                } else if (isPrivateChatNotes) {
-                    ChatNotesSheet.show(context, p, () -> valTv.setText(getPrivateChatNotesLabel()));
-                } else if (isCleanTrackingLinks) {
-                    CleanLinksSheet.show(context, p, () -> {
-                        boolean enabled = CleanLinksConfig.isEnabled();
-                        item.setEnable(enabled);
-                        valTv.setText(getCleanTrackingLinksLabel());
-                        if (enabled) {
-                            CleanLinksHooks.init();
-                        }
-                    });
-                } else if (isCustomAppFont) {
-                    CustomFontSheet.show(context, p, () -> {
-                        boolean enabled = CustomFontConfig.isEnabled();
-                        item.setEnable(enabled);
-                        valTv.setText(getCustomAppFontLabel());
-                    });
-                } else if (isCustomStoragePath) {
-                    StoragePathSheet.show(context, p, () -> {
-                        boolean enabled = StoragePathConfig.isEnabled();
-                        item.setEnable(enabled);
-                        valTv.setText(getCustomStoragePathLabel());
-                        if (enabled) {
-                            StoragePathHooks.init();
-                        }
-                    });
-                } else if (isHiddenChatsVault) {
-                    HiddenChatsSheet.openFromSettings(context, p, () -> {
-                        boolean enabled = HiddenChatsConfig.isEnabled();
-                        item.setEnable(enabled);
-                        valTv.setText(getHiddenChatsVaultLabel());
-                    });
-                } else if (isGhostOptions) {
-                    GhostModeSheet.show(context, p, () -> {
-                        valTv.setText(getGhostOptionsLabel());
-                        if (ConfigManager.markReadAfterSend != null && ConfigManager.markReadAfterSend.isEnable()) {
-                            nativeChipController.onTeleVipItemEnabled(ConfigManager.markReadAfterSend);
-                        } else {
-                            nativeChipController.refreshNativeChipStates();
-                        }
-                    });
-                } else {
-                    BottomBarTabsSheet.show(context, p, () -> {
-                        boolean customized = BottomBarTabsConfig.isCustomized();
-                        item.setEnable(customized);
-                        valTv.setText(getBottomBarTabsLabel());
-                        HideBottomBarTabs.init();
-                        if (customized) {
-                            nativeChipController.onTeleVipItemEnabled(item);
-                        } else {
-                            nativeChipController.refreshNativeChipStates();
-                        }
-                    });
-                }
-            });
+            row.setOnClickListener(v -> SettingsSheetRouter.openSheet(
+                    context, item, p, new SettingsSheetRouter.HostCallbacks() {
+                        @Override public void onLabelChanged(String newLabel) { valTv.setText(newLabel); }
+                        @Override public void onRestartStateChanged() { updateHeaderRestartIndicator(); }
+                        @Override public void onNativeItemEnabled(ConfigItem target) { nativeChipController.onTeleVipItemEnabled(target); }
+                        @Override public void onRefreshNativeChips() { nativeChipController.refreshNativeChipStates(); }
+                    }));
         } else {
             if (iconBadge != null && iconLp != null) {
                 if (isRtl) {
@@ -2131,86 +1927,7 @@ public class SettingsActivity {
         }
 
         wrapper.addView(row);
-        String extraTerms = null;
-        if (isProxyScraper) {
-            extraTerms = Translator.get(Keys.ProxyScraperRowTitle) + " "
-                    + Translator.get(Keys.ProxyScraperRemoveDeadTitle) + " "
-                    + Translator.get(Keys.ProxyScraperSourcesTitle) + " mtproto channel";
-        } else if (isMessageFilters) {
-            extraTerms = Translator.get(Keys.FilterTabRules) + " "
-                    + Translator.get(Keys.FilterTabShadowBan) + " "
-                    + Translator.get(Keys.FilterPresetsTitle) + " "
-                    + Translator.get(Keys.FilterHideBlockedTitle)
-                    + " keyword filter anti-ad shadow ban block spam";
-        } else if (isTranslatorProvider) {
-            extraTerms = Translator.get(Keys.TranslatorSectionProvider) + " "
-                    + Translator.get(Keys.TranslatorUnlockChatTitle) + " "
-                    + Translator.get(Keys.TranslatorTargetLangTitle)
-                    + " google bing yandex deepl deeplx openai chatgpt gemini deepseek translate";
-        } else if (isShowDeletedMessages) {
-            extraTerms = Translator.get(Keys.ShowDeletedPrivate) + " "
-                    + Translator.get(Keys.ShowDeletedGroups) + " "
-                    + Translator.get(Keys.ShowDeletedChannels) + " "
-                    + Translator.get(Keys.DeletedTabArchive) + " "
-                    + Translator.get(Keys.ClearDeletedMessages) + " "
-                    + Translator.get(Keys.DeletedExcludedChats) + " "
-                    + Translator.get(Keys.DeletedIgnoreBots) + " "
-                    + Translator.get(Keys.DeletedIgnoreOwn) + " "
-                    + Translator.get(Keys.DeletedSaveMedia) + " "
-                    + Translator.get(Keys.DeletedHighlightBubble)
-                    + " anti-delete deleted vault archive backup json restore media highlight bubble clear history";
-        } else if (isConfirmBeforeSending) {
-            extraTerms = Translator.get(Keys.ConfirmSendSticker) + " "
-                    + Translator.get(Keys.ConfirmSendGif) + " "
-                    + Translator.get(Keys.ConfirmSendVoice) + " "
-                    + Translator.get(Keys.ConfirmSendRoundVideo) + " "
-                    + Translator.get(Keys.ConfirmSendCall)
-                    + " confirm ask send sticker gif voice round video call accidental";
-        } else if (isAutoSplitLongMessages) {
-            extraTerms = Translator.get(Keys.AutoSplitChunkSize) + " "
-                    + Translator.get(Keys.AutoSplitChunkDelay) + " "
-                    + Translator.get(Keys.AutoSplitReplyFirstOnly) + " "
-                    + Translator.get(Keys.AutoSplitSilentFollowUp)
-                    + " split long message chunk 4096 markdown paragraph";
-        } else if (isPrivateChatNotes) {
-            extraTerms = Translator.get(Keys.PrivateChatNote) + " "
-                    + Translator.get(Keys.ChatNotePinBanner) + " "
-                    + Translator.get(Keys.ChatNotesShowBanner)
-                    + " private note memo reminder chat profile pin banner";
-        } else if (isCleanTrackingLinks) {
-            extraTerms = Translator.get(Keys.CleanLinksIncoming) + " "
-                    + Translator.get(Keys.CleanLinksOutgoing) + " "
-                    + Translator.get(Keys.CleanLinksSafePreview) + " "
-                    + Translator.get(Keys.CleanLinksClipboard)
-                    + " clean url link tracker utm fbclid si shortener preview bit.ly redirect privacy";
-        } else if (isCustomAppFont) {
-            extraTerms = Translator.get(Keys.CustomFontSlotRegular) + " "
-                    + Translator.get(Keys.CustomFontSlotBold) + " "
-                    + Translator.get(Keys.CustomFontSlotItalic) + " "
-                    + Translator.get(Keys.CustomFontSlotMono)
-                    + " font typeface ttf otf custom typography appearance style";
-        } else if (isCustomStoragePath) {
-            extraTerms = Translator.get(Keys.StorageModeASection) + " "
-                    + Translator.get(Keys.StorageModeBSection) + " "
-                    + Translator.get(Keys.StorageOrganizeByChat) + " "
-                    + Translator.get(Keys.StorageSaveAllDownloads)
-                    + " storage path download folder sdcard gallery nomedia media save organize";
-        } else if (isHiddenChatsVault) {
-            extraTerms = Translator.get(Keys.HiddenChatsBiometric) + " "
-                    + Translator.get(Keys.HiddenChatsNotifModeTitle) + " "
-                    + Translator.get(Keys.HiddenChatsStealthSettings)
-                    + " hidden chats vault lock pin fingerprint biometric decoy secret hide privacy";
-        } else if (isGhostOptions) {
-            extraTerms = Translator.get(Keys.MarkReadAfterSend) + " "
-                    + Translator.get(Keys.MarkReadOnReaction) + " "
-                    + Translator.get(Keys.GhostQuickToggle) + " "
-                    + Translator.get(Keys.GhostChatIndicator) + " "
-                    + Translator.get(Keys.GhostChatExceptions) + " "
-                    + Translator.get(Keys.GhostAlwaysHide) + " "
-                    + Translator.get(Keys.GhostAlwaysVisible) + " "
-                    + Translator.get(Keys.GhostMarkAsRead)
-                    + " ghost exception override whitelist per chat mark read reaction quick toggle badge indicator";
-        }
+        String extraTerms = SettingsSheetRouter.resolveExtraSearchTerms(key);
         registerSearchEntry(key, row, Translator.get(key), subtitle, null, extraTerms);
         return wrapper;
     }
@@ -2395,41 +2112,7 @@ public class SettingsActivity {
     }
 
     private Drawable createSectionBadge(String headerKey, UiDesign.Palette p) {
-        int r = dp(8);
-        int bgColor;
-        int iconType;
-        if (Keys.GhostModeSettings.equals(headerKey)) {
-            bgColor = Color.rgb(139, 107, 255);
-            iconType = UiDesign.ICON_GHOST;
-        } else if (Keys.PrivacyProtectionSettings.equals(headerKey)) {
-            bgColor = Color.rgb(88, 86, 214);
-            iconType = UiDesign.ICON_VAULT;
-        } else if (Keys.MessagesSettings.equals(headerKey)) {
-            bgColor = Color.rgb(52, 199, 89);
-            iconType = UiDesign.ICON_MESSAGES;
-        } else if (Keys.SendingInteractionSettings.equals(headerKey)) {
-            bgColor = Color.rgb(14, 165, 233);
-            iconType = UiDesign.ICON_TELEGRAM;
-        } else if (Keys.MediaSettings.equals(headerKey)) {
-            bgColor = Color.rgb(255, 77, 126);
-            iconType = UiDesign.ICON_MEDIA;
-        } else if (Keys.DisplayFormattingSettings.equals(headerKey)) {
-            bgColor = Color.rgb(42, 196, 155);
-            iconType = UiDesign.ICON_UI;
-        } else if (Keys.InterfaceLayoutSettings.equals(headerKey)) {
-            bgColor = Color.rgb(175, 82, 222);
-            iconType = UiDesign.ICON_STORIES;
-        } else if (Keys.ConnectionsSettings.equals(headerKey)) {
-            bgColor = Color.rgb(14, 165, 233);
-            iconType = UiDesign.ICON_CONNECTIONS;
-        } else if (Keys.PremiumSettings.equals(headerKey)) {
-            bgColor = Color.rgb(120, 92, 246);
-            iconType = UiDesign.ICON_PREMIUM;
-        } else {
-            bgColor = Color.rgb(255, 138, 52);
-            iconType = UiDesign.ICON_SPARKLES;
-        }
-        return UiDesign.UiIcons.badgeDrawable(p, bgColor, r, iconType, Color.WHITE);
+        return SettingsSheetRouter.createSectionBadge(context, headerKey, p);
     }
 
     private LinearLayout createSurfaceCard(UiDesign.Palette p) {
@@ -2453,122 +2136,6 @@ public class SettingsActivity {
         lp.rightMargin = isRtl ? startMarginPx : dp(16);
         div.setLayoutParams(lp);
         return div;
-    }
-
-    private String getCopyAttributionLabel(boolean enabled) {
-        return Translator.get(enabled ? Keys.CopyAttrOn : Keys.CopyAttrOff);
-    }
-
-    private String getMediaFileSizeLabel() {
-        return MediaFileSizeConfig.formatSummaryLabel(
-                MediaFileSizeConfig.load(),
-                Translator.get(Keys.MediaFileSizeOn),
-                Translator.get(Keys.MediaFileSizeOff));
-    }
-
-    private String getConfirmBeforeSendingLabel() {
-        return ConfirmSendingConfig.formatSummaryLabel(
-                ConfirmSendingConfig.load(),
-                Translator.get(Keys.CopyAttrOn),
-                Translator.get(Keys.CopyAttrOff));
-    }
-
-    private String getAutoSplitLongMessagesLabel() {
-        return AutoSplitConfig.formatSummaryLabel(
-                AutoSplitConfig.load(),
-                Translator.get(Keys.CopyAttrOff),
-                Translator.get(Keys.AutoSplitDelayInstant));
-    }
-
-    private String getPrivateChatNotesLabel() {
-        VaultDatabase db = VaultDatabase.getInstance();
-        int account = UserConfig.getSelectedAccount();
-        int count = db != null ? db.countNotes(account, HiddenChatsSession.getConcealedDialogs(account)) : 0;
-        if (count <= 0) return "0";
-        return String.format(Locale.getDefault(), Translator.get(Keys.ChatNotesCountFormat), count);
-    }
-
-    private String getCleanTrackingLinksLabel() {
-        return CleanLinksConfig.formatSummaryLabel(
-                CleanLinksConfig.load(),
-                Translator.get(Keys.CopyAttrOn),
-                Translator.get(Keys.CopyAttrOff));
-    }
-
-    private String getCustomAppFontLabel() {
-        return CustomFontConfig.formatSummaryLabel(
-                CustomFontConfig.load(context),
-                Translator.get(Keys.CopyAttrOff),
-                Translator.get(Keys.CustomFontActiveLabel));
-    }
-
-    private String getCustomStoragePathLabel() {
-        return StoragePathConfig.formatSummaryLabel(
-                StoragePathConfig.load(),
-                Translator.get(Keys.CopyAttrOff),
-                Translator.get(Keys.StorageSummarySmart),
-                Translator.get(Keys.StorageSummaryCustom));
-    }
-
-    private String getHiddenChatsVaultLabel() {
-        return HiddenChatsConfig.formatSummaryLabel(
-                HiddenChatsConfig.load(context),
-                Translator.get(Keys.CopyAttrOff),
-                Translator.get(Keys.HiddenChatsStatusProtected));
-    }
-
-    private String getGhostOptionsLabel() {
-        int active = 0;
-        if (ConfigManager.markReadAfterSend != null && ConfigManager.markReadAfterSend.isEnable()) active++;
-        if (ConfigManager.markReadOnReaction != null && ConfigManager.markReadOnReaction.isEnable()) active++;
-        if (ConfigManager.ghostQuickToggle != null && ConfigManager.ghostQuickToggle.isEnable()) active++;
-        if (ConfigManager.ghostChatIndicator != null && ConfigManager.ghostChatIndicator.isEnable()) active++;
-        int account = UserConfig.getSelectedAccount();
-        int exceptions = com.magiii.televipnext.features.ghost.GhostConfig.getVisibleOverrideCount(
-                HiddenChatsSession.getConcealedDialogs(account));
-        return com.magiii.televipnext.features.ghost.GhostConfig
-                .formatOptionsAndExceptionsSummary(active, 4, exceptions);
-    }
-
-    private String getBottomBarTabsLabel() {
-        return BottomBarTabsConfig.formatSummaryLabel(
-                BottomBarTabsConfig.load(),
-                Translator.get(Keys.BottomTabsDefault),
-                Translator.get(Keys.BottomTabsCustom),
-                Translator.get(Keys.BottomTabsHidden));
-    }
-
-    private String getProxyScraperLabel() {
-        return ProxyScraperConfig.formatSummaryLabel(
-                ProxyScraperConfig.isEnabled(),
-                ProxyScraperConfig.getChannels(),
-                Translator.get(Keys.ProxyScraperOff));
-    }
-
-    private String getMessageFiltersLabel() {
-        return MessageFilterConfig.formatSummaryLabel(
-                MessageFilterConfig.getState(),
-                Translator.get(Keys.FilterStatusOff),
-                Translator.get(Keys.FilterStatusOn),
-                Translator.get(Keys.FilterStatusRules),
-                Translator.get(Keys.FilterStatusBans),
-                Translator.get(Keys.FilterStatusRulesBans));
-    }
-
-    private String getTranslatorProviderLabel() {
-        return TranslatorConfig.formatSummaryLabel(
-                TranslatorConfig.getState(),
-                Translator.get(Keys.TranslatorStatusOff));
-    }
-
-    private String getShowDeletedLabel() {
-        boolean priv = ConfigManager.showDeletedPrivate != null && ConfigManager.showDeletedPrivate.isEnable();
-        boolean grp = ConfigManager.showDeletedGroups != null && ConfigManager.showDeletedGroups.isEnable();
-        boolean ch = ConfigManager.showDeletedChannels != null && ConfigManager.showDeletedChannels.isEnable();
-        int count = (priv ? 1 : 0) + (grp ? 1 : 0) + (ch ? 1 : 0);
-        if (count == 0) return Translator.get(Keys.CopyAttrOff);
-        if (count == 3) return Translator.get(Keys.CopyAttrOn);
-        return count + "/3";
     }
 
     private LinearLayout.LayoutParams marginLp(int l, int t, int r, int b) {
