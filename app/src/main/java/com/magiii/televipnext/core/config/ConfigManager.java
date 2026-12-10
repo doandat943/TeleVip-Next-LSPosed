@@ -7,6 +7,8 @@ import com.magiii.televipnext.clients.Telegraph;
 import com.magiii.televipnext.features.ui.AlwaysShowDownloads;
 import com.magiii.televipnext.features.ui.AlwaysShowProxy;
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
+import com.magiii.televipnext.features.ui.ChatListUxConfig;
+import com.magiii.televipnext.features.ui.ChatListUxHooks;
 import com.magiii.televipnext.features.ui.CustomFont;
 import com.magiii.televipnext.features.ui.CustomFontConfig;
 import com.magiii.televipnext.features.ui.DisableChannelSwipeBack;
@@ -63,6 +65,8 @@ import com.magiii.televipnext.features.other.RemovesContentSaving;
 import com.magiii.televipnext.features.messages.RevealSpoilers;
 import com.magiii.televipnext.features.messages.SaveEditsHistory;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
+import com.magiii.televipnext.features.media.PlaybackConfig;
+import com.magiii.televipnext.features.media.PlaybackHooks;
 import com.magiii.televipnext.features.media.SecretMediaSave;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.other.TelePremium;
@@ -195,6 +199,7 @@ public class ConfigManager {
     public static ConfigItem enableVoiceMessageSaving;
     public static ConfigItem extraMediaSavingGroup;
     public static ConfigItem showMediaFileSize;
+    public static ConfigItem playbackPack;
     public static ConfigItem customStoragePath;
 
     // Tab 2 — Appearance: Liquid Glass
@@ -212,6 +217,7 @@ public class ConfigManager {
 
     // Tab 2 — Appearance: Interface & Navigation
     public static ConfigItem interfaceLayoutSettings;
+    public static ConfigItem chatListUx;
     public static ConfigItem hideBottomBarTabs;
     public static ConfigItem hideStoriesChatList;
     public static ConfigItem hideStoriesRings;
@@ -486,6 +492,9 @@ public class ConfigManager {
         showMediaFileSize = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ShowMediaFileSize, MediaFileSizeConfig.isEnabled(), ShowMediaFileSize::init));
         items.add(showMediaFileSize);
 
+        playbackPack = new ConfigItem(ConfigItem.TEXT, Keys.PlaybackPack, PlaybackConfig.isEnabled(), PlaybackHooks::init);
+        items.add(playbackPack);
+
         customStoragePath = new ConfigItem(ConfigItem.TEXT, Keys.CustomStoragePath, StoragePathConfig.isEnabled(), StoragePathHooks::init);
         items.add(customStoragePath);
         items.add(shadows);
@@ -536,6 +545,9 @@ public class ConfigManager {
         // =====================================================================
         interfaceLayoutSettings = new ConfigItem(ConfigItem.HEADER, Keys.InterfaceLayoutSettings);
         items.add(interfaceLayoutSettings);
+
+        chatListUx = new ConfigItem(ConfigItem.TEXT, Keys.ChatListUx, ChatListUxConfig.isEnabled(), ChatListUxHooks::init);
+        items.add(chatListUx);
 
         hideBottomBarTabs = null;
         if (HideBottomBarTabs.isSupported()) {

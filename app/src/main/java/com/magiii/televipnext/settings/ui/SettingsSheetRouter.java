@@ -14,6 +14,8 @@ import com.magiii.televipnext.features.ghost.GhostConfig;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
+import com.magiii.televipnext.features.media.PlaybackConfig;
+import com.magiii.televipnext.features.media.PlaybackHooks;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.messages.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.AutoSplitHooks;
@@ -44,6 +46,8 @@ import com.magiii.televipnext.features.storage.StoragePathHooks;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.translator.TranslatorHooks;
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
+import com.magiii.televipnext.features.ui.ChatListUxConfig;
+import com.magiii.televipnext.features.ui.ChatListUxHooks;
 import com.magiii.televipnext.features.ui.CustomFontConfig;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.PeerBadges;
@@ -74,6 +78,8 @@ final class SettingsSheetRouter {
         if (key == null) return false;
         return Keys.SayWhereCopyCameFrom.equals(key)
                 || Keys.ShowMediaFileSize.equals(key)
+                || Keys.PlaybackPack.equals(key)
+                || Keys.ChatListUx.equals(key)
                 || Keys.HideBottomBarTabs.equals(key)
                 || Keys.ProxyScraper.equals(key)
                 || Keys.MessageFilters.equals(key)
@@ -108,6 +114,18 @@ final class SettingsSheetRouter {
                     MediaFileSizeConfig.load(),
                     Translator.get(Keys.MediaFileSizeOn),
                     Translator.get(Keys.MediaFileSizeOff));
+        }
+        if (Keys.PlaybackPack.equals(key)) {
+            return PlaybackConfig.formatSummaryLabel(
+                    PlaybackConfig.load(),
+                    Translator.get(Keys.CopyAttrOn),
+                    Translator.get(Keys.CopyAttrOff));
+        }
+        if (Keys.ChatListUx.equals(key)) {
+            return ChatListUxConfig.formatSummaryLabel(
+                    ChatListUxConfig.load(),
+                    Translator.get(Keys.CopyAttrOn),
+                    Translator.get(Keys.CopyAttrOff));
         }
         if (Keys.ProxyScraper.equals(key)) {
             return ProxyScraperConfig.formatSummaryLabel(
@@ -273,6 +291,20 @@ final class SettingsSheetRouter {
                 item.setEnable(enabled);
                 cb.onLabelChanged(resolveSummaryLabel(context, key));
                 if (enabled) ShowMediaFileSize.init();
+            });
+        } else if (Keys.PlaybackPack.equals(key)) {
+            PlaybackSheet.show(context, p, () -> {
+                boolean enabled = PlaybackConfig.isEnabled();
+                item.setEnable(enabled);
+                cb.onLabelChanged(resolveSummaryLabel(context, key));
+                if (enabled) PlaybackHooks.init();
+            });
+        } else if (Keys.ChatListUx.equals(key)) {
+            ChatListUxSheet.show(context, p, () -> {
+                boolean enabled = ChatListUxConfig.isEnabled();
+                item.setEnable(enabled);
+                cb.onLabelChanged(resolveSummaryLabel(context, key));
+                if (enabled) ChatListUxHooks.init();
             });
         } else if (Keys.ProxyScraper.equals(key)) {
             ProxyScraperSheet.show(context, p, () -> {

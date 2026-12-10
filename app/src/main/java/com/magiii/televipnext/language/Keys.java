@@ -1679,4 +1679,53 @@ public class Keys {
     public static final String ChatUxStopFakeTyping = "ChatUxStopFakeTyping";
     public static final String ChatUxFakeTypingOn = "ChatUxFakeTypingOn";
     public static final String ChatUxFakeTypingOff = "ChatUxFakeTypingOff";
+
+    // Media Playback, Data Saver & On-Demand Lyrics
+    public static final String PlaybackPack = "PlaybackPack";
+    public static final String PlaybackPackDesc = "PlaybackPackDesc";
+    public static final String PlaybackPackData = "PlaybackPackData";
+    public static final String PlaybackPackHint = "PlaybackPackHint";
+    public static final String PlaybackControlsSection = "PlaybackControlsSection";
+    public static final String PlaybackVoiceOneAtATime = "PlaybackVoiceOneAtATime";
+    public static final String PlaybackVoiceOneAtATimeDesc = "PlaybackVoiceOneAtATimeDesc";
+    public static final String PlaybackVoiceQuietLocked = "PlaybackVoiceQuietLocked";
+    public static final String PlaybackVoiceQuietLockedDesc = "PlaybackVoiceQuietLockedDesc";
+    public static final String PlaybackStartVideosMuted = "PlaybackStartVideosMuted";
+    public static final String PlaybackStartVideosMutedDesc = "PlaybackStartVideosMutedDesc";
+    public static final String PlaybackDataSaverHold = "PlaybackDataSaverHold";
+    public static final String PlaybackDataSaverHoldDesc = "PlaybackDataSaverHoldDesc";
+    public static final String PlaybackLyricsLookup = "PlaybackLyricsLookup";
+    public static final String PlaybackLyricsLookupDesc = "PlaybackLyricsLookupDesc";
+    public static final String PlaybackDoubleTapSkipTitle = "PlaybackDoubleTapSkipTitle";
+    public static final String PlaybackDoubleTapSkipHint = "PlaybackDoubleTapSkipHint";
+    public static final String PlaybackViewLyrics = "PlaybackViewLyrics";
+    public static final String PlaybackLyricsTitle = "PlaybackLyricsTitle";
+    public static final String PlaybackLyricsLoading = "PlaybackLyricsLoading";
+    public static final String PlaybackLyricsNotFound = "PlaybackLyricsNotFound";
+    public static final String PlaybackLyricsCopy = "PlaybackLyricsCopy";
+
+    // Chat List & Interface UX Pack
+    public static final String ChatListUx = "ChatListUx";
+    public static final String ChatListUxDesc = "ChatListUxDesc";
+    public static final String ChatListUxData = "ChatListUxData";
+    public static final String ChatListUxHint = "ChatListUxHint";
+    public static final String ChatListUxControlsSection = "ChatListUxControlsSection";
+    public static final String ChatListUxToolsSection = "ChatListUxToolsSection";
+    public static final String ChatListUxDisableSwipe = "ChatListUxDisableSwipe";
+    public static final String ChatListUxDisableSwipeDesc = "ChatListUxDisableSwipeDesc";
+    public static final String ChatListUxDisableHaptics = "ChatListUxDisableHaptics";
+    public static final String ChatListUxDisableHapticsDesc = "ChatListUxDisableHapticsDesc";
+    public static final String ChatListUxHideFolderCounters = "ChatListUxHideFolderCounters";
+    public static final String ChatListUxHideFolderCountersDesc = "ChatListUxHideFolderCountersDesc";
+    public static final String ChatListUxLongPressTitle = "ChatListUxLongPressTitle";
+    public static final String ChatListUxLongPressTitleDesc = "ChatListUxLongPressTitleDesc";
+    public static final String ChatListUxCustomTitleBtn = "ChatListUxCustomTitleBtn";
+    public static final String ChatListUxCustomTitleHint = "ChatListUxCustomTitleHint";
+    public static final String ChatListUxTitleEmojiHint = "ChatListUxTitleEmojiHint";
+    public static final String ChatListUxOpenByIdBtn = "ChatListUxOpenByIdBtn";
+    public static final String ChatListUxOpenByIdHint = "ChatListUxOpenByIdHint";
+    public static final String ChatListUxOpenByIdInvalid = "ChatListUxOpenByIdInvalid";
+    public static final String ChatListUxRenameLocalBtn = "ChatListUxRenameLocalBtn";
+    public static final String ChatListUxRenameLocalHint = "ChatListUxRenameLocalHint";
+    public static final String LocalPeerAliasesData = "LocalPeerAliasesData";
 }

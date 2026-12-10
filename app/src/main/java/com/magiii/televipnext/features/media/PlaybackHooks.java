@@ -1,0 +1,470 @@
+package com.magiii.televipnext.features.media;
+
+import android.app.Activity;
+import android.app.KeyguardManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.net.ConnectivityManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.TypedValue;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.magiii.televipnext.application.ApplicationLoaderHook;
+import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.settings.ui.CreditsSheet;
+import com.magiii.televipnext.settings.ui.UiBottomSheet;
+import com.magiii.televipnext.settings.ui.UiDesign;
+import com.magiii.televipnext.settings.ui.UiSheetComponents;
+import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.SettingsIconResolver;
+import com.magiii.televipnext.virtuals.actionbar.Theme;
+import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.XposedCompat;
+
+import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Runtime hooks for Media Playback &amp; Data Saver enhancements and On-Demand Song Lyrics.
+ */
+public final class PlaybackHooks {
+
+    public static final int OPTION_VIEW_LYRICS = 8353922;
+
+    private static volatile boolean initialized = false;
+    private static volatile WeakReference<Object> lastAudioMsgObjRef;
+
+    private static final ExecutorService LYRICS_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "TeleVip-Lyrics");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private static final class MainHandlerHolder {
+        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
+    }
+
+    private PlaybackHooks() {}
+
+    public static void init() {
+        if (initialized) return;
+        initialized = true;
+        try {
+            hookMediaController();
+            hookPhotoViewer();
+            hookDownloadController();
+            hookLyricsMessageMenu();
+        } catch (Throwable t) {
+            initialized = false;
+            Logger.e(t);
+        }
+    }
+
+    private static void hookMediaController() {
+        Class<?> mcCls = ClassLoad.getClass(ClassNames.MEDIA_CONTROLLER, Utils.classLoader, false);
+        if (mcCls == null) return;
+
+        // 1. Play voice messages one at a time (stop auto-advancing)
+        for (String key : new String[]{"playNextMessage", "playNextMessageWithoutOrder"}) {
+            String mName = Obfuscate.getMethodName("MediaController", key);
+            if (mName == null || mName.isEmpty()) continue;
+            XposedCompat.hookAllMethods(mcCls, mName, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    PlaybackConfig.State cfg = PlaybackConfig.load();
+                    if (!cfg.enabled || !cfg.voicePlayOneAtATime) return;
+                    if (isCurrentPlayingVoiceOrRoundVideo(param.thisObject)) {
+                        param.setResult(null);
+                    }
+                }
+            });
+        }
+
+        // 2. Keep voice/round-video messages quiet while device is locked
+        String playName = Obfuscate.getMethodName("MediaController", "playMessage");
+        if (playName != null && !playName.isEmpty()) {
+            XposedCompat.hookAllMethods(mcCls, playName, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    PlaybackConfig.State cfg = PlaybackConfig.load();
+                    if (!cfg.enabled || !cfg.keepVoiceQuietWhileLocked) return;
+                    if (param.args == null || param.args.length == 0 || param.args[0] == null) return;
+                    if (isVoiceOrRoundVideoMessage(param.args[0]) && isDeviceLocked()) {
+                        param.setResult(Boolean.FALSE);
+                    }
+                }
+            });
+        }
+    }
+
+    private static void hookPhotoViewer() {
+        Class<?> pvCls = ClassLoad.getClass(ClassNames.PHOTO_VIEWER, Utils.classLoader, false);
+        if (pvCls == null) return;
+
+        // 1. Start videos muted
+        String openName = Obfuscate.getMethodName("PhotoViewer", "openPhoto");
+        if (openName != null && !openName.isEmpty()) {
+            XposedCompat.hookAllMethods(pvCls, openName, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    PlaybackConfig.State cfg = PlaybackConfig.load();
+                    if (!cfg.enabled || !cfg.startVideosMuted || param.thisObject == null) return;
+                    try {
+                        String muteField = Obfuscate.getFieldName("PhotoViewer", "muteVideo");
+                        Field f = ReflectHelper.findFieldIfExists(pvCls, muteField);
+                        if (f == null) f = ReflectHelper.findFieldIfExists(pvCls, "muteVideo");
+                        if (f != null && f.getType() == boolean.class) {
+                            f.setAccessible(true);
+                            f.setBoolean(param.thisObject, true);
+                        }
+                        String updMute = Obfuscate.getMethodName("PhotoViewer", "updateMuteButton");
+                        Method um = ReflectHelper.findMethodExactIfExists(pvCls, updMute);
+                        if (um == null) um = ReflectHelper.findMethodExactIfExists(pvCls, "updateMuteButton");
+                        if (um != null) {
+                            um.setAccessible(true);
+                            um.invoke(param.thisObject);
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            });
+        }
+
+        // 2. Custom Video Double-Tap Skip Duration
+        String seekName = Obfuscate.getMethodName("PhotoViewer", "seekVideoOrWebTo");
+        Method seekM = ReflectHelper.findMethodExactIfExists(pvCls, seekName, long.class);
+        if (seekM == null && !"seekVideoOrWebTo".equals(seekName)) {
+            seekM = ReflectHelper.findMethodExactIfExists(pvCls, "seekVideoOrWebTo", long.class);
+        }
+        if (seekM != null) {
+            HMethod.hookMethod(seekM, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    PlaybackConfig.State cfg = PlaybackConfig.load();
+                    if (!cfg.enabled || cfg.doubleTapSkipSeconds == PlaybackConfig.DEFAULT_SKIP_SECONDS) return;
+                    if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Long)) return;
+                    long curPos = readVideoPlayerCurrentPosition(param.thisObject);
+                    if (curPos < 0L) return;
+                    long target = (Long) param.args[0];
+                    long adjusted = PlaybackConfig.adjustSeekTargetMs(curPos, target, cfg.doubleTapSkipSeconds);
+                    if (adjusted != target) {
+                        param.args[0] = adjusted;
+                    }
+                }
+            });
+        }
+    }
+
+    private static void hookDownloadController() {
+        Class<?> dcCls = ClassLoad.getClass(ClassNames.DOWNLOAD_CONTROLLER, Utils.classLoader, false);
+        if (dcCls == null) return;
+
+        String canDlObj = Obfuscate.getMethodName("DownloadController", "canDownloadMediaObj");
+        Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
+        if (canDlObj != null && msgObjCls != null) {
+            Method m = ReflectHelper.findMethodExactIfExists(dcCls, canDlObj, msgObjCls);
+            if (m != null && m.getReturnType() == boolean.class) {
+                HMethod.hookMethod(m, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        PlaybackConfig.State cfg = PlaybackConfig.load();
+                        if (cfg.enabled && cfg.holdAutoDownloadOnDataSaver && isDataSaverActiveOnMeteredNetwork()) {
+                            param.setResult(Boolean.FALSE);
+                        }
+                    }
+                });
+            }
+        }
+
+        String canDlMsg = Obfuscate.getMethodName("DownloadController", "canDownloadMediaMsg");
+        Class<?> tlMsgCls = ClassLoad.getClass(ClassNames.MESSAGE, Utils.classLoader, false);
+        if (canDlMsg != null && tlMsgCls != null) {
+            Method m = ReflectHelper.findMethodExactIfExists(dcCls, canDlMsg, tlMsgCls);
+            if (m != null && m.getReturnType() == int.class) {
+                HMethod.hookMethod(m, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        PlaybackConfig.State cfg = PlaybackConfig.load();
+                        if (cfg.enabled && cfg.holdAutoDownloadOnDataSaver && isDataSaverActiveOnMeteredNetwork()) {
+                            param.setResult(0);
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    private static void hookLyricsMessageMenu() {
+        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+        if (chatCls == null) return;
+
+        String fillMenu = Obfuscate.getMethodName("ChatActivity", "fillMessageMenu");
+        XposedCompat.hookAllMethods(chatCls, fillMenu, new BaseMethodHook() {
+            @Override
+            @SuppressWarnings("unchecked")
+            protected void afterMethod(MethodHookParam param) {
+                PlaybackConfig.State cfg = PlaybackConfig.load();
+                if (!cfg.enabled || !cfg.enableLyricsLookup) return;
+                try {
+                    Object rawMsgObj = extractSelectedMsgObj(param);
+                    if (rawMsgObj == null) return;
+                    String[] trackMeta = extractAudioTitleAndArtist(rawMsgObj);
+                    if (trackMeta == null) return;
+
+                    List<ArrayList<?>> allLists = new ArrayList<>();
+                    if (param.args != null) {
+                        for (Object arg : param.args) {
+                            if (arg instanceof ArrayList) allLists.add((ArrayList<?>) arg);
+                        }
+                    }
+                    ArrayList<CharSequence> items = null;
+                    ArrayList<Integer> icons = null;
+                    ArrayList<Integer> options = null;
+                    List<ArrayList<Integer>> intLists = new ArrayList<>();
+                    for (ArrayList<?> list : allLists) {
+                        Object first = list.isEmpty() ? null : list.get(0);
+                        if (first instanceof CharSequence && items == null) {
+                            items = (ArrayList<CharSequence>) list;
+                        } else if (first instanceof Integer) {
+                            intLists.add((ArrayList<Integer>) list);
+                        }
+                    }
+                    if (items == null) return;
+                    for (ArrayList<Integer> il : intLists) {
+                        boolean looksRes = false;
+                        for (Integer v : il) {
+                            if (v != null && v > 0x01000000) { looksRes = true; break; }
+                        }
+                        if (looksRes) icons = il;
+                        else if (options == null) options = il;
+                    }
+                    if (options == null || options.contains(OPTION_VIEW_LYRICS)) return;
+                    lastAudioMsgObjRef = new WeakReference<>(rawMsgObj);
+                    items.add(Translator.get(Keys.PlaybackViewLyrics));
+                    options.add(OPTION_VIEW_LYRICS);
+                    if (icons != null) {
+                        icons.add(SettingsIconResolver.resolveDrawableId("msg_media", "msg_info"));
+                    }
+                } catch (Throwable ignored) {}
+            }
+        });
+
+        String procOpt = Obfuscate.getMethodName("ChatActivity", "processSelectedOption");
+        XposedCompat.hookAllMethods(chatCls, procOpt, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Integer)) return;
+                if ((Integer) param.args[0] != OPTION_VIEW_LYRICS) return;
+                param.setResult(null);
+                Object msgObj = lastAudioMsgObjRef != null ? lastAudioMsgObjRef.get() : null;
+                if (msgObj == null) return;
+                String[] meta = extractAudioTitleAndArtist(msgObj);
+                if (meta == null) return;
+                Activity act = Utils.getCurrentActivity();
+                if (act == null || act.isFinishing()) return;
+                MainHandlerHolder.INSTANCE.post(() -> openLyricsSheet(act, meta[0], meta[1]));
+            }
+        });
+    }
+
+    private static void openLyricsSheet(Activity activity, String title, String artist) {
+        UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
+        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        UiBottomSheet sheet = UiBottomSheet.create(
+                activity, p, mediumTf,
+                Translator.get(Keys.PlaybackLyricsTitle),
+                (artist.isEmpty() ? title : (artist + " — " + title)),
+                0.85f, 640);
+        LinearLayout card = UiSheetComponents.createCard(activity, p);
+        card.addView(CreditsSheet.createSectionHeaderRow(
+                activity, p, mediumTf, "lrclib.net",
+                Color.rgb(255, 77, 126), UiDesign.ICON_MEDIA));
+
+        int pad = UiSheetComponents.dp(activity, 14);
+        TextView bodyTv = new TextView(activity);
+        bodyTv.setText(Translator.get(Keys.PlaybackLyricsLoading));
+        bodyTv.setTextColor(p.textPrimary);
+        bodyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        bodyTv.setLineSpacing(UiSheetComponents.dp(activity, 3f), 1f);
+        bodyTv.setTextIsSelectable(true);
+        bodyTv.setPadding(pad, UiSheetComponents.dp(activity, 10), pad, UiSheetComponents.dp(activity, 14));
+        card.addView(bodyTv, UiSheetComponents.matchWrap());
+
+        TextView copyBtn = UiSheetComponents.createActionButton(
+                activity, p, mediumTf, Translator.get(Keys.PlaybackLyricsCopy), UiSheetComponents.BUTTON_SECONDARY);
+        copyBtn.setVisibility(android.view.View.GONE);
+        LinearLayout.LayoutParams btnLp = UiSheetComponents.matchWrap();
+        btnLp.setMargins(pad, 0, pad, pad);
+        card.addView(copyBtn, btnLp);
+
+        sheet.content.addView(card, UiSheetComponents.matchWrap());
+        sheet.present(p.light);
+
+        LYRICS_EXECUTOR.execute(() -> {
+            LrclibLyricsClient.LyricsResult res = LrclibLyricsClient.lookupBlocking(title, artist);
+            MainHandlerHolder.INSTANCE.post(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                if (res == null || !res.hasLyrics()) {
+                    bodyTv.setText(Translator.get(Keys.PlaybackLyricsNotFound));
+                    return;
+                }
+                String text = res.getBestDisplayText();
+                bodyTv.setText(text);
+                copyBtn.setVisibility(android.view.View.VISIBLE);
+                copyBtn.setOnClickListener(v -> {
+                    ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(ClipData.newPlainText("lyrics", text));
+                        Toast.makeText(activity, Translator.get(Keys.Copied, "Lyrics"), Toast.LENGTH_SHORT).show();
+                    }
+                });
+            });
+        });
+    }
+
+    private static Object extractSelectedMsgObj(BaseMethodHook.MethodHookParam param) {
+        if (param.args != null) {
+            Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
+            for (Object a : param.args) {
+                if (msgObjCls != null && msgObjCls.isInstance(a)) return a;
+            }
+        }
+        return MappedReflect.getObject(param.thisObject, "ChatActivity", "selectedObject");
+    }
+
+    private static String[] extractAudioTitleAndArtist(Object rawMsgObj) {
+        Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
+        if (owner == null) return null;
+        Object media = MappedReflect.getObject(owner, "TLRPC$Message", "media");
+        if (media == null) return null;
+        Object doc = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
+        if (doc == null) return null;
+        Object attrs = MappedReflect.getObject(doc, "TLRPC$Document", "attributes");
+        if (!(attrs instanceof List<?>)) return null;
+        for (Object attr : (List<?>) attrs) {
+            if (attr == null) continue;
+            if (ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO, "TL_documentAttributeAudio")) {
+                boolean isVoice = readBoolField(attr, "voice");
+                if (isVoice) return null;
+                String title = readStrField(attr, "title");
+                String performer = readStrField(attr, "performer");
+                if (!title.isEmpty() || !performer.isEmpty()) {
+                    return new String[]{title, performer};
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isCurrentPlayingVoiceOrRoundVideo(Object mediaController) {
+        if (mediaController == null) return false;
+        try {
+            Object cur = ReflectHelper.getObjectField(mediaController, "playingMessageObject");
+            return cur != null && isVoiceOrRoundVideoMessage(cur);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isVoiceOrRoundVideoMessage(Object msgObj) {
+        if (msgObj == null) return false;
+        Object owner = MappedReflect.getObject(msgObj, "MessageObject", "messageOwner");
+        if (owner == null) return false;
+        Object media = MappedReflect.getObject(owner, "TLRPC$Message", "media");
+        if (media == null) return false;
+        Object doc = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
+        if (doc == null) return false;
+        Object attrs = MappedReflect.getObject(doc, "TLRPC$Document", "attributes");
+        if (!(attrs instanceof List<?>)) return false;
+        for (Object attr : (List<?>) attrs) {
+            if (attr == null) continue;
+            if (ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO, "TL_documentAttributeAudio")
+                    && readBoolField(attr, "voice")) {
+                return true;
+            }
+            if (ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, "TL_documentAttributeVideo")
+                    && readBoolField(attr, "round_message")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isDeviceLocked() {
+        try {
+            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            if (ctx == null) return false;
+            KeyguardManager km = (KeyguardManager) ctx.getSystemService(Context.KEYGUARD_SERVICE);
+            return km != null && km.isKeyguardLocked();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isDataSaverActiveOnMeteredNetwork() {
+        try {
+            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            if (ctx == null) return false;
+            ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            return cm.isActiveNetworkMetered()
+                    && cm.getRestrictBackgroundStatus() == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static long readVideoPlayerCurrentPosition(Object photoViewer) {
+        if (photoViewer == null) return -1L;
+        try {
+            Field f = ReflectHelper.findFieldIfExists(photoViewer.getClass(), "videoPlayer");
+            if (f == null) return -1L;
+            f.setAccessible(true);
+            Object vp = f.get(photoViewer);
+            if (vp == null) return -1L;
+            Method m = ReflectHelper.findMethodExactIfExists(vp.getClass(), "getCurrentPosition");
+            if (m != null) {
+                Object r = m.invoke(vp);
+                if (r instanceof Number) return ((Number) r).longValue();
+            }
+        } catch (Throwable ignored) {}
+        return -1L;
+    }
+
+    private static boolean readBoolField(Object obj, String name) {
+        try {
+            Field f = obj.getClass().getField(name);
+            return f.getBoolean(obj);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static String readStrField(Object obj, String name) {
+        try {
+            Field f = obj.getClass().getField(name);
+            Object v = f.get(obj);
+            return v instanceof String ? ((String) v).trim() : "";
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+}

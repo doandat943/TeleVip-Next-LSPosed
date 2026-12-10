@@ -159,6 +159,8 @@ public final class SettingsBackupCodec {
         allow(Keys.MediaFileSizeSticker, ValueType.BOOLEAN, CAT_MEDIA);
         allow(Keys.CustomStoragePath, ValueType.BOOLEAN, CAT_MEDIA);
         allow(Keys.CustomStoragePathData, ValueType.STRING, CAT_MEDIA);
+        allow(Keys.PlaybackPack, ValueType.BOOLEAN, CAT_MEDIA);
+        allow(Keys.PlaybackPackData, ValueType.STRING, CAT_MEDIA);
 
         // Connections & Proxy Scraper (ProxyScraperPeerCache is strictly excluded)
         allow(Keys.DownloadSpeed + "Int", ValueType.INT, CAT_CONNECTIONS);
@@ -171,6 +173,8 @@ public final class SettingsBackupCodec {
 
         // UI & Appearance
         allow(Keys.DesignEngineData, ValueType.STRING, CAT_APPEARANCE);
+        allow(Keys.ChatListUx, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.ChatListUxData, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.CustomAppFont, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.Language, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.BottomTabSlot2Mode, ValueType.INT, CAT_APPEARANCE);

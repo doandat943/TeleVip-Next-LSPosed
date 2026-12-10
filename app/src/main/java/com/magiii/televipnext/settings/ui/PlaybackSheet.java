@@ -1,0 +1,108 @@
+package com.magiii.televipnext.settings.ui;
+
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.widget.LinearLayout;
+
+import com.magiii.televipnext.features.media.PlaybackConfig;
+import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.utils.Utils;
+
+/**
+ * Bottom sheet for Media Playback, Video Double-Tap Skip, Data Saver Guard, and On-Demand Lyrics.
+ */
+final class PlaybackSheet {
+
+    private PlaybackSheet() {}
+
+    static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
+        Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
+        if (activity == null || activity.isFinishing()) return;
+        try {
+            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            boolean rtl = Translator.isRtl();
+            UiBottomSheet sheet = UiBottomSheet.create(
+                    activity, p, mediumTf, Translator.get(Keys.PlaybackPack), 0.86f, 620);
+            LinearLayout content = sheet.content;
+
+            final PlaybackConfig.State state = PlaybackConfig.loadCopy();
+
+            LinearLayout masterCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout optionsCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout skipCard = UiSheetComponents.createCard(activity, p);
+
+            Runnable persist = () -> {
+                PlaybackConfig.save(state);
+                float alpha = state.enabled ? 1.0f : 0.55f;
+                optionsCard.setAlpha(alpha);
+                skipCard.setAlpha(alpha);
+                if (onChanged != null) onChanged.run();
+            };
+
+            UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
+                    Translator.get(Keys.PlaybackPack), null,
+                    () -> state.enabled, v -> state.enabled = v, persist, false);
+            UiSheetComponents.addCardHint(activity, p, rtl, masterCard,
+                    Translator.get(Keys.PlaybackPackHint));
+            content.addView(masterCard, UiSheetComponents.matchWrap());
+
+            optionsCard.addView(CreditsSheet.createSectionHeaderRow(
+                    activity, p, mediumTf, Translator.get(Keys.PlaybackControlsSection),
+                    Color.rgb(255, 77, 126), UiDesign.ICON_MEDIA));
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
+                    Translator.get(Keys.PlaybackVoiceOneAtATime), Translator.get(Keys.PlaybackVoiceOneAtATimeDesc),
+                    () -> state.voicePlayOneAtATime, v -> state.voicePlayOneAtATime = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
+                    Translator.get(Keys.PlaybackVoiceQuietLocked), Translator.get(Keys.PlaybackVoiceQuietLockedDesc),
+                    () -> state.keepVoiceQuietWhileLocked, v -> state.keepVoiceQuietWhileLocked = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
+                    Translator.get(Keys.PlaybackStartVideosMuted), Translator.get(Keys.PlaybackStartVideosMutedDesc),
+                    () -> state.startVideosMuted, v -> state.startVideosMuted = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
+                    Translator.get(Keys.PlaybackDataSaverHold), Translator.get(Keys.PlaybackDataSaverHoldDesc),
+                    () -> state.holdAutoDownloadOnDataSaver, v -> state.holdAutoDownloadOnDataSaver = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
+                    Translator.get(Keys.PlaybackLyricsLookup), Translator.get(Keys.PlaybackLyricsLookupDesc),
+                    () -> state.enableLyricsLookup, v -> state.enableLyricsLookup = v, persist, true);
+            content.addView(optionsCard, UiSheetComponents.topMarginLp(activity, 12));
+
+            // Double-Tap Video Skip Duration Segmented Picker
+            skipCard.addView(CreditsSheet.createSectionHeaderRow(
+                    activity, p, mediumTf, Translator.get(Keys.PlaybackDoubleTapSkipTitle),
+                    Color.rgb(14, 165, 233), UiDesign.ICON_MEDIA));
+            String[] skipLabels = {"3s", "5s", "10s", "15s", "30s"};
+            final Runnable[] syncChips = new Runnable[1];
+            syncChips[0] = UiSheetComponents.addChipSelectorRow(activity, p, mediumTf, rtl, skipCard,
+                    null,
+                    skipLabels,
+                    () -> {
+                        for (int i = 0; i < PlaybackConfig.SKIP_SECOND_OPTIONS.length; i++) {
+                            if (PlaybackConfig.SKIP_SECOND_OPTIONS[i] == state.doubleTapSkipSeconds) return i;
+                        }
+                        return 2;
+                    },
+                    idx -> {
+                        if (idx >= 0 && idx < PlaybackConfig.SKIP_SECOND_OPTIONS.length) {
+                            state.doubleTapSkipSeconds = PlaybackConfig.SKIP_SECOND_OPTIONS[idx];
+                            persist.run();
+                            if (syncChips[0] != null) syncChips[0].run();
+                        }
+                    },
+                    true);
+            UiSheetComponents.addCardHint(activity, p, rtl, skipCard,
+                    Translator.get(Keys.PlaybackDoubleTapSkipHint));
+            content.addView(skipCard, UiSheetComponents.topMarginLp(activity, 12));
+
+            float alpha = state.enabled ? 1.0f : 0.55f;
+            optionsCard.setAlpha(alpha);
+            skipCard.setAlpha(alpha);
+            sheet.present(p.light);
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+}
