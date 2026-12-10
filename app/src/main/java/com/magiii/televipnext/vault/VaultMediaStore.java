@@ -10,8 +10,10 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 
+import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.features.storage.SmartSavePathBuilder;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
+import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.virtuals.messenger.FileLoader;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -33,7 +35,26 @@ public final class VaultMediaStore {
 
     public static final long MAX_FILE_BYTES = 15L * 1024L * 1024L;
     public static final long MAX_TOTAL_MEDIA_BYTES = 200L * 1024L * 1024L;
+    public static final long UNLIMITED_BYTES = Long.MAX_VALUE;
     private static final int COPY_BUF_BYTES = 16 * 1024;
+
+    public static boolean isUnlimitedStorageEnabled() {
+        return ConfigPreferences.isInitialized()
+                && ConfigPreferences.getBoolean(Keys.VaultUnlimitedStorage);
+    }
+
+    public static void setUnlimitedStorageEnabled(boolean enabled) {
+        if (!ConfigPreferences.isInitialized()) return;
+        ConfigPreferences.putBoolean(Keys.VaultUnlimitedStorage, enabled);
+    }
+
+    public static long getEffectiveMaxFileBytes() {
+        return isUnlimitedStorageEnabled() ? UNLIMITED_BYTES : MAX_FILE_BYTES;
+    }
+
+    public static long getEffectiveMaxTotalMediaBytes() {
+        return isUnlimitedStorageEnabled() ? UNLIMITED_BYTES : MAX_TOTAL_MEDIA_BYTES;
+    }
 
     public static final class ExportResult {
         public final Uri contentUri;
@@ -62,7 +83,9 @@ public final class VaultMediaStore {
         try {
             File src = resolveLocalMediaFile(account, rawTlMsg);
             if (src == null) return "";
-            return backupFileToDir(getMediaDir(), account, dialogId, msgId, src, MAX_FILE_BYTES, MAX_TOTAL_MEDIA_BYTES);
+            return backupFileToDir(
+                    getMediaDir(), account, dialogId, msgId, src,
+                    getEffectiveMaxFileBytes(), getEffectiveMaxTotalMediaBytes());
         } catch (Throwable ignored) {
             return "";
         }
@@ -107,7 +130,8 @@ public final class VaultMediaStore {
             long maxTotalBytes) {
         if (mediaDir == null || src == null || msgId <= 0 || !src.isFile()) return "";
         long len = src.length();
-        if (len <= 0L || len > maxFileBytes) return "";
+        if (len <= 0L) return "";
+        if (maxFileBytes > 0L && maxFileBytes < Long.MAX_VALUE && len > maxFileBytes) return "";
         if (!mediaDir.exists() && !mediaDir.mkdirs()) return "";
 
         String ext = extractSafeExtension(src.getName());
@@ -116,10 +140,12 @@ public final class VaultMediaStore {
         if (dst.isFile() && dst.length() == len) {
             return dst.getAbsolutePath();
         }
-        long currentTotal = computeDirBytes(mediaDir);
-        long existingDst = dst.isFile() ? dst.length() : 0L;
-        if (currentTotal - existingDst + len > maxTotalBytes) {
-            return "";
+        if (maxTotalBytes > 0L && maxTotalBytes < Long.MAX_VALUE) {
+            long currentTotal = computeDirBytes(mediaDir);
+            long existingDst = dst.isFile() ? dst.length() : 0L;
+            if (currentTotal - existingDst + len > maxTotalBytes) {
+                return "";
+            }
         }
 
         File tmp = new File(mediaDir, baseName + ".tmp");
@@ -166,12 +192,17 @@ public final class VaultMediaStore {
         if (safeName == null) return null;
         if (!mediaDir.exists() && !mediaDir.mkdirs()) return null;
 
-        long existingDirBytes = computeDirBytes(mediaDir);
         File dst = new File(mediaDir, safeName);
-        long existingDstBytes = dst.isFile() ? dst.length() : 0L;
-        long availableForFile = maxTotalBytes - (existingDirBytes - existingDstBytes);
-        if (availableForFile <= 0L) return null;
-        long effectiveCap = Math.min(maxFileBytes, availableForFile);
+        long effectiveCap;
+        if (maxTotalBytes <= 0L || maxTotalBytes == Long.MAX_VALUE) {
+            effectiveCap = (maxFileBytes <= 0L) ? Long.MAX_VALUE : maxFileBytes;
+        } else {
+            long existingDirBytes = computeDirBytes(mediaDir);
+            long existingDstBytes = dst.isFile() ? dst.length() : 0L;
+            long availableForFile = maxTotalBytes - (existingDirBytes - existingDstBytes);
+            if (availableForFile <= 0L) return null;
+            effectiveCap = (maxFileBytes <= 0L) ? availableForFile : Math.min(maxFileBytes, availableForFile);
+        }
 
         File tmp = new File(mediaDir, safeName + ".restore.tmp");
         long written = 0L;

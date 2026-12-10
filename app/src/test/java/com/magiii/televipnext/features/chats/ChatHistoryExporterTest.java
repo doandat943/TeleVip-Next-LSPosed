@@ -1,0 +1,77 @@
+package com.magiii.televipnext.features.chats;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import org.junit.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TimeZone;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+public class ChatHistoryExporterTest {
+
+    @Test
+    public void buildsValidJsonHtmlAndZipArchiveWithXssEscaping() throws Exception {
+        List<ChatHistoryExporter.ExportedMessage> messages = Arrays.asList(
+                new ChatHistoryExporter.ExportedMessage(101, 42L, "Alice <Admin>", 1767225600,
+                        "Hello <script>alert(1)</script> & welcome", "", false, false),
+                new ChatHistoryExporter.ExportedMessage(102, 7L, "You", 1767225660,
+                        "Saved caption", "[Photo]", true, true)
+        );
+
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        ChatHistoryExporter.writeZipArchive(
+                baos, "Test <Group>", -100123456L, messages, 1767226000000L, TimeZone.getTimeZone("UTC"));
+
+        Map<String, String> entries = new HashMap<>();
+        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(baos.toByteArray()))) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                byte[] chunk = new byte[1024];
+                int n;
+                while ((n = zis.read(chunk)) != -1) {
+                    buf.write(chunk, 0, n);
+                }
+                entries.put(entry.getName(), buf.toString(StandardCharsets.UTF_8.name()));
+                zis.closeEntry();
+            }
+        }
+
+        assertTrue(entries.containsKey("index.html"));
+        assertTrue(entries.containsKey("messages.json"));
+
+        String html = entries.get("index.html");
+        assertTrue(html.contains("Test &lt;Group&gt;"));
+        assertTrue(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+        assertFalse(html.contains("<script>alert(1)</script>"));
+        assertTrue(html.contains("[Photo]"));
+        assertTrue(html.contains("Deleted"));
+
+        JsonObject json = JsonParser.parseString(entries.get("messages.json")).getAsJsonObject();
+        assertEquals(ChatHistoryExporter.FORMAT_ID, json.get("format").getAsString());
+        assertEquals(-100123456L, json.get("dialog_id").getAsLong());
+        assertEquals(2, json.get("message_count").getAsInt());
+        assertEquals(2, json.getAsJsonArray("messages").size());
+    }
+
+    @Test
+    public void sanitizesArchiveFileNamesCleanly() {
+        assertEquals("My_Group_2026", ChatHistoryExporter.sanitizeFileSegment("My Group / 2026!!"));
+        String zipName = ChatHistoryExporter.buildArchiveFileName("Dev Chat", -100999L, 1767225600000L);
+        assertTrue(zipName.startsWith("TeleVip_Dev_Chat_"));
+        assertTrue(zipName.endsWith(".zip"));
+    }
+}

@@ -72,6 +72,7 @@ import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.ForwardedMessageDate;
 import com.magiii.televipnext.features.chats.AutoReplyConfig;
 import com.magiii.televipnext.features.chats.AutoReplyHooks;
+import com.magiii.televipnext.features.chats.ChatHistoryExporter;
 import com.magiii.televipnext.features.chats.ChatMuteGuardHooks;
 import com.magiii.televipnext.features.chats.FixStuckMentions;
 import com.magiii.televipnext.features.messages.KeywordHighlightConfig;
@@ -1157,6 +1158,7 @@ public class ConfigManager {
                 PeerBadges.init();
             }
             OneWayContactChecker.init();
+            ChatHistoryExporter.init();
             if (ConfirmSendingConfig.isEnabled()) {
                 ConfirmSendingHooks.init();
             }

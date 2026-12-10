@@ -284,7 +284,8 @@ public final class VaultBackupCodec {
                 }
                 if (includeMediaRefs && !e.mediaPath.isEmpty()) {
                     File mf = new File(e.mediaPath);
-                    if (mf.isFile() && mf.length() > 0L && mf.length() <= VaultMediaStore.MAX_FILE_BYTES) {
+                    long maxFile = VaultMediaStore.getEffectiveMaxFileBytes();
+                    if (mf.isFile() && mf.length() > 0L && mf.length() <= maxFile) {
                         String safeName = VaultMediaStore.sanitizeMediaBasename(mf.getName());
                         if (safeName != null) {
                             obj.addProperty("media_file", safeName);
@@ -411,14 +412,17 @@ public final class VaultBackupCodec {
                 long totalPackedBytes = 0L;
                 byte[] buf = new byte[COPY_BUF_BYTES];
 
+                long maxFile = VaultMediaStore.getEffectiveMaxFileBytes();
+                long maxTotal = VaultMediaStore.getEffectiveMaxTotalMediaBytes();
+                int maxEntries = VaultMediaStore.isUnlimitedStorageEnabled() ? Integer.MAX_VALUE : MAX_ZIP_ENTRIES;
                 for (DeletedEntry e : safeDel) {
-                    if (packedMedia + 1 >= MAX_ZIP_ENTRIES) break;
+                    if (packedMedia + 1 >= maxEntries) break;
                     if (e == null || e.mediaPath.isEmpty()) continue;
                     File mf = new File(e.mediaPath);
                     if (!mf.isFile()) continue;
                     long len = mf.length();
-                    if (len <= 0L || len > VaultMediaStore.MAX_FILE_BYTES) continue;
-                    if (totalPackedBytes + len > VaultMediaStore.MAX_TOTAL_MEDIA_BYTES) continue;
+                    if (len <= 0L || len > maxFile) continue;
+                    if (maxTotal < Long.MAX_VALUE && totalPackedBytes + len > maxTotal) continue;
 
                     String safeName = VaultMediaStore.sanitizeMediaBasename(mf.getName());
                     if (safeName == null || !packedNames.add(safeName)) continue;
@@ -586,11 +590,14 @@ public final class VaultBackupCodec {
         int entryCount = 0;
 
         try {
+            int maxEntries = VaultMediaStore.isUnlimitedStorageEnabled() ? Integer.MAX_VALUE : MAX_ZIP_ENTRIES;
+            long maxFile = VaultMediaStore.getEffectiveMaxFileBytes();
+            long maxTotal = VaultMediaStore.getEffectiveMaxTotalMediaBytes();
             try (ZipInputStream zis = new ZipInputStream(in)) {
                 ZipEntry entry;
                 while ((entry = zis.getNextEntry()) != null) {
                     entryCount++;
-                    if (entryCount > MAX_ZIP_ENTRIES) {
+                    if (entryCount > maxEntries) {
                         return ImportBundle.invalid();
                     }
                     if (entry.isDirectory()) {
@@ -613,17 +620,17 @@ public final class VaultBackupCodec {
                         if (safeName != null && !stagedMedia.containsKey(safeName)) {
                             File staged = VaultMediaStore.restoreStreamToDir(
                                     stagingDir, safeName, zis,
-                                    VaultMediaStore.MAX_FILE_BYTES,
-                                    VaultMediaStore.MAX_TOTAL_MEDIA_BYTES);
+                                    maxFile,
+                                    maxTotal);
                             if (staged == null) {
                                 // Cap exceeded or invalid media entry: abort without draining zip-bomb stream
                                 return ImportBundle.invalid();
                             }
                             stagedMedia.put(safeName, staged);
-                        } else if (!skipEntryBounded(zis, VaultMediaStore.MAX_FILE_BYTES)) {
+                        } else if (!skipEntryBounded(zis, maxFile)) {
                             return ImportBundle.invalid();
                         }
-                    } else if (!skipEntryBounded(zis, VaultMediaStore.MAX_FILE_BYTES)) {
+                    } else if (!skipEntryBounded(zis, maxFile)) {
                         return ImportBundle.invalid();
                     }
                     zis.closeEntry();
@@ -684,7 +691,9 @@ public final class VaultBackupCodec {
                 File finalDst = new File(mediaDir, targetName);
                 long existingDstBytes = finalDst.isFile() ? finalDst.length() : 0L;
                 long incomingBytes = srcFile.length();
-                if (currentMediaBytes - existingDstBytes + incomingBytes > VaultMediaStore.MAX_TOTAL_MEDIA_BYTES) {
+                long maxTotalCommit = VaultMediaStore.getEffectiveMaxTotalMediaBytes();
+                if (maxTotalCommit < Long.MAX_VALUE
+                        && currentMediaBytes - existingDstBytes + incomingBytes > maxTotalCommit) {
                     committedDeleted.add(e.withMediaPath(""));
                     continue;
                 }

@@ -1078,6 +1078,15 @@ public final class VaultSheet {
         final TextView mediaSizeVal = addStatRow(activity, storageCard, p, mediumTf, rtl, Translator.get(Keys.VaultStorageMedia), "0 KB");
         final TextView totalSizeVal = addStatRow(activity, storageCard, p, mediumTf, rtl, Translator.get(Keys.VaultStorageTotal), "0 KB");
         totalSizeVal.setTextColor(p.accentBlue);
+        View storageDiv = CreditsSheet.createDivider(activity, p);
+        LinearLayout.LayoutParams sdLp = matchWrap();
+        sdLp.topMargin = dp(activity, 10);
+        storageCard.addView(storageDiv, sdLp);
+        storageCard.addView(buildSwitchRow(activity, p, mediumTf, rtl,
+                Translator.get(Keys.VaultUnlimitedStorage),
+                Translator.get(Keys.VaultUnlimitedStorageDesc),
+                VaultMediaStore.isUnlimitedStorageEnabled(),
+                VaultMediaStore::setUnlimitedStorageEnabled));
         parent.addView(storageCard, matchWrap());
 
         // 2. Backup & Restore Card (.zip + .json)
@@ -1305,11 +1314,13 @@ public final class VaultSheet {
                 try {
                     VaultDatabase db = VaultDatabase.getInstance();
                     Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(account);
+                    int exportLimit = VaultMediaStore.isUnlimitedStorageEnabled()
+                            ? Integer.MAX_VALUE : MAX_EXPORT_RECORDS;
                     List<VaultModels.DeletedEntry> deletedList = (db != null && incDel)
-                            ? db.listDeletedEntriesWithRawData(account, 0L, MAX_EXPORT_RECORDS, concealed)
+                            ? db.listDeletedEntriesWithRawData(account, 0L, exportLimit, concealed)
                             : Collections.emptyList();
                     List<VaultModels.EditedRecord> editedList = (db != null && incEdit)
-                            ? db.listAllEditRecords(account, 0L, MAX_EXPORT_RECORDS, concealed)
+                            ? db.listAllEditRecords(account, 0L, exportLimit, concealed)
                             : Collections.emptyList();
                     List<VaultModels.ChatNote> notesList = (db != null && incNotes)
                             ? db.listNotes(account, false, null, concealed)

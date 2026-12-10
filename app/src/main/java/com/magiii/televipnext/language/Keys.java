@@ -1518,4 +1518,13 @@ public class Keys {
     public static final String OneWayContactProbeMutual = "OneWayContactProbeMutual";
     public static final String OneWayContactProbeNo = "OneWayContactProbeNo";
     public static final String OneWayContactProbeFailed = "OneWayContactProbeFailed";
+
+    // Wave 7B — Vault Unlimited & Chat History Exporter (FR-105, FR-107)
+    public static final String VaultUnlimitedStorage = "VaultUnlimitedStorage";
+    public static final String VaultUnlimitedStorageDesc = "VaultUnlimitedStorageDesc";
+    public static final String ExportChatHistory = "ExportChatHistory";
+    public static final String ExportChatHistoryWorking = "ExportChatHistoryWorking";
+    public static final String ExportChatHistorySuccess = "ExportChatHistorySuccess";
+    public static final String ExportChatHistoryEmpty = "ExportChatHistoryEmpty";
+    public static final String ExportChatHistoryFailed = "ExportChatHistoryFailed";
 }

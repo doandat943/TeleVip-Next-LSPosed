@@ -40,6 +40,8 @@ public final class NativeFeatureRegistry {
         registerMercurygram();
         registerEntinyGram();
         registerPlusMessenger();
+        registerAyuGram();
+        registerNagramXTurboAndNxGram();
         // Official Telegram, Nicegram (legacy HidePhoneNumber toggle does not affect Telegram 13.x SettingsActivity#setInfo),
         // Turrit, XPlus, and unlisted forks have 0 native entries.
         for (Map.Entry<ClientManager.Client, Map<String, NativeFeatureTarget>> entry : REGISTRY.entrySet()) {
@@ -1039,5 +1041,54 @@ public final class NativeFeatureRegistry {
                 .nativeConfig(NativeConfigBinding.sharedPrefsBool("plusconfig", "showIdInProfile", true)
                         .withStaticCache(NativeMappingKeys.PLUS_SHOW_ID_IN_PROFILE))
                 .build());
+    }
+
+    // =========================================================================
+    // 13. AyuGram (com.radolyn.ayugram)
+    // =========================================================================
+    private static void registerAyuGram() {
+        final ClientManager.Client c = ClientManager.Client.AyuGram;
+        final String ayuGhost = "com.radolyn.ayugram.ui.preferences.GhostModePreferencesActivity";
+        final String ayuSpy = "com.radolyn.ayugram.ui.preferences.SpyPreferencesActivity";
+        final String ayuFilters = "com.radolyn.ayugram.ui.preferences.FiltersPreferencesActivity";
+        final String ayuGeneral = "com.radolyn.ayugram.ui.preferences.GeneralPreferencesActivity";
+
+        putAll(c, NativeFeatureTarget.fragment(ayuGhost)
+                        .texts("Ghost Mode", "Don't read messages")
+                        .hint("AyuGram > Ghost Mode")
+                        .build(),
+                Keys.HideSeen, Keys.HideSeenPrivateChat, Keys.HideSeenGroups, Keys.HideSeenChannel,
+                Keys.HideTyping, Keys.HideTypingText, Keys.HideTypingMedia,
+                Keys.HideStoryView, Keys.HideOnline, Keys.MarkReadAfterSend);
+
+        putAll(c, NativeFeatureTarget.fragment(ayuSpy)
+                        .texts("Save Deleted Messages", "Save Message History")
+                        .hint("AyuGram > Spy & History")
+                        .build(),
+                Keys.ShowDeletedMessages, Keys.ShowDeletedPrivate, Keys.ShowDeletedGroups,
+                Keys.ShowDeletedChannels, Keys.SaveEditsHistory);
+
+        put(c, Keys.MessageFilters, NativeFeatureTarget.fragment(ayuFilters)
+                .texts("Regex Filters")
+                .hint("AyuGram > Filters")
+                .build());
+
+        putAll(c, NativeFeatureTarget.fragment(ayuGeneral)
+                        .texts("Local Telegram Premium", "Allow Saving Restricted Content")
+                        .hint("AyuGram > General")
+                        .build(),
+                Keys.LocalPremiumStatus, Keys.RemovesContentSaving);
+    }
+
+    // =========================================================================
+    // 14. Nagram X Turbo & NXGram (Nagram X fork family)
+    // =========================================================================
+    private static void registerNagramXTurboAndNxGram() {
+        Map<String, NativeFeatureTarget> nxfMap = REGISTRY.get(ClientManager.Client.NagramXF);
+        if (nxfMap == null || nxfMap.isEmpty()) return;
+        registerShared(new java.util.LinkedHashMap<>(nxfMap),
+                ClientManager.Client.NagramXTurbo,
+                ClientManager.Client.NagramXTurboAlt,
+                ClientManager.Client.NXGram);
     }
 }

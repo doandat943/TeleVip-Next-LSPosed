@@ -35,7 +35,11 @@ public class ClientManager {
         NagramXF("fork.risin42.nagramx", "Nagram X Fork", false, null, false, "", "13.2.2"),
         Mercurygram("it.belloworld.mercurygram", "Mercurygram", false, null, false, "", "13.4.3.0.2"),
         ExteraGram("com.exteragram.messenger", "exteraGram", false, null, false, "", "13.2.2"),
-        EntinyGram("ua.entaytion.entinygram", "entinyGram", false, null, false, "", "13.4.0");
+        EntinyGram("ua.entaytion.entinygram", "entinyGram", false, null, false, "", "13.4.0"),
+        AyuGram("com.radolyn.ayugram", "AyuGram", false, null, false, "", "13.2.2"),
+        NagramXTurbo("xyz.nextalone.nagram.turbo", "Nagram X Turbo", false, null, false, "", "13.2.2"),
+        NagramXTurboAlt("nu.gpu.nagram.turbo", "Nagram X Turbo", false, null, false, "Alt", "13.2.2"),
+        NXGram("org.nxgram.messenger", "NXGram", false, null, false, "", "13.2.2");
 
         private final boolean tgnetObfuscated;
         private final String pkg;

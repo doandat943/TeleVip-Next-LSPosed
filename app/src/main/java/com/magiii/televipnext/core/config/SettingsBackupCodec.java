@@ -133,6 +133,7 @@ public final class SettingsBackupCodec {
         allow(Keys.HideBottomMuteBar, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.CustomMessageTimeFormat, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.MessageTimeFormatData, ValueType.STRING, CAT_MESSAGES);
+        allow(Keys.VaultUnlimitedStorage, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.ChatNotesShowBanner, ValueType.BOOLEAN, CAT_MESSAGES);
 
         // Media & File Size
@@ -164,6 +165,7 @@ public final class SettingsBackupCodec {
 
         // UI & Appearance
         allow(Keys.DesignEngineData, ValueType.STRING, CAT_APPEARANCE);
+        allow(Keys.CustomAppFont, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.Language, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.BottomTabSlot2Mode, ValueType.INT, CAT_APPEARANCE);
         allow(Keys.BottomTabSlot3Mode, ValueType.INT, CAT_APPEARANCE);
