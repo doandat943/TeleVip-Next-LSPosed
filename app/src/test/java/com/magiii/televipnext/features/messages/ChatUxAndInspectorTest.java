@@ -71,6 +71,6 @@ public class ChatUxAndInspectorTest {
         assertTrue(parsed.hideChannelShareButton);
         assertTrue(parsed.hideReactionsUnderMessages);
         assertTrue(parsed.enableFakeTypingMenu);
-        assertEquals("On (8/8)", ChatUxConfig.formatSummaryLabel(parsed, "On", "Off"));
+        assertEquals("On (8)", ChatUxConfig.formatSummaryLabel(parsed, "On", "Off"));
     }
 }

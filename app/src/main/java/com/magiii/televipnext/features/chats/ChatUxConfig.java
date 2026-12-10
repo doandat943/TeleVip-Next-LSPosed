@@ -12,10 +12,18 @@ import java.util.regex.Pattern;
 
 /**
  * Configuration store for Chat &amp; Composer UX enhancements:
- * Mention by User ID, Plain-Text Paste, Hide Keyboard on Scroll, Disable Pull to Next Topic,
- * Hide Channel Share Button, Hide Reactions Under Messages, Fake Typing, and My Messages search.
+ * Mention by ID, Plain-Text Paste, Hide Keyboard on Scroll, Disable Pull to Next Topic,
+ * Reactions &amp; Stickers controls (double-tap off, effects off, hide time, sticker scale, keep cache),
+ * Chat Declutter (channel share, channel bar buttons, greeting stickers, translate bar, Send as),
+ * Default Hide Sender on Forward, Composer RTL/LTR Text Direction menu, Crop &amp; Caption Guard,
+ * My Messages, Fake Typing, and Special Contacts tracking.
  */
 public final class ChatUxConfig {
+
+    public static final int[] STICKER_SCALE_PRESETS = {60, 75, 100, 115, 130};
+    public static final String MARK_RLM = "\u200F";
+    public static final String MARK_LRM = "\u200E";
+    public static final String MARK_ZWNJ = "\u200C";
 
     private static final Pattern MENTION_ID_PATTERN =
             Pattern.compile("(?:(?<![A-Za-z0-9_])@|tg://user\\?id=)(\\d{5,15})(?![0-9])");
@@ -42,6 +50,19 @@ public final class ChatUxConfig {
         public boolean hideReactionsUnderMessages = false;
         public boolean showMyMessagesMenu = true;
         public boolean enableFakeTypingMenu = false;
+        // Wave 2 Chat & Composer UX
+        public boolean disableDoubleTapReaction = false;
+        public boolean turnOffReactionEffects = false;
+        public boolean hideGreetingStickers = false;
+        public boolean hideTranslateBar = false;
+        public boolean hideChannelBarButtons = false;
+        public boolean hideSendAsButton = false;
+        public boolean hideTimeOnStickers = false;
+        public int stickerScalePercent = 100;
+        public boolean keepDownloadedStickers = false;
+        public boolean defaultHideSenderForward = false;
+        public boolean composerTextDirectionMenu = false;
+        public boolean guardPhotoCropAndCaptions = false;
 
         public State copy() {
             State c = new State();
@@ -54,6 +75,18 @@ public final class ChatUxConfig {
             c.hideReactionsUnderMessages = this.hideReactionsUnderMessages;
             c.showMyMessagesMenu = this.showMyMessagesMenu;
             c.enableFakeTypingMenu = this.enableFakeTypingMenu;
+            c.disableDoubleTapReaction = this.disableDoubleTapReaction;
+            c.turnOffReactionEffects = this.turnOffReactionEffects;
+            c.hideGreetingStickers = this.hideGreetingStickers;
+            c.hideTranslateBar = this.hideTranslateBar;
+            c.hideChannelBarButtons = this.hideChannelBarButtons;
+            c.hideSendAsButton = this.hideSendAsButton;
+            c.hideTimeOnStickers = this.hideTimeOnStickers;
+            c.stickerScalePercent = normalizeStickerScale(this.stickerScalePercent);
+            c.keepDownloadedStickers = this.keepDownloadedStickers;
+            c.defaultHideSenderForward = this.defaultHideSenderForward;
+            c.composerTextDirectionMenu = this.composerTextDirectionMenu;
+            c.guardPhotoCropAndCaptions = this.guardPhotoCropAndCaptions;
             return c;
         }
 
@@ -67,6 +100,18 @@ public final class ChatUxConfig {
             if (hideReactionsUnderMessages) n++;
             if (showMyMessagesMenu) n++;
             if (enableFakeTypingMenu) n++;
+            if (disableDoubleTapReaction) n++;
+            if (turnOffReactionEffects) n++;
+            if (hideGreetingStickers) n++;
+            if (hideTranslateBar) n++;
+            if (hideChannelBarButtons) n++;
+            if (hideSendAsButton) n++;
+            if (hideTimeOnStickers) n++;
+            if (normalizeStickerScale(stickerScalePercent) != 100) n++;
+            if (keepDownloadedStickers) n++;
+            if (defaultHideSenderForward) n++;
+            if (composerTextDirectionMenu) n++;
+            if (guardPhotoCropAndCaptions) n++;
             return n;
         }
     }
@@ -111,6 +156,37 @@ public final class ChatUxConfig {
         STORE.invalidateCache();
     }
 
+    public static int normalizeStickerScale(int pct) {
+        int best = 100;
+        int bestDist = Integer.MAX_VALUE;
+        for (int p : STICKER_SCALE_PRESETS) {
+            int d = Math.abs(p - pct);
+            if (d < bestDist) {
+                bestDist = d;
+                best = p;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * Pure-Java helper that inserts a Unicode directional control mark (RLM / LRM / ZWNJ)
+     * at the start of the active line or selection offset.
+     */
+    public static String insertDirectionMarker(String text, int cursorOffset, String marker) {
+        String safe = text != null ? text : "";
+        String mark = marker != null ? marker : "";
+        if (mark.isEmpty()) return safe;
+        int pos = Math.max(0, Math.min(safe.length(), cursorOffset));
+        if (MARK_ZWNJ.equals(mark)) {
+            return safe.substring(0, pos) + mark + safe.substring(pos);
+        }
+        // For RLM / LRM, place at the start of the current line for clean BiDi line direction
+        int lineStart = safe.lastIndexOf('\n', Math.max(0, pos - 1));
+        int insertAt = lineStart < 0 ? 0 : lineStart + 1;
+        return safe.substring(0, insertAt) + mark + safe.substring(insertAt);
+    }
+
     public static String serialize(State s) {
         if (s == null) s = new State();
         JsonObject o = new JsonObject();
@@ -123,6 +199,18 @@ public final class ChatUxConfig {
         o.addProperty("hideReactionsUnderMessages", s.hideReactionsUnderMessages);
         o.addProperty("showMyMessagesMenu", s.showMyMessagesMenu);
         o.addProperty("enableFakeTypingMenu", s.enableFakeTypingMenu);
+        o.addProperty("disableDoubleTapReaction", s.disableDoubleTapReaction);
+        o.addProperty("turnOffReactionEffects", s.turnOffReactionEffects);
+        o.addProperty("hideGreetingStickers", s.hideGreetingStickers);
+        o.addProperty("hideTranslateBar", s.hideTranslateBar);
+        o.addProperty("hideChannelBarButtons", s.hideChannelBarButtons);
+        o.addProperty("hideSendAsButton", s.hideSendAsButton);
+        o.addProperty("hideTimeOnStickers", s.hideTimeOnStickers);
+        o.addProperty("stickerScalePercent", normalizeStickerScale(s.stickerScalePercent));
+        o.addProperty("keepDownloadedStickers", s.keepDownloadedStickers);
+        o.addProperty("defaultHideSenderForward", s.defaultHideSenderForward);
+        o.addProperty("composerTextDirectionMenu", s.composerTextDirectionMenu);
+        o.addProperty("guardPhotoCropAndCaptions", s.guardPhotoCropAndCaptions);
         return o.toString();
     }
 
@@ -139,6 +227,18 @@ public final class ChatUxConfig {
         s.hideReactionsUnderMessages = JsonConfigStore.optBool(o, "hideReactionsUnderMessages", false);
         s.showMyMessagesMenu = JsonConfigStore.optBool(o, "showMyMessagesMenu", true);
         s.enableFakeTypingMenu = JsonConfigStore.optBool(o, "enableFakeTypingMenu", false);
+        s.disableDoubleTapReaction = JsonConfigStore.optBool(o, "disableDoubleTapReaction", false);
+        s.turnOffReactionEffects = JsonConfigStore.optBool(o, "turnOffReactionEffects", false);
+        s.hideGreetingStickers = JsonConfigStore.optBool(o, "hideGreetingStickers", false);
+        s.hideTranslateBar = JsonConfigStore.optBool(o, "hideTranslateBar", false);
+        s.hideChannelBarButtons = JsonConfigStore.optBool(o, "hideChannelBarButtons", false);
+        s.hideSendAsButton = JsonConfigStore.optBool(o, "hideSendAsButton", false);
+        s.hideTimeOnStickers = JsonConfigStore.optBool(o, "hideTimeOnStickers", false);
+        s.stickerScalePercent = normalizeStickerScale(JsonConfigStore.optInt(o, "stickerScalePercent", 100));
+        s.keepDownloadedStickers = JsonConfigStore.optBool(o, "keepDownloadedStickers", false);
+        s.defaultHideSenderForward = JsonConfigStore.optBool(o, "defaultHideSenderForward", false);
+        s.composerTextDirectionMenu = JsonConfigStore.optBool(o, "composerTextDirectionMenu", false);
+        s.guardPhotoCropAndCaptions = JsonConfigStore.optBool(o, "guardPhotoCropAndCaptions", false);
         return s;
     }
 
@@ -146,12 +246,9 @@ public final class ChatUxConfig {
         if (s == null || !s.enabled) return offLabel;
         int n = s.activeCount();
         if (n <= 0) return offLabel;
-        return onLabel + " (" + n + "/8)";
+        return onLabel + " (" + n + ")";
     }
 
-    /**
-     * Extracts all {@code @<userId>} and {@code tg://user?id=<userId>} mention tokens from text.
-     */
     public static List<MentionToken> findMentionByIdTokens(String text) {
         List<MentionToken> out = new ArrayList<>();
         if (text == null || text.isEmpty()) return out;

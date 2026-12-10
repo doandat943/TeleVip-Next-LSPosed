@@ -1797,4 +1797,42 @@ public class Keys {
     public static final String SideMenuTitle = "SideMenuTitle";
     public static final String SideMenuSavedMessages = "SideMenuSavedMessages";
     public static final String SideMenuArchivedChats = "SideMenuArchivedChats";
+
+    // Chat & Composer UX Wave 2 (Reactions, Stickers, Declutter, Forward, RTL/LTR, Crop, Special Contacts)
+    public static final String ChatUxReactionsStickersSection = "ChatUxReactionsStickersSection";
+    public static final String ChatUxDisableDoubleTapReaction = "ChatUxDisableDoubleTapReaction";
+    public static final String ChatUxDisableDoubleTapReactionDesc = "ChatUxDisableDoubleTapReactionDesc";
+    public static final String ChatUxTurnOffReactionEffects = "ChatUxTurnOffReactionEffects";
+    public static final String ChatUxTurnOffReactionEffectsDesc = "ChatUxTurnOffReactionEffectsDesc";
+    public static final String ChatUxHideGreetingStickers = "ChatUxHideGreetingStickers";
+    public static final String ChatUxHideGreetingStickersDesc = "ChatUxHideGreetingStickersDesc";
+    public static final String ChatUxHideTranslateBar = "ChatUxHideTranslateBar";
+    public static final String ChatUxHideTranslateBarDesc = "ChatUxHideTranslateBarDesc";
+    public static final String ChatUxHideChannelBarButtons = "ChatUxHideChannelBarButtons";
+    public static final String ChatUxHideChannelBarButtonsDesc = "ChatUxHideChannelBarButtonsDesc";
+    public static final String ChatUxHideSendAs = "ChatUxHideSendAs";
+    public static final String ChatUxHideSendAsDesc = "ChatUxHideSendAsDesc";
+    public static final String ChatUxHideTimeOnStickers = "ChatUxHideTimeOnStickers";
+    public static final String ChatUxHideTimeOnStickersDesc = "ChatUxHideTimeOnStickersDesc";
+    public static final String ChatUxStickerScaleTitle = "ChatUxStickerScaleTitle";
+    public static final String ChatUxKeepStickersCache = "ChatUxKeepStickersCache";
+    public static final String ChatUxKeepStickersCacheDesc = "ChatUxKeepStickersCacheDesc";
+    public static final String ChatUxDefaultHideSenderForward = "ChatUxDefaultHideSenderForward";
+    public static final String ChatUxDefaultHideSenderForwardDesc = "ChatUxDefaultHideSenderForwardDesc";
+    public static final String ChatUxTextDirectionMenu = "ChatUxTextDirectionMenu";
+    public static final String ChatUxTextDirectionMenuDesc = "ChatUxTextDirectionMenuDesc";
+    public static final String ChatUxTextDirRtl = "ChatUxTextDirRtl";
+    public static final String ChatUxTextDirLtr = "ChatUxTextDirLtr";
+    public static final String ChatUxTextDirControl = "ChatUxTextDirControl";
+    public static final String ChatUxCropCaptionGuard = "ChatUxCropCaptionGuard";
+    public static final String ChatUxCropCaptionGuardDesc = "ChatUxCropCaptionGuardDesc";
+    public static final String ChatUxCropRetryToast = "ChatUxCropRetryToast";
+    public static final String SpecialContactsData = "SpecialContactsData";
+    public static final String SpecialContactsBtn = "SpecialContactsBtn";
+    public static final String SpecialContactsTrack = "SpecialContactsTrack";
+    public static final String SpecialContactsUntrack = "SpecialContactsUntrack";
+    public static final String SpecialContactsTrackedToast = "SpecialContactsTrackedToast";
+    public static final String SpecialContactsUntrackedToast = "SpecialContactsUntrackedToast";
+    public static final String SpecialContactsEmpty = "SpecialContactsEmpty";
+    public static final String SpecialContactsClearLog = "SpecialContactsClearLog";
 }

@@ -288,4 +288,6 @@ public class ClassNames {
     public static final String PASSCODE_VIEW = "org.telegram.ui.Components.PasscodeView";
     public static final String EMULATOR_DETECTOR = "org.telegram.messenger.EmulatorDetector";
     public static final String TL_CONTACTS_IMPORT_CONTACTS = "org.telegram.tgnet.TLRPC$TL_contacts_importContacts";
+    public static final String REACTIONS_EFFECT_OVERLAY = "org.telegram.ui.Components.Reactions.ReactionsEffectOverlay";
+    public static final String FORWARDING_PREVIEW_VIEW = "org.telegram.ui.Components.ForwardingPreviewView";
 }

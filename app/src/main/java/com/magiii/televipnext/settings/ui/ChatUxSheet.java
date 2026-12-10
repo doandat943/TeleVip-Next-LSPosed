@@ -4,17 +4,28 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.util.TypedValue;
 import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
 
 import com.magiii.televipnext.features.chats.ChatUxConfig;
+import com.magiii.televipnext.features.chats.SpecialContactsStore;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
 /**
- * Bottom sheet for Chat &amp; Composer UX enhancements (Mention by ID, Normal Paste,
- * Hide Keyboard on Scroll, Disable Pull to Next Topic, Hide Share/Reactions, My Messages, Fake Typing).
+ * Bottom sheet for Chat &amp; Composer UX enhancements (Composer, Reactions &amp; Stickers,
+ * Chat Declutter, Default Hide Sender Forward, RTL/LTR menu, Crop Guard &amp; Special Contacts).
  */
 final class ChatUxSheet {
 
@@ -27,19 +38,22 @@ final class ChatUxSheet {
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.ChatUxPack), 0.88f, 640);
+                    activity, p, mediumTf, Translator.get(Keys.ChatUxPack), 0.90f, 660);
             LinearLayout content = sheet.content;
+            int pad = UiSheetComponents.dp(activity, 14);
 
             final ChatUxConfig.State state = ChatUxConfig.loadCopy();
 
             LinearLayout masterCard = UiSheetComponents.createCard(activity, p);
             LinearLayout composerCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout reactStickersCard = UiSheetComponents.createCard(activity, p);
             LinearLayout chatUiCard = UiSheetComponents.createCard(activity, p);
 
             Runnable persist = () -> {
                 ChatUxConfig.save(state);
                 float alpha = state.enabled ? 1.0f : 0.55f;
                 composerCard.setAlpha(alpha);
+                reactStickersCard.setAlpha(alpha);
                 chatUiCard.setAlpha(alpha);
                 if (onChanged != null) onChanged.run();
             };
@@ -51,6 +65,7 @@ final class ChatUxSheet {
                     Translator.get(Keys.ChatUxPackHint));
             content.addView(masterCard, UiSheetComponents.matchWrap());
 
+            // 1. Composer, Forwarding & Gestures
             composerCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ChatUxComposerSection),
                     Color.rgb(14, 165, 233), UiDesign.ICON_TELEGRAM));
@@ -61,6 +76,15 @@ final class ChatUxSheet {
                     Translator.get(Keys.ChatUxNormalPaste), Translator.get(Keys.ChatUxNormalPasteDesc),
                     () -> state.useNormalPaste, v -> state.useNormalPaste = v, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, composerCard,
+                    Translator.get(Keys.ChatUxTextDirectionMenu), Translator.get(Keys.ChatUxTextDirectionMenuDesc),
+                    () -> state.composerTextDirectionMenu, v -> state.composerTextDirectionMenu = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, composerCard,
+                    Translator.get(Keys.ChatUxDefaultHideSenderForward), Translator.get(Keys.ChatUxDefaultHideSenderForwardDesc),
+                    () -> state.defaultHideSenderForward, v -> state.defaultHideSenderForward = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, composerCard,
+                    Translator.get(Keys.ChatUxCropCaptionGuard), Translator.get(Keys.ChatUxCropCaptionGuardDesc),
+                    () -> state.guardPhotoCropAndCaptions, v -> state.guardPhotoCropAndCaptions = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, composerCard,
                     Translator.get(Keys.ChatUxHideKeyboardScroll), Translator.get(Keys.ChatUxHideKeyboardScrollDesc),
                     () -> state.hideKeyboardOnScroll, v -> state.hideKeyboardOnScroll = v, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, composerCard,
@@ -68,29 +92,165 @@ final class ChatUxSheet {
                     () -> state.disablePullToNextTopic, v -> state.disablePullToNextTopic = v, persist, true);
             content.addView(composerCard, UiSheetComponents.topMarginLp(activity, 12));
 
+            // 2. Reactions & Stickers
+            reactStickersCard.addView(CreditsSheet.createSectionHeaderRow(
+                    activity, p, mediumTf, Translator.get(Keys.ChatUxReactionsStickersSection),
+                    Color.rgb(255, 138, 52), UiDesign.ICON_SPARKLES));
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, reactStickersCard,
+                    Translator.get(Keys.ChatUxDisableDoubleTapReaction), Translator.get(Keys.ChatUxDisableDoubleTapReactionDesc),
+                    () -> state.disableDoubleTapReaction, v -> state.disableDoubleTapReaction = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, reactStickersCard,
+                    Translator.get(Keys.ChatUxTurnOffReactionEffects), Translator.get(Keys.ChatUxTurnOffReactionEffectsDesc),
+                    () -> state.turnOffReactionEffects, v -> state.turnOffReactionEffects = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, reactStickersCard,
+                    Translator.get(Keys.ChatUxHideReactions), Translator.get(Keys.ChatUxHideReactionsDesc),
+                    () -> state.hideReactionsUnderMessages, v -> state.hideReactionsUnderMessages = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, reactStickersCard,
+                    Translator.get(Keys.ChatUxHideTimeOnStickers), Translator.get(Keys.ChatUxHideTimeOnStickersDesc),
+                    () -> state.hideTimeOnStickers, v -> state.hideTimeOnStickers = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, reactStickersCard,
+                    Translator.get(Keys.ChatUxKeepStickersCache), Translator.get(Keys.ChatUxKeepStickersCacheDesc),
+                    () -> state.keepDownloadedStickers, v -> state.keepDownloadedStickers = v, persist, true);
+
+            String[] scaleLabels = new String[ChatUxConfig.STICKER_SCALE_PRESETS.length];
+            for (int i = 0; i < scaleLabels.length; i++) {
+                scaleLabels[i] = ChatUxConfig.STICKER_SCALE_PRESETS[i] + "%";
+            }
+            UiSheetComponents.addChipSelectorRow(
+                    activity, p, mediumTf, rtl, reactStickersCard,
+                    Translator.get(Keys.ChatUxStickerScaleTitle),
+                    scaleLabels,
+                    () -> {
+                        int cur = ChatUxConfig.normalizeStickerScale(state.stickerScalePercent);
+                        for (int i = 0; i < ChatUxConfig.STICKER_SCALE_PRESETS.length; i++) {
+                            if (ChatUxConfig.STICKER_SCALE_PRESETS[i] == cur) return i;
+                        }
+                        return 2;
+                    },
+                    idx -> {
+                        if (idx >= 0 && idx < ChatUxConfig.STICKER_SCALE_PRESETS.length) {
+                            state.stickerScalePercent = ChatUxConfig.STICKER_SCALE_PRESETS[idx];
+                            persist.run();
+                        }
+                    },
+                    true);
+            content.addView(reactStickersCard, UiSheetComponents.topMarginLp(activity, 12));
+
+            // 3. Chat Declutter, Overflow Tools & Special Contacts Tracker
             chatUiCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ChatUxDeclutterSection),
                     Color.rgb(139, 107, 255), UiDesign.ICON_MESSAGES));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, chatUiCard,
+                    Translator.get(Keys.ChatUxHideGreetingStickers), Translator.get(Keys.ChatUxHideGreetingStickersDesc),
+                    () -> state.hideGreetingStickers, v -> state.hideGreetingStickers = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, chatUiCard,
+                    Translator.get(Keys.ChatUxHideTranslateBar), Translator.get(Keys.ChatUxHideTranslateBarDesc),
+                    () -> state.hideTranslateBar, v -> state.hideTranslateBar = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, chatUiCard,
                     Translator.get(Keys.ChatUxHideChannelShare), Translator.get(Keys.ChatUxHideChannelShareDesc),
                     () -> state.hideChannelShareButton, v -> state.hideChannelShareButton = v, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, chatUiCard,
-                    Translator.get(Keys.ChatUxHideReactions), Translator.get(Keys.ChatUxHideReactionsDesc),
-                    () -> state.hideReactionsUnderMessages, v -> state.hideReactionsUnderMessages = v, persist, true);
+                    Translator.get(Keys.ChatUxHideChannelBarButtons), Translator.get(Keys.ChatUxHideChannelBarButtonsDesc),
+                    () -> state.hideChannelBarButtons, v -> state.hideChannelBarButtons = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, chatUiCard,
+                    Translator.get(Keys.ChatUxHideSendAs), Translator.get(Keys.ChatUxHideSendAsDesc),
+                    () -> state.hideSendAsButton, v -> state.hideSendAsButton = v, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, chatUiCard,
                     Translator.get(Keys.ChatUxMyMessages), Translator.get(Keys.ChatUxMyMessagesDesc),
                     () -> state.showMyMessagesMenu, v -> state.showMyMessagesMenu = v, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, chatUiCard,
                     Translator.get(Keys.ChatUxFakeTyping), Translator.get(Keys.ChatUxFakeTypingDesc),
                     () -> state.enableFakeTypingMenu, v -> state.enableFakeTypingMenu = v, persist, true);
+
+            TextView specialBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf,
+                    Translator.get(Keys.SpecialContactsBtn) + " (" + SpecialContactsStore.getTrackedCount() + ")",
+                    UiSheetComponents.BUTTON_SECONDARY);
+            specialBtn.setOnClickListener(v -> showSpecialContactsDialog(activity, sheet, p, mediumTf, rtl, specialBtn));
+            LinearLayout.LayoutParams slp = UiSheetComponents.matchWrap();
+            slp.setMargins(pad, UiSheetComponents.dp(activity, 10), pad, pad);
+            chatUiCard.addView(specialBtn, slp);
             content.addView(chatUiCard, UiSheetComponents.topMarginLp(activity, 12));
 
             float alpha = state.enabled ? 1.0f : 0.55f;
             composerCard.setAlpha(alpha);
+            reactStickersCard.setAlpha(alpha);
             chatUiCard.setAlpha(alpha);
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static void showSpecialContactsDialog(
+            Activity activity, UiBottomSheet sheet, UiDesign.Palette p, Typeface mediumTf, boolean rtl, TextView btnRef) {
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+
+        TextView addBtn = UiSheetComponents.createActionButton(
+                activity, p, mediumTf, Translator.get(Keys.SpecialContactsTrack), UiSheetComponents.BUTTON_PRIMARY);
+        box.addView(addBtn, UiSheetComponents.matchWrap());
+
+        List<SpecialContactsStore.ChangeEvent> events = SpecialContactsStore.getRecentEvents();
+        TextView logTv = new TextView(activity);
+        logTv.setTextColor(p.textSecondary);
+        logTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        if (events.isEmpty()) {
+            logTv.setText(Translator.get(Keys.SpecialContactsEmpty));
+        } else {
+            SimpleDateFormat fmt = new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault());
+            StringBuilder sb = new StringBuilder();
+            int limit = Math.min(events.size(), 30);
+            for (int i = 0; i < limit; i++) {
+                SpecialContactsStore.ChangeEvent ev = events.get(i);
+                sb.append("• ").append(fmt.format(new Date(ev.timestampMs)))
+                        .append(" · ").append(ev.label).append(": ").append(ev.changeSummary);
+                if (i + 1 < limit) sb.append("\n");
+            }
+            logTv.setText(sb.toString());
+        }
+        box.addView(logTv, UiSheetComponents.topMarginLp(activity, 10));
+
+        final android.app.Dialog[] dlgRef = new android.app.Dialog[1];
+        addBtn.setOnClickListener(v -> {
+            if (dlgRef[0] != null) dlgRef[0].dismiss();
+            pickSpecialContact(activity, sheet, p, mediumTf, rtl, btnRef);
+        });
+
+        UiDialog.Builder b = new UiDialog.Builder(activity)
+                .setTitle(Translator.get(Keys.SpecialContactsBtn))
+                .setScrollableView(box)
+                .setNegativeButton(Translator.get(Keys.Done), null);
+        if (!events.isEmpty()) {
+            b.setNeutralButton(Translator.get(Keys.SpecialContactsClearLog), () -> {
+                SpecialContactsStore.clearEvents();
+                Toast.makeText(activity, Translator.get(Keys.Done), Toast.LENGTH_SHORT).show();
+            });
+        }
+        dlgRef[0] = b.show();
+    }
+
+    private static void pickSpecialContact(
+            Activity activity, UiBottomSheet sheet, UiDesign.Palette p, Typeface mediumTf, boolean rtl, TextView btnRef) {
+        final Map<Long, String> picked = new LinkedHashMap<>();
+        UiChatPickerPage.SelectionAdapter adapter = new UiChatPickerPage.SelectionAdapter() {
+            @Override public Map<Long, String> getSelectedSnapshot() { return new LinkedHashMap<>(picked); }
+            @Override public boolean isSelected(long dialogId) { return picked.containsKey(dialogId); }
+            @Override public void setSelected(long dialogId, String title, boolean selected) {
+                picked.clear();
+                if (selected && dialogId > 0L) picked.put(dialogId, title != null ? title : String.valueOf(dialogId));
+            }
+        };
+        UiChatPickerPage.open(activity, sheet, p, mediumTf, rtl,
+                Translator.get(Keys.SpecialContactsTrack), adapter, () -> {
+                    if (picked.isEmpty()) return;
+                    Map.Entry<Long, String> entry = picked.entrySet().iterator().next();
+                    boolean tracked = SpecialContactsStore.toggleTracked(entry.getKey(), entry.getValue(), "");
+                    btnRef.setText(Translator.get(Keys.SpecialContactsBtn)
+                            + " (" + SpecialContactsStore.getTrackedCount() + ")");
+                    Toast.makeText(activity,
+                            Translator.get(tracked ? Keys.SpecialContactsTrackedToast : Keys.SpecialContactsUntrackedToast),
+                            Toast.LENGTH_SHORT).show();
+                });
     }
 }
