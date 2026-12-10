@@ -2,13 +2,19 @@ package com.magiii.televipnext.features.ui;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Typeface;
 import android.os.Bundle;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
@@ -18,29 +24,47 @@ import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.NativeFeatureNavigator;
 import com.magiii.televipnext.settings.SettingsManager;
 import com.magiii.televipnext.settings.controller.SettingsController;
+import com.magiii.televipnext.settings.ui.UiBottomSheet;
+import com.magiii.televipnext.settings.ui.UiDesign;
+import com.magiii.televipnext.settings.ui.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
-import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
-import com.magiii.televipnext.virtuals.ui.ProfileActivity;
+import com.magiii.televipnext.virtuals.actionbar.Theme;
+import com.magiii.televipnext.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
-import com.magiii.televipnext.xposed.XposedCompat;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
- * Runtime hooks for Chat List &amp; Interface UX enhancements:
+ * Runtime hooks for Chat List &amp; Navigation UX enhancements:
  * <ul>
  *     <li>Disable Chat Swipe Actions ({@code SharedConfig#getChatSwipeAction})</li>
  *     <li>Turn off View haptic feedback</li>
  *     <li>Custom Chat List Title / Emoji + Long-Press Title Shortcut to TeleVip Settings</li>
  *     <li>Hide Folder Tab Unread Counters</li>
+ *     <li>Disable Pull-to-Archive gesture</li>
+ *     <li>Hide "Your contacts on Telegram" section in short chat lists</li>
+ *     <li>Quiet Contacts permission nag after first decline</li>
+ *     <li>Find names written in styled Unicode letters via {@link StyledTextNormalizer}</li>
+ *     <li>Open a chosen Telegram folder automatically on launch &amp; 1-tap Folders by Chat Type</li>
+ *     <li>Edge-swipe right Side Menu drawer on modern tab-only Telegram clients</li>
  *     <li>Open Chat by Numeric ID &amp; Local Peer Nicknames</li>
  * </ul>
  */
 public final class ChatListUxHooks {
 
     private static final int TAG_TITLE_LONG_PRESS = 0x5456544C;
+    private static final int TAG_EDGE_SWIPE_GUARD = 0x5456534D;
+    private static final String PREF_CONTACTS_PROMPT_SEEN = "televip_contacts_prompt_seen";
+
     private static volatile boolean initialized = false;
+    private static volatile boolean launchFolderApplied = false;
 
     private ChatListUxHooks() {}
 
@@ -50,8 +74,11 @@ public final class ChatListUxHooks {
         try {
             hookDisableSwipeActions();
             hookDisableHaptics();
-            hookDialogsTitleAndShortcut();
+            hookDialogsUxAndShortcuts();
             hookFolderTabCounters();
+            hookHideContactsOnTelegram();
+            hookQuietContactsNag();
+            hookStyledUnicodeSearch();
             hookLocalPeerAliasDisplay();
         } catch (Throwable t) {
             initialized = false;
@@ -73,7 +100,6 @@ public final class ChatListUxHooks {
                 protected void beforeMethod(MethodHookParam param) {
                     ChatListUxConfig.State cfg = ChatListUxConfig.load();
                     if (cfg.enabled && cfg.disableChatSwipeActions) {
-                        // -1 = SharedConfig.SWIPE_ACTION_NONE (no sideways swipe action)
                         param.setResult(-1);
                     }
                 }
@@ -101,54 +127,198 @@ public final class ChatListUxHooks {
         }
     }
 
-    private static void hookDialogsTitleAndShortcut() {
+    private static void hookDialogsUxAndShortcuts() {
         Class<?> dialogsCls = ClassLoad.getClass(ClassNames.DIALOGS_ACTIVITY, Utils.classLoader, false);
         if (dialogsCls == null) return;
 
+        // 1. Disable pull-to-archive gesture cleanly
+        String hasArchiveName = Obfuscate.getMethodName("DialogsActivity", "hasHiddenArchive");
+        Method hasArchiveM = ReflectHelper.findMethodExactIfExists(dialogsCls, hasArchiveName);
+        if (hasArchiveM == null && !"hasHiddenArchive".equals(hasArchiveName)) {
+            hasArchiveM = ReflectHelper.findMethodExactIfExists(dialogsCls, "hasHiddenArchive");
+        }
+        if (hasArchiveM != null && hasArchiveM.getReturnType() == boolean.class) {
+            HMethod.hookMethod(hasArchiveM, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                    if (cfg.enabled && cfg.disablePullToArchive) {
+                        param.setResult(Boolean.FALSE);
+                    }
+                }
+            });
+        }
+
+        // 2. Title customization, long-press settings shortcut & edge-swipe quick Side Menu
         String createViewName = Obfuscate.getMethodName("DialogsActivity", "createView");
         Method createViewM = ReflectHelper.findMethodInHierarchy(dialogsCls, createViewName, Context.class);
         if (createViewM == null && !"createView".equals(createViewName)) {
             createViewM = ReflectHelper.findMethodInHierarchy(dialogsCls, "createView", Context.class);
         }
-        if (createViewM == null) return;
+        if (createViewM != null) {
+            HMethod.hookMethod(createViewM, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (param.thisObject == null) return;
+                    ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                    try {
+                        Object actionBar = MappedReflect.getObject(param.thisObject, "BaseFragment", "actionBar");
+                        if (cfg.enabled && actionBar != null) {
+                            if (!cfg.customTitle.isEmpty() || !cfg.titleEmoji.isEmpty()) {
+                                String curTitle = readActionBarTitle(actionBar);
+                                String custom = ChatListUxConfig.formatCustomChatListTitle(cfg, curTitle);
+                                applyActionBarTitle(actionBar, custom);
+                            }
+                            if (cfg.longPressTitleOpensSettings) {
+                                View titleView = findActionBarTitleView(actionBar);
+                                if (titleView != null && !Boolean.TRUE.equals(titleView.getTag(TAG_TITLE_LONG_PRESS))) {
+                                    titleView.setTag(TAG_TITLE_LONG_PRESS, Boolean.TRUE);
+                                    titleView.setLongClickable(true);
+                                    titleView.setOnLongClickListener(v -> {
+                                        openTeleVipSettings();
+                                        return true;
+                                    });
+                                }
+                            }
+                        }
+                        // Edge-swipe right Side Menu for tab-bar Telegram
+                        if (BottomBarTabsConfig.isSwipeSideMenu() && param.getResult() instanceof View) {
+                            attachEdgeSwipeSideMenu((View) param.getResult());
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            });
+        }
 
-        HMethod.hookMethod(createViewM, new BaseMethodHook() {
+        // 3. Launch directly into user-chosen folder once per cold launch
+        String onResumeName = Obfuscate.getMethodName("DialogsActivity", "onResume");
+        Method onResumeM = ReflectHelper.findMethodInHierarchy(dialogsCls, onResumeName);
+        if (onResumeM == null && !"onResume".equals(onResumeName)) {
+            onResumeM = ReflectHelper.findMethodInHierarchy(dialogsCls, "onResume");
+        }
+        if (onResumeM != null) {
+            HMethod.hookMethod(onResumeM, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (launchFolderApplied || param.thisObject == null) return;
+                    ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                    if (!cfg.enabled || cfg.launchFolderId <= 0) return;
+                    int dialogsType = MappedReflect.getInt(param.thisObject, "DialogsActivity", "dialogsType", 0);
+                    if (dialogsType != 0) return;
+                    launchFolderApplied = true;
+                    final Object target = param.thisObject;
+                    final int folderId = cfg.launchFolderId;
+                    Object fragView = MappedReflect.getObject(target, "BaseFragment", "fragmentView");
+                    if (fragView instanceof View) {
+                        ((View) fragView).postDelayed(() -> scrollToFolderById(target, folderId), 220L);
+                    }
+                }
+            });
+        }
+    }
+
+    private static void scrollToFolderById(Object dialogsActivity, int folderId) {
+        try {
+            String scrollName = Obfuscate.getMethodName("DialogsActivity", "scrollToFolder");
+            Method m = ReflectHelper.findMethodExactIfExists(dialogsActivity.getClass(), scrollName, int.class);
+            if (m == null && !"scrollToFolder".equals(scrollName)) {
+                m = ReflectHelper.findMethodExactIfExists(dialogsActivity.getClass(), "scrollToFolder", int.class);
+            }
+            if (m != null) {
+                m.setAccessible(true);
+                m.invoke(dialogsActivity, folderId);
+                return;
+            }
+            // Fallback: FilterTabsView#selectTabWithId(int, float)
+            Object tabsView = MappedReflect.getObject(dialogsActivity, "DialogsActivity", "filterTabsView");
+            if (tabsView != null) {
+                Method sel = ReflectHelper.findMethodExactIfExists(
+                        tabsView.getClass(), "selectTabWithId", int.class, float.class);
+                if (sel != null) {
+                    sel.setAccessible(true);
+                    sel.invoke(tabsView, folderId, 1.0f);
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void hookHideContactsOnTelegram() {
+        Class<?> adapterCls = ClassLoad.getClass(ClassNames.DIALOGS_ADAPTER, Utils.classLoader, false);
+        if (adapterCls == null) return;
+        String sortName = Obfuscate.getMethodName("DialogsAdapter", "sortOnlineContacts");
+        Method m = ReflectHelper.findMethodExactIfExists(adapterCls, sortName, boolean.class);
+        if (m == null && !"sortOnlineContacts".equals(sortName)) {
+            m = ReflectHelper.findMethodExactIfExists(adapterCls, "sortOnlineContacts", boolean.class);
+        }
+        if (m == null) return;
+        HMethod.hookMethod(m, new BaseMethodHook() {
             @Override
             protected void afterMethod(MethodHookParam param) {
-                if (param.thisObject == null) return;
                 ChatListUxConfig.State cfg = ChatListUxConfig.load();
-                if (!cfg.enabled) return;
+                if (!cfg.enabled || !cfg.hideContactsOnTelegram || param.thisObject == null) return;
                 try {
-                    Object actionBar = MappedReflect.getObject(param.thisObject, "BaseFragment", "actionBar");
-                    if (actionBar == null) return;
-
-                    // Apply custom chat list title/emoji if configured
-                    if (!cfg.customTitle.isEmpty() || !cfg.titleEmoji.isEmpty()) {
-                        String curTitle = readActionBarTitle(actionBar);
-                        String custom = ChatListUxConfig.formatCustomChatListTitle(cfg, curTitle);
-                        applyActionBarTitle(actionBar, custom);
-                    }
-
-                    // Attach long-press shortcut on ActionBar title view to open TeleVip Settings
-                    if (cfg.longPressTitleOpensSettings) {
-                        View titleView = findActionBarTitleView(actionBar);
-                        if (titleView != null && !Boolean.TRUE.equals(titleView.getTag(TAG_TITLE_LONG_PRESS))) {
-                            titleView.setTag(TAG_TITLE_LONG_PRESS, Boolean.TRUE);
-                            titleView.setLongClickable(true);
-                            titleView.setOnLongClickListener(v -> {
-                                try {
-                                    SettingsController ctrl = SettingsManager.getSettingsController();
-                                    Activity act = Utils.getCurrentActivity();
-                                    if (ctrl != null && act != null && !act.isFinishing()) {
-                                        ctrl.openView();
-                                        return true;
-                                    }
-                                } catch (Throwable ignored) {}
-                                return false;
-                            });
-                        }
+                    Object list = MappedReflect.getObject(param.thisObject, "DialogsAdapter", "onlineContacts");
+                    if (list instanceof java.util.List<?>) {
+                        ((java.util.List<?>) list).clear();
                     }
                 } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    private static void hookQuietContactsNag() {
+        try {
+            Method reqPerm = ReflectHelper.findMethodExactIfExists(
+                    Activity.class, "requestPermissions", String[].class, int.class);
+            if (reqPerm == null) return;
+            HMethod.hookMethod(reqPerm, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                    if (!cfg.enabled || !cfg.quietContactsNag) return;
+                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof String[])) return;
+                    String[] perms = (String[]) param.args[0];
+                    boolean isContactsOnly = perms.length > 0;
+                    for (String p : perms) {
+                        if (!android.Manifest.permission.READ_CONTACTS.equals(p)
+                                && !android.Manifest.permission.WRITE_CONTACTS.equals(p)) {
+                            isContactsOnly = false;
+                            break;
+                        }
+                    }
+                    if (!isContactsOnly) return;
+                    if (ConfigPreferences.isInitialized()
+                            && ConfigPreferences.getBoolean(PREF_CONTACTS_PROMPT_SEEN)) {
+                        param.setResult(null);
+                    } else if (ConfigPreferences.isInitialized()) {
+                        ConfigPreferences.putBoolean(PREF_CONTACTS_PROMPT_SEEN, true);
+                    }
+                }
+            });
+        } catch (Throwable ignored) {}
+    }
+
+    private static void hookStyledUnicodeSearch() {
+        Class<?> auCls = ClassLoad.getClass(ClassNames.ANDROID_UTILITIES, Utils.classLoader, false);
+        if (auCls == null) return;
+        String mName = Obfuscate.getMethodName("AndroidUtilities", "translitSafe");
+        Method m = ReflectHelper.findMethodExactIfExists(auCls, mName, String.class);
+        if (m == null && !"translitSafe".equals(mName)) {
+            m = ReflectHelper.findMethodExactIfExists(auCls, "translitSafe", String.class);
+        }
+        if (m == null || !Modifier.isStatic(m.getModifiers())) return;
+        HMethod.hookMethod(m, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                if (!cfg.enabled || !cfg.findStyledUnicodeNames) return;
+                if (param.args != null && param.args.length > 0 && param.args[0] instanceof String) {
+                    String orig = (String) param.args[0];
+                    String folded = StyledTextNormalizer.foldStyledLetters(orig);
+                    if (folded != null && !folded.equals(orig)) {
+                        param.args[0] = folded;
+                    }
+                }
             }
         });
     }
@@ -165,8 +335,8 @@ public final class ChatListUxHooks {
                 if (!cfg.enabled || !cfg.hideFolderTabCounters || param.thisObject == null) return;
                 try {
                     Object tabsList = ReflectHelper.getObjectField(param.thisObject, "tabs");
-                    if (tabsList instanceof java.util.List<?>) {
-                        for (Object tab : (java.util.List<?>) tabsList) {
+                    if (tabsList instanceof List<?>) {
+                        for (Object tab : (List<?>) tabsList) {
                             if (tab == null) continue;
                             try {
                                 ReflectHelper.setIntField(tab, "counter", 0);
@@ -179,7 +349,6 @@ public final class ChatListUxHooks {
     }
 
     private static void hookLocalPeerAliasDisplay() {
-        // Apply local-only peer nickname on ChatActivity header title (never modifies TLRPC$User/Chat)
         Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
         if (chatCls == null) return;
         String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
@@ -212,9 +381,162 @@ public final class ChatListUxHooks {
         });
     }
 
+    private static void attachEdgeSwipeSideMenu(View root) {
+        if (root == null || Boolean.TRUE.equals(root.getTag(TAG_EDGE_SWIPE_GUARD))) return;
+        root.setTag(TAG_EDGE_SWIPE_GUARD, Boolean.TRUE);
+        final float edgePx = 28f * root.getResources().getDisplayMetrics().density;
+        final float triggerDx = 76f * root.getResources().getDisplayMetrics().density;
+        final float[] down = new float[]{-1f, -1f};
+        root.setOnTouchListener((v, ev) -> {
+            if (!BottomBarTabsConfig.isSwipeSideMenu()) return false;
+            int action = ev.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                if (ev.getX() <= edgePx) {
+                    down[0] = ev.getX();
+                    down[1] = ev.getY();
+                } else {
+                    down[0] = -1f;
+                }
+            } else if (action == MotionEvent.ACTION_MOVE && down[0] >= 0f) {
+                float dx = ev.getX() - down[0];
+                float dy = Math.abs(ev.getY() - down[1]);
+                if (dx >= triggerDx && dy < triggerDx) {
+                    down[0] = -1f;
+                    Activity act = Utils.getCurrentActivity();
+                    if (act != null && !act.isFinishing()) {
+                        showQuickSideMenu(act);
+                    }
+                }
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                down[0] = -1f;
+            }
+            return false;
+        });
+    }
+
+    private static void showQuickSideMenu(Activity activity) {
+        try {
+            UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
+            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            UiBottomSheet sheet = UiBottomSheet.create(
+                    activity, p, mediumTf, Translator.get(Keys.SideMenuTitle), 0.65f, 440);
+            int pad = UiSheetComponents.dp(activity, 14);
+            LinearLayout card = UiSheetComponents.createCard(activity, p);
+            LinearLayout list = new LinearLayout(activity);
+            list.setOrientation(LinearLayout.VERTICAL);
+            list.setPadding(pad, pad, pad, pad);
+
+            TextView savedBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf, Translator.get(Keys.SideMenuSavedMessages), UiSheetComponents.BUTTON_SECONDARY);
+            savedBtn.setOnClickListener(v -> {
+                sheet.dismiss();
+                long selfId = UserConfig.getInstance(UserConfig.getSelectedAccount()).getClientUserId();
+                if (selfId > 0L) openChatById(activity, String.valueOf(selfId));
+            });
+            list.addView(savedBtn, UiSheetComponents.matchWrap());
+
+            TextView settingsBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf, Translator.get(Keys.SettingsTitle), UiSheetComponents.BUTTON_PRIMARY);
+            settingsBtn.setOnClickListener(v -> {
+                sheet.dismiss();
+                openTeleVipSettings();
+            });
+            list.addView(settingsBtn, UiSheetComponents.topMarginLp(activity, 8));
+
+            card.addView(list, UiSheetComponents.matchWrap());
+            sheet.content.addView(card, UiSheetComponents.matchWrap());
+            sheet.present(p.light);
+        } catch (Throwable ignored) {}
+    }
+
     /**
-     * Opens a Telegram user, group, or channel directly by numeric ID (including Bot API {@code -100...}).
+     * Lists existing Telegram DialogFilter folders as (folderId -> title) for the Launch Folder picker.
      */
+    public static Map<Integer, String> listTelegramFolders() {
+        Map<Integer, String> out = new LinkedHashMap<>();
+        try {
+            MessagesController mc = MessagesController.getInstance(UserConfig.getSelectedAccount());
+            if (mc == null || mc.getMessagesControllerObject() == null) return out;
+            Object filtersObj = ReflectHelper.getObjectField(mc.getMessagesControllerObject(), "dialogFilters");
+            if (!(filtersObj instanceof List<?>)) return out;
+            for (Object f : (List<?>) filtersObj) {
+                if (f == null) continue;
+                int id = ReflectHelper.getIntField(f, "id");
+                if (id <= 0) continue;
+                Object nameObj = ReflectHelper.getObjectField(f, "name");
+                String name = nameObj != null ? nameObj.toString().trim() : ("Folder " + id);
+                if (!name.isEmpty()) {
+                    out.put(id, name);
+                }
+            }
+        } catch (Throwable ignored) {}
+        return out;
+    }
+
+    /**
+     * Creates Telegram's 4 standard chat-type folders (Private, Groups, Channels, Bots) if missing.
+     * Uses Telegram's native {@code DialogFilter} flags so folders sync across devices.
+     */
+    public static int createFoldersByChatType() {
+        int created = 0;
+        try {
+            MessagesController mc = MessagesController.getInstance(UserConfig.getSelectedAccount());
+            if (mc == null || mc.getMessagesControllerObject() == null) return 0;
+            Object rawMc = mc.getMessagesControllerObject();
+
+            // Telegram DialogFilter flags: CONTACTS=1, NON_CONTACTS=2, GROUPS=4, CHANNELS=8, BOTS=16
+            String[][] specs = new String[][]{
+                    {"Private", "3"},
+                    {"Groups", "4"},
+                    {"Channels", "8"},
+                    {"Bots", "16"}
+            };
+            Map<Integer, String> existing = listTelegramFolders();
+            int nextId = 2;
+            for (int id : existing.keySet()) {
+                if (id >= nextId) nextId = id + 1;
+            }
+
+            Class<?> filterCls = ClassLoad.getClass("org.telegram.messenger.MessagesController$DialogFilter", Utils.classLoader, false);
+            if (filterCls == null) return 0;
+            Method addFilterM = null;
+            for (Method m : rawMc.getClass().getDeclaredMethods()) {
+                if ("addFilter".equals(m.getName()) && m.getParameterCount() >= 1
+                        && filterCls.isAssignableFrom(m.getParameterTypes()[0])) {
+                    addFilterM = m;
+                    break;
+                }
+            }
+            if (addFilterM == null) return 0;
+            addFilterM.setAccessible(true);
+
+            for (String[] spec : specs) {
+                boolean already = false;
+                for (String ex : existing.values()) {
+                    if (spec[0].equalsIgnoreCase(ex)) {
+                        already = true;
+                        break;
+                    }
+                }
+                if (already) continue;
+                Object filter = ReflectHelper.newInstance(filterCls);
+                if (filter == null) continue;
+                ReflectHelper.setIntField(filter, "id", nextId++);
+                ReflectHelper.setObjectField(filter, "name", spec[0]);
+                ReflectHelper.setIntField(filter, "flags", Integer.parseInt(spec[1]));
+                if (addFilterM.getParameterCount() == 2) {
+                    addFilterM.invoke(rawMc, filter, true);
+                } else {
+                    addFilterM.invoke(rawMc, filter);
+                }
+                created++;
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+        return created;
+    }
+
     public static boolean openChatById(Activity activity, String rawInput) {
         if (activity == null || activity.isFinishing()) return false;
         long dialogId = ChatListUxConfig.parseOpenByDialogId(rawInput);
@@ -240,6 +562,16 @@ public final class ChatListUxHooks {
             Logger.e(t);
         }
         return false;
+    }
+
+    private static void openTeleVipSettings() {
+        try {
+            SettingsController ctrl = SettingsManager.getSettingsController();
+            Activity act = Utils.getCurrentActivity();
+            if (ctrl != null && act != null && !act.isFinishing()) {
+                ctrl.openView();
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static String readActionBarTitle(Object actionBar) {

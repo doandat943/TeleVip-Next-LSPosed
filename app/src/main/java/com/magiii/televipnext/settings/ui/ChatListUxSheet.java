@@ -5,8 +5,6 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.text.InputType;
-import android.util.TypedValue;
-import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -20,12 +18,14 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
- * Bottom sheet for Chat List &amp; Interface UX controls, Custom Title/Emoji,
- * Local Peer Nicknames ("Rename on this phone"), and Open Chat by Numeric ID.
+ * Bottom sheet for Chat List &amp; Navigation UX controls, Launch Folder, 1-Tap Type Folders,
+ * Custom Title/Emoji, Local Peer Nicknames ("Rename on this phone"), and Open Chat by Numeric ID.
  */
 final class ChatListUxSheet {
 
@@ -38,7 +38,7 @@ final class ChatListUxSheet {
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.ChatListUx), 0.88f, 640);
+                    activity, p, mediumTf, Translator.get(Keys.ChatListUx), 0.90f, 660);
             LinearLayout content = sheet.content;
             int pad = UiSheetComponents.dp(activity, 14);
 
@@ -68,11 +68,26 @@ final class ChatListUxSheet {
                     Translator.get(Keys.ChatListUxDisableSwipe), Translator.get(Keys.ChatListUxDisableSwipeDesc),
                     () -> state.disableChatSwipeActions, v -> state.disableChatSwipeActions = v, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
+                    Translator.get(Keys.ChatListUxDisablePullArchive), Translator.get(Keys.ChatListUxDisablePullArchiveDesc),
+                    () -> state.disablePullToArchive, v -> state.disablePullToArchive = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
                     Translator.get(Keys.ChatListUxDisableHaptics), Translator.get(Keys.ChatListUxDisableHapticsDesc),
                     () -> state.disableHapticFeedback, v -> state.disableHapticFeedback = v, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
                     Translator.get(Keys.ChatListUxHideFolderCounters), Translator.get(Keys.ChatListUxHideFolderCountersDesc),
                     () -> state.hideFolderTabCounters, v -> state.hideFolderTabCounters = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
+                    Translator.get(Keys.ChatListUxHideContactsRow), Translator.get(Keys.ChatListUxHideContactsRowDesc),
+                    () -> state.hideContactsOnTelegram, v -> state.hideContactsOnTelegram = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
+                    Translator.get(Keys.ChatListUxQuietContactsNag), Translator.get(Keys.ChatListUxQuietContactsNagDesc),
+                    () -> state.quietContactsNag, v -> state.quietContactsNag = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
+                    Translator.get(Keys.ChatListUxStyledSearch), Translator.get(Keys.ChatListUxStyledSearchDesc),
+                    () -> state.findStyledUnicodeNames, v -> state.findStyledUnicodeNames = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
+                    Translator.get(Keys.ChatListUxPreviewButtons), Translator.get(Keys.ChatListUxPreviewButtonsDesc),
+                    () -> state.chatPreviewActionButtons, v -> state.chatPreviewActionButtons = v, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
                     Translator.get(Keys.ChatListUxLongPressTitle), Translator.get(Keys.ChatListUxLongPressTitleDesc),
                     () -> state.longPressTitleOpensSettings, v -> state.longPressTitleOpensSettings = v, persist, true);
@@ -81,11 +96,20 @@ final class ChatListUxSheet {
                     activity, p, mediumTf, Translator.get(Keys.ChatListUxCustomTitleBtn), UiSheetComponents.BUTTON_SECONDARY);
             titleBtn.setOnClickListener(v -> showCustomTitleDialog(activity, p, state, persist));
             LinearLayout.LayoutParams tlp = UiSheetComponents.matchWrap();
-            tlp.setMargins(pad, UiSheetComponents.dp(activity, 8), pad, pad);
+            tlp.setMargins(pad, UiSheetComponents.dp(activity, 8), pad, UiSheetComponents.dp(activity, 8));
             togglesCard.addView(titleBtn, tlp);
+
+            TextView launchFolderBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf,
+                    formatLaunchFolderLabel(state.launchFolderId),
+                    UiSheetComponents.BUTTON_SECONDARY);
+            launchFolderBtn.setOnClickListener(v -> showLaunchFolderDialog(activity, state, launchFolderBtn, persist));
+            LinearLayout.LayoutParams flp = UiSheetComponents.matchWrap();
+            flp.setMargins(pad, 0, pad, pad);
+            togglesCard.addView(launchFolderBtn, flp);
             content.addView(togglesCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            // Tools Card: Open Chat by ID & Rename Peer Locally
+            // Tools Card: Open Chat by ID, Rename Peer Locally & 1-Tap Folders by Chat Type
             toolsCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ChatListUxToolsSection),
                     Color.rgb(42, 196, 155), UiDesign.ICON_TELEGRAM));
@@ -106,7 +130,19 @@ final class ChatListUxSheet {
             aliasBtn.setOnClickListener(v -> showPickAndRenamePeer(activity, sheet, p, mediumTf, rtl, aliasBtn));
             toolBtns.addView(aliasBtn, UiSheetComponents.topMarginLp(activity, 8));
 
+            TextView typeFoldersBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf, Translator.get(Keys.ChatListUxTypeFoldersBtn), UiSheetComponents.BUTTON_SECONDARY);
+            typeFoldersBtn.setOnClickListener(v -> {
+                int created = ChatListUxHooks.createFoldersByChatType();
+                Toast.makeText(activity,
+                        Translator.get(Keys.ChatListUxTypeFoldersCreated, String.valueOf(created)),
+                        Toast.LENGTH_SHORT).show();
+            });
+            toolBtns.addView(typeFoldersBtn, UiSheetComponents.topMarginLp(activity, 8));
+
             toolsCard.addView(toolBtns, UiSheetComponents.matchWrap());
+            UiSheetComponents.addCardHint(activity, p, rtl, toolsCard,
+                    Translator.get(Keys.ChatListUxTypeFoldersHint));
             content.addView(toolsCard, UiSheetComponents.topMarginLp(activity, 12));
 
             togglesCard.setAlpha(state.enabled ? 1.0f : 0.55f);
@@ -114,6 +150,55 @@ final class ChatListUxSheet {
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static String formatLaunchFolderLabel(int folderId) {
+        String base = Translator.get(Keys.ChatListUxLaunchFolderBtn);
+        if (folderId <= 0) {
+            return base + ": " + Translator.get(Keys.ChatListUxLaunchFolderAll);
+        }
+        Map<Integer, String> folders = ChatListUxHooks.listTelegramFolders();
+        String name = folders.get(folderId);
+        return base + ": " + (name != null ? name : ("#" + folderId));
+    }
+
+    private static void showLaunchFolderDialog(
+            Activity activity, ChatListUxConfig.State state, TextView btn, Runnable onSaved) {
+        Map<Integer, String> folders = ChatListUxHooks.listTelegramFolders();
+        List<Integer> ids = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        ids.add(0);
+        labels.add(Translator.get(Keys.ChatListUxLaunchFolderAll));
+        for (Map.Entry<Integer, String> e : folders.entrySet()) {
+            ids.add(e.getKey());
+            labels.add(e.getValue());
+        }
+        UiDesign.Palette p = UiDesign.Palette.of(com.magiii.televipnext.virtuals.actionbar.Theme.isLight());
+        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        LinearLayout list = new LinearLayout(activity);
+        list.setOrientation(LinearLayout.VERTICAL);
+        final android.app.Dialog[] dlgRef = new android.app.Dialog[1];
+        for (int i = 0; i < ids.size(); i++) {
+            final int id = ids.get(i);
+            final String label = labels.get(i);
+            boolean selected = state.launchFolderId == id;
+            TextView row = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf,
+                    label + (selected ? " ✓" : ""),
+                    selected ? UiSheetComponents.BUTTON_PRIMARY : UiSheetComponents.BUTTON_SECONDARY);
+            row.setOnClickListener(v -> {
+                state.launchFolderId = id;
+                btn.setText(formatLaunchFolderLabel(state.launchFolderId));
+                if (onSaved != null) onSaved.run();
+                if (dlgRef[0] != null) dlgRef[0].dismiss();
+            });
+            list.addView(row, i == 0 ? UiSheetComponents.matchWrap() : UiSheetComponents.topMarginLp(activity, 8));
+        }
+        dlgRef[0] = new UiDialog.Builder(activity)
+                .setTitle(Translator.get(Keys.ChatListUxLaunchFolderBtn))
+                .setScrollableView(list)
+                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                .show();
     }
 
     private static void showCustomTitleDialog(

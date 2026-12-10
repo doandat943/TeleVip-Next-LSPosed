@@ -29,16 +29,25 @@ public final class BottomBarTabsConfig {
         public final int slot3Mode;
         public final boolean hideProfile;
         public final boolean chatsBeforeNews;
+        public final boolean compactBottomBar;
+        public final boolean swipeSideMenu;
 
         public Config(int slot2Mode, int slot3Mode, boolean hideProfile) {
-            this(slot2Mode, slot3Mode, hideProfile, false);
+            this(slot2Mode, slot3Mode, hideProfile, false, false, false);
         }
 
         public Config(int slot2Mode, int slot3Mode, boolean hideProfile, boolean chatsBeforeNews) {
+            this(slot2Mode, slot3Mode, hideProfile, chatsBeforeNews, false, false);
+        }
+
+        public Config(int slot2Mode, int slot3Mode, boolean hideProfile, boolean chatsBeforeNews,
+                      boolean compactBottomBar, boolean swipeSideMenu) {
             this.slot2Mode = sanitizeSlot2Mode(slot2Mode);
             this.slot3Mode = sanitizeSlot3Mode(slot3Mode);
             this.hideProfile = hideProfile;
             this.chatsBeforeNews = chatsBeforeNews;
+            this.compactBottomBar = compactBottomBar;
+            this.swipeSideMenu = swipeSideMenu;
         }
 
         public boolean isSlot2Hidden() {
@@ -66,7 +75,8 @@ public final class BottomBarTabsConfig {
         }
 
         public boolean isCustomized() {
-            return slot2Mode != SLOT2_AUTO || slot3Mode != SLOT3_AUTO || hideProfile || chatsBeforeNews;
+            return slot2Mode != SLOT2_AUTO || slot3Mode != SLOT3_AUTO
+                    || hideProfile || chatsBeforeNews || compactBottomBar || swipeSideMenu;
         }
     }
 
@@ -97,7 +107,8 @@ public final class BottomBarTabsConfig {
     }
 
     public static Config load() {
-        return new Config(getSlot2Mode(), getSlot3Mode(), isProfileHidden(), isChatsBeforeNews());
+        return new Config(getSlot2Mode(), getSlot3Mode(), isProfileHidden(),
+                isChatsBeforeNews(), isCompactBottomBar(), isSwipeSideMenu());
     }
 
     public static int getSlot2Mode() {
@@ -169,11 +180,33 @@ public final class BottomBarTabsConfig {
         ConfigPreferences.putBoolean(Keys.BottomTabsChatsFirst, chatsFirst);
     }
 
+    public static boolean isCompactBottomBar() {
+        return ConfigPreferences.isInitialized()
+                && ConfigPreferences.getBoolean(Keys.BottomTabsCompact);
+    }
+
+    public static void setCompactBottomBar(boolean compact) {
+        if (!ConfigPreferences.isInitialized()) return;
+        ConfigPreferences.putBoolean(Keys.BottomTabsCompact, compact);
+    }
+
+    public static boolean isSwipeSideMenu() {
+        return ConfigPreferences.isInitialized()
+                && ConfigPreferences.getBoolean(Keys.BottomTabsSideMenu);
+    }
+
+    public static void setSwipeSideMenu(boolean enabled) {
+        if (!ConfigPreferences.isInitialized()) return;
+        ConfigPreferences.putBoolean(Keys.BottomTabsSideMenu, enabled);
+    }
+
     public static void resetToDefaults() {
         setSlot2Mode(SLOT2_AUTO);
         setSlot3Mode(SLOT3_AUTO);
         setProfileHidden(false);
         setChatsBeforeNews(false);
+        setCompactBottomBar(false);
+        setSwipeSideMenu(false);
     }
 
     public static boolean isSlot2Hidden() {
@@ -203,6 +236,7 @@ public final class BottomBarTabsConfig {
 
     public static boolean isCustomized() {
         return getSlot2Mode() != SLOT2_AUTO || getSlot3Mode() != SLOT3_AUTO
-                || isProfileHidden() || isChatsBeforeNews();
+                || isProfileHidden() || isChatsBeforeNews()
+                || isCompactBottomBar() || isSwipeSideMenu();
     }
 }

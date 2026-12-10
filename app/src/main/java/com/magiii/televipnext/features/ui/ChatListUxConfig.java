@@ -6,15 +6,10 @@ import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.language.Keys;
 
 /**
- * Configuration store for Chat List &amp; Interface UX enhancements:
- * <ul>
- *     <li>Disable sideways swipe actions on chat list</li>
- *     <li>Turn off haptic feedback inside Telegram UI views</li>
- *     <li>Custom chat list title &amp; trailing emoji (local only)</li>
- *     <li>Long-press chat list title to open TeleVip Settings</li>
- *     <li>Hide folder tab unread counters</li>
- *     <li>Local peer nicknames ("Rename on this phone")</li>
- * </ul>
+ * Configuration store for Chat List &amp; Navigation UX enhancements:
+ * swipe/haptics guards, folder tab counters, custom title/emoji, long-press settings shortcut,
+ * disable pull-to-archive, hide "Your contacts on Telegram", quiet contacts permission nag,
+ * styled Unicode name search, chat preview buttons, launch folder, and local peer nicknames.
  */
 public final class ChatListUxConfig {
 
@@ -29,6 +24,14 @@ public final class ChatListUxConfig {
         public boolean longPressTitleOpensSettings = true;
         public String customTitle = "";
         public String titleEmoji = "";
+        // Wave 2 Chat List & Navigation UX
+        public boolean disablePullToArchive = false;
+        public boolean hideContactsOnTelegram = false;
+        public boolean quietContactsNag = false;
+        public boolean findStyledUnicodeNames = false;
+        public boolean chatPreviewActionButtons = false;
+        /** Telegram DialogFilter ID to open at launch (0 = All Chats). */
+        public int launchFolderId = 0;
 
         public State copy() {
             State c = new State();
@@ -39,6 +42,12 @@ public final class ChatListUxConfig {
             c.longPressTitleOpensSettings = this.longPressTitleOpensSettings;
             c.customTitle = sanitizeTitle(this.customTitle);
             c.titleEmoji = sanitizeEmoji(this.titleEmoji);
+            c.disablePullToArchive = this.disablePullToArchive;
+            c.hideContactsOnTelegram = this.hideContactsOnTelegram;
+            c.quietContactsNag = this.quietContactsNag;
+            c.findStyledUnicodeNames = this.findStyledUnicodeNames;
+            c.chatPreviewActionButtons = this.chatPreviewActionButtons;
+            c.launchFolderId = Math.max(0, this.launchFolderId);
             return c;
         }
 
@@ -49,6 +58,12 @@ public final class ChatListUxConfig {
             if (hideFolderTabCounters) n++;
             if (longPressTitleOpensSettings) n++;
             if (!customTitle.isEmpty() || !titleEmoji.isEmpty()) n++;
+            if (disablePullToArchive) n++;
+            if (hideContactsOnTelegram) n++;
+            if (quietContactsNag) n++;
+            if (findStyledUnicodeNames) n++;
+            if (chatPreviewActionButtons) n++;
+            if (launchFolderId > 0) n++;
             return n;
         }
     }
@@ -100,9 +115,6 @@ public final class ChatListUxConfig {
         return t.length() > MAX_EMOJI_LEN ? t.substring(0, MAX_EMOJI_LEN) : t;
     }
 
-    /**
-     * Formats the customized chat list title given Telegram's original title.
-     */
     public static String formatCustomChatListTitle(State cfg, String originalTitle) {
         String orig = originalTitle != null ? originalTitle : "Telegram";
         if (cfg == null || !cfg.enabled) return orig;
@@ -113,11 +125,6 @@ public final class ChatListUxConfig {
         return base;
     }
 
-    /**
-     * Parses a user-entered Telegram user/group/channel ID (supporting Bot API {@code -100...}
-     * supergroup/channel IDs as well as raw positive/negative IDs).
-     * Returns {@code 0L} when invalid.
-     */
     public static long parseOpenByDialogId(String input) {
         if (input == null) return 0L;
         String s = input.trim();
@@ -146,6 +153,12 @@ public final class ChatListUxConfig {
         o.addProperty("longPressTitleOpensSettings", s.longPressTitleOpensSettings);
         o.addProperty("customTitle", sanitizeTitle(s.customTitle));
         o.addProperty("titleEmoji", sanitizeEmoji(s.titleEmoji));
+        o.addProperty("disablePullToArchive", s.disablePullToArchive);
+        o.addProperty("hideContactsOnTelegram", s.hideContactsOnTelegram);
+        o.addProperty("quietContactsNag", s.quietContactsNag);
+        o.addProperty("findStyledUnicodeNames", s.findStyledUnicodeNames);
+        o.addProperty("chatPreviewActionButtons", s.chatPreviewActionButtons);
+        o.addProperty("launchFolderId", Math.max(0, s.launchFolderId));
         return o.toString();
     }
 
@@ -160,6 +173,12 @@ public final class ChatListUxConfig {
         s.longPressTitleOpensSettings = JsonConfigStore.optBool(o, "longPressTitleOpensSettings", true);
         s.customTitle = sanitizeTitle(JsonConfigStore.optString(o, "customTitle", ""));
         s.titleEmoji = sanitizeEmoji(JsonConfigStore.optString(o, "titleEmoji", ""));
+        s.disablePullToArchive = JsonConfigStore.optBool(o, "disablePullToArchive", false);
+        s.hideContactsOnTelegram = JsonConfigStore.optBool(o, "hideContactsOnTelegram", false);
+        s.quietContactsNag = JsonConfigStore.optBool(o, "quietContactsNag", false);
+        s.findStyledUnicodeNames = JsonConfigStore.optBool(o, "findStyledUnicodeNames", false);
+        s.chatPreviewActionButtons = JsonConfigStore.optBool(o, "chatPreviewActionButtons", false);
+        s.launchFolderId = Math.max(0, JsonConfigStore.optInt(o, "launchFolderId", 0));
         return s;
     }
 
@@ -167,6 +186,6 @@ public final class ChatListUxConfig {
         if (s == null || !s.enabled) return offLabel;
         int n = s.activeCount();
         if (n <= 0) return offLabel;
-        return onLabel + " (" + n + "/5)";
+        return onLabel + " (" + n + ")";
     }
 }

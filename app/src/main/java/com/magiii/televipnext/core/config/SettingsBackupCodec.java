@@ -185,6 +185,8 @@ public final class SettingsBackupCodec {
         allow(Keys.HideBottomTabSettingsCalls, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideBottomTabProfile, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.BottomTabsChatsFirst, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.BottomTabsCompact, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.BottomTabsSideMenu, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideNewChatButton, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideStoryCameraFab, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.QuickSettingsInMainMenu, ValueType.BOOLEAN, CAT_APPEARANCE);

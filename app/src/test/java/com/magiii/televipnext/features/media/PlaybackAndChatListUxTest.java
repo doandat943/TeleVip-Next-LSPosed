@@ -1,7 +1,9 @@
 package com.magiii.televipnext.features.media;
 
+import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
 import com.magiii.televipnext.features.ui.ChatListUxConfig;
 import com.magiii.televipnext.features.ui.LocalPeerAliasStore;
+import com.magiii.televipnext.features.ui.StyledTextNormalizer;
 
 import org.junit.Test;
 
@@ -63,5 +65,31 @@ public class PlaybackAndChatListUxTest {
         LocalPeerAliasStore.State restored = LocalPeerAliasStore.deserialize(LocalPeerAliasStore.serialize(a));
         assertEquals("Boss", restored.aliases.get(555L));
         assertEquals("Work Group", restored.aliases.get(-100999L));
+
+        st.disablePullToArchive = true;
+        st.hideContactsOnTelegram = true;
+        st.quietContactsNag = true;
+        st.findStyledUnicodeNames = true;
+        st.chatPreviewActionButtons = true;
+        st.launchFolderId = 3;
+        ChatListUxConfig.State restoredUx = ChatListUxConfig.deserialize(ChatListUxConfig.serialize(st));
+        assertTrue(restoredUx.disablePullToArchive);
+        assertTrue(restoredUx.hideContactsOnTelegram);
+        assertTrue(restoredUx.quietContactsNag);
+        assertTrue(restoredUx.findStyledUnicodeNames);
+        assertTrue(restoredUx.chatPreviewActionButtons);
+        assertEquals(3, restoredUx.launchFolderId);
+    }
+
+    @Test
+    public void styledTextNormalizerFoldsMathCircledAndFullwidthLetters() {
+        assertEquals("Alex Star", StyledTextNormalizer.foldStyledLetters("\uD835\uDC00\uD835\uDC25\uD835\uDC1E\uD835\uDC31 \uD835\uDCAE\uD835\uDCC9\uD835\uDCB6\uD835\uDCC7"));
+        assertEquals("Chat 2026", StyledTextNormalizer.foldStyledLetters("\u24B8\u24D7\u24D0\u24E3 \uFF12\uFF10\uFF12\uFF16"));
+        assertEquals("HELLO", StyledTextNormalizer.foldStyledLetters("\uFF28\uFF25\uFF2C\uFF2C\uFF2F"));
+
+        BottomBarTabsConfig.Config compact = new BottomBarTabsConfig.Config(0, 0, false, false, true, true);
+        assertTrue(compact.isCustomized());
+        assertTrue(compact.compactBottomBar);
+        assertTrue(compact.swipeSideMenu);
     }
 }

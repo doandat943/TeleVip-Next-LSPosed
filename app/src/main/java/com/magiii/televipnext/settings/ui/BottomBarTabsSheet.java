@@ -261,6 +261,26 @@ final class BottomBarTabsSheet {
                 syncTasks.add(() -> chatsFirstSw.setChecked(BottomBarTabsConfig.isChatsBeforeNews(), false));
             }
 
+            final UiDesign.PillSwitchView compactSw = UiSheetComponents.addToggleRow(
+                    activity, p, mediumTf, rtl, slotsCard,
+                    Translator.get(Keys.BottomTabsCompact),
+                    Translator.get(Keys.BottomTabsCompactDesc),
+                    BottomBarTabsConfig::isCompactBottomBar,
+                    BottomBarTabsConfig::setCompactBottomBar,
+                    refreshAll,
+                    true);
+            syncTasks.add(() -> compactSw.setChecked(BottomBarTabsConfig.isCompactBottomBar(), false));
+
+            final UiDesign.PillSwitchView sideMenuSw = UiSheetComponents.addToggleRow(
+                    activity, p, mediumTf, rtl, slotsCard,
+                    Translator.get(Keys.BottomTabsSideMenu),
+                    Translator.get(Keys.BottomTabsSideMenuDesc),
+                    BottomBarTabsConfig::isSwipeSideMenu,
+                    BottomBarTabsConfig::setSwipeSideMenu,
+                    refreshAll,
+                    true);
+            syncTasks.add(() -> sideMenuSw.setChecked(BottomBarTabsConfig.isSwipeSideMenu(), false));
+
             slotsCard.addView(CreditsSheet.createDivider(activity, p));
             resetRow.setOrientation(LinearLayout.HORIZONTAL);
             resetRow.setGravity(Gravity.CENTER);

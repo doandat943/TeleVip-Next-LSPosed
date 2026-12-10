@@ -976,11 +976,23 @@ public class HideBottomBarTabs {
             }
 
             int visibleCount = 1 + ((visContacts || visFeed) ? 1 : 0) + ((visSettings || visCalls) ? 1 : 0) + (visProfile ? 1 : 0);
+            boolean compactBar = BottomBarTabsConfig.isCompactBottomBar();
             if (setMaxWidthMethodObj != null) {
-                int maxWidthDp = visibleCount >= 4 ? PILL_MAX_WIDTH_4_TABS_DP
-                        : (visibleCount == 3 ? PILL_MAX_WIDTH_3_TABS_DP : PILL_MAX_WIDTH_2_TABS_DP);
+                int maxWidthDp;
+                if (compactBar) {
+                    maxWidthDp = visibleCount >= 4 ? 268 : (visibleCount == 3 ? 218 : 156);
+                } else {
+                    maxWidthDp = visibleCount >= 4 ? PILL_MAX_WIDTH_4_TABS_DP
+                            : (visibleCount == 3 ? PILL_MAX_WIDTH_3_TABS_DP : PILL_MAX_WIDTH_2_TABS_DP);
+                }
                 setMaxWidthMethodObj.invoke(tabsView, AndroidUtilities.dp(maxWidthDp));
             }
+            try {
+                float targetScaleY = compactBar ? 0.88f : 1.0f;
+                if (Math.abs(tabsView.getScaleY() - targetScaleY) > 0.01f) {
+                    tabsView.setScaleY(targetScaleY);
+                }
+            } catch (Throwable ignored) {}
 
             Object wrapperObj = getFieldSafe(mainTabs, tabsViewWrapperField);
             Object fadeObj = getFieldSafe(mainTabs, fadeViewField);

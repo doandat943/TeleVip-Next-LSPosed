@@ -1771,4 +1771,30 @@ public class Keys {
     public static final String PrivacyShieldDuressPinHint = "PrivacyShieldDuressPinHint";
     public static final String PrivacyShieldDuressPinSet = "PrivacyShieldDuressPinSet";
     public static final String PrivacyShieldDuressPinCleared = "PrivacyShieldDuressPinCleared";
+
+    // Chat List & Navigation UX Wave 2
+    public static final String ChatListUxDisablePullArchive = "ChatListUxDisablePullArchive";
+    public static final String ChatListUxDisablePullArchiveDesc = "ChatListUxDisablePullArchiveDesc";
+    public static final String ChatListUxHideContactsRow = "ChatListUxHideContactsRow";
+    public static final String ChatListUxHideContactsRowDesc = "ChatListUxHideContactsRowDesc";
+    public static final String ChatListUxQuietContactsNag = "ChatListUxQuietContactsNag";
+    public static final String ChatListUxQuietContactsNagDesc = "ChatListUxQuietContactsNagDesc";
+    public static final String ChatListUxStyledSearch = "ChatListUxStyledSearch";
+    public static final String ChatListUxStyledSearchDesc = "ChatListUxStyledSearchDesc";
+    public static final String ChatListUxPreviewButtons = "ChatListUxPreviewButtons";
+    public static final String ChatListUxPreviewButtonsDesc = "ChatListUxPreviewButtonsDesc";
+    public static final String ChatListUxPreviewOpen = "ChatListUxPreviewOpen";
+    public static final String ChatListUxPreviewClose = "ChatListUxPreviewClose";
+    public static final String ChatListUxLaunchFolderBtn = "ChatListUxLaunchFolderBtn";
+    public static final String ChatListUxLaunchFolderAll = "ChatListUxLaunchFolderAll";
+    public static final String ChatListUxTypeFoldersBtn = "ChatListUxTypeFoldersBtn";
+    public static final String ChatListUxTypeFoldersCreated = "ChatListUxTypeFoldersCreated";
+    public static final String ChatListUxTypeFoldersHint = "ChatListUxTypeFoldersHint";
+    public static final String BottomTabsCompact = "BottomTabsCompact";
+    public static final String BottomTabsCompactDesc = "BottomTabsCompactDesc";
+    public static final String BottomTabsSideMenu = "BottomTabsSideMenu";
+    public static final String BottomTabsSideMenuDesc = "BottomTabsSideMenuDesc";
+    public static final String SideMenuTitle = "SideMenuTitle";
+    public static final String SideMenuSavedMessages = "SideMenuSavedMessages";
+    public static final String SideMenuArchivedChats = "SideMenuArchivedChats";
 }
