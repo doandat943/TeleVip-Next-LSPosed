@@ -114,13 +114,13 @@ public class AiCoreTest {
         assertEquals("plan step", rRes.thinking);
         assertEquals(8, rRes.promptTokens);
 
-        AiHttpClient.SseDelta rReason = AiHttpClient.parseSseData(
+        AiSseParser.SseDelta rReason = AiHttpClient.parseSseData(
                 "{\"type\":\"response.reasoning_summary_text.delta\",\"delta\":\"thinking...\"}",
                 AiProtocol.OPENAI_RESPONSES);
         assertNotNull(rReason);
         assertEquals("thinking...", rReason.thinking);
 
-        AiHttpClient.SseDelta rUsage = AiHttpClient.parseSseData(
+        AiSseParser.SseDelta rUsage = AiHttpClient.parseSseData(
                 "{\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":22,\"output_tokens\":9}}}",
                 AiProtocol.OPENAI_RESPONSES);
         assertNotNull(rUsage);
@@ -144,13 +144,13 @@ public class AiCoreTest {
         assertEquals("Claude reply", aRes.text);
         assertEquals("step 1", aRes.thinking);
 
-        AiHttpClient.SseDelta aUsageStart = AiHttpClient.parseSseData(
+        AiSseParser.SseDelta aUsageStart = AiHttpClient.parseSseData(
                 "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":31}}}",
                 AiProtocol.ANTHROPIC);
         assertNotNull(aUsageStart);
         assertEquals(31, aUsageStart.promptTokens);
 
-        AiHttpClient.SseDelta aUsageEnd = AiHttpClient.parseSseData(
+        AiSseParser.SseDelta aUsageEnd = AiHttpClient.parseSseData(
                 "{\"type\":\"message_delta\",\"usage\":{\"output_tokens\":19}}",
                 AiProtocol.ANTHROPIC);
         assertNotNull(aUsageEnd);
