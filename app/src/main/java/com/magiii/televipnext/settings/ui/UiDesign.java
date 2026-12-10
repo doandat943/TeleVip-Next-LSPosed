@@ -1269,6 +1269,9 @@ public final class UiDesign {
                 tv.setTextColor(i == selectedIndex ? palette.accentBlue : palette.textSecondary);
                 tv.setBackground(createPillRippleOverlay(palette.ripple, 8f * density));
                 tv.setOnClickListener(v -> {
+                    if (idx != selectedIndex) {
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                    }
                     setSelectedTab(idx, true);
                     if (listener != null) listener.onTabSelected(idx);
                 });
@@ -1406,6 +1409,9 @@ public final class UiDesign {
                 tv.setTypeface(medium);
                 tv.setTextColor(i == selectedIndex ? palette.textPrimary : palette.textSecondary);
                 tv.setOnClickListener(v -> {
+                    if (idx != selectedIndex) {
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                    }
                     setSelectedTab(idx, true);
                     if (listener != null) listener.onTabSelected(idx);
                 });
@@ -1473,7 +1479,9 @@ public final class UiDesign {
                 lp.height = innerH;
                 thumbView.setLayoutParams(lp);
             }
-            thumbView.setTranslationX(currentPos * tabW);
+            boolean isRtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            float visualPos = isRtl ? ((labels.length - 1) - currentPos) : currentPos;
+            thumbView.setTranslationX(visualPos * tabW);
         }
     }
 
@@ -1540,6 +1548,16 @@ public final class UiDesign {
                 invalidate();
             });
             anim.start();
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            float density = getResources().getDisplayMetrics().density;
+            int desiredW = Math.round(48f * density) + getPaddingLeft() + getPaddingRight();
+            int desiredH = Math.round(28f * density) + getPaddingTop() + getPaddingBottom();
+            setMeasuredDimension(
+                    resolveSize(desiredW, widthMeasureSpec),
+                    resolveSize(desiredH, heightMeasureSpec));
         }
 
         @Override
@@ -1675,6 +1693,16 @@ public final class UiDesign {
             float frac = Math.max(0f, Math.min(1f, (x - startX) / (endX - startX)));
             if (rtl) frac = 1f - frac;
             return snap(min + Math.round(frac * (max - min)));
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            float density = getResources().getDisplayMetrics().density;
+            int desiredW = Math.round(160f * density) + getPaddingLeft() + getPaddingRight();
+            int desiredH = Math.round(36f * density) + getPaddingTop() + getPaddingBottom();
+            setMeasuredDimension(
+                    resolveSize(desiredW, widthMeasureSpec),
+                    resolveSize(desiredH, heightMeasureSpec));
         }
 
         @Override

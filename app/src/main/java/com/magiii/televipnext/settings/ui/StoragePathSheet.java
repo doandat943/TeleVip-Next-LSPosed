@@ -49,7 +49,8 @@ final class StoragePathSheet {
             Handler mainHandler = new Handler(Looper.getMainLooper());
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.CustomStoragePath), 0.90f, 680);
+                    activity, p, mediumTf, Translator.get(Keys.CustomStoragePath), 0.90f, 680)
+                    .setFixedHeight(true);
             sheet.enableKeyboardInsets();
             LinearLayout content = sheet.content;
 
@@ -131,6 +132,7 @@ final class StoragePathSheet {
             LinearLayout chipRow = new LinearLayout(activity);
             chipRow.setOrientation(LinearLayout.HORIZONTAL);
             final TextView[] chips = new TextView[modeIds.size()];
+            float chipRadius = UiSheetComponents.dp(activity, p.usesFloatingChrome ? 11f : 9f);
             for (int i = 0; i < modeIds.size(); i++) {
                 final int modeVal = modeIds.get(i);
                 TextView chip = new TextView(activity);
@@ -140,6 +142,8 @@ final class StoragePathSheet {
                 chip.setGravity(Gravity.CENTER);
                 chip.setPadding(CreditsSheet.dp(activity, 6), CreditsSheet.dp(activity, 8),
                         CreditsSheet.dp(activity, 6), CreditsSheet.dp(activity, 8));
+                chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipRadius));
+                UiDesign.attachPressScale(chip);
                 chip.setOnClickListener(v -> {
                     state.mediaMode = modeVal;
                     persistAndRefresh.run();
@@ -181,17 +185,11 @@ final class StoragePathSheet {
                     CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 9));
             customPathEt.setBackground(UiDesign.createPillDrawable(p, CreditsSheet.dp(activity, 10)));
 
-            TextView testBtn = new TextView(activity);
-            testBtn.setText(Translator.get(Keys.StorageTestPathBtn));
-            testBtn.setTextColor(Color.WHITE);
+            TextView testBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf, Translator.get(Keys.StorageTestPathBtn), UiSheetComponents.BUTTON_PRIMARY);
             testBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            testBtn.setTypeface(mediumTf);
             testBtn.setPadding(CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 9),
                     CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 9));
-            GradientDrawable tbg = new GradientDrawable();
-            tbg.setCornerRadius(CreditsSheet.dp(activity, 10));
-            tbg.setColor(p.accentBlue);
-            testBtn.setBackground(tbg);
 
             LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             etLp.rightMargin = CreditsSheet.dp(activity, 8);
@@ -385,62 +383,8 @@ final class StoragePathSheet {
             BoolSetter setter,
             Runnable onUpdate,
             boolean withDivider) {
-        if (withDivider) {
-            card.addView(CreditsSheet.createDivider(activity, p));
-        }
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12),
-                CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
-        row.setBackground(UiDesign.createRowRipple(p.ripple));
-
-        LinearLayout textCol = new LinearLayout(activity);
-        textCol.setOrientation(LinearLayout.VERTICAL);
-
-        TextView titleTv = new TextView(activity);
-        titleTv.setText(Translator.get(titleKey));
-        titleTv.setTextColor(p.textPrimary);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        textCol.addView(titleTv, matchWrap());
-
-        if (descKey != null) {
-            TextView subTv = new TextView(activity);
-            subTv.setText(Translator.get(descKey));
-            subTv.setTextColor(p.textSecondary);
-            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams subLp = matchWrap();
-            subLp.topMargin = CreditsSheet.dp(activity, 2);
-            textCol.addView(subTv, subLp);
-        }
-
-        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, getter.get(), p);
-
-        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        if (rtl) {
-            swLp.rightMargin = CreditsSheet.dp(activity, 12);
-            row.addView(sw, swLp);
-            row.addView(textCol, textLp);
-        } else {
-            textLp.rightMargin = CreditsSheet.dp(activity, 12);
-            row.addView(textCol, textLp);
-            row.addView(sw, swLp);
-        }
-
-        Runnable toggle = () -> {
-            boolean next = !getter.get();
-            setter.set(next);
-            sw.setChecked(next, true);
-            onUpdate.run();
-        };
-        row.setOnClickListener(v -> toggle.run());
-        sw.setOnClickListener(v -> toggle.run());
-        card.addView(row, matchWrap());
+        UiSheetComponents.addToggleRow(activity, p, null, rtl, card,
+                Translator.get(titleKey), descKey != null ? Translator.get(descKey) : null,
+                getter::get, setter::set, onUpdate, withDivider);
     }
 }

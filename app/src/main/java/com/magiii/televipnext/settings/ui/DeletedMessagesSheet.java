@@ -73,7 +73,8 @@ public final class DeletedMessagesSheet {
             final AtomicBoolean dismissed = new AtomicBoolean(false);
 
             final UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.ShowDeletedMessages), null, 0.90f, 760);
+                    activity, p, mediumTf, Translator.get(Keys.ShowDeletedMessages), null, 0.90f, 760)
+                    .setFixedHeight(true);
             sheet.enableKeyboardInsets();
             final LinearLayout content = sheet.content;
             final Runnable notifyChanged = () -> {

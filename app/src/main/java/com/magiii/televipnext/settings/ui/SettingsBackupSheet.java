@@ -83,7 +83,8 @@ public final class SettingsBackupSheet {
                     activity, p, mediumTf,
                     Translator.get(Keys.SettingsBackupTitle),
                     Translator.get(Keys.SettingsBackupSubtitle),
-                    0.88f, 640);
+                    0.88f, 640)
+                    .setFixedHeight(true);
             sheet.enableKeyboardInsets();
             final TextView toastView = sheet.attachToastOverlay();
             final LinearLayout content = sheet.content;

@@ -16,6 +16,7 @@ import android.os.Handler;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
@@ -27,6 +28,10 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
+import android.view.animation.Interpolator;
+import android.view.animation.LinearInterpolator;
+import android.view.animation.PathInterpolator;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -39,17 +44,68 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Shared bottom sheet scaffold with interactive drag-to-dismiss,
- * synchronized scrim fade, smooth slide transitions, live navigation-bar inset sync,
- * and optional in-sheet horizontal page navigation ({@link #pushPage}/{@link #popPage}).
+ * Shared bottom sheet scaffold featuring:
+ * <ul>
+ *     <li>Stable fixed-height mode (eliminates jarring height jumps across tabs, search, and sub-pages)
+ *         alongside natural fit-content mode for compact single-screen sheets.</li>
+ *     <li>First-class swipeable tabbed pages ({@link #setupTabs}) with pinned {@link UiDesign.SegmentedTabBar},
+ *         independent per-tab {@link ScrollView} state, 1:1 horizontal swipe synced to the tab thumb,
+ *         and tap-active-tab scroll-to-top.</li>
+ *     <li>Fluid iOS-inspired motion: Apple drawer curve, interruptible drag, upward rubber-banding
+ *         with bottom apron (never exposing bottom gaps), velocity-handed-off spring snap-back,
+ *         and interactive leading-edge swipe-back for pushed sub-pages ({@link #pushPage}/{@link #popPage}).</li>
+ *     <li>Scroll-edge hairline separator that fades in only while content scrolls beneath fixed chrome,
+ *         live navigation/IME inset sync, and automatic soft-keyboard dismissal.</li>
+ * </ul>
  */
 public final class UiBottomSheet {
+
+    private static final Interpolator DRAWER_INTERPOLATOR = new PathInterpolator(0.32f, 0.72f, 0f, 1f);
+    private static final float SPRING_OMEGA = 19.6f; // ~0.32s response
+    private static final float PARALLAX_RATIO = 0.26f;
+
+    public interface OnTabChangedListener {
+        void onTabChanged(int index);
+    }
+
+    /**
+     * Controller returned by {@link #setupTabs(String[], int)} providing independent per-tab
+     * content containers, programmatic tab switching, and scroll-to-top.
+     */
+    public static final class TabController {
+        public final UiDesign.SegmentedTabBar tabBar;
+        public final LinearLayout[] pages;
+        private final HorizontalTabPager pager;
+
+        TabController(UiDesign.SegmentedTabBar tabBar, LinearLayout[] pages, HorizontalTabPager pager) {
+            this.tabBar = tabBar;
+            this.pages = pages;
+            this.pager = pager;
+        }
+
+        public int getCurrentIndex() {
+            return pager.currentTab;
+        }
+
+        public void selectTab(int index, boolean animate) {
+            pager.selectTab(index, animate, true);
+        }
+
+        public void setOnTabChangedListener(OnTabChangedListener listener) {
+            pager.onTabChanged = listener;
+        }
+
+        public void scrollCurrentTabToTop() {
+            pager.scrollTabToTop(pager.currentTab);
+        }
+    }
 
     public final Dialog dialog;
     public final LinearLayout content;
 
     private final FrameLayout scrim;
-    private final LinearLayout sheet;
+    private final DragSheetLayout dragSheet;
+    private final View grabHandle;
     private final FrameLayout pageContainer;
     private final ImageView backBtn;
     private final TextView titleTv;
@@ -59,10 +115,14 @@ public final class UiBottomSheet {
     private final UiDesign.Palette palette;
     private final SheetDialog sheetDialog;
     private final ColorDrawable scrimBg;
+    private final int apronPx;
+    private final int maxSheetH;
     private boolean rtl;
-    private final int navTopBarIndex;
+    private boolean fixedHeight = false;
+    private int subPageHeightPx = 0;
+
     private final List<PageEntry> pageStack = new ArrayList<>();
-    private final List<View> pinnedHeaders = new ArrayList<>();
+    private final PageEntry rootPage;
 
     private ScrollView activeScrollView;
     private int maxScrimAlpha;
@@ -78,17 +138,56 @@ public final class UiBottomSheet {
     private static final class PageEntry {
         String title;
         String subtitle;
-        final ScrollView scrollView;
+        final LinearLayout rootView;
+        final LinearLayout pinnedBox;
+        final View scrollHairline;
+        ScrollView scrollView;
         final LinearLayout content;
+        HorizontalTabPager tabPager;
+        UiDesign.SegmentedTabBar tabBarView;
         final Runnable onPop;
         boolean popRan;
 
-        PageEntry(String title, String subtitle, ScrollView scrollView, LinearLayout content, Runnable onPop) {
+        PageEntry(
+                String title,
+                String subtitle,
+                LinearLayout rootView,
+                LinearLayout pinnedBox,
+                View scrollHairline,
+                ScrollView scrollView,
+                LinearLayout content,
+                Runnable onPop) {
             this.title = title;
             this.subtitle = subtitle;
+            this.rootView = rootView;
+            this.pinnedBox = pinnedBox;
+            this.scrollHairline = scrollHairline;
             this.scrollView = scrollView;
             this.content = content;
             this.onPop = onPop;
+        }
+
+        ScrollView getCurrentScrollView() {
+            if (tabPager != null) {
+                return tabPager.getActiveScrollView();
+            }
+            return scrollView;
+        }
+
+        void applyContentBottomPadding(int hPadPx, int topPadPx, int bottomPadPx) {
+            if (tabPager != null) {
+                for (LinearLayout col : tabPager.tabContents) {
+                    col.setPadding(hPadPx, topPadPx, hPadPx, bottomPadPx);
+                }
+            } else if (content != null) {
+                content.setPadding(hPadPx, topPadPx, hPadPx, bottomPadPx);
+            }
+        }
+
+        void syncHairline(int fadeDistPx) {
+            ScrollView sv = getCurrentScrollView();
+            int sy = sv != null ? sv.getScrollY() : 0;
+            scrollHairline.setAlpha(computeScrollEdgeAlpha(sy, fadeDistPx));
         }
 
         void runPopOnce() {
@@ -110,25 +209,27 @@ public final class UiBottomSheet {
         this.activity = activity;
         this.palette = p;
         this.rtl = Translator.isRtl();
+        this.apronPx = dp(activity, 36);
         this.sheetDialog = new SheetDialog(activity, this);
         this.dialog = sheetDialog;
 
         this.scrimBg = new ColorDrawable(Color.TRANSPARENT);
         this.scrim = new FrameLayout(activity);
         this.scrim.setLayoutDirection(this.rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        this.scrim.setClipToPadding(true);
         this.scrim.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         this.scrim.setBackground(scrimBg);
         this.scrim.setOnClickListener(v -> dismiss());
 
         int screenH = activity.getResources().getDisplayMetrics().heightPixels;
-        int maxSheetH = Math.min((int) (screenH * maxHeightRatio), dp(activity, maxHeightDp));
+        this.maxSheetH = Math.min((int) (screenH * maxHeightRatio), dp(activity, maxHeightDp));
         float topRadius = dp(activity, p.sheetTopRadiusDp);
 
-        DragSheetLayout dragSheet = new DragSheetLayout(activity, maxSheetH);
-        this.sheet = dragSheet;
+        this.dragSheet = new DragSheetLayout(activity, this.maxSheetH);
         dragSheet.setOrientation(LinearLayout.VERTICAL);
         dragSheet.setClickable(true);
+        dragSheet.setPadding(0, 0, 0, apronPx);
         dragSheet.setBackground(UiDesign.createAuroraBackground(p));
         dragSheet.setOutlineProvider(new ViewOutlineProvider() {
             @Override
@@ -137,20 +238,22 @@ public final class UiBottomSheet {
             }
         });
         dragSheet.setClipToOutline(true);
-        this.scrim.addView(dragSheet, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+        FrameLayout.LayoutParams sheetLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        sheetLp.bottomMargin = -apronPx;
+        this.scrim.addView(dragSheet, sheetLp);
 
         // 1. Grab handle
-        View handle = new View(activity);
+        this.grabHandle = new View(activity);
         GradientDrawable handleBg = new GradientDrawable();
-        handleBg.setColor(p.light ? Color.argb(42, 15, 23, 42) : Color.argb(56, 255, 255, 255));
+        handleBg.setColor(p.light ? Color.argb(46, 15, 23, 42) : Color.argb(60, 255, 255, 255));
         handleBg.setCornerRadius(dp(activity, 2));
-        handle.setBackground(handleBg);
+        this.grabHandle.setBackground(handleBg);
         LinearLayout.LayoutParams handleLp = new LinearLayout.LayoutParams(dp(activity, 36), dp(activity, 4));
         handleLp.gravity = Gravity.CENTER_HORIZONTAL;
         handleLp.topMargin = dp(activity, 10);
         handleLp.bottomMargin = dp(activity, 10);
-        dragSheet.addView(handle, handleLp);
+        dragSheet.addView(this.grabHandle, handleLp);
 
         // 2. Top bar: [Back circle] [Title (+ optional Subtitle)] [Close circle]
         boolean hasSubtitle = !TextUtils.isEmpty(subtitle);
@@ -159,7 +262,7 @@ public final class UiBottomSheet {
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams topBarLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        topBarLp.setMargins(dp(activity, 14), 0, dp(activity, 14), dp(activity, hasSubtitle ? 12 : 10));
+        topBarLp.setMargins(dp(activity, 14), 0, dp(activity, 14), dp(activity, hasSubtitle ? 10 : 8));
         dragSheet.addView(topBar, topBarLp);
 
         this.backBtn = UiDesign.createBackCircleButton(activity, p, this::popPage);
@@ -214,18 +317,17 @@ public final class UiBottomSheet {
         ImageView closeBtn = UiDesign.createCloseCircleButton(activity, p, this::dismiss);
         topBar.addView(closeBtn, new LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 32)));
 
-        // 3. Scrollable page stack container
-        this.navTopBarIndex = dragSheet.getChildCount();
+        // 3. Page stack container (holds root page + any pushed sub-pages)
         this.pageContainer = new FrameLayout(activity);
         this.pageContainer.setClipChildren(true);
         dragSheet.addView(this.pageContainer, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        PageEntry rootPage = createPageEntry(title, subtitle, getNavBarHeight(activity), null);
-        this.pageStack.add(rootPage);
-        this.activeScrollView = rootPage.scrollView;
-        this.content = rootPage.content;
-        this.pageContainer.addView(rootPage.scrollView, new FrameLayout.LayoutParams(
+        this.rootPage = createPageEntry(title, subtitle, getNavBarHeight(activity), null);
+        this.pageStack.add(this.rootPage);
+        this.activeScrollView = this.rootPage.scrollView;
+        this.content = this.rootPage.content;
+        this.pageContainer.addView(this.rootPage.rootView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         this.scrim.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -247,12 +349,10 @@ public final class UiBottomSheet {
                 int contentBottom = (keyboardInsetsEnabled && imeBottom > 0)
                         ? dp(activity, 14)
                         : (navBottom + dp(activity, 22));
+                int hPad = dp(activity, 14);
+                int topPad = dp(activity, 6);
                 for (PageEntry entry : pageStack) {
-                    entry.content.setPadding(
-                            dp(activity, 14),
-                            dp(activity, 2),
-                            dp(activity, 14),
-                            contentBottom);
+                    entry.applyContentBottomPadding(hPad, topPad, contentBottom);
                 }
                 if (attachedToastView != null
                         && attachedToastView.getLayoutParams() instanceof FrameLayout.LayoutParams) {
@@ -288,6 +388,19 @@ public final class UiBottomSheet {
         return new UiBottomSheet(activity, p, mediumTf, title, subtitle, maxHeightRatio, maxHeightDp);
     }
 
+    /**
+     * Locks the sheet height to its configured {@code maxHeight} detent so dynamic content changes
+     * (tab switches, live search filtering, collapsible sections, or sub-page pushes) never cause
+     * the sheet top edge to jump vertically.
+     */
+    public UiBottomSheet setFixedHeight(boolean fixed) {
+        if (this.fixedHeight != fixed) {
+            this.fixedHeight = fixed;
+            dragSheet.requestLayout();
+        }
+        return this;
+    }
+
     public void enableKeyboardInsets() {
         this.keyboardInsetsEnabled = true;
     }
@@ -315,19 +428,67 @@ public final class UiBottomSheet {
         }
     }
 
+    /**
+     * Pins a view above the root page's scrollable body (and above any {@link #setupTabs} tab bar).
+     * Because pinned headers live inside the root page container, pushing a sub-page slides them
+     * away smoothly with the root page rather than jumping vertically.
+     */
     public void addPinnedHeader(View view, LinearLayout.LayoutParams lp) {
         if (view == null) return;
-        int idx = sheet.indexOfChild(pageContainer);
-        if (idx < 0) idx = navTopBarIndex;
+        rootPage.pinnedBox.setVisibility(View.VISIBLE);
+        int insertIdx = rootPage.tabBarView != null
+                ? rootPage.pinnedBox.indexOfChild(rootPage.tabBarView)
+                : rootPage.pinnedBox.getChildCount();
+        if (insertIdx < 0) insertIdx = rootPage.pinnedBox.getChildCount();
         if (lp != null) {
-            sheet.addView(view, idx, lp);
+            rootPage.pinnedBox.addView(view, insertIdx, lp);
         } else {
-            sheet.addView(view, idx);
+            rootPage.pinnedBox.addView(view, insertIdx);
         }
-        pinnedHeaders.add(view);
-        if (pageStack.size() > 1) {
-            view.setVisibility(View.GONE);
+    }
+
+    /**
+     * Installs a pinned {@link UiDesign.SegmentedTabBar} and a swipeable multi-tab pager on the
+     * root page. Automatically enables {@link #setFixedHeight(boolean) fixed height} so switching
+     * tabs never jumps vertically, gives each tab its own independent {@link ScrollView}, and wires
+     * 1:1 horizontal swipe + tap-active-tab scroll-to-top.
+     */
+    public TabController setupTabs(String[] titles, int initialIndex) {
+        if (titles == null || titles.length == 0) {
+            throw new IllegalArgumentException("Tab titles must not be empty");
         }
+        setFixedHeight(true);
+
+        int safeInitial = Math.max(0, Math.min(initialIndex, titles.length - 1));
+        UiDesign.SegmentedTabBar tabBar = new UiDesign.SegmentedTabBar(activity, titles, palette, safeInitial);
+        LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 40));
+        tabLp.setMargins(dp(activity, 14), 0, dp(activity, 14), dp(activity, 10));
+        rootPage.pinnedBox.setVisibility(View.VISIBLE);
+        rootPage.pinnedBox.addView(tabBar, tabLp);
+        rootPage.tabBarView = tabBar;
+
+        // Replace rootPage's single ScrollView with the swipeable HorizontalTabPager
+        if (rootPage.scrollView != null && rootPage.scrollView.getParent() == rootPage.rootView) {
+            rootPage.rootView.removeView(rootPage.scrollView);
+        }
+
+        int bottomInset = appliedNavInsetBottom >= 0 ? appliedNavInsetBottom : getNavBarHeight(activity);
+        int contentBottom = (keyboardInsetsEnabled && appliedImeInsetBottom > 0)
+                ? dp(activity, 14)
+                : (bottomInset + dp(activity, 22));
+
+        HorizontalTabPager pager = new HorizontalTabPager(
+                activity, titles.length, safeInitial, tabBar, contentBottom, rootPage.scrollHairline);
+        rootPage.tabPager = pager;
+        rootPage.scrollView = pager.getActiveScrollView();
+        if (pageStack.size() == 1) {
+            activeScrollView = rootPage.scrollView;
+        }
+        rootPage.rootView.addView(pager, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        return new TabController(tabBar, pager.tabContents, pager);
     }
 
     /**
@@ -340,17 +501,26 @@ public final class UiBottomSheet {
         if (dismissing || pageTransitioning || pageStack.isEmpty()) {
             return null;
         }
+        hideKeyboard();
+        if (!fixedHeight && pageStack.size() == 1) {
+            subPageHeightPx = Math.max(getVisibleSheetHeight(), Math.round(maxSheetH * 0.85f));
+            dragSheet.requestLayout();
+        }
         int navBottom = appliedNavInsetBottom >= 0 ? appliedNavInsetBottom : getNavBarHeight(activity);
+        int contentBottom = (keyboardInsetsEnabled && appliedImeInsetBottom > 0)
+                ? dp(activity, 14)
+                : (navBottom + dp(activity, 22));
         PageEntry prev = pageStack.get(pageStack.size() - 1);
-        PageEntry next = createPageEntry(pageTitle, null, navBottom, onPop);
+        PageEntry next = createPageEntry(pageTitle, null, Math.max(0, contentBottom - dp(activity, 22)), onPop);
+        next.applyContentBottomPadding(dp(activity, 14), dp(activity, 6), contentBottom);
         pageStack.add(next);
-        activeScrollView = next.scrollView;
-        pageContainer.addView(next.scrollView, new FrameLayout.LayoutParams(
+        activeScrollView = next.getCurrentScrollView();
+        pageContainer.addView(next.rootView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         float dir = rtl ? -1f : 1f;
         float w = pageContainer.getWidth() > 0 ? pageContainer.getWidth() : dp(activity, 360);
-        slidePages(prev, next, dir * w, -dir * w, 240L, false);
+        slidePages(prev, next, dir * w, 0f, -dir * w * PARALLAX_RATIO, 1f, 0.88f, 260L, false);
 
         updateHeaderForTopPage(pageTitle, null, true);
         return next.content;
@@ -360,15 +530,21 @@ public final class UiBottomSheet {
         if (dismissing || pageTransitioning || pageStack.size() <= 1) {
             return false;
         }
+        hideKeyboard();
         PageEntry outgoing = pageStack.remove(pageStack.size() - 1);
         PageEntry incoming = pageStack.get(pageStack.size() - 1);
-        activeScrollView = incoming.scrollView;
+        activeScrollView = incoming.getCurrentScrollView();
 
         float dir = rtl ? -1f : 1f;
         float w = pageContainer.getWidth() > 0 ? pageContainer.getWidth() : dp(activity, 360);
-        slidePages(outgoing, incoming, -dir * w, dir * w, 220L, true);
+        float outStart = outgoing.rootView.getTranslationX();
+        float inStart = -dir * w * PARALLAX_RATIO;
+        slidePages(outgoing, incoming, inStart, outStart, dir * w, 0.88f, 1f, 210L, true);
 
         updateHeaderForTopPage(incoming.title, incoming.subtitle, pageStack.size() > 1);
+        if (!fixedHeight && pageStack.size() == 1) {
+            subPageHeightPx = 0;
+        }
         return true;
     }
 
@@ -376,27 +552,44 @@ public final class UiBottomSheet {
             final PageEntry outgoing,
             final PageEntry incoming,
             final float incomingStartX,
+            final float outgoingStartX,
             final float outgoingEndX,
+            final float incomingStartAlpha,
+            final float outgoingEndAlpha,
             long durationMs,
             final boolean removeOutgoingOnEnd) {
         cancelPageAnimator();
         pageTransitioning = true;
 
-        incoming.scrollView.setAlpha(1f);
-        incoming.scrollView.setTranslationX(incomingStartX);
-        incoming.scrollView.setVisibility(View.VISIBLE);
+        if (pageStack.size() > 1) {
+            // Only paint an opaque surface on the sliding sub-page during transitions so
+            // it cleanly covers the parallax page underneath, then clear it once settled.
+            PageEntry top = removeOutgoingOnEnd ? outgoing : incoming;
+            top.rootView.setBackgroundColor(palette.baseBg);
+        }
 
-        outgoing.scrollView.setAlpha(1f);
-        outgoing.scrollView.setTranslationX(0f);
-        outgoing.scrollView.setVisibility(View.VISIBLE);
+        incoming.rootView.setAlpha(incomingStartAlpha);
+        incoming.rootView.setTranslationX(incomingStartX);
+        incoming.rootView.setVisibility(View.VISIBLE);
+
+        outgoing.rootView.setAlpha(1f);
+        outgoing.rootView.setTranslationX(outgoingStartX);
+        outgoing.rootView.setVisibility(View.VISIBLE);
+
+        if (!areAnimationsEnabled()) {
+            finishPageTransition(outgoing, incoming, outgoingEndX, removeOutgoingOnEnd);
+            return;
+        }
 
         ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
         anim.setDuration(durationMs);
-        anim.setInterpolator(new DecelerateInterpolator(2.2f));
+        anim.setInterpolator(DRAWER_INTERPOLATOR);
         anim.addUpdateListener(a -> {
             float t = (float) a.getAnimatedValue();
-            incoming.scrollView.setTranslationX(incomingStartX * (1f - t));
-            outgoing.scrollView.setTranslationX(outgoingEndX * t);
+            incoming.rootView.setTranslationX(incomingStartX * (1f - t));
+            incoming.rootView.setAlpha(incomingStartAlpha + (1f - incomingStartAlpha) * t);
+            outgoing.rootView.setTranslationX(outgoingStartX + (outgoingEndX - outgoingStartX) * t);
+            outgoing.rootView.setAlpha(1f + (outgoingEndAlpha - 1f) * t);
         });
         anim.addListener(new AnimatorListenerAdapter() {
             @Override
@@ -404,33 +597,77 @@ public final class UiBottomSheet {
                 if (pageAnimator == animation) {
                     pageAnimator = null;
                 }
-                incoming.scrollView.setTranslationX(0f);
-                outgoing.scrollView.setTranslationX(outgoingEndX);
-                if (removeOutgoingOnEnd) {
-                    pageContainer.removeView(outgoing.scrollView);
-                    outgoing.runPopOnce();
-                } else {
-                    outgoing.scrollView.setVisibility(View.INVISIBLE);
-                }
-                pageTransitioning = false;
+                finishPageTransition(outgoing, incoming, outgoingEndX, removeOutgoingOnEnd);
             }
         });
         pageAnimator = anim;
         anim.start();
     }
 
+    private void finishPageTransition(
+            PageEntry outgoing, PageEntry incoming, float outgoingEndX, boolean removeOutgoingOnEnd) {
+        incoming.rootView.setTranslationX(0f);
+        incoming.rootView.setAlpha(1f);
+        incoming.rootView.setBackground(null);
+        incoming.syncHairline(dp(activity, 14));
+        outgoing.rootView.setTranslationX(outgoingEndX);
+        outgoing.rootView.setBackground(null);
+        if (removeOutgoingOnEnd) {
+            pageContainer.removeView(outgoing.rootView);
+            outgoing.runPopOnce();
+            if (!fixedHeight && pageStack.size() == 1) {
+                dragSheet.requestLayout();
+            }
+        } else {
+            outgoing.rootView.setVisibility(View.INVISIBLE);
+            outgoing.rootView.setAlpha(1f);
+        }
+        pageTransitioning = false;
+    }
+
     private PageEntry createPageEntry(String title, String subtitle, int bottomInsetPx, Runnable onPop) {
-        ScrollView sv = new ScrollView(activity);
+        LinearLayout pageRoot = new LinearLayout(activity);
+        pageRoot.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout pinnedBox = new LinearLayout(activity);
+        pinnedBox.setOrientation(LinearLayout.VERTICAL);
+        pinnedBox.setVisibility(View.GONE);
+        pageRoot.addView(pinnedBox, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        View hairline = new View(activity);
+        hairline.setBackgroundColor(palette.divider);
+        hairline.setAlpha(0f);
+        pageRoot.addView(hairline, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(activity, 0.75f))));
+
+        final int fadeDist = dp(activity, 14);
+        ScrollView sv = createStyledScrollView(activity, bottomInsetPx + dp(activity, 22), hairline, fadeDist);
+        LinearLayout col = (LinearLayout) sv.getChildAt(0);
+        pageRoot.addView(sv, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        return new PageEntry(title, subtitle, pageRoot, pinnedBox, hairline, sv, col, onPop);
+    }
+
+    private ScrollView createStyledScrollView(
+            Context ctx, int bottomPadPx, final View hairline, final int fadeDistPx) {
+        ScrollView sv = new ScrollView(ctx);
         sv.setVerticalScrollBarEnabled(false);
         sv.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
         sv.setClipToPadding(false);
+        sv.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
+            if (hairline != null && v == activeScrollView) {
+                hairline.setAlpha(computeScrollEdgeAlpha(scrollY, fadeDistPx));
+            }
+        });
 
-        LinearLayout col = new LinearLayout(activity);
+        LinearLayout col = new LinearLayout(ctx);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(activity, 14), dp(activity, 2), dp(activity, 14), bottomInsetPx + dp(activity, 22));
+        col.setPadding(dp(ctx, 14), dp(ctx, 6), dp(ctx, 14), bottomPadPx);
         sv.addView(col, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return new PageEntry(title, subtitle, sv, col, onPop);
+        return sv;
     }
 
     private void updateHeaderForTopPage(String title, String subtitle, boolean showBack) {
@@ -446,10 +683,6 @@ public final class UiBottomSheet {
                 subTv.setText(subtitle);
                 subTv.setVisibility(View.VISIBLE);
             }
-        }
-
-        for (View pinned : pinnedHeaders) {
-            pinned.setVisibility(showBack ? View.GONE : View.VISIBLE);
         }
 
         backBtn.animate().cancel();
@@ -501,17 +734,17 @@ public final class UiBottomSheet {
             }
         }
 
-        sheet.setAlpha(0f);
-        sheet.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+        dragSheet.setAlpha(0f);
+        dragSheet.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override
             public boolean onPreDraw() {
-                ViewTreeObserver vto = sheet.getViewTreeObserver();
+                ViewTreeObserver vto = dragSheet.getViewTreeObserver();
                 if (vto.isAlive()) {
                     vto.removeOnPreDrawListener(this);
                 }
-                int h = sheet.getHeight();
-                float startY = h > 0 ? h : dp(activity, 320);
-                sheet.setAlpha(1f);
+                int visibleH = getVisibleSheetHeight();
+                float startY = visibleH > 0 ? visibleH + dp(activity, 8) : dp(activity, 340);
+                dragSheet.setAlpha(1f);
                 setSheetOffset(startY);
                 animateEnter(startY);
                 return true;
@@ -569,26 +802,67 @@ public final class UiBottomSheet {
         Runnable hide = () -> tv.animate()
                 .alpha(0f)
                 .translationY(slidePx)
-                .setDuration(180)
+                .setDuration(160)
                 .withEndAction(() -> tv.setVisibility(View.GONE))
                 .start();
         hideHolder[0] = hide;
         handler.postDelayed(hide, 1800);
     }
 
+    private int getVisibleSheetHeight() {
+        return Math.max(0, dragSheet.getHeight() - apronPx);
+    }
+
     private void setSheetOffset(float translationY) {
-        float clamped = Math.max(0f, translationY);
-        sheet.setTranslationY(clamped);
-        int alpha = computeScrimAlpha(maxScrimAlpha, clamped, sheet.getHeight());
+        float minTy = -apronPx * 0.85f;
+        float clamped = Math.max(minTy, translationY);
+        dragSheet.setTranslationY(clamped);
+        int alpha = computeScrimAlpha(maxScrimAlpha, clamped, getVisibleSheetHeight());
         scrimBg.setColor(Color.argb(alpha, 0, 0, 0));
+    }
+
+    private void setGrabHandleEngaged(boolean engaged) {
+        grabHandle.animate().cancel();
+        grabHandle.animate()
+                .scaleX(engaged ? 1.18f : 1f)
+                .alpha(engaged ? 1f : 0.78f)
+                .setDuration(engaged ? 110 : 160)
+                .setInterpolator(DRAWER_INTERPOLATOR)
+                .start();
+    }
+
+    private void hideKeyboard() {
+        try {
+            View focused = dialog.getCurrentFocus();
+            View tokenView = focused != null ? focused : dragSheet;
+            if (tokenView != null && tokenView.getWindowToken() != null) {
+                InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) {
+                    imm.hideSoftInputFromWindow(tokenView.getWindowToken(), 0);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean areAnimationsEnabled() {
+        try {
+            return ValueAnimator.areAnimatorsEnabled();
+        } catch (Throwable ignored) {
+            return true;
+        }
     }
 
     private void animateEnter(float startY) {
         if (dismissing) return;
         cancelActiveAnimator();
+        if (!areAnimationsEnabled()) {
+            setSheetOffset(0f);
+            return;
+        }
         ValueAnimator anim = ValueAnimator.ofFloat(startY, 0f);
-        anim.setDuration(260);
-        anim.setInterpolator(new DecelerateInterpolator(2.4f));
+        anim.setDuration(300);
+        anim.setInterpolator(DRAWER_INTERPOLATOR);
         anim.addUpdateListener(a -> setSheetOffset((float) a.getAnimatedValue()));
         anim.addListener(new AnimatorListenerAdapter() {
             @Override
@@ -602,23 +876,38 @@ public final class UiBottomSheet {
         anim.start();
     }
 
-    private void animateSnapBack() {
+    private void animateSnapBack(float velocityY) {
         if (dismissing) return;
         cancelActiveAnimator();
-        float startY = sheet.getTranslationY();
-        if (startY <= 0f) {
+        final float startY = dragSheet.getTranslationY();
+        if (Math.abs(startY) < 0.5f) {
             setSheetOffset(0f);
             return;
         }
-        ValueAnimator anim = ValueAnimator.ofFloat(startY, 0f);
-        anim.setDuration(220);
-        anim.setInterpolator(new DecelerateInterpolator(2.4f));
-        anim.addUpdateListener(a -> setSheetOffset((float) a.getAnimatedValue()));
+        if (!areAnimationsEnabled()) {
+            setSheetOffset(0f);
+            return;
+        }
+        final float density = activity.getResources().getDisplayMetrics().density;
+        final float clampedVel = Math.max(-4500f * density, Math.min(4500f * density, velocityY));
+        // Subtle elastic settle only when velocity or upward rubber-band carried momentum; critically damped otherwise
+        final float zeta = (startY < 0f || Math.abs(clampedVel) > 320f * density) ? 0.88f : 1.0f;
+        final float settleSec = 0.42f;
+
+        ValueAnimator anim = ValueAnimator.ofFloat(0f, settleSec);
+        anim.setDuration(Math.round(settleSec * 1000f));
+        anim.setInterpolator(new LinearInterpolator());
+        anim.addUpdateListener(a -> {
+            float tSec = (float) a.getAnimatedValue();
+            float y = evaluateSpring(startY, clampedVel, tSec, SPRING_OMEGA, zeta);
+            setSheetOffset(y);
+        });
         anim.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
                 if (activeAnimator == animation) {
                     activeAnimator = null;
+                    setSheetOffset(0f);
                 }
             }
         });
@@ -630,22 +919,27 @@ public final class UiBottomSheet {
         if (dismissing) return;
         dismissing = true;
         pageTransitioning = false;
+        hideKeyboard();
         cancelActiveAnimator();
         cancelPageAnimator();
-        int h = sheet.getHeight();
-        if (h <= 0 || !dialog.isShowing() || activity.isFinishing() || activity.isDestroyed()) {
+        int visibleH = getVisibleSheetHeight();
+        if (visibleH <= 0 || !dialog.isShowing() || activity.isFinishing() || activity.isDestroyed()) {
             sheetDialog.superDismiss();
             return;
         }
-        float currentTy = Math.max(0f, sheet.getTranslationY());
-        float targetTy = h;
+        if (!areAnimationsEnabled()) {
+            sheetDialog.superDismiss();
+            return;
+        }
+        float currentTy = Math.max(0f, dragSheet.getTranslationY());
+        float targetTy = visibleH + dp(activity, 8);
         float remaining = Math.max(0f, targetTy - currentTy);
         long duration = velocityY > 0f
                 ? computeDismissDurationMs(remaining, velocityY)
-                : 180L;
+                : 190L;
         ValueAnimator anim = ValueAnimator.ofFloat(currentTy, targetTy);
         anim.setDuration(duration);
-        anim.setInterpolator(new DecelerateInterpolator(1.8f));
+        anim.setInterpolator(DRAWER_INTERPOLATOR);
         anim.addUpdateListener(a -> setSheetOffset((float) a.getAnimatedValue()));
         anim.addListener(new AnimatorListenerAdapter() {
             @Override
@@ -676,6 +970,10 @@ public final class UiBottomSheet {
         }
     }
 
+    // -------------------------------------------------------------------------
+    // Pure, unit-testable physics & layout math helpers
+    // -------------------------------------------------------------------------
+
     static int computeScrimAlpha(int maxAlpha, float translationY, float sheetHeight) {
         if (maxAlpha <= 0 || sheetHeight <= 0f) return 0;
         float progress = 1f - Math.max(0f, translationY) / sheetHeight;
@@ -704,6 +1002,65 @@ public final class UiBottomSheet {
         return Math.max(120L, Math.min(220L, ms));
     }
 
+    /**
+     * Apple WWDC 2018 rubber-banding resistance curve for soft boundary overscroll.
+     */
+    static float applyRubberBand(float overshoot, float dimension) {
+        if (overshoot == 0f || dimension <= 0f) return 0f;
+        final float c = 0.55f;
+        float abs = Math.abs(overshoot);
+        float res = (abs * dimension * c) / (dimension + c * abs);
+        return overshoot < 0f ? -res : res;
+    }
+
+    /**
+     * Analytical closed-form damped harmonic oscillator settling toward {@code 0} from initial
+     * displacement {@code x0} and velocity {@code v0} (px/s), frame-rate independent.
+     */
+    static float evaluateSpring(float x0, float v0, float tSec, float omega, float zeta) {
+        if (tSec <= 0f) return x0;
+        if (omega <= 0f) return 0f;
+        double w = omega;
+        double z = Math.max(0.1, zeta);
+        double t = tSec;
+        if (z >= 0.999) {
+            double decay = Math.exp(-w * t);
+            return (float) ((x0 + (v0 + w * x0) * t) * decay);
+        }
+        double wd = w * Math.sqrt(1.0 - z * z);
+        double decay = Math.exp(-z * w * t);
+        double a = x0;
+        double b = (v0 + z * w * x0) / wd;
+        return (float) (decay * (a * Math.cos(wd * t) + b * Math.sin(wd * t)));
+    }
+
+    /**
+     * Smooth 0..1 opacity ramp for the scroll-edge hairline separator beneath fixed sheet chrome.
+     */
+    static float computeScrollEdgeAlpha(int scrollY, int fadeDistancePx) {
+        if (scrollY <= 0 || fadeDistancePx <= 0) return 0f;
+        if (scrollY >= fadeDistancePx) return 1f;
+        return scrollY / (float) fadeDistancePx;
+    }
+
+    /**
+     * Computes target tab index on horizontal swipe release using fractional progress + velocity.
+     */
+    static int resolveTargetTab(int currentTab, int tabCount, float dragPos, float pageVelocityPerSec) {
+        if (tabCount <= 1) return 0;
+        int cur = Math.max(0, Math.min(currentTab, tabCount - 1));
+        float delta = dragPos - cur;
+        if (pageVelocityPerSec >= 1.15f && delta > 0.04f) {
+            return Math.min(tabCount - 1, cur + 1);
+        }
+        if (pageVelocityPerSec <= -1.15f && delta < -0.04f) {
+            return Math.max(0, cur - 1);
+        }
+        if (delta >= 0.35f) return Math.min(tabCount - 1, cur + 1);
+        if (delta <= -0.35f) return Math.max(0, cur - 1);
+        return cur;
+    }
+
     private static int getNavBarHeight(Context ctx) {
         try {
             int id = ctx.getResources().getIdentifier("navigation_bar_height", "dimen", "android");
@@ -716,6 +1073,10 @@ public final class UiBottomSheet {
     private static int dp(Context ctx, float v) {
         return Math.round(v * ctx.getResources().getDisplayMetrics().density);
     }
+
+    // -------------------------------------------------------------------------
+    // Dialog wrapper
+    // -------------------------------------------------------------------------
 
     private static final class SheetDialog extends Dialog {
         private final UiBottomSheet owner;
@@ -754,26 +1115,333 @@ public final class UiBottomSheet {
         }
     }
 
+    // -------------------------------------------------------------------------
+    // Horizontal swipeable tab pager (phase-locked with SegmentedTabBar)
+    // -------------------------------------------------------------------------
+
+    private final class HorizontalTabPager extends FrameLayout {
+        final ScrollView[] scrollViews;
+        final LinearLayout[] tabContents;
+        private final UiDesign.SegmentedTabBar tabBar;
+        private final View hairline;
+        private final int fadeDistPx;
+        private final int touchSlop;
+        private final float density;
+
+        int currentTab;
+        float dragPos;
+        OnTabChangedListener onTabChanged;
+
+        private ValueAnimator tabAnim;
+        private boolean swiping;
+        private boolean verticalLocked;
+        private int activePointerId = MotionEvent.INVALID_POINTER_ID;
+        private float downX;
+        private float downY;
+        private float dragStartPos;
+        private VelocityTracker tracker;
+
+        HorizontalTabPager(
+                Context ctx,
+                int tabCount,
+                int initialIndex,
+                UiDesign.SegmentedTabBar tabBar,
+                int contentBottomPadPx,
+                View hairline) {
+            super(ctx);
+            this.tabBar = tabBar;
+            this.hairline = hairline;
+            this.fadeDistPx = dp(ctx, 14);
+            this.touchSlop = ViewConfiguration.get(ctx).getScaledTouchSlop();
+            this.density = ctx.getResources().getDisplayMetrics().density;
+            this.currentTab = initialIndex;
+            this.dragPos = initialIndex;
+            this.scrollViews = new ScrollView[tabCount];
+            this.tabContents = new LinearLayout[tabCount];
+
+            setClipChildren(true);
+            for (int i = 0; i < tabCount; i++) {
+                ScrollView sv = createStyledScrollView(ctx, contentBottomPadPx, hairline, fadeDistPx);
+                scrollViews[i] = sv;
+                tabContents[i] = (LinearLayout) sv.getChildAt(0);
+                sv.setVisibility(i == initialIndex ? View.VISIBLE : View.INVISIBLE);
+                addView(sv, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            }
+
+            tabBar.setOnTabSelectedListener(idx -> {
+                if (idx == currentTab && !swiping) {
+                    scrollTabToTop(idx);
+                    return;
+                }
+                selectTab(idx, true, true);
+            });
+        }
+
+        ScrollView getActiveScrollView() {
+            return scrollViews[currentTab];
+        }
+
+        void scrollTabToTop(int idx) {
+            if (idx < 0 || idx >= scrollViews.length) return;
+            ScrollView sv = scrollViews[idx];
+            if (sv.getScrollY() > 0) {
+                sv.smoothScrollTo(0, 0);
+            }
+        }
+
+        void selectTab(int index, boolean animate, boolean notify) {
+            if (index < 0 || index >= scrollViews.length) return;
+            boolean changed = index != currentTab;
+            currentTab = index;
+            rootPage.scrollView = scrollViews[currentTab];
+            if (pageStack.size() == 1) {
+                activeScrollView = rootPage.scrollView;
+            }
+            if (changed && notify && onTabChanged != null) {
+                onTabChanged.onTabChanged(currentTab);
+            }
+            animateToPosition(index, animate ? 240L : 0L);
+        }
+
+        private void animateToPosition(final float targetPos, long durationMs) {
+            cancelTabAnim();
+            if (durationMs <= 0L || !areAnimationsEnabled() || getWidth() <= 0 || Math.abs(dragPos - targetPos) < 0.002f) {
+                dragPos = targetPos;
+                applyPagerPosition(dragPos, true);
+                tabBar.setDragPosition(dragPos);
+                return;
+            }
+            final float startPos = dragPos;
+            ValueAnimator anim = ValueAnimator.ofFloat(startPos, targetPos);
+            anim.setDuration(durationMs);
+            anim.setInterpolator(DRAWER_INTERPOLATOR);
+            anim.addUpdateListener(a -> {
+                dragPos = (float) a.getAnimatedValue();
+                applyPagerPosition(dragPos, false);
+                tabBar.setDragPosition(Math.max(0f, Math.min(scrollViews.length - 1, dragPos)));
+            });
+            anim.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (tabAnim == animation) {
+                        tabAnim = null;
+                        dragPos = targetPos;
+                        applyPagerPosition(dragPos, true);
+                        tabBar.setDragPosition(dragPos);
+                    }
+                }
+            });
+            tabAnim = anim;
+            anim.start();
+        }
+
+        private void cancelTabAnim() {
+            if (tabAnim != null) {
+                ValueAnimator a = tabAnim;
+                tabAnim = null;
+                a.cancel();
+            }
+        }
+
+        private void applyPagerPosition(float pos, boolean settled) {
+            int w = getWidth();
+            float dir = rtl ? -1f : 1f;
+            for (int i = 0; i < scrollViews.length; i++) {
+                ScrollView sv = scrollViews[i];
+                if (settled) {
+                    boolean active = (i == currentTab);
+                    sv.setVisibility(active ? View.VISIBLE : View.INVISIBLE);
+                    sv.setTranslationX(0f);
+                } else {
+                    boolean near = Math.abs(i - pos) < 1.05f;
+                    sv.setVisibility(near ? View.VISIBLE : View.INVISIBLE);
+                    if (near && w > 0) {
+                        sv.setTranslationX((i - pos) * w * dir);
+                    }
+                }
+            }
+            if (hairline != null) {
+                int lo = Math.max(0, Math.min(scrollViews.length - 1, (int) Math.floor(pos)));
+                int hi = Math.max(0, Math.min(scrollViews.length - 1, (int) Math.ceil(pos)));
+                float frac = Math.max(0f, Math.min(1f, pos - lo));
+                float aLo = computeScrollEdgeAlpha(scrollViews[lo].getScrollY(), fadeDistPx);
+                float aHi = computeScrollEdgeAlpha(scrollViews[hi].getScrollY(), fadeDistPx);
+                hairline.setAlpha(aLo + (aHi - aLo) * frac);
+            }
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            super.onLayout(changed, left, top, right, bottom);
+            applyPagerPosition(dragPos, !swiping && tabAnim == null);
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent ev) {
+            if (scrollViews.length <= 1 || dismissing || pageStack.size() > 1) return false;
+            int action = ev.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                swiping = false;
+                verticalLocked = false;
+                activePointerId = ev.getPointerId(0);
+                downX = ev.getX();
+                downY = ev.getY();
+                dragStartPos = dragPos;
+                recycleTracker();
+                tracker = VelocityTracker.obtain();
+                tracker.addMovement(ev);
+                return false;
+            }
+            if (action == MotionEvent.ACTION_MOVE) {
+                if (swiping) return true;
+                if (verticalLocked) return false;
+                int ptr = ev.findPointerIndex(activePointerId);
+                if (ptr < 0) return false;
+                float x = ev.getX(ptr);
+                float y = ev.getY(ptr);
+                float dx = x - downX;
+                float dy = y - downY;
+                if (Math.abs(dy) > touchSlop && Math.abs(dy) > Math.abs(dx) * 1.1f) {
+                    verticalLocked = true;
+                    return false;
+                }
+                if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.15f) {
+                    if (canDescendantScrollHorizontally(scrollViews[currentTab], (int) -dx, x, y)) {
+                        verticalLocked = true;
+                        return false;
+                    }
+                    cancelTabAnim();
+                    swiping = true;
+                    downX = x;
+                    dragStartPos = dragPos;
+                    if (getParent() != null) {
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                    return true;
+                }
+                return false;
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                swiping = false;
+                verticalLocked = false;
+                activePointerId = MotionEvent.INVALID_POINTER_ID;
+                recycleTracker();
+            }
+            return swiping;
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent ev) {
+            if (scrollViews.length <= 1 || dismissing || pageStack.size() > 1) return false;
+            int action = ev.getActionMasked();
+            if (tracker == null) {
+                tracker = VelocityTracker.obtain();
+            }
+            tracker.addMovement(ev);
+
+            if (action == MotionEvent.ACTION_MOVE) {
+                int ptr = ev.findPointerIndex(activePointerId);
+                if (ptr < 0) return true;
+                float x = ev.getX(ptr);
+                float w = Math.max(1f, getWidth());
+                float dir = rtl ? -1f : 1f;
+                float rawPos = dragStartPos - ((x - downX) / w) * dir;
+                float maxIdx = scrollViews.length - 1;
+                if (rawPos < 0f) {
+                    dragPos = applyRubberBand(rawPos, 0.32f);
+                } else if (rawPos > maxIdx) {
+                    dragPos = maxIdx + applyRubberBand(rawPos - maxIdx, 0.32f);
+                } else {
+                    dragPos = rawPos;
+                }
+                applyPagerPosition(dragPos, false);
+                tabBar.setDragPosition(Math.max(0f, Math.min(maxIdx, dragPos)));
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                float pageVel = 0f;
+                if (action == MotionEvent.ACTION_UP && tracker != null) {
+                    tracker.computeCurrentVelocity(1000);
+                    float vx = tracker.getXVelocity(activePointerId);
+                    float w = Math.max(1f, getWidth());
+                    float dir = rtl ? -1f : 1f;
+                    pageVel = (-vx / w) * dir;
+                }
+                swiping = false;
+                verticalLocked = false;
+                activePointerId = MotionEvent.INVALID_POINTER_ID;
+                recycleTracker();
+
+                int target = action == MotionEvent.ACTION_UP
+                        ? resolveTargetTab(currentTab, scrollViews.length, dragPos, pageVel)
+                        : currentTab;
+                if (target != currentTab) {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                }
+                selectTab(target, true, true);
+                return true;
+            }
+            return true;
+        }
+
+        private boolean canDescendantScrollHorizontally(View v, int direction, float x, float y) {
+            if (v instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) v;
+                int sx = v.getScrollX();
+                int sy = v.getScrollY();
+                for (int i = group.getChildCount() - 1; i >= 0; i--) {
+                    View child = group.getChildAt(i);
+                    if (child.getVisibility() != View.VISIBLE) continue;
+                    float cx = x + sx - child.getLeft();
+                    float cy = y + sy - child.getTop();
+                    if (cx >= 0 && cx < child.getWidth() && cy >= 0 && cy < child.getHeight()) {
+                        if (canDescendantScrollHorizontally(child, direction, cx, cy)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return v != this && !(v instanceof ScrollView) && v.canScrollHorizontally(direction);
+        }
+
+        private void recycleTracker() {
+            if (tracker != null) {
+                tracker.recycle();
+                tracker = null;
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Interactive drag-to-dismiss + rubber-banding + leading-edge swipe-back
+    // -------------------------------------------------------------------------
+
     private final class DragSheetLayout extends LinearLayout {
         private final int maxSheetHeight;
         private final int touchSlop;
+        private final int edgeZonePx;
         private final float density;
         private final int[] locBuf = new int[2];
 
         private boolean dragging;
+        private boolean edgeSwiping;
+        private boolean edgeSwipeEligible;
         private boolean lockedToChild;
         private boolean touchInScrollView;
+        private boolean crossedDismissHaptic;
         private int activePointerId = MotionEvent.INVALID_POINTER_ID;
         private float downRawX;
         private float downRawY;
         private float dragAnchorRawY;
         private float dragStartTranslationY;
+        private float edgeAnchorRawX;
         private VelocityTracker velocityTracker;
 
         DragSheetLayout(Context context, int maxSheetHeight) {
             super(context);
             this.maxSheetHeight = maxSheetHeight;
             this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+            this.edgeZonePx = dp(context, 28);
             this.density = context.getResources().getDisplayMetrics().density;
         }
 
@@ -781,8 +1449,17 @@ public final class UiBottomSheet {
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             int mode = MeasureSpec.getMode(heightMeasureSpec);
             int size = MeasureSpec.getSize(heightMeasureSpec);
-            int capped = (mode == MeasureSpec.UNSPECIFIED) ? maxSheetHeight : Math.min(size, maxSheetHeight);
-            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(capped, MeasureSpec.AT_MOST));
+            int availVisible = (mode == MeasureSpec.UNSPECIFIED)
+                    ? maxSheetHeight
+                    : Math.min(Math.max(0, size - apronPx), maxSheetHeight);
+            boolean lockHeight = fixedHeight || pageStack.size() > 1;
+            int targetVisible = availVisible;
+            if (!fixedHeight && pageStack.size() > 1 && subPageHeightPx > 0) {
+                targetVisible = Math.min(availVisible, subPageHeightPx);
+            }
+            int totalWithApron = Math.max(0, targetVisible) + apronPx;
+            int childMode = lockHeight ? MeasureSpec.EXACTLY : MeasureSpec.AT_MOST;
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(totalWithApron, childMode));
         }
 
         @Override
@@ -795,14 +1472,27 @@ public final class UiBottomSheet {
             }
             if (action == MotionEvent.ACTION_POINTER_UP) {
                 handlePointerUp(ev);
-                return dragging;
+                return dragging || edgeSwiping;
             }
             if (action == MotionEvent.ACTION_MOVE) {
-                if (dragging) return true;
+                if (dragging || edgeSwiping) return true;
                 if (lockedToChild) return false;
                 addRawMotionEvent(velocityTracker, ev);
-                float dx = ev.getRawX() - downRawX;
-                float dy = ev.getRawY() - downRawY;
+                float rx = getPointerRawX(ev);
+                float ry = getPointerRawY(ev);
+                float dx = rx - downRawX;
+                float dy = ry - downRawY;
+
+                // 1. Leading-edge interactive swipe-back on pushed sub-pages
+                if (edgeSwipeEligible) {
+                    float inwardDx = rtl ? -dx : dx;
+                    if (inwardDx > touchSlop && inwardDx > Math.abs(dy) * 1.15f) {
+                        startEdgeSwipe(rx);
+                        return true;
+                    }
+                }
+
+                // 2. Vertical drag-to-dismiss / upward rubber-band
                 if (touchInScrollView) {
                     if (Math.abs(dx) > touchSlop && Math.abs(dx) >= Math.abs(dy)) {
                         lockedToChild = true;
@@ -814,7 +1504,7 @@ public final class UiBottomSheet {
                     }
                     if (dy > touchSlop && Math.abs(dy) > Math.abs(dx) * 1.15f) {
                         if (activeScrollView == null || !activeScrollView.canScrollVertically(-1)) {
-                            startDragging(ev.getRawY());
+                            startDragging(ry);
                             return true;
                         }
                         lockedToChild = true;
@@ -825,21 +1515,24 @@ public final class UiBottomSheet {
                         lockedToChild = true;
                         return false;
                     }
-                    if (dy > touchSlop && Math.abs(dy) > Math.abs(dx) * 1.15f) {
-                        startDragging(ev.getRawY());
+                    if (Math.abs(dy) > touchSlop && Math.abs(dy) > Math.abs(dx) * 1.15f) {
+                        startDragging(ry);
                         return true;
                     }
                 }
                 return false;
             }
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                if (!dragging) {
+                if (!dragging && !edgeSwiping) {
                     recycleTracker();
+                    if (Math.abs(getTranslationY()) > 0.5f) {
+                        animateSnapBack(0f);
+                    }
                 }
                 lockedToChild = false;
                 activePointerId = MotionEvent.INVALID_POINTER_ID;
             }
-            return dragging;
+            return dragging || edgeSwiping;
         }
 
         @Override
@@ -859,23 +1552,62 @@ public final class UiBottomSheet {
             }
             addRawMotionEvent(velocityTracker, ev);
 
+            float rx = getPointerRawX(ev);
+            float ry = getPointerRawY(ev);
+
             if (action == MotionEvent.ACTION_MOVE) {
-                float dx = ev.getRawX() - downRawX;
-                float dy = ev.getRawY() - downRawY;
-                if (!dragging && !lockedToChild) {
-                    if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.15f) {
-                        lockedToChild = true;
-                    } else if (dy > touchSlop && Math.abs(dy) > Math.abs(dx) * 1.15f) {
-                        startDragging(ev.getRawY());
+                float dx = rx - downRawX;
+                float dy = ry - downRawY;
+                if (!dragging && !edgeSwiping && !lockedToChild) {
+                    if (edgeSwipeEligible) {
+                        float inwardDx = rtl ? -dx : dx;
+                        if (inwardDx > touchSlop && inwardDx > Math.abs(dy) * 1.15f) {
+                            startEdgeSwipe(rx);
+                        }
+                    }
+                    if (!edgeSwiping) {
+                        if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.15f) {
+                            lockedToChild = true;
+                        } else if (Math.abs(dy) > touchSlop && Math.abs(dy) > Math.abs(dx) * 1.15f) {
+                            startDragging(ry);
+                        }
                     }
                 }
-                if (dragging) {
-                    float ty = Math.max(0f, dragStartTranslationY + (ev.getRawY() - dragAnchorRawY));
+                if (edgeSwiping) {
+                    float inward = Math.max(0f, rtl ? (edgeAnchorRawX - rx) : (rx - edgeAnchorRawX));
+                    updateEdgeSwipe(inward);
+                } else if (dragging) {
+                    float rawTy = dragStartTranslationY + (ry - dragAnchorRawY);
+                    float ty = rawTy < 0f
+                            ? applyRubberBand(rawTy, apronPx * 0.78f)
+                            : rawTy;
                     setSheetOffset(ty);
+                    boolean overThreshold = shouldDismissOnRelease(ty, 0f, getVisibleSheetHeight(), density);
+                    if (overThreshold && !crossedDismissHaptic) {
+                        crossedDismissHaptic = true;
+                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    } else if (!overThreshold) {
+                        crossedDismissHaptic = false;
+                    }
                 }
                 return true;
             }
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                if (edgeSwiping) {
+                    float vx = 0f;
+                    if (action == MotionEvent.ACTION_UP && velocityTracker != null) {
+                        velocityTracker.computeCurrentVelocity(1000);
+                        vx = velocityTracker.getXVelocity();
+                    }
+                    float inward = Math.max(0f, rtl ? (edgeAnchorRawX - rx) : (rx - edgeAnchorRawX));
+                    float inwardVel = rtl ? -vx : vx;
+                    edgeSwiping = false;
+                    lockedToChild = false;
+                    activePointerId = MotionEvent.INVALID_POINTER_ID;
+                    recycleTracker();
+                    finishEdgeSwipe(inward, inwardVel, action == MotionEvent.ACTION_UP);
+                    return true;
+                }
                 if (dragging) {
                     float vy = 0f;
                     if (action == MotionEvent.ACTION_UP && velocityTracker != null) {
@@ -886,34 +1618,146 @@ public final class UiBottomSheet {
                     lockedToChild = false;
                     activePointerId = MotionEvent.INVALID_POINTER_ID;
                     recycleTracker();
+                    setGrabHandleEngaged(false);
 
                     if (action == MotionEvent.ACTION_UP
-                            && shouldDismissOnRelease(getTranslationY(), vy, getHeight(), density)) {
+                            && shouldDismissOnRelease(getTranslationY(), vy, getVisibleSheetHeight(), density)) {
                         animateDismiss(vy);
                     } else {
-                        animateSnapBack();
+                        animateSnapBack(vy);
                     }
                     return true;
                 }
                 lockedToChild = false;
                 activePointerId = MotionEvent.INVALID_POINTER_ID;
                 recycleTracker();
+                if (Math.abs(getTranslationY()) > 0.5f) {
+                    animateSnapBack(0f);
+                }
             }
             return true;
         }
 
+        private void startEdgeSwipe(float rawX) {
+            if (pageStack.size() <= 1 || pageTransitioning) return;
+            cancelPageAnimator();
+            edgeSwiping = true;
+            edgeAnchorRawX = rawX;
+            PageEntry top = pageStack.get(pageStack.size() - 1);
+            PageEntry prev = pageStack.get(pageStack.size() - 2);
+            top.rootView.setBackgroundColor(palette.baseBg);
+            prev.rootView.setVisibility(View.VISIBLE);
+            if (getParent() != null) {
+                getParent().requestDisallowInterceptTouchEvent(true);
+            }
+        }
+
+        private void updateEdgeSwipe(float inwardPx) {
+            if (pageStack.size() <= 1) return;
+            float w = Math.max(1f, pageContainer.getWidth());
+            float clamped = Math.max(0f, Math.min(w, inwardPx));
+            float progress = clamped / w;
+            float dir = rtl ? -1f : 1f;
+            PageEntry top = pageStack.get(pageStack.size() - 1);
+            PageEntry prev = pageStack.get(pageStack.size() - 2);
+            top.rootView.setTranslationX(dir * clamped);
+            prev.rootView.setTranslationX(-dir * w * PARALLAX_RATIO * (1f - progress));
+            prev.rootView.setAlpha(0.88f + 0.12f * progress);
+        }
+
+        private void finishEdgeSwipe(float inwardPx, float inwardVel, boolean allowCommit) {
+            if (pageStack.size() <= 1) return;
+            float w = Math.max(1f, pageContainer.getWidth());
+            float progress = Math.max(0f, Math.min(1f, inwardPx / w));
+            boolean commit = allowCommit && (progress >= 0.30f || (inwardVel >= 550f * density && progress > 0.04f));
+            float dir = rtl ? -1f : 1f;
+            PageEntry top = pageStack.get(pageStack.size() - 1);
+            PageEntry prev = pageStack.get(pageStack.size() - 2);
+
+            if (commit) {
+                hideKeyboard();
+                pageStack.remove(pageStack.size() - 1);
+                activeScrollView = prev.getCurrentScrollView();
+                float remaining = Math.max(0f, w - inwardPx);
+                long dur = inwardVel > 0f ? computeDismissDurationMs(remaining, inwardVel) : 190L;
+                slidePages(top, prev, prev.rootView.getTranslationX(), top.rootView.getTranslationX(),
+                        dir * w, prev.rootView.getAlpha(), 1f, dur, true);
+                updateHeaderForTopPage(prev.title, prev.subtitle, pageStack.size() > 1);
+                if (!fixedHeight && pageStack.size() == 1) {
+                    subPageHeightPx = 0;
+                }
+            } else {
+                // Smoothly spring the sub-page back into place
+                cancelPageAnimator();
+                pageTransitioning = true;
+                final float startTopX = top.rootView.getTranslationX();
+                final float startPrevX = prev.rootView.getTranslationX();
+                final float targetPrevX = -dir * w * PARALLAX_RATIO;
+                final float startPrevAlpha = prev.rootView.getAlpha();
+                ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
+                anim.setDuration(190L);
+                anim.setInterpolator(DRAWER_INTERPOLATOR);
+                anim.addUpdateListener(a -> {
+                    float t = (float) a.getAnimatedValue();
+                    top.rootView.setTranslationX(startTopX * (1f - t));
+                    prev.rootView.setTranslationX(startPrevX + (targetPrevX - startPrevX) * t);
+                    prev.rootView.setAlpha(startPrevAlpha + (0.88f - startPrevAlpha) * t);
+                });
+                anim.addListener(new AnimatorListenerAdapter() {
+                    @Override
+                    public void onAnimationEnd(Animator animation) {
+                        if (pageAnimator == animation) pageAnimator = null;
+                        top.rootView.setTranslationX(0f);
+                        top.rootView.setBackground(null);
+                        prev.rootView.setTranslationX(0f);
+                        prev.rootView.setAlpha(1f);
+                        prev.rootView.setVisibility(View.INVISIBLE);
+                        pageTransitioning = false;
+                    }
+                });
+                pageAnimator = anim;
+                anim.start();
+            }
+        }
+
         private void resetGestureState(MotionEvent ev) {
+            // Interrupt any in-flight enter/snap-back animation immediately on finger contact
+            if (!dismissing && activeAnimator != null) {
+                cancelActiveAnimator();
+            }
             dragging = false;
+            edgeSwiping = false;
             lockedToChild = false;
+            crossedDismissHaptic = false;
             activePointerId = ev.getPointerId(0);
             downRawX = ev.getRawX();
             downRawY = ev.getRawY();
             dragAnchorRawY = downRawY;
             dragStartTranslationY = getTranslationY();
             touchInScrollView = isTouchInScrollView(ev);
+            edgeSwipeEligible = pageStack.size() > 1 && !pageTransitioning && isLeadingEdgeTouch(ev);
             recycleTracker();
             velocityTracker = VelocityTracker.obtain();
             addRawMotionEvent(velocityTracker, ev);
+        }
+
+        private boolean isLeadingEdgeTouch(MotionEvent ev) {
+            float x = ev.getX();
+            int w = getWidth();
+            if (w <= 0) return false;
+            return rtl ? (x >= w - edgeZonePx) : (x <= edgeZonePx);
+        }
+
+        private float getPointerRawX(MotionEvent ev) {
+            int idx = ev.findPointerIndex(activePointerId);
+            if (idx <= 0) return ev.getRawX();
+            return ev.getRawX() + (ev.getX(idx) - ev.getX(0));
+        }
+
+        private float getPointerRawY(MotionEvent ev) {
+            int idx = ev.findPointerIndex(activePointerId);
+            if (idx <= 0) return ev.getRawY();
+            return ev.getRawY() + (ev.getY(idx) - ev.getY(0));
         }
 
         private void handlePointerUp(MotionEvent ev) {
@@ -923,8 +1767,9 @@ public final class UiBottomSheet {
                 int newIndex = pointerIndex == 0 ? 1 : 0;
                 if (newIndex < ev.getPointerCount()) {
                     activePointerId = ev.getPointerId(newIndex);
-                    dragAnchorRawY = ev.getRawY();
+                    dragAnchorRawY = getPointerRawY(ev);
                     dragStartTranslationY = getTranslationY();
+                    edgeAnchorRawX = getPointerRawX(ev);
                 }
             }
         }
@@ -934,6 +1779,7 @@ public final class UiBottomSheet {
             dragging = true;
             dragAnchorRawY = rawY;
             dragStartTranslationY = getTranslationY();
+            setGrabHandleEngaged(true);
             if (getParent() != null) {
                 getParent().requestDisallowInterceptTouchEvent(true);
             }
@@ -961,7 +1807,7 @@ public final class UiBottomSheet {
         private void addRawMotionEvent(VelocityTracker tracker, MotionEvent src) {
             if (tracker == null || src == null) return;
             MotionEvent copy = MotionEvent.obtain(src);
-            copy.setLocation(src.getRawX(), src.getRawY());
+            copy.setLocation(getPointerRawX(src), getPointerRawY(src));
             tracker.addMovement(copy);
             copy.recycle();
         }

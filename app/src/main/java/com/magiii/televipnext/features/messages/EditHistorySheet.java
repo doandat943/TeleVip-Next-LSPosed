@@ -152,40 +152,38 @@ public final class EditHistorySheet {
 
         final TextView toastView = bottomSheet.attachToastOverlay();
 
-        // Segmented Pill Tabs ("History" | "Changes") pinned above ScrollView
-        UiDesign.SegmentedTabBar tabBar = null;
+        // Segmented Pill Tabs ("History" | "Changes") with swipeable independent scroll views
         if (total >= 2) {
-            tabBar = new UiDesign.SegmentedTabBar(
-                    activity,
+            UiBottomSheet.TabController tabs = bottomSheet.setupTabs(
                     new String[]{
                             Translator.get(Keys.HistoryTab),
                             Translator.get(Keys.ChangesTab)
                     },
-                    p, tabState[0]);
-            LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 40));
-            tabLp.setMargins(dp(activity, 14), 0, dp(activity, 14), dp(activity, 12));
-            bottomSheet.addPinnedHeader(tabBar, tabLp);
-        }
+                    tabState[0]);
+            final LinearLayout historyStack = tabs.pages[0];
+            final LinearLayout changesStack = tabs.pages[1];
 
-        final LinearLayout cardsStack = bottomSheet.content;
+            renderCardsStack(
+                    activity, bottomSheet, historyStack, p, dc, mediumTf, boldTf,
+                    chronologicalEntries, false, showUnchangedDiff,
+                    onJump, mainHandler, toastView, hideToastHolder, null);
 
-        final Runnable renderCards = new Runnable() {
-            @Override
-            public void run() {
-                renderCardsStack(
-                        activity, bottomSheet, cardsStack, p, dc, mediumTf, boldTf,
-                        chronologicalEntries, tabState[0] == 1, showUnchangedDiff,
-                        onJump, mainHandler, toastView, hideToastHolder, this);
-            }
-        };
-        renderCards.run();
-
-        if (tabBar != null) {
-            tabBar.setOnTabSelectedListener(index -> {
-                tabState[0] = index;
-                renderCards.run();
-            });
+            final Runnable renderChanges = new Runnable() {
+                @Override
+                public void run() {
+                    renderCardsStack(
+                            activity, bottomSheet, changesStack, p, dc, mediumTf, boldTf,
+                            chronologicalEntries, true, showUnchangedDiff,
+                            onJump, mainHandler, toastView, hideToastHolder, this);
+                }
+            };
+            renderChanges.run();
+            tabs.setOnTabChangedListener(index -> tabState[0] = index);
+        } else {
+            renderCardsStack(
+                    activity, bottomSheet, bottomSheet.content, p, dc, mediumTf, boldTf,
+                    chronologicalEntries, false, showUnchangedDiff,
+                    onJump, mainHandler, toastView, hideToastHolder, null);
         }
 
         bottomSheet.present(light);

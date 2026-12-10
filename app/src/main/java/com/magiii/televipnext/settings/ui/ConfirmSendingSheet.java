@@ -4,12 +4,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.util.TypedValue;
-import android.view.Gravity;
-import android.view.View;
-import android.view.ViewGroup;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.language.Keys;
@@ -59,16 +54,10 @@ final class ConfirmSendingSheet {
             LinearLayout content = sheet.content;
 
             // 1. Master Toggle Card
-            LinearLayout toggleCard = new LinearLayout(activity);
-            toggleCard.setOrientation(LinearLayout.VERTICAL);
-            toggleCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
-            toggleCard.setClipToOutline(true);
+            LinearLayout toggleCard = UiSheetComponents.createCard(activity, p);
 
             // 2. Per-Action Toggles Card
-            LinearLayout actionsCard = new LinearLayout(activity);
-            actionsCard.setOrientation(LinearLayout.VERTICAL);
-            actionsCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
-            actionsCard.setClipToOutline(true);
+            LinearLayout actionsCard = UiSheetComponents.createCard(activity, p);
             actionsCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ConfirmSendTypes),
                     Color.rgb(52, 199, 89), UiDesign.ICON_MESSAGES));
@@ -79,89 +68,26 @@ final class ConfirmSendingSheet {
                 if (onChanged != null) onChanged.run();
             };
 
-            addToggleRow(activity, p, rtl, toggleCard, Keys.ConfirmBeforeSending,
+            UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, toggleCard,
+                    Translator.get(Keys.ConfirmBeforeSending), null,
                     ConfirmSendingConfig::isEnabled, ConfirmSendingConfig::setEnabled, refreshAll, false);
+            UiSheetComponents.addCardHint(activity, p, rtl, toggleCard,
+                    Translator.get(Keys.ConfirmBeforeSendingHint));
 
-            TextView hintTv = new TextView(activity);
-            hintTv.setText(Translator.get(Keys.ConfirmBeforeSendingHint));
-            hintTv.setTextColor(p.textSecondary);
-            hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            hintTv.setLineSpacing(CreditsSheet.dp(activity, 2f), 1.0f);
-            hintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            hintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            hintLp.setMargins(CreditsSheet.dp(activity, 16), 0, CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
-            toggleCard.addView(hintTv, hintLp);
-
-            content.addView(toggleCard, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            content.addView(toggleCard, UiSheetComponents.matchWrap());
 
             for (ActionEntry entry : ACTION_ENTRIES) {
-                addToggleRow(activity, p, rtl, actionsCard, entry.key,
-                        entry.getter, entry.setter, refreshAll, true);
+                UiSheetComponents.addToggleRow(activity, p, null, rtl, actionsCard,
+                        Translator.get(entry.key), null,
+                        entry.getter::get, entry.setter::set, refreshAll, true);
             }
 
-            LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            actionsLp.topMargin = CreditsSheet.dp(activity, 12);
-            content.addView(actionsCard, actionsLp);
+            content.addView(actionsCard, UiSheetComponents.topMarginLp(activity, 12));
 
             refreshAll.run();
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
-    }
-
-    private static void addToggleRow(
-            Activity activity,
-            UiDesign.Palette p,
-            boolean rtl,
-            LinearLayout card,
-            String titleKey,
-            BoolGetter getter,
-            BoolSetter setter,
-            Runnable onUpdate,
-            boolean withDivider) {
-        if (withDivider) {
-            card.addView(CreditsSheet.createDivider(activity, p));
-        }
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 11),
-                CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 11));
-        row.setMinimumHeight(CreditsSheet.dp(activity, 48));
-        row.setBackground(UiDesign.createRowRipple(p.ripple));
-
-        TextView titleTv = new TextView(activity);
-        titleTv.setText(Translator.get(titleKey));
-        titleTv.setTextColor(p.textPrimary);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-
-        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, getter.get(), p);
-        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
-                CreditsSheet.dp(activity, 48), CreditsSheet.dp(activity, 28));
-        if (rtl) {
-            swLp.rightMargin = CreditsSheet.dp(activity, 14);
-            row.addView(sw, swLp);
-            row.addView(titleTv, textLp);
-        } else {
-            textLp.rightMargin = CreditsSheet.dp(activity, 14);
-            row.addView(titleTv, textLp);
-            row.addView(sw, swLp);
-        }
-
-        row.setOnClickListener(v -> {
-            boolean next = !sw.isChecked();
-            sw.setChecked(next, true);
-            setter.set(next);
-            onUpdate.run();
-        });
-        card.addView(row);
     }
 }

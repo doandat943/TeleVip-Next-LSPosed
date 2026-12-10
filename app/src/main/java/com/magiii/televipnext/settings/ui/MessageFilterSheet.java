@@ -237,7 +237,6 @@ public final class MessageFilterSheet {
                     activity, p, mediumTf, Translator.get(Keys.MessageFilters), subtitle, 0.92f, 760);
             sheet.enableKeyboardInsets();
             TextView toastView = sheet.attachToastOverlay();
-            LinearLayout content = sheet.content;
 
             final Runnable[] renderAllHolder = new Runnable[1];
             final Runnable notifyChanged = () -> {
@@ -246,7 +245,7 @@ public final class MessageFilterSheet {
             };
 
             // =================================================================
-            // 1. Master Toggle Card (with session hit count + Re-hide pill)
+            // 1. Pinned Master Toggle Card (with session hit count + Re-hide pill)
             // =================================================================
             LinearLayout masterCard = createCard(activity, p);
             LinearLayout masterRow = new LinearLayout(activity);
@@ -333,10 +332,26 @@ public final class MessageFilterSheet {
             statsRow.addView(rehideBtn, rehideLp);
 
             masterCard.addView(statsRow, matchWrap());
-            content.addView(masterCard, matchWrap());
+            LinearLayout.LayoutParams masterPinLp = matchWrap();
+            masterPinLp.setMargins(dp(activity, 14), 0, dp(activity, 14), dp(activity, 10));
+            sheet.addPinnedHeader(masterCard, masterPinLp);
 
             // =================================================================
-            // 2. Chat-Context Whitelist Banner (when opened from a Chat)
+            // 2. Pinned Segmented Tab Bar + Swipeable Independent Tab Pages
+            // =================================================================
+            UiBottomSheet.TabController tabs = sheet.setupTabs(
+                    new String[]{
+                            Translator.get(Keys.FilterTabRules),
+                            Translator.get(Keys.FilterTabShadowBan),
+                            Translator.get(Keys.FilterTabOptions)
+                    },
+                    0);
+            LinearLayout rulesTab = tabs.pages[0];
+            LinearLayout shadowTab = tabs.pages[1];
+            LinearLayout optionsTab = tabs.pages[2];
+
+            // =================================================================
+            // 3. Chat-Context Whitelist Banner (when opened from a Chat)
             // =================================================================
             final UiDesign.PillSwitchView[] chatWhitelistSwitchHolder = new UiDesign.PillSwitchView[1];
             if (chatDialogId != 0L) {
@@ -392,48 +407,9 @@ public final class MessageFilterSheet {
                 });
                 chatBanner.addView(chatRow, matchWrap());
                 LinearLayout.LayoutParams bannerLp = matchWrap();
-                bannerLp.topMargin = dp(activity, 10);
-                content.addView(chatBanner, bannerLp);
+                bannerLp.bottomMargin = dp(activity, 10);
+                rulesTab.addView(chatBanner, bannerLp);
             }
-
-            // =================================================================
-            // 3. Segmented Tab Bar: [Rules] [Shadow Ban] [Options]
-            // =================================================================
-            UiDesign.SegmentedTabBar tabBar = new UiDesign.SegmentedTabBar(
-                    activity,
-                    new String[]{
-                            Translator.get(Keys.FilterTabRules),
-                            Translator.get(Keys.FilterTabShadowBan),
-                            Translator.get(Keys.FilterTabOptions)
-                    },
-                    p,
-                    0);
-            LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 38));
-            tabLp.topMargin = dp(activity, 12);
-            tabLp.bottomMargin = dp(activity, 12);
-            content.addView(tabBar, tabLp);
-
-            LinearLayout rulesTab = new LinearLayout(activity);
-            rulesTab.setOrientation(LinearLayout.VERTICAL);
-
-            LinearLayout shadowTab = new LinearLayout(activity);
-            shadowTab.setOrientation(LinearLayout.VERTICAL);
-            shadowTab.setVisibility(View.GONE);
-
-            LinearLayout optionsTab = new LinearLayout(activity);
-            optionsTab.setOrientation(LinearLayout.VERTICAL);
-            optionsTab.setVisibility(View.GONE);
-
-            content.addView(rulesTab, matchWrap());
-            content.addView(shadowTab, matchWrap());
-            content.addView(optionsTab, matchWrap());
-
-            tabBar.setOnTabSelectedListener(idx -> {
-                rulesTab.setVisibility(idx == 0 ? View.VISIBLE : View.GONE);
-                shadowTab.setVisibility(idx == 1 ? View.VISIBLE : View.GONE);
-                optionsTab.setVisibility(idx == 2 ? View.VISIBLE : View.GONE);
-            });
 
             float btnRadius = dp(activity, p.usesFloatingChrome ? 12f : 9f);
 

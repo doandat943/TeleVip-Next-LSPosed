@@ -51,7 +51,8 @@ final class CustomFontSheet {
             Handler mainHandler = new Handler(Looper.getMainLooper());
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.CustomAppFont), 0.90f, 680);
+                    activity, p, mediumTf, Translator.get(Keys.CustomAppFont), 0.90f, 680)
+                    .setFixedHeight(true);
             LinearLayout content = sheet.content;
 
             final CustomFontConfig.State state = CustomFontConfig.load(activity).copy();
@@ -190,12 +191,16 @@ final class CustomFontSheet {
             UiDesign.PillSwitchView masterSw = new UiDesign.PillSwitchView(activity, state.enabled && state.hasAnyFont(), p);
             masterSwHolder[0] = masterSw;
             LinearLayout.LayoutParams mtLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams msLp = new LinearLayout.LayoutParams(
+                    CreditsSheet.dp(activity, 48), CreditsSheet.dp(activity, 28));
             if (rtl) {
-                masterRow.addView(masterSw);
+                msLp.rightMargin = CreditsSheet.dp(activity, 12);
+                masterRow.addView(masterSw, msLp);
                 masterRow.addView(masterTitle, mtLp);
             } else {
+                mtLp.rightMargin = CreditsSheet.dp(activity, 12);
                 masterRow.addView(masterTitle, mtLp);
-                masterRow.addView(masterSw);
+                masterRow.addView(masterSw, msLp);
             }
             Runnable toggleMaster = () -> {
                 if (!state.enabled && !state.hasAnyFont()) {
@@ -207,7 +212,8 @@ final class CustomFontSheet {
             };
             masterRow.setOnClickListener(v -> toggleMaster.run());
             masterSw.setOnClickListener(v -> toggleMaster.run());
-            toggleCard.addView(masterRow);
+            toggleCard.addView(masterRow, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             TextView hintTv = new TextView(activity);
             hintTv.setText(Translator.get(Keys.CustomAppFontHint));
@@ -290,6 +296,7 @@ final class CustomFontSheet {
                 pickBtn.setBackground(pbg);
                 pickBtn.setPadding(CreditsSheet.dp(activity, 10), CreditsSheet.dp(activity, 6),
                         CreditsSheet.dp(activity, 10), CreditsSheet.dp(activity, 6));
+                UiDesign.attachPressScale(pickBtn);
 
                 View.OnClickListener pickListener = v -> UiFilePicker.openDocument(activity, "*/*", null, uri -> {
                     if (uri == null) return;
@@ -312,18 +319,22 @@ final class CustomFontSheet {
                 row.setOnClickListener(pickListener);
                 pickBtn.setOnClickListener(pickListener);
 
-                row.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                LinearLayout.LayoutParams slotTextLp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                slotTextLp.rightMargin = CreditsSheet.dp(activity, 8);
+                row.addView(textCol, slotTextLp);
                 row.addView(clearBtn);
                 row.addView(pickBtn);
-                slotsCard.addView(row);
+                slotsCard.addView(row, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
             content.addView(slotsCard, topMarginLp(activity, 12));
 
             // 4. Footer actions: Reset All + Restart App
             LinearLayout footer = new LinearLayout(activity);
             footer.setOrientation(LinearLayout.HORIZONTAL);
-            TextView resetBtn = buildBtn(activity, mediumTf, Translator.get(Keys.CustomFontResetAll),
-                    Color.rgb(229, 72, 77), Color.argb(24, 229, 72, 77));
+            TextView resetBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
+                    Translator.get(Keys.CustomFontResetAll), UiSheetComponents.BUTTON_DANGER);
             resetBtn.setOnClickListener(v -> {
                 deleteSlotFile(activity, state.regular);
                 deleteSlotFile(activity, state.bold);
@@ -337,8 +348,8 @@ final class CustomFontSheet {
                 persistAndApply.run();
             });
 
-            TextView restartBtn = buildBtn(activity, mediumTf, Translator.get(Keys.RestartApp),
-                    Color.WHITE, p.accentBlue);
+            TextView restartBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
+                    Translator.get(Keys.RestartApp), UiSheetComponents.BUTTON_PRIMARY);
             restartBtn.setOnClickListener(v -> RestartTrampolineActivity.restartHost(activity));
 
             LinearLayout.LayoutParams r1 = new LinearLayout.LayoutParams(0, CreditsSheet.dp(activity, 42), 1f);
@@ -451,23 +462,6 @@ final class CustomFontSheet {
     }
 
     private static LinearLayout.LayoutParams topMarginLp(Activity act, int dp) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = CreditsSheet.dp(act, dp);
-        return lp;
-    }
-
-    private static TextView buildBtn(Activity act, Typeface tf, String text, int fg, int bgColor) {
-        TextView tv = new TextView(act);
-        tv.setText(text);
-        tv.setTextColor(fg);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        tv.setTypeface(tf);
-        tv.setGravity(Gravity.CENTER);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(CreditsSheet.dp(act, 12));
-        bg.setColor(bgColor);
-        tv.setBackground(bg);
-        return tv;
+        return UiSheetComponents.topMarginLp(act, dp);
     }
 }

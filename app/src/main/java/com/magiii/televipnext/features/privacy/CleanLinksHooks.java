@@ -17,6 +17,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -448,9 +449,15 @@ public final class CleanLinksHooks {
             body.addView(warnTv, wLp);
         }
 
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.addView(body, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         UiDialog.Builder builder = new UiDialog.Builder(activity)
                 .setTitle(Translator.get(Keys.SafeLinkPreviewTitle))
-                .setScrollableView(body)
+                .setScrollableView(scroll)
                 .setNegativeButton(Translator.get(Keys.Cancel), null)
                 .setNeutralButton(Translator.get(Keys.SafeLinkPreviewCopy), () -> {
                     copyToClipboard(activity, targetUrl);

@@ -77,7 +77,8 @@ public final class TranslatorSheet {
             AtomicBoolean testing = new AtomicBoolean(false);
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.TranslatorProvider), 0.92f, 760);
+                    activity, p, mediumTf, Translator.get(Keys.TranslatorProvider), 0.92f, 760)
+                    .setFixedHeight(true);
             sheet.enableKeyboardInsets();
             TextView toastView = sheet.attachToastOverlay();
             LinearLayout content = sheet.content;

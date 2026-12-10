@@ -108,8 +108,8 @@ public final class HiddenChatsSheet {
                 descTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 setupCard.addView(descTv, matchWrap());
 
-                TextView setupBtn = buildPillBtn(activity, mediumTf,
-                        Translator.get(Keys.HiddenChatsSetPinBtn), Color.WHITE, p.accentBlue);
+                TextView setupBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
+                        Translator.get(Keys.HiddenChatsSetPinBtn), UiSheetComponents.BUTTON_PRIMARY);
                 setupBtn.setOnClickListener(v -> HiddenChatsAuth.promptCreatePin(
                         activity, Translator.get(Keys.HiddenChatsCreatePinTitle), null, pin -> {
                             String[] hs = HiddenChatsConfig.hashPin(pin);
@@ -149,14 +149,15 @@ public final class HiddenChatsSheet {
             }
 
             // --- REAL UNLOCKED VAULT ---
+            sheet.setFixedHeight(true);
             // 1. Top Actions Bar (+ Add Chats | Lock Now)
             LinearLayout topActions = new LinearLayout(activity);
             topActions.setOrientation(LinearLayout.HORIZONTAL);
 
-            TextView addChatsBtn = buildPillBtn(activity, mediumTf,
-                    "+ " + Translator.get(Keys.HiddenChatsAddChats), Color.WHITE, p.accentBlue);
-            TextView lockNowBtn = buildPillBtn(activity, mediumTf,
-                    Translator.get(Keys.HiddenChatsLockNow), p.textPrimary, p.accentSoft);
+            TextView addChatsBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
+                    "+ " + Translator.get(Keys.HiddenChatsAddChats), UiSheetComponents.BUTTON_PRIMARY);
+            TextView lockNowBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
+                    Translator.get(Keys.HiddenChatsLockNow), UiSheetComponents.BUTTON_SECONDARY);
             lockNowBtn.setOnClickListener(v -> {
                 sheet.dismiss();
                 HiddenChatsSession.lockNow();
@@ -444,147 +445,24 @@ public final class HiddenChatsSheet {
         return lp;
     }
 
-    private static TextView buildPillBtn(Activity act, Typeface tf, String text, int fg, int bgColor) {
-        TextView tv = new TextView(act);
-        tv.setText(text);
-        tv.setTextColor(fg);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        tv.setTypeface(tf);
-        tv.setGravity(Gravity.CENTER);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(CreditsSheet.dp(act, 12));
-        bg.setColor(bgColor);
-        tv.setBackground(bg);
-        return tv;
-    }
-
     private static void addActionRow(
             Activity act, UiDesign.Palette p, Typeface tf, boolean rtl,
             LinearLayout card, String label, int color, Runnable onClick) {
-        TextView tv = new TextView(act);
-        tv.setText(label);
-        tv.setTextColor(color);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        tv.setTypeface(tf);
-        tv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        tv.setPadding(CreditsSheet.dp(act, 16), CreditsSheet.dp(act, 13),
-                CreditsSheet.dp(act, 16), CreditsSheet.dp(act, 13));
-        tv.setBackground(UiDesign.createRowRipple(p.ripple));
-        tv.setOnClickListener(v -> onClick.run());
-        card.addView(tv, matchWrap());
+        UiSheetComponents.addActionRow(act, p, tf, rtl, card, label, color, false, onClick);
     }
 
     private static Runnable addChipRow(
             Activity act, UiDesign.Palette p, Typeface tf, boolean rtl,
             LinearLayout card, String label, String[] labels, IntGetter getter, IntSetter setter) {
-        card.addView(CreditsSheet.createDivider(act, p));
-        LinearLayout box = new LinearLayout(act);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(CreditsSheet.dp(act, 16), CreditsSheet.dp(act, 12),
-                CreditsSheet.dp(act, 16), CreditsSheet.dp(act, 12));
-
-        TextView titleTv = new TextView(act);
-        titleTv.setText(label);
-        titleTv.setTextColor(p.textPrimary);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        titleTv.setTypeface(tf);
-        titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        box.addView(titleTv, matchWrap());
-
-        LinearLayout row = new LinearLayout(act);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams rlp = matchWrap();
-        rlp.topMargin = CreditsSheet.dp(act, 8);
-        TextView[] chips = new TextView[labels.length];
-        for (int i = 0; i < labels.length; i++) {
-            final int idx = i;
-            TextView ch = new TextView(act);
-            ch.setText(labels[i]);
-            ch.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            ch.setTypeface(tf);
-            ch.setGravity(Gravity.CENTER);
-            ch.setPadding(CreditsSheet.dp(act, 6), CreditsSheet.dp(act, 7),
-                    CreditsSheet.dp(act, 6), CreditsSheet.dp(act, 7));
-            ch.setOnClickListener(v -> setter.set(idx));
-            chips[i] = ch;
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (i > 0) clp.leftMargin = CreditsSheet.dp(act, 6);
-            row.addView(ch, clp);
-        }
-        box.addView(row, rlp);
-        card.addView(box, matchWrap());
-
-        return () -> {
-            int sel = getter.get();
-            for (int i = 0; i < chips.length; i++) {
-                boolean active = (i == sel);
-                GradientDrawable bg = new GradientDrawable();
-                bg.setCornerRadius(CreditsSheet.dp(act, 9));
-                bg.setColor(active ? p.accentBlue : p.accentSoft);
-                chips[i].setBackground(bg);
-                chips[i].setTextColor(active ? Color.WHITE : p.textPrimary);
-            }
-        };
+        return UiSheetComponents.addChipSelectorRow(
+                act, p, tf, rtl, card, label, labels, getter::get, setter::set, true);
     }
 
     private static void addToggleRow(
             Activity act, UiDesign.Palette p, boolean rtl, LinearLayout card,
             String titleKey, String descKey, BoolGetter getter, BoolSetter setter, Runnable onUpdate) {
-        card.addView(CreditsSheet.createDivider(act, p));
-        LinearLayout row = new LinearLayout(act);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(CreditsSheet.dp(act, 16), CreditsSheet.dp(act, 12),
-                CreditsSheet.dp(act, 16), CreditsSheet.dp(act, 12));
-        row.setBackground(UiDesign.createRowRipple(p.ripple));
-
-        LinearLayout textCol = new LinearLayout(act);
-        textCol.setOrientation(LinearLayout.VERTICAL);
-
-        TextView titleTv = new TextView(act);
-        titleTv.setText(Translator.get(titleKey));
-        titleTv.setTextColor(p.textPrimary);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        textCol.addView(titleTv, matchWrap());
-
-        if (descKey != null) {
-            TextView subTv = new TextView(act);
-            subTv.setText(Translator.get(descKey));
-            subTv.setTextColor(p.textSecondary);
-            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams subLp = matchWrap();
-            subLp.topMargin = CreditsSheet.dp(act, 2);
-            textCol.addView(subTv, subLp);
-        }
-
-        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(act, getter.get(), p);
-        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        if (rtl) {
-            swLp.rightMargin = CreditsSheet.dp(act, 12);
-            row.addView(sw, swLp);
-            row.addView(textCol, textLp);
-        } else {
-            textLp.rightMargin = CreditsSheet.dp(act, 12);
-            row.addView(textCol, textLp);
-            row.addView(sw, swLp);
-        }
-
-        Runnable toggle = () -> {
-            boolean next = !getter.get();
-            setter.set(next);
-            sw.setChecked(next, true);
-            onUpdate.run();
-        };
-        row.setOnClickListener(v -> toggle.run());
-        sw.setOnClickListener(v -> toggle.run());
-        card.addView(row, matchWrap());
+        UiSheetComponents.addToggleRow(act, p, null, rtl, card,
+                Translator.get(titleKey), descKey != null ? Translator.get(descKey) : null,
+                getter::get, setter::set, onUpdate, true);
     }
 }

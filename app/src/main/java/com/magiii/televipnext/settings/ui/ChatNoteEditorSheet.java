@@ -127,55 +127,11 @@ public final class ChatNoteEditorSheet {
 
             // Pin Banner Toggle Card
             final boolean[] pinned = {existing != null && existing.pinned};
-            LinearLayout pinCard = new LinearLayout(activity);
-            pinCard.setOrientation(LinearLayout.HORIZONTAL);
-            pinCard.setGravity(Gravity.CENTER_VERTICAL);
-            pinCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
-            pinCard.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12),
-                    CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
-
-            LinearLayout pinTextCol = new LinearLayout(activity);
-            pinTextCol.setOrientation(LinearLayout.VERTICAL);
-            TextView pinTitle = new TextView(activity);
-            pinTitle.setText(Translator.get(Keys.ChatNotePinBanner));
-            pinTitle.setTextColor(p.textPrimary);
-            pinTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-            pinTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            pinTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            pinTextCol.addView(pinTitle);
-
-            TextView pinDesc = new TextView(activity);
-            pinDesc.setText(Translator.get(Keys.ChatNotePinBannerDesc));
-            pinDesc.setTextColor(p.textSecondary);
-            pinDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            pinDesc.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            pinDesc.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            pinTextCol.addView(pinDesc);
-
-            UiDesign.PillSwitchView pinSwitch = new UiDesign.PillSwitchView(activity, pinned[0], p);
-            LinearLayout.LayoutParams ptLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            LinearLayout.LayoutParams psLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (rtl) {
-                psLp.rightMargin = CreditsSheet.dp(activity, 12);
-                pinCard.addView(pinSwitch, psLp);
-                pinCard.addView(pinTextCol, ptLp);
-            } else {
-                ptLp.rightMargin = CreditsSheet.dp(activity, 12);
-                pinCard.addView(pinTextCol, ptLp);
-                pinCard.addView(pinSwitch, psLp);
-            }
-            Runnable togglePin = () -> {
-                pinned[0] = !pinned[0];
-                pinSwitch.setChecked(pinned[0], true);
-            };
-            pinCard.setOnClickListener(v -> togglePin.run());
-            pinSwitch.setOnClickListener(v -> togglePin.run());
-
-            LinearLayout.LayoutParams pinCardLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            pinCardLp.topMargin = CreditsSheet.dp(activity, 12);
-            content.addView(pinCard, pinCardLp);
+            LinearLayout pinCard = UiSheetComponents.createCard(activity, p);
+            UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, pinCard,
+                    Translator.get(Keys.ChatNotePinBanner), Translator.get(Keys.ChatNotePinBannerDesc),
+                    () -> pinned[0], v -> pinned[0] = v, null, false);
+            content.addView(pinCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // Privacy hint
             TextView privHint = new TextView(activity);
@@ -198,8 +154,8 @@ public final class ChatNoteEditorSheet {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             actLp.topMargin = CreditsSheet.dp(activity, 14);
 
-            TextView saveBtn = buildPillBtn(activity, mediumTf, Translator.get(Keys.ChatNoteSave),
-                    Color.WHITE, p.accentBlue);
+            TextView saveBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
+                    Translator.get(Keys.ChatNoteSave), UiSheetComponents.BUTTON_PRIMARY);
             saveBtn.setOnClickListener(v -> {
                 String text = noteEt.getText() != null ? noteEt.getText().toString().trim() : "";
                 long now = System.currentTimeMillis();
@@ -224,8 +180,8 @@ public final class ChatNoteEditorSheet {
             });
 
             if (existing != null) {
-                TextView copyBtn = buildPillBtn(activity, mediumTf, Translator.get(Keys.SafeLinkPreviewCopy),
-                        p.textPrimary, p.accentSoft);
+                TextView copyBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
+                        Translator.get(Keys.SafeLinkPreviewCopy), UiSheetComponents.BUTTON_SECONDARY);
                 copyBtn.setOnClickListener(v -> {
                     String txt = noteEt.getText() != null ? noteEt.getText().toString().trim() : "";
                     if (!txt.isEmpty()) {
@@ -237,8 +193,8 @@ public final class ChatNoteEditorSheet {
                     }
                 });
 
-                TextView delBtn = buildPillBtn(activity, mediumTf, Translator.get(Keys.ChatNoteDelete),
-                        Color.rgb(229, 72, 77), Color.argb(26, 229, 72, 77));
+                TextView delBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
+                        Translator.get(Keys.ChatNoteDelete), UiSheetComponents.BUTTON_DANGER);
                 delBtn.setOnClickListener(v -> MessageStorage.getStorage().post(() -> {
                     VaultDatabase db = VaultDatabase.getInstance();
                     if (db != null) db.deleteNoteSync(account, dialogId);
@@ -269,19 +225,5 @@ public final class ChatNoteEditorSheet {
         } catch (Throwable t) {
             Logger.e(t);
         }
-    }
-
-    private static TextView buildPillBtn(Activity act, Typeface tf, String text, int fg, int bgColor) {
-        TextView tv = new TextView(act);
-        tv.setText(text);
-        tv.setTextColor(fg);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        tv.setTypeface(tf);
-        tv.setGravity(Gravity.CENTER);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(CreditsSheet.dp(act, 12));
-        bg.setColor(bgColor);
-        tv.setBackground(bg);
-        return tv;
     }
 }

@@ -16,6 +16,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.magiii.televipnext.language.Keys;
@@ -283,9 +284,15 @@ public final class HiddenChatsAuth {
             root.addView(rowLayout, rlp);
         }
 
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.addView(root, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         Dialog dlg = new UiDialog.Builder(activity)
                 .setTitle(title)
-                .setScrollableView(root)
+                .setScrollableView(scroll)
                 .setNegativeButton(Translator.get(Keys.Cancel), null)
                 .show();
         dlgRef[0] = dlg;

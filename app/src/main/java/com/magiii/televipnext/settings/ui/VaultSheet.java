@@ -138,37 +138,18 @@ public final class VaultSheet {
                     activity, p, mediumTf, Translator.get(Keys.VaultTitle), headerSub, 0.92f, 780);
             sheet.enableKeyboardInsets();
             final TextView toastView = sheet.attachToastOverlay();
-            final LinearLayout content = sheet.content;
 
-            final UiDesign.SegmentedTabBar tabBar = new UiDesign.SegmentedTabBar(
-                    activity,
+            final UiBottomSheet.TabController tabs = sheet.setupTabs(
                     new String[]{
                             Translator.get(Keys.VaultTabDeleted),
                             Translator.get(Keys.VaultTabEdited),
                             Translator.get(Keys.VaultTabManage)
                     },
-                    p,
                     initialTab);
-            LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 40));
-            tabLp.setMargins(dp(activity, 14), 0, dp(activity, 14), dp(activity, 10));
-            sheet.addPinnedHeader(tabBar, tabLp);
 
-            final LinearLayout deletedContainer = new LinearLayout(activity);
-            deletedContainer.setOrientation(LinearLayout.VERTICAL);
-            deletedContainer.setVisibility(initialTab == 0 ? View.VISIBLE : View.GONE);
-
-            final LinearLayout editedContainer = new LinearLayout(activity);
-            editedContainer.setOrientation(LinearLayout.VERTICAL);
-            editedContainer.setVisibility(initialTab == 1 ? View.VISIBLE : View.GONE);
-
-            final LinearLayout manageContainer = new LinearLayout(activity);
-            manageContainer.setOrientation(LinearLayout.VERTICAL);
-            manageContainer.setVisibility(initialTab == 2 ? View.VISIBLE : View.GONE);
-
-            content.addView(deletedContainer, matchWrap());
-            content.addView(editedContainer, matchWrap());
-            content.addView(manageContainer, matchWrap());
+            final LinearLayout deletedContainer = tabs.pages[0];
+            final LinearLayout editedContainer = tabs.pages[1];
+            final LinearLayout manageContainer = tabs.pages[2];
 
             final Runnable[] reloadDeleted = new Runnable[1];
             final Runnable[] reloadEdited = new Runnable[1];
@@ -204,10 +185,7 @@ public final class VaultSheet {
                     toastView, hideToastHolder,
                     manageContainer, reloadManage, notifyAllChanged);
 
-            tabBar.setOnTabSelectedListener(index -> {
-                deletedContainer.setVisibility(index == 0 ? View.VISIBLE : View.GONE);
-                editedContainer.setVisibility(index == 1 ? View.VISIBLE : View.GONE);
-                manageContainer.setVisibility(index == 2 ? View.VISIBLE : View.GONE);
+            tabs.setOnTabChangedListener(index -> {
                 if (index == 0 && reloadDeleted[0] != null) reloadDeleted[0].run();
                 else if (index == 1 && reloadEdited[0] != null) reloadEdited[0].run();
                 else if (index == 2 && reloadManage[0] != null) reloadManage[0].run();

@@ -59,59 +59,18 @@ final class ChatNotesSheet {
             Handler mainHandler = new Handler(Looper.getMainLooper());
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.PrivateChatNotes), 0.90f, 680);
+                    activity, p, mediumTf, Translator.get(Keys.PrivateChatNotes), 0.90f, 680)
+                    .setFixedHeight(true);
             sheet.enableKeyboardInsets();
             LinearLayout content = sheet.content;
 
             // 1. Show Pinned Banners Toggle Card
-            LinearLayout bannerCard = new LinearLayout(activity);
-            bannerCard.setOrientation(LinearLayout.HORIZONTAL);
-            bannerCard.setGravity(Gravity.CENTER_VERTICAL);
-            bannerCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
-            bannerCard.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12),
-                    CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
-
-            LinearLayout btCol = new LinearLayout(activity);
-            btCol.setOrientation(LinearLayout.VERTICAL);
-            TextView btTitle = new TextView(activity);
-            btTitle.setText(Translator.get(Keys.ChatNotesShowBanner));
-            btTitle.setTextColor(p.textPrimary);
-            btTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-            btTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            btTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            btCol.addView(btTitle);
-
-            TextView btDesc = new TextView(activity);
-            btDesc.setText(Translator.get(Keys.ChatNotesShowBannerDesc));
-            btDesc.setTextColor(p.textSecondary);
-            btDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            btDesc.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            btDesc.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            btCol.addView(btDesc);
-
-            UiDesign.PillSwitchView bannerSw = new UiDesign.PillSwitchView(
-                    activity, ChatNotesHooks.isShowBannerEnabled(), p);
-            LinearLayout.LayoutParams btLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            LinearLayout.LayoutParams bsLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (rtl) {
-                bsLp.rightMargin = CreditsSheet.dp(activity, 12);
-                bannerCard.addView(bannerSw, bsLp);
-                bannerCard.addView(btCol, btLp);
-            } else {
-                btLp.rightMargin = CreditsSheet.dp(activity, 12);
-                bannerCard.addView(btCol, btLp);
-                bannerCard.addView(bannerSw, bsLp);
-            }
-            Runnable toggleBanner = () -> {
-                boolean next = !ChatNotesHooks.isShowBannerEnabled();
-                ChatNotesHooks.setShowBannerEnabled(next);
-                bannerSw.setChecked(next, true);
-            };
-            bannerCard.setOnClickListener(v -> toggleBanner.run());
-            bannerSw.setOnClickListener(v -> toggleBanner.run());
-            content.addView(bannerCard, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout bannerCard = UiSheetComponents.createCard(activity, p);
+            UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, bannerCard,
+                    Translator.get(Keys.ChatNotesShowBanner), Translator.get(Keys.ChatNotesShowBannerDesc),
+                    ChatNotesHooks::isShowBannerEnabled, ChatNotesHooks::setShowBannerEnabled,
+                    null, false);
+            content.addView(bannerCard, UiSheetComponents.matchWrap());
 
             // 2. Search Input + Filter Pills + Add Note Button
             EditText searchEt = new EditText(activity);
@@ -370,6 +329,7 @@ final class ChatNotesSheet {
         tv.setTypeface(tf);
         tv.setPadding(CreditsSheet.dp(act, 12), CreditsSheet.dp(act, 7),
                 CreditsSheet.dp(act, 12), CreditsSheet.dp(act, 7));
+        UiDesign.attachPressScale(tv);
         return tv;
     }
 

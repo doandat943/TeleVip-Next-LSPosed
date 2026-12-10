@@ -52,4 +52,59 @@ public class UiBottomSheetTest {
         assertEquals(120L, UiBottomSheet.computeDismissDurationMs(0f, 1000f));
         assertEquals(180L, UiBottomSheet.computeDismissDurationMs(300f, 0f));
     }
+
+    @Test
+    public void rubberBandResistsProgressivelyAndNeverExceedsDimension() {
+        assertEquals(0f, UiBottomSheet.applyRubberBand(0f, 100f), 0.001f);
+        assertEquals(0f, UiBottomSheet.applyRubberBand(-50f, 0f), 0.001f);
+
+        float small = UiBottomSheet.applyRubberBand(-20f, 100f);
+        float medium = UiBottomSheet.applyRubberBand(-100f, 100f);
+        float huge = UiBottomSheet.applyRubberBand(-10000f, 100f);
+
+        assertTrue(small < 0f && small > -20f);
+        assertTrue(medium < small && medium > -100f);
+        assertTrue(huge < medium && huge > -100f);
+        assertEquals(-small, UiBottomSheet.applyRubberBand(20f, 100f), 0.001f);
+    }
+
+    @Test
+    public void evaluateSpringStartsAtInitialDisplacementAndSettlesToZero() {
+        // Critically damped (zeta = 1.0): monotonic settle with zero overshoot from rest
+        assertEquals(200f, UiBottomSheet.evaluateSpring(200f, 0f, 0f, 19.6f, 1.0f), 0.001f);
+        float mid = UiBottomSheet.evaluateSpring(200f, 0f, 0.10f, 19.6f, 1.0f);
+        assertTrue(mid > 0f && mid < 200f);
+        float end = UiBottomSheet.evaluateSpring(200f, 0f, 0.42f, 19.6f, 1.0f);
+        assertTrue(Math.abs(end) < 2.5f);
+
+        // Under-damped with upward velocity hands off velocity cleanly and settles near zero
+        assertEquals(-40f, UiBottomSheet.evaluateSpring(-40f, 300f, 0f, 19.6f, 0.88f), 0.001f);
+        float settled = UiBottomSheet.evaluateSpring(-40f, 300f, 0.42f, 19.6f, 0.88f);
+        assertTrue(Math.abs(settled) < 2.5f);
+    }
+
+    @Test
+    public void scrollEdgeAlphaRampsSmoothlyAndClamps() {
+        assertEquals(0f, UiBottomSheet.computeScrollEdgeAlpha(0, 42), 0.001f);
+        assertEquals(0f, UiBottomSheet.computeScrollEdgeAlpha(-10, 42), 0.001f);
+        assertEquals(0.5f, UiBottomSheet.computeScrollEdgeAlpha(21, 42), 0.001f);
+        assertEquals(1f, UiBottomSheet.computeScrollEdgeAlpha(42, 42), 0.001f);
+        assertEquals(1f, UiBottomSheet.computeScrollEdgeAlpha(500, 42), 0.001f);
+    }
+
+    @Test
+    public void resolveTargetTabHonorsDistanceAndVelocityThresholds() {
+        // Small drag without velocity snaps back
+        assertEquals(1, UiBottomSheet.resolveTargetTab(1, 3, 1.25f, 0.2f));
+        assertEquals(1, UiBottomSheet.resolveTargetTab(1, 3, 0.75f, -0.2f));
+        // Past 35% threshold advances/retreats
+        assertEquals(2, UiBottomSheet.resolveTargetTab(1, 3, 1.36f, 0f));
+        assertEquals(0, UiBottomSheet.resolveTargetTab(1, 3, 0.64f, 0f));
+        // Fast flick advances/retreats even on short drag
+        assertEquals(2, UiBottomSheet.resolveTargetTab(1, 3, 1.08f, 1.5f));
+        assertEquals(0, UiBottomSheet.resolveTargetTab(1, 3, 0.92f, -1.5f));
+        // Clamps cleanly at edges
+        assertEquals(0, UiBottomSheet.resolveTargetTab(0, 3, -0.2f, -2.0f));
+        assertEquals(2, UiBottomSheet.resolveTargetTab(2, 3, 2.2f, 2.0f));
+    }
 }

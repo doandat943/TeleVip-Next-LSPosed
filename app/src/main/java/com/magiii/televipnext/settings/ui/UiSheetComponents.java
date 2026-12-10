@@ -1,0 +1,345 @@
+package com.magiii.televipnext.settings.ui;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/**
+ * Shared, cohesive building blocks for all TeleVip bottom sheets so spacing, typography,
+ * switch dimensions ({@code 48x28dp}), press feedback ({@link UiDesign#attachPressScale}),
+ * ripples, haptics, and RTL mirroring stay 100% uniform across old and new sheets.
+ */
+public final class UiSheetComponents {
+
+    public static final int BUTTON_PRIMARY = 0;
+    public static final int BUTTON_SECONDARY = 1;
+    public static final int BUTTON_DANGER = 2;
+
+    public interface BoolGetter {
+        boolean get();
+    }
+
+    public interface BoolSetter {
+        void set(boolean value);
+    }
+
+    public interface IntGetter {
+        int get();
+    }
+
+    public interface IntSetter {
+        void set(int index);
+    }
+
+    private UiSheetComponents() {}
+
+    public static int dp(Context ctx, float dp) {
+        return Math.round(dp * ctx.getResources().getDisplayMetrics().density);
+    }
+
+    public static LinearLayout.LayoutParams matchWrap() {
+        return new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    public static LinearLayout.LayoutParams wrapWrap() {
+        return new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    public static LinearLayout.LayoutParams topMarginLp(Context ctx, int topDp) {
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.topMargin = dp(ctx, topDp);
+        return lp;
+    }
+
+    public static LinearLayout createCard(Context ctx, UiDesign.Palette p) {
+        LinearLayout card = new LinearLayout(ctx);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(UiDesign.createCardDrawable(p, dp(ctx, p.cardRadiusDp)));
+        card.setClipToOutline(true);
+        return card;
+    }
+
+    public static View createDivider(Context ctx, UiDesign.Palette p) {
+        View div = new View(ctx);
+        div.setBackgroundColor(p.divider);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(ctx, 0.7f)));
+        lp.leftMargin = dp(ctx, 16);
+        lp.rightMargin = dp(ctx, 16);
+        div.setLayoutParams(lp);
+        return div;
+    }
+
+    /**
+     * Adds a standardized switch toggle row to {@code card} with consistent padding, RTL layout,
+     * ripple, {@code 48x28dp} {@link UiDesign.PillSwitchView}, and subtle toggle haptic.
+     */
+    public static UiDesign.PillSwitchView addToggleRow(
+            Context ctx,
+            UiDesign.Palette p,
+            Typeface titleTf,
+            boolean rtl,
+            LinearLayout card,
+            String title,
+            String desc,
+            BoolGetter getter,
+            BoolSetter setter,
+            Runnable onUpdate,
+            boolean withDivider) {
+        if (withDivider) {
+            card.addView(createDivider(ctx, p));
+        }
+
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(ctx, 50));
+        row.setPadding(dp(ctx, 16), dp(ctx, 11), dp(ctx, 16), dp(ctx, 11));
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
+
+        LinearLayout textCol = new LinearLayout(ctx);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+
+        TextView titleTv = new TextView(ctx);
+        titleTv.setText(title);
+        titleTv.setTextColor(p.textPrimary);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        if (titleTf != null) {
+            titleTv.setTypeface(titleTf);
+        }
+        titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        textCol.addView(titleTv, matchWrap());
+
+        if (desc != null && !desc.isEmpty()) {
+            TextView subTv = new TextView(ctx);
+            subTv.setText(desc);
+            subTv.setTextColor(p.textSecondary);
+            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            subTv.setLineSpacing(dp(ctx, 1.5f), 1.0f);
+            subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams subLp = matchWrap();
+            subLp.topMargin = dp(ctx, 2);
+            textCol.addView(subTv, subLp);
+        }
+
+        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(ctx, getter.get(), p);
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(ctx, 48), dp(ctx, 28));
+        if (rtl) {
+            swLp.rightMargin = dp(ctx, 12);
+            row.addView(sw, swLp);
+            row.addView(textCol, textLp);
+        } else {
+            textLp.rightMargin = dp(ctx, 12);
+            row.addView(textCol, textLp);
+            row.addView(sw, swLp);
+        }
+
+        Runnable toggle = () -> {
+            boolean next = !getter.get();
+            setter.set(next);
+            sw.setChecked(next, true);
+            sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            if (onUpdate != null) onUpdate.run();
+        };
+        row.setOnClickListener(v -> toggle.run());
+        sw.setOnClickListener(v -> toggle.run());
+
+        card.addView(row, matchWrap());
+        return sw;
+    }
+
+    /**
+     * Adds a subtle footer hint paragraph inside a card (commonly beneath a master toggle).
+     */
+    public static TextView addCardHint(
+            Context ctx, UiDesign.Palette p, boolean rtl, LinearLayout card, String text) {
+        TextView hintTv = new TextView(ctx);
+        hintTv.setText(text);
+        hintTv.setTextColor(p.textSecondary);
+        hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        hintTv.setLineSpacing(dp(ctx, 2f), 1.0f);
+        hintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        hintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        LinearLayout.LayoutParams hLp = matchWrap();
+        hLp.setMargins(dp(ctx, 16), 0, dp(ctx, 16), dp(ctx, 12));
+        card.addView(hintTv, hLp);
+        return hintTv;
+    }
+
+    /**
+     * Adds a labeled horizontal chip selector row inside {@code card} with press-scale, ripple,
+     * haptic feedback, and returns a {@link Runnable} to re-sync active chip visuals.
+     */
+    public static Runnable addChipSelectorRow(
+            Context ctx,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            LinearLayout card,
+            String label,
+            String[] labels,
+            IntGetter selectedIdxGetter,
+            IntSetter onSelected,
+            boolean withDivider) {
+        if (withDivider) {
+            card.addView(createDivider(ctx, p));
+        }
+        LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(ctx, 16), dp(ctx, 12), dp(ctx, 16), dp(ctx, 12));
+
+        if (label != null && !label.isEmpty()) {
+            TextView titleTv = new TextView(ctx);
+            titleTv.setText(label);
+            titleTv.setTextColor(p.textPrimary);
+            titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+            titleTv.setTypeface(mediumTf);
+            titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            box.addView(titleTv, matchWrap());
+        }
+
+        LinearLayout chipRow = new LinearLayout(ctx);
+        chipRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams crLp = matchWrap();
+        if (label != null && !label.isEmpty()) {
+            crLp.topMargin = dp(ctx, 8);
+        }
+
+        final float chipRadius = dp(ctx, p.usesFloatingChrome ? 11f : 9f);
+        final TextView[] chips = new TextView[labels.length];
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextView chip = new TextView(ctx);
+            chip.setText(labels[i]);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f);
+            chip.setTypeface(mediumTf);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(dp(ctx, 6), dp(ctx, 8), dp(ctx, 6), dp(ctx, 8));
+            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipRadius));
+            UiDesign.attachPressScale(chip);
+            chip.setOnClickListener(v -> {
+                if (selectedIdxGetter.get() != idx) {
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                }
+                onSelected.set(idx);
+            });
+            chips[i] = chip;
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) lp.leftMargin = dp(ctx, 6);
+            chipRow.addView(chip, lp);
+        }
+        box.addView(chipRow, crLp);
+        card.addView(box, matchWrap());
+
+        return () -> {
+            int sel = selectedIdxGetter.get();
+            for (int i = 0; i < chips.length; i++) {
+                boolean active = (i == sel);
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(chipRadius);
+                bg.setColor(active ? p.accentBlue : p.accentSoft);
+                chips[i].setBackground(bg);
+                chips[i].setTextColor(active ? Color.WHITE : p.textPrimary);
+            }
+        };
+    }
+
+    /**
+     * Adds a single-line clickable action row inside {@code card}.
+     */
+    public static TextView addActionRow(
+            Context ctx,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            LinearLayout card,
+            String label,
+            int textColor,
+            boolean withDivider,
+            Runnable onClick) {
+        if (withDivider) {
+            card.addView(createDivider(ctx, p));
+        }
+        TextView tv = new TextView(ctx);
+        tv.setText(label);
+        tv.setTextColor(textColor);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        tv.setTypeface(mediumTf);
+        tv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        tv.setPadding(dp(ctx, 16), dp(ctx, 13), dp(ctx, 16), dp(ctx, 13));
+        tv.setBackground(UiDesign.createRowRipple(p.ripple));
+        tv.setOnClickListener(v -> {
+            if (onClick != null) onClick.run();
+        });
+        card.addView(tv, matchWrap());
+        return tv;
+    }
+
+    /**
+     * Creates a tactile pill button with consistent corner radius, ripple overlay, and press-scale.
+     */
+    public static TextView createActionButton(
+            Context ctx, UiDesign.Palette p, Typeface mediumTf, String text, int style) {
+        TextView btn = new TextView(ctx);
+        btn.setText(text);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        btn.setTypeface(mediumTf);
+        btn.setGravity(Gravity.CENTER);
+        btn.setPadding(dp(ctx, 14), 0, dp(ctx, 14), 0);
+
+        float radius = dp(ctx, p.usesFloatingChrome ? 12f : 10f);
+        if (style == BUTTON_PRIMARY) {
+            btn.setTextColor(Color.WHITE);
+            btn.setBackground(UiDesign.createPrimaryButtonDrawable(p, radius));
+            btn.setForeground(UiDesign.createPillRippleOverlay(Color.argb(46, 255, 255, 255), radius));
+        } else if (style == BUTTON_DANGER) {
+            btn.setTextColor(Color.rgb(229, 72, 77));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(radius);
+            bg.setColor(Color.argb(p.light ? 24 : 36, 229, 72, 77));
+            btn.setBackground(bg);
+            btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
+        } else {
+            btn.setTextColor(p.textPrimary);
+            btn.setBackground(UiDesign.createPillDrawable(p, radius));
+            btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
+        }
+        UiDesign.attachPressScale(btn);
+        return btn;
+    }
+
+    /**
+     * Creates a consistently styled single-line pill {@link EditText} for bottom sheets.
+     */
+    public static EditText createInput(Context ctx, UiDesign.Palette p, boolean rtl, String hint) {
+        EditText et = new EditText(ctx);
+        et.setHint(hint);
+        et.setSingleLine(true);
+        et.setTextColor(p.textPrimary);
+        et.setHintTextColor(p.textSecondary);
+        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        et.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        et.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        et.setPadding(dp(ctx, 12), dp(ctx, 9), dp(ctx, 12), dp(ctx, 9));
+        et.setBackground(UiDesign.createPillDrawable(p, dp(ctx, p.usesFloatingChrome ? 12f : 10f)));
+        return et;
+    }
+}

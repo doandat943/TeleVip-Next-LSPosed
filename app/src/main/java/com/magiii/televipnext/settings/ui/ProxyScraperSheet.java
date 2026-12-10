@@ -81,7 +81,8 @@ public final class ProxyScraperSheet {
             ProxyScraper.VerifyHandle[] activeHandle = new ProxyScraper.VerifyHandle[1];
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.ProxyScraper), 0.90f, 720);
+                    activity, p, mediumTf, Translator.get(Keys.ProxyScraper), 0.90f, 720)
+                    .setFixedHeight(true);
             sheet.enableKeyboardInsets();
             TextView toastView = sheet.attachToastOverlay();
 

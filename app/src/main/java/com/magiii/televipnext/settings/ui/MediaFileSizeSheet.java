@@ -256,44 +256,7 @@ final class MediaFileSizeSheet {
             BoolSetter setter,
             Runnable onUpdate,
             boolean withDivider) {
-        if (withDivider) {
-            card.addView(CreditsSheet.createDivider(activity, p));
-        }
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 11),
-                CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 11));
-        row.setMinimumHeight(CreditsSheet.dp(activity, 48));
-        row.setBackground(UiDesign.createRowRipple(p.ripple));
-
-        TextView titleTv = new TextView(activity);
-        titleTv.setText(Translator.get(titleKey));
-        titleTv.setTextColor(p.textPrimary);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-
-        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, getter.get(), p);
-        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
-                CreditsSheet.dp(activity, 48), CreditsSheet.dp(activity, 28));
-        if (rtl) {
-            swLp.rightMargin = CreditsSheet.dp(activity, 14);
-            row.addView(sw, swLp);
-            row.addView(titleTv, textLp);
-        } else {
-            textLp.rightMargin = CreditsSheet.dp(activity, 14);
-            row.addView(titleTv, textLp);
-            row.addView(sw, swLp);
-        }
-
-        row.setOnClickListener(v -> {
-            boolean next = !sw.isChecked();
-            sw.setChecked(next, true);
-            setter.set(next);
-            onUpdate.run();
-        });
-        card.addView(row);
+        UiSheetComponents.addToggleRow(activity, p, null, rtl, card,
+                Translator.get(titleKey), null, getter::get, setter::set, onUpdate, withDivider);
     }
 }

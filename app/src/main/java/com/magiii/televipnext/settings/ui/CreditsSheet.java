@@ -88,7 +88,8 @@ public final class CreditsSheet {
             ContributorsRepository.Listener[] contribListenerHolder = new ContributorsRepository.Listener[1];
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.CreditsTitle), 0.86f, 720);
+                    activity, p, mediumTf, Translator.get(Keys.CreditsTitle), 0.86f, 720)
+                    .setFixedHeight(true);
             Dialog dialog = sheet.dialog;
             dialog.setOnDismissListener(d -> {
                 if (updateListenerHolder[0] != null) {
