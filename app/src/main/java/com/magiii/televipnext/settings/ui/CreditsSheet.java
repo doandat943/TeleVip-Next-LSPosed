@@ -498,11 +498,6 @@ public final class CreditsSheet {
         valTv.setPadding(dp(activity, 10), dp(activity, 4), dp(activity, 10), dp(activity, 4));
 
         bindUpdateStatusPill(valTv, pillBg, p, UpdateManager.getState(), UpdateManager.getLatestRelease());
-        if (updateListenerHolder[0] != null) {
-            UpdateManager.removeListener(updateListenerHolder[0]);
-        }
-        updateListenerHolder[0] = (state, release) -> bindUpdateStatusPill(valTv, pillBg, p, state, release);
-        UpdateManager.addListener(updateListenerHolder[0]);
 
         LinearLayout.LayoutParams checkTextLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         LinearLayout.LayoutParams valLp = new LinearLayout.LayoutParams(
@@ -519,7 +514,83 @@ public final class CreditsSheet {
         checkRow.setOnClickListener(v -> UpdateManager.onCheckRowClicked(activity));
         card.addView(checkRow);
 
-        // Row 2: Auto-Check & Download Updates
+        // Row 2: In-Panel What's New / Changelog preview (FR-046)
+        card.addView(createDivider(activity, p));
+        LinearLayout changelogRow = new LinearLayout(activity);
+        changelogRow.setOrientation(LinearLayout.VERTICAL);
+        changelogRow.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 12));
+        changelogRow.setBackground(UiDesign.createRowRipple(p.ripple));
+
+        LinearLayout changelogHeader = new LinearLayout(activity);
+        changelogHeader.setOrientation(LinearLayout.HORIZONTAL);
+        changelogHeader.setGravity(Gravity.CENTER_VERTICAL);
+
+        final TextView changelogTitle = new TextView(activity);
+        changelogTitle.setTextColor(p.textPrimary);
+        changelogTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        changelogTitle.setTypeface(mediumTf);
+        changelogTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        changelogTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+
+        final TextView changelogAction = new TextView(activity);
+        changelogAction.setText(Translator.get(Keys.UpdateWhatsNewViewFull));
+        changelogAction.setTextColor(p.accentBlue);
+        changelogAction.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        changelogAction.setTypeface(mediumTf);
+        changelogAction.setSingleLine(true);
+
+        LinearLayout.LayoutParams chTitleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (rtl) {
+            changelogHeader.addView(changelogAction);
+            changelogHeader.addView(changelogTitle, chTitleLp);
+        } else {
+            changelogHeader.addView(changelogTitle, chTitleLp);
+            changelogHeader.addView(changelogAction);
+        }
+        changelogRow.addView(changelogHeader);
+
+        final TextView changelogSnippet = new TextView(activity);
+        changelogSnippet.setTextColor(p.textSecondary);
+        changelogSnippet.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        changelogSnippet.setLineSpacing(dp(activity, 2), 1.0f);
+        changelogSnippet.setMaxLines(4);
+        changelogSnippet.setEllipsize(TextUtils.TruncateAt.END);
+        changelogSnippet.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        changelogSnippet.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        LinearLayout.LayoutParams snipLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        snipLp.topMargin = dp(activity, 4);
+        changelogRow.addView(changelogSnippet, snipLp);
+
+        Runnable bindChangelogPreview = () -> {
+            UpdateManager.ReleaseInfo rel = UpdateManager.getCachedOrLatestRelease();
+            if (rel != null && !TextUtils.isEmpty(rel.changelog)) {
+                String tagSuffix = !TextUtils.isEmpty(rel.tag) ? (" · " + rel.tag) : "";
+                changelogTitle.setText(Translator.get(Keys.UpdateWhatsNewTitle) + tagSuffix);
+                changelogSnippet.setText(formatChangelogSnippet(rel.changelog));
+                changelogAction.setVisibility(View.VISIBLE);
+                changelogRow.setOnClickListener(v ->
+                        UpdateReleaseDialog.showChangelogOnly(activity, rel.tag, rel.changelog));
+            } else {
+                changelogTitle.setText(Translator.get(Keys.UpdateWhatsNewTitle));
+                changelogSnippet.setText(Translator.get(Keys.UpdateWhatsNewEmpty));
+                changelogAction.setVisibility(View.GONE);
+                changelogRow.setOnClickListener(v -> UpdateManager.onCheckRowClicked(activity));
+            }
+        };
+        bindChangelogPreview.run();
+
+        if (updateListenerHolder[0] != null) {
+            UpdateManager.removeListener(updateListenerHolder[0]);
+        }
+        updateListenerHolder[0] = (state, release) -> {
+            bindUpdateStatusPill(valTv, pillBg, p, state, release);
+            bindChangelogPreview.run();
+        };
+        UpdateManager.addListener(updateListenerHolder[0]);
+        card.addView(changelogRow);
+
+        // Row 3: Auto-Check & Download Updates
         card.addView(createDivider(activity, p));
         boolean autoEnabled = !ConfigPreferences.contains(Keys.AutoUpdateCheck)
                 || ConfigPreferences.getBoolean(Keys.AutoUpdateCheck);
@@ -528,6 +599,25 @@ public final class CreditsSheet {
                 autoEnabled, next -> ConfigPreferences.putBoolean(Keys.AutoUpdateCheck, next)));
 
         return card;
+    }
+
+    static String formatChangelogSnippet(String rawChangelog) {
+        if (rawChangelog == null || rawChangelog.trim().isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        int lines = 0;
+        for (String line : rawChangelog.split("\\r?\\n")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) continue;
+            // Strip leading markdown header markers and excessive decoration
+            while (trimmed.startsWith("#")) trimmed = trimmed.substring(1).trim();
+            trimmed = trimmed.replace("**", "").replace("__", "");
+            if (trimmed.isEmpty()) continue;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(trimmed);
+            lines++;
+            if (lines >= 4) break;
+        }
+        return sb.toString();
     }
 
     private static View buildLanguageCard(

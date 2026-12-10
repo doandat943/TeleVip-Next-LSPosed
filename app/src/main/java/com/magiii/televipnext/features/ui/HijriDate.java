@@ -6,6 +6,7 @@ import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.calendar.CalendarDate;
 import com.magiii.televipnext.calendar.ConverterCalendar;
+import com.magiii.televipnext.features.messages.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
@@ -120,6 +121,7 @@ public class HijriDate {
             CalendarDate dateCalendar = null;
             String timePattern = MessageTimeModifier.isSecondsEnabled() ? "hh:mm:ss a" : "hh:mm a";
             SimpleDateFormat sdfTime = new SimpleDateFormat(timePattern, Locale.getDefault());
+            sdfTime.setTimeZone(MessageTimeConfig.resolveTimeZone());
             String dateHour = null;
 
             if (date instanceof Long) {

@@ -611,6 +611,26 @@ public final class UpdateManager {
         }
     }
 
+    /**
+     * Returns the latest in-memory {@link ReleaseInfo} or falls back to the last cached GitHub
+     * Release JSON stored in preferences so the Updates panel can show release notes offline (FR-046).
+     */
+    public static ReleaseInfo getCachedOrLatestRelease() {
+        ReleaseInfo mem = latestRelease;
+        if (mem != null && !TextUtils.isEmpty(mem.changelog)) {
+            return mem;
+        }
+        try {
+            if (ConfigPreferences.isInitialized()) {
+                String cached = ConfigPreferences.getString(PREF_CACHED_JSON);
+                ReleaseInfo parsed = parseReleaseJson(cached);
+                if (parsed != null) return parsed;
+            }
+        } catch (Throwable ignored) {
+        }
+        return mem;
+    }
+
     private static ReleaseInfo parseReleaseJson(String raw) {
         if (TextUtils.isEmpty(raw)) return null;
         try {

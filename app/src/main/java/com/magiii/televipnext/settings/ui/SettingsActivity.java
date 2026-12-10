@@ -1726,6 +1726,7 @@ public class SettingsActivity {
         String key = item.getKey();
         boolean isChannel = Keys.DeveloperChannel.equals(key);
         boolean isRestart = Keys.RestartApp.equals(key);
+        boolean isFactoryReset = Keys.FactoryResetSettings.equals(key);
         boolean isCalendar = Keys.Calendar.equals(key);
         boolean isDownloadSpeed = Keys.DownloadSpeed.equals(key);
         boolean isAlwaysShowProxy = Keys.AlwaysShowProxy.equals(key);
@@ -1733,14 +1734,17 @@ public class SettingsActivity {
 
         ImageView iconBadge = null;
         LinearLayout.LayoutParams iconLp = null;
-        if (isChannel || isRestart) {
+        if (isChannel || isRestart || isFactoryReset) {
             iconBadge = new ImageView(context);
             if (isChannel) {
                 iconBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
                         p, p.accentBlue, dp(9), UiDesign.ICON_TELEGRAM, Color.WHITE));
-            } else {
+            } else if (isRestart) {
                 iconBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
                         p, Color.rgb(229, 72, 77), dp(9), UiDesign.ICON_RESTART, Color.WHITE));
+            } else {
+                iconBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+                        p, Color.rgb(220, 38, 38), dp(9), UiDesign.ICON_RESTART, Color.WHITE));
             }
             iconLp = new LinearLayout.LayoutParams(dp(32), dp(32));
         }
@@ -1752,10 +1756,10 @@ public class SettingsActivity {
         TextView titleTv = new TextView(context);
         titleTv.setText(Translator.get(key));
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-        titleTv.setTextColor(isChannel ? p.accentBlue : p.textPrimary);
+        titleTv.setTextColor(isChannel ? p.accentBlue : (isFactoryReset ? Color.rgb(229, 72, 77) : p.textPrimary));
         titleTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        if (isChannel || isRestart) {
+        if (isChannel || isRestart || isFactoryReset) {
             titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         }
         textCol.addView(titleTv);
@@ -1791,7 +1795,8 @@ public class SettingsActivity {
                 options = new String[]{
                         Translator.get(Keys.Gregorian),
                         Translator.get(Keys.Hijri),
-                        Translator.get(Keys.Persian)
+                        Translator.get(Keys.Persian),
+                        Translator.get(Keys.Lunisolar)
                 };
             } else if (isDownloadSpeed) {
                 options = new String[]{
@@ -1923,6 +1928,8 @@ public class SettingsActivity {
                 });
             } else if (isRestart) {
                 row.setOnClickListener(v -> restartHostApp(row));
+            } else if (isFactoryReset) {
+                row.setOnClickListener(v -> confirmAndFactoryReset());
             }
         }
 
@@ -1958,6 +1965,24 @@ public class SettingsActivity {
 
     private void restartHostApp(View anchor) {
         RestartTrampolineActivity.restartHost(Utils.getCurrentActivity());
+    }
+
+    private void confirmAndFactoryReset() {
+        try {
+            new UiDialog.Builder(context)
+                    .setTitle(Translator.get(Keys.FactoryResetConfirmTitle))
+                    .setMessage(Translator.get(Keys.FactoryResetConfirmMessage))
+                    .setPositiveButton(Translator.get(Keys.FactoryResetConfirmAction), () -> {
+                        if (com.magiii.televipnext.core.config.SettingsBackupManager.factoryResetAllSettings()) {
+                            onDesignChanged();
+                            showFloatingToast(Translator.get(Keys.FactoryResetSuccess), 2400L);
+                        }
+                    })
+                    .setNegativeButton(Translator.get(Keys.Cancel), null)
+                    .show();
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
     }
 
     private TextView createHeaderDevBadge(UiDesign.Palette p) {

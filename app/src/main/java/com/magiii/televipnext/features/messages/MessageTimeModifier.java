@@ -553,6 +553,8 @@ public class MessageTimeModifier {
                 ConfigManager.showMessageId != null &&
                         ConfigManager.showMessageId.isEnable();
         boolean showSeconds = isSecondsEnabled();
+        MessageTimeConfig.State customTimeState = MessageTimeConfig.load();
+        boolean customTimeActive = customTimeState != null && customTimeState.isEffective();
 
         try {
             MessageObject msg = new MessageObject(messageObject);
@@ -563,10 +565,19 @@ public class MessageTimeModifier {
                 return;
 
             boolean hasDeletedFlag = (message.getFlags() & ShowDeletedMessages.FLAG_DELETED) != 0;
-            if (!id && !hasDeletedFlag && !showSeconds)
+            if (!id && !hasDeletedFlag && !showSeconds && !customTimeActive)
                 return;
 
-            if (showSeconds) {
+            if (customTimeActive) {
+                int date = message.getDate();
+                if (date > 0 && date < 0x7ffffff0) {
+                    String formatted = MessageTimeConfig.formatEpochSeconds(
+                            customTimeState, date, showSeconds, java.util.Locale.getDefault());
+                    if (formatted != null && !formatted.isEmpty()) {
+                        replaceBaseTimeToken(cellObject, formatted);
+                    }
+                }
+            } else if (showSeconds) {
                 int date = message.getDate();
                 if (date > 0 && date < 0x7ffffff0) {
                     appendSecondsToTime(cellObject, ((date % 60) + 60) % 60);
@@ -598,6 +609,64 @@ public class MessageTimeModifier {
             Logger.e(e);
         }
 
+    }
+
+    /**
+     * Replaces the trailing HH:mm(:ss)( AM/PM) timestamp inside {@code currentTimeString}
+     * with a custom formatted time string while preserving any prefix (such as "edited")
+     * and recalculating cell time widths.
+     */
+    private static void replaceBaseTimeToken(Object object, String replacement) {
+        if (replacement == null || replacement.isEmpty()) return;
+        ChatMessageCell cell = new ChatMessageCell(object);
+        SpannableStringBuilder time = convertToStringBuilder(cell.getCurrentTimeString());
+        if (time == null || time.length() == 0) return;
+
+        int replaceStart = findTrailingTimeStart(time);
+        if (replaceStart < 0) replaceStart = 0;
+
+        CharSequence oldSegment = time.subSequence(replaceStart, time.length());
+        if (replacement.contentEquals(oldSegment)) return;
+
+        TextPaint paint = Theme.getTextPaint();
+        if (paint == null) {
+            paint = getFallbackTimePaint(object);
+        }
+        float oldWidth = paint != null ? paint.measureText(oldSegment, 0, oldSegment.length()) : 0f;
+        float newWidth = paint != null ? paint.measureText(replacement) : 0f;
+
+        time.replace(replaceStart, time.length(), replacement);
+        cell.setCurrentTimeString(time);
+
+        if (paint != null) {
+            int delta = (int) Math.ceil(newWidth - oldWidth);
+            if (delta != 0) {
+                cell.setTimeTextWidth(Math.max(0, cell.getTimeTextWidth() + delta));
+                cell.setTimeWidth(Math.max(0, cell.getTimeWidth() + delta));
+            }
+        }
+    }
+
+    static int findTrailingTimeStart(CharSequence time) {
+        if (time == null || time.length() < 4) return -1;
+        for (int colonIdx = time.length() - 3; colonIdx >= 1; colonIdx--) {
+            if (time.charAt(colonIdx) != ':') continue;
+            char base = digitZeroBase(time.charAt(colonIdx - 1));
+            if (base == 0) continue;
+            if (digitZeroBase(time.charAt(colonIdx + 1)) != base
+                    || digitZeroBase(time.charAt(colonIdx + 2)) != base) {
+                continue;
+            }
+            int hourStart = colonIdx - 1;
+            if (hourStart > 0 && digitZeroBase(time.charAt(hourStart - 1)) == base) {
+                hourStart--;
+            }
+            if (hourStart > 0 && time.charAt(hourStart - 1) == ':') {
+                continue;
+            }
+            return hourStart;
+        }
+        return -1;
     }
 
     /**

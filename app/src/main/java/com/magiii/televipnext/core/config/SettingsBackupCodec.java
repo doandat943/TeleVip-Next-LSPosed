@@ -130,6 +130,8 @@ public final class SettingsBackupCodec {
         allow(Keys.AutoReplyData, ValueType.STRING, CAT_MESSAGES);
         allow(Keys.LockMuteToggle, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.HideBottomMuteBar, ValueType.BOOLEAN, CAT_MESSAGES);
+        allow(Keys.CustomMessageTimeFormat, ValueType.BOOLEAN, CAT_MESSAGES);
+        allow(Keys.MessageTimeFormatData, ValueType.STRING, CAT_MESSAGES);
         allow(Keys.ChatNotesShowBanner, ValueType.BOOLEAN, CAT_MESSAGES);
 
         // Media & File Size
@@ -166,7 +168,10 @@ public final class SettingsBackupCodec {
         allow(Keys.EnableNewsFeed, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideBottomTabSettingsCalls, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideBottomTabProfile, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.BottomTabsChatsFirst, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideNewChatButton, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.HideStoryCameraFab, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.QuickSettingsInMainMenu, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HidePinnedMessages, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisableChannelSwipeBack, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisableProfileSwipeBack, ValueType.BOOLEAN, CAT_APPEARANCE);
@@ -174,6 +179,7 @@ public final class SettingsBackupCodec {
         allow(Keys.HideProxySponsor, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideSponsoredAds, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ShowUserID, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.ProfileIdAtTop, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ShowMutualContactBadge, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ShowTimeSeconds, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisableNumberRounding, ValueType.BOOLEAN, CAT_APPEARANCE);
@@ -216,6 +222,27 @@ public final class SettingsBackupCodec {
 
     private static void allow(String key, ValueType type, String category) {
         ALLOWLIST.put(key, new PrefSpec(key, type, category));
+    }
+
+    /**
+     * Returns all portable configuration keys that should be cleared during a Factory Reset (FR-058),
+     * while preserving personal account-scoped data (Vault database, Bookmarks, Hidden Chats vault,
+     * Local Pinned Dialogs, and Local Folder Order).
+     */
+    public static Set<String> getAllSettingsResetKeys() {
+        Set<String> keys = new LinkedHashSet<>(ALLOWLIST.keySet());
+        keys.add(Keys.MessageFilters);
+        keys.add(Keys.MessageFiltersData);
+        keys.add(Keys.TranslatorProvider);
+        keys.add(Keys.TranslatorProviderData);
+        keys.add(Keys.AiPlatform);
+        keys.add(Keys.AiPlatformData);
+        keys.add(Keys.AiActionsData);
+        keys.add(Keys.CustomAppFont);
+        keys.add(Keys.MessageContextMenu);
+        keys.add(Keys.KeywordHighlight);
+        keys.add(Keys.AutoReply);
+        return Collections.unmodifiableSet(keys);
     }
 
     private SettingsBackupCodec() {}

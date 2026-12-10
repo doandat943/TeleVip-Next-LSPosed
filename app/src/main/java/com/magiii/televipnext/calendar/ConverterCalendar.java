@@ -1,6 +1,8 @@
 package com.magiii.televipnext.calendar;
 
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.design.atmosphere.LunarCalendar;
+import com.magiii.televipnext.features.messages.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -13,15 +15,26 @@ import java.time.chrono.HijrahDate;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
+import java.util.TimeZone;
 
 import ir.huri.jcal.JalaliCalendar;
 
 public class ConverterCalendar {
 
+    public static final int CALENDAR_GREGORIAN = 0;
+    public static final int CALENDAR_HIJRI = 1;
+    public static final int CALENDAR_PERSIAN = 2;
+    public static final int CALENDAR_LUNISOLAR = 3;
+
+    private static ZoneId activeZoneId() {
+        TimeZone tz = MessageTimeConfig.resolveTimeZone();
+        return tz != null ? tz.toZoneId() : ZoneId.systemDefault();
+    }
+
     public static HijrahDate toHijri(long date) {
         ZonedDateTime zdt = Instant
                 .ofEpochMilli(date)
-                .atZone(ZoneId.systemDefault());
+                .atZone(activeZoneId());
 
         return HijrahDate.from(zdt);
     }
@@ -30,7 +43,7 @@ public class ConverterCalendar {
     public static HijrahDate toHijri(Calendar calendar) {
         ZonedDateTime zdt = Instant
                 .ofEpochMilli(calendar.getTimeInMillis())
-                .atZone(ZoneId.systemDefault());
+                .atZone(activeZoneId());
 
         return HijrahDate.from(zdt);
     }
@@ -38,13 +51,13 @@ public class ConverterCalendar {
     public static HijrahDate toHijri(Date date) {
         ZonedDateTime zdt = Instant
                 .ofEpochMilli(date.getTime())
-                .atZone(ZoneId.systemDefault());
+                .atZone(activeZoneId());
 
         return HijrahDate.from(zdt);
     }
 
     public static JalaliCalendar toJalali(long date) {
-        Calendar calendar = Calendar.getInstance();
+        Calendar calendar = Calendar.getInstance(MessageTimeConfig.resolveTimeZone());
         calendar.setTimeInMillis(date);
 
         return new JalaliCalendar(calendar.getTime());
@@ -59,46 +72,67 @@ public class ConverterCalendar {
         return new JalaliCalendar(date);
     }
 
+    public static LunarCalendar.LunarDate toLunar(long dateMs) {
+        TimeZone tz = MessageTimeConfig.resolveTimeZone();
+        Calendar cal = Calendar.getInstance(tz);
+        cal.setTimeInMillis(dateMs);
+        double tzHours = tz.getOffset(dateMs) / 3_600_000.0;
+        return LunarCalendar.fromGregorian(
+                cal.get(Calendar.YEAR),
+                cal.get(Calendar.MONTH) + 1,
+                cal.get(Calendar.DAY_OF_MONTH),
+                tzHours);
+    }
+
+    public static LunarCalendar.LunarDate toLunar(Calendar calendar) {
+        return toLunar(calendar.getTimeInMillis());
+    }
+
+    public static LunarCalendar.LunarDate toLunar(Date date) {
+        return toLunar(date.getTime());
+    }
+
     public static CalendarDate toCalendar(long date) {
-        if (ConfigManager.customCalendar == null){
-            Calendar calendar = Calendar.getInstance();
-            calendar.setTimeInMillis(date);
-            return new CalendarDate(calendar);
-        }
-        if (ConfigManager.customCalendar.getCustomCalendar() == 1) {
+        return toCalendar(date, ConfigManager.customCalendar != null
+                ? ConfigManager.customCalendar.getCustomCalendar() : CALENDAR_GREGORIAN);
+    }
+
+    public static CalendarDate toCalendar(long date, int calendarType) {
+        if (calendarType == CALENDAR_HIJRI) {
             return new CalendarDate(toHijri(date));
-        } else if (ConfigManager.customCalendar.getCustomCalendar() == 2) {
+        } else if (calendarType == CALENDAR_PERSIAN) {
             return new CalendarDate(toJalali(date));
+        } else if (calendarType == CALENDAR_LUNISOLAR) {
+            return new CalendarDate(toLunar(date));
         }
-        Calendar calendar = Calendar.getInstance();
+        Calendar calendar = Calendar.getInstance(MessageTimeConfig.resolveTimeZone());
         calendar.setTimeInMillis(date);
         return new CalendarDate(calendar);
     }
 
     public static CalendarDate toCalendar(Date date) {
-        if (ConfigManager.customCalendar.getCustomCalendar() == 1) {
-            return new CalendarDate(toHijri(date));
-        } else if (ConfigManager.customCalendar.getCustomCalendar() == 2) {
-            return new CalendarDate(toJalali(date));
-        }
-        return null;
+        if (date == null) return null;
+        return toCalendar(date.getTime());
     }
 
     public static CalendarDate toCalendar(Calendar calendar) {
-        if (ConfigManager.customCalendar == null){
-            return new CalendarDate(calendar);
-        }
-        if (ConfigManager.customCalendar.getCustomCalendar() == 1) {
+        if (calendar == null) return null;
+        int mode = ConfigManager.customCalendar != null
+                ? ConfigManager.customCalendar.getCustomCalendar() : CALENDAR_GREGORIAN;
+        if (mode == CALENDAR_HIJRI) {
             return new CalendarDate(toHijri(calendar));
-        } else if (ConfigManager.customCalendar.getCustomCalendar() == 2) {
+        } else if (mode == CALENDAR_PERSIAN) {
             return new CalendarDate(toJalali(calendar));
+        } else if (mode == CALENDAR_LUNISOLAR) {
+            return new CalendarDate(toLunar(calendar));
         }
         return new CalendarDate(calendar);
     }
 
     public static String formatDate(long date) {
         try {
-            Calendar now = Calendar.getInstance();
+            TimeZone tz = MessageTimeConfig.resolveTimeZone();
+            Calendar now = Calendar.getInstance(tz);
             now.setTimeInMillis(System.currentTimeMillis());
             CalendarDate rightNow = ConverterCalendar.toCalendar(now);
 
@@ -108,6 +142,7 @@ public class ConverterCalendar {
 
             String timePattern = MessageTimeModifier.isSecondsEnabled() ? "hh:mm:ss a" : "hh:mm a";
             SimpleDateFormat sdf = new SimpleDateFormat(timePattern, Locale.getDefault());
+            sdf.setTimeZone(tz);
             String dateHour = sdf.format(new Date(date));
 
             rightNow = ConverterCalendar.toCalendar(date);

@@ -12,6 +12,7 @@ import com.magiii.televipnext.BuildConfig;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.chats.AutoReplyConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.ghost.HidePhone;
@@ -20,6 +21,9 @@ import com.magiii.televipnext.features.messages.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
+import com.magiii.televipnext.features.messages.KeywordHighlightConfig;
+import com.magiii.televipnext.features.messages.MessageMenuConfig;
+import com.magiii.televipnext.features.messages.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
 import com.magiii.televipnext.features.privacy.CleanLinksHooks;
@@ -82,6 +86,18 @@ public final class SettingsBackupManager {
 
         reloadAllInMemoryConfigs();
         return new RestoreResult(true, plan.appliedSettingCount);
+    }
+
+    /**
+     * Resets all TeleVip Next settings back to clean defaults (FR-058) while keeping personal
+     * account data (Vault SQLite database, Bookmarks, Hidden Chats Vault, Pinned Chats) untouched.
+     */
+    public static boolean factoryResetAllSettings() {
+        if (!ConfigPreferences.isInitialized()) return false;
+        boolean written = ConfigPreferences.applyBatch(null, SettingsBackupCodec.getAllSettingsResetKeys());
+        if (!written) return false;
+        reloadAllInMemoryConfigs();
+        return true;
     }
 
     /**
@@ -148,6 +164,10 @@ public final class SettingsBackupManager {
         safeRun(AutoSplitConfig::invalidateCache);
         safeRun(CleanLinksConfig::invalidateCache);
         safeRun(StoragePathConfig::invalidateCache);
+        safeRun(MessageMenuConfig::invalidateCache);
+        safeRun(KeywordHighlightConfig::invalidateCache);
+        safeRun(AutoReplyConfig::invalidateCache);
+        safeRun(MessageTimeConfig::invalidateCache);
         safeRun(MessageTimeModifier::refreshAllVisibleDeletedCells);
         safeRun(MessageFilterConfig::reloadFromPrefs);
         safeRun(AiConfig::reloadFromPrefs);

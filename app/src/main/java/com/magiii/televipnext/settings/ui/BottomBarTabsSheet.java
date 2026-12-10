@@ -249,6 +249,18 @@ final class BottomBarTabsSheet {
                     v -> BottomBarTabsConfig.setProfileHidden(v == 1),
                     refreshAll));
 
+            if (newsSupported) {
+                final UiDesign.PillSwitchView chatsFirstSw = UiSheetComponents.addToggleRow(
+                        activity, p, mediumTf, rtl, slotsCard,
+                        Translator.get(Keys.BottomTabsChatsFirst),
+                        Translator.get(Keys.BottomTabsChatsFirstDesc),
+                        BottomBarTabsConfig::isChatsBeforeNews,
+                        BottomBarTabsConfig::setChatsBeforeNews,
+                        refreshAll,
+                        true);
+                syncTasks.add(() -> chatsFirstSw.setChecked(BottomBarTabsConfig.isChatsBeforeNews(), false));
+            }
+
             slotsCard.addView(CreditsSheet.createDivider(activity, p));
             resetRow.setOrientation(LinearLayout.HORIZONTAL);
             resetRow.setGravity(Gravity.CENTER);
@@ -305,7 +317,7 @@ final class BottomBarTabsSheet {
         PreviewTab profileTab = cfg.isSlot4Hidden()
                 ? null : new PreviewTab(Translator.get(Keys.HideBottomTabProfile), false);
 
-        if (newsSupported && cfg.slot2Mode == BottomBarTabsConfig.SLOT2_NEWS) {
+        if (newsSupported && cfg.slot2Mode == BottomBarTabsConfig.SLOT2_NEWS && !cfg.chatsBeforeNews) {
             if (slot2Tab != null) tabs.add(slot2Tab);
             tabs.add(chatsTab);
         } else {

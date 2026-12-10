@@ -110,6 +110,7 @@ public class HideBottomBarTabs {
     private static final ThreadLocal<Object> TEMP_SHOW_CALLS_UC = new ThreadLocal<>();
     private static final ThreadLocal<Object> CURRENT_OVERFLOW_DIALOGS = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> SETTINGS_ADDED_IN_MENU = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> TELEVIP_ADDED_IN_MENU = new ThreadLocal<>();
 
     private static String tabsField;
     private static String tabsViewField;
@@ -189,6 +190,15 @@ public class HideBottomBarTabs {
 
     public static boolean shouldEnsureSettingsInOverflow() {
         return !isNativeLocked() && BottomBarTabsConfig.shouldEnsureSettingsInOverflow();
+    }
+
+    public static boolean isChatsBeforeNewsEnabled() {
+        return !isNativeLocked() && BottomBarTabsConfig.isChatsBeforeNews();
+    }
+
+    public static boolean isQuickTeleVipInMainMenuEnabled() {
+        return ConfigManager.quickSettingsInMainMenu == null
+                || ConfigManager.quickSettingsInMainMenu.isEnable();
     }
 
     static TabLayout resolveTabLayout(
@@ -330,14 +340,14 @@ public class HideBottomBarTabs {
                     if (checkOptionalTabsMethod != null) {
                         invokeNoArgIfExists(mainTabs, checkOptionalTabsMethod);
                     }
-                    if (isAnyTabHidden() || hasAppliedHiddenState) {
+                    if (isAnyTabHidden() || hasAppliedHiddenState || isChatsBeforeNewsEnabled()) {
                         applyToInstance(mainTabs, false);
                     }
                 } catch (Throwable t) {
                     Logger.e(t);
                 }
             }
-            hasAppliedHiddenState = isAnyTabHidden();
+            hasAppliedHiddenState = isAnyTabHidden() || isChatsBeforeNewsEnabled();
         });
     }
 
@@ -362,7 +372,9 @@ public class HideBottomBarTabs {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
                         registerInstance(param.thisObject);
-                        if (isAnyTabHidden()) applyToInstance(param.thisObject, false);
+                        if (isAnyTabHidden() || isChatsBeforeNewsEnabled()) {
+                            applyToInstance(param.thisObject, false);
+                        }
                     }
                 });
             }
@@ -494,10 +506,13 @@ public class HideBottomBarTabs {
         HMethod.hookMethod(dialogsCls, showOverflowMenuMethod, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (!shouldEnsureSettingsInOverflow()) return;
+                boolean ensureSettings = shouldEnsureSettingsInOverflow();
+                boolean quickTeleVip = isQuickTeleVipInMainMenuEnabled();
+                if (!ensureSettings && !quickTeleVip) return;
                 CURRENT_OVERFLOW_DIALOGS.set(param.thisObject);
-                SETTINGS_ADDED_IN_MENU.set(Boolean.FALSE);
-                if (showCallsTabField != null) {
+                SETTINGS_ADDED_IN_MENU.set(ensureSettings ? Boolean.FALSE : Boolean.TRUE);
+                TELEVIP_ADDED_IN_MENU.set(quickTeleVip ? Boolean.FALSE : Boolean.TRUE);
+                if (ensureSettings && showCallsTabField != null) {
                     Object uc = resolveUserConfig(param.thisObject);
                     if (uc != null) {
                         try {
@@ -515,6 +530,7 @@ public class HideBottomBarTabs {
             protected void afterMethod(MethodHookParam param) {
                 CURRENT_OVERFLOW_DIALOGS.remove();
                 SETTINGS_ADDED_IN_MENU.remove();
+                TELEVIP_ADDED_IN_MENU.remove();
                 Object uc = TEMP_SHOW_CALLS_UC.get();
                 if (uc != null) {
                     TEMP_SHOW_CALLS_UC.remove();
@@ -564,15 +580,32 @@ public class HideBottomBarTabs {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 Object dialogs = CURRENT_OVERFLOW_DIALOGS.get();
-                if (dialogs == null || Boolean.TRUE.equals(SETTINGS_ADDED_IN_MENU.get())) return;
-                SETTINGS_ADDED_IN_MENU.set(Boolean.TRUE);
-                try {
-                    Context ctx = Utils.getCurrentActivity();
-                    Set<Integer> iconIds = getSettingsIconResIds(ctx);
-                    int iconRes = iconIds.isEmpty() ? 0 : iconIds.iterator().next();
-                    invokeAddIconItem(param.thisObject, iconRes, resolveSettingsLabel(ctx), () -> openSettings(dialogs));
-                } catch (Throwable t) {
-                    Logger.e(t);
+                if (dialogs == null) return;
+                Context ctx = Utils.getCurrentActivity();
+                Set<Integer> iconIds = getSettingsIconResIds(ctx);
+                int iconRes = iconIds.isEmpty() ? 0 : iconIds.iterator().next();
+                if (!Boolean.TRUE.equals(SETTINGS_ADDED_IN_MENU.get())) {
+                    SETTINGS_ADDED_IN_MENU.set(Boolean.TRUE);
+                    try {
+                        invokeAddIconItem(param.thisObject, iconRes, resolveSettingsLabel(ctx), () -> openSettings(dialogs));
+                    } catch (Throwable t) {
+                        Logger.e(t);
+                    }
+                }
+                if (!Boolean.TRUE.equals(TELEVIP_ADDED_IN_MENU.get())) {
+                    TELEVIP_ADDED_IN_MENU.set(Boolean.TRUE);
+                    try {
+                        String label = com.magiii.televipnext.language.Translator.getOrDefault(
+                                com.magiii.televipnext.language.Keys.SettingsTitle, "TeleVip Next");
+                        invokeAddIconItem(param.thisObject, iconRes, label, () -> {
+                            SettingsController controller = SettingsManager.getSettingsController();
+                            if (controller != null) {
+                                AndroidUtilities.runOnUIThread(controller::openView);
+                            }
+                        });
+                    } catch (Throwable t) {
+                        Logger.e(t);
+                    }
                 }
             }
         });
@@ -914,6 +947,31 @@ public class HideBottomBarTabs {
                 setViewVisibility(tabs[layout.idxProfile], visProfile);
                 if (layout.idxFeed >= 0 && tabs.length > layout.idxFeed) {
                     setViewVisibility(tabs[layout.idxFeed], visFeed);
+                }
+            }
+
+            if (tabsView instanceof android.view.ViewGroup
+                    && layout.feedFirstLayout
+                    && layout.idxChats >= 0 && layout.idxFeed >= 0
+                    && tabs.length > Math.max(layout.idxChats, layout.idxFeed)
+                    && tabs[layout.idxChats] instanceof View
+                    && tabs[layout.idxFeed] instanceof View) {
+                android.view.ViewGroup tabsGroup = (android.view.ViewGroup) tabsView;
+                View chatsTabView = (View) tabs[layout.idxChats];
+                View feedTabView = (View) tabs[layout.idxFeed];
+                int chatsChildIdx = tabsGroup.indexOfChild(chatsTabView);
+                int feedChildIdx = tabsGroup.indexOfChild(feedTabView);
+                if (chatsChildIdx >= 0 && feedChildIdx >= 0) {
+                    boolean wantChatsFirst = isChatsBeforeNewsEnabled() && visFeed;
+                    if (wantChatsFirst && chatsChildIdx > feedChildIdx) {
+                        android.view.ViewGroup.LayoutParams lp = chatsTabView.getLayoutParams();
+                        tabsGroup.removeView(chatsTabView);
+                        tabsGroup.addView(chatsTabView, feedChildIdx, lp);
+                    } else if (!wantChatsFirst && chatsChildIdx < feedChildIdx) {
+                        android.view.ViewGroup.LayoutParams lp = feedTabView.getLayoutParams();
+                        tabsGroup.removeView(feedTabView);
+                        tabsGroup.addView(feedTabView, chatsChildIdx, lp);
+                    }
                 }
             }
 

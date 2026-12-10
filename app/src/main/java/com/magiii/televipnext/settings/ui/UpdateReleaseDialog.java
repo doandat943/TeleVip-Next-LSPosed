@@ -51,6 +51,13 @@ public final class UpdateReleaseDialog {
 
     private UpdateReleaseDialog() {}
 
+    /**
+     * Opens the formatted, translatable What's New dialog in read-only mode (FR-046).
+     */
+    public static Dialog showChangelogOnly(Activity activity, String tag, String rawChangelog) {
+        return show(activity, tag, rawChangelog, 0L, null, null);
+    }
+
     public static Dialog show(
             Activity activity,
             String tag,
@@ -168,18 +175,19 @@ public final class UpdateReleaseDialog {
             final boolean[] installTriggered = {false};
             String title = !TextUtils.isEmpty(tag) ? ("TeleVip Next " + tag) : "TeleVip Next";
 
-            Dialog dialog = new UiDialog.Builder(activity)
+            UiDialog.Builder builder = new UiDialog.Builder(activity)
                     .setShowBrandEmblem(true)
                     .setTitle(title)
-                    .setScrollableView(box)
-                    .setPositiveButton(Translator.get(Keys.UpdateInstallAction), () -> {
-                        installTriggered[0] = true;
-                        if (onInstall != null) {
-                            onInstall.run();
-                        }
-                    })
-                    .setNegativeButton(Translator.get(Keys.Cancel), null)
-                    .show();
+                    .setScrollableView(box);
+            if (onInstall != null) {
+                builder.setPositiveButton(Translator.get(Keys.UpdateInstallAction), () -> {
+                    installTriggered[0] = true;
+                    onInstall.run();
+                }).setNegativeButton(Translator.get(Keys.Cancel), null);
+            } else {
+                builder.setPositiveButton(Translator.get(Keys.Done), null);
+            }
+            Dialog dialog = builder.show();
 
             if (dialog != null) {
                 dialog.setOnDismissListener(d -> {

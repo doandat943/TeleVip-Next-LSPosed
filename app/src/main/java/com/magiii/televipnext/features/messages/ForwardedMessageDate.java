@@ -1,7 +1,14 @@
 package com.magiii.televipnext.features.messages;
 
 import android.content.Context;
+import android.graphics.Color;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.StaticLayout;
+import android.text.TextPaint;
 import android.text.format.DateFormat;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.view.View;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
@@ -10,7 +17,9 @@ import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.calendar.CalendarDate;
 import com.magiii.televipnext.calendar.ConverterCalendar;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.hooks.MessageBubblePipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -66,6 +75,10 @@ public class ForwardedMessageDate {
                         Logger.e(t);
                     }
                 }
+            });
+            MessageBubblePipeline.registerCellBindObserver((cell, msgObj) -> {
+                if (!isEnabled() || cell == null) return;
+                styleForwardedNameLayout(cell);
             });
         } catch (Throwable t) {
             Logger.e(t);
@@ -136,18 +149,70 @@ public class ForwardedMessageDate {
             }
         } catch (Throwable ignored) {}
 
+        TimeZone tz = MessageTimeConfig.resolveTimeZone();
         String formatted = ForwardedMessageDateFormatter.formatDate(
                 fwdEpochSec,
                 nowMillis,
                 is24Hour,
                 locale,
-                TimeZone.getDefault(),
+                tz,
                 yesterdayPrefix,
                 customDate,
                 customNow);
         if (formatted == null || formatted.isEmpty()) return;
 
         param.setResult(ForwardedMessageDateFormatter.formatHeader(baseTitle, formatted));
+    }
+
+    /**
+     * Styles the appended forwarded-date suffix inside {@code ChatMessageCell.forwardedNameLayout[0]}
+     * with smaller muted typography and breathing room (FR-050).
+     */
+    private static void styleForwardedNameLayout(Object cell) {
+        try {
+            Object raw = MappedReflect.getObject(cell, "ChatMessageCell", "forwardedNameLayout");
+            if (!(raw instanceof StaticLayout[])) return;
+            StaticLayout[] layouts = (StaticLayout[]) raw;
+            if (layouts.length == 0 || layouts[0] == null) return;
+            StaticLayout first = layouts[0];
+            CharSequence text = first.getText();
+            if (text == null) return;
+            String str = text.toString();
+            int sepIdx = str.indexOf(ForwardedMessageDateFormatter.HEADER_SEPARATOR);
+            if (sepIdx <= 0) return;
+
+            SpannableStringBuilder sb = text instanceof SpannableStringBuilder
+                    ? new SpannableStringBuilder(text)
+                    : new SpannableStringBuilder(text);
+            int sepEnd = sepIdx + ForwardedMessageDateFormatter.HEADER_SEPARATOR.length();
+            // Add subtle extra breathing space around the dot separator
+            sb.replace(sepIdx, sepEnd, "  \u00b7  ");
+            int styledStart = sepIdx;
+            int styledEnd = sb.length();
+
+            TextPaint paint = first.getPaint();
+            int baseColor = paint != null ? paint.getColor() : 0xFF777777;
+            int mutedColor = Color.argb(
+                    Math.max(125, Math.round(Color.alpha(baseColor) * 0.66f)),
+                    Color.red(baseColor),
+                    Color.green(baseColor),
+                    Color.blue(baseColor));
+            sb.setSpan(new RelativeSizeSpan(0.85f), styledStart, styledEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new ForegroundColorSpan(mutedColor), styledStart, styledEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+
+            int width = Math.max(first.getWidth(), 1);
+            if (paint != null) {
+                StaticLayout rebuilt = StaticLayout.Builder
+                        .obtain(sb, 0, sb.length(), paint, width)
+                        .setAlignment(first.getAlignment())
+                        .setLineSpacing(first.getSpacingAdd(), first.getSpacingMultiplier())
+                        .setIncludePad(false)
+                        .setMaxLines(Math.max(1, first.getLineCount()))
+                        .build();
+                layouts[0] = rebuilt;
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private static long extractForwardDate(TLRPC.Message owner) {

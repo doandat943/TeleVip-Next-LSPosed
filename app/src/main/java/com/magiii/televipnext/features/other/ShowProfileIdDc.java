@@ -445,6 +445,7 @@ public class ShowProfileIdDc {
             if (adapter == null || rc <= 0) return;
 
             int infoSectionPos = -1;
+            int firstInfoPos = -1;
             int usernamePos = -1;
             int lastInfoPos = -1;
             int firstShadowAfterInfo = -1;
@@ -468,6 +469,9 @@ public class ShowProfileIdDc {
                                     || vt == VIEW_TYPE_ABOUT_LINK
                                     || vt == VIEW_TYPE_TEXT_DETAIL_MULTILINE
                                     || vt == VIEW_TYPE_TEXT_DETAIL_MULTILINE_2) {
+                                if (firstInfoPos < 0) {
+                                    firstInfoPos = i;
+                                }
                                 lastInfoPos = i;
                             } else if (vt == VIEW_TYPE_SHADOW && lastInfoPos >= 0 && firstShadowAfterInfo < 0) {
                                 firstShadowAfterInfo = i;
@@ -487,30 +491,38 @@ public class ShowProfileIdDc {
                     rc--;
                     ChatNotesProfileHook.onRowRemoved(profileObj, removedDcRow);
                     infoSectionPos = adjustIndexAfterRemoval(infoSectionPos, removedDcRow);
+                    firstInfoPos = adjustIndexAfterRemoval(firstInfoPos, removedDcRow);
                     usernamePos = adjustIndexAfterRemoval(usernamePos, removedDcRow);
                     lastInfoPos = adjustIndexAfterRemoval(lastInfoPos, removedDcRow);
                 }
+                boolean placeAtTop = isProfileIdAtTopEnabled();
                 if (hasActiveNativeId) {
-                    int nativeRow = nativeIdRowField.getInt(profileObj);
-                    if (nativeRow >= 0 && nativeRow < rc) {
-                        nativeIdRowField.setInt(profileObj, -1);
-                        setIdDcRow(profileObj, nativeRow);
-                        return;
+                    if (placeAtTop && firstInfoPos >= 0) {
+                        int removedNativeId = removeRowField(profileObj, nativeIdRowField, rowFields, rowCountField, rc);
+                        if (removedNativeId >= 0) {
+                            rc--;
+                            ChatNotesProfileHook.onRowRemoved(profileObj, removedNativeId);
+                            infoSectionPos = adjustIndexAfterRemoval(infoSectionPos, removedNativeId);
+                            firstInfoPos = adjustIndexAfterRemoval(firstInfoPos, removedNativeId);
+                            usernamePos = adjustIndexAfterRemoval(usernamePos, removedNativeId);
+                            lastInfoPos = adjustIndexAfterRemoval(lastInfoPos, removedNativeId);
+                        }
+                    } else {
+                        int nativeRow = nativeIdRowField.getInt(profileObj);
+                        if (nativeRow >= 0 && nativeRow < rc) {
+                            nativeIdRowField.setInt(profileObj, -1);
+                            setIdDcRow(profileObj, nativeRow);
+                            return;
+                        }
                     }
                 }
-                if (infoSectionPos < 0) return;
+                if (infoSectionPos < 0 && firstInfoPos < 0) return;
             } finally {
                 IN_SCAN.remove();
             }
 
-            int insertPos;
-            if (usernamePos >= 0) {
-                insertPos = usernamePos + 1;
-            } else if (lastInfoPos >= 0) {
-                insertPos = lastInfoPos + 1;
-            } else {
-                insertPos = infoSectionPos;
-            }
+            int insertPos = resolveInsertPosition(isProfileIdAtTopEnabled(), firstInfoPos, usernamePos, lastInfoPos, infoSectionPos);
+            if (insertPos < 0) return;
 
             for (Field f : rowFields) {
                 int val = f.getInt(profileObj);
@@ -556,6 +568,24 @@ public class ShowProfileIdDc {
         }
         countField.setInt(profileObj, currentRowCount - 1);
         return row;
+    }
+
+    public static boolean isProfileIdAtTopEnabled() {
+        return ConfigManager.profileIdAtTop == null || ConfigManager.profileIdAtTop.isEnable();
+    }
+
+    public static int resolveInsertPosition(
+            boolean placeAtTop, int firstInfoPos, int usernamePos, int lastInfoPos, int infoSectionPos) {
+        if (placeAtTop && firstInfoPos >= 0) {
+            return firstInfoPos;
+        }
+        if (usernamePos >= 0) {
+            return usernamePos + 1;
+        }
+        if (lastInfoPos >= 0) {
+            return lastInfoPos + 1;
+        }
+        return infoSectionPos;
     }
 
     private static int adjustIndexAfterRemoval(int index, int removedPos) {

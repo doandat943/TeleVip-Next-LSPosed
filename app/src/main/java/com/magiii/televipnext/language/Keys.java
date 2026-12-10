@@ -1389,4 +1389,37 @@ public class Keys {
     public static final String FilterOptPublicSearchDesc = "FilterOptPublicSearchDesc";
     public static final String FilterImportFile = "FilterImportFile";
     public static final String FilterSyncUrl = "FilterSyncUrl";
+
+    // Wave 5 — Calendar, Time Format/Timezone, Profile & UI Upgrades
+    public static final String Lunisolar = "Lunisolar";
+    public static final String LunarMonthFormat = "LunarMonthFormat";
+    public static final String LunarLeapSuffix = "LunarLeapSuffix";
+    public static final String CustomMessageTimeFormat = "CustomMessageTimeFormat";
+    public static final String CustomMessageTimeFormatDesc = "CustomMessageTimeFormatDesc";
+    public static final String MessageTimeFormatData = "MessageTimeFormatData";
+    public static final String MessageTimePatternLabel = "MessageTimePatternLabel";
+    public static final String MessageTimePatternHint = "MessageTimePatternHint";
+    public static final String MessageTimePatternInvalid = "MessageTimePatternInvalid";
+    public static final String MessageTimeTimezoneLabel = "MessageTimeTimezoneLabel";
+    public static final String MessageTimeTimezoneSystem = "MessageTimeTimezoneSystem";
+    public static final String MessageTimeTimezoneHint = "MessageTimeTimezoneHint";
+    public static final String MessageTimeTimezoneInvalid = "MessageTimeTimezoneInvalid";
+    public static final String MessageTimePreviewLabel = "MessageTimePreviewLabel";
+    public static final String ProfileIdAtTop = "ProfileIdAtTop";
+    public static final String ProfileIdAtTopDesc = "ProfileIdAtTopDesc";
+    public static final String HideStoryCameraFab = "HideStoryCameraFab";
+    public static final String HideStoryCameraFabDesc = "HideStoryCameraFabDesc";
+    public static final String BottomTabsChatsFirst = "BottomTabsChatsFirst";
+    public static final String BottomTabsChatsFirstDesc = "BottomTabsChatsFirstDesc";
+    public static final String QuickSettingsInMainMenu = "QuickSettingsInMainMenu";
+    public static final String QuickSettingsInMainMenuDesc = "QuickSettingsInMainMenuDesc";
+    public static final String FactoryResetSettings = "FactoryResetSettings";
+    public static final String FactoryResetSettingsDesc = "FactoryResetSettingsDesc";
+    public static final String FactoryResetConfirmTitle = "FactoryResetConfirmTitle";
+    public static final String FactoryResetConfirmMessage = "FactoryResetConfirmMessage";
+    public static final String FactoryResetConfirmAction = "FactoryResetConfirmAction";
+    public static final String FactoryResetSuccess = "FactoryResetSuccess";
+    public static final String UpdateWhatsNewTitle = "UpdateWhatsNewTitle";
+    public static final String UpdateWhatsNewEmpty = "UpdateWhatsNewEmpty";
+    public static final String UpdateWhatsNewViewFull = "UpdateWhatsNewViewFull";
 }

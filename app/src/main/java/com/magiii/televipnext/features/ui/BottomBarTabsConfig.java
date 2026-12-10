@@ -28,11 +28,17 @@ public final class BottomBarTabsConfig {
         public final int slot2Mode;
         public final int slot3Mode;
         public final boolean hideProfile;
+        public final boolean chatsBeforeNews;
 
         public Config(int slot2Mode, int slot3Mode, boolean hideProfile) {
+            this(slot2Mode, slot3Mode, hideProfile, false);
+        }
+
+        public Config(int slot2Mode, int slot3Mode, boolean hideProfile, boolean chatsBeforeNews) {
             this.slot2Mode = sanitizeSlot2Mode(slot2Mode);
             this.slot3Mode = sanitizeSlot3Mode(slot3Mode);
             this.hideProfile = hideProfile;
+            this.chatsBeforeNews = chatsBeforeNews;
         }
 
         public boolean isSlot2Hidden() {
@@ -60,7 +66,7 @@ public final class BottomBarTabsConfig {
         }
 
         public boolean isCustomized() {
-            return slot2Mode != SLOT2_AUTO || slot3Mode != SLOT3_AUTO || hideProfile;
+            return slot2Mode != SLOT2_AUTO || slot3Mode != SLOT3_AUTO || hideProfile || chatsBeforeNews;
         }
     }
 
@@ -91,7 +97,7 @@ public final class BottomBarTabsConfig {
     }
 
     public static Config load() {
-        return new Config(getSlot2Mode(), getSlot3Mode(), isProfileHidden());
+        return new Config(getSlot2Mode(), getSlot3Mode(), isProfileHidden(), isChatsBeforeNews());
     }
 
     public static int getSlot2Mode() {
@@ -153,10 +159,21 @@ public final class BottomBarTabsConfig {
         ConfigPreferences.putBoolean(Keys.HideBottomTabProfile, hidden);
     }
 
+    public static boolean isChatsBeforeNews() {
+        return ConfigPreferences.isInitialized()
+                && ConfigPreferences.getBoolean(Keys.BottomTabsChatsFirst);
+    }
+
+    public static void setChatsBeforeNews(boolean chatsFirst) {
+        if (!ConfigPreferences.isInitialized()) return;
+        ConfigPreferences.putBoolean(Keys.BottomTabsChatsFirst, chatsFirst);
+    }
+
     public static void resetToDefaults() {
         setSlot2Mode(SLOT2_AUTO);
         setSlot3Mode(SLOT3_AUTO);
         setProfileHidden(false);
+        setChatsBeforeNews(false);
     }
 
     public static boolean isSlot2Hidden() {
@@ -185,6 +202,7 @@ public final class BottomBarTabsConfig {
     }
 
     public static boolean isCustomized() {
-        return getSlot2Mode() != SLOT2_AUTO || getSlot3Mode() != SLOT3_AUTO || isProfileHidden();
+        return getSlot2Mode() != SLOT2_AUTO || getSlot3Mode() != SLOT3_AUTO
+                || isProfileHidden() || isChatsBeforeNews();
     }
 }

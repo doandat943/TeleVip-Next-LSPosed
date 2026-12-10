@@ -32,11 +32,20 @@ public class HideNewChatButton {
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private static String resolvedFabField;
+    private static String resolvedStoriesFabField;
     private static String setButtonVisibleMethod;
     private static Method updateFabVisMethodObj;
 
     public static boolean isEnabled() {
         return ConfigManager.hideNewChatButton != null && ConfigManager.hideNewChatButton.isEnable();
+    }
+
+    public static boolean isHideStoryCameraEnabled() {
+        return ConfigManager.hideStoryCameraFab != null && ConfigManager.hideStoryCameraFab.isEnable();
+    }
+
+    private static boolean isAnyFabHidden() {
+        return isEnabled() || isHideStoryCameraEnabled();
     }
 
     /**
@@ -59,14 +68,20 @@ public class HideNewChatButton {
             synchronized (ACTIVE_DIALOGS) {
                 snapshot = new ArrayList<>(ACTIVE_DIALOGS.keySet());
             }
-            boolean hide = isEnabled();
+            boolean hideNewChat = isEnabled();
+            boolean hideStoryCam = isHideStoryCameraEnabled();
             for (Object dialogs : snapshot) {
                 if (dialogs == null) continue;
                 try {
-                    if (hide) {
-                        hideFab(dialogs);
+                    if (hideNewChat) {
+                        hideFabField(dialogs, resolvedFabField);
                     } else {
-                        restoreFab(dialogs);
+                        restoreFabField(dialogs, resolvedFabField);
+                    }
+                    if (hideStoryCam) {
+                        hideFabField(dialogs, resolvedStoriesFabField);
+                    } else {
+                        restoreFabField(dialogs, resolvedStoriesFabField);
                     }
                 } catch (Throwable t) {
                     Logger.e(t);
@@ -87,7 +102,15 @@ public class HideNewChatButton {
                     break;
                 }
             }
-            if (resolvedFabField == null) return;
+            String mappedStoriesFab = Obfuscate.getFieldName("DialogsActivity", "floatingButtonStories");
+            for (String candidate : new String[]{mappedStoriesFab, "floatingButtonStories", "floatingButton2"}) {
+                if (candidate != null && !candidate.equals(resolvedFabField)
+                        && ReflectHelper.findFieldIfExists(dialogsCls, candidate) != null) {
+                    resolvedStoriesFabField = candidate;
+                    break;
+                }
+            }
+            if (resolvedFabField == null && resolvedStoriesFabField == null) return;
 
             setButtonVisibleMethod = Obfuscate.getMethodName("FragmentFloatingButton", "setButtonVisible");
             String updateMethodName = Obfuscate.getMethodName("DialogsActivity", "updateFloatingButtonVisibility");
@@ -102,7 +125,10 @@ public class HideNewChatButton {
                     if (!dialogsCls.isInstance(param.thisObject)) return;
                     ACTIVE_DIALOGS.put(param.thisObject, Boolean.TRUE);
                     if (isEnabled()) {
-                        hideFab(param.thisObject);
+                        hideFabField(param.thisObject, resolvedFabField);
+                    }
+                    if (isHideStoryCameraEnabled()) {
+                        hideFabField(param.thisObject, resolvedStoriesFabField);
                     }
                 }
             };
@@ -144,8 +170,8 @@ public class HideNewChatButton {
         }
     }
 
-    private static void hideFab(Object dialogs) {
-        Object fab = getFab(dialogs);
+    private static void hideFabField(Object dialogs, String fieldName) {
+        Object fab = getFab(dialogs, fieldName);
         if (fab == null) return;
         callSetButtonVisible(fab, false);
         if (fab instanceof View) {
@@ -153,13 +179,13 @@ public class HideNewChatButton {
         }
     }
 
-    private static void restoreFab(Object dialogs) {
-        Object fab = getFab(dialogs);
+    private static void restoreFabField(Object dialogs, String fieldName) {
+        Object fab = getFab(dialogs, fieldName);
         if (fab == null) return;
         if (fab instanceof View) {
             ((View) fab).setVisibility(View.VISIBLE);
         }
-        if (updateFabVisMethodObj != null) {
+        if (updateFabVisMethodObj != null && !isAnyFabHidden()) {
             try {
                 updateFabVisMethodObj.invoke(dialogs, false);
                 return;
@@ -169,10 +195,10 @@ public class HideNewChatButton {
         callSetButtonVisible(fab, true);
     }
 
-    private static Object getFab(Object dialogs) {
-        if (dialogs == null || resolvedFabField == null) return null;
+    private static Object getFab(Object dialogs, String fieldName) {
+        if (dialogs == null || fieldName == null) return null;
         try {
-            return ReflectHelper.getObjectField(dialogs, resolvedFabField);
+            return ReflectHelper.getObjectField(dialogs, fieldName);
         } catch (Throwable ignored) {
             return null;
         }

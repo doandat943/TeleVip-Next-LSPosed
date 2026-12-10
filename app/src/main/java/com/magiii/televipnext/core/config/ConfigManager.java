@@ -73,6 +73,7 @@ import com.magiii.televipnext.features.messages.KeywordHighlightConfig;
 import com.magiii.televipnext.features.messages.KeywordHighlightHooks;
 import com.magiii.televipnext.features.messages.MessageMenuConfig;
 import com.magiii.televipnext.features.messages.MessageMenuHooks;
+import com.magiii.televipnext.features.messages.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
 import com.magiii.televipnext.features.notes.ChatNotesHooks;
@@ -147,6 +148,7 @@ public class ConfigManager {
     public static ConfigItem showForwardedDate;
     public static ConfigItem showOutgoingReadTime;
     public static ConfigItem messageMetadataGroup;
+    public static ConfigItem customMessageTimeFormat;
 
     // Tab 1 — Chats: Sending & Interaction
     public static ConfigItem sendingInteractionSettings;
@@ -180,6 +182,7 @@ public class ConfigManager {
     public static ConfigItem displayFormattingSettings;
     public static ConfigItem customAppFont;
     public static ConfigItem showUserID;
+    public static ConfigItem profileIdAtTop;
     public static ConfigItem showMutualContactBadge;
     public static ConfigItem disableNumberRounding;
     public static ConfigItem customCalendar;
@@ -197,6 +200,8 @@ public class ConfigManager {
     public static ConfigItem disableNextChannel;
     public static ConfigItem disableGesturesGroup;
     public static ConfigItem hideNewChatButton;
+    public static ConfigItem hideStoryCameraFab;
+    public static ConfigItem quickSettingsInMainMenu;
     public static ConfigItem hidePinnedMessages;
     public static ConfigItem alwaysShowProxy;
     public static ConfigItem alwaysShowDownloads;
@@ -221,6 +226,7 @@ public class ConfigManager {
     // Tab 3 — Tools: Actions
     public static ConfigItem btnChannel;
     public static ConfigItem btnRestartApp;
+    public static ConfigItem btnFactoryReset;
 
     public static void loadAndRead(){
         ConfigPreferences.init();
@@ -361,6 +367,10 @@ public class ConfigManager {
         childrenMetadata.add(showOutgoingReadTime);
         messageMetadataGroup = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.MessageMetadataGroup, childrenMetadata);
         items.add(messageMetadataGroup);
+
+        customMessageTimeFormat = new ConfigItem(ConfigItem.TEXT, Keys.CustomMessageTimeFormat,
+                MessageTimeConfig.isEnabled(), MessageTimeModifier::init);
+        items.add(customMessageTimeFormat);
         items.add(shadows);
 
         // =====================================================================
@@ -452,8 +462,13 @@ public class ConfigManager {
         customAppFont = new ConfigItem(ConfigItem.TEXT, Keys.CustomAppFont, CustomFontConfig.isEnabled(), CustomFont::init);
         items.add(customAppFont);
 
-        showUserID = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowUserID, ConfigPreferences.getBoolean(Keys.ShowUserID), ShowProfileIdDc::init));
+        showUserID = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowUserID, true, ConfigPreferences.getBoolean(Keys.ShowUserID), ShowProfileIdDc::init));
         items.add(showUserID);
+
+        profileIdAtTop = new ConfigItem(ConfigItem.SWITCH, Keys.ProfileIdAtTop,
+                !ConfigPreferences.contains(Keys.ProfileIdAtTop) || ConfigPreferences.getBoolean(Keys.ProfileIdAtTop),
+                ShowProfileIdDc::init);
+        items.add(profileIdAtTop);
 
         showMutualContactBadge = new ConfigItem(ConfigItem.SWITCH, Keys.ShowMutualContactBadge, ConfigPreferences.getBoolean(Keys.ShowMutualContactBadge), MutualContactBadge::init);
         items.add(showMutualContactBadge);
@@ -506,6 +521,15 @@ public class ConfigManager {
         hideNewChatButton = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideNewChatButton,
                 ConfigPreferences.getBoolean(Keys.HideNewChatButton), HideNewChatButton::init));
         items.add(hideNewChatButton);
+
+        hideStoryCameraFab = new ConfigItem(ConfigItem.SWITCH, Keys.HideStoryCameraFab,
+                ConfigPreferences.getBoolean(Keys.HideStoryCameraFab), HideNewChatButton::init);
+        items.add(hideStoryCameraFab);
+
+        quickSettingsInMainMenu = new ConfigItem(ConfigItem.SWITCH, Keys.QuickSettingsInMainMenu,
+                !ConfigPreferences.contains(Keys.QuickSettingsInMainMenu) || ConfigPreferences.getBoolean(Keys.QuickSettingsInMainMenu),
+                HideBottomBarTabs::init);
+        items.add(quickSettingsInMainMenu);
 
         hidePinnedMessages = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HidePinnedMessages, ConfigPreferences.getBoolean(Keys.HidePinnedMessages), HidePinnedMessages::init));
         items.add(hidePinnedMessages);
@@ -583,6 +607,10 @@ public class ConfigManager {
 
         btnRestartApp = new ConfigItem(ConfigItem.TEXT, Keys.RestartApp);
         items.add(btnRestartApp);
+        items.add(shadows);
+
+        btnFactoryReset = new ConfigItem(ConfigItem.TEXT, Keys.FactoryResetSettings);
+        items.add(btnFactoryReset);
         items.add(shadows);
 
         if (!allowNativeClientFeatures) {
@@ -1067,9 +1095,16 @@ public class ConfigManager {
             if (hideBottomBarTabs != null && !hideBottomBarTabs.isNativeBuiltIn()
                     && HideBottomBarTabs.isSupported()) {
                 HideBottomBarTabs.init();
+            } else if (quickSettingsInMainMenu != null && quickSettingsInMainMenu.isEnable()
+                    && HideBottomBarTabs.isSupported()) {
+                HideBottomBarTabs.init();
             }
-            if (hideNewChatButton != null && !hideNewChatButton.isNativeBuiltIn()) {
+            if ((hideNewChatButton != null && !hideNewChatButton.isNativeBuiltIn())
+                    || (hideStoryCameraFab != null && hideStoryCameraFab.isEnable())) {
                 HideNewChatButton.init();
+            }
+            if (MessageTimeConfig.isEnabled()) {
+                MessageTimeModifier.init();
             }
             if (hideSponsoredAds != null && !hideSponsoredAds.isNativeBuiltIn()) {
                 HideSponsoredAds.init();

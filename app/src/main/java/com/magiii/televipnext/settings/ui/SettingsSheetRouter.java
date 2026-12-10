@@ -25,6 +25,8 @@ import com.magiii.televipnext.features.messages.KeywordHighlightConfig;
 import com.magiii.televipnext.features.messages.KeywordHighlightHooks;
 import com.magiii.televipnext.features.messages.MessageMenuConfig;
 import com.magiii.televipnext.features.messages.MessageMenuHooks;
+import com.magiii.televipnext.features.messages.MessageTimeConfig;
+import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.other.CopyAttributionConfig;
 import com.magiii.televipnext.features.other.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
@@ -72,6 +74,7 @@ final class SettingsSheetRouter {
                 || Keys.MessageContextMenu.equals(key)
                 || Keys.KeywordHighlight.equals(key)
                 || Keys.AutoReply.equals(key)
+                || Keys.CustomMessageTimeFormat.equals(key)
                 || Keys.PrivateChatNotes.equals(key)
                 || Keys.CleanTrackingLinks.equals(key)
                 || Keys.CustomAppFont.equals(key)
@@ -148,6 +151,12 @@ final class SettingsSheetRouter {
                     AutoReplyConfig.load(),
                     Translator.get(Keys.CopyAttrOn),
                     Translator.get(Keys.CopyAttrOff));
+        }
+        if (Keys.CustomMessageTimeFormat.equals(key)) {
+            return MessageTimeConfig.formatSummaryLabel(
+                    MessageTimeConfig.load(),
+                    Translator.get(Keys.CopyAttrOff),
+                    Translator.get(Keys.MessageTimeTimezoneSystem));
         }
         if (Keys.PrivateChatNotes.equals(key)) {
             VaultDatabase db = VaultDatabase.getInstance();
@@ -296,6 +305,13 @@ final class SettingsSheetRouter {
                 item.setEnable(enabled);
                 cb.onLabelChanged(resolveSummaryLabel(context, key));
                 if (enabled) AutoReplyHooks.init();
+            });
+        } else if (Keys.CustomMessageTimeFormat.equals(key)) {
+            MessageTimeFormatSheet.show(context, p, () -> {
+                boolean enabled = MessageTimeConfig.isEnabled();
+                item.setEnable(enabled);
+                cb.onLabelChanged(resolveSummaryLabel(context, key));
+                if (enabled) MessageTimeModifier.init();
             });
         } else if (Keys.CleanTrackingLinks.equals(key)) {
             CleanLinksSheet.show(context, p, () -> {
