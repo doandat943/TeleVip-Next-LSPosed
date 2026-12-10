@@ -152,13 +152,67 @@ public class CleanLinksTest {
         CleanLinksConfig.State st = new CleanLinksConfig.State();
         assertEquals("Off", CleanLinksConfig.formatSummaryLabel(st, "On", "Off"));
         st.enabled = true;
-        assertEquals("On (3/4)", CleanLinksConfig.formatSummaryLabel(st, "On", "Off"));
+        assertEquals("On (4/9)", CleanLinksConfig.formatSummaryLabel(st, "On", "Off"));
         st.cleanClipboardCopy = true;
-        assertEquals("On (4/4)", CleanLinksConfig.formatSummaryLabel(st, "On", "Off"));
+        assertEquals("On (5/9)", CleanLinksConfig.formatSummaryLabel(st, "On", "Off"));
 
         CleanLinksConfig.State roundTrip = CleanLinksConfig.parse(CleanLinksConfig.serialize(st));
         assertTrue(roundTrip.enabled);
         assertTrue(roundTrip.cleanClipboardCopy);
         assertTrue(roundTrip.safeLinkPreview);
+        assertTrue(roundTrip.unwrapRedirects);
+    }
+
+    @Test
+    public void unwrapsRedirectTrackersAndAppliesCustomClearUrlsWithRedosGuard() {
+        // Google redirect + UTM stripped
+        String googleBounce = "https://www.google.com/url?q=https%3A%2F%2Fexample.org%2Fpost%3Futm_source%3Dtg%26id%3D7&sa=D&ust=123";
+        assertEquals("https://example.org/post?id=7", UrlCleaner.cleanUrl(googleBounce));
+
+        // YouTube redirect
+        String ytBounce = "https://www.youtube.com/redirect?q=https%3A%2F%2Fgithub.com%2Frepo%3Ffbclid%3Dxyz&redir_token=abc";
+        assertEquals("https://github.com/repo", UrlCleaner.cleanUrl(ytBounce));
+
+        // Reject unsafe javascript: redirect
+        String badBounce = "https://www.google.com/url?q=javascript%3Aalert(1)";
+        assertTrue(ClearUrlsRuleEngine.unwrapRedirectUrl(badBounce).startsWith("https://www.google.com/url"));
+
+        // ReDoS safety guard rejects catastrophic nested quantifiers
+        assertFalse(ClearUrlsRuleEngine.isSafeRegex("(a+)+$"));
+        assertFalse(ClearUrlsRuleEngine.isSafeRegex("(.*)*foo"));
+        assertTrue(ClearUrlsRuleEngine.isSafeRegex("track_[a-z0-9]+"));
+
+        // Custom ClearURLs JSON parsing & application
+        String clearUrlsJson = "{\"providers\":{\"demo\":{\"urlPattern\":\"^https?://demo\\\\.example/\",\"rules\":[\"custom_trk\",\"(a+)+\"]}}}";
+        ClearUrlsRuleEngine.RuleSet rs = ClearUrlsRuleEngine.parseClearUrlsJson(clearUrlsJson);
+        assertEquals(1, rs.providers.size());
+        assertEquals(1, rs.loadedPatternCount);
+        assertEquals(1, rs.skippedUnsafeCount);
+
+        ClearUrlsRuleEngine.setCustomRuleSet(rs);
+        try {
+            assertEquals("https://demo.example/page?keep=1",
+                    UrlCleaner.cleanUrl("https://demo.example/page?keep=1&custom_trk=999"));
+        } finally {
+            ClearUrlsRuleEngine.setCustomRuleSet(null);
+        }
+    }
+
+    @Test
+    public void rewritesSocialLinkPreviewsAndProtectsExternalRouting() {
+        List<LinkPreviewFixer.Rule> rules = LinkPreviewFixer.parseRules(LinkPreviewFixer.DEFAULT_RULES);
+        assertEquals("https://fixupx.com/elon/status/12345",
+                LinkPreviewFixer.rewriteUrl("https://x.com/elon/status/12345", rules));
+        // Profile URL on x.com must NOT be rewritten by x.com/*/status/*
+        assertEquals("https://x.com/telegram",
+                LinkPreviewFixer.rewriteUrl("https://x.com/telegram", rules));
+        assertEquals("https://kkinstagram.com/reel/AbCd123/",
+                LinkPreviewFixer.rewriteUrl("https://www.instagram.com/reel/AbCd123/", rules));
+
+        // External browser guard preserves Telegram hosts
+        assertTrue(CleanLinksHooks.shouldForceExternalBrowser("https://example.org/news"));
+        assertFalse(CleanLinksHooks.shouldForceExternalBrowser("https://t.me/channel"));
+        assertFalse(CleanLinksHooks.shouldForceExternalBrowser("https://oauth.telegram.org/auth"));
+        assertFalse(CleanLinksHooks.shouldForceExternalBrowser("https://fragment.com/username"));
     }
 }

@@ -165,47 +165,68 @@ public final class UrlCleaner {
     }
 
     public static CleanResult cleanUrlDetailed(String url) {
+        return cleanUrlDetailed(url, true);
+    }
+
+    public static CleanResult cleanUrlDetailed(String url, boolean unwrapRedirects) {
         if (url == null || url.isEmpty()) {
             return new CleanResult(url, 0);
         }
-        String lowerPrefix = url.length() >= 8
-                ? url.substring(0, 8).toLowerCase(Locale.ROOT)
-                : url.toLowerCase(Locale.ROOT);
+        String working = url;
+        int removed = 0;
+
+        if (unwrapRedirects) {
+            String unwrapped = ClearUrlsRuleEngine.unwrapRedirectUrl(working);
+            if (unwrapped != null && !unwrapped.equals(working)) {
+                working = unwrapped;
+                removed++;
+            }
+        }
+
+        String afterRaw = ClearUrlsRuleEngine.applyCustomRawRules(working);
+        if (afterRaw != null && !afterRaw.equals(working)) {
+            working = afterRaw;
+            removed++;
+        }
+
+        String lowerPrefix = working.length() >= 8
+                ? working.substring(0, 8).toLowerCase(Locale.ROOT)
+                : working.toLowerCase(Locale.ROOT);
         int schemeEnd;
         if (lowerPrefix.startsWith("https://")) {
             schemeEnd = 8;
         } else if (lowerPrefix.startsWith("http://")) {
             schemeEnd = 7;
         } else {
-            return new CleanResult(url, 0);
+            return new CleanResult(working, removed);
         }
 
-        int qIdx = url.indexOf('?', schemeEnd);
+        int qIdx = working.indexOf('?', schemeEnd);
         if (qIdx < 0) {
-            return new CleanResult(url, 0);
+            return new CleanResult(working, removed);
         }
 
-        int hashIdx = url.indexOf('#', schemeEnd);
+        int hashIdx = working.indexOf('#', schemeEnd);
         if (hashIdx >= 0 && hashIdx < qIdx) {
             // '?' only appears inside #fragment — never touch fragment
-            return new CleanResult(url, 0);
+            return new CleanResult(working, removed);
         }
 
-        String host = extractHost(url, schemeEnd);
+        String host = extractHost(working, schemeEnd);
         if (host == null || host.isEmpty() || isProtectedTelegramHost(host)) {
-            return new CleanResult(url, 0);
+            return new CleanResult(working, removed);
         }
 
-        String base = url.substring(0, qIdx);
-        String query = hashIdx >= 0 ? url.substring(qIdx + 1, hashIdx) : url.substring(qIdx + 1);
-        String fragment = hashIdx >= 0 ? url.substring(hashIdx) : "";
+        String base = working.substring(0, qIdx);
+        String query = hashIdx >= 0 ? working.substring(qIdx + 1, hashIdx) : working.substring(qIdx + 1);
+        String fragment = hashIdx >= 0 ? working.substring(hashIdx) : "";
         if (query.isEmpty()) {
-            return new CleanResult(url, 0);
+            return new CleanResult(working, removed);
         }
 
         String[] parts = query.split("&", -1);
         List<String> kept = new ArrayList<>(parts.length);
-        int removed = 0;
+        int queryRemoved = 0;
 
         for (String part : parts) {
             if (part.isEmpty()) {
@@ -215,18 +236,19 @@ public final class UrlCleaner {
             int eq = part.indexOf('=');
             String rawKey = eq >= 0 ? part.substring(0, eq) : part;
             String keyLower = rawKey.toLowerCase(Locale.ROOT);
-            if (shouldStripParam(host, keyLower)) {
-                removed++;
+            if (shouldStripParam(host, keyLower) || ClearUrlsRuleEngine.shouldStripByCustomRules(working, keyLower)) {
+                queryRemoved++;
             } else {
                 kept.add(part);
             }
         }
 
-        if (removed == 0) {
-            return new CleanResult(url, 0);
+        if (queryRemoved == 0) {
+            return new CleanResult(working, removed);
         }
+        removed += queryRemoved;
 
-        StringBuilder sb = new StringBuilder(url.length());
+        StringBuilder sb = new StringBuilder(working.length());
         sb.append(base);
         if (!kept.isEmpty()) {
             sb.append('?');

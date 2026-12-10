@@ -6,7 +6,9 @@ import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.language.Keys;
 
 /**
- * Pure-Java configuration store for Clean Tracking Links &amp; Safe Link Preview backed by {@link JsonConfigStore}.
+ * Pure-Java configuration store for Clean Tracking Links, ClearURLs custom rules,
+ * Redirect Unwrapping, External Browser, No Telegram Auto Sign-In, Safe Link Preview,
+ * and Social Link Preview Fixer backed by {@link JsonConfigStore}.
  */
 public final class CleanLinksConfig {
 
@@ -19,6 +21,10 @@ public final class CleanLinksConfig {
                 if (ConfigPreferences.isInitialized() && ConfigPreferences.contains(Keys.CleanTrackingLinks)) {
                     s.enabled = ConfigPreferences.getBoolean(Keys.CleanTrackingLinks);
                 }
+                if (s.linkPreviewRules == null || s.linkPreviewRules.trim().isEmpty()) {
+                    s.linkPreviewRules = LinkPreviewFixer.DEFAULT_RULES;
+                }
+                loadCustomClearUrlsIntoEngine();
                 return s;
             })
             .mirrorEnabled(s -> s.enabled)
@@ -30,6 +36,12 @@ public final class CleanLinksConfig {
         public boolean cleanOutgoingSend = true;
         public boolean cleanClipboardCopy = false;
         public boolean safeLinkPreview = true;
+        public boolean unwrapRedirects = true;
+        public boolean cleanOnPaste = false;
+        public boolean openLinksExternally = false;
+        public boolean noTelegramAutoSignIn = false;
+        public boolean fixLinkPreviews = false;
+        public String linkPreviewRules = LinkPreviewFixer.DEFAULT_RULES;
 
         public State copy() {
             State s = new State();
@@ -38,6 +50,13 @@ public final class CleanLinksConfig {
             s.cleanOutgoingSend = this.cleanOutgoingSend;
             s.cleanClipboardCopy = this.cleanClipboardCopy;
             s.safeLinkPreview = this.safeLinkPreview;
+            s.unwrapRedirects = this.unwrapRedirects;
+            s.cleanOnPaste = this.cleanOnPaste;
+            s.openLinksExternally = this.openLinksExternally;
+            s.noTelegramAutoSignIn = this.noTelegramAutoSignIn;
+            s.fixLinkPreviews = this.fixLinkPreviews;
+            s.linkPreviewRules = this.linkPreviewRules != null
+                    ? this.linkPreviewRules : LinkPreviewFixer.DEFAULT_RULES;
             return s;
         }
 
@@ -47,6 +66,11 @@ public final class CleanLinksConfig {
             if (cleanOutgoingSend) n++;
             if (cleanClipboardCopy) n++;
             if (safeLinkPreview) n++;
+            if (unwrapRedirects) n++;
+            if (cleanOnPaste) n++;
+            if (openLinksExternally) n++;
+            if (noTelegramAutoSignIn) n++;
+            if (fixLinkPreviews) n++;
             return n;
         }
     }
@@ -86,6 +110,29 @@ public final class CleanLinksConfig {
         if (state == null || !state.enabled) return offLabel;
         int count = state.activeFeatureCount();
         if (count <= 0) return offLabel;
-        return onLabel + " (" + count + "/4)";
+        return onLabel + " (" + count + "/9)";
+    }
+
+    public static void saveCustomClearUrlsJson(String json) {
+        if (ConfigPreferences.isInitialized()) {
+            ConfigPreferences.putString(Keys.ClearUrlsCustomRules, json != null ? json : "");
+        }
+        loadCustomClearUrlsIntoEngine();
+    }
+
+    public static String getCustomClearUrlsJson() {
+        if (!ConfigPreferences.isInitialized()) return "";
+        String s = ConfigPreferences.getString(Keys.ClearUrlsCustomRules);
+        return s != null ? s : "";
+    }
+
+    public static void loadCustomClearUrlsIntoEngine() {
+        if (!ConfigPreferences.isInitialized()) return;
+        String raw = ConfigPreferences.getString(Keys.ClearUrlsCustomRules);
+        if (raw == null || raw.trim().isEmpty()) {
+            ClearUrlsRuleEngine.setCustomRuleSet(null);
+        } else {
+            ClearUrlsRuleEngine.setCustomRuleSet(ClearUrlsRuleEngine.parseClearUrlsJson(raw));
+        }
     }
 }

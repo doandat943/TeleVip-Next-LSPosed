@@ -98,6 +98,8 @@ public final class CleanLinksHooks {
                 installBrowserHooks();
                 installOutgoingHook();
                 installClipboardHook();
+                installPasteHook();
+                installNoAutoSignInHook();
             } catch (Throwable t) {
                 initialized = false;
                 Logger.e(t);
@@ -152,9 +154,17 @@ public final class CleanLinksHooks {
                         }
 
                         if (cfg.cleanIncomingOpen) {
-                            String cleaned = UrlCleaner.cleanUrl(urlStr);
+                            String cleaned = UrlCleaner.cleanUrlDetailed(urlStr, cfg.unwrapRedirects).url;
                             if (cleaned != null && !cleaned.equals(urlStr)) {
+                                urlStr = cleaned;
                                 param.args[1] = Uri.parse(cleaned);
+                            }
+                        }
+
+                        if (cfg.openLinksExternally && shouldForceExternalBrowser(urlStr)) {
+                            if (openViaExternalBrowser(browserCls, (Context) param.args[0], urlStr)) {
+                                param.setResult(null);
+                                return;
                             }
                         }
                     } catch (Throwable t) {
@@ -242,7 +252,7 @@ public final class CleanLinksHooks {
             }
 
             if (cfg.cleanIncomingOpen) {
-                String cleaned = UrlCleaner.cleanUrl(urlStr);
+                String cleaned = UrlCleaner.cleanUrlDetailed(urlStr, cfg.unwrapRedirects).url;
                 if (cleaned != null && !cleaned.equals(urlStr)) {
                     param.args[urlArgIdx] = cleaned;
                 }
@@ -491,12 +501,12 @@ public final class CleanLinksHooks {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 CleanLinksConfig.State cfg = CleanLinksConfig.load();
-                if (!cfg.enabled || !cfg.cleanOutgoingSend
+                if (!cfg.enabled || (!cfg.cleanOutgoingSend && !cfg.fixLinkPreviews)
                         || param.args == null || param.args.length == 0 || param.args[0] == null) {
                     return;
                 }
                 try {
-                    cleanOutgoingSendParams(param.args[0]);
+                    cleanOutgoingSendParams(param.args[0], cfg);
                 } catch (Throwable t) {
                     Logger.e(t);
                 }
@@ -504,40 +514,42 @@ public final class CleanLinksHooks {
         });
     }
 
-    private static void cleanOutgoingSendParams(Object paramsObj) {
+    private static void cleanOutgoingSendParams(Object paramsObj, CleanLinksConfig.State cfg) {
         Object rawEntitiesObj = readMappedObject(paramsObj, "SendMessageParams", "entities");
         List<?> entities = (rawEntitiesObj instanceof List<?>) ? (List<?>) rawEntitiesObj : null;
 
-        // 1. Clean text message (or caption when message is empty) and remap entity offsets
-        String message = readMappedString(paramsObj, "SendMessageParams", "message");
-        String caption = readMappedString(paramsObj, "SendMessageParams", "caption");
+        if (cfg.cleanOutgoingSend) {
+            // 1. Clean text message (or caption when message is empty) and remap entity offsets
+            String message = readMappedString(paramsObj, "SendMessageParams", "message");
+            String caption = readMappedString(paramsObj, "SendMessageParams", "caption");
 
-        if (message != null && !message.isEmpty()) {
-            List<UrlCleaner.EntityRange> ranges = extractEntityRanges(entities);
-            UrlCleaner.TextCleanResult res = UrlCleaner.cleanTextAndRemapEntities(message, ranges);
-            if (res.changed) {
-                writeMappedObject(paramsObj, "SendMessageParams", "message", res.text);
-                applyRemappedRanges(entities, ranges);
+            if (message != null && !message.isEmpty()) {
+                List<UrlCleaner.EntityRange> ranges = extractEntityRanges(entities);
+                UrlCleaner.TextCleanResult res = UrlCleaner.cleanTextAndRemapEntities(message, ranges);
+                if (res.changed) {
+                    writeMappedObject(paramsObj, "SendMessageParams", "message", res.text);
+                    applyRemappedRanges(entities, ranges);
+                }
+            } else if (caption != null && !caption.isEmpty()) {
+                List<UrlCleaner.EntityRange> ranges = extractEntityRanges(entities);
+                UrlCleaner.TextCleanResult res = UrlCleaner.cleanTextAndRemapEntities(caption, ranges);
+                if (res.changed) {
+                    writeMappedObject(paramsObj, "SendMessageParams", "caption", res.text);
+                    applyRemappedRanges(entities, ranges);
+                }
             }
-        } else if (caption != null && !caption.isEmpty()) {
-            List<UrlCleaner.EntityRange> ranges = extractEntityRanges(entities);
-            UrlCleaner.TextCleanResult res = UrlCleaner.cleanTextAndRemapEntities(caption, ranges);
-            if (res.changed) {
-                writeMappedObject(paramsObj, "SendMessageParams", "caption", res.text);
-                applyRemappedRanges(entities, ranges);
-            }
-        }
 
-        // 2. Clean URLs inside TL_messageEntityTextUrl entities
-        if (entities != null) {
-            for (Object ent : entities) {
-                if (ent == null) continue;
-                if (ClassLoad.isTlInstance(ent, ClassNames.TLRPC_TL_MESSAGE_ENTITY_TEXT_URL, "TL_messageEntityTextUrl")) {
-                    String entUrl = readMappedString(ent, "TLRPC$MessageEntity", "url");
-                    if (entUrl != null && !entUrl.isEmpty()) {
-                        String cleaned = UrlCleaner.cleanUrl(entUrl);
-                        if (cleaned != null && !cleaned.equals(entUrl)) {
-                            writeMappedObject(ent, "TLRPC$MessageEntity", "url", cleaned);
+            // 2. Clean URLs inside TL_messageEntityTextUrl entities
+            if (entities != null) {
+                for (Object ent : entities) {
+                    if (ent == null) continue;
+                    if (ClassLoad.isTlInstance(ent, ClassNames.TLRPC_TL_MESSAGE_ENTITY_TEXT_URL, "TL_messageEntityTextUrl")) {
+                        String entUrl = readMappedString(ent, "TLRPC$MessageEntity", "url");
+                        if (entUrl != null && !entUrl.isEmpty()) {
+                            String cleaned = UrlCleaner.cleanUrlDetailed(entUrl, cfg.unwrapRedirects).url;
+                            if (cleaned != null && !cleaned.equals(entUrl)) {
+                                writeMappedObject(ent, "TLRPC$MessageEntity", "url", cleaned);
+                            }
                         }
                     }
                 }
@@ -549,11 +561,146 @@ public final class CleanLinksHooks {
         if (webPage != null) {
             String wpUrl = readMappedString(webPage, "TLRPC$WebPage", "url");
             if (wpUrl != null && !wpUrl.isEmpty()) {
-                String cleaned = UrlCleaner.cleanUrl(wpUrl);
+                String cleaned = UrlCleaner.cleanUrlDetailed(wpUrl, cfg.unwrapRedirects).url;
                 if (cleaned != null && !cleaned.equals(wpUrl)) {
                     writeMappedObject(webPage, "TLRPC$WebPage", "url", cleaned);
                 }
             }
+        }
+
+        // 4. Optional Social Link Preview Fixer (skip secret chats via negative-shifted peer check)
+        if (cfg.fixLinkPreviews) {
+            long peer = MappedReflect.getLong(paramsObj, "SendMessageParams", "peer");
+            boolean isSecretChat = (peer >> 32) != 0 && peer > 0 && ((peer >> 32) > 0);
+            if (!isSecretChat) {
+                List<LinkPreviewFixer.Rule> rules = LinkPreviewFixer.parseRules(cfg.linkPreviewRules);
+                if (!rules.isEmpty()) {
+                    for (String fieldKey : new String[]{"message", "caption"}) {
+                        String curText = readMappedString(paramsObj, "SendMessageParams", fieldKey);
+                        if (curText == null || curText.isEmpty()) continue;
+                        List<?> ents = null;
+                        Object rawEnts = readMappedObject(paramsObj, "SendMessageParams", "entities");
+                        if (rawEnts instanceof List) ents = (List<?>) rawEnts;
+                        List<UrlCleaner.EntityRange> ranges = extractEntityRanges(ents);
+                        UrlCleaner.TextCleanResult fixed =
+                                LinkPreviewFixer.rewriteTextAndRemapEntities(curText, ranges, rules);
+                        if (fixed.changed) {
+                            writeMappedObject(paramsObj, "SendMessageParams", fieldKey, fixed.text);
+                            applyRemappedRanges(ents, ranges);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static void installPasteHook() {
+        try {
+            Method menuM = ReflectHelper.findMethodExactIfExists(TextView.class, "onTextContextMenuItem", int.class);
+            if (menuM == null) return;
+            HMethod.hookMethod(menuM, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) return;
+                    int id = (Integer) param.args[0];
+                    if (id != android.R.id.paste && id != android.R.id.pasteAsPlainText) return;
+                    if (!(param.thisObject instanceof TextView)) return;
+                    CleanLinksConfig.State cfg = CleanLinksConfig.load();
+                    if (!cfg.enabled || !cfg.cleanOnPaste) return;
+                    try {
+                        TextView tv = (TextView) param.thisObject;
+                        ClipboardManager cm = (ClipboardManager) tv.getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (cm == null || !cm.hasPrimaryClip()) return;
+                        ClipData clip = cm.getPrimaryClip();
+                        if (clip == null || clip.getItemCount() == 0) return;
+                        CharSequence raw = clip.getItemAt(0).coerceToText(tv.getContext());
+                        if (raw == null) return;
+                        String cleaned = UrlCleaner.cleanStandaloneUrl(raw);
+                        if (cleaned != null && !cleaned.equals(raw.toString())) {
+                            cm.setPrimaryClip(ClipData.newPlainText("url", cleaned));
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            });
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void installNoAutoSignInHook() {
+        Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
+        if (cmCls == null) return;
+        Class<?>[] expectedTypes = new Class[]{
+                ClassLoad.getClass(ClassNames.TL_OBJECT),
+                ClassLoad.getClass(ClassNames.REQUEST_DELEGATE),
+                ClassLoad.getClass(ClassNames.REQUEST_DELEGATE_TIMESTAMP),
+                ClassLoad.getClass(ClassNames.QUICK_ACK_DELEGATE),
+                ClassLoad.getClass(ClassNames.WRITE_TO_SOCKET_DELEGATE),
+                int.class, int.class, int.class, boolean.class, int.class
+        };
+        HMethod.hookMethod(
+                cmCls,
+                Obfuscate.getMethodName("ConnectionsManager", "sendRequestInternal"),
+                com.magiii.televipnext.obfuscate.ArgsResolver.merge("sendRequestInternal", expectedTypes, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (param.args == null || param.args.length == 0 || param.args[0] == null) return;
+                        CleanLinksConfig.State cfg = CleanLinksConfig.load();
+                        if (!cfg.enabled || !cfg.noTelegramAutoSignIn) return;
+                        Object req = param.args[0];
+                        if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_REQUEST_URL_AUTH, "TL_messages_requestUrlAuth")
+                                || ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_ACCEPT_URL_AUTH, "TL_messages_acceptUrlAuth")) {
+                            param.setResult(null);
+                        }
+                    }
+                }));
+    }
+
+    /**
+     * Returns {@code true} when an HTTP(S) URL is an ordinary external web page (never Telegram
+     * deep links, sign-in OAuth, Fragment, or payment hosts) eligible for external-browser routing.
+     */
+    public static boolean shouldForceExternalBrowser(String url) {
+        if (url == null || url.isEmpty()) return false;
+        int schemeEnd;
+        if (url.regionMatches(true, 0, "https://", 0, 8)) schemeEnd = 8;
+        else if (url.regionMatches(true, 0, "http://", 0, 7)) schemeEnd = 7;
+        else return false;
+        String host = UrlCleaner.extractHost(url, schemeEnd);
+        if (host == null || host.isEmpty()) return false;
+        if (UrlCleaner.matchesDomain(host, "t.me")
+                || UrlCleaner.matchesDomain(host, "telegram.org")
+                || UrlCleaner.matchesDomain(host, "telegram.me")
+                || UrlCleaner.matchesDomain(host, "telegram.dog")
+                || UrlCleaner.matchesDomain(host, "tx.me")
+                || UrlCleaner.matchesDomain(host, "fragment.com")) {
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean openViaExternalBrowser(Class<?> browserCls, Context ctx, String url) {
+        if (browserCls == null || ctx == null || url == null) return false;
+        String extName = Obfuscate.getMethodName("Browser", "openInExternalBrowser");
+        if (extName == null || extName.isEmpty()) extName = "openInExternalBrowser";
+        Method m = ReflectHelper.findMethodExactIfExists(browserCls, extName, Context.class, String.class, boolean.class);
+        if (m == null) {
+            m = ReflectHelper.findMethodExactIfExists(browserCls, extName, Context.class, String.class);
+        }
+        if (m == null) return false;
+        try {
+            m.setAccessible(true);
+            BYPASS_PREVIEW.set(Boolean.TRUE);
+            if (m.getParameterCount() == 3) {
+                m.invoke(null, ctx, url, Boolean.FALSE);
+            } else {
+                m.invoke(null, ctx, url);
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        } finally {
+            BYPASS_PREVIEW.remove();
         }
     }
 

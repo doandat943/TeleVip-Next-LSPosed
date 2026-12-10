@@ -1562,4 +1562,26 @@ public class Keys {
     public static final String HidePromoBannersDesc = "HidePromoBannersDesc";
     public static final String HideRecommendations = "HideRecommendations";
     public static final String HideRecommendationsDesc = "HideRecommendationsDesc";
+
+    // Super-Clean Links, ClearURLs & Link Preview Fixer
+    public static final String ClearUrlsCustomRules = "ClearUrlsCustomRules";
+    public static final String CleanLinksUnwrapRedirects = "CleanLinksUnwrapRedirects";
+    public static final String CleanLinksUnwrapRedirectsDesc = "CleanLinksUnwrapRedirectsDesc";
+    public static final String CleanLinksPaste = "CleanLinksPaste";
+    public static final String CleanLinksPasteDesc = "CleanLinksPasteDesc";
+    public static final String CleanLinksOpenExternal = "CleanLinksOpenExternal";
+    public static final String CleanLinksOpenExternalDesc = "CleanLinksOpenExternalDesc";
+    public static final String CleanLinksNoAutoSignIn = "CleanLinksNoAutoSignIn";
+    public static final String CleanLinksNoAutoSignInDesc = "CleanLinksNoAutoSignInDesc";
+    public static final String CleanLinksFixPreviews = "CleanLinksFixPreviews";
+    public static final String CleanLinksFixPreviewsDesc = "CleanLinksFixPreviewsDesc";
+    public static final String CleanLinksPreviewRulesBtn = "CleanLinksPreviewRulesBtn";
+    public static final String CleanLinksPreviewRulesHint = "CleanLinksPreviewRulesHint";
+    public static final String CleanLinksClearUrlsSection = "CleanLinksClearUrlsSection";
+    public static final String CleanLinksClearUrlsImport = "CleanLinksClearUrlsImport";
+    public static final String CleanLinksClearUrlsReset = "CleanLinksClearUrlsReset";
+    public static final String CleanLinksClearUrlsStatusBuiltin = "CleanLinksClearUrlsStatusBuiltin";
+    public static final String CleanLinksClearUrlsStatusCustom = "CleanLinksClearUrlsStatusCustom";
+    public static final String CleanLinksClearUrlsLoaded = "CleanLinksClearUrlsLoaded";
+    public static final String CleanLinksClearUrlsInvalid = "CleanLinksClearUrlsInvalid";
 }
