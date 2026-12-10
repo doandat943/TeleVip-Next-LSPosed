@@ -1,8 +1,8 @@
 package com.magiii.televipnext.obfuscate.auto;
 
-import com.magiii.televipnext.Class.ClassNames;
-import com.magiii.televipnext.Clients.ClientManager;
-import com.magiii.televipnext.Configs.NativeFeatureRegistry;
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.clients.ClientManager;
+import com.magiii.televipnext.core.config.NativeFeatureRegistry;
 import com.magiii.televipnext.language.Keys;
 
 import java.util.ArrayList;

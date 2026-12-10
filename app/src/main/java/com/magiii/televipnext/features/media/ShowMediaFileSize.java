@@ -13,8 +13,8 @@ import android.text.TextUtils;
 import android.view.View;
 import android.view.ViewGroup;
 
-import com.magiii.televipnext.Class.ClassLoad;
-import com.magiii.televipnext.Class.ClassNames;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.MessageBubblePipeline;
 import com.magiii.televipnext.hooks.HMethod;

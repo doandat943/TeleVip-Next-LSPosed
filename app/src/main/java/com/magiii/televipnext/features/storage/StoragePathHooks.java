@@ -10,11 +10,11 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.SparseArray;
 
-import com.magiii.televipnext.Class.ClassLoad;
-import com.magiii.televipnext.Class.ClassNames;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
-import com.magiii.televipnext.features.ghostMode.GhostChatMenu;
+import com.magiii.televipnext.features.ghost.GhostChatMenu;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.messages.MessageStorage;

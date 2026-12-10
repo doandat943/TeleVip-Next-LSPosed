@@ -35,7 +35,7 @@ import com.magiii.televipnext.settings.ui.AiResponseSheet;
 import com.magiii.televipnext.settings.ui.UiBottomSheet;
 import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.ActionBar.Theme;
+import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
 
 import java.io.File;

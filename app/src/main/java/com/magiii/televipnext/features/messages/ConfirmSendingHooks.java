@@ -13,11 +13,11 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.View;
 
-import com.magiii.televipnext.Class.ClassLoad;
-import com.magiii.televipnext.Class.ClassNames;
-import com.magiii.televipnext.Clients.ClientManager;
-import com.magiii.televipnext.Configs.NativeConfigBinding;
-import com.magiii.televipnext.Configs.NativeConfigController;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.clients.ClientManager;
+import com.magiii.televipnext.core.config.NativeConfigBinding;
+import com.magiii.televipnext.core.config.NativeConfigController;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;

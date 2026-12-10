@@ -3,8 +3,8 @@ package com.magiii.televipnext.virtuals.messenger;
 import android.os.Handler;
 import android.os.Looper;
 
-import com.magiii.televipnext.Class.ClassNames;
-import com.magiii.televipnext.Class.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;

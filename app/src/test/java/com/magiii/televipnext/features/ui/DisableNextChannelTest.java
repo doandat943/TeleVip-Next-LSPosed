@@ -1,10 +1,10 @@
 package com.magiii.televipnext.features.ui;
 
-import com.magiii.televipnext.Clients.ClientManager;
-import com.magiii.televipnext.Configs.NativeConfigBinding;
-import com.magiii.televipnext.Configs.NativeFeatureRegistry;
-import com.magiii.televipnext.Configs.NativeFeatureTarget;
-import com.magiii.televipnext.Configs.NativeMappingKeys;
+import com.magiii.televipnext.clients.ClientManager;
+import com.magiii.televipnext.core.config.NativeConfigBinding;
+import com.magiii.televipnext.core.config.NativeFeatureRegistry;
+import com.magiii.televipnext.core.config.NativeFeatureTarget;
+import com.magiii.televipnext.core.config.NativeMappingKeys;
 import com.magiii.televipnext.language.Keys;
 
 import org.junit.Test;

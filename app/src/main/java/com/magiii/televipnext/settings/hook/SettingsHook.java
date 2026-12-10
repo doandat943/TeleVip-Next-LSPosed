@@ -8,9 +8,9 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 
-import com.magiii.televipnext.Class.ClassLoad;
-import com.magiii.televipnext.Class.ClassNames;
-import com.magiii.televipnext.Drawable.GhostDrawable;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.design.drawable.GhostDrawable;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
@@ -20,11 +20,11 @@ import com.magiii.televipnext.settings.controller.SettingsController;
 import com.magiii.televipnext.settings.ui.ChristmasDecor;
 import com.magiii.televipnext.settings.ui.ChristmasTheme;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.ActionBar.Theme;
-import com.magiii.televipnext.virtuals.Adapters.DrawerLayoutAdapter;
+import com.magiii.televipnext.virtuals.actionbar.Theme;
+import com.magiii.televipnext.virtuals.adapters.DrawerLayoutAdapter;
 import com.magiii.televipnext.virtuals.SettingsIconResolver;
 import com.magiii.televipnext.virtuals.messenger.LocaleController;
-import com.magiii.televipnext.virtuals.ui.Components.UItem;
+import com.magiii.televipnext.virtuals.ui.components.UItem;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;

@@ -16,7 +16,7 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.ActionBar.Theme;
+import com.magiii.televipnext.virtuals.actionbar.Theme;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 

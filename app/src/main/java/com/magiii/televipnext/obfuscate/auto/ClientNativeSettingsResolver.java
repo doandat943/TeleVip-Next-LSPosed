@@ -1,7 +1,7 @@
 package com.magiii.televipnext.obfuscate.auto;
 
-import com.magiii.televipnext.Clients.ClientManager;
-import com.magiii.televipnext.Configs.NativeMappingKeys;
+import com.magiii.televipnext.clients.ClientManager;
+import com.magiii.televipnext.core.config.NativeMappingKeys;
 
 import java.util.List;
 

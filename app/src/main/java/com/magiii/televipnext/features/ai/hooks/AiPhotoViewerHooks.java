@@ -21,8 +21,8 @@ import android.widget.PopupWindow;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.magiii.televipnext.Class.ClassLoad;
-import com.magiii.televipnext.Class.ClassNames;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.ai.actions.AiAction;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;

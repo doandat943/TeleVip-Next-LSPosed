@@ -1,8 +1,8 @@
 package com.magiii.televipnext.features.messages;
 
 import com.google.gson.Gson;
-import com.magiii.televipnext.Configs.ConfigManager;
-import com.magiii.televipnext.Configs.ConfigPreferences;
+import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.language.Keys;
 
 /**

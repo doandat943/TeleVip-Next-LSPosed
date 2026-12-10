@@ -15,16 +15,16 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.magiii.televipnext.features.hiddenChats.HiddenChatsAuth;
-import com.magiii.televipnext.features.hiddenChats.HiddenChatsConfig;
-import com.magiii.televipnext.features.hiddenChats.HiddenChatsHooks;
-import com.magiii.televipnext.features.hiddenChats.HiddenChatsSession;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsAuth;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsHooks;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.notes.ChatNotesHooks;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.ActionBar.Theme;
+import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 

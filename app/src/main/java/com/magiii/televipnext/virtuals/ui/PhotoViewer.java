@@ -3,8 +3,8 @@ package com.magiii.televipnext.virtuals.ui;
 import android.app.Activity;
 import android.view.View;
 
-import com.magiii.televipnext.Class.ClassLoad;
-import com.magiii.televipnext.Class.ClassNames;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.virtuals.messenger.ImageReceiver;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;

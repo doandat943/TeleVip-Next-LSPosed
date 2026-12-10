@@ -25,10 +25,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import com.magiii.televipnext.Clients.ClientManager;
-import com.magiii.televipnext.Configs.ConfigManager;
-import com.magiii.televipnext.Configs.ConfigPreferences;
-import com.magiii.televipnext.Configs.NativeFeatureRegistry;
+import com.magiii.televipnext.clients.ClientManager;
+import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.core.config.NativeFeatureRegistry;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.DiagnosticReportBuilder;
@@ -37,7 +37,7 @@ import com.magiii.televipnext.updater.BuildIdentity;
 import com.magiii.televipnext.updater.UpdateManager;
 import com.magiii.televipnext.utils.JsonAssetReader;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.ActionBar.Theme;
+import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.messenger.browser.Browser;
 
 import org.json.JSONArray;

@@ -1,6 +1,6 @@
 package com.magiii.televipnext.features.media;
 
-import com.magiii.televipnext.Configs.ConfigPreferences;
+import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.language.Keys;
 
 import java.lang.reflect.Field;

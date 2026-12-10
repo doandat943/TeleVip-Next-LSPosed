@@ -6,7 +6,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.magiii.televipnext.Configs.ConfigPreferences;
+import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.features.ai.core.AiRequest;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.language.Keys;

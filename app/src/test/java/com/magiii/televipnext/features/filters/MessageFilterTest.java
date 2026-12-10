@@ -1,9 +1,9 @@
 package com.magiii.televipnext.features.filters;
 
-import com.magiii.televipnext.Clients.ClientManager;
-import com.magiii.televipnext.Configs.NativeConfigBinding;
-import com.magiii.televipnext.Configs.NativeFeatureRegistry;
-import com.magiii.televipnext.Configs.NativeFeatureTarget;
+import com.magiii.televipnext.clients.ClientManager;
+import com.magiii.televipnext.core.config.NativeConfigBinding;
+import com.magiii.televipnext.core.config.NativeFeatureRegistry;
+import com.magiii.televipnext.core.config.NativeFeatureTarget;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.ChatRef;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.FilterRule;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.ImportResult;

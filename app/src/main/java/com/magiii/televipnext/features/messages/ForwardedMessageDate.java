@@ -4,9 +4,9 @@ import android.content.Context;
 import android.text.format.DateFormat;
 import android.view.View;
 
-import com.magiii.televipnext.Class.ClassLoad;
-import com.magiii.televipnext.Class.ClassNames;
-import com.magiii.televipnext.Configs.ConfigManager;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.calendar.CalendarDate;
 import com.magiii.televipnext.calendar.ConverterCalendar;

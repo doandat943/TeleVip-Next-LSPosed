@@ -3,7 +3,7 @@ package com.magiii.televipnext.settings.ui;
 import android.content.Context;
 import android.provider.Settings;
 
-import com.magiii.televipnext.Configs.ConfigPreferences;
+import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.language.Keys;
 
 import java.util.Calendar;

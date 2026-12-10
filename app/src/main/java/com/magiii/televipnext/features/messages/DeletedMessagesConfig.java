@@ -1,6 +1,6 @@
 package com.magiii.televipnext.features.messages;
 
-import com.magiii.televipnext.Configs.ConfigPreferences;
+import com.magiii.televipnext.core.config.ConfigPreferences;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;

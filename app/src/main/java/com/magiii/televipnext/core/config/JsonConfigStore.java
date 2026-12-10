@@ -5,7 +5,6 @@ import android.content.SharedPreferences;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.magiii.televipnext.Configs.ConfigPreferences;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.logging.Logger;
 

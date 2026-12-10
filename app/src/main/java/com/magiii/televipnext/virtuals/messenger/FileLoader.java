@@ -1,7 +1,7 @@
 package com.magiii.televipnext.virtuals.messenger;
 
-import com.magiii.televipnext.Class.ClassNames;
-import com.magiii.televipnext.Class.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 
 import java.io.File;

@@ -2,7 +2,7 @@ package com.magiii.televipnext;
 
 import static com.magiii.televipnext.obfuscate.ArgsResolver.resolverRegistry;
 
-import com.magiii.televipnext.Configs.ConfigManager;
+import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.DiagnosticLogBuffer;

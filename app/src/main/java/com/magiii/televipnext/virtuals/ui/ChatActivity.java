@@ -4,7 +4,7 @@ import android.view.View;
 
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.virtuals.ActionBar.ActionBarMenuItem;
+import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.xposed.ReflectHelper;
 

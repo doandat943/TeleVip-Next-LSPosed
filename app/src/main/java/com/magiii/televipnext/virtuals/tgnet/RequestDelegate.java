@@ -1,8 +1,8 @@
 package com.magiii.televipnext.virtuals.tgnet;
 
-import com.magiii.televipnext.Class.ClassNames;
+import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.Class.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 

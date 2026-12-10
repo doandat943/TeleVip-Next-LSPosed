@@ -2,10 +2,10 @@ package com.magiii.televipnext.features.other;
 
 import android.content.Context;
 
-import com.magiii.televipnext.Class.ClassLoad;
-import com.magiii.televipnext.Class.ClassNames;
-import com.magiii.televipnext.Configs.ConfigManager;
-import com.magiii.televipnext.Configs.ConfigPreferences;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;

@@ -1,6 +1,6 @@
 package com.magiii.televipnext.settings.ui;
 
-import com.magiii.televipnext.Configs.ConfigItem;
+import com.magiii.televipnext.core.config.ConfigItem;
 
 import java.util.HashMap;
 import java.util.List;

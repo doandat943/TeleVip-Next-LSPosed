@@ -36,7 +36,7 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.settings.ui.UiBottomSheet;
 import com.magiii.televipnext.settings.ui.UiDesign;
-import com.magiii.televipnext.virtuals.ActionBar.Theme;
+import com.magiii.televipnext.virtuals.actionbar.Theme;
 
 import java.util.ArrayList;
 import java.util.Arrays;

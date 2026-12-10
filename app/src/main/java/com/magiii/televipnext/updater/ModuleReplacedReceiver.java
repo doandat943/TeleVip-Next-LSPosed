@@ -6,7 +6,7 @@ import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 
-import com.magiii.televipnext.Clients.ClientManager;
+import com.magiii.televipnext.clients.ClientManager;
 
 import java.util.LinkedHashSet;
 import java.util.Set;

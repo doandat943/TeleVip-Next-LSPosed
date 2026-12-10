@@ -38,10 +38,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import com.magiii.televipnext.Clients.ClientManager;
-import com.magiii.televipnext.Configs.ConfigItem;
-import com.magiii.televipnext.Configs.ConfigManager;
-import com.magiii.televipnext.Configs.NativeFeatureTarget;
+import com.magiii.televipnext.clients.ClientManager;
+import com.magiii.televipnext.core.config.ConfigItem;
+import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.config.NativeFeatureTarget;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.connections.ProxyScraper;
 import com.magiii.televipnext.features.connections.ProxyScraperConfig;
@@ -49,9 +49,9 @@ import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.translator.TranslatorHooks;
-import com.magiii.televipnext.features.ghostMode.HidePhone;
-import com.magiii.televipnext.features.hiddenChats.HiddenChatsConfig;
-import com.magiii.televipnext.features.hiddenChats.HiddenChatsSession;
+import com.magiii.televipnext.features.ghost.HidePhone;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.messages.AutoSplitConfig;
@@ -77,7 +77,7 @@ import com.magiii.televipnext.updater.UpdateManager;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.vault.VaultDatabase;
 import com.magiii.televipnext.vault.VaultModels;
-import com.magiii.televipnext.virtuals.ActionBar.Theme;
+import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.messenger.browser.Browser;
 
@@ -2525,9 +2525,9 @@ public class SettingsActivity {
         if (ConfigManager.ghostQuickToggle != null && ConfigManager.ghostQuickToggle.isEnable()) active++;
         if (ConfigManager.ghostChatIndicator != null && ConfigManager.ghostChatIndicator.isEnable()) active++;
         int account = UserConfig.getSelectedAccount();
-        int exceptions = com.magiii.televipnext.features.ghostMode.GhostConfig.getVisibleOverrideCount(
+        int exceptions = com.magiii.televipnext.features.ghost.GhostConfig.getVisibleOverrideCount(
                 HiddenChatsSession.getConcealedDialogs(account));
-        return com.magiii.televipnext.features.ghostMode.GhostConfig
+        return com.magiii.televipnext.features.ghost.GhostConfig
                 .formatOptionsAndExceptionsSummary(active, 4, exceptions);
     }
 

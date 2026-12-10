@@ -1,6 +1,6 @@
 package com.magiii.televipnext.obfuscate.struct;
 
-import com.magiii.televipnext.Clients.ClientManager;
+import com.magiii.televipnext.clients.ClientManager;
 
 public class ResolverRegistry {
 

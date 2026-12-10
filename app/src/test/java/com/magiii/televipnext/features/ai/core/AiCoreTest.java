@@ -1,7 +1,7 @@
 package com.magiii.televipnext.features.ai.core;
 
 import com.google.gson.JsonObject;
-import com.magiii.televipnext.Configs.SettingsBackupCodec;
+import com.magiii.televipnext.core.config.SettingsBackupCodec;
 import com.magiii.televipnext.language.Keys;
 
 import org.junit.After;

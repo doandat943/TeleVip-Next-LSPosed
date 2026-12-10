@@ -1,6 +1,6 @@
 package com.magiii.televipnext.language;
 
-import com.magiii.televipnext.Configs.ConfigPreferences;
+import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.JsonAssetReader;
 import com.magiii.televipnext.virtuals.messenger.LocaleController;

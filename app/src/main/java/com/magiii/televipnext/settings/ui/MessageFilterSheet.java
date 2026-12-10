@@ -46,7 +46,7 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.settings.ui.FilterKeywordChips.KeywordTagEditor;
 import com.magiii.televipnext.settings.ui.FilterKeywordChips.WrapChipGroup;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.ActionBar.Theme;
+import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.tgnet.TelegramChannelClient;
 
 import java.util.ArrayList;

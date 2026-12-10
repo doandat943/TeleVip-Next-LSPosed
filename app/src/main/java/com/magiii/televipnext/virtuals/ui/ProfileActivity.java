@@ -1,7 +1,7 @@
 package com.magiii.televipnext.virtuals.ui;
 
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.virtuals.ActionBar.ActionBarMenuItem;
+import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
 
 import com.magiii.televipnext.xposed.ReflectHelper;
 

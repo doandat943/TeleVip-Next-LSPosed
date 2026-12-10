@@ -1,6 +1,6 @@
 package com.magiii.televipnext.obfuscate.auto;
 
-import com.magiii.televipnext.Class.ClassNames;
+import com.magiii.televipnext.core.classes.ClassNames;
 
 import java.util.ArrayList;
 import java.util.HashMap;

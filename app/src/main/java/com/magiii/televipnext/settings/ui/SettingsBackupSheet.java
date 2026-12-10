@@ -25,8 +25,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.magiii.televipnext.Configs.SettingsBackupCodec;
-import com.magiii.televipnext.Configs.SettingsBackupManager;
+import com.magiii.televipnext.core.config.SettingsBackupCodec;
+import com.magiii.televipnext.core.config.SettingsBackupManager;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -35,7 +35,7 @@ import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.vault.VaultBackupCodec;
-import com.magiii.televipnext.virtuals.ActionBar.Theme;
+import com.magiii.televipnext.virtuals.actionbar.Theme;
 
 import java.io.InputStream;
 import java.text.SimpleDateFormat;

@@ -26,7 +26,7 @@ import android.widget.TextView;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.ActionBar.Theme;
+import com.magiii.televipnext.virtuals.actionbar.Theme;
 
 /**
  * Self-contained modal dialog that renders without relying on Telegram's ActionBar.AlertDialog

@@ -4,7 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import com.google.gson.Gson;
-import com.magiii.televipnext.Configs.ConfigManager;
+import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.utils.Utils;
 
 import java.io.File;

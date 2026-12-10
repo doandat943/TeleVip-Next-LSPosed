@@ -5,11 +5,11 @@ import android.app.Application;
 import android.content.pm.ApplicationInfo;
 import android.os.Bundle;
 
-import com.magiii.televipnext.Class.ClassLoad;
-import com.magiii.televipnext.Class.ClassNames;
-import com.magiii.televipnext.Clients.ClientManager;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.base.BaseMethodHook;
-import com.magiii.televipnext.features.hiddenChats.HiddenChatsSession;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.other.DisableAppLogging;
 import com.magiii.televipnext.features.ui.CustomFont;
 import com.magiii.televipnext.features.ui.LiquidGlass;

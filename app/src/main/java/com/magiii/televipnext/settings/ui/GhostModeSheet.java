@@ -12,12 +12,12 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.magiii.televipnext.Configs.ConfigItem;
-import com.magiii.televipnext.Configs.ConfigManager;
-import com.magiii.televipnext.features.ghostMode.GhostChatMenu;
-import com.magiii.televipnext.features.ghostMode.GhostConfig;
-import com.magiii.televipnext.features.ghostMode.GhostMode;
-import com.magiii.televipnext.features.hiddenChats.HiddenChatsSession;
+import com.magiii.televipnext.core.config.ConfigItem;
+import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.features.ghost.GhostChatMenu;
+import com.magiii.televipnext.features.ghost.GhostConfig;
+import com.magiii.televipnext.features.ghost.GhostMode;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;

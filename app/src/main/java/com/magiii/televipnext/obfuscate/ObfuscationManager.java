@@ -2,7 +2,7 @@ package com.magiii.televipnext.obfuscate;
 
 import android.content.Context;
 
-import com.magiii.televipnext.Class.ClassNames;
+import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.obfuscate.auto.AutoMappingResolver;
 import com.magiii.televipnext.obfuscate.struct.ClientObfuscationData;
 import com.magiii.televipnext.utils.Utils;

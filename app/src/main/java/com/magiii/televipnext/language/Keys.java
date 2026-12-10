@@ -93,7 +93,6 @@ public class Keys {
     public static final String DisableStoriesPosting = "DisableStoriesPosting";
     public static final String HideUpdateApp = "HideUpdateApp";
     public static final String DisableAppLogging = "DisableAppLogging";
-    public static final String JoinTeleVip = "JoinTeleVip";
     public static final String JoinedTeleVip = "JoinedTeleVip";
     public static final String WelcomeSubtitle = "WelcomeSubtitle";
     public static final String WelcomeNoticeHeader = "WelcomeNoticeHeader";
@@ -108,10 +107,7 @@ public class Keys {
     public static final String WelcomeAlreadyJoined = "WelcomeAlreadyJoined";
     public static final String WelcomeContinue = "WelcomeContinue";
     public static final String WelcomeJoining = "WelcomeJoining";
-    public static final String WelcomeChecking = "WelcomeChecking";
     public static final String WelcomeClose = "WelcomeClose";
-    public static final String Join = "Join";
-    public static final String DontShowAgain = "DontShowAgain";
     public static final String RestartApp = "RestartApp";
     public static final String RestartRequired = "RestartRequired";
     public static final String RestartLater = "RestartLater";
@@ -134,7 +130,6 @@ public class Keys {
     public static final String SpeedFast = "SpeedFast";
     public static final String SpeedUltra = "SpeedUltra";
     public static final String ConnectionsSettings = "ConnectionsSettings";
-    public static final String Message = "Message";
     public static final String Edited = "Edited";
     public static final String MarkReadAfterSend = "MarkReadAfterSend";
     public static final String OfflineVisibilityInfo = "OfflineVisibilityInfo";
@@ -142,7 +137,6 @@ public class Keys {
     public static final String DisableChannelSwipeBack = "DisableChannelSwipeBack";
     public static final String DisableProfileSwipeBack = "DisableProfileSwipeBack";
     public static final String DisableNextChannel = "DisableNextChannel";
-    public static final String UiSettings = "UiSettings";
     public static final String SecretMediaSave = "SecretMediaSave";
     public static final String MarkAsViewed = "MarkAsViewed";
     public static final String MarkedAsViewed = "MarkedAsViewed";
@@ -200,9 +194,6 @@ public class Keys {
     public static final String HideSeenPrivateChat = "HideSeenPrivateChat";
     public static final String HideSeenChannel = "HideSeenChannel";
     public static final String ApproximateCreationDate = "ApproximateCreationDate";
-    public static final String Age = "Age";
-    public static final String ApproximateCreationDateNotice = "ApproximateCreationDateNotice";
-    public static final String TeleVip = "TeleVip";
     public static final String EnableVoiceMessageSaving = "EnableVoiceMessageSaving";
     public static final String SayWhereCopyCameFrom = "SayWhereCopyCameFrom";
     public static final String CopyAttrOff = "CopyAttrOff";
@@ -341,15 +332,10 @@ public class Keys {
     public static final String LiquidGlassExpandAll = "LiquidGlassExpandAll";
     public static final String LiquidGlassExpandAllDesc = "LiquidGlassExpandAllDesc";
     public static final String LiquidGlassReset = "LiquidGlassReset";
-    public static final String NativeBuiltInBadge = "NativeBuiltInBadge";
     public static final String NativeBuiltInHint = "NativeBuiltInHint";
     public static final String NativeBuiltInHintNoJump = "NativeBuiltInHintNoJump";
     public static final String NativeBuiltInHintOff = "NativeBuiltInHintOff";
     public static final String NativeBuiltInHintOn = "NativeBuiltInHintOn";
-    public static final String NativeConflictTitle = "NativeConflictTitle";
-    public static final String NativeConflictMessage = "NativeConflictMessage";
-    public static final String NativeConflictDisable = "NativeConflictDisable";
-    public static final String NativeConflictKeep = "NativeConflictKeep";
     public static final String NativeOpenFailed = "NativeOpenFailed";
     public static final String NativeQuickToggledOff = "NativeQuickToggledOff";
     public static final String NativeQuickToggledOn = "NativeQuickToggledOn";
@@ -745,7 +731,6 @@ public class Keys {
     public static final String HideTypingText = "HideTypingText";
     public static final String HideTypingMedia = "HideTypingMedia";
     public static final String GhostChatExceptions = "GhostChatExceptions";
-    public static final String GhostChatExceptionsDesc = "GhostChatExceptionsDesc";
     public static final String GhostAlwaysHide = "GhostAlwaysHide";
     public static final String GhostAlwaysHideDesc = "GhostAlwaysHideDesc";
     public static final String GhostAlwaysVisible = "GhostAlwaysVisible";

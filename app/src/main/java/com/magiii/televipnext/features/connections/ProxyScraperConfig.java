@@ -1,6 +1,6 @@
 package com.magiii.televipnext.features.connections;
 
-import com.magiii.televipnext.Configs.ConfigPreferences;
+import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.language.Keys;
 
 import java.util.ArrayList;

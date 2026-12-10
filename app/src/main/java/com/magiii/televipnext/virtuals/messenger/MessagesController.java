@@ -3,8 +3,8 @@ package com.magiii.televipnext.virtuals.messenger;
 import android.content.SharedPreferences;
 import android.util.SparseArray;
 
-import com.magiii.televipnext.Class.ClassLoad;
-import com.magiii.televipnext.Class.ClassNames;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.virtuals.androidx.LongSparseArray;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;

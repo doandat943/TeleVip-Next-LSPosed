@@ -30,7 +30,7 @@ import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.vault.VaultBackupCodec;
 import com.magiii.televipnext.vault.VaultDatabase;
 import com.magiii.televipnext.vault.VaultModels.ChatNote;
-import com.magiii.televipnext.virtuals.ActionBar.Theme;
+import com.magiii.televipnext.virtuals.actionbar.Theme;
 
 /**
  * Bottom sheet editor for creating, editing, pinning, copying, or deleting a Private Note

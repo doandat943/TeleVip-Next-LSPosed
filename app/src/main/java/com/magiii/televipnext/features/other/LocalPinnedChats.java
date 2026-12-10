@@ -1,16 +1,16 @@
 package com.magiii.televipnext.features.other;
 
-import com.magiii.televipnext.Class.ClassLoad;
-import com.magiii.televipnext.Class.ClassNames;
-import com.magiii.televipnext.Configs.ConfigManager;
-import com.magiii.televipnext.Configs.ConfigPreferences;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.SQLite.SQLiteDatabase;
-import com.magiii.televipnext.virtuals.SQLite.SQLitePreparedStatement;
+import com.magiii.televipnext.virtuals.sqlite.SQLiteDatabase;
+import com.magiii.televipnext.virtuals.sqlite.SQLitePreparedStatement;
 import com.magiii.televipnext.virtuals.messenger.DispatchQueue;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;

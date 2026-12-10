@@ -21,7 +21,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.magiii.televipnext.features.hiddenChats.HiddenChatsSession;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.notes.ChatNotesHooks;
 import com.magiii.televipnext.features.notes.ChatNotesProfileHook;
 import com.magiii.televipnext.language.Keys;

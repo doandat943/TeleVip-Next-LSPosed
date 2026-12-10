@@ -1,8 +1,8 @@
 package com.magiii.televipnext.settings.ui;
 
-import com.magiii.televipnext.Configs.ConfigItem;
-import com.magiii.televipnext.Configs.ConfigManager;
-import com.magiii.televipnext.Configs.NativeFeatureTarget;
+import com.magiii.televipnext.core.config.ConfigItem;
+import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.config.NativeFeatureTarget;
 
 import org.junit.After;
 import org.junit.Test;

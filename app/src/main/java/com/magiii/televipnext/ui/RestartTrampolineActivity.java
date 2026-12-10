@@ -11,8 +11,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 
-import com.magiii.televipnext.Class.ClassNames;
-import com.magiii.televipnext.Clients.ClientManager;
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.clients.ClientManager;
 
 /**
  * Cross-process restart trampoline hosted in the module APK.
