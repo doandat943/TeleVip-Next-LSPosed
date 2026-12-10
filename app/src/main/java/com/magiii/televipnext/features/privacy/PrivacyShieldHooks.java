@@ -1,0 +1,370 @@
+package com.magiii.televipnext.features.privacy;
+
+import android.app.Activity;
+import android.app.Application;
+import android.content.Context;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.webkit.GeolocationPermissions;
+import android.webkit.WebChromeClient;
+import android.widget.Toast;
+
+import com.magiii.televipnext.application.ApplicationLoaderHook;
+import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.clients.ClientManager;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.ArgsResolver;
+import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.XposedCompat;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * Runtime hooks for TeleVip Next's Privacy Shield &amp; Anti-Telemetry suite.
+ */
+public final class PrivacyShieldHooks {
+
+    public enum RpcVerdict {
+        ALLOW,
+        DROP_SILENT,
+        DROP_WITH_BOOL_TRUE,
+        DROP_RECEIVE_ONLY
+    }
+
+    private static volatile boolean initialized = false;
+    private static volatile boolean lifecycleRegistered = false;
+    private static volatile long lastReceiveOnlyToastMs = 0L;
+
+    private static final AtomicLong BLOCKED_ANALYTICS = new AtomicLong(0);
+    private static final AtomicLong BLOCKED_CALL_DEBUG = new AtomicLong(0);
+    private static final AtomicLong BLOCKED_SCREENSHOTS = new AtomicLong(0);
+    private static final AtomicLong BLOCKED_DRAFTS_AND_PREVIEWS = new AtomicLong(0);
+    private static final AtomicLong BLOCKED_SEARCHES = new AtomicLong(0);
+    private static final AtomicLong BLOCKED_OUTGOING_RO = new AtomicLong(0);
+
+    private static final class MainHandlerHolder {
+        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
+    }
+
+    private PrivacyShieldHooks() {}
+
+    public static void init() {
+        if (initialized) return;
+        initialized = true;
+        try {
+            hookConnectionsManager();
+            hookSecretChatHelper();
+            hookWebViewGeolocation();
+            registerInstantLockLifecycle();
+        } catch (Throwable t) {
+            initialized = false;
+            Logger.e(t);
+        }
+    }
+
+    public static long getTotalBlockedCount() {
+        return BLOCKED_ANALYTICS.get()
+                + BLOCKED_CALL_DEBUG.get()
+                + BLOCKED_SCREENSHOTS.get()
+                + BLOCKED_DRAFTS_AND_PREVIEWS.get()
+                + BLOCKED_SEARCHES.get()
+                + BLOCKED_OUTGOING_RO.get();
+    }
+
+    public static String getDiagnosticCountersSummary() {
+        long total = getTotalBlockedCount();
+        if (total == 0L) return "0";
+        return "total=" + total
+                + " (analytics=" + BLOCKED_ANALYTICS.get()
+                + ", callDebug=" + BLOCKED_CALL_DEBUG.get()
+                + ", screenshot=" + BLOCKED_SCREENSHOTS.get()
+                + ", draftPreview=" + BLOCKED_DRAFTS_AND_PREVIEWS.get()
+                + ", search=" + BLOCKED_SEARCHES.get()
+                + ", receiveOnly=" + BLOCKED_OUTGOING_RO.get() + ")";
+    }
+
+    /**
+     * Pure-Java RPC classification policy (unit-testable without Android/Xposed runtime).
+     */
+    public static RpcVerdict evaluateRpcPolicy(
+            PrivacyShieldConfig.State cfg,
+            boolean isAnalytics,
+            boolean isCallDebug,
+            boolean isScreenshotNotice,
+            boolean isDraftSave,
+            boolean isWebPagePreview,
+            boolean isServerSearch,
+            boolean isAcceptEncryption,
+            boolean isReceiveOnlyBlockedAction) {
+        if (cfg == null || !cfg.enabled) return RpcVerdict.ALLOW;
+        if (isAnalytics && cfg.disableAnalytics) return RpcVerdict.DROP_WITH_BOOL_TRUE;
+        if (isCallDebug && cfg.disableCallDebugUpload) return RpcVerdict.DROP_WITH_BOOL_TRUE;
+        if (isScreenshotNotice && cfg.suppressScreenshotNotice) return RpcVerdict.DROP_WITH_BOOL_TRUE;
+        if (isDraftSave && (cfg.keepDraftsLocal || cfg.receiveOnlyMode)) return RpcVerdict.DROP_WITH_BOOL_TRUE;
+        if (isWebPagePreview && cfg.disableDraftLinkPreviews) return RpcVerdict.DROP_SILENT;
+        if (isServerSearch && cfg.localOnlySearch) return RpcVerdict.DROP_SILENT;
+        if (isAcceptEncryption && cfg.disableIncomingSecretChats) return RpcVerdict.DROP_SILENT;
+        if (isReceiveOnlyBlockedAction && cfg.receiveOnlyMode) return RpcVerdict.DROP_RECEIVE_ONLY;
+        return RpcVerdict.ALLOW;
+    }
+
+    private static void hookConnectionsManager() {
+        Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
+        if (cmCls == null) return;
+
+        Class<?>[] expectedTypes = new Class[]{
+                ClassLoad.getClass(ClassNames.TL_OBJECT),
+                ClassLoad.getClass(ClassNames.REQUEST_DELEGATE),
+                ClassLoad.getClass(ClassNames.REQUEST_DELEGATE_TIMESTAMP),
+                ClassLoad.getClass(ClassNames.QUICK_ACK_DELEGATE),
+                ClassLoad.getClass(ClassNames.WRITE_TO_SOCKET_DELEGATE),
+                int.class, int.class, int.class, boolean.class, int.class
+        };
+        HMethod.hookMethod(
+                cmCls,
+                Obfuscate.getMethodName("ConnectionsManager", "sendRequestInternal"),
+                ArgsResolver.merge("sendRequestInternal", expectedTypes, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (param.args == null || param.args.length == 0) return;
+                        Object req = param.args[0];
+                        if (req == null) return;
+
+                        PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
+                        if (!cfg.enabled) return;
+
+                        boolean isAnalytics = matches(req, ClassNames.TL_HELP_SAVE_APP_LOG, "TL_help_saveAppLog");
+                        boolean isCallDebug = matches(req, ClassNames.TL_PHONE_SAVE_CALL_DEBUG, "saveCallDebug")
+                                || matches(req, ClassNames.TL_PHONE_SAVE_CALL_LOG, "saveCallLog");
+                        boolean isScreenshot = matches(req, ClassNames.TL_MESSAGES_SEND_SCREENSHOT_NOTIFICATION, "TL_messages_sendScreenshotNotification");
+                        boolean isDraft = matches(req, ClassNames.TL_MESSAGES_SAVE_DRAFT, "TL_messages_saveDraft");
+                        boolean isPreview = matches(req, ClassNames.TL_ACCOUNT_GET_WEB_PAGE_PREVIEW, "getWebPagePreview");
+                        boolean isSearch = matches(req, ClassNames.TL_CONTACTS_SEARCH, "TL_contacts_search")
+                                || matches(req, ClassNames.TL_MESSAGES_SEARCH_GLOBAL, "TL_messages_searchGlobal")
+                                || matches(req, ClassNames.TL_CHANNELS_SEARCH_POSTS, "TL_channels_searchPosts");
+                        boolean isAcceptEnc = matches(req, ClassNames.TL_MESSAGES_ACCEPT_ENCRYPTION, "TL_messages_acceptEncryption");
+                        boolean isReceiveOnlyAct = cfg.receiveOnlyMode && isReceiveOnlyMutatingRpc(req);
+
+                        RpcVerdict verdict = evaluateRpcPolicy(
+                                cfg, isAnalytics, isCallDebug, isScreenshot, isDraft,
+                                isPreview, isSearch, isAcceptEnc, isReceiveOnlyAct);
+                        if (verdict == RpcVerdict.ALLOW) return;
+
+                        if (isAnalytics) BLOCKED_ANALYTICS.incrementAndGet();
+                        else if (isCallDebug) BLOCKED_CALL_DEBUG.incrementAndGet();
+                        else if (isScreenshot) BLOCKED_SCREENSHOTS.incrementAndGet();
+                        else if (isDraft || isPreview) BLOCKED_DRAFTS_AND_PREVIEWS.incrementAndGet();
+                        else if (isSearch) BLOCKED_SEARCHES.incrementAndGet();
+                        else if (verdict == RpcVerdict.DROP_RECEIVE_ONLY) BLOCKED_OUTGOING_RO.incrementAndGet();
+
+                        if (verdict == RpcVerdict.DROP_WITH_BOOL_TRUE) {
+                            Object delegate = param.args.length > 1 ? param.args[1] : null;
+                            deliverSyntheticBoolTrue(delegate);
+                        } else if (verdict == RpcVerdict.DROP_RECEIVE_ONLY) {
+                            notifyReceiveOnlyBlocked();
+                        }
+                        param.setResult(null);
+                    }
+                })
+        );
+    }
+
+    private static boolean isReceiveOnlyMutatingRpc(Object req) {
+        return matches(req, ClassNames.TL_MESSAGES_SEND_MESSAGE, "TL_messages_sendMessage")
+                || matches(req, ClassNames.TL_MESSAGES_SEND_MEDIA, "TL_messages_sendMedia")
+                || matches(req, ClassNames.TL_MESSAGES_SEND_MULTI_MEDIA, "TL_messages_sendMultiMedia")
+                || matches(req, ClassNames.TL_MESSAGES_FORWARD_MESSAGES, "TL_messages_forwardMessages")
+                || matches(req, ClassNames.TL_MESSAGES_SEND_INLINE_BOT_RESULT, "TL_messages_sendInlineBotResult")
+                || matches(req, ClassNames.TL_MESSAGES_EDIT_MESSAGE, "TL_messages_editMessage")
+                || matches(req, ClassNames.TL_MESSAGES_SEND_REACTION, "TL_messages_sendReaction")
+                || matches(req, ClassNames.TL_MESSAGES_SEND_PAID_REACTION, "TL_messages_sendPaidReaction")
+                || matches(req, ClassNames.TL_MESSAGES_SET_TYPING, "TL_messages_setTyping")
+                || matches(req, ClassNames.TL_MESSAGES_SET_ENCRYPTED_TYPING, "TL_messages_setEncryptedTyping")
+                || matches(req, ClassNames.TL_MESSAGES_SEND_ENCRYPTED, "TL_messages_sendEncrypted")
+                || matches(req, ClassNames.TL_MESSAGES_SEND_ENCRYPTED_FILE, "TL_messages_sendEncryptedFile");
+    }
+
+    private static boolean matches(Object req, String classNameKey, String unobfuscatedNeedle) {
+        if (ClassLoad.isTlInstance(req, classNameKey, unobfuscatedNeedle)) {
+            return true;
+        }
+        return !ClientManager.isTgnetObfuscated() && req.getClass().getName().contains(unobfuscatedNeedle);
+    }
+
+    public static void deliverSyntheticBoolTrue(Object requestDelegate) {
+        if (requestDelegate == null) return;
+        try {
+            Class<?> boolTrueCls = ClassLoad.getClass(ClassNames.TL_BOOL_TRUE, Utils.classLoader, false);
+            if (boolTrueCls == null) return;
+            Object resp = boolTrueCls.getDeclaredConstructor().newInstance();
+            String runName = Obfuscate.getMethodName("RequestDelegate", "run");
+            for (Method m : requestDelegate.getClass().getMethods()) {
+                if ((m.getName().equals(runName) || "run".equals(m.getName()))
+                        && m.getParameterCount() == 2) {
+                    m.setAccessible(true);
+                    final Method target = m;
+                    MainHandlerHolder.INSTANCE.post(() -> {
+                        try {
+                            target.invoke(requestDelegate, resp, null);
+                        } catch (Throwable ignored) {}
+                    });
+                    return;
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void notifyReceiveOnlyBlocked() {
+        long now = System.currentTimeMillis();
+        if (now - lastReceiveOnlyToastMs < 2500L) return;
+        lastReceiveOnlyToastMs = now;
+        MainHandlerHolder.INSTANCE.post(() -> {
+            try {
+                Context ctx = Utils.getCurrentActivity();
+                if (ctx == null) ctx = ApplicationLoaderHook.getApplicationContext();
+                if (ctx != null) {
+                    Toast.makeText(ctx, Translator.get(Keys.PrivacyShieldReceiveOnlyToast), Toast.LENGTH_SHORT).show();
+                }
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    private static void hookSecretChatHelper() {
+        Class<?> schCls = ClassLoad.getClass(ClassNames.SECRET_CHAT_HELPER, Utils.classLoader, false);
+        if (schCls == null) return;
+
+        String sendScreenName = Obfuscate.getMethodName("SecretChatHelper", "sendScreenshotMessage");
+        if (sendScreenName != null && !sendScreenName.isEmpty()) {
+            XposedCompat.hookAllMethods(schCls, sendScreenName, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
+                    if (cfg.enabled && cfg.suppressScreenshotNotice) {
+                        BLOCKED_SCREENSHOTS.incrementAndGet();
+                        param.setResult(null);
+                    }
+                }
+            });
+        }
+
+        String procEncName = Obfuscate.getMethodName("SecretChatHelper", "processUpdateEncryption");
+        if (procEncName != null && !procEncName.isEmpty()) {
+            XposedCompat.hookAllMethods(schCls, procEncName, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
+                    if (!cfg.enabled || !cfg.disableIncomingSecretChats) return;
+                    if (param.args == null || param.args.length == 0 || param.args[0] == null) return;
+                    // Inspect the update's chat field: block only incoming TL_encryptedChatRequested
+                    if (isEncryptedChatRequestedUpdate(param.args[0])) {
+                        param.setResult(null);
+                    }
+                }
+            });
+        }
+    }
+
+    private static boolean isEncryptedChatRequestedUpdate(Object update) {
+        if (update == null) return false;
+        try {
+            for (Field f : update.getClass().getFields()) {
+                Object val = f.get(update);
+                if (val != null && matches(val, ClassNames.TL_ENCRYPTED_CHAT_REQUESTED, "TL_encryptedChatRequested")) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private static void hookWebViewGeolocation() {
+        try {
+            Method geoM = ReflectHelper.findMethodExactIfExists(
+                    WebChromeClient.class,
+                    "onGeolocationPermissionsShowPrompt",
+                    String.class,
+                    GeolocationPermissions.Callback.class);
+            if (geoM != null) {
+                HMethod.hookMethod(geoM, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
+                        if (!cfg.enabled || !cfg.blockMiniAppGeolocation) return;
+                        if (param.args != null && param.args.length >= 2
+                                && param.args[0] instanceof String
+                                && param.args[1] instanceof GeolocationPermissions.Callback) {
+                            try {
+                                ((GeolocationPermissions.Callback) param.args[1])
+                                        .invoke((String) param.args[0], false, false);
+                            } catch (Throwable ignored) {}
+                            param.setResult(null);
+                        }
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void registerInstantLockLifecycle() {
+        if (lifecycleRegistered) return;
+        Context appCtx = ApplicationLoaderHook.getApplicationContext();
+        if (!(appCtx instanceof Application)) return;
+        lifecycleRegistered = true;
+
+        final AtomicInteger startedActivities = new AtomicInteger(0);
+        ((Application) appCtx).registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+            @Override public void onActivityCreated(Activity a, Bundle b) {}
+            @Override public void onActivityStarted(Activity a) {
+                startedActivities.incrementAndGet();
+            }
+            @Override public void onActivityResumed(Activity a) {}
+            @Override public void onActivityPaused(Activity a) {}
+            @Override public void onActivityStopped(Activity a) {
+                if (startedActivities.decrementAndGet() <= 0) {
+                    startedActivities.set(0);
+                    PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
+                    if (cfg.enabled && cfg.instantPasscodeLock) {
+                        triggerImmediatePasscodeLock();
+                    }
+                }
+            }
+            @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
+            @Override public void onActivityDestroyed(Activity a) {}
+        });
+    }
+
+    private static void triggerImmediatePasscodeLock() {
+        try {
+            Class<?> scCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
+            if (scCls == null) return;
+            String hashName = Obfuscate.getFieldName("SharedConfig", "passcodeHash");
+            Field hashF = ReflectHelper.findFieldIfExists(scCls, hashName);
+            if (hashF == null) hashF = ReflectHelper.findFieldIfExists(scCls, "passcodeHash");
+            if (hashF == null) return;
+            hashF.setAccessible(true);
+            Object hashVal = hashF.get(null);
+            if (!(hashVal instanceof String) || ((String) hashVal).isEmpty()) return;
+
+            String lockedName = Obfuscate.getFieldName("SharedConfig", "appLocked");
+            Field lockedF = ReflectHelper.findFieldIfExists(scCls, lockedName);
+            if (lockedF == null) lockedF = ReflectHelper.findFieldIfExists(scCls, "appLocked");
+            if (lockedF != null && lockedF.getType() == boolean.class) {
+                lockedF.setAccessible(true);
+                lockedF.setBoolean(null, true);
+            }
+        } catch (Throwable ignored) {}
+    }
+}

@@ -1527,4 +1527,39 @@ public class Keys {
     public static final String ExportChatHistorySuccess = "ExportChatHistorySuccess";
     public static final String ExportChatHistoryEmpty = "ExportChatHistoryEmpty";
     public static final String ExportChatHistoryFailed = "ExportChatHistoryFailed";
+
+    // Privacy Shield, Anti-Telemetry & Anti-Clutter Suite
+    public static final String PrivacyShield = "PrivacyShield";
+    public static final String PrivacyShieldDesc = "PrivacyShieldDesc";
+    public static final String PrivacyShieldData = "PrivacyShieldData";
+    public static final String PrivacyShieldHint = "PrivacyShieldHint";
+    public static final String PrivacyShieldBlockedCount = "PrivacyShieldBlockedCount";
+    public static final String PrivacyShieldTelemetrySection = "PrivacyShieldTelemetrySection";
+    public static final String PrivacyShieldDraftsSection = "PrivacyShieldDraftsSection";
+    public static final String PrivacyShieldSafetySection = "PrivacyShieldSafetySection";
+    public static final String PrivacyShieldDisableAnalytics = "PrivacyShieldDisableAnalytics";
+    public static final String PrivacyShieldDisableAnalyticsDesc = "PrivacyShieldDisableAnalyticsDesc";
+    public static final String PrivacyShieldDisableCallDebug = "PrivacyShieldDisableCallDebug";
+    public static final String PrivacyShieldDisableCallDebugDesc = "PrivacyShieldDisableCallDebugDesc";
+    public static final String PrivacyShieldSuppressScreenshot = "PrivacyShieldSuppressScreenshot";
+    public static final String PrivacyShieldSuppressScreenshotDesc = "PrivacyShieldSuppressScreenshotDesc";
+    public static final String PrivacyShieldBlockMiniAppGeo = "PrivacyShieldBlockMiniAppGeo";
+    public static final String PrivacyShieldBlockMiniAppGeoDesc = "PrivacyShieldBlockMiniAppGeoDesc";
+    public static final String PrivacyShieldDisableDraftPreviews = "PrivacyShieldDisableDraftPreviews";
+    public static final String PrivacyShieldDisableDraftPreviewsDesc = "PrivacyShieldDisableDraftPreviewsDesc";
+    public static final String PrivacyShieldKeepDraftsLocal = "PrivacyShieldKeepDraftsLocal";
+    public static final String PrivacyShieldKeepDraftsLocalDesc = "PrivacyShieldKeepDraftsLocalDesc";
+    public static final String PrivacyShieldLocalOnlySearch = "PrivacyShieldLocalOnlySearch";
+    public static final String PrivacyShieldLocalOnlySearchDesc = "PrivacyShieldLocalOnlySearchDesc";
+    public static final String PrivacyShieldDisableSecretChats = "PrivacyShieldDisableSecretChats";
+    public static final String PrivacyShieldDisableSecretChatsDesc = "PrivacyShieldDisableSecretChatsDesc";
+    public static final String PrivacyShieldInstantLock = "PrivacyShieldInstantLock";
+    public static final String PrivacyShieldInstantLockDesc = "PrivacyShieldInstantLockDesc";
+    public static final String PrivacyShieldReceiveOnly = "PrivacyShieldReceiveOnly";
+    public static final String PrivacyShieldReceiveOnlyDesc = "PrivacyShieldReceiveOnlyDesc";
+    public static final String PrivacyShieldReceiveOnlyToast = "PrivacyShieldReceiveOnlyToast";
+    public static final String HidePromoBanners = "HidePromoBanners";
+    public static final String HidePromoBannersDesc = "HidePromoBannersDesc";
+    public static final String HideRecommendations = "HideRecommendations";
+    public static final String HideRecommendationsDesc = "HideRecommendationsDesc";
 }

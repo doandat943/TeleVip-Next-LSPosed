@@ -277,7 +277,7 @@ public final class DiagnosticReportBuilder {
         if (!snap.breadcrumbs.isEmpty()) {
             sb.append("\n[Session Breadcrumbs (").append(snap.breadcrumbs.size()).append(")]\n");
             for (String crumb : snap.breadcrumbs) {
-                sb.append("  • ").append(crumb).append('\n');
+                sb.append("  • ").append(redactSensitiveText(crumb)).append('\n');
             }
         }
 
@@ -306,7 +306,7 @@ public final class DiagnosticReportBuilder {
                 for (int i = 0; i < snap.recentLogs.size(); i++) {
                     if (i > 0) sb.append('\n');
                     sb.append("  #").append(i + 1).append(" ────────────────────────────────────\n");
-                    String[] lines = snap.recentLogs.get(i).split("\n");
+                    String[] lines = redactSensitiveText(snap.recentLogs.get(i)).split("\n");
                     for (String line : lines) {
                         sb.append("  ").append(line).append('\n');
                     }
@@ -314,6 +314,22 @@ public final class DiagnosticReportBuilder {
             }
         }
         return sb.toString();
+    }
+
+    /**
+     * Scrubs sensitive identifiers (dialog/chat/peer/user IDs, access hashes, phone numbers,
+     * invite links, and API keys/hashes) from diagnostic log lines while preserving versions,
+     * timestamps, stack traces, and counters.
+     */
+    public static String redactSensitiveText(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        String s = raw;
+        s = s.replaceAll("(?i)(access_hash|api_hash|api_id|apiKey|bot_token|token|password|secret)\\s*[=:]\\s*[^\\s,;)}\"']+", "$1=[REDACTED]");
+        s = s.replaceAll("(?i)(dialogId|dialog_id|chat_id|channel_id|peer_id|user_id|uid)\\s*[=:]\\s*-?\\d{5,}", "$1=[ID]");
+        s = s.replaceAll("(?i)(phone)\\s*[=:]\\s*\\+?\\d[\\d\\s-]{5,}", "$1=[PHONE]");
+        s = s.replaceAll("(?i)https?://(?:t|telegram)\\.me/(?:\\+|joinchat/)[A-Za-z0-9_-]+", "https://t.me/[INVITE]");
+        s = s.replaceAll("(?<!\\d)\\+\\d{7,15}(?!\\d)", "[PHONE]");
+        return s;
     }
 
     private static void appendAlignedLine(StringBuilder sb, String label, String value) {

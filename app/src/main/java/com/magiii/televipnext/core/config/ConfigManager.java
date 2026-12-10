@@ -39,6 +39,8 @@ import com.magiii.televipnext.features.hiddenchats.HiddenChatsHooks;
 import com.magiii.televipnext.features.privacy.BypassRestrictionsHook;
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
 import com.magiii.televipnext.features.privacy.CleanLinksHooks;
+import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
+import com.magiii.televipnext.features.privacy.PrivacyShieldHooks;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.features.storage.StoragePathHooks;
 import com.magiii.televipnext.features.ui.HidePinnedMessages;
@@ -130,11 +132,14 @@ public class ConfigManager {
 
     // Tab 0 — Privacy: Privacy & Protection
     public static ConfigItem privacyProtectionSettings;
+    public static ConfigItem privacyShield;
     public static ConfigItem hiddenChatsVault;
     public static ConfigItem hidePhone;
     public static ConfigItem cleanTrackingLinks;
     public static ConfigItem hideSponsoredAds;
     public static ConfigItem hideProxySponsor;
+    public static ConfigItem hidePromoBanners;
+    public static ConfigItem hideRecommendations;
     public static ConfigItem blockAdsGroup;
     public static ConfigItem bypassPlayStoreRestrictions;
     public static ConfigItem disableAppLogging;
@@ -316,6 +321,9 @@ public class ConfigManager {
         privacyProtectionSettings = new ConfigItem(ConfigItem.HEADER, Keys.PrivacyProtectionSettings);
         items.add(privacyProtectionSettings);
 
+        privacyShield = new ConfigItem(ConfigItem.TEXT, Keys.PrivacyShield, PrivacyShieldConfig.isEnabled(), PrivacyShieldHooks::init);
+        items.add(privacyShield);
+
         hiddenChatsVault = new ConfigItem(ConfigItem.TEXT, Keys.HiddenChatsVault, HiddenChatsConfig.isEnabled(), HiddenChatsHooks::init);
         if (!HiddenChatsConfig.isStealthHiddenInSettings()) {
             items.add(hiddenChatsVault);
@@ -332,8 +340,14 @@ public class ConfigManager {
                 ConfigPreferences.getBoolean(Keys.HideSponsoredAds), HideSponsoredAds::init));
         hideProxySponsor = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideProxySponsor, true,
                 ConfigPreferences.getBoolean(Keys.HideProxySponsor), HideProxySponsor::init));
+        hidePromoBanners = new ConfigItem(ConfigItem.SWITCH, Keys.HidePromoBanners,
+                ConfigPreferences.getBoolean(Keys.HidePromoBanners), HideSponsoredAds::init);
+        hideRecommendations = new ConfigItem(ConfigItem.SWITCH, Keys.HideRecommendations,
+                ConfigPreferences.getBoolean(Keys.HideRecommendations), HideSponsoredAds::init);
         childrenBlockAds.add(hideSponsoredAds);
         childrenBlockAds.add(hideProxySponsor);
+        childrenBlockAds.add(hidePromoBanners);
+        childrenBlockAds.add(hideRecommendations);
         blockAdsGroup = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.BlockAdsGroup, childrenBlockAds);
         items.add(blockAdsGroup);
 

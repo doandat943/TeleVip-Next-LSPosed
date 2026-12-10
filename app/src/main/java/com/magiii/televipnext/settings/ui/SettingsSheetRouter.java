@@ -31,6 +31,8 @@ import com.magiii.televipnext.features.other.CopyAttributionConfig;
 import com.magiii.televipnext.features.other.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
 import com.magiii.televipnext.features.privacy.CleanLinksHooks;
+import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
+import com.magiii.televipnext.features.privacy.PrivacyShieldHooks;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.features.storage.StoragePathHooks;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
@@ -80,6 +82,7 @@ final class SettingsSheetRouter {
                 || Keys.PeerBadges.equals(key)
                 || Keys.PrivateChatNotes.equals(key)
                 || Keys.CleanTrackingLinks.equals(key)
+                || Keys.PrivacyShield.equals(key)
                 || Keys.CustomAppFont.equals(key)
                 || Keys.CustomStoragePath.equals(key)
                 || Keys.HiddenChatsVault.equals(key)
@@ -178,6 +181,12 @@ final class SettingsSheetRouter {
         if (Keys.CleanTrackingLinks.equals(key)) {
             return CleanLinksConfig.formatSummaryLabel(
                     CleanLinksConfig.load(),
+                    Translator.get(Keys.CopyAttrOn),
+                    Translator.get(Keys.CopyAttrOff));
+        }
+        if (Keys.PrivacyShield.equals(key)) {
+            return PrivacyShieldConfig.formatSummaryLabel(
+                    PrivacyShieldConfig.load(),
                     Translator.get(Keys.CopyAttrOn),
                     Translator.get(Keys.CopyAttrOff));
         }
@@ -336,6 +345,13 @@ final class SettingsSheetRouter {
                 item.setEnable(enabled);
                 cb.onLabelChanged(resolveSummaryLabel(context, key));
                 if (enabled) CleanLinksHooks.init();
+            });
+        } else if (Keys.PrivacyShield.equals(key)) {
+            PrivacyShieldSheet.show(context, p, () -> {
+                boolean enabled = PrivacyShieldConfig.isEnabled();
+                item.setEnable(enabled);
+                cb.onLabelChanged(resolveSummaryLabel(context, key));
+                if (enabled) PrivacyShieldHooks.init();
             });
         } else if (Keys.CustomAppFont.equals(key)) {
             CustomFontSheet.show(context, p, () -> {

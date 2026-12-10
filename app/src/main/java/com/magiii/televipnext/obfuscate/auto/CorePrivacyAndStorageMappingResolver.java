@@ -1148,4 +1148,174 @@ final class CorePrivacyAndStorageMappingResolver {
             }
         }
     }
+
+    /**
+     * Resolves {@code SecretChatHelper} ({@code sendScreenshotMessage}, {@code processUpdateEncryption}),
+     * {@code SharedConfig} privacy/UX symbols ({@code getChatSwipeAction}, {@code inappBrowser},
+     * {@code proxyEnabled}, {@code appLocked}, {@code autoLockIn}, {@code passcodeHash}),
+     * {@code NotificationsController#playInChatSound}, and {@code MediaController} playback symbols.
+     */
+    static void resolvePrivacyAndUxExtras(
+            MappingContext ctx,
+            DexScanner scanner,
+            String baseControllerDesc,
+            String sharedConfigDesc,
+            String notifCtrlDesc,
+            String mediaCtrlDesc,
+            String msgObjDesc,
+            String photoViewerDesc,
+            String chatCellDesc) {
+
+        // 1. SecretChatHelper (via TL_decryptedMessageActionScreenshotMessages instantiation)
+        String screenshotActDesc = ctx.resolvedDescOrRaw(ClassNames.TL_DECRYPTED_MESSAGE_ACTION_SCREENSHOT_MESSAGES);
+        String encChatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_ENCRYPTED_CHAT);
+        String schDesc = MappingContext.hasClass(scanner, "Lorg/telegram/messenger/SecretChatHelper;")
+                ? "Lorg/telegram/messenger/SecretChatHelper;" : null;
+        final String[] schSendScreen = new String[1];
+        if (schDesc != null) {
+            if (MappingContext.hasMethodNamed(scanner, schDesc, "sendScreenshotMessage")) {
+                schSendScreen[0] = "sendScreenshotMessage";
+            }
+        }
+        if (schDesc == null || schSendScreen[0] == null) {
+            String foundSch = scanner.findClassByPredicate(null, baseControllerDesc, (desc, fs, ms) -> {
+                for (DexScanner.MethodInfo m : ms) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 3
+                            && "Ljava/util/ArrayList;".equals(m.paramDescs[1])
+                            && m.getInsnsSize() >= 10 && m.getInsnsSize() <= 160) {
+                        if (encChatDesc != null && !encChatDesc.equals(m.paramDescs[0])) continue;
+                        if (screenshotActDesc != null) {
+                            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                                    desc, m.name, m.paramDescs, screenshotActDesc)) {
+                                if ("<init>".equals(mr.name)) {
+                                    schSendScreen[0] = m.name;
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                }
+                return false;
+            });
+            if (schDesc == null) schDesc = foundSch;
+        }
+        if (schDesc != null) {
+            ctx.addClass(ClassNames.SECRET_CHAT_HELPER, schDesc);
+            if (schSendScreen[0] != null) {
+                ctx.addMethod("SecretChatHelper", "sendScreenshotMessage", schSendScreen[0]);
+            }
+            String procEnc = MappingContext.hasMethodNamed(scanner, schDesc, "processUpdateEncryption")
+                    ? "processUpdateEncryption" : null;
+            if (procEnc == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(schDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
+                            && m.paramDescs[1].endsWith("/ConcurrentHashMap;")
+                            && m.getInsnsSize() >= 40) {
+                        procEnc = m.name;
+                        break;
+                    }
+                }
+            }
+            if (procEnc != null) {
+                ctx.addMethod("SecretChatHelper", "processUpdateEncryption", procEnc);
+            }
+        }
+
+        // 2. SharedConfig extras (chatSwipeAction, getChatSwipeAction, proxyEnabled, inappBrowser, appLocked, autoLockIn)
+        if (sharedConfigDesc != null) {
+            if (MappingContext.hasMethodNamed(scanner, sharedConfigDesc, "getChatSwipeAction")) {
+                ctx.addMethod("SharedConfig", "getChatSwipeAction", "getChatSwipeAction");
+            } else {
+                for (DexScanner.MethodInfo m : scanner.getMethods(sharedConfigDesc)) {
+                    if (m.isStatic && "I".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && "I".equals(m.paramDescs[0]) && m.getInsnsSize() >= 15 && m.getInsnsSize() <= 90) {
+                        if (m.usesString("ChatSwipeAction") || m.usesString("chat_swipe")) {
+                            ctx.addMethod("SharedConfig", "getChatSwipeAction", m.name);
+                            break;
+                        }
+                    }
+                }
+            }
+            if (MappingContext.hasFieldNamed(scanner, sharedConfigDesc, "inappBrowser")) {
+                ctx.addField("SharedConfig", "inappBrowser", "inappBrowser");
+            }
+            if (MappingContext.hasFieldNamed(scanner, sharedConfigDesc, "appLocked")) {
+                ctx.addField("SharedConfig", "appLocked", "appLocked");
+            }
+            if (MappingContext.hasFieldNamed(scanner, sharedConfigDesc, "autoLockIn")) {
+                ctx.addField("SharedConfig", "autoLockIn", "autoLockIn");
+            }
+            if (MappingContext.hasFieldNamed(scanner, sharedConfigDesc, "passcodeHash")) {
+                ctx.addField("SharedConfig", "passcodeHash", "passcodeHash");
+            }
+            if (MappingContext.hasFieldNamed(scanner, sharedConfigDesc, "proxyEnabled")) {
+                ctx.addField("SharedConfig", "proxyEnabled", "proxyEnabled");
+            }
+            if (MappingContext.hasMethodNamed(scanner, sharedConfigDesc, "saveConfig")) {
+                ctx.addMethod("SharedConfig", "saveConfig", "saveConfig");
+            }
+        }
+
+        // 3. NotificationsController#playInChatSound
+        if (notifCtrlDesc != null) {
+            String playSound = MappingContext.hasMethodNamed(scanner, notifCtrlDesc, "playInChatSound")
+                    ? "playInChatSound" : null;
+            if (playSound == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(notifCtrlDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0
+                            && (m.usesString("EnableInChatSound") || m.usesString("sound_in"))) {
+                        playSound = m.name;
+                        break;
+                    }
+                }
+            }
+            if (playSound != null) {
+                ctx.addMethod("NotificationsController", "playInChatSound", playSound);
+            }
+        }
+
+        // 4. MediaController playback controls (playNextMessage, playMessage)
+        if (mediaCtrlDesc != null && msgObjDesc != null) {
+            String playMsg = MappingContext.hasMethodNamed(scanner, mediaCtrlDesc, "playMessage")
+                    ? "playMessage"
+                    : scanner.findSingleMethod(mediaCtrlDesc, false, "Z", msgObjDesc);
+            if (playMsg != null) {
+                ctx.addMethod("MediaController", "playMessage", playMsg);
+            }
+            if (MappingContext.hasMethodNamed(scanner, mediaCtrlDesc, "playNextMessage")) {
+                ctx.addMethod("MediaController", "playNextMessage", "playNextMessage");
+            }
+            if (MappingContext.hasMethodNamed(scanner, mediaCtrlDesc, "playNextMessageWithoutOrder")) {
+                ctx.addMethod("MediaController", "playNextMessageWithoutOrder", "playNextMessageWithoutOrder");
+            }
+        }
+
+        // 5. ChatMessageCell#checkNeedDrawShareButton & hasReactionsToDraw
+        if (chatCellDesc != null) {
+            if (MappingContext.hasMethodNamed(scanner, chatCellDesc, "checkNeedDrawShareButton")) {
+                ctx.addMethod("ChatMessageCell", "checkNeedDrawShareButton", "checkNeedDrawShareButton");
+            }
+            if (MappingContext.hasMethodNamed(scanner, chatCellDesc, "hasReactionsToDraw")) {
+                ctx.addMethod("ChatMessageCell", "hasReactionsToDraw", "hasReactionsToDraw");
+            }
+        }
+
+        // 6. PhotoViewer video seek & mute
+        if (photoViewerDesc != null) {
+            if (MappingContext.hasMethodNamed(scanner, photoViewerDesc, "seekVideoOrWebTo")) {
+                ctx.addMethod("PhotoViewer", "seekVideoOrWebTo", "seekVideoOrWebTo");
+            } else {
+                String seekM = scanner.findSingleMethod(photoViewerDesc, false, "V", "J");
+                if (seekM != null) {
+                    ctx.addMethod("PhotoViewer", "seekVideoOrWebTo", seekM);
+                }
+            }
+            if (MappingContext.hasFieldNamed(scanner, photoViewerDesc, "muteVideo")) {
+                ctx.addField("PhotoViewer", "muteVideo", "muteVideo");
+            }
+            if (MappingContext.hasMethodNamed(scanner, photoViewerDesc, "updateMuteButton")) {
+                ctx.addMethod("PhotoViewer", "updateMuteButton", "updateMuteButton");
+            }
+        }
+    }
 }

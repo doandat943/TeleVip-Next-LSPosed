@@ -93,6 +93,8 @@ public final class SettingsBackupCodec {
         allow(Keys.HidePhone + "Int", ValueType.INT, CAT_PRIVACY);
         allow(Keys.CleanTrackingLinks, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.CleanTrackingLinksData, ValueType.STRING, CAT_PRIVACY);
+        allow(Keys.PrivacyShield, ValueType.BOOLEAN, CAT_PRIVACY);
+        allow(Keys.PrivacyShieldData, ValueType.STRING, CAT_PRIVACY);
         allow(Keys.BypassPlayStoreRestrictions, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HideOnline, ValueType.BOOLEAN, CAT_PRIVACY);
 
@@ -183,6 +185,8 @@ public final class SettingsBackupCodec {
         allow(Keys.DisableNextChannel, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideProxySponsor, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideSponsoredAds, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.HidePromoBanners, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.HideRecommendations, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ShowUserID, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ProfileIdAtTop, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.PeerBadges, ValueType.BOOLEAN, CAT_APPEARANCE);

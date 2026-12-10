@@ -2246,6 +2246,16 @@ final class CoreMappingResolver {
         UiMappingResolver.resolveHidePhoneTargets(ctx, scanner);
         UiMappingResolver.resolveSpoilerTargets(ctx, scanner);
         UiMappingResolver.resolveAutoSplitTargets(ctx, scanner, msgCtrlDesc);
+        CorePrivacyAndStorageMappingResolver.resolvePrivacyAndUxExtras(
+                ctx,
+                scanner,
+                baseControllerDesc,
+                sharedConfigDesc,
+                ctx.resolvedDescOrRaw(ClassNames.NOTIFICATIONS_CONTROLLER),
+                ctx.resolvedDescOrRaw(ClassNames.MEDIA_CONTROLLER),
+                msgObjDesc,
+                ctx.resolvedDescOrRaw(ClassNames.PHOTO_VIEWER),
+                ctx.resolvedDescOrRaw(ClassNames.CHAT_MESSAGE_CELL));
         ClientNativeSettingsResolver.resolveClientNativeSettings(ctx, scanner, baseFragmentDesc);
 
     }

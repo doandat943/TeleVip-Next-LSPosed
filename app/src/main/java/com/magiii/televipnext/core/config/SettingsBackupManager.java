@@ -27,6 +27,8 @@ import com.magiii.televipnext.features.messages.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
 import com.magiii.televipnext.features.privacy.CleanLinksHooks;
+import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
+import com.magiii.televipnext.features.privacy.PrivacyShieldHooks;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.features.storage.StoragePathHooks;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
@@ -165,6 +167,7 @@ public final class SettingsBackupManager {
         safeRun(DesignConfig::invalidateCache);
         safeRun(AutoSplitConfig::invalidateCache);
         safeRun(CleanLinksConfig::invalidateCache);
+        safeRun(PrivacyShieldConfig::invalidateCache);
         safeRun(StoragePathConfig::invalidateCache);
         safeRun(MessageMenuConfig::invalidateCache);
         safeRun(KeywordHighlightConfig::invalidateCache);
@@ -208,6 +211,11 @@ public final class SettingsBackupManager {
         safeRun(() -> {
             if (CleanLinksConfig.isEnabled()) {
                 CleanLinksHooks.init();
+            }
+        });
+        safeRun(() -> {
+            if (PrivacyShieldConfig.isEnabled()) {
+                PrivacyShieldHooks.init();
             }
         });
         safeRun(() -> {
