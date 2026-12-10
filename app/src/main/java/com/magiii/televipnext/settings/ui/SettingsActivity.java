@@ -958,8 +958,11 @@ public class SettingsActivity {
             String backupExtra = Translator.get(Keys.SettingsBackupExportFile) + " "
                     + Translator.get(Keys.SettingsBackupImportFile) + " "
                     + Translator.get(Keys.SettingsBackupCopyJson) + " "
-                    + Translator.get(Keys.SettingsBackupPasteJson)
-                    + " settings config backup restore export import json clipboard profile sao luu khoi phuc cau hinh";
+                    + Translator.get(Keys.SettingsBackupPasteJson) + " "
+                    + Translator.get(Keys.QuickPresetsSection) + " "
+                    + Translator.get(Keys.QuickPresetQuietBtn) + " "
+                    + Translator.get(Keys.QuickPresetPrivacyBtn)
+                    + " settings config backup restore export import json clipboard profile preset quick setup sao luu khoi phuc cau hinh";
             registerSearchEntry(Keys.SettingsBackupTitle, settingsBackupCard,
                     Translator.get(Keys.SettingsBackupTitle),
                     Translator.get(Keys.SettingsBackupSubtitle),

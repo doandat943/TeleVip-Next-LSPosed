@@ -573,8 +573,76 @@ final class SettingsSheetRouter {
             return Translator.get(Keys.CleanLinksIncoming) + " "
                     + Translator.get(Keys.CleanLinksOutgoing) + " "
                     + Translator.get(Keys.CleanLinksSafePreview) + " "
-                    + Translator.get(Keys.CleanLinksClipboard)
-                    + " clean url link tracker utm fbclid si shortener preview bit.ly redirect privacy";
+                    + Translator.get(Keys.CleanLinksClipboard) + " "
+                    + Translator.get(Keys.CleanLinksUnwrapRedirects) + " "
+                    + Translator.get(Keys.CleanLinksPaste) + " "
+                    + Translator.get(Keys.CleanLinksOpenExternal) + " "
+                    + Translator.get(Keys.CleanLinksNoAutoSignIn) + " "
+                    + Translator.get(Keys.CleanLinksFixPreviews)
+                    + " clean url link tracker utm fbclid si shortener preview bit.ly redirect privacy clearurls browser login fixupx fxtwitter kkinstagram vxtiktok rxddit";
+        }
+        if (Keys.PrivacyShield.equals(key)) {
+            return Translator.get(Keys.PrivacyShieldDisableAnalytics) + " "
+                    + Translator.get(Keys.PrivacyShieldDisableCallDebug) + " "
+                    + Translator.get(Keys.PrivacyShieldSuppressScreenshot) + " "
+                    + Translator.get(Keys.PrivacyShieldBlockMiniAppGeo) + " "
+                    + Translator.get(Keys.PrivacyShieldDisableDraftPreviews) + " "
+                    + Translator.get(Keys.PrivacyShieldKeepDraftsLocal) + " "
+                    + Translator.get(Keys.PrivacyShieldLocalOnlySearch) + " "
+                    + Translator.get(Keys.PrivacyShieldDisableSecretChats) + " "
+                    + Translator.get(Keys.PrivacyShieldInstantLock) + " "
+                    + Translator.get(Keys.PrivacyShieldReceiveOnly)
+                    + " privacy shield telemetry analytics log screenshot draft local search secret chat geolocation lock passcode receive only";
+        }
+        if (Keys.NotificationGuard.equals(key)) {
+            return Translator.get(Keys.NotificationGuardSilenceNonContacts) + " "
+                    + Translator.get(Keys.NotificationGuardIgnoreMutedMentions) + " "
+                    + Translator.get(Keys.NotificationGuardDndNow)
+                    + " notification silence non contacts muted mention reply dnd do not disturb quiet";
+        }
+        if (Keys.AutoForward.equals(key)) {
+            return Translator.get(Keys.AutoForwardAddRule) + " "
+                    + Translator.get(Keys.AutoForwardMediaOnly) + " "
+                    + Translator.get(Keys.AutoForwardHideSender) + " "
+                    + Translator.get(Keys.AutoForwardHideCaption)
+                    + " auto forward redirect channel group mirror rule keyword media caption sender";
+        }
+        if (Keys.MessageContextMenu.equals(key)) {
+            return Translator.get(Keys.MsgMenuDetails) + " "
+                    + Translator.get(Keys.MsgMenuForwardPlainText) + " "
+                    + Translator.get(Keys.MsgMenuSaveCoverArt) + " "
+                    + Translator.get(Keys.MsgMenuHideForMe) + " "
+                    + Translator.get(Keys.MsgMenuSendReadHere)
+                    + " message menu details inspector json plain text forward cover art thumbnail hide local read receipt bookmark cache";
+        }
+        if (Keys.ChatUxPack.equals(key)) {
+            return Translator.get(Keys.ChatUxMentionById) + " "
+                    + Translator.get(Keys.ChatUxNormalPaste) + " "
+                    + Translator.get(Keys.ChatUxHideKeyboardScroll) + " "
+                    + Translator.get(Keys.ChatUxDisableNextTopic) + " "
+                    + Translator.get(Keys.ChatUxHideChannelShare) + " "
+                    + Translator.get(Keys.ChatUxHideReactions) + " "
+                    + Translator.get(Keys.ChatUxMyMessages) + " "
+                    + Translator.get(Keys.ChatUxFakeTyping)
+                    + " chat composer mention id paste keyboard scroll forum topic share button reactions my messages fake typing";
+        }
+        if (Keys.PlaybackPack.equals(key)) {
+            return Translator.get(Keys.PlaybackVoiceOneAtATime) + " "
+                    + Translator.get(Keys.PlaybackVoiceQuietLocked) + " "
+                    + Translator.get(Keys.PlaybackStartVideosMuted) + " "
+                    + Translator.get(Keys.PlaybackDataSaverHold) + " "
+                    + Translator.get(Keys.PlaybackLyricsLookup) + " "
+                    + Translator.get(Keys.PlaybackDoubleTapSkipTitle)
+                    + " playback voice audio lock screen muted video double tap skip seek data saver lyrics lrclib";
+        }
+        if (Keys.ChatListUx.equals(key)) {
+            return Translator.get(Keys.ChatListUxDisableSwipe) + " "
+                    + Translator.get(Keys.ChatListUxDisableHaptics) + " "
+                    + Translator.get(Keys.ChatListUxHideFolderCounters) + " "
+                    + Translator.get(Keys.ChatListUxLongPressTitle) + " "
+                    + Translator.get(Keys.ChatListUxOpenByIdBtn) + " "
+                    + Translator.get(Keys.ChatListUxRenameLocalBtn)
+                    + " chat list swipe haptic vibration folder tab counter unread title emoji open by id nickname alias rename";
         }
         if (Keys.CustomAppFont.equals(key)) {
             return Translator.get(Keys.CustomFontSlotRegular) + " "
