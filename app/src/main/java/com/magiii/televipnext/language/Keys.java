@@ -1749,4 +1749,26 @@ public class Keys {
     public static final String DesignAmoledBlackDesc = "DesignAmoledBlackDesc";
     public static final String HidePremiumClutter = "HidePremiumClutter";
     public static final String HidePremiumClutterDesc = "HidePremiumClutterDesc";
+
+    // Privacy Shield Wave 2 (Camera Guard, Contacts, Emulator, Power-off Accounts, Duress PIN)
+    public static final String PrivacyShieldCameraSection = "PrivacyShieldCameraSection";
+    public static final String PrivacyShieldGalleryCameraOnTap = "PrivacyShieldGalleryCameraOnTap";
+    public static final String PrivacyShieldGalleryCameraOnTapDesc = "PrivacyShieldGalleryCameraOnTapDesc";
+    public static final String PrivacyShieldHideCameraTile = "PrivacyShieldHideCameraTile";
+    public static final String PrivacyShieldHideCameraTileDesc = "PrivacyShieldHideCameraTileDesc";
+    public static final String PrivacyShieldCameraRearLens = "PrivacyShieldCameraRearLens";
+    public static final String PrivacyShieldCameraRearLensDesc = "PrivacyShieldCameraRearLensDesc";
+    public static final String PrivacyShieldDontShareNumber = "PrivacyShieldDontShareNumber";
+    public static final String PrivacyShieldDontShareNumberDesc = "PrivacyShieldDontShareNumberDesc";
+    public static final String PrivacyShieldDontNotifyContacts = "PrivacyShieldDontNotifyContacts";
+    public static final String PrivacyShieldDontNotifyContactsDesc = "PrivacyShieldDontNotifyContactsDesc";
+    public static final String PrivacyShieldBypassEmulator = "PrivacyShieldBypassEmulator";
+    public static final String PrivacyShieldBypassEmulatorDesc = "PrivacyShieldBypassEmulatorDesc";
+    public static final String PrivacyShieldPowerOffAccounts = "PrivacyShieldPowerOffAccounts";
+    public static final String PrivacyShieldPowerOffAccountsDesc = "PrivacyShieldPowerOffAccountsDesc";
+    public static final String PrivacyShieldAccountSlot = "PrivacyShieldAccountSlot";
+    public static final String PrivacyShieldDuressPinBtn = "PrivacyShieldDuressPinBtn";
+    public static final String PrivacyShieldDuressPinHint = "PrivacyShieldDuressPinHint";
+    public static final String PrivacyShieldDuressPinSet = "PrivacyShieldDuressPinSet";
+    public static final String PrivacyShieldDuressPinCleared = "PrivacyShieldDuressPinCleared";
 }

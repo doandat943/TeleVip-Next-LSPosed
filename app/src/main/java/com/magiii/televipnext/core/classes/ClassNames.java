@@ -283,4 +283,9 @@ public class ClassNames {
     public static final String THEME_KEY_MAPPER = "org.telegram.ui.ActionBar.ThemeColors";
     public static final String SIMPLE_TEXT_VIEW = "org.telegram.ui.ActionBar.SimpleTextView";
     public static final String TEXT_CELL = "org.telegram.ui.Cells.TextCell";
+    public static final String CHAT_ATTACH_ALERT_PHOTO_LAYOUT = "org.telegram.ui.Components.ChatAttachAlertPhotoLayout";
+    public static final String CONTACT_ADD_ACTIVITY = "org.telegram.ui.ContactAddActivity";
+    public static final String PASSCODE_VIEW = "org.telegram.ui.Components.PasscodeView";
+    public static final String EMULATOR_DETECTOR = "org.telegram.messenger.EmulatorDetector";
+    public static final String TL_CONTACTS_IMPORT_CONTACTS = "org.telegram.tgnet.TLRPC$TL_contacts_importContacts";
 }

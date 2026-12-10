@@ -6,8 +6,11 @@ import android.content.Context;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.GeolocationPermissions;
 import android.webkit.WebChromeClient;
+import android.widget.EditText;
 import android.widget.Toast;
 
 import com.magiii.televipnext.application.ApplicationLoaderHook;
@@ -15,6 +18,8 @@ import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -44,7 +49,10 @@ public final class PrivacyShieldHooks {
 
     private static volatile boolean initialized = false;
     private static volatile boolean lifecycleRegistered = false;
+    private static volatile boolean duressSessionActive = false;
     private static volatile long lastReceiveOnlyToastMs = 0L;
+    private static final java.util.Map<Object, Boolean> CAMERA_TAP_UNLOCKED =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
     private static final AtomicLong BLOCKED_ANALYTICS = new AtomicLong(0);
     private static final AtomicLong BLOCKED_CALL_DEBUG = new AtomicLong(0);
@@ -66,6 +74,10 @@ public final class PrivacyShieldHooks {
             hookConnectionsManager();
             hookSecretChatHelper();
             hookWebViewGeolocation();
+            hookCameraPrivacy();
+            hookContactAddPrivacy();
+            hookEmulatorCheckBypass();
+            hookDuressPasscode();
             registerInstantLockLifecycle();
         } catch (Throwable t) {
             initialized = false;
@@ -144,6 +156,21 @@ public final class PrivacyShieldHooks {
                         PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
                         if (!cfg.enabled) return;
 
+                        // Power-off accounts: pause network traffic on user-paused account slots
+                        int acct = MappedReflect.getInt(param.thisObject, "BaseController", "currentAccount", -1);
+                        if (acct >= 0 && PrivacyShieldConfig.isAccountPaused(cfg, acct)) {
+                            param.setResult(0);
+                            return;
+                        }
+
+                        // Don't notify contacts on join / contact sync upload guard
+                        if (cfg.dontNotifyContactsOnJoin
+                                && matches(req, ClassNames.TL_CONTACTS_IMPORT_CONTACTS, "TL_contacts_importContacts")) {
+                            BLOCKED_ANALYTICS.incrementAndGet();
+                            param.setResult(0);
+                            return;
+                        }
+
                         boolean isAnalytics = matches(req, ClassNames.TL_HELP_SAVE_APP_LOG, "TL_help_saveAppLog");
                         boolean isCallDebug = matches(req, ClassNames.TL_PHONE_SAVE_CALL_DEBUG, "saveCallDebug")
                                 || matches(req, ClassNames.TL_PHONE_SAVE_CALL_LOG, "saveCallLog");
@@ -154,7 +181,7 @@ public final class PrivacyShieldHooks {
                                 || matches(req, ClassNames.TL_MESSAGES_SEARCH_GLOBAL, "TL_messages_searchGlobal")
                                 || matches(req, ClassNames.TL_CHANNELS_SEARCH_POSTS, "TL_channels_searchPosts");
                         boolean isAcceptEnc = matches(req, ClassNames.TL_MESSAGES_ACCEPT_ENCRYPTION, "TL_messages_acceptEncryption");
-                        boolean isReceiveOnlyAct = cfg.receiveOnlyMode && isReceiveOnlyMutatingRpc(req);
+                        boolean isReceiveOnlyAct = (cfg.receiveOnlyMode || duressSessionActive) && isReceiveOnlyMutatingRpc(req);
 
                         RpcVerdict verdict = evaluateRpcPolicy(
                                 cfg, isAnalytics, isCallDebug, isScreenshot, isDraft,
@@ -397,6 +424,222 @@ public final class PrivacyShieldHooks {
                 lockedF.setAccessible(true);
                 lockedF.setBoolean(null, true);
             }
+        } catch (Throwable ignored) {}
+    }
+
+    public static boolean isDuressSessionActive() {
+        return duressSessionActive;
+    }
+
+    private static void hookCameraPrivacy() {
+        Class<?> photoLayoutCls = ClassLoad.getClass(ClassNames.CHAT_ATTACH_ALERT_PHOTO_LAYOUT, Utils.classLoader, false);
+        if (photoLayoutCls == null) return;
+
+        // 1. Reset camera-tap unlock state whenever attach gallery opens + enforce rear lens default
+        String onShowName = Obfuscate.getMethodName("ChatAttachAlertPhotoLayout", "onShow");
+        for (Method m : photoLayoutCls.getDeclaredMethods()) {
+            if (java.lang.reflect.Modifier.isStatic(m.getModifiers())) continue;
+            if ("onShow".equals(m.getName()) || (onShowName != null && onShowName.equals(m.getName()))) {
+                HMethod.hookMethod(m, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (param.thisObject != null) {
+                            CAMERA_TAP_UNLOCKED.remove(param.thisObject);
+                        }
+                        PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
+                        if (cfg.enabled && cfg.cameraRearLensDefault) {
+                            enforceRearCameraPreference();
+                        }
+                    }
+                });
+            }
+        }
+
+        // 2. Allow camera start only after explicit user tap on camera tile
+        String openByClick = Obfuscate.getMethodName("ChatAttachAlertPhotoLayout", "openCameraByClick");
+        String openWithPerm = Obfuscate.getMethodName("ChatAttachAlertPhotoLayout", "openCameraWithPermissionCheck");
+        for (Method m : photoLayoutCls.getDeclaredMethods()) {
+            if (java.lang.reflect.Modifier.isStatic(m.getModifiers())) continue;
+            String mn = m.getName();
+            if ("openCameraByClick".equals(mn) || "openCameraWithPermissionCheck".equals(mn)
+                    || (openByClick != null && openByClick.equals(mn))
+                    || (openWithPerm != null && openWithPerm.equals(mn))) {
+                HMethod.hookMethod(m, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
+                        if (cfg.enabled && cfg.cameraRearLensDefault) {
+                            enforceRearCameraPreference();
+                        }
+                        if (param.thisObject != null) {
+                            CAMERA_TAP_UNLOCKED.put(param.thisObject, Boolean.TRUE);
+                        }
+                    }
+                });
+            }
+        }
+
+        // 3. Guard checkCamera(boolean) so opening the gallery never activates the camera LED prematurely
+        String checkCamName = Obfuscate.getMethodName("ChatAttachAlertPhotoLayout", "checkCamera");
+        Method checkCamM = ReflectHelper.findMethodExactIfExists(photoLayoutCls, checkCamName, boolean.class);
+        if (checkCamM == null && !"checkCamera".equals(checkCamName)) {
+            checkCamM = ReflectHelper.findMethodExactIfExists(photoLayoutCls, "checkCamera", boolean.class);
+        }
+        if (checkCamM != null) {
+            HMethod.hookMethod(checkCamM, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
+                    if (!cfg.enabled) return;
+                    if (cfg.hideGalleryCameraTile) {
+                        param.setResult(null);
+                        return;
+                    }
+                    if (cfg.galleryCameraOnTap
+                            && !Boolean.TRUE.equals(CAMERA_TAP_UNLOCKED.get(param.thisObject))) {
+                        param.setResult(null);
+                    }
+                }
+            });
+        }
+    }
+
+    private static void enforceRearCameraPreference() {
+        try {
+            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            if (ctx != null) {
+                ctx.getSharedPreferences("mainconfig", Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean("frontface", false)
+                        .apply();
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void hookContactAddPrivacy() {
+        Class<?> addCls = ClassLoad.getClass(ClassNames.CONTACT_ADD_ACTIVITY, Utils.classLoader, false);
+        if (addCls == null) return;
+        Method createView = ReflectHelper.findMethodInHierarchy(addCls, "createView", Context.class);
+        if (createView == null) return;
+        HMethod.hookMethod(createView, new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
+                if (!cfg.enabled || !cfg.dontShareNumberByDefault) return;
+                if (param.thisObject == null) return;
+                try {
+                    for (Field f : param.thisObject.getClass().getDeclaredFields()) {
+                        if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                        if (f.getType().getSimpleName().contains("CheckBoxCell")) {
+                            f.setAccessible(true);
+                            Object cell = f.get(param.thisObject);
+                            if (cell != null) {
+                                Method setChecked = ReflectHelper.findMethodExactIfExists(
+                                        cell.getClass(), "setChecked", boolean.class, boolean.class);
+                                if (setChecked != null) {
+                                    setChecked.invoke(cell, false, false);
+                                }
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    private static void hookEmulatorCheckBypass() {
+        Class<?> emuCls = ClassLoad.getClass(ClassNames.EMULATOR_DETECTOR, Utils.classLoader, false);
+        if (emuCls != null) {
+            String detName = Obfuscate.getMethodName("EmulatorDetector", "detect");
+            for (Method m : emuCls.getDeclaredMethods()) {
+                if (m.getParameterCount() == 0 && m.getReturnType() == boolean.class
+                        && ("detect".equals(m.getName()) || (detName != null && detName.equals(m.getName())))) {
+                    HMethod.hookMethod(m, new BaseMethodHook() {
+                        @Override
+                        protected void beforeMethod(MethodHookParam param) {
+                            PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
+                            if (cfg.enabled && cfg.bypassEmulatorCheck) {
+                                param.setResult(Boolean.FALSE);
+                            }
+                        }
+                    });
+                }
+            }
+        }
+        Class<?> rtcCls = ClassLoad.getClass("org.webrtc.audio.WebRtcAudioUtils", Utils.classLoader, false);
+        if (rtcCls != null) {
+            Method m = ReflectHelper.findMethodExactIfExists(rtcCls, "runningOnEmulator");
+            if (m != null) {
+                HMethod.hookMethod(m, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
+                        if (cfg.enabled && cfg.bypassEmulatorCheck) {
+                            param.setResult(Boolean.FALSE);
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    private static void hookDuressPasscode() {
+        Class<?> pvCls = ClassLoad.getClass(ClassNames.PASSCODE_VIEW, Utils.classLoader, false);
+        if (pvCls == null) return;
+        String doneName = Obfuscate.getMethodName("PasscodeView", "processDone");
+        Method doneM = ReflectHelper.findMethodExactIfExists(pvCls, doneName, boolean.class);
+        if (doneM == null && !"processDone".equals(doneName)) {
+            doneM = ReflectHelper.findMethodExactIfExists(pvCls, "processDone", boolean.class);
+        }
+        if (doneM == null) return;
+
+        HMethod.hookMethod(doneM, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
+                if (!cfg.enabled || cfg.duressPinHash == null || cfg.duressPinHash.isEmpty()) return;
+                if (!(param.thisObject instanceof View)) return;
+                String entered = extractEnteredPasscode((View) param.thisObject);
+                if (entered == null || entered.isEmpty()) return;
+                if (PrivacyShieldConfig.matchesDuressPin(cfg, entered)) {
+                    // Non-destructive emergency duress response: lock vault & enable Receive-Only session
+                    duressSessionActive = true;
+                    try { HiddenChatsSession.lockNow(); } catch (Throwable ignored) {}
+                    clearPasscodeLockAndDismiss((View) param.thisObject);
+                    param.setResult(null);
+                }
+            }
+        });
+    }
+
+    private static String extractEnteredPasscode(View passcodeView) {
+        if (passcodeView instanceof EditText) {
+            CharSequence t = ((EditText) passcodeView).getText();
+            return t != null ? t.toString() : "";
+        }
+        if (passcodeView instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) passcodeView;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                String found = extractEnteredPasscode(vg.getChildAt(i));
+                if (found != null && !found.isEmpty()) return found;
+            }
+        }
+        return null;
+    }
+
+    private static void clearPasscodeLockAndDismiss(View passcodeView) {
+        try {
+            Class<?> scCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
+            if (scCls != null) {
+                String lockedName = Obfuscate.getFieldName("SharedConfig", "appLocked");
+                Field lockedF = ReflectHelper.findFieldIfExists(scCls, lockedName);
+                if (lockedF == null) lockedF = ReflectHelper.findFieldIfExists(scCls, "appLocked");
+                if (lockedF != null && lockedF.getType() == boolean.class) {
+                    lockedF.setAccessible(true);
+                    lockedF.setBoolean(null, false);
+                }
+            }
+            passcodeView.setVisibility(View.GONE);
         } catch (Throwable ignored) {}
     }
 }

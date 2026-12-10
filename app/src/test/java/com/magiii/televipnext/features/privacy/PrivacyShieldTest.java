@@ -25,6 +25,14 @@ public class PrivacyShieldTest {
         s.blockMiniAppGeolocation = true;
         s.instantPasscodeLock = true;
         s.receiveOnlyMode = true;
+        s.galleryCameraOnTap = true;
+        s.hideGalleryCameraTile = true;
+        s.cameraRearLensDefault = true;
+        s.dontShareNumberByDefault = true;
+        s.dontNotifyContactsOnJoin = true;
+        s.bypassEmulatorCheck = true;
+        PrivacyShieldConfig.setAccountPaused(s, 1, true);
+        s.duressPinHash = PrivacyShieldConfig.hashDuressPin("9944");
 
         String json = PrivacyShieldConfig.serialize(s);
         PrivacyShieldConfig.State parsed = PrivacyShieldConfig.deserialize(json);
@@ -40,8 +48,18 @@ public class PrivacyShieldTest {
         assertTrue(parsed.blockMiniAppGeolocation);
         assertTrue(parsed.instantPasscodeLock);
         assertTrue(parsed.receiveOnlyMode);
-        assertEquals(9, parsed.activeGuardCount());
-        assertEquals("On (9/10)", PrivacyShieldConfig.formatSummaryLabel(parsed, "On", "Off"));
+        assertTrue(parsed.galleryCameraOnTap);
+        assertTrue(parsed.hideGalleryCameraTile);
+        assertTrue(parsed.cameraRearLensDefault);
+        assertTrue(parsed.dontShareNumberByDefault);
+        assertTrue(parsed.dontNotifyContactsOnJoin);
+        assertTrue(parsed.bypassEmulatorCheck);
+        assertFalse(PrivacyShieldConfig.isAccountPaused(parsed, 0));
+        assertTrue(PrivacyShieldConfig.isAccountPaused(parsed, 1));
+        assertTrue(PrivacyShieldConfig.matchesDuressPin(parsed, "9944"));
+        assertFalse(PrivacyShieldConfig.matchesDuressPin(parsed, "0000"));
+        assertEquals(17, parsed.activeGuardCount());
+        assertEquals("On (17)", PrivacyShieldConfig.formatSummaryLabel(parsed, "On", "Off"));
     }
 
     @Test

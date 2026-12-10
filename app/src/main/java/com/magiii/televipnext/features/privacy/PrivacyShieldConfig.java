@@ -5,13 +5,19 @@ import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.language.Keys;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
 /**
  * Configuration store for TeleVip Next's Privacy Shield &amp; Anti-Telemetry suite:
- * blocks Telegram analytics/usage reports, call debug uploads, screenshot notifications,
- * draft link previews, cloud draft sync, server-side global searches, incoming secret chat
- * requests, Mini App geolocation, and provides Instant Passcode Lock and Receive-Only Mode.
+ * telemetry/call-debug blocking, screenshot suppression, draft/search/secret-chat isolation,
+ * Mini App geolocation blocking, Camera privacy guards, Contact share/sync guards,
+ * Emulator check bypass, Instant Passcode Lock, Receive-Only Mode, Power-Off Accounts,
+ * and non-destructive Duress Passcode.
  */
 public final class PrivacyShieldConfig {
+
+    private static final String DURESS_SALT = "televip_duress_v2:";
 
     public static final class State {
         public boolean enabled = false;
@@ -25,6 +31,15 @@ public final class PrivacyShieldConfig {
         public boolean blockMiniAppGeolocation = false;
         public boolean instantPasscodeLock = false;
         public boolean receiveOnlyMode = false;
+        // Wave 2 Privacy & Camera/Account Guards
+        public boolean galleryCameraOnTap = false;
+        public boolean hideGalleryCameraTile = false;
+        public boolean cameraRearLensDefault = false;
+        public boolean dontShareNumberByDefault = false;
+        public boolean dontNotifyContactsOnJoin = false;
+        public boolean bypassEmulatorCheck = false;
+        public int pausedAccountMask = 0;
+        public String duressPinHash = "";
 
         public State copy() {
             State c = new State();
@@ -39,6 +54,14 @@ public final class PrivacyShieldConfig {
             c.blockMiniAppGeolocation = this.blockMiniAppGeolocation;
             c.instantPasscodeLock = this.instantPasscodeLock;
             c.receiveOnlyMode = this.receiveOnlyMode;
+            c.galleryCameraOnTap = this.galleryCameraOnTap;
+            c.hideGalleryCameraTile = this.hideGalleryCameraTile;
+            c.cameraRearLensDefault = this.cameraRearLensDefault;
+            c.dontShareNumberByDefault = this.dontShareNumberByDefault;
+            c.dontNotifyContactsOnJoin = this.dontNotifyContactsOnJoin;
+            c.bypassEmulatorCheck = this.bypassEmulatorCheck;
+            c.pausedAccountMask = this.pausedAccountMask & 0x0F;
+            c.duressPinHash = this.duressPinHash != null ? this.duressPinHash : "";
             return c;
         }
 
@@ -54,6 +77,14 @@ public final class PrivacyShieldConfig {
             if (blockMiniAppGeolocation) n++;
             if (instantPasscodeLock) n++;
             if (receiveOnlyMode) n++;
+            if (galleryCameraOnTap) n++;
+            if (hideGalleryCameraTile) n++;
+            if (cameraRearLensDefault) n++;
+            if (dontShareNumberByDefault) n++;
+            if (dontNotifyContactsOnJoin) n++;
+            if (bypassEmulatorCheck) n++;
+            if ((pausedAccountMask & 0x0F) != 0) n++;
+            if (duressPinHash != null && !duressPinHash.isEmpty()) n++;
             return n;
         }
     }
@@ -93,6 +124,50 @@ public final class PrivacyShieldConfig {
         STORE.invalidateCache();
     }
 
+    public static boolean isAccountPaused(State s, int accountSlot) {
+        if (s == null || !s.enabled || accountSlot < 0 || accountSlot > 3) return false;
+        return (s.pausedAccountMask & (1 << accountSlot)) != 0;
+    }
+
+    public static void setAccountPaused(State s, int accountSlot, boolean paused) {
+        if (s == null || accountSlot < 0 || accountSlot > 3) return;
+        if (paused) {
+            s.pausedAccountMask = (s.pausedAccountMask | (1 << accountSlot)) & 0x0F;
+        } else {
+            s.pausedAccountMask = (s.pausedAccountMask & ~(1 << accountSlot)) & 0x0F;
+        }
+    }
+
+    public static String hashDuressPin(String rawPin) {
+        if (rawPin == null) return "";
+        String trimmed = rawPin.trim();
+        if (trimmed.isEmpty()) return "";
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest((DURESS_SALT + trimmed).getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                sb.append(String.format("%02x", b & 0xFF));
+            }
+            return sb.toString();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    public static boolean matchesDuressPin(State s, String enteredPin) {
+        if (s == null || !s.enabled || s.duressPinHash == null || s.duressPinHash.isEmpty()) {
+            return false;
+        }
+        String candidate = hashDuressPin(enteredPin);
+        if (candidate.isEmpty() || candidate.length() != s.duressPinHash.length()) return false;
+        int diff = 0;
+        for (int i = 0; i < candidate.length(); i++) {
+            diff |= candidate.charAt(i) ^ s.duressPinHash.charAt(i);
+        }
+        return diff == 0;
+    }
+
     public static String serialize(State s) {
         if (s == null) s = new State();
         JsonObject o = new JsonObject();
@@ -107,6 +182,14 @@ public final class PrivacyShieldConfig {
         o.addProperty("blockMiniAppGeolocation", s.blockMiniAppGeolocation);
         o.addProperty("instantPasscodeLock", s.instantPasscodeLock);
         o.addProperty("receiveOnlyMode", s.receiveOnlyMode);
+        o.addProperty("galleryCameraOnTap", s.galleryCameraOnTap);
+        o.addProperty("hideGalleryCameraTile", s.hideGalleryCameraTile);
+        o.addProperty("cameraRearLensDefault", s.cameraRearLensDefault);
+        o.addProperty("dontShareNumberByDefault", s.dontShareNumberByDefault);
+        o.addProperty("dontNotifyContactsOnJoin", s.dontNotifyContactsOnJoin);
+        o.addProperty("bypassEmulatorCheck", s.bypassEmulatorCheck);
+        o.addProperty("pausedAccountMask", s.pausedAccountMask & 0x0F);
+        o.addProperty("duressPinHash", s.duressPinHash != null ? s.duressPinHash : "");
         return o.toString();
     }
 
@@ -125,6 +208,14 @@ public final class PrivacyShieldConfig {
         s.blockMiniAppGeolocation = JsonConfigStore.optBool(o, "blockMiniAppGeolocation", false);
         s.instantPasscodeLock = JsonConfigStore.optBool(o, "instantPasscodeLock", false);
         s.receiveOnlyMode = JsonConfigStore.optBool(o, "receiveOnlyMode", false);
+        s.galleryCameraOnTap = JsonConfigStore.optBool(o, "galleryCameraOnTap", false);
+        s.hideGalleryCameraTile = JsonConfigStore.optBool(o, "hideGalleryCameraTile", false);
+        s.cameraRearLensDefault = JsonConfigStore.optBool(o, "cameraRearLensDefault", false);
+        s.dontShareNumberByDefault = JsonConfigStore.optBool(o, "dontShareNumberByDefault", false);
+        s.dontNotifyContactsOnJoin = JsonConfigStore.optBool(o, "dontNotifyContactsOnJoin", false);
+        s.bypassEmulatorCheck = JsonConfigStore.optBool(o, "bypassEmulatorCheck", false);
+        s.pausedAccountMask = JsonConfigStore.optInt(o, "pausedAccountMask", 0) & 0x0F;
+        s.duressPinHash = JsonConfigStore.optString(o, "duressPinHash", "");
         return s;
     }
 
@@ -132,6 +223,6 @@ public final class PrivacyShieldConfig {
         if (s == null || !s.enabled) return offLabel;
         int n = s.activeGuardCount();
         if (n <= 0) return offLabel;
-        return onLabel + " (" + n + "/10)";
+        return onLabel + " (" + n + ")";
     }
 }
