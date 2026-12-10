@@ -54,6 +54,30 @@ public final class UiDialog {
         return et;
     }
 
+    public static EditText createMultilineEditText(Context ctx, String hint, int minLines, boolean monospace) {
+        UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
+        boolean rtl = Translator.isRtl();
+
+        EditText et = new EditText(ctx);
+        et.setHint(hint);
+        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        et.setMinLines(Math.max(2, minLines));
+        et.setMaxLines(Math.max(minLines + 4, 10));
+        et.setTextColor(p.textPrimary);
+        et.setHintTextColor(p.textSecondary);
+        et.setTextSize(TypedValue.COMPLEX_UNIT_SP, monospace ? 12.5f : 14.5f);
+        if (monospace) {
+            et.setTypeface(Typeface.MONOSPACE);
+        }
+        et.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
+        et.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        et.setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10));
+        et.setBackground(UiDesign.createPillDrawable(p, dp(ctx, p.usesFloatingChrome ? 14f : 10f)));
+        return et;
+    }
+
     public static final class Builder {
         private final Context context;
         private boolean showBrandEmblem = false;
@@ -194,7 +218,19 @@ public final class UiDialog {
                         ((ViewGroup) customView.getParent()).removeView(customView);
                     }
                     FrameLayout customHolder = new FrameLayout(activity);
-                    customHolder.addView(customView, new FrameLayout.LayoutParams(
+                    View attachedCustom = customView;
+                    boolean alreadyScrollable = (customView instanceof ScrollView)
+                            || (customView instanceof android.widget.AbsListView)
+                            || customView.getClass().getName().toLowerCase().contains("recycler");
+                    if (customViewScrollable && !alreadyScrollable) {
+                        ScrollView sv = new ScrollView(activity);
+                        sv.setVerticalScrollBarEnabled(false);
+                        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+                        sv.addView(customView, new ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                        attachedCustom = sv;
+                    }
+                    customHolder.addView(attachedCustom, new FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                     LinearLayout.LayoutParams cLp = customViewScrollable
                             ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)

@@ -132,6 +132,7 @@ public final class UiBottomSheet {
     private TextView attachedToastView;
     private ValueAnimator activeAnimator;
     private ValueAnimator pageAnimator;
+    private Runnable pendingAfterPop;
     private boolean dismissing;
     private boolean pageTransitioning;
 
@@ -601,10 +602,16 @@ public final class UiBottomSheet {
     }
 
     public boolean popPage() {
+        return popPageThen(null);
+    }
+
+    /** Pops the current sub-page and runs {@code onComplete} immediately after the pop transition settles. */
+    public boolean popPageThen(Runnable onComplete) {
         if (dismissing || pageTransitioning || pageStack.size() <= 1) {
             return false;
         }
         hideKeyboard();
+        pendingAfterPop = onComplete;
         PageEntry outgoing = pageStack.remove(pageStack.size() - 1);
         PageEntry incoming = pageStack.get(pageStack.size() - 1);
         activeScrollView = incoming.getCurrentScrollView();
@@ -697,6 +704,11 @@ public final class UiBottomSheet {
             outgoing.rootView.setAlpha(1f);
         }
         pageTransitioning = false;
+        if (removeOutgoingOnEnd && pendingAfterPop != null) {
+            Runnable cb = pendingAfterPop;
+            pendingAfterPop = null;
+            cb.run();
+        }
     }
 
     private PageEntry createPageEntry(String title, String subtitle, int bottomInsetPx, Runnable onPop) {
@@ -742,6 +754,12 @@ public final class UiBottomSheet {
         sv.setVerticalScrollBarEnabled(false);
         sv.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
         sv.setClipToPadding(false);
+        sv.setVerticalFadingEdgeEnabled(true);
+        sv.setFadingEdgeLength(dp(ctx, 10));
+        // Prevent lower-card EditTexts / selectable TextViews from stealing initial focus & scrolling past top cards
+        sv.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
+        sv.setFocusable(true);
+        sv.setFocusableInTouchMode(true);
         sv.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
             if (hairline != null && v == activeScrollView) {
                 hairline.setAlpha(computeScrollEdgeAlpha(scrollY, fadeDistPx));
@@ -751,6 +769,8 @@ public final class UiBottomSheet {
         LinearLayout col = new LinearLayout(ctx);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(ctx, 14), dp(ctx, 6), dp(ctx, 14), bottomPadPx);
+        col.setFocusable(true);
+        col.setFocusableInTouchMode(true);
         sv.addView(col, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return sv;
@@ -839,6 +859,10 @@ public final class UiBottomSheet {
 
         dialog.show();
         UiDesign.applySheetSystemBarAppearance(dialog, light);
+        if (activeScrollView != null) {
+            activeScrollView.requestFocus();
+            activeScrollView.scrollTo(0, 0);
+        }
     }
 
     public void dismiss() {

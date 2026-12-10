@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -223,32 +224,7 @@ public final class UiSheetComponents {
 
         final float chipRadius = dp(ctx, p.usesFloatingChrome ? 11f : 9f);
         final TextView[] chips = new TextView[labels.length];
-        for (int i = 0; i < labels.length; i++) {
-            final int idx = i;
-            TextView chip = new TextView(ctx);
-            chip.setText(labels[i]);
-            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f);
-            chip.setTypeface(mediumTf);
-            chip.setGravity(Gravity.CENTER);
-            chip.setPadding(dp(ctx, 6), dp(ctx, 8), dp(ctx, 6), dp(ctx, 8));
-            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipRadius));
-            UiDesign.attachPressScale(chip);
-            chip.setOnClickListener(v -> {
-                if (selectedIdxGetter.get() != idx) {
-                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                }
-                onSelected.set(idx);
-            });
-            chips[i] = chip;
-
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (i > 0) lp.leftMargin = dp(ctx, 6);
-            chipRow.addView(chip, lp);
-        }
-        box.addView(chipRow, crLp);
-        card.addView(box, matchWrap());
-
-        return () -> {
+        final Runnable sync = () -> {
             int sel = selectedIdxGetter.get();
             for (int i = 0; i < chips.length; i++) {
                 boolean active = (i == sel);
@@ -259,6 +235,37 @@ public final class UiSheetComponents {
                 chips[i].setTextColor(active ? Color.WHITE : p.textPrimary);
             }
         };
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextView chip = new TextView(ctx);
+            chip.setText(labels[i]);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f);
+            chip.setTypeface(mediumTf);
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setEllipsize(TextUtils.TruncateAt.END);
+            chip.setMinimumHeight(dp(ctx, 36));
+            chip.setPadding(dp(ctx, 6), dp(ctx, 8), dp(ctx, 6), dp(ctx, 8));
+            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipRadius));
+            UiDesign.attachPressScale(chip);
+            chip.setOnClickListener(v -> {
+                if (selectedIdxGetter.get() != idx) {
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                }
+                onSelected.set(idx);
+                sync.run();
+            });
+            chips[i] = chip;
+
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) lp.setMarginStart(dp(ctx, 6));
+            chipRow.addView(chip, lp);
+        }
+        sync.run();
+        box.addView(chipRow, crLp);
+        card.addView(box, matchWrap());
+
+        return sync;
     }
 
     /**
@@ -303,7 +310,10 @@ public final class UiSheetComponents {
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
         btn.setTypeface(mediumTf);
         btn.setGravity(Gravity.CENTER);
-        btn.setPadding(dp(ctx, 14), 0, dp(ctx, 14), 0);
+        btn.setMaxLines(2);
+        btn.setEllipsize(TextUtils.TruncateAt.END);
+        btn.setMinimumHeight(dp(ctx, 42));
+        btn.setPadding(dp(ctx, 14), dp(ctx, 10), dp(ctx, 14), dp(ctx, 10));
 
         float radius = dp(ctx, p.usesFloatingChrome ? 12f : 10f);
         if (style == BUTTON_PRIMARY) {

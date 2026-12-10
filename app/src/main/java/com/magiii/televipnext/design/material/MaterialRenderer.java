@@ -65,11 +65,51 @@ public final class MaterialRenderer {
     }
 
     public static Drawable createTopScrimDrawable(ColorTokens t) {
-        GradientDrawable d = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{t.headerScrimTop, t.headerScrimMid, Color.TRANSPARENT});
-        d.setShape(GradientDrawable.RECTANGLE);
-        return d;
+        return new TopScrimDrawable(t);
+    }
+
+    /**
+     * Multi-stop top header scrim keeping the status bar and top chrome 100% legible (preventing
+     * scrolled card text from bleeding behind the clock or floating brand pill), then feathering
+     * smoothly beneath the tab bar.
+     */
+    private static final class TopScrimDrawable extends Drawable {
+        private final int topSolid;
+        private final int midFrosted;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int lastH = -1;
+
+        TopScrimDrawable(ColorTokens t) {
+            int tintedBase = t.baseBg;
+            if (t.material == SurfaceMaterial.NEON_AURORA || t.material == SurfaceMaterial.LIQUID_GLASS) {
+                int tint = (t.atmosphere != null && t.atmosphere.isActive())
+                        ? (t.light ? t.atmosphere.accentLight : t.atmosphere.accentDark)
+                        : t.accentBlue;
+                tintedBase = ContrastGuard.blend(t.baseBg, tint, t.light ? 0.08f : 0.12f);
+            }
+            this.topSolid = ContrastGuard.withAlpha(tintedBase, 255);
+            this.midFrosted = ContrastGuard.withAlpha(tintedBase, t.material == SurfaceMaterial.CLEAN ? 250 : 235);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            int h = b.height();
+            if (b.width() <= 0 || h <= 0) return;
+            if (h != lastH) {
+                lastH = h;
+                paint.setShader(new LinearGradient(
+                        0f, b.top, 0f, b.bottom,
+                        new int[]{topSolid, topSolid, midFrosted, Color.TRANSPARENT},
+                        new float[]{0f, 0.56f, 0.84f, 1.0f},
+                        Shader.TileMode.CLAMP));
+            }
+            canvas.drawRect(b, paint);
+        }
+
+        @Override public void setAlpha(int alpha) {}
+        @Override public void setColorFilter(ColorFilter cf) {}
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     public static Drawable createCardDrawable(ColorTokens t, float density) {
