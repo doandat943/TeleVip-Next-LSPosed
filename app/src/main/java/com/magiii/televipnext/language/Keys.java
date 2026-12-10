@@ -1422,4 +1422,24 @@ public class Keys {
     public static final String UpdateWhatsNewTitle = "UpdateWhatsNewTitle";
     public static final String UpdateWhatsNewEmpty = "UpdateWhatsNewEmpty";
     public static final String UpdateWhatsNewViewFull = "UpdateWhatsNewViewFull";
+
+    // Wave 6 — Privacy, Restrictions, Burn-After-Reading Split, Call Info & Fixes
+    public static final String SuppressLanguagePopup = "SuppressLanguagePopup";
+    public static final String SuppressLanguagePopupDesc = "SuppressLanguagePopupDesc";
+    public static final String FixStuckMentions = "FixStuckMentions";
+    public static final String FixStuckMentionsDesc = "FixStuckMentionsDesc";
+    public static final String BypassPlayStoreRestrictions = "BypassPlayStoreRestrictions";
+    public static final String BypassPlayStoreRestrictionsDesc = "BypassPlayStoreRestrictionsDesc";
+    public static final String SecretMediaReportViewedKeepLocal = "SecretMediaReportViewedKeepLocal";
+    public static final String SecretMediaReportViewedKeepLocalDesc = "SecretMediaReportViewedKeepLocalDesc";
+    public static final String ShowCallPeerInfo = "ShowCallPeerInfo";
+    public static final String ShowCallPeerInfoDesc = "ShowCallPeerInfoDesc";
+    public static final String CallPeerInfoTitle = "CallPeerInfoTitle";
+    public static final String CallPeerInfoCopy = "CallPeerInfoCopy";
+    public static final String CallPeerInfoCopied = "CallPeerInfoCopied";
+    public static final String CallPeerInfoTypeP2p = "CallPeerInfoTypeP2p";
+    public static final String CallPeerInfoTypeRelay = "CallPeerInfoTypeRelay";
+    public static final String CallPeerInfoEndpoint = "CallPeerInfoEndpoint";
+    public static final String CallPeerInfoLatency = "CallPeerInfoLatency";
+    public static final String CallPeerInfoProtocol = "CallPeerInfoProtocol";
 }

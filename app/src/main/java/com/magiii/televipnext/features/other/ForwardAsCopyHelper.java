@@ -1228,6 +1228,10 @@ public class ForwardAsCopyHelper {
                                   boolean allowFallbackPhotoSize, CopyAttributionFormatter.Config attrConfig) {
         if (bucket == null || bucket.isEmpty()) return RESULT_OK;
         if (bucket.size() > 1) {
+            if (allowServerMediaRef && sendServerRefAlbum(smh, account, bucket, peer, forwardFromMyName,
+                    hideCaption, notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, attrConfig)) {
+                return RESULT_OK;
+            }
             if (sendMediaAlbum(account, bucket, peer, forwardFromMyName, hideCaption,
                     notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer,
                     allowFallbackPhotoSize, attrConfig)) {
@@ -1256,8 +1260,10 @@ public class ForwardAsCopyHelper {
             List<Object> readyOut,
             List<Object> unreadyOut) {
         if (bucket == null) return;
+        boolean albumFastPath = allowServerMediaRef && bucket.size() > 1 && canUseServerRefAlbum(bucket);
         for (Object msgObj : bucket) {
-            boolean ready = (allowServerMediaRef && bucket.size() == 1 && canUseServerMediaRef(msgObj))
+            boolean ready = albumFastPath
+                    || (allowServerMediaRef && bucket.size() == 1 && canUseServerMediaRef(msgObj))
                     || isMediaReadyForMessage(msgObj, account, allowFallbackPhotoSize);
             if (ready) {
                 readyOut.add(msgObj);
@@ -1273,12 +1279,100 @@ public class ForwardAsCopyHelper {
         if (allowServerMediaRef && bucket.size() == 1 && canUseServerMediaRef(bucket.get(0))) {
             return true;
         }
+        if (allowServerMediaRef && bucket.size() > 1 && canUseServerRefAlbum(bucket)) {
+            return true;
+        }
         for (Object msgObj : bucket) {
             if (!isMediaReadyForMessage(msgObj, account, allowFallbackPhotoSize)) {
                 return false;
             }
         }
         return true;
+    }
+
+    private static boolean canUseServerRefAlbum(List<Object> bucket) {
+        if (bucket == null || bucket.size() < 2) return false;
+        Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
+        if (paramsCls == null) return false;
+        Field groupIdField = ReflectHelper.findFieldIfExists(paramsCls, "groupId");
+        Field finalGroupField = ReflectHelper.findFieldIfExists(paramsCls, "finalGroupMessage");
+        if (groupIdField == null || finalGroupField == null) return false;
+        for (Object msgObj : bucket) {
+            if (!canUseServerMediaRef(msgObj)) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Server-ref fast path for multi-item unrestricted albums (FR-085): builds {@code SendMessageParams}
+     * referencing existing server-side {@code TLRPC$Photo}/{@code TLRPC$Document} IDs and assigns a
+     * shared {@code groupId} + {@code finalGroupMessage} flag so Telegram sends an album via
+     * {@code TL_messages_sendMultiMedia} without downloading or re-uploading media.
+     */
+    private static boolean sendServerRefAlbum(
+            Object smh, int account, List<Object> bucket, long peer,
+            boolean forwardFromMyName, boolean hideCaption,
+            boolean notify, int scheduleDate, int scheduleRepeat,
+            Object replyToTopMsg, long monoForumPeer,
+            CopyAttributionFormatter.Config attrConfig) {
+        if (smh == null || !canUseServerRefAlbum(bucket)) return false;
+        try {
+            Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
+            Field groupIdField = ReflectHelper.findFieldIfExists(paramsCls, "groupId");
+            Field finalGroupField = ReflectHelper.findFieldIfExists(paramsCls, "finalGroupMessage");
+            if (groupIdField == null || finalGroupField == null) return false;
+            groupIdField.setAccessible(true);
+            finalGroupField.setAccessible(true);
+
+            ArrayList<Object> builtParams = new ArrayList<>(bucket.size());
+            for (int i = 0; i < bucket.size(); i++) {
+                Object msgObj = bucket.get(i);
+                Object owner = getOwner(msgObj);
+                if (owner == null) return false;
+                Object media = getMappedField(owner, "TLRPC$Message", "media");
+                if (media == null) return false;
+
+                ForwardAsCopyAttribution.ResolvedHeader resolved = (i == 0)
+                        ? ForwardAsCopyAttribution.buildAttribution(account, msgObj, owner, forwardFromMyName, attrConfig)
+                        : null;
+                CopyAttributionFormatter.FormattedHeader header = resolved != null ? resolved.header : null;
+                String rawCap = hideCaption ? "" : getMappedStringField(owner, "TLRPC$Message", "message");
+                CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
+                        header, attrConfig, rawCap, CopyAttributionFormatter.MAX_CAPTION_LENGTH, true);
+                ArrayList<Object> ents = ForwardAsCopyAttribution.combineEntities(resolved, composed,
+                        getMappedListField(owner, "TLRPC$Message", "entities"), !hideCaption);
+
+                Object params = null;
+                Object photo = getMappedField(media, "TLRPC$MessageMedia", "photo");
+                Object doc = getMappedField(media, "TLRPC$MessageMedia", "document");
+                if (!ForwardAsCopyMediaResolver.isEmptyPhoto(photo) && hasServerRef(photo, "TLRPC$Photo")) {
+                    File f = ForwardAsCopyMediaResolver.resolvePhotoFile(account, owner, photo, false);
+                    params = buildExistingPhotoParams(photo, f, peer, replyToTopMsg,
+                            composed.text, ents, notify, scheduleDate, scheduleRepeat, msgObj);
+                } else if (!ForwardAsCopyMediaResolver.isEmptyDocument(doc) && hasServerRef(doc, "TLRPC$Document")) {
+                    File f = ForwardAsCopyMediaResolver.resolveDocumentFile(account, owner, doc);
+                    params = buildExistingDocumentParams(doc, f, peer, replyToTopMsg,
+                            composed.text, ents, notify, scheduleDate, scheduleRepeat, msgObj);
+                }
+                if (params == null) return false;
+                builtParams.add(params);
+            }
+
+            long groupId = Math.abs(new java.util.Random().nextLong());
+            if (groupId == 0L) groupId = System.nanoTime();
+            for (int i = 0; i < builtParams.size(); i++) {
+                Object params = builtParams.get(i);
+                groupIdField.setLong(params, groupId);
+                finalGroupField.setBoolean(params, i == builtParams.size() - 1);
+                if (!invokeSendMessageParams(smh, params, monoForumPeer)) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
     }
 
     private static Set<String> collectExpectedFileNames(List<Object> bucket, int account) {
@@ -1934,12 +2028,12 @@ public class ForwardAsCopyHelper {
         }
     }
 
-    private static boolean sendExistingPhotoParams(
-            Object smh, Object photo, File localFile, long peer, Object replyToTopMsg, long monoForumPeer,
+    private static Object buildExistingPhotoParams(
+            Object photo, File localFile, long peer, Object replyToTopMsg,
             String caption, ArrayList<Object> entities, boolean notify,
             int scheduleDate, int scheduleRepeat, Object parentObj) {
         Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
-        if (paramsCls == null) return false;
+        if (paramsCls == null) return null;
 
         Method best = null;
         for (Method m : paramsCls.getDeclaredMethods()) {
@@ -1955,7 +2049,7 @@ public class ForwardAsCopyHelper {
                 }
             }
         }
-        if (best == null) return false;
+        if (best == null) return null;
 
         Class<?>[] pt = best.getParameterTypes();
         Object[] args = new Object[pt.length];
@@ -1991,25 +2085,32 @@ public class ForwardAsCopyHelper {
         }
         try {
             best.setAccessible(true);
-            Object params = best.invoke(null, args);
-            return invokeSendMessageParams(smh, params, monoForumPeer);
+            return best.invoke(null, args);
         } catch (Throwable t) {
             Logger.e(t);
-            return false;
+            return null;
         }
     }
 
-    private static boolean sendExistingDocumentParams(
-            Object smh, Object document, File localFile, long peer, Object replyToTopMsg, long monoForumPeer,
+    private static boolean sendExistingPhotoParams(
+            Object smh, Object photo, File localFile, long peer, Object replyToTopMsg, long monoForumPeer,
+            String caption, ArrayList<Object> entities, boolean notify,
+            int scheduleDate, int scheduleRepeat, Object parentObj) {
+        Object params = buildExistingPhotoParams(photo, localFile, peer, replyToTopMsg,
+                caption, entities, notify, scheduleDate, scheduleRepeat, parentObj);
+        return params != null && invokeSendMessageParams(smh, params, monoForumPeer);
+    }
+
+    private static Object buildExistingDocumentParams(
+            Object document, File localFile, long peer, Object replyToTopMsg,
             String caption, ArrayList<Object> entities, boolean notify,
             int scheduleDate, int scheduleRepeat, Object parentObj) {
         Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
-        if (paramsCls == null) return false;
+        if (paramsCls == null) return null;
         String ofDoc = Obfuscate.getMethodName("SendMessageParams", "ofDocument");
         if (ofDoc == null || "ofDocument".equals(ofDoc)) ofDoc = "of";
 
         String localPath = (localFile != null && localFile.exists()) ? localFile.getAbsolutePath() : null;
-        Object params = null;
         for (Method m : paramsCls.getDeclaredMethods()) {
             Class<?>[] pt = m.getParameterTypes();
             if (Modifier.isStatic(m.getModifiers()) && m.getName().equals(ofDoc)
@@ -2044,12 +2145,20 @@ public class ForwardAsCopyHelper {
                 }
                 try {
                     m.setAccessible(true);
-                    params = m.invoke(null, args);
-                    break;
+                    return m.invoke(null, args);
                 } catch (Throwable ignored) {}
             }
         }
-        return invokeSendMessageParams(smh, params, monoForumPeer);
+        return null;
+    }
+
+    private static boolean sendExistingDocumentParams(
+            Object smh, Object document, File localFile, long peer, Object replyToTopMsg, long monoForumPeer,
+            String caption, ArrayList<Object> entities, boolean notify,
+            int scheduleDate, int scheduleRepeat, Object parentObj) {
+        Object params = buildExistingDocumentParams(document, localFile, peer, replyToTopMsg,
+                caption, entities, notify, scheduleDate, scheduleRepeat, parentObj);
+        return params != null && invokeSendMessageParams(smh, params, monoForumPeer);
     }
 
     private static boolean sendStickerDocument(Object smh, Object document, long peer,

@@ -84,7 +84,9 @@ public class SecretMediaSave {
                             try {
                                 if (param.args == null || param.args.length < 3 || param.args[0] == null) return;
                                 boolean saveOn = ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable();
-                                boolean preventOn = ConfigManager.preventMedia != null && ConfigManager.preventMedia.isEnable();
+                                boolean preventOn = PreventMedia.shouldBlockLocalDestruction(
+                                        PreventMedia.isPreventMediaEnabled(),
+                                        PreventMedia.isReportViewedKeepLocalEnabled());
                                 if (!saveOn && !preventOn) return;
 
                                 ChatMessageCell messageCell = new ChatMessageCell(param.args[0]);
@@ -135,7 +137,9 @@ public class SecretMediaSave {
                 try {
                     if (Boolean.TRUE.equals(resolvingSecretPath.get())) return;
                     boolean saveOn = ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable();
-                    boolean preventOn = ConfigManager.preventMedia != null && ConfigManager.preventMedia.isEnable();
+                    boolean preventOn = PreventMedia.shouldBlockLocalDestruction(
+                            PreventMedia.isPreventMediaEnabled(),
+                            PreventMedia.isReportViewedKeepLocalEnabled());
                     if (!saveOn && !preventOn) return;
                     if (param.args == null || param.args.length == 0 || param.args[0] == null) return;
 

@@ -28,7 +28,7 @@ public class PreventMedia {
                     XposedCompat.hookAllMethods(chatActivityClass, readMethod, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            if (isPreventMediaEnabled()
+                            if (shouldBlockReadReceipt(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
                                     && param.args.length == 2 && param.args[1] instanceof Boolean) {
                                 param.setResult(null);
                             }
@@ -39,7 +39,8 @@ public class PreventMedia {
                         XposedCompat.hookAllMethods(chatActivityClass, deleteMethod, new BaseMethodHook() {
                             @Override
                             protected void beforeMethod(MethodHookParam param) {
-                                if (isPreventMediaEnabled() && param.args.length == 1) {
+                                if (shouldBlockLocalDestruction(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
+                                        && param.args.length == 1) {
                                     param.setResult(null);
                                 }
                             }
@@ -54,7 +55,7 @@ public class PreventMedia {
                     XposedCompat.hookAllMethods(secretViewerClass, closeMethod, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            if (isPreventMediaEnabled()
+                            if (shouldBlockLocalDestruction(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
                                     && param.args.length == 2
                                     && param.args[0] instanceof Boolean && param.args[1] instanceof Boolean) {
                                 Object thisObject = param.thisObject;
@@ -80,8 +81,29 @@ public class PreventMedia {
         hookMessagesStorageSecretCleanup();
     }
 
-    private static boolean isPreventMediaEnabled() {
+    public static boolean isPreventMediaEnabled() {
         return ConfigManager.preventMedia != null && ConfigManager.preventMedia.isEnable();
+    }
+
+    public static boolean isReportViewedKeepLocalEnabled() {
+        return ConfigManager.secretMediaReportViewedKeepLocal != null
+                && ConfigManager.secretMediaReportViewedKeepLocal.isEnable();
+    }
+
+    /**
+     * Pure-Java policy for burn-after-reading split mode (FR-092):
+     * blocks the "viewed" read receipt only when PreventMedia is ON and ReportViewedKeepLocal is OFF.
+     */
+    public static boolean shouldBlockReadReceipt(boolean preventMedia, boolean reportViewedKeepLocal) {
+        return preventMedia && !reportViewedKeepLocal;
+    }
+
+    /**
+     * Pure-Java policy: blocks local media deletion whenever either PreventMedia or
+     * ReportViewedKeepLocal is active.
+     */
+    public static boolean shouldBlockLocalDestruction(boolean preventMedia, boolean reportViewedKeepLocal) {
+        return preventMedia || reportViewedKeepLocal;
     }
 
     private static boolean hasMethodWithArgCount(Class<?> cls, String name, int argCount) {
@@ -103,7 +125,7 @@ public class PreventMedia {
                     XposedCompat.hookAllMethods(msClass, createTaskMethod, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            if (isPreventMediaEnabled()
+                            if (shouldBlockLocalDestruction(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
                                     || SecretMediaMarkViewed.filterProtectedSparseArray(param.args)) {
                                 param.setResult(null);
                             }
@@ -116,7 +138,7 @@ public class PreventMedia {
                     XposedCompat.hookAllMethods(msClass, emptyLambda, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            if (isPreventMediaEnabled()
+                            if (shouldBlockLocalDestruction(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
                                     || SecretMediaMarkViewed.filterProtectedMids(param.thisObject, param.args)) {
                                 param.setResult(null);
                             }
@@ -135,7 +157,7 @@ public class PreventMedia {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
                             if (!matchesDiscriminator(param.thisObject, disc)) return;
-                            if (isPreventMediaEnabled()
+                            if (shouldBlockLocalDestruction(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
                                     || SecretMediaMarkViewed.filterProtectedMids(param.thisObject, param.args)) {
                                 param.setResult(null);
                             }

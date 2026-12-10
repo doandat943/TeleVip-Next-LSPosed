@@ -93,6 +93,7 @@ public final class SettingsBackupCodec {
         allow(Keys.HidePhone + "Int", ValueType.INT, CAT_PRIVACY);
         allow(Keys.CleanTrackingLinks, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.CleanTrackingLinksData, ValueType.STRING, CAT_PRIVACY);
+        allow(Keys.BypassPlayStoreRestrictions, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HideOnline, ValueType.BOOLEAN, CAT_PRIVACY);
 
         // Stories
@@ -137,6 +138,7 @@ public final class SettingsBackupCodec {
         // Media & File Size
         allow(Keys.SecretMediaSave, ValueType.BOOLEAN, CAT_MEDIA);
         allow(Keys.PreventMedia, ValueType.BOOLEAN, CAT_MEDIA);
+        allow(Keys.SecretMediaReportViewedKeepLocal, ValueType.BOOLEAN, CAT_MEDIA);
         allow(Keys.EnableSavingStories, ValueType.BOOLEAN, CAT_MEDIA);
         allow(Keys.EnableVoiceMessageSaving, ValueType.BOOLEAN, CAT_MEDIA);
         allow(Keys.ShowMediaFileSize, ValueType.BOOLEAN, CAT_MEDIA);
@@ -158,6 +160,7 @@ public final class SettingsBackupCodec {
         allow(Keys.ProxyScraperMaxCount, ValueType.INT, CAT_CONNECTIONS);
         allow(Keys.ProxyScraperFetchMode, ValueType.INT, CAT_CONNECTIONS);
         allow(Keys.ProxyScraperChannels, ValueType.STRING, CAT_CONNECTIONS);
+        allow(Keys.ShowCallPeerInfo, ValueType.BOOLEAN, CAT_CONNECTIONS);
 
         // UI & Appearance
         allow(Keys.DesignEngineData, ValueType.STRING, CAT_APPEARANCE);
@@ -213,6 +216,8 @@ public final class SettingsBackupCodec {
         allow(Keys.CopyAttrPosition, ValueType.INT, CAT_OTHER);
         allow(Keys.CopyAttrSpacing, ValueType.INT, CAT_OTHER);
         allow(Keys.HideUpdateApp, ValueType.BOOLEAN, CAT_OTHER);
+        allow(Keys.SuppressLanguagePopup, ValueType.BOOLEAN, CAT_OTHER);
+        allow(Keys.FixStuckMentions, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.FixTLError, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.DisableAppLogging, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.AutoUpdateCheck, ValueType.BOOLEAN, CAT_OTHER);

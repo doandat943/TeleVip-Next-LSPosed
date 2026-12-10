@@ -15,6 +15,7 @@ import com.magiii.televipnext.features.ui.DisableNumberRounding;
 import com.magiii.televipnext.features.ui.DisableProfileSwipeBack;
 import com.magiii.televipnext.features.ui.EnableNewsFeed;
 import com.magiii.televipnext.features.stories.DisableStories;
+import com.magiii.televipnext.features.connections.CallPeerInfoHook;
 import com.magiii.televipnext.features.connections.DownloadSpeed;
 import com.magiii.televipnext.features.connections.ProxyScraper;
 import com.magiii.televipnext.features.connections.ProxyScraperConfig;
@@ -35,6 +36,7 @@ import com.magiii.televipnext.features.ghost.HidePhone;
 import com.magiii.televipnext.features.ghost.OutgoingReadTimeHook;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsHooks;
+import com.magiii.televipnext.features.privacy.BypassRestrictionsHook;
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
 import com.magiii.televipnext.features.privacy.CleanLinksHooks;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
@@ -69,6 +71,7 @@ import com.magiii.televipnext.features.messages.ForwardedMessageDate;
 import com.magiii.televipnext.features.chats.AutoReplyConfig;
 import com.magiii.televipnext.features.chats.AutoReplyHooks;
 import com.magiii.televipnext.features.chats.ChatMuteGuardHooks;
+import com.magiii.televipnext.features.chats.FixStuckMentions;
 import com.magiii.televipnext.features.messages.KeywordHighlightConfig;
 import com.magiii.televipnext.features.messages.KeywordHighlightHooks;
 import com.magiii.televipnext.features.messages.MessageMenuConfig;
@@ -83,6 +86,7 @@ import com.magiii.televipnext.features.other.EditOnlineTextView;
 import com.magiii.televipnext.features.other.ChatHook;
 import com.magiii.televipnext.features.ai.AiFeatureBootstrap;
 import com.magiii.televipnext.features.other.ShowProfileIdDc;
+import com.magiii.televipnext.features.other.SuppressLanguagePopup;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
@@ -129,6 +133,7 @@ public class ConfigManager {
     public static ConfigItem hideSponsoredAds;
     public static ConfigItem hideProxySponsor;
     public static ConfigItem blockAdsGroup;
+    public static ConfigItem bypassPlayStoreRestrictions;
     public static ConfigItem disableAppLogging;
 
     public static ConfigItem shadows;
@@ -166,6 +171,7 @@ public class ConfigManager {
     public static ConfigItem media;
     public static ConfigItem preventMedia;
     public static ConfigItem secretMediaSave;
+    public static ConfigItem secretMediaReportViewedKeepLocal;
     public static ConfigItem secretMediaGroup;
     public static ConfigItem removesContentSaving;
     public static ConfigItem enableSavingStories;
@@ -211,6 +217,7 @@ public class ConfigManager {
     public static ConfigItem downloadSpeed;
     public static ConfigItem uploadSpeed;
     public static ConfigItem proxyScraper;
+    public static ConfigItem showCallPeerInfo;
 
     // Tab 3 — Tools: Telegram Premium
     public static ConfigItem premiumSettings;
@@ -221,6 +228,8 @@ public class ConfigManager {
     // Tab 3 — Tools: System & Fixes
     public static ConfigItem systemFixesSettings;
     public static ConfigItem hideUpdateApp;
+    public static ConfigItem suppressLanguagePopup;
+    public static ConfigItem fixStuckMentions;
     public static ConfigItem fixTLError;
 
     // Tab 3 — Tools: Actions
@@ -325,6 +334,10 @@ public class ConfigManager {
         blockAdsGroup = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.BlockAdsGroup, childrenBlockAds);
         items.add(blockAdsGroup);
 
+        bypassPlayStoreRestrictions = new ConfigItem(ConfigItem.SWITCH, Keys.BypassPlayStoreRestrictions,
+                ConfigPreferences.getBoolean(Keys.BypassPlayStoreRestrictions), BypassRestrictionsHook::init);
+        items.add(bypassPlayStoreRestrictions);
+
         disableAppLogging = new ConfigItem(ConfigItem.SWITCH, Keys.DisableAppLogging, true,
                 ConfigPreferences.getBoolean(Keys.DisableAppLogging), DisableAppLogging::init);
         items.add(disableAppLogging);
@@ -416,8 +429,11 @@ public class ConfigManager {
         List<ConfigItem> childrenSecretMedia = new ArrayList<>();
         preventMedia = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.PreventMedia, ConfigPreferences.getBoolean(Keys.PreventMedia), PreventMedia::init));
         secretMediaSave = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.SecretMediaSave, ConfigPreferences.getBoolean(Keys.SecretMediaSave), SecretMediaSave::init));
+        secretMediaReportViewedKeepLocal = new ConfigItem(ConfigItem.SWITCH, Keys.SecretMediaReportViewedKeepLocal,
+                ConfigPreferences.getBoolean(Keys.SecretMediaReportViewedKeepLocal), PreventMedia::init);
         childrenSecretMedia.add(preventMedia);
         childrenSecretMedia.add(secretMediaSave);
+        childrenSecretMedia.add(secretMediaReportViewedKeepLocal);
         secretMediaGroup = new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.SecretMediaGroup, childrenSecretMedia);
         items.add(secretMediaGroup);
 
@@ -563,6 +579,10 @@ public class ConfigManager {
                 ProxyScraperConfig.isEnabled(),
                 ProxyScraper::init);
         items.add(proxyScraper);
+
+        showCallPeerInfo = new ConfigItem(ConfigItem.SWITCH, Keys.ShowCallPeerInfo,
+                ConfigPreferences.getBoolean(Keys.ShowCallPeerInfo), CallPeerInfoHook::init);
+        items.add(showCallPeerInfo);
         items.add(shadows);
 
         // =====================================================================
@@ -591,8 +611,14 @@ public class ConfigManager {
         items.add(systemFixesSettings);
 
         hideUpdateApp = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideUpdateApp, true, ConfigPreferences.getBoolean(Keys.HideUpdateApp), HideUpdateApp::init));
+        suppressLanguagePopup = new ConfigItem(ConfigItem.SWITCH, Keys.SuppressLanguagePopup,
+                ConfigPreferences.getBoolean(Keys.SuppressLanguagePopup), SuppressLanguagePopup::init);
+        fixStuckMentions = new ConfigItem(ConfigItem.SWITCH, Keys.FixStuckMentions,
+                ConfigPreferences.getBoolean(Keys.FixStuckMentions), FixStuckMentions::init);
         fixTLError = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.FixTLError, ConfigPreferences.getBoolean(Keys.FixTLError), FixTLError::init));
         items.add(hideUpdateApp);
+        items.add(suppressLanguagePopup);
+        items.add(fixStuckMentions);
         items.add(fixTLError);
         items.add(shadows);
 
@@ -1150,6 +1176,21 @@ public class ConfigManager {
             }
             if (ChatMuteGuardHooks.isLockMuteEnabled() || ChatMuteGuardHooks.isHideBottomMuteBarEnabled()) {
                 ChatMuteGuardHooks.init();
+            }
+            if (SuppressLanguagePopup.isEnabled()) {
+                SuppressLanguagePopup.init();
+            }
+            if (FixStuckMentions.isEnabled()) {
+                FixStuckMentions.init();
+            }
+            if (BypassRestrictionsHook.isEnabled()) {
+                BypassRestrictionsHook.init();
+            }
+            if (CallPeerInfoHook.isEnabled()) {
+                CallPeerInfoHook.init();
+            }
+            if (PreventMedia.isReportViewedKeepLocalEnabled()) {
+                PreventMedia.init();
             }
             AiFeatureBootstrap.init();
             TelegramAtmosphereHook.init();

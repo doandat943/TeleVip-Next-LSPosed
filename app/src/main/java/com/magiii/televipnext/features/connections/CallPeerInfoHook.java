@@ -1,0 +1,246 @@
+package com.magiii.televipnext.features.connections;
+
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.widget.Toast;
+
+import com.magiii.televipnext.application.AndroidUtilities;
+import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.settings.ui.UiDialog;
+import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.xposed.ReflectHelper;
+
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Displays a crisp post-call connection diagnostic summary (peer/relay IP endpoint, P2P vs Relay
+ * mode, protocol/library, and latency) parsed from Telegram's {@code VoIPService#getDebugString()}
+ * when a voice/video call ends (FR-117).
+ */
+public final class CallPeerInfoHook {
+
+    private static final Pattern IPV4_PATTERN = Pattern.compile(
+            "\\b((?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(?:\\.(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}(?::\\d{1,5})?)\\b");
+    private static final Pattern IPV6_PATTERN = Pattern.compile(
+            "\\[([0-9a-fA-F:]{4,39})\\](?::(\\d{1,5}))?");
+    private static final Pattern RTT_PATTERN = Pattern.compile(
+            "(?i)(?:rtt|ping|latency)\\s*[:=]\\s*(\\d+(?:\\.\\d+)?)\\s*(ms)?");
+    private static final Pattern LIBRARY_PATTERN = Pattern.compile(
+            "(?i)((?:tgcalls|libtgvoip)[^\\n\\r,;]{0,28})");
+
+    private static volatile boolean loaded = false;
+    private static volatile String lastCapturedDebug = null;
+    private static volatile long lastShownMs = 0L;
+
+    public static final class CallInfo {
+        public final boolean isP2p;
+        public final List<String> endpoints;
+        public final String latencyMs;
+        public final String protocol;
+
+        public CallInfo(boolean isP2p, List<String> endpoints, String latencyMs, String protocol) {
+            this.isP2p = isP2p;
+            this.endpoints = endpoints;
+            this.latencyMs = latencyMs;
+            this.protocol = protocol;
+        }
+
+        public boolean hasUsefulData() {
+            return !endpoints.isEmpty() || (latencyMs != null && !latencyMs.isEmpty())
+                    || (protocol != null && !protocol.isEmpty());
+        }
+    }
+
+    private CallPeerInfoHook() {}
+
+    public static boolean isEnabled() {
+        return ConfigManager.showCallPeerInfo != null && ConfigManager.showCallPeerInfo.isEnable();
+    }
+
+    public static void init() {
+        if (loaded) return;
+        loaded = true;
+        try {
+            Class<?> voipCls = ClassLoad.getClass(ClassNames.VOIP_SERVICE, Utils.classLoader, false);
+            if (voipCls == null) {
+                loaded = false;
+                return;
+            }
+
+            final Method getDebugMethod = findGetDebugStringMethod(voipCls);
+
+            // Capture debug string right before call teardown
+            for (String endMethodName : new String[]{"hangUp", "onDestroy"}) {
+                for (Method m : voipCls.getDeclaredMethods()) {
+                    if (!Modifier.isStatic(m.getModifiers()) && endMethodName.equals(m.getName())) {
+                        HMethod.hookMethod(m, new BaseMethodHook() {
+                            @Override
+                            protected void beforeMethod(MethodHookParam param) {
+                                if (!isEnabled() || param.thisObject == null) return;
+                                captureFromService(param.thisObject, getDebugMethod);
+                            }
+
+                            @Override
+                            protected void afterMethod(MethodHookParam param) {
+                                if (!isEnabled()) return;
+                                if ("onDestroy".equals(endMethodName)) {
+                                    presentCapturedSummary();
+                                }
+                            }
+                        });
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            loaded = false;
+            Logger.e(t);
+        }
+    }
+
+    /**
+     * Pure-Java parser extracting connection mode, IP endpoints, latency, and protocol/library
+     * from Telegram's {@code VoIPService#getDebugString()} output.
+     */
+    public static CallInfo parseDebugInfo(String debugString) {
+        List<String> endpoints = new ArrayList<>();
+        if (debugString == null || debugString.trim().isEmpty()) {
+            return new CallInfo(false, endpoints, "", "");
+        }
+
+        String lower = debugString.toLowerCase(Locale.ROOT);
+        boolean isP2p = (lower.contains("p2p") && !lower.contains("p2p: false") && !lower.contains("p2p=false"))
+                || lower.contains("peer_reflexive")
+                || lower.contains("direct")
+                || (lower.contains("prflx") || lower.contains("srflx"));
+        if (lower.contains("relay") && !lower.contains("direct") && !lower.contains("prflx")) {
+            isP2p = false;
+        }
+
+        Set<String> seen = new LinkedHashSet<>();
+        Matcher m4 = IPV4_PATTERN.matcher(debugString);
+        while (m4.find()) {
+            String ip = m4.group(1);
+            if (ip != null && !isIgnorableLocalIp(ip)) {
+                seen.add(ip);
+            }
+        }
+        Matcher m6 = IPV6_PATTERN.matcher(debugString);
+        while (m6.find()) {
+            String host = m6.group(1);
+            String port = m6.group(2);
+            if (host != null && !host.startsWith("::1") && !host.toLowerCase(Locale.ROOT).startsWith("fe80")) {
+                seen.add(port != null ? ("[" + host + "]:" + port) : host);
+            }
+        }
+        endpoints.addAll(seen);
+
+        String latency = "";
+        Matcher rtt = RTT_PATTERN.matcher(debugString);
+        if (rtt.find()) {
+            latency = rtt.group(1) + " ms";
+        }
+
+        String protocol = "";
+        Matcher lib = LIBRARY_PATTERN.matcher(debugString);
+        if (lib.find()) {
+            protocol = lib.group(1).trim();
+        }
+        return new CallInfo(isP2p, endpoints, latency, protocol);
+    }
+
+    public static String formatSummary(CallInfo info) {
+        if (info == null) return "";
+        StringBuilder sb = new StringBuilder();
+        sb.append(info.isP2p
+                ? Translator.getOrDefault(Keys.CallPeerInfoTypeP2p, "Mode: Direct P2P")
+                : Translator.getOrDefault(Keys.CallPeerInfoTypeRelay, "Mode: Telegram Relay"));
+        if (!info.endpoints.isEmpty()) {
+            sb.append('\n').append(Translator.getOrDefault(Keys.CallPeerInfoEndpoint, "Endpoint"))
+                    .append(": ").append(String.join(", ", info.endpoints));
+        }
+        if (info.latencyMs != null && !info.latencyMs.isEmpty()) {
+            sb.append('\n').append(Translator.getOrDefault(Keys.CallPeerInfoLatency, "Latency"))
+                    .append(": ").append(info.latencyMs);
+        }
+        if (info.protocol != null && !info.protocol.isEmpty()) {
+            sb.append('\n').append(Translator.getOrDefault(Keys.CallPeerInfoProtocol, "Protocol"))
+                    .append(": ").append(info.protocol);
+        }
+        return sb.toString();
+    }
+
+    private static boolean isIgnorableLocalIp(String ipPort) {
+        return ipPort.startsWith("0.0.0.0") || ipPort.startsWith("127.") || ipPort.startsWith("255.");
+    }
+
+    private static Method findGetDebugStringMethod(Class<?> voipCls) {
+        Method m = ReflectHelper.findMethodExactIfExists(voipCls, "getDebugString");
+        if (m != null && m.getReturnType() == String.class) {
+            m.setAccessible(true);
+            return m;
+        }
+        return null;
+    }
+
+    private static void captureFromService(Object serviceObj, Method getDebugMethod) {
+        if (serviceObj == null || getDebugMethod == null) return;
+        try {
+            Object res = getDebugMethod.invoke(serviceObj);
+            if (res instanceof String && !((String) res).trim().isEmpty()) {
+                lastCapturedDebug = (String) res;
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void presentCapturedSummary() {
+        final String debug = lastCapturedDebug;
+        lastCapturedDebug = null;
+        if (debug == null || debug.trim().isEmpty()) return;
+
+        long now = System.currentTimeMillis();
+        if (now - lastShownMs < 3000L) return;
+
+        final CallInfo info = parseDebugInfo(debug);
+        if (!info.hasUsefulData()) return;
+        lastShownMs = now;
+
+        final String summary = formatSummary(info);
+        AndroidUtilities.runOnUIThread(() -> {
+            try {
+                Activity activity = Utils.getCurrentActivity();
+                if (activity == null || activity.isFinishing()) return;
+                new UiDialog.Builder(activity)
+                        .setTitle(Translator.get(Keys.CallPeerInfoTitle))
+                        .setMessage(summary)
+                        .setPositiveButton(Translator.get(Keys.CallPeerInfoCopy), () -> {
+                            ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+                            if (cm != null) {
+                                cm.setPrimaryClip(ClipData.newPlainText("Call Info", summary));
+                                Toast.makeText(activity, Translator.get(Keys.CallPeerInfoCopied), Toast.LENGTH_SHORT).show();
+                            }
+                        })
+                        .setNegativeButton(Translator.get(Keys.Done), null)
+                        .show();
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        });
+    }
+}
