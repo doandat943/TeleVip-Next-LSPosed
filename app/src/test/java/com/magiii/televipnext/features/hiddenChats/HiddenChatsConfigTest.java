@@ -82,4 +82,33 @@ public class HiddenChatsConfigTest {
         st.enabled = true;
         assertEquals("Protected", HiddenChatsConfig.formatSummaryLabel(st, "Off", "Protected"));
     }
+
+    @Test
+    public void resolveConcealedDialogsHidesWhenLockedOrDecoyAndRevealsOnRealUnlock() {
+        HiddenChatsConfig.State st = new HiddenChatsConfig.State();
+        String[] real = HiddenChatsConfig.hashPin("2468");
+        st.pinHash = real[0];
+        st.pinSalt = real[1];
+        st.enabled = true;
+        st.hiddenDialogs.put("0", java.util.Arrays.asList(101L, -202L));
+        st.hiddenDialogs.put("1", java.util.Collections.singletonList(303L));
+
+        // Locked or decoy (realUnlocked = false): conceals only the queried account's hidden dialogs
+        java.util.Set<Long> acc0Locked = HiddenChatsSession.resolveConcealedDialogs(false, st, 0);
+        assertEquals(2, acc0Locked.size());
+        assertTrue(acc0Locked.contains(101L));
+        assertTrue(acc0Locked.contains(-202L));
+        assertFalse(acc0Locked.contains(303L));
+
+        java.util.Set<Long> acc1Locked = HiddenChatsSession.resolveConcealedDialogs(false, st, 1);
+        assertEquals(1, acc1Locked.size());
+        assertTrue(acc1Locked.contains(303L));
+
+        // Real unlocked: conceals nothing so owner can browse/export/manage
+        assertTrue(HiddenChatsSession.resolveConcealedDialogs(true, st, 0).isEmpty());
+
+        // Disabled state: conceals nothing
+        st.enabled = false;
+        assertTrue(HiddenChatsSession.resolveConcealedDialogs(false, st, 0).isEmpty());
+    }
 }

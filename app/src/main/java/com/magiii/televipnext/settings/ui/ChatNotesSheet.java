@@ -21,6 +21,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.magiii.televipnext.features.hiddenChats.HiddenChatsSession;
 import com.magiii.televipnext.features.notes.ChatNotesHooks;
 import com.magiii.televipnext.features.notes.ChatNotesProfileHook;
 import com.magiii.televipnext.language.Keys;
@@ -138,7 +139,7 @@ final class ChatNotesSheet {
                 MessageStorage.getStorage().post(() -> {
                     VaultDatabase db = VaultDatabase.getInstance();
                     List<ChatNote> notes = db != null
-                            ? db.listNotes(account, onlyPin, q)
+                            ? db.listNotes(account, onlyPin, q, HiddenChatsSession.getConcealedDialogs(account))
                             : Collections.emptyList();
                     mainHandler.post(() -> {
                         if (activity.isFinishing()) return;

@@ -36,6 +36,7 @@ import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.Configs.VaultAccountStateBridge;
+import com.magiii.televipnext.features.hiddenChats.HiddenChatsSession;
 import com.magiii.televipnext.features.messages.DeletedMessageDetailsSheet;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
 import com.magiii.televipnext.features.messages.SaveEditsHistory;
@@ -70,6 +71,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -343,13 +345,17 @@ public final class VaultSheet {
             MessageStorage.getStorage().post(() -> {
                 if (myGen != reloadGen.get()) return;
                 VaultDatabase db = VaultDatabase.getInstance();
+                final Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(account);
+                if (selectedDialogId[0] != 0L && concealed.contains(selectedDialogId[0])) {
+                    selectedDialogId[0] = 0L;
+                }
                 final VaultModels.VaultStats stats = db != null
-                        ? db.getStats(account)
+                        ? db.getStats(account, concealed)
                         : new VaultModels.VaultStats(0, 0, 0, 0, 0, 0L, 0L);
                 final List<VaultModels.DialogSummary> dialogs = db != null
-                        ? db.listDeletedDialogs(account) : new ArrayList<>();
+                        ? db.listDeletedDialogs(account, concealed) : new ArrayList<>();
                 final List<VaultModels.DeletedEntry> entries = db != null
-                        ? db.listDeletedEntries(account, selectedDialogId[0], searchQuery[0], currentLimit[0], 0)
+                        ? db.listDeletedEntries(account, selectedDialogId[0], searchQuery[0], currentLimit[0], 0, concealed)
                         : new ArrayList<>();
 
                 mainHandler.post(() -> {
@@ -758,13 +764,17 @@ public final class VaultSheet {
             MessageStorage.getStorage().post(() -> {
                 if (myGen != reloadGen.get()) return;
                 VaultDatabase db = VaultDatabase.getInstance();
+                final Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(account);
+                if (selectedDialogId[0] != 0L && concealed.contains(selectedDialogId[0])) {
+                    selectedDialogId[0] = 0L;
+                }
                 final VaultModels.VaultStats stats = db != null
-                        ? db.getStats(account)
+                        ? db.getStats(account, concealed)
                         : new VaultModels.VaultStats(0, 0, 0, 0, 0, 0L, 0L);
                 final List<VaultModels.DialogSummary> dialogs = db != null
-                        ? db.listEditedDialogs(account) : new ArrayList<>();
+                        ? db.listEditedDialogs(account, concealed) : new ArrayList<>();
                 final List<VaultModels.EditedMessageSummary> items = db != null
-                        ? db.listEditedMessages(account, selectedDialogId[0], searchQuery[0], currentLimit[0], 0)
+                        ? db.listEditedMessages(account, selectedDialogId[0], searchQuery[0], currentLimit[0], 0, concealed)
                         : new ArrayList<>();
 
                 mainHandler.post(() -> {
@@ -1247,8 +1257,9 @@ public final class VaultSheet {
         // Reload stats helper
         final Runnable reload = () -> MessageStorage.getStorage().post(() -> {
             VaultDatabase db = VaultDatabase.getInstance();
+            final Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(account);
             final VaultModels.VaultStats st = db != null
-                    ? db.getStats(account)
+                    ? db.getStats(account, concealed)
                     : new VaultModels.VaultStats(0, 0, 0, 0, 0, 0L, 0L);
             final VaultModels.AccountState accState = VaultAccountStateBridge.captureForAccount(account);
             mainHandler.post(() -> {
@@ -1293,14 +1304,15 @@ public final class VaultSheet {
             MessageStorage.getStorage().post(() -> {
                 try {
                     VaultDatabase db = VaultDatabase.getInstance();
+                    Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(account);
                     List<VaultModels.DeletedEntry> deletedList = (db != null && incDel)
-                            ? db.listDeletedEntriesWithRawData(account, 0L, MAX_EXPORT_RECORDS)
+                            ? db.listDeletedEntriesWithRawData(account, 0L, MAX_EXPORT_RECORDS, concealed)
                             : Collections.emptyList();
                     List<VaultModels.EditedRecord> editedList = (db != null && incEdit)
-                            ? db.listAllEditRecords(account, 0L, MAX_EXPORT_RECORDS)
+                            ? db.listAllEditRecords(account, 0L, MAX_EXPORT_RECORDS, concealed)
                             : Collections.emptyList();
                     List<VaultModels.ChatNote> notesList = (db != null && incNotes)
-                            ? db.listNotes(account, false, null)
+                            ? db.listNotes(account, false, null, concealed)
                             : Collections.emptyList();
                     VaultModels.AccountState accState = incAccState
                             ? VaultAccountStateBridge.captureForAccount(account)

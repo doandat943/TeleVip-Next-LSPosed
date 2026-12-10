@@ -379,7 +379,15 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     public List<DeletedEntry> listDeletedEntries(int account, long filterDialogId, String searchQuery, int limit, int offset) {
+        return listDeletedEntries(account, filterDialogId, searchQuery, limit, offset, null);
+    }
+
+    public List<DeletedEntry> listDeletedEntries(
+            int account, long filterDialogId, String searchQuery, int limit, int offset, Set<Long> excludedDialogIds) {
         List<DeletedEntry> out = new ArrayList<>();
+        if (filterDialogId != 0L && excludedDialogIds != null && excludedDialogIds.contains(filterDialogId)) {
+            return out;
+        }
         Cursor c = null;
         try {
             SQLiteDatabase db = getReadableDatabase();
@@ -393,6 +401,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
                 sql.append(" AND dialog_id = ?");
                 args.add(String.valueOf(filterDialogId));
             }
+            appendExcludedDialogsClause(sql, args, excludedDialogIds);
             String q = searchQuery != null ? searchQuery.trim() : "";
             if (!q.isEmpty()) {
                 sql.append(" AND (message_text LIKE ? OR sender_name LIKE ? OR dialog_title LIKE ? OR media_summary LIKE ?)");
@@ -419,7 +428,15 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     public List<DeletedEntry> listDeletedEntriesWithRawData(int account, long filterDialogId, int limit) {
+        return listDeletedEntriesWithRawData(account, filterDialogId, limit, null);
+    }
+
+    public List<DeletedEntry> listDeletedEntriesWithRawData(
+            int account, long filterDialogId, int limit, Set<Long> excludedDialogIds) {
         List<DeletedEntry> out = new ArrayList<>();
+        if (filterDialogId != 0L && excludedDialogIds != null && excludedDialogIds.contains(filterDialogId)) {
+            return out;
+        }
         Cursor c = null;
         try {
             SQLiteDatabase db = getReadableDatabase();
@@ -433,6 +450,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
                 sql.append(" AND dialog_id = ?");
                 args.add(String.valueOf(filterDialogId));
             }
+            appendExcludedDialogsClause(sql, args, excludedDialogIds);
             sql.append(" ORDER BY deleted_at DESC LIMIT ?");
             args.add(String.valueOf(Math.max(1, limit)));
             c = db.rawQuery(sql.toString(), args.toArray(new String[0]));
@@ -448,13 +466,22 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     public List<DialogSummary> listDeletedDialogs(int account) {
+        return listDeletedDialogs(account, null);
+    }
+
+    public List<DialogSummary> listDeletedDialogs(int account, Set<Long> excludedDialogIds) {
         List<DialogSummary> out = new ArrayList<>();
         Cursor c = null;
         try {
             SQLiteDatabase db = getReadableDatabase();
-            c = db.rawQuery("SELECT dialog_id, MAX(dialog_title), COUNT(*), MAX(deleted_at) FROM " + TABLE_DELETED
-                            + " WHERE account = ? GROUP BY dialog_id ORDER BY MAX(deleted_at) DESC LIMIT 60",
-                    new String[]{String.valueOf(account)});
+            StringBuilder sql = new StringBuilder(
+                    "SELECT dialog_id, MAX(dialog_title), COUNT(*), MAX(deleted_at) FROM " + TABLE_DELETED
+                            + " WHERE account = ?");
+            List<String> args = new ArrayList<>();
+            args.add(String.valueOf(account));
+            appendExcludedDialogsClause(sql, args, excludedDialogIds);
+            sql.append(" GROUP BY dialog_id ORDER BY MAX(deleted_at) DESC LIMIT 60");
+            c = db.rawQuery(sql.toString(), args.toArray(new String[0]));
             while (c.moveToNext()) {
                 out.add(new DialogSummary(c.getLong(0), c.getString(1), c.getInt(2), c.getLong(3)));
             }
@@ -843,7 +870,15 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     public List<EditedRecord> listAllEditRecords(int account, long filterDialogId, int limit) {
+        return listAllEditRecords(account, filterDialogId, limit, null);
+    }
+
+    public List<EditedRecord> listAllEditRecords(
+            int account, long filterDialogId, int limit, Set<Long> excludedDialogIds) {
         List<EditedRecord> out = new ArrayList<>();
+        if (filterDialogId != 0L && excludedDialogIds != null && excludedDialogIds.contains(filterDialogId)) {
+            return out;
+        }
         Cursor c = null;
         try {
             SQLiteDatabase db = getReadableDatabase();
@@ -857,6 +892,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
                 sql.append(" AND dialog_id = ?");
                 args.add(String.valueOf(filterDialogId));
             }
+            appendExcludedDialogsClause(sql, args, excludedDialogIds);
             sql.append(" ORDER BY edited_at DESC, version ASC LIMIT ?");
             args.add(String.valueOf(Math.max(1, limit)));
             c = db.rawQuery(sql.toString(), args.toArray(new String[0]));
@@ -877,7 +913,15 @@ public final class VaultDatabase extends SQLiteOpenHelper {
      */
     public List<EditedMessageSummary> listEditedMessages(
             int account, long filterDialogId, String searchQuery, int limit, int offset) {
+        return listEditedMessages(account, filterDialogId, searchQuery, limit, offset, null);
+    }
+
+    public List<EditedMessageSummary> listEditedMessages(
+            int account, long filterDialogId, String searchQuery, int limit, int offset, Set<Long> excludedDialogIds) {
         List<EditedMessageSummary> out = new ArrayList<>();
+        if (filterDialogId != 0L && excludedDialogIds != null && excludedDialogIds.contains(filterDialogId)) {
+            return out;
+        }
         Cursor c = null;
         try {
             SQLiteDatabase db = getReadableDatabase();
@@ -893,6 +937,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
                 sql.append(" AND dialog_id = ?");
                 args.add(String.valueOf(filterDialogId));
             }
+            appendExcludedDialogsClause(sql, args, excludedDialogIds);
             sql.append(" GROUP BY dialog_id, msg_id");
             String q = searchQuery != null ? searchQuery.trim() : "";
             if (!q.isEmpty()) {
@@ -935,13 +980,22 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     public List<DialogSummary> listEditedDialogs(int account) {
+        return listEditedDialogs(account, null);
+    }
+
+    public List<DialogSummary> listEditedDialogs(int account, Set<Long> excludedDialogIds) {
         List<DialogSummary> out = new ArrayList<>();
         Cursor c = null;
         try {
             SQLiteDatabase db = getReadableDatabase();
-            c = db.rawQuery("SELECT dialog_id, MAX(dialog_title), COUNT(DISTINCT msg_id), MAX(edited_at) FROM " + TABLE_EDITED
-                            + " WHERE account = ? GROUP BY dialog_id ORDER BY MAX(edited_at) DESC LIMIT 60",
-                    new String[]{String.valueOf(account)});
+            StringBuilder sql = new StringBuilder(
+                    "SELECT dialog_id, MAX(dialog_title), COUNT(DISTINCT msg_id), MAX(edited_at) FROM " + TABLE_EDITED
+                            + " WHERE account = ?");
+            List<String> args = new ArrayList<>();
+            args.add(String.valueOf(account));
+            appendExcludedDialogsClause(sql, args, excludedDialogIds);
+            sql.append(" GROUP BY dialog_id ORDER BY MAX(edited_at) DESC LIMIT 60");
+            c = db.rawQuery(sql.toString(), args.toArray(new String[0]));
             while (c.moveToNext()) {
                 out.add(new DialogSummary(c.getLong(0), c.getString(1), c.getInt(2), c.getLong(3)));
             }
@@ -1132,6 +1186,10 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     public List<ChatNote> listNotes(int account, boolean pinnedOnly, String searchQuery) {
+        return listNotes(account, pinnedOnly, searchQuery, null);
+    }
+
+    public List<ChatNote> listNotes(int account, boolean pinnedOnly, String searchQuery, Set<Long> excludedDialogIds) {
         List<ChatNote> out = new ArrayList<>();
         Cursor c = null;
         try {
@@ -1144,6 +1202,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             if (pinnedOnly) {
                 sql.append(" AND pinned = 1");
             }
+            appendExcludedDialogsClause(sql, args, excludedDialogIds);
             String q = searchQuery != null ? searchQuery.trim() : "";
             if (!q.isEmpty()) {
                 sql.append(" AND (dialog_title LIKE ? OR note_text LIKE ?)");
@@ -1165,11 +1224,18 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     public int countNotes(int account) {
+        return countNotes(account, null);
+    }
+
+    public int countNotes(int account, Set<Long> excludedDialogIds) {
         Cursor c = null;
         try {
             SQLiteDatabase db = getReadableDatabase();
-            c = db.rawQuery("SELECT COUNT(*) FROM " + TABLE_CHAT_NOTES + " WHERE account = ?",
-                    new String[]{String.valueOf(account)});
+            StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM " + TABLE_CHAT_NOTES + " WHERE account = ?");
+            List<String> args = new ArrayList<>();
+            args.add(String.valueOf(account));
+            appendExcludedDialogsClause(sql, args, excludedDialogIds);
+            c = db.rawQuery(sql.toString(), args.toArray(new String[0]));
             if (c.moveToFirst()) return c.getInt(0);
         } catch (Throwable t) {
             Logger.e(t);
@@ -1207,6 +1273,10 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     // =========================================================================
 
     public VaultStats getStats(int account) {
+        return getStats(account, null);
+    }
+
+    public VaultStats getStats(int account, Set<Long> excludedDialogIds) {
         int delCount = 0;
         int delDialogs = 0;
         int editMsgs = 0;
@@ -1216,8 +1286,11 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         Cursor c = null;
         try {
             SQLiteDatabase db = getReadableDatabase();
-            c = db.rawQuery("SELECT COUNT(*), COUNT(DISTINCT dialog_id) FROM " + TABLE_DELETED + " WHERE account = ?",
-                    new String[]{String.valueOf(account)});
+            StringBuilder q1 = new StringBuilder("SELECT COUNT(*), COUNT(DISTINCT dialog_id) FROM " + TABLE_DELETED + " WHERE account = ?");
+            List<String> a1 = new ArrayList<>();
+            a1.add(String.valueOf(account));
+            appendExcludedDialogsClause(q1, a1, excludedDialogIds);
+            c = db.rawQuery(q1.toString(), a1.toArray(new String[0]));
             if (c.moveToFirst()) {
                 delCount = c.getInt(0);
                 delDialogs = c.getInt(1);
@@ -1225,8 +1298,11 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             closeQuietly(c);
             c = null;
 
-            c = db.rawQuery("SELECT COUNT(*), COUNT(DISTINCT dialog_id) FROM " + TABLE_EDITED + " WHERE account = ?",
-                    new String[]{String.valueOf(account)});
+            StringBuilder q2 = new StringBuilder("SELECT COUNT(*), COUNT(DISTINCT dialog_id) FROM " + TABLE_EDITED + " WHERE account = ?");
+            List<String> a2 = new ArrayList<>();
+            a2.add(String.valueOf(account));
+            appendExcludedDialogsClause(q2, a2, excludedDialogIds);
+            c = db.rawQuery(q2.toString(), a2.toArray(new String[0]));
             if (c.moveToFirst()) {
                 editVers = c.getInt(0);
                 editDialogs = c.getInt(1);
@@ -1234,17 +1310,23 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             closeQuietly(c);
             c = null;
 
-            c = db.rawQuery("SELECT COUNT(*) FROM (SELECT 1 FROM " + TABLE_EDITED
-                            + " WHERE account = ? GROUP BY dialog_id, msg_id)",
-                    new String[]{String.valueOf(account)});
+            StringBuilder q3 = new StringBuilder("SELECT COUNT(*) FROM (SELECT 1 FROM " + TABLE_EDITED + " WHERE account = ?");
+            List<String> a3 = new ArrayList<>();
+            a3.add(String.valueOf(account));
+            appendExcludedDialogsClause(q3, a3, excludedDialogIds);
+            q3.append(" GROUP BY dialog_id, msg_id)");
+            c = db.rawQuery(q3.toString(), a3.toArray(new String[0]));
             if (c.moveToFirst()) {
                 editMsgs = c.getInt(0);
             }
             closeQuietly(c);
             c = null;
 
-            c = db.rawQuery("SELECT COUNT(*) FROM " + TABLE_CHAT_NOTES + " WHERE account = ?",
-                    new String[]{String.valueOf(account)});
+            StringBuilder q4 = new StringBuilder("SELECT COUNT(*) FROM " + TABLE_CHAT_NOTES + " WHERE account = ?");
+            List<String> a4 = new ArrayList<>();
+            a4.add(String.valueOf(account));
+            appendExcludedDialogsClause(q4, a4, excludedDialogIds);
+            c = db.rawQuery(q4.toString(), a4.toArray(new String[0]));
             if (c.moveToFirst()) {
                 notesCount = c.getInt(0);
             }
@@ -1257,6 +1339,24 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         long dbBytes = VaultPaths.getDatabaseFootprintBytes();
         long mediaBytes = VaultMediaStore.getTotalMediaBytes();
         return new VaultStats(delCount, delDialogs, editMsgs, editVers, editDialogs, notesCount, dbBytes, mediaBytes);
+    }
+
+    private static void appendExcludedDialogsClause(StringBuilder sql, List<String> args, Set<Long> excludedDialogIds) {
+        if (excludedDialogIds == null || excludedDialogIds.isEmpty()) return;
+        sql.append(" AND dialog_id NOT IN (");
+        boolean first = true;
+        for (Long id : excludedDialogIds) {
+            if (id == null) continue;
+            if (!first) sql.append(',');
+            sql.append('?');
+            args.add(String.valueOf(id));
+            first = false;
+        }
+        if (first) {
+            // Set contained only nulls; ensure valid SQL by emitting dummy impossible match
+            sql.append("0");
+        }
+        sql.append(')');
     }
 
     /**

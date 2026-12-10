@@ -15,6 +15,7 @@ import android.widget.TextView;
 import com.magiii.televipnext.features.ghostMode.GhostChatMenu;
 import com.magiii.televipnext.features.ghostMode.GhostConfig;
 import com.magiii.televipnext.features.ghostMode.GhostMode;
+import com.magiii.televipnext.features.hiddenChats.HiddenChatsSession;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -197,15 +198,13 @@ final class GhostExceptionsSheet {
         if (holder == null) return;
         holder.removeAllViews();
 
+        int account = UserConfig.getSelectedAccount();
         Map<Long, String> dialogs = GhostConfig.getDialogsWithMode(mode);
-        if (dialogs.isEmpty()) {
-            addEmptyHint(activity, p, rtl, holder);
-            return;
-        }
-
         WrapChipGroup group = new WrapChipGroup(activity, dp(activity, 8), dp(activity, 8), rtl);
+        int visibleCount = 0;
         for (Map.Entry<Long, String> e : dialogs.entrySet()) {
             final long did = e.getKey();
+            if (HiddenChatsSession.shouldConcealDialog(account, did)) continue;
             String display = UiChatPickerPage.resolveChatDisplayName(did, e.getValue());
             if (display == null || display.isEmpty()) display = "Chat " + did;
 
@@ -215,6 +214,11 @@ final class GhostExceptionsSheet {
                 onUpdated.run();
             });
             group.addView(chip);
+            visibleCount++;
+        }
+        if (visibleCount == 0) {
+            addEmptyHint(activity, p, rtl, holder);
+            return;
         }
         holder.addView(group, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -232,13 +236,12 @@ final class GhostExceptionsSheet {
         holder.removeAllViews();
 
         Map<Long, GhostConfig.OverrideEntry> custom = GhostConfig.getCustomDialogs();
-        card.setVisibility(custom.isEmpty() ? View.GONE : View.VISIBLE);
-        if (custom.isEmpty()) return;
-
         WrapChipGroup group = new WrapChipGroup(activity, dp(activity, 8), dp(activity, 8), rtl);
         int account = UserConfig.getSelectedAccount();
+        int visibleCount = 0;
         for (Map.Entry<Long, GhostConfig.OverrideEntry> e : custom.entrySet()) {
             final long did = e.getKey();
+            if (HiddenChatsSession.shouldConcealDialog(account, did)) continue;
             GhostConfig.OverrideEntry entry = e.getValue();
             String display = UiChatPickerPage.resolveChatDisplayName(did, entry.title);
             if (display == null || display.isEmpty()) display = "Chat " + did;
@@ -246,7 +249,10 @@ final class GhostExceptionsSheet {
             TextView chip = buildChip(activity, p, mediumTf, display + "  ⚙");
             chip.setOnClickListener(v -> GhostChatMenu.showPerChatGhostDialog(account, did, onUpdated));
             group.addView(chip);
+            visibleCount++;
         }
+        card.setVisibility(visibleCount == 0 ? View.GONE : View.VISIBLE);
+        if (visibleCount == 0) return;
         holder.addView(group, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }

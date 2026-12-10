@@ -50,6 +50,7 @@ import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.translator.TranslatorHooks;
 import com.magiii.televipnext.features.ghostMode.HidePhone;
 import com.magiii.televipnext.features.hiddenChats.HiddenChatsConfig;
+import com.magiii.televipnext.features.hiddenChats.HiddenChatsSession;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.messages.AutoSplitConfig;
@@ -1165,7 +1166,7 @@ public class SettingsActivity {
             MessageStorage.getStorage().post(() -> {
                 VaultDatabase db = VaultDatabase.getInstance();
                 if (db == null) return;
-                final VaultModels.VaultStats st = db.getStats(account);
+                final VaultModels.VaultStats st = db.getStats(account, HiddenChatsSession.getConcealedDialogs(account));
                 uiHandler.post(() -> {
                     if (st.totalItems() > 0) {
                         subTv.setText(String.format(Locale.getDefault(),
@@ -2349,7 +2350,8 @@ public class SettingsActivity {
 
     private String getPrivateChatNotesLabel() {
         VaultDatabase db = VaultDatabase.getInstance();
-        int count = db != null ? db.countNotes(UserConfig.getSelectedAccount()) : 0;
+        int account = UserConfig.getSelectedAccount();
+        int count = db != null ? db.countNotes(account, HiddenChatsSession.getConcealedDialogs(account)) : 0;
         if (count <= 0) return "0";
         return String.format(Locale.getDefault(), Translator.get(Keys.ChatNotesCountFormat), count);
     }

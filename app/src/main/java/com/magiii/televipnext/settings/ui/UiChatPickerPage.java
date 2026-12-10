@@ -17,12 +17,14 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.magiii.televipnext.features.hiddenChats.HiddenChatsSession;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.settings.ui.FilterKeywordChips.WrapChipGroup;
 import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog;
 import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog.ChatType;
 import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog.DialogInfo;
+import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.tgnet.TelegramChannelClient;
 
 import java.util.ArrayList;
@@ -30,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Reusable searchable Telegram chat multi-select sub-page for {@link UiBottomSheet}.
@@ -192,9 +195,10 @@ public final class UiChatPickerPage {
     }
 
     private void loadInitialDialogs() {
+        Set<Long> concealed = HiddenChatsSession.getConcealedDialogs(UserConfig.getSelectedAccount());
         LinkedHashMap<Long, DialogInfo> catalog = new LinkedHashMap<>();
         for (DialogInfo d : LocalDialogCatalog.listDialogs()) {
-            if (d != null && d.dialogId != 0L) {
+            if (d != null && d.dialogId != 0L && !concealed.contains(d.dialogId)) {
                 catalog.put(d.dialogId, d);
             }
         }
@@ -203,6 +207,7 @@ public final class UiChatPickerPage {
             for (Map.Entry<Long, String> sel : initialSelected.entrySet()) {
                 if (sel.getKey() == null || sel.getKey() == 0L) continue;
                 long did = sel.getKey();
+                if (concealed.contains(did)) continue;
                 DialogInfo existing = catalog.remove(did);
                 if (existing != null) {
                     allDialogs.add(existing);
@@ -399,7 +404,14 @@ public final class UiChatPickerPage {
 
     private void handleDirectAdd(Long parsedId, String normUn, LinearLayout row, TextView statusTv) {
         hideKeyboard(activity, searchEt);
+        int account = UserConfig.getSelectedAccount();
         if (parsedId != null) {
+            if (HiddenChatsSession.shouldConcealDialog(account, parsedId)) {
+                statusTv.setTextColor(p.light ? ERROR_COLOR_LIGHT : ERROR_COLOR_DARK);
+                statusTv.setText(Translator.get(Keys.FilterPickChatsEmpty));
+                statusTv.setVisibility(View.VISIBLE);
+                return;
+            }
             commitDirectSelection(new DialogInfo(
                     parsedId,
                     resolveChatDisplayName(parsedId, null),
@@ -409,6 +421,12 @@ public final class UiChatPickerPage {
         }
         DialogInfo local = LocalDialogCatalog.resolveDialogByUsername(normUn);
         if (local != null && local.dialogId != 0L) {
+            if (HiddenChatsSession.shouldConcealDialog(account, local.dialogId)) {
+                statusTv.setTextColor(p.light ? ERROR_COLOR_LIGHT : ERROR_COLOR_DARK);
+                statusTv.setText(Translator.get(Keys.FilterPickChatsEmpty));
+                statusTv.setVisibility(View.VISIBLE);
+                return;
+            }
             commitDirectSelection(local);
             return;
         }

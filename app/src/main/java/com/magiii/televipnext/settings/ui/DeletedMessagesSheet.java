@@ -27,6 +27,7 @@ import android.widget.TextView;
 import com.magiii.televipnext.Configs.ConfigItem;
 import com.magiii.televipnext.Configs.ConfigManager;
 import com.magiii.televipnext.Configs.ConfigPreferences;
+import com.magiii.televipnext.features.hiddenChats.HiddenChatsSession;
 import com.magiii.televipnext.features.messages.DeletedBadgeRenderer;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
@@ -611,7 +612,7 @@ public final class DeletedMessagesSheet {
             final Runnable loadVaultSub = () -> MessageStorage.getStorage().post(() -> {
                 VaultDatabase db = VaultDatabase.getInstance();
                 if (db == null) return;
-                final VaultModels.VaultStats st = db.getStats(account);
+                final VaultModels.VaultStats st = db.getStats(account, HiddenChatsSession.getConcealedDialogs(account));
                 mainHandler.post(() -> {
                     if (dismissed.get() || activity.isFinishing()) return;
                     if (st.totalItems() > 0) {

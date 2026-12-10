@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -114,6 +115,47 @@ public final class HiddenChatsSession {
 
     public static boolean isDecoySession() {
         return unlocked && decoySession;
+    }
+
+    /**
+     * Returns {@code true} only when the user unlocked with the real PIN or biometrics
+     * (never when locked or inside a Decoy PIN session).
+     */
+    public static boolean isRealUnlocked() {
+        return unlocked && !decoySession;
+    }
+
+    /**
+     * Returns the set of dialog IDs on {@code account} that must be concealed across TeleVip UI
+     * surfaces (Vault, Private Notes, chat pickers, exceptions, exports) in the current lock state.
+     */
+    public static Set<Long> getConcealedDialogs(int account) {
+        if (isRealUnlocked()) {
+            return Collections.emptySet();
+        }
+        return resolveConcealedDialogs(false, HiddenChatsConfig.load(), account);
+    }
+
+    /**
+     * Returns {@code true} if {@code dialogId} on {@code account} should currently be hidden from
+     * TeleVip UI surfaces.
+     */
+    public static boolean shouldConcealDialog(int account, long dialogId) {
+        if (dialogId == 0L || isRealUnlocked()) {
+            return false;
+        }
+        return resolveConcealedDialogs(false, HiddenChatsConfig.load(), account).contains(dialogId);
+    }
+
+    static Set<Long> resolveConcealedDialogs(boolean realUnlocked, HiddenChatsConfig.State state, int account) {
+        if (realUnlocked || state == null || !state.enabled || !state.hasPinConfigured()) {
+            return Collections.emptySet();
+        }
+        List<Long> ids = state.hiddenDialogs != null ? state.hiddenDialogs.get(String.valueOf(account)) : null;
+        if (ids == null || ids.isEmpty()) {
+            return Collections.emptySet();
+        }
+        return new java.util.LinkedHashSet<>(ids);
     }
 
     public static void markUnlocked(boolean decoy) {
