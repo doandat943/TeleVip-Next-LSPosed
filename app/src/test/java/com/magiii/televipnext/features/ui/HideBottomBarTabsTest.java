@@ -2,8 +2,12 @@ package com.magiii.televipnext.features.ui;
 
 import org.junit.Test;
 
+import java.lang.reflect.Method;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class HideBottomBarTabsTest {
@@ -150,5 +154,96 @@ public class HideBottomBarTabsTest {
         assertTrue(HideBottomBarTabs.isSettingsMenuLabel(null, "Settings"));
         assertFalse(HideBottomBarTabs.isSettingsMenuLabel("Settings", null));
         assertFalse(HideBottomBarTabs.isSettingsMenuLabel("Settings", "   "));
+    }
+
+    // -------------------------------------------------------------------------
+    // Direct (unobfuscated) Telegram 13.4.5/13.4.6 symbol resolution tests
+    // -------------------------------------------------------------------------
+
+    @SuppressWarnings("unused")
+    private static final class FakeMainTabs1346 {
+        private boolean newsTabShown;
+        private boolean callsTabShown;
+        private void checkUi_optionalTabsVisible(boolean animated) {}
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeLegacyMainTabs {
+        private void checkUi_callTabVisible(boolean visible, boolean animated) {}
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeDialogs1346 {
+        private void showItemOptions() {}
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeItemOptions1346 {
+        public FakeItemOptions1346 add(int iconResId, CharSequence text, Runnable onClick) { return this; }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeMessagesController1346 {
+        public boolean newsFeedAllowed() { return false; }
+        public boolean callsTabShown() { return false; }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeR8MessagesController {
+        public boolean F3() { return true; }
+        public boolean w() { return false; }
+    }
+
+    @Test
+    public void directUnobfuscated1346_resolvesRenamedMainTabsAndOverflowSymbols() {
+        String feedField = HideBottomBarTabs.resolveExistingFieldName(
+                FakeMainTabs1346.class, "showFeedTab", "newsTabShown", "showFeedTab");
+        String callsField = HideBottomBarTabs.resolveExistingFieldName(
+                FakeMainTabs1346.class, "showCallsTab", "callsTabShown", "showCallsTab");
+        assertEquals("newsTabShown", feedField);
+        assertEquals("callsTabShown", callsField);
+
+        // Legacy MainTabsActivity without newsTabShown/showFeedTab must still resolve null
+        assertNull(HideBottomBarTabs.resolveExistingFieldName(
+                FakeLegacyMainTabs.class, "showFeedTab", "newsTabShown", "showFeedTab"));
+
+        Method optTabsM = HideBottomBarTabs.resolveCheckTabVisibleMethod(
+                FakeMainTabs1346.class, "checkUi_callTabVisible");
+        assertNotNull(optTabsM);
+        assertEquals("checkUi_optionalTabsVisible", optTabsM.getName());
+        assertEquals(1, optTabsM.getParameterCount());
+
+        Method legacyTabsM = HideBottomBarTabs.resolveCheckTabVisibleMethod(
+                FakeLegacyMainTabs.class, "checkUi_callTabVisible");
+        assertNotNull(legacyTabsM);
+        assertEquals("checkUi_callTabVisible", legacyTabsM.getName());
+        assertEquals(2, legacyTabsM.getParameterCount());
+
+        assertEquals("showItemOptions", HideBottomBarTabs.resolveExistingNoArgMethodName(
+                FakeDialogs1346.class, "showOverflowMenu", "showItemOptions", "showOverflowMenu"));
+
+        Method addIconM = HideBottomBarTabs.findAddIconItemMethodInClass(
+                FakeItemOptions1346.class, "addIconItem");
+        assertNotNull(addIconM);
+        assertEquals("add", addIconM.getName());
+        assertEquals(3, addIconM.getParameterCount());
+    }
+
+    @Test
+    public void enableNewsFeed_resolvesNewsFeedAllowedOnDirect1346AndR8Mappings() {
+        Method directNews = EnableNewsFeed.findGateMethodInClass(
+                FakeMessagesController1346.class, "isNewsFeedAvailable", "isNewsFeedAvailable");
+        assertNotNull(directNews);
+        assertEquals("newsFeedAllowed", directNews.getName());
+
+        Method directCalls = EnableNewsFeed.findGateMethodInClass(
+                FakeMessagesController1346.class, "callsTabShown", "callsTabShown");
+        assertNotNull(directCalls);
+        assertEquals("callsTabShown", directCalls.getName());
+
+        Method r8News = EnableNewsFeed.findGateMethodInClass(
+                FakeR8MessagesController.class, "F3", "isNewsFeedAvailable");
+        assertNotNull(r8News);
+        assertEquals("F3", r8News.getName());
     }
 }

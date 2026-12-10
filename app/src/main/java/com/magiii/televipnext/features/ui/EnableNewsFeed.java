@@ -106,8 +106,28 @@ public class EnableNewsFeed {
 
     private static Method findGateMethod(Class<?> mcCls, String methodKey) {
         String mapped = Obfuscate.getMethodName("MessagesController", methodKey);
-        if (mapped == null || mapped.isEmpty()) return null;
-        Method m = ReflectHelper.findMethodExactIfExists(mcCls, mapped);
+        return findGateMethodInClass(mcCls, mapped, methodKey);
+    }
+
+    static Method findGateMethodInClass(Class<?> mcCls, String mappedName, String methodKey) {
+        if (mcCls == null) return null;
+        Method m = findBoolZeroArgMethod(mcCls, mappedName);
+        if (m != null) return m;
+        if (KEY_NEWS_FEED_AVAILABLE.equals(methodKey)) {
+            m = findBoolZeroArgMethod(mcCls, "newsFeedAllowed");
+            if (m != null) return m;
+            if (!KEY_NEWS_FEED_AVAILABLE.equals(mappedName)) {
+                return findBoolZeroArgMethod(mcCls, KEY_NEWS_FEED_AVAILABLE);
+            }
+        } else if (KEY_CALLS_TAB_SHOWN.equals(methodKey) && !KEY_CALLS_TAB_SHOWN.equals(mappedName)) {
+            return findBoolZeroArgMethod(mcCls, KEY_CALLS_TAB_SHOWN);
+        }
+        return null;
+    }
+
+    private static Method findBoolZeroArgMethod(Class<?> cls, String name) {
+        if (cls == null || name == null || name.isEmpty()) return null;
+        Method m = ReflectHelper.findMethodExactIfExists(cls, name);
         return (m != null && m.getReturnType() == boolean.class) ? m : null;
     }
 }

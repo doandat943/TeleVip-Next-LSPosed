@@ -386,25 +386,17 @@ public class HideBottomBarTabs {
                 });
             }
 
-            if (ReflectHelper.findMethodExactIfExists(mainTabsCls, checkUiCallTabVisibleMethod, boolean.class, boolean.class) != null) {
-                HMethod.hookMethod(mainTabsCls, checkUiCallTabVisibleMethod, boolean.class, boolean.class, new BaseMethodHook() {
+            Method checkTabsVisM = resolveCheckTabVisibleMethod(mainTabsCls, checkUiCallTabVisibleMethod);
+            if (checkTabsVisM != null) {
+                final int animArgIdx = checkTabsVisM.getParameterCount() >= 2 ? 1 : 0;
+                HMethod.hookMethod(checkTabsVisM, new BaseMethodHook() {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
                         if (Boolean.TRUE.equals(IN_APPLY.get())) return;
                         registerInstance(param.thisObject);
                         if (!isAnyTabHidden()) return;
-                        boolean animated = param.args.length > 1 && Boolean.TRUE.equals(param.args[1]);
-                        applyToInstance(param.thisObject, animated);
-                    }
-                });
-            } else if (ReflectHelper.findMethodExactIfExists(mainTabsCls, checkUiCallTabVisibleMethod, boolean.class) != null) {
-                HMethod.hookMethod(mainTabsCls, checkUiCallTabVisibleMethod, boolean.class, new BaseMethodHook() {
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        if (Boolean.TRUE.equals(IN_APPLY.get())) return;
-                        registerInstance(param.thisObject);
-                        if (!isAnyTabHidden()) return;
-                        boolean animated = param.args.length > 0 && Boolean.TRUE.equals(param.args[0]);
+                        boolean animated = param.args.length > animArgIdx
+                                && Boolean.TRUE.equals(param.args[animArgIdx]);
                         applyToInstance(param.thisObject, animated);
                     }
                 });
@@ -607,15 +599,71 @@ public class HideBottomBarTabs {
     }
 
     private static Method findAddIconItemMethod() {
-        if (itemOptionsCls == null || itemOptionsAddIconMethod == null) return null;
-        Method m = ReflectHelper.findMethodExactIfExists(
-                itemOptionsCls, itemOptionsAddIconMethod, int.class, CharSequence.class, Runnable.class);
-        if (m != null) return m;
-        m = ReflectHelper.findMethodExactIfExists(
-                itemOptionsCls, itemOptionsAddIconMethod, int.class, CharSequence.class, Runnable.class, boolean.class);
-        if (m != null) return m;
-        return ReflectHelper.findMethodExactIfExists(
-                itemOptionsCls, itemOptionsAddIconMethod, int.class, CharSequence.class, boolean.class, Runnable.class);
+        return findAddIconItemMethodInClass(itemOptionsCls, itemOptionsAddIconMethod);
+    }
+
+    static Method findAddIconItemMethodInClass(Class<?> cls, String mappedName) {
+        if (cls == null) return null;
+        for (String name : new String[]{mappedName, "add"}) {
+            if (name == null || name.isEmpty()) continue;
+            Method m = ReflectHelper.findMethodExactIfExists(
+                    cls, name, int.class, CharSequence.class, Runnable.class);
+            if (m != null) return m;
+            m = ReflectHelper.findMethodExactIfExists(
+                    cls, name, int.class, CharSequence.class, Runnable.class, boolean.class);
+            if (m != null) return m;
+            m = ReflectHelper.findMethodExactIfExists(
+                    cls, name, int.class, CharSequence.class, boolean.class, Runnable.class);
+            if (m != null) return m;
+        }
+        return null;
+    }
+
+    static String resolveExistingFieldName(Class<?> cls, String mapped, String... fallbacks) {
+        if (cls != null) {
+            if (mapped != null && !mapped.isEmpty() && ReflectHelper.findFieldIfExists(cls, mapped) != null) {
+                return mapped;
+            }
+            if (fallbacks != null) {
+                for (String fb : fallbacks) {
+                    if (fb != null && !fb.isEmpty() && ReflectHelper.findFieldIfExists(cls, fb) != null) {
+                        return fb;
+                    }
+                }
+            }
+            return null;
+        }
+        return mapped;
+    }
+
+    static String resolveExistingNoArgMethodName(Class<?> cls, String mapped, String... fallbacks) {
+        if (cls != null) {
+            if (mapped != null && !mapped.isEmpty() && hasNoArgMethod(cls, mapped)) {
+                return mapped;
+            }
+            if (fallbacks != null) {
+                for (String fb : fallbacks) {
+                    if (fb != null && !fb.isEmpty() && hasNoArgMethod(cls, fb)) {
+                        return fb;
+                    }
+                }
+            }
+            return mapped;
+        }
+        return mapped;
+    }
+
+    static Method resolveCheckTabVisibleMethod(Class<?> mainTabsCls, String mapped) {
+        if (mainTabsCls == null) return null;
+        String[] candidates = new String[]{mapped, "checkUi_optionalTabsVisible", "checkUi_callTabVisible"};
+        for (String name : candidates) {
+            if (name == null || name.isEmpty()) continue;
+            Method m = ReflectHelper.findMethodExactIfExists(mainTabsCls, name, boolean.class, boolean.class);
+            if (m != null) return m;
+            m = ReflectHelper.findMethodExactIfExists(mainTabsCls, name, boolean.class);
+            if (m != null) return m;
+        }
+        return null;
     }
 
     private static void invokeAddIconItem(Object io, int iconRes, String label, Runnable action) throws Throwable {
@@ -633,12 +681,19 @@ public class HideBottomBarTabs {
         if (symbolsResolved) return;
         symbolsResolved = true;
 
+        Class<?> mainTabsCls = ClassLoad.getClass(ClassNames.MAIN_TABS_ACTIVITY, Utils.classLoader, false);
+        Class<?> dialogsCls = ClassLoad.getClass(ClassNames.DIALOGS_ACTIVITY, Utils.classLoader, false);
+
         tabsField = Obfuscate.getFieldName("MainTabsActivity", "tabs");
         tabsViewField = Obfuscate.getFieldName("MainTabsActivity", "tabsView");
         tabsViewWrapperField = Obfuscate.getFieldName("MainTabsActivity", "tabsViewWrapper");
         fadeViewField = Obfuscate.getFieldName("MainTabsActivity", "fadeView");
-        mainTabsShowFeedTabField = Obfuscate.getFieldName("MainTabsActivity", "showFeedTab");
-        mainTabsShowCallsTabField = Obfuscate.getFieldName("MainTabsActivity", "showCallsTab");
+        mainTabsShowFeedTabField = resolveExistingFieldName(
+                mainTabsCls, Obfuscate.getFieldName("MainTabsActivity", "showFeedTab"),
+                "newsTabShown", "showFeedTab");
+        mainTabsShowCallsTabField = resolveExistingFieldName(
+                mainTabsCls, Obfuscate.getFieldName("MainTabsActivity", "showCallsTab"),
+                "callsTabShown", "showCallsTab");
         checkOptionalTabsMethod = Obfuscate.getMethodName("MainTabsActivity", "checkOptionalTabs");
 
         checkUiCallTabVisibleMethod = Obfuscate.getMethodName("MainTabsActivity", "checkUi_callTabVisible");
@@ -656,7 +711,9 @@ public class HideBottomBarTabs {
 
         getUserConfigMethod = Obfuscate.getMethodName("BaseFragment", "getUserConfig");
         showCallsTabField = Obfuscate.getFieldName("UserConfig", "showCallsTab");
-        showOverflowMenuMethod = Obfuscate.getMethodName("DialogsActivity", "showOverflowMenu");
+        showOverflowMenuMethod = resolveExistingNoArgMethodName(
+                dialogsCls, Obfuscate.getMethodName("DialogsActivity", "showOverflowMenu"),
+                "showItemOptions", "showOverflowMenu");
 
         itemOptionsCls = ClassLoad.getClass(ClassNames.ITEM_OPTIONS, Utils.classLoader, false);
         itemOptionsAddIconMethod = Obfuscate.getMethodName("ItemOptions", "addIconItem");
