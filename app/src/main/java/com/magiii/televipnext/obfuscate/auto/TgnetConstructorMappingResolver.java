@@ -69,6 +69,7 @@ final class TgnetConstructorMappingResolver {
         ctorTargets.put(0x8c9bdf80, ClassNames.TL_ACCOUNT_GET_WEB_PAGE_PREVIEW);
         ctorTargets.put(0x05f58d0f, ClassNames.TL_CONTACTS_SEARCH);
         ctorTargets.put(0x11f812d8, ClassNames.TL_CONTACTS_SEARCH);
+        ctorTargets.put(0x2c800be5, ClassNames.TL_CONTACTS_IMPORT_CONTACTS);
         ctorTargets.put(0x6126a43c, ClassNames.TL_MESSAGES_SEARCH_GLOBAL);
         ctorTargets.put(0x4bc6589a, ClassNames.TL_MESSAGES_SEARCH_GLOBAL);
         ctorTargets.put(0xf2c4f24d, ClassNames.TL_CHANNELS_SEARCH_POSTS);

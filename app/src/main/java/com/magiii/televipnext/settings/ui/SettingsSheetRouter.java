@@ -591,8 +591,15 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.PrivacyShieldLocalOnlySearch) + " "
                     + Translator.get(Keys.PrivacyShieldDisableSecretChats) + " "
                     + Translator.get(Keys.PrivacyShieldInstantLock) + " "
-                    + Translator.get(Keys.PrivacyShieldReceiveOnly)
-                    + " privacy shield telemetry analytics log screenshot draft local search secret chat geolocation lock passcode receive only";
+                    + Translator.get(Keys.PrivacyShieldReceiveOnly) + " "
+                    + Translator.get(Keys.PrivacyShieldGalleryCameraOnTap) + " "
+                    + Translator.get(Keys.PrivacyShieldHideCameraTile) + " "
+                    + Translator.get(Keys.PrivacyShieldCameraRearLens) + " "
+                    + Translator.get(Keys.PrivacyShieldDontShareNumber) + " "
+                    + Translator.get(Keys.PrivacyShieldBypassEmulator) + " "
+                    + Translator.get(Keys.PrivacyShieldPowerOffAccounts) + " "
+                    + Translator.get(Keys.PrivacyShieldDuressPinBtn)
+                    + " privacy shield telemetry analytics log screenshot draft local search secret chat geolocation lock passcode receive only camera gallery rear lens emulator duress pin power off account";
         }
         if (Keys.NotificationGuard.equals(key)) {
             return Translator.get(Keys.NotificationGuardSilenceNonContacts) + " "
@@ -623,8 +630,19 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.ChatUxHideChannelShare) + " "
                     + Translator.get(Keys.ChatUxHideReactions) + " "
                     + Translator.get(Keys.ChatUxMyMessages) + " "
-                    + Translator.get(Keys.ChatUxFakeTyping)
-                    + " chat composer mention id paste keyboard scroll forum topic share button reactions my messages fake typing";
+                    + Translator.get(Keys.ChatUxFakeTyping) + " "
+                    + Translator.get(Keys.ChatUxDisableDoubleTapReaction) + " "
+                    + Translator.get(Keys.ChatUxTurnOffReactionEffects) + " "
+                    + Translator.get(Keys.ChatUxHideGreetingStickers) + " "
+                    + Translator.get(Keys.ChatUxHideTranslateBar) + " "
+                    + Translator.get(Keys.ChatUxHideChannelBarButtons) + " "
+                    + Translator.get(Keys.ChatUxHideSendAs) + " "
+                    + Translator.get(Keys.ChatUxHideTimeOnStickers) + " "
+                    + Translator.get(Keys.ChatUxStickerScaleTitle) + " "
+                    + Translator.get(Keys.ChatUxDefaultHideSenderForward) + " "
+                    + Translator.get(Keys.ChatUxTextDirectionMenu) + " "
+                    + Translator.get(Keys.SpecialContactsBtn)
+                    + " chat composer mention id paste keyboard scroll forum topic share button reactions my messages fake typing double tap effect sticker size time greeting translate bar send as rtl ltr forward crop special contacts";
         }
         if (Keys.PlaybackPack.equals(key)) {
             return Translator.get(Keys.PlaybackVoiceOneAtATime) + " "
@@ -632,8 +650,12 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.PlaybackStartVideosMuted) + " "
                     + Translator.get(Keys.PlaybackDataSaverHold) + " "
                     + Translator.get(Keys.PlaybackLyricsLookup) + " "
-                    + Translator.get(Keys.PlaybackDoubleTapSkipTitle)
-                    + " playback voice audio lock screen muted video double tap skip seek data saver lyrics lrclib";
+                    + Translator.get(Keys.PlaybackDoubleTapSkipTitle) + " "
+                    + Translator.get(Keys.PlaybackVolumeKeysKeepMuted) + " "
+                    + Translator.get(Keys.PlaybackVoiceFullPlayer) + " "
+                    + Translator.get(Keys.PlaybackBestQualityMedia) + " "
+                    + Translator.get(Keys.PlaybackSequentialDownloads)
+                    + " playback voice audio lock screen muted video double tap skip seek data saver lyrics lrclib volume key hd quality music player sequential download";
         }
         if (Keys.ChatListUx.equals(key)) {
             return Translator.get(Keys.ChatListUxDisableSwipe) + " "
@@ -641,8 +663,14 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.ChatListUxHideFolderCounters) + " "
                     + Translator.get(Keys.ChatListUxLongPressTitle) + " "
                     + Translator.get(Keys.ChatListUxOpenByIdBtn) + " "
-                    + Translator.get(Keys.ChatListUxRenameLocalBtn)
-                    + " chat list swipe haptic vibration folder tab counter unread title emoji open by id nickname alias rename";
+                    + Translator.get(Keys.ChatListUxRenameLocalBtn) + " "
+                    + Translator.get(Keys.ChatListUxDisablePullArchive) + " "
+                    + Translator.get(Keys.ChatListUxHideContactsRow) + " "
+                    + Translator.get(Keys.ChatListUxQuietContactsNag) + " "
+                    + Translator.get(Keys.ChatListUxStyledSearch) + " "
+                    + Translator.get(Keys.ChatListUxLaunchFolderBtn) + " "
+                    + Translator.get(Keys.ChatListUxTypeFoldersBtn)
+                    + " chat list swipe haptic vibration folder tab counter unread title emoji open by id nickname alias rename pull archive styled unicode search launch folder compact bottom bar side menu";
         }
         if (Keys.CustomAppFont.equals(key)) {
             return Translator.get(Keys.CustomFontSlotRegular) + " "

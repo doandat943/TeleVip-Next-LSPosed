@@ -1488,5 +1488,134 @@ final class CorePrivacyAndStorageMappingResolver {
                 ctx.addMethod("PhotoViewer", "updateMuteButton", "updateMuteButton");
             }
         }
+
+        // 7. Wave 2 targets: ThemeColors (AMOLED key mapper), EmulatorDetector, ReactionsEffectOverlay,
+        // ChatAttachAlertPhotoLayout, PasscodeView, TranslateController, ChatMessageCell#drawTime, EnterView#updateSendAsButton
+        String themeMapper = scanner.findClassByPredicate(null, null, (d, fs, ms) -> {
+            for (DexScanner.MethodInfo m : ms) {
+                if (m.usesString("windowBackgroundWhite") && m.usesString("actionBarDefault")
+                        && "Landroid/util/SparseArray;".equals(m.returnDesc) && m.isStatic && m.paramDescs.length == 0) {
+                    return true;
+                }
+            }
+            return false;
+        });
+        if (themeMapper != null) {
+            ctx.addClass(ClassNames.THEME_KEY_MAPPER, themeMapper);
+        }
+
+        final String[] emuMethod = new String[1];
+        String emuCls = scanner.findClassByPredicate(null, null, (d, fs, ms) -> {
+            if (d.startsWith("Lcom/google/") || d.startsWith("Lorg/webrtc/")) return false;
+            boolean hasEmuStr = false;
+            for (DexScanner.MethodInfo m : ms) {
+                if (m.usesString("goldfish") || m.usesString("ranchu") || m.usesString("vbox86")) {
+                    hasEmuStr = true;
+                }
+                if (m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0) {
+                    emuMethod[0] = m.name;
+                }
+            }
+            return hasEmuStr && emuMethod[0] != null;
+        });
+        if (emuCls != null) {
+            ctx.addClass(ClassNames.EMULATOR_DETECTOR, emuCls);
+            if (emuMethod[0] != null) {
+                ctx.addMethod("EmulatorDetector", "detect", emuMethod[0]);
+            }
+        }
+
+        final String[] reoShow = new String[1];
+        String reoCls = MappingContext.hasClass(scanner, "Lorg/telegram/ui/Components/Reactions/ReactionsEffectOverlay;")
+                ? "Lorg/telegram/ui/Components/Reactions/ReactionsEffectOverlay;" : null;
+        if (reoCls == null) {
+            reoCls = scanner.findClassByPredicate(null, null, (d, fs, ms) -> {
+                for (DexScanner.MethodInfo m : ms) {
+                    if (m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 9
+                            && "Landroid/view/View;".equals(m.paramDescs[2])
+                            && "Landroid/view/View;".equals(m.paramDescs[3])
+                            && "F".equals(m.paramDescs[4]) && "F".equals(m.paramDescs[5])
+                            && "I".equals(m.paramDescs[7]) && "I".equals(m.paramDescs[8])) {
+                        reoShow[0] = m.name;
+                        return true;
+                    }
+                }
+                return false;
+            });
+        } else if (MappingContext.hasMethodNamed(scanner, reoCls, "show")) {
+            reoShow[0] = "show";
+        }
+        if (reoCls != null) {
+            ctx.addClass(ClassNames.REACTIONS_EFFECT_OVERLAY, reoCls);
+            if (reoShow[0] != null) {
+                ctx.addMethod("ReactionsEffectOverlay", "show", reoShow[0]);
+            }
+        }
+
+        // ChatMessageCell#drawTime(Canvas, F, Z) & drawTimeInternal(Canvas, F, Z, F, StaticLayout, F, Z)
+        if (chatCellDesc != null) {
+            if (MappingContext.hasMethodNamed(scanner, chatCellDesc, "drawTime")) {
+                ctx.addMethod("ChatMessageCell", "drawTime", "drawTime");
+            }
+            String drawTimeInternalM = MappingContext.hasMethodNamed(scanner, chatCellDesc, "drawTimeInternal")
+                    ? "drawTimeInternal" : null;
+            if (drawTimeInternalM == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(chatCellDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 7
+                            && "Landroid/graphics/Canvas;".equals(m.paramDescs[0])
+                            && "F".equals(m.paramDescs[1]) && "Z".equals(m.paramDescs[2])
+                            && "Landroid/text/StaticLayout;".equals(m.paramDescs[4])
+                            && m.getInsnsSize() >= 1000) {
+                        drawTimeInternalM = m.name;
+                        break;
+                    }
+                }
+            }
+            if (drawTimeInternalM != null) {
+                ctx.addMethod("ChatMessageCell", "drawTimeInternal", drawTimeInternalM);
+            }
+        }
+
+        // ChatActivityEnterView#updateSendAsButton(Z, Z)
+        String enterDesc = ctx.resolvedDescOrRaw(ClassNames.CHAT_ACTIVITY_ENTER_VIEW);
+        if (enterDesc != null) {
+            if (MappingContext.hasMethodNamed(scanner, enterDesc, "updateSendAsButton")) {
+                ctx.addMethod("ChatActivityEnterView", "updateSendAsButton", "updateSendAsButton");
+            }
+        }
+
+        // ChatAttachAlertPhotoLayout#checkCamera(Z)
+        String photoLayoutDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/Components/ChatAttachAlertPhotoLayout;")
+                ? "Lorg/telegram/ui/Components/ChatAttachAlertPhotoLayout;" : null;
+        final String[] checkCamM = new String[1];
+        if (photoLayoutDesc == null) {
+            photoLayoutDesc = scanner.findClassByPredicate(null, null, (d, fs, ms) -> {
+                for (DexScanner.MethodInfo m : ms) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && "Z".equals(m.paramDescs[0]) && m.usesString("android.permission.CAMERA")
+                            && m.getInsnsSize() >= 80 && m.getInsnsSize() <= 350) {
+                        checkCamM[0] = m.name;
+                        return true;
+                    }
+                }
+                return false;
+            });
+        } else if (MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "checkCamera")) {
+            checkCamM[0] = "checkCamera";
+        } else {
+            for (DexScanner.MethodInfo m : scanner.getMethods(photoLayoutDesc)) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                        && "Z".equals(m.paramDescs[0]) && m.usesString("android.permission.CAMERA")) {
+                    checkCamM[0] = m.name;
+                    break;
+                }
+            }
+        }
+        if (photoLayoutDesc != null) {
+            ctx.addClass(ClassNames.CHAT_ATTACH_ALERT_PHOTO_LAYOUT, photoLayoutDesc);
+            if (checkCamM[0] != null) {
+                ctx.addMethod("ChatAttachAlertPhotoLayout", "checkCamera", checkCamM[0]);
+            }
+        }
     }
 }

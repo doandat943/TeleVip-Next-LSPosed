@@ -615,7 +615,17 @@ public final class ChatUxHooks {
     private static void hookStickerTimeScaleAndCache() {
         Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
         if (cellCls != null) {
-            // 1. Hide time & read checks on stickers & big animated emoji
+            // 1. Hide time & read checks on stickers & big animated emoji (drawTime + R8-inlined drawTimeInternal)
+            BaseMethodHook hideStickerTimeHook = new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    ChatUxConfig.State cfg = ChatUxConfig.load();
+                    if (!cfg.enabled || !cfg.hideTimeOnStickers || param.thisObject == null) return;
+                    if (isStickerOrAnimatedEmojiCell(param.thisObject)) {
+                        param.setResult(null);
+                    }
+                }
+            };
             String drawTimeName = Obfuscate.getMethodName("ChatMessageCell", "drawTime");
             Method drawTimeM = ReflectHelper.findMethodExactIfExists(
                     cellCls, drawTimeName, Canvas.class, float.class, boolean.class);
@@ -624,16 +634,21 @@ public final class ChatUxHooks {
                         cellCls, "drawTime", Canvas.class, float.class, boolean.class);
             }
             if (drawTimeM != null) {
-                HMethod.hookMethod(drawTimeM, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        ChatUxConfig.State cfg = ChatUxConfig.load();
-                        if (!cfg.enabled || !cfg.hideTimeOnStickers || param.thisObject == null) return;
-                        if (isStickerOrAnimatedEmojiCell(param.thisObject)) {
-                            param.setResult(null);
-                        }
-                    }
-                });
+                HMethod.hookMethod(drawTimeM, hideStickerTimeHook);
+            }
+            String drawTimeIntName = Obfuscate.getMethodName("ChatMessageCell", "drawTimeInternal");
+            Method drawTimeIntM = ReflectHelper.findMethodExactIfExists(
+                    cellCls, drawTimeIntName,
+                    Canvas.class, float.class, boolean.class, float.class,
+                    android.text.StaticLayout.class, float.class, boolean.class);
+            if (drawTimeIntM == null && !"drawTimeInternal".equals(drawTimeIntName)) {
+                drawTimeIntM = ReflectHelper.findMethodExactIfExists(
+                        cellCls, "drawTimeInternal",
+                        Canvas.class, float.class, boolean.class, float.class,
+                        android.text.StaticLayout.class, float.class, boolean.class);
+            }
+            if (drawTimeIntM != null) {
+                HMethod.hookMethod(drawTimeIntM, hideStickerTimeHook);
             }
 
             // 2. Scale sticker display dimensions in chat (leaving animated emoji/dice untouched)

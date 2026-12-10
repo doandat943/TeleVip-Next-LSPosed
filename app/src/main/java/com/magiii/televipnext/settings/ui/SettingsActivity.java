@@ -924,6 +924,9 @@ public class SettingsActivity {
                     + Translator.get(Keys.DesignPackTet) + " "
                     + Translator.get(Keys.DesignPackChristmas) + " "
                     + Translator.get(Keys.DesignPackSakura) + " "
+                    + Translator.get(Keys.DesignAtmosphereTitleHat) + " "
+                    + Translator.get(Keys.DesignAtmosphereChatBg) + " "
+                    + Translator.get(Keys.DesignAmoledBlack) + " amoled black snow santa hat non la holiday wallpaper "
                     + "non la vietnam tet trung thu sakura korea halloween fireworks theme custom material you";
             registerSearchEntry(Keys.DesignStudioTitle, styleCard,
                     Translator.get(Keys.DesignStudioTitle),
