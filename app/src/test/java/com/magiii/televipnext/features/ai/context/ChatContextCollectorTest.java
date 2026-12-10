@@ -1,0 +1,54 @@
+package com.magiii.televipnext.features.ai.context;
+
+import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+public class ChatContextCollectorTest {
+
+    @Test
+    public void formatTranscript_formatsChronologicallyWithMsgIdCitations() {
+        List<ChatContextCollector.ChatEntry> entries = Arrays.asList(
+                new ChatContextCollector.ChatEntry(101, "Alice", "Let's ship v2 on Friday", 1000),
+                new ChatContextCollector.ChatEntry(102, "Bob", "Sounds good!\nI'll handle QA.", 1005),
+                new ChatContextCollector.ChatEntry(103, "", "   ", 1006)
+        );
+        ChatContextCollector.CollectedBatch batch = ChatContextCollector.formatTranscript(entries, 10_000);
+        assertFalse(batch.truncatedByBudget);
+        assertTrue(batch.formattedTranscript.contains("[#101] Alice: Let's ship v2 on Friday"));
+        assertTrue(batch.formattedTranscript.contains("[#102] Bob: Sounds good! I'll handle QA."));
+        assertFalse(batch.formattedTranscript.contains("[#103]"));
+    }
+
+    @Test
+    public void formatTranscript_dropsOldestMessagesWhenExceedingCharBudget() {
+        List<ChatContextCollector.ChatEntry> entries = new ArrayList<>();
+        for (int i = 1; i <= 50; i++) {
+            entries.add(new ChatContextCollector.ChatEntry(
+                    i, "User" + i, "Message payload content number " + i + " padding text here", i * 10));
+        }
+        ChatContextCollector.CollectedBatch batch = ChatContextCollector.formatTranscript(entries, 600);
+        assertTrue(batch.truncatedByBudget);
+        assertTrue(batch.formattedTranscript.length() <= 600);
+        assertTrue("Newest message must be retained", batch.formattedTranscript.contains("[#50]"));
+        assertFalse("Oldest message should be trimmed", batch.formattedTranscript.contains("[#1] "));
+    }
+
+    @Test
+    public void buildCatchupPrompts_includeCitationInstructionAndNonceWrapping() {
+        String sys = ChatContextCollector.buildCatchupSystemPrompt(ChatContextCollector.STYLE_BRIEF, "Vietnamese");
+        assertTrue(sys.contains("Vietnamese"));
+        assertTrue(sys.contains("[#12345]"));
+
+        String usr = ChatContextCollector.buildCatchupUserPrompt("[#10] Alice: hello", "Any deadlines?");
+        assertTrue(usr.contains("Focus question: Any deadlines?"));
+        assertTrue(usr.contains("<msg_data_"));
+        assertTrue(usr.contains("[#10] Alice: hello"));
+    }
+}
