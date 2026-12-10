@@ -5,6 +5,9 @@ import android.content.SharedPreferences;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.logging.Logger;
 
@@ -400,5 +403,39 @@ public final class JsonConfigStore<T> {
         public JsonConfigStore<T> build() {
             return new JsonConfigStore<>(this);
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // Shared defensive Gson parsing helpers
+    // -------------------------------------------------------------------------
+
+    public static JsonObject parseObject(String json) {
+        if (json == null || json.trim().isEmpty()) return null;
+        try {
+            JsonElement el = JsonParser.parseString(json);
+            return el != null && el.isJsonObject() ? el.getAsJsonObject() : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    public static boolean optBool(JsonObject o, String key, boolean def) {
+        if (o == null || !o.has(key) || o.get(key).isJsonNull()) return def;
+        try { return o.get(key).getAsBoolean(); } catch (Throwable ignored) { return def; }
+    }
+
+    public static int optInt(JsonObject o, String key, int def) {
+        if (o == null || !o.has(key) || o.get(key).isJsonNull()) return def;
+        try { return o.get(key).getAsInt(); } catch (Throwable ignored) { return def; }
+    }
+
+    public static long optLong(JsonObject o, String key, long def) {
+        if (o == null || !o.has(key) || o.get(key).isJsonNull()) return def;
+        try { return o.get(key).getAsLong(); } catch (Throwable ignored) { return def; }
+    }
+
+    public static String optString(JsonObject o, String key, String def) {
+        if (o == null || !o.has(key) || o.get(key).isJsonNull()) return def;
+        try { return o.get(key).getAsString(); } catch (Throwable ignored) { return def; }
     }
 }

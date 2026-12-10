@@ -19,6 +19,8 @@ import com.magiii.televipnext.features.messages.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
+import com.magiii.televipnext.features.messages.MessageMenuConfig;
+import com.magiii.televipnext.features.messages.MessageMenuHooks;
 import com.magiii.televipnext.features.other.CopyAttributionConfig;
 import com.magiii.televipnext.features.other.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
@@ -63,6 +65,7 @@ final class SettingsSheetRouter {
                 || Keys.ShowDeletedMessages.equals(key)
                 || Keys.ConfirmBeforeSending.equals(key)
                 || Keys.AutoSplitLongMessages.equals(key)
+                || Keys.MessageContextMenu.equals(key)
                 || Keys.PrivateChatNotes.equals(key)
                 || Keys.CleanTrackingLinks.equals(key)
                 || Keys.CustomAppFont.equals(key)
@@ -122,6 +125,12 @@ final class SettingsSheetRouter {
                     AutoSplitConfig.load(),
                     Translator.get(Keys.CopyAttrOff),
                     Translator.get(Keys.AutoSplitDelayInstant));
+        }
+        if (Keys.MessageContextMenu.equals(key)) {
+            return MessageMenuConfig.formatSummaryLabel(
+                    MessageMenuConfig.load(),
+                    Translator.get(Keys.CopyAttrOn),
+                    Translator.get(Keys.CopyAttrOff));
         }
         if (Keys.PrivateChatNotes.equals(key)) {
             VaultDatabase db = VaultDatabase.getInstance();
@@ -250,6 +259,13 @@ final class SettingsSheetRouter {
             });
         } else if (Keys.PrivateChatNotes.equals(key)) {
             ChatNotesSheet.show(context, p, () -> cb.onLabelChanged(resolveSummaryLabel(context, key)));
+        } else if (Keys.MessageContextMenu.equals(key)) {
+            MessageMenuSheet.show(context, p, () -> {
+                boolean enabled = MessageMenuConfig.isEnabled();
+                item.setEnable(enabled);
+                cb.onLabelChanged(resolveSummaryLabel(context, key));
+                if (enabled) MessageMenuHooks.init();
+            });
         } else if (Keys.CleanTrackingLinks.equals(key)) {
             CleanLinksSheet.show(context, p, () -> {
                 boolean enabled = CleanLinksConfig.isEnabled();

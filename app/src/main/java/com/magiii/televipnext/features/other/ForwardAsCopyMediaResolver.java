@@ -34,6 +34,32 @@ final class ForwardAsCopyMediaResolver {
 
     private ForwardAsCopyMediaResolver() {}
 
+    static File resolveLocalMediaFile(int account, Object rawMsgObj) {
+        if (rawMsgObj == null) return null;
+        try {
+            Object owner = ForwardAsCopyHelper.getOwner(rawMsgObj);
+            if (owner == null) return null;
+            Object media = ForwardAsCopyHelper.getMappedField(owner, "TLRPC$Message", "media");
+            if (media == null) return null;
+            Object photo = ForwardAsCopyHelper.getMappedField(media, "TLRPC$MessageMedia", "photo");
+            if (photo != null && !isEmptyPhoto(photo)) {
+                File f = resolvePhotoFile(account, owner, photo, true);
+                if (f != null && f.exists()) return f;
+            }
+            Object doc = ForwardAsCopyHelper.getMappedField(media, "TLRPC$MessageMedia", "document");
+            if (doc != null && !isEmptyDocument(doc)) {
+                File f = resolveDocumentFile(account, owner, doc);
+                if (f != null && f.exists()) return f;
+            }
+            FileLoader fl = FileLoader.getInstance(account);
+            if (fl != null) {
+                File msgPath = callGetPathToMessage(fl, owner);
+                if (msgPath != null && msgPath.exists() && msgPath.isFile()) return msgPath;
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
     static File resolvePhotoFile(int account, Object owner, Object photo, boolean allowFallbackSize) {
         File attach = checkAttachPath(owner);
         if (attach != null && isCompletePhotoFile(attach, 0L)) return attach;

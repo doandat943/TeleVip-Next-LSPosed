@@ -125,6 +125,7 @@ public final class SettingsBackupCodec {
         allow(Keys.ConfirmSendCall, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.AutoSplitLongMessages, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.AutoSplitLongMessagesData, ValueType.STRING, CAT_MESSAGES);
+        allow(Keys.MessageMenuData, ValueType.STRING, CAT_MESSAGES);
         allow(Keys.ChatNotesShowBanner, ValueType.BOOLEAN, CAT_MESSAGES);
 
         // Media & File Size

@@ -66,6 +66,8 @@ import com.magiii.televipnext.features.messages.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.ForwardedMessageDate;
+import com.magiii.televipnext.features.messages.MessageMenuConfig;
+import com.magiii.televipnext.features.messages.MessageMenuHooks;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
 import com.magiii.televipnext.features.notes.ChatNotesHooks;
@@ -145,6 +147,7 @@ public class ConfigManager {
     public static ConfigItem sendingInteractionSettings;
     public static ConfigItem confirmBeforeSending;
     public static ConfigItem autoSplitLongMessages;
+    public static ConfigItem messageContextMenu;
     public static ConfigItem sayWhereCopyCameFrom;
     public static ConfigItem revealSpoilers;
 
@@ -362,6 +365,9 @@ public class ConfigManager {
 
         autoSplitLongMessages = new ConfigItem(ConfigItem.TEXT, Keys.AutoSplitLongMessages, AutoSplitConfig.isEnabled(), AutoSplitHooks::init);
         items.add(autoSplitLongMessages);
+
+        messageContextMenu = new ConfigItem(ConfigItem.TEXT, Keys.MessageContextMenu, MessageMenuConfig.isEnabled(), MessageMenuHooks::init);
+        items.add(messageContextMenu);
 
         sayWhereCopyCameFrom = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.SayWhereCopyCameFrom, CopyAttributionConfig.isEnabled(), ForwardAsCopyHelper::init));
         items.add(sayWhereCopyCameFrom);
@@ -1079,6 +1085,7 @@ public class ConfigManager {
                 StoragePathHooks.init();
             }
             ForwardAsCopyHelper.init();
+            MessageMenuHooks.init();
             AiFeatureBootstrap.init();
             TelegramAtmosphereHook.init();
         } catch (Throwable e) {

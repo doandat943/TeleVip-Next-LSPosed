@@ -929,6 +929,38 @@ public class ForwardAsCopyHelper {
         return null;
     }
 
+    /**
+     * Copies a single Telegram {@code MessageObject} directly to {@code targetPeer} (Saved Messages,
+     * current chat for Repeat +1, or any chosen dialog for Forward Without Quote/Caption).
+     * Works for both restricted and unrestricted chats, with automatic media download if needed.
+     */
+    public static boolean copyMessageToPeer(
+            int account, Object rawMsgObj, long targetPeer, boolean hideCaption) {
+        if (rawMsgObj == null || targetPeer == 0L) return false;
+        try {
+            Class<?> smhClass = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
+            if (smhClass == null) return false;
+            Object smh = getSendMessagesHelperInstance(smhClass, account);
+            if (smh == null) return false;
+            boolean restricted = isRestrictedMessage(rawMsgObj, account);
+            boolean allowServerRef = !restricted;
+            CopyAttributionFormatter.Config noAttr = new CopyAttributionFormatter.Config(
+                    false, false, false, false, false, false, false, 0, 0, 0, 0);
+            List<Object> single = Collections.singletonList(rawMsgObj);
+            sendCopies(smh, single, targetPeer, true, hideCaption, true, 0, 0,
+                    null, 0L, allowServerRef, noAttr);
+            return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
+    /** Resolves an existing local cached media file for a Telegram {@code MessageObject}, or null. */
+    public static File resolveLocalMediaFile(int account, Object rawMsgObj) {
+        return ForwardAsCopyMediaResolver.resolveLocalMediaFile(account, rawMsgObj);
+    }
+
     private static void sendCopies(Object smh, List<Object> messages, long peer,
                                    boolean forwardFromMyName, boolean hideCaption,
                                    boolean notify, int scheduleDate, int scheduleRepeat,
