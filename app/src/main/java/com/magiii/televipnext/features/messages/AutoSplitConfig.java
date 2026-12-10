@@ -1,12 +1,12 @@
 package com.magiii.televipnext.features.messages;
 
-import com.google.gson.Gson;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.language.Keys;
 
 /**
- * Pure-Java configuration store for Auto-Split Long Messages.
+ * Pure-Java configuration store for Auto-Split Long Messages backed by {@link JsonConfigStore}.
  */
 public final class AutoSplitConfig {
 
@@ -19,8 +19,20 @@ public final class AutoSplitConfig {
     public static final int[] CHUNK_SIZE_PRESETS = {2000, 3000, 4000, 4096};
     public static final int[] DELAY_MS_PRESETS = {0, 250, 500, 1000};
 
-    private static final Gson GSON = new Gson();
-    private static volatile State cached;
+    private static final JsonConfigStore<State> STORE = JsonConfigStore
+            .builder(State.class,
+                    JsonConfigStore.configPrefsStorage(Keys.AutoSplitLongMessagesData, Keys.AutoSplitLongMessages),
+                    State::new)
+            .copy(State::copy)
+            .normalizer(AutoSplitConfig::normalizeInPlace)
+            .afterLoad(s -> {
+                if (ConfigPreferences.isInitialized() && ConfigPreferences.contains(Keys.AutoSplitLongMessages)) {
+                    s.enabled = ConfigPreferences.getBoolean(Keys.AutoSplitLongMessages);
+                }
+                return s;
+            })
+            .mirrorEnabled(s -> s.enabled)
+            .build();
 
     public static final class State {
         public boolean enabled = false;
@@ -43,48 +55,26 @@ public final class AutoSplitConfig {
     private AutoSplitConfig() {}
 
     public static boolean isEnabled() {
-        State s = load();
-        return s.enabled;
+        return load().enabled;
     }
 
     public static State load() {
-        State c = cached;
-        if (c != null) return c;
-        State parsed = new State();
-        if (ConfigPreferences.isInitialized()) {
-            String raw = ConfigPreferences.getString(Keys.AutoSplitLongMessagesData);
-            if (raw != null && !raw.trim().isEmpty()) {
-                try {
-                    State fromJson = GSON.fromJson(raw, State.class);
-                    if (fromJson != null) {
-                        parsed = normalize(fromJson);
-                    }
-                } catch (Throwable ignored) {}
-            }
-            parsed.enabled = ConfigPreferences.getBoolean(Keys.AutoSplitLongMessages);
-        }
-        cached = parsed;
-        return parsed;
+        return STORE.get();
     }
 
     public static void save(State state) {
         State norm = normalize(state);
-        cached = norm;
-        if (ConfigPreferences.isInitialized()) {
-            ConfigPreferences.putBoolean(Keys.AutoSplitLongMessages, norm.enabled);
-            ConfigPreferences.putString(Keys.AutoSplitLongMessagesData, GSON.toJson(norm));
-        }
+        STORE.save(norm);
         if (ConfigManager.autoSplitLongMessages != null) {
             ConfigManager.autoSplitLongMessages.setEnable(norm.enabled);
         }
     }
 
     public static void invalidateCache() {
-        cached = null;
+        STORE.invalidateCache();
     }
 
-    public static State normalize(State raw) {
-        State out = raw != null ? raw.copy() : new State();
+    private static void normalizeInPlace(State out) {
         if (out.maxChunkLength < MIN_CHUNK_LENGTH) {
             out.maxChunkLength = MIN_CHUNK_LENGTH;
         } else if (out.maxChunkLength > MAX_CHUNK_LENGTH) {
@@ -95,20 +85,21 @@ public final class AutoSplitConfig {
         } else if (out.chunkDelayMs > MAX_CHUNK_DELAY_MS) {
             out.chunkDelayMs = MAX_CHUNK_DELAY_MS;
         }
+    }
+
+    public static State normalize(State raw) {
+        State out = raw != null ? raw.copy() : new State();
+        normalizeInPlace(out);
         return out;
     }
 
     public static String serialize(State state) {
-        return GSON.toJson(normalize(state));
+        return STORE.toJson(normalize(state));
     }
 
     public static State parse(String json) {
-        if (json == null || json.trim().isEmpty()) return new State();
-        try {
-            return normalize(GSON.fromJson(json, State.class));
-        } catch (Throwable ignored) {
-            return new State();
-        }
+        State parsed = STORE.parseFromJson(json);
+        return parsed != null ? parsed : new State();
     }
 
     public static String formatSummaryLabel(State state, String offLabel, String instantLabel) {

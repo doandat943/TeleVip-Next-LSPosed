@@ -1,17 +1,28 @@
 package com.magiii.televipnext.features.privacy;
 
-import com.google.gson.Gson;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.language.Keys;
 
 /**
- * Pure-Java configuration store for Clean Tracking Links &amp; Safe Link Preview.
+ * Pure-Java configuration store for Clean Tracking Links &amp; Safe Link Preview backed by {@link JsonConfigStore}.
  */
 public final class CleanLinksConfig {
 
-    private static final Gson GSON = new Gson();
-    private static volatile State cached;
+    private static final JsonConfigStore<State> STORE = JsonConfigStore
+            .builder(State.class,
+                    JsonConfigStore.configPrefsStorage(Keys.CleanTrackingLinksData, Keys.CleanTrackingLinks),
+                    State::new)
+            .copy(State::copy)
+            .afterLoad(s -> {
+                if (ConfigPreferences.isInitialized() && ConfigPreferences.contains(Keys.CleanTrackingLinks)) {
+                    s.enabled = ConfigPreferences.getBoolean(Keys.CleanTrackingLinks);
+                }
+                return s;
+            })
+            .mirrorEnabled(s -> s.enabled)
+            .build();
 
     public static final class State {
         public boolean enabled = false;
@@ -47,53 +58,28 @@ public final class CleanLinksConfig {
     }
 
     public static State load() {
-        State c = cached;
-        if (c != null) return c;
-        State parsed = new State();
-        if (ConfigPreferences.isInitialized()) {
-            String raw = ConfigPreferences.getString(Keys.CleanTrackingLinksData);
-            if (raw != null && !raw.trim().isEmpty()) {
-                try {
-                    State fromJson = GSON.fromJson(raw, State.class);
-                    if (fromJson != null) {
-                        parsed = fromJson.copy();
-                    }
-                } catch (Throwable ignored) {}
-            }
-            parsed.enabled = ConfigPreferences.getBoolean(Keys.CleanTrackingLinks);
-        }
-        cached = parsed;
-        return parsed;
+        return STORE.get();
     }
 
     public static void save(State state) {
         State norm = state != null ? state.copy() : new State();
-        cached = norm;
-        if (ConfigPreferences.isInitialized()) {
-            ConfigPreferences.putBoolean(Keys.CleanTrackingLinks, norm.enabled);
-            ConfigPreferences.putString(Keys.CleanTrackingLinksData, GSON.toJson(norm));
-        }
+        STORE.save(norm);
         if (ConfigManager.cleanTrackingLinks != null) {
             ConfigManager.cleanTrackingLinks.setEnable(norm.enabled);
         }
     }
 
     public static void invalidateCache() {
-        cached = null;
+        STORE.invalidateCache();
     }
 
     public static String serialize(State state) {
-        return GSON.toJson(state != null ? state.copy() : new State());
+        return STORE.toJson(state);
     }
 
     public static State parse(String json) {
-        if (json == null || json.trim().isEmpty()) return new State();
-        try {
-            State s = GSON.fromJson(json, State.class);
-            return s != null ? s.copy() : new State();
-        } catch (Throwable ignored) {
-            return new State();
-        }
+        State parsed = STORE.parseFromJson(json);
+        return parsed != null ? parsed : new State();
     }
 
     public static String formatSummaryLabel(State state, String onLabel, String offLabel) {

@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.logging.Logger;
 
@@ -61,10 +62,21 @@ public final class MessageFilterConfig {
 
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
     private static final Gson PRETTY_GSON = new GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create();
-    private static final AtomicInteger VERSION = new AtomicInteger(1);
-    private static final CopyOnWriteArrayList<Runnable> LISTENERS = new CopyOnWriteArrayList<>();
-
-    private static volatile State cachedState;
+    private static final JsonConfigStore<State> STORE = JsonConfigStore
+            .builder(State.class,
+                    JsonConfigStore.configPrefsStorage(Keys.MessageFiltersData, Keys.MessageFilters),
+                    State::new)
+            .gson(GSON)
+            .copy(State::copy)
+            .normalizer(State::normalize)
+            .afterLoad(s -> {
+                if (ConfigPreferences.isInitialized() && ConfigPreferences.contains(Keys.MessageFilters)) {
+                    s.enabled = ConfigPreferences.getBoolean(Keys.MessageFilters);
+                }
+                return s;
+            })
+            .mirrorEnabled(s -> s.enabled)
+            .build();
 
     private MessageFilterConfig() {}
 
@@ -486,19 +498,15 @@ public final class MessageFilterConfig {
     // -------------------------------------------------------------------------
 
     public static int getVersion() {
-        return VERSION.get();
+        return STORE.getVersion();
     }
 
     public static void addListener(Runnable listener) {
-        if (listener != null && !LISTENERS.contains(listener)) {
-            LISTENERS.add(listener);
-        }
+        STORE.addListener(listener);
     }
 
     public static void removeListener(Runnable listener) {
-        if (listener != null) {
-            LISTENERS.remove(listener);
-        }
+        STORE.removeListener(listener);
     }
 
     public static boolean isEnabled() {
@@ -506,43 +514,20 @@ public final class MessageFilterConfig {
     }
 
     public static State getState() {
-        State s = cachedState;
-        if (s != null) return s;
-        synchronized (MessageFilterConfig.class) {
-            if (cachedState == null) {
-                cachedState = loadFromPrefs();
-            }
-            return cachedState;
-        }
+        return STORE.get();
     }
 
     public static State getMutableCopy() {
-        return getState().copy();
+        return STORE.getCopy();
     }
 
     public static void saveState(State newState) {
         if (newState == null) return;
-        State clean = newState.copy();
-        clean.normalize();
-        synchronized (MessageFilterConfig.class) {
-            cachedState = clean;
-            VERSION.incrementAndGet();
-            try {
-                ConfigPreferences.putBoolean(Keys.MessageFilters, clean.enabled);
-                ConfigPreferences.putString(Keys.MessageFiltersData, GSON.toJson(clean));
-            } catch (Throwable t) {
-                Logger.e(t);
-            }
-        }
-        notifyListeners();
+        STORE.save(newState);
     }
 
     public static void reloadFromPrefs() {
-        synchronized (MessageFilterConfig.class) {
-            cachedState = loadFromPrefs();
-            VERSION.incrementAndGet();
-        }
-        notifyListeners();
+        STORE.reloadFromStorage();
     }
 
     public static void setEnabled(boolean enabled) {
@@ -1101,39 +1086,8 @@ public final class MessageFilterConfig {
         return new ImportResult(added, 0, 0, dupes, invalid);
     }
 
-    private static State loadFromPrefs() {
-        State state = null;
-        try {
-            String json = ConfigPreferences.getString(Keys.MessageFiltersData);
-            if (json != null && !json.trim().isEmpty()) {
-                state = GSON.fromJson(json, State.class);
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
-        if (state == null) {
-            state = new State();
-        }
-        if (ConfigPreferences.contains(Keys.MessageFilters)) {
-            state.enabled = ConfigPreferences.getBoolean(Keys.MessageFilters);
-        }
-        state.normalize();
-        return state;
-    }
-
-    private static void notifyListeners() {
-        for (Runnable r : LISTENERS) {
-            try {
-                r.run();
-            } catch (Throwable t) {
-                Logger.e(t);
-            }
-        }
-    }
-
     /** Test hook to reset in-memory cached state between unit tests. */
     static void resetForTests(State state) {
-        cachedState = state;
-        VERSION.incrementAndGet();
+        STORE.setStateForTests(state);
     }
 }

@@ -41,6 +41,7 @@ import android.widget.TextView;
 import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.config.CoreFeatureCatalog;
 import com.magiii.televipnext.core.config.NativeFeatureTarget;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.connections.ProxyScraper;
@@ -1012,21 +1013,7 @@ public class SettingsActivity {
     }
 
     private int resolveTabForSection(String headerKey) {
-        if (Keys.GhostModeSettings.equals(headerKey)
-                || Keys.PrivacyProtectionSettings.equals(headerKey)) {
-            return TAB_PRIVACY;
-        }
-        if (Keys.MessagesSettings.equals(headerKey)
-                || Keys.SendingInteractionSettings.equals(headerKey)
-                || Keys.MediaSettings.equals(headerKey)) {
-            return TAB_CHATS;
-        }
-        if (Keys.LiquidGlassSettings.equals(headerKey)
-                || Keys.DisplayFormattingSettings.equals(headerKey)
-                || Keys.InterfaceLayoutSettings.equals(headerKey)) {
-            return TAB_APPEARANCE;
-        }
-        return TAB_TOOLS;
+        return CoreFeatureCatalog.resolveTabIndexForSection(headerKey);
     }
 
     private LinearLayout buildSectionCard(String headerKey, List<ConfigItem> items, UiDesign.Palette p) {

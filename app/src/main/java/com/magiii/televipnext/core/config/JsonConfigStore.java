@@ -11,6 +11,7 @@ import com.magiii.televipnext.logging.Logger;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -41,6 +42,7 @@ public final class JsonConfigStore<T> {
     private final Consumer<T> normalizer;
     private final UnaryOperator<T> afterLoad;
     private final UnaryOperator<T> beforeSave;
+    private final Function<String, T> customParser;
     private final Predicate<T> mirrorEnabledExtractor;
 
     private final AtomicInteger version = new AtomicInteger(1);
@@ -58,6 +60,7 @@ public final class JsonConfigStore<T> {
         this.normalizer = b.normalizer;
         this.afterLoad = b.afterLoad;
         this.beforeSave = b.beforeSave;
+        this.customParser = b.customParser;
         this.mirrorEnabledExtractor = b.mirrorEnabledExtractor;
     }
 
@@ -193,7 +196,9 @@ public final class JsonConfigStore<T> {
     public T parseFromJson(String json) {
         if (json == null || json.trim().isEmpty()) return null;
         try {
-            T parsed = gson.fromJson(json, stateClass);
+            T parsed = customParser != null
+                    ? customParser.apply(json)
+                    : gson.fromJson(json, stateClass);
             if (parsed == null) return null;
             if (afterLoad != null) {
                 parsed = afterLoad.apply(parsed);
@@ -238,6 +243,29 @@ public final class JsonConfigStore<T> {
         if (listener != null) {
             listeners.remove(listener);
         }
+    }
+
+    /** Forces an immediate reload from backing storage and notifies listeners. */
+    public void reloadFromStorage() {
+        synchronized (this) {
+            cachedState = loadInternal();
+            version.incrementAndGet();
+        }
+        notifyListeners();
+    }
+
+    /** Injects a deterministic in-memory state (or {@code null} to clear cache) for JVM unit tests. */
+    public synchronized void setStateForTests(T state) {
+        if (state != null) {
+            T copy = cloneState(state);
+            if (normalizer != null) {
+                normalizer.accept(copy);
+            }
+            cachedState = copy;
+        } else {
+            cachedState = null;
+        }
+        version.incrementAndGet();
     }
 
     /** Overrides backing storage for unit tests and clears cached state. */
@@ -322,6 +350,7 @@ public final class JsonConfigStore<T> {
         private Consumer<T> normalizer;
         private UnaryOperator<T> afterLoad;
         private UnaryOperator<T> beforeSave;
+        private Function<String, T> customParser;
         private Predicate<T> mirrorEnabledExtractor;
 
         private Builder(Class<T> stateClass, StorageAdapter storage, Supplier<T> defaultFactory) {
@@ -355,6 +384,11 @@ public final class JsonConfigStore<T> {
 
         public Builder<T> beforeSave(UnaryOperator<T> beforeSave) {
             this.beforeSave = beforeSave;
+            return this;
+        }
+
+        public Builder<T> customParser(Function<String, T> customParser) {
+            this.customParser = customParser;
             return this;
         }
 

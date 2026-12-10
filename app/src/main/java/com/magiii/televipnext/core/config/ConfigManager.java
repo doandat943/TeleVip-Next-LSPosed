@@ -1089,21 +1089,8 @@ public class ConfigManager {
     public static void refreshLiveUiForKey(String key) {
         if (key == null) return;
         try {
-            if (Keys.HidePhone.equals(key)) {
-                HidePhone.refreshAll();
-            } else if (Keys.AlwaysShowProxy.equals(key)) {
-                AlwaysShowProxy.refreshAll();
-            } else if (Keys.AlwaysShowDownloads.equals(key)) {
-                AlwaysShowDownloads.refreshAll();
-            } else if (Keys.HideBottomBarTabs.equals(key) && HideBottomBarTabs.isSupported()) {
-                HideBottomBarTabs.refreshAll();
-            } else if (Keys.HideNewChatButton.equals(key)) {
-                HideNewChatButton.refreshAll();
-            } else if (Keys.LiquidGlass.equals(key) && LiquidGlass.isSupported()) {
-                LiquidGlass.refreshAll();
-            } else if (Keys.MessageFilters.equals(key)) {
-                MessageFilterHooks.refreshVisibleViews();
-            }
+            CoreFeatureCatalog.ensureRegistered();
+            FeatureRegistry.getDefault().refreshLiveUi(key);
         } catch (Throwable e) {
             Logger.e(e);
         }

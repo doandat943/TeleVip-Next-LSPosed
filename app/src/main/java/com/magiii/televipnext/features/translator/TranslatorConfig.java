@@ -1,14 +1,10 @@
 package com.magiii.televipnext.features.translator;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.logging.Logger;
 
 import java.util.Locale;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Persistent configuration and provider definitions for TeleVip Next's
@@ -56,11 +52,20 @@ public final class TranslatorConfig {
             {"th", "ไทย"}
     };
 
-    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
-    private static final AtomicInteger VERSION = new AtomicInteger(1);
-    private static final CopyOnWriteArrayList<Runnable> LISTENERS = new CopyOnWriteArrayList<>();
-
-    private static volatile State cachedState;
+    private static final JsonConfigStore<State> STORE = JsonConfigStore
+            .builder(State.class,
+                    JsonConfigStore.configPrefsStorage(Keys.TranslatorProviderData, Keys.TranslatorProvider),
+                    State::new)
+            .copy(State::copy)
+            .normalizer(State::normalize)
+            .afterLoad(s -> {
+                if (ConfigPreferences.isInitialized() && ConfigPreferences.contains(Keys.TranslatorProvider)) {
+                    s.enabled = ConfigPreferences.getBoolean(Keys.TranslatorProvider);
+                }
+                return s;
+            })
+            .mirrorEnabled(s -> s.enabled)
+            .build();
 
     private TranslatorConfig() {}
 
@@ -112,19 +117,15 @@ public final class TranslatorConfig {
     }
 
     public static int getVersion() {
-        return VERSION.get();
+        return STORE.getVersion();
     }
 
     public static void addListener(Runnable listener) {
-        if (listener != null && !LISTENERS.contains(listener)) {
-            LISTENERS.add(listener);
-        }
+        STORE.addListener(listener);
     }
 
     public static void removeListener(Runnable listener) {
-        if (listener != null) {
-            LISTENERS.remove(listener);
-        }
+        STORE.removeListener(listener);
     }
 
     public static boolean isEnabled() {
@@ -132,55 +133,20 @@ public final class TranslatorConfig {
     }
 
     public static State getState() {
-        State s = cachedState;
-        if (s != null) return s;
-        synchronized (TranslatorConfig.class) {
-            if (cachedState == null) {
-                cachedState = loadFromPrefs();
-            }
-            return cachedState;
-        }
+        return STORE.get();
     }
 
     public static State getMutableCopy() {
-        return getState().copy();
+        return STORE.getCopy();
     }
 
     public static void saveState(State newState) {
         if (newState == null) return;
-        State clean = newState.copy();
-        clean.normalize();
-        synchronized (TranslatorConfig.class) {
-            cachedState = clean;
-            VERSION.incrementAndGet();
-            try {
-                ConfigPreferences.putBoolean(Keys.TranslatorProvider, clean.enabled);
-                ConfigPreferences.putString(Keys.TranslatorProviderData, GSON.toJson(clean));
-            } catch (Throwable t) {
-                Logger.e(t);
-            }
-        }
-        for (Runnable r : LISTENERS) {
-            try {
-                r.run();
-            } catch (Throwable t) {
-                Logger.e(t);
-            }
-        }
+        STORE.save(newState);
     }
 
     public static void reloadFromPrefs() {
-        synchronized (TranslatorConfig.class) {
-            cachedState = loadFromPrefs();
-            VERSION.incrementAndGet();
-        }
-        for (Runnable r : LISTENERS) {
-            try {
-                r.run();
-            } catch (Throwable t) {
-                Logger.e(t);
-            }
-        }
+        STORE.reloadFromStorage();
     }
 
     public static String normalizeProvider(String raw) {
@@ -248,33 +214,12 @@ public final class TranslatorConfig {
         return name;
     }
 
-    private static State loadFromPrefs() {
-        State state = null;
-        try {
-            String json = ConfigPreferences.getString(Keys.TranslatorProviderData);
-            if (json != null && !json.trim().isEmpty()) {
-                state = GSON.fromJson(json, State.class);
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
-        if (state == null) {
-            state = new State();
-        }
-        if (ConfigPreferences.contains(Keys.TranslatorProvider)) {
-            state.enabled = ConfigPreferences.getBoolean(Keys.TranslatorProvider);
-        }
-        state.normalize();
-        return state;
-    }
-
     private static String safeTrim(String s) {
         return s == null ? "" : s.trim();
     }
 
     /** Test hook to reset in-memory cached state between unit tests. */
     static void resetForTests(State state) {
-        cachedState = state;
-        VERSION.incrementAndGet();
+        STORE.setStateForTests(state);
     }
 }

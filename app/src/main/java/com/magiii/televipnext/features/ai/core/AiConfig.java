@@ -6,7 +6,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.logging.Logger;
 
@@ -35,10 +35,17 @@ public final class AiConfig {
     public static final int MAX_RECENT_MODELS = 8;
 
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
-    private static final AtomicInteger VERSION = new AtomicInteger(1);
-    private static final CopyOnWriteArrayList<Runnable> LISTENERS = new CopyOnWriteArrayList<>();
-
-    private static volatile State cachedState;
+    private static final JsonConfigStore<State> STORE = JsonConfigStore
+            .builder(State.class,
+                    JsonConfigStore.configPrefsStorage(Keys.AiPlatformData, Keys.AiPlatform),
+                    State::new)
+            .gson(GSON)
+            .copy(State::copy)
+            .normalizer(State::normalize)
+            .customParser(AiConfig::parseFromStorageJson)
+            .beforeSave(AiConfig::protectKeysForStorage)
+            .mirrorEnabled(State::hasAnyReadyModel)
+            .build();
 
     private AiConfig() {}
 
@@ -354,34 +361,23 @@ public final class AiConfig {
     }
 
     public static int getVersion() {
-        return VERSION.get();
+        return STORE.getVersion();
     }
 
     public static void addListener(Runnable listener) {
-        if (listener != null && !LISTENERS.contains(listener)) {
-            LISTENERS.add(listener);
-        }
+        STORE.addListener(listener);
     }
 
     public static void removeListener(Runnable listener) {
-        if (listener != null) {
-            LISTENERS.remove(listener);
-        }
+        STORE.removeListener(listener);
     }
 
     public static State getState() {
-        State s = cachedState;
-        if (s != null) return s;
-        synchronized (AiConfig.class) {
-            if (cachedState == null) {
-                cachedState = loadFromPrefs();
-            }
-            return cachedState;
-        }
+        return STORE.get();
     }
 
     public static State getMutableCopy() {
-        return getState().copy();
+        return STORE.getCopy();
     }
 
     public static AiResolvedModel resolveModel(AiTaskSlot slot) {
@@ -418,30 +414,11 @@ public final class AiConfig {
 
     public static void saveState(State newState) {
         if (newState == null) return;
-        State clean = newState.copy();
-        clean.normalize();
-        synchronized (AiConfig.class) {
-            cachedState = clean;
-            VERSION.incrementAndGet();
-            try {
-                if (ConfigPreferences.isInitialized()) {
-                    String json = serializeForStorage(clean);
-                    ConfigPreferences.putString(Keys.AiPlatformData, json);
-                    ConfigPreferences.putBoolean(Keys.AiPlatform, clean.hasAnyReadyModel());
-                }
-            } catch (Throwable t) {
-                Logger.e(t);
-            }
-        }
-        notifyListeners();
+        STORE.save(newState);
     }
 
     public static void reloadFromPrefs() {
-        synchronized (AiConfig.class) {
-            cachedState = loadFromPrefs();
-            VERSION.incrementAndGet();
-        }
-        notifyListeners();
+        STORE.reloadFromStorage();
     }
 
     public static String formatSummaryLabel(State state, String unconfiguredLabel) {
@@ -458,11 +435,8 @@ public final class AiConfig {
         return base;
     }
 
-    /**
-     * Serializes state for local disk persistence with provider &amp; tool API keys encrypted via {@link AiKeyStore}.
-     */
-    public static String serializeForStorage(State plainState) {
-        State disk = plainState.copy();
+    private static State protectKeysForStorage(State disk) {
+        if (disk == null) return new State();
         for (AiProvider p : disk.providers) {
             if (p.apiKeys != null && !p.apiKeys.isEmpty()) {
                 p.apiKeys = AiKeyStore.protect(p.apiKeys);
@@ -473,7 +447,14 @@ public final class AiConfig {
                 tc.apiKey = AiKeyStore.protect(tc.apiKey);
             }
         }
-        return GSON.toJson(disk);
+        return disk;
+    }
+
+    /**
+     * Serializes state for local disk persistence with provider &amp; tool API keys encrypted via {@link AiKeyStore}.
+     */
+    public static String serializeForStorage(State plainState) {
+        return GSON.toJson(protectKeysForStorage(plainState.copy()));
     }
 
     /**
@@ -558,44 +539,8 @@ public final class AiConfig {
         return root;
     }
 
-    private static State loadFromPrefs() {
-        State state = null;
-        try {
-            if (ConfigPreferences.isInitialized()) {
-                String json = ConfigPreferences.getString(Keys.AiPlatformData);
-                if (json != null && !json.trim().isEmpty()) {
-                    state = parseFromStorageJson(json);
-                }
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
-        if (state == null) {
-            state = new State();
-        }
-        state.normalize();
-        return state;
-    }
-
-    private static void notifyListeners() {
-        for (Runnable r : LISTENERS) {
-            try {
-                r.run();
-            } catch (Throwable t) {
-                Logger.e(t);
-            }
-        }
-    }
-
     /** Test hook to inject deterministic state in JVM unit tests. */
     public static void resetForTests(State state) {
-        if (state != null) {
-            State copy = state.copy();
-            copy.normalize();
-            cachedState = copy;
-        } else {
-            cachedState = null;
-        }
-        VERSION.incrementAndGet();
+        STORE.setStateForTests(state);
     }
 }
