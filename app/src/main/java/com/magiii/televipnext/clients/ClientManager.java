@@ -27,12 +27,13 @@ public class ClientManager {
         forkgram("org.forkgram.messenger", "Forkgram", false, null, false, "", "13.2.3.0"),
         forkgramBeta("org.forkclient.messenger.beta", "Forkgram", false, null, false, "Beta", "13.4.7.0"),
         ForkgramClassic("org.forkgram.classic", "Forkgram Classic", false, null, false, "", "13.3.1.0"),
-        Telegraph("ir.ilmili.telegraph", "Telegraph", false, com.magiii.televipnext.clients.Telegraph.class, false, "", "13.2.2.2"),
+        Telegraph("ir.ilmili.telegraph", "Telegraph", false, com.magiii.televipnext.clients.Telegraph.class, false, "", "13.4.6.0"),
         Momogram("momo.gram", "Momogram", false, com.magiii.televipnext.clients.Momogram.class, false, "", "13.2.2-2"),
         Nekogram("tw.nekomimi.nekogram", "Nekogram", true, null, false, "", "13.4.4"),
         Cherrygram("uz.unnarsx.cherrygram", "Cherrygram", true, null, false, "", "13.2.2"),
         Turrit("org.telegram.group", "Turrit", false, com.magiii.televipnext.clients.Turrit.class, false, "", "1.9.0.5.0"),
-        NagramXF("fork.risin42.nagramx", "Nagram X Fork", false, null, false, "", "13.2.2"),
+        NagramXF("fork.risin42.nagramx", "Nagram X Fork", false, null, false, "", "13.4.4"),
+        NagramX("nu.gpu.nagram", "Nagram X", false, null, false, "", "13.4.4"),
         Mercurygram("it.belloworld.mercurygram", "Mercurygram", false, null, false, "", "13.4.3.0.2"),
         ExteraGram("com.exteragram.messenger", "exteraGram", false, null, false, "", "13.2.2"),
         EntinyGram("ua.entaytion.entinygram", "entinyGram", false, null, false, "", "13.4.0"),
@@ -156,26 +157,55 @@ public class ClientManager {
     }
 
     public static boolean is(Client client) {
-
-        return is(client, Utils.pkgName);
-
+        if (client == null) return false;
+        return client.hasPackage(Utils.pkgName) || findClient(Utils.pkgName) == client;
     }
 
     public static boolean is(Client client, String pkg) {
-
-        return client.hasPackage(pkg);
-
+        if (client == null) return false;
+        return client.hasPackage(pkg) || findClient(pkg) == client;
     }
 
     public static Client getCurrent() {
+        return findClient(Utils.pkgName);
+    }
+
+    /**
+     * Resolves a {@link Client} by exact package name first, then by clone-package family prefix/marker
+     * (e.g. {@code org.telegram.messenger.web.clone}, {@code xyz.nextalone.nagram.clone}).
+     */
+    public static Client findClient(String pkg) {
+        if (pkg == null) return null;
+        String trimmed = pkg.trim();
+        if (trimmed.isEmpty()) return null;
 
         for (Client client : Client.values()) {
-
-            if (client.hasPackage(Utils.pkgName))
+            if (client.hasPackage(trimmed)) {
                 return client;
-
+            }
         }
 
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        Client bestPrefixMatch = null;
+        int bestPrefixLen = -1;
+        for (Client client : Client.values()) {
+            String base = client.pkg.toLowerCase(Locale.ROOT);
+            if ((lower.startsWith(base + ".") || lower.startsWith(base + "_"))
+                    && base.length() > bestPrefixLen) {
+                bestPrefixLen = base.length();
+                bestPrefixMatch = client;
+            }
+        }
+        if (bestPrefixMatch != null) {
+            return bestPrefixMatch;
+        }
+
+        for (Client client : Client.values()) {
+            String base = client.pkg.toLowerCase(Locale.ROOT);
+            if (lower.endsWith("." + base) || lower.contains("." + base + ".")) {
+                return client;
+            }
+        }
         return null;
     }
 
@@ -190,12 +220,8 @@ public class ClientManager {
     }
 
     public static boolean containsPackage(String pkg, ClassLoader classLoader) {
-
-        for (Client client : Client.values()) {
-
-            if (client.hasPackage(pkg))
-                return true;
-
+        if (findClient(pkg) != null) {
+            return true;
         }
 
         if (classLoader == null) return false;

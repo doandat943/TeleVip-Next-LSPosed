@@ -512,11 +512,14 @@ final class CoreMediaMappingResolver {
                 // prepareSendingPhoto writes [path, thumbPath, caption] — NOT originalPath
                 String smiPath = MappingContext.hasFieldNamed(scanner, smiDesc, "path")
                         ? "path" : (writtenStrs.size() >= 1 ? writtenStrs.get(0) : null);
+                String smiThumbPath = MappingContext.hasFieldNamed(scanner, smiDesc, "thumbPath")
+                        ? "thumbPath" : (writtenStrs.size() >= 2 ? writtenStrs.get(1) : null);
                 String smiCaption = MappingContext.hasFieldNamed(scanner, smiDesc, "caption")
                         ? "caption" : (writtenStrs.size() >= 3 ? writtenStrs.get(2) : null);
                 String smiEntities = MappingContext.hasFieldNamed(scanner, smiDesc, "entities")
                         ? "entities" : firstList;
                 if (smiPath != null) ctx.addField("SendingMediaInfo", "path", smiPath);
+                if (smiThumbPath != null) ctx.addField("SendingMediaInfo", "thumbPath", smiThumbPath);
                 if (MappingContext.hasFieldNamed(scanner, smiDesc, "originalPath")) {
                     ctx.addField("SendingMediaInfo", "originalPath", "originalPath");
                 }

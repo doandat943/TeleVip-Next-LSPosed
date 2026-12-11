@@ -1137,6 +1137,15 @@ final class TgnetConstructorMappingResolver {
             String dialogBase,
             Integer matchedCtor) {
         if (dialogSubDesc == null || dialogBase == null) return;
+        if (!MappingContext.hasFieldNamed(scanner, dialogBase, "pinned")
+                || !MappingContext.hasFieldNamed(scanner, dialogBase, "unread_mark")) {
+            List<String> bools = collectDistinctReadFieldsInSerialize(scanner, dialogSubDesc, dialogBase, "Z");
+            // MTProto TL_dialog wire order: [0]=pinned (flag 4), [1]=unread_mark (flag 8)
+            if (bools.size() >= 2) {
+                ctx.addField("TLRPC$Dialog", "pinned", bools.get(0));
+                ctx.addField("TLRPC$Dialog", "unread_mark", bools.get(1));
+            }
+        }
         if (MappingContext.hasFieldNamed(scanner, dialogBase, "read_inbox_max_id")
                 && MappingContext.hasFieldNamed(scanner, dialogBase, "read_outbox_max_id")
                 && MappingContext.hasFieldNamed(scanner, dialogBase, "unread_count")
@@ -1242,10 +1251,14 @@ final class TgnetConstructorMappingResolver {
         if (chatFullBaseDesc == null && channelFullSubDesc != null) {
             chatFullBaseDesc = findTlBaseClass(scanner, channelFullSubDesc, tlObjectDesc);
         }
+        if (chatFullBaseDesc != null) {
+            ctx.addClass(ClassNames.TLRPC_CHAT_FULL, chatFullBaseDesc);
+        }
         if (chatFullBaseDesc != null
                 && (!MappingContext.hasFieldNamed(scanner, chatFullBaseDesc, "read_inbox_max_id")
                 || !MappingContext.hasFieldNamed(scanner, chatFullBaseDesc, "unread_count")
-                || !MappingContext.hasFieldNamed(scanner, chatFullBaseDesc, "id"))) {
+                || !MappingContext.hasFieldNamed(scanner, chatFullBaseDesc, "id")
+                || !MappingContext.hasFieldNamed(scanner, chatFullBaseDesc, "linked_chat_id"))) {
             resolveChannelFullReadFields(ctx, scanner, channelFullSubDesc, chatFullBaseDesc);
         }
 
@@ -1406,6 +1419,14 @@ final class TgnetConstructorMappingResolver {
         if (channelFullSubDesc == null) return;
         DexScanner.MethodInfo ser = findSerializeMethod(scanner, channelFullSubDesc);
         if (ser == null) return;
+        List<String> longs = collectDistinctReadFieldsInSerialize(
+                scanner, channelFullSubDesc, chatFullBaseDesc, "J");
+        // MTProto TL_channelFull serializeToStream J order: [0]=id, [1]=migrated_from_chat_id, [2]=linked_chat_id
+        if (MappingContext.hasFieldNamed(scanner, chatFullBaseDesc, "linked_chat_id")) {
+            ctx.addField("TLRPC$ChatFull", "linked_chat_id", "linked_chat_id");
+        } else if (longs.size() >= 3) {
+            ctx.addField("TLRPC$ChatFull", "linked_chat_id", longs.get(2));
+        }
         List<DexScanner.FieldInfo> reads = scanner.getReadInstanceFieldsInMethod(
                 channelFullSubDesc, ser.name, ser.paramDescs, chatFullBaseDesc);
         String flagsField = null;

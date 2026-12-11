@@ -54,6 +54,7 @@ public class ClassNames {
     public static final String TL_MESSAGES_READ_SAVED_HISTORY = "org.telegram.tgnet.TLRPC$TL_messages_readSavedHistory";
     public static final String SHARED_CONFIG = "org.telegram.messenger.SharedConfig";
     public static final String TLRPC_CHAT = "org.telegram.tgnet.TLRPC$Chat";
+    public static final String TLRPC_CHAT_FULL = "org.telegram.tgnet.TLRPC$ChatFull";
     public static final String TLRPC_USER_FULL = "org.telegram.tgnet.TLRPC$UserFull";
     public static final String CHAT_MESSAGE_CELL_DELEGATE = "org.telegram.ui.ChatActivity$ChatMessageCellDelegate";
     public static final String FILE_LOADER = "org.telegram.messenger.FileLoader";

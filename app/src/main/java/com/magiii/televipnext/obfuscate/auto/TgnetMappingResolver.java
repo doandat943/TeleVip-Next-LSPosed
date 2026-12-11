@@ -318,6 +318,7 @@ final class TgnetMappingResolver {
                 }
 
                 if (chatFullDesc != null) {
+                    ctx.addClass(ClassNames.TLRPC_CHAT_FULL, chatFullDesc);
                     for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, m.name, m.paramDescs, chatFullDesc)) {
                         if (rf.typeDesc != null && rf.typeDesc.startsWith("L")
                                 && !rf.typeDesc.startsWith("Ljava/") && !rf.typeDesc.startsWith("Landroid/")) {
@@ -397,6 +398,24 @@ final class TgnetMappingResolver {
             }
             if (curChatField != null) {
                 ctx.addField("ChatActivity", "currentChat", curChatField);
+            }
+        }
+
+        if (chatActDesc != null) {
+            String chatFullDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT_FULL);
+            if (!MappingContext.hasClass(scanner, chatFullDesc)) {
+                chatFullDesc = "Lorg/telegram/tgnet/TLRPC$ChatFull;";
+            }
+            String curChatInfoField = null;
+            if (MappingContext.hasFieldNamed(scanner, chatActDesc, "chatInfo")) {
+                curChatInfoField = "chatInfo";
+            } else if (MappingContext.hasFieldNamed(scanner, chatActDesc, "currentChatInfo")) {
+                curChatInfoField = "currentChatInfo";
+            } else if (MappingContext.hasClass(scanner, chatFullDesc)) {
+                curChatInfoField = scanner.findSingleField(chatActDesc, false, chatFullDesc);
+            }
+            if (curChatInfoField != null) {
+                ctx.addField("ChatActivity", "currentChatInfo", curChatInfoField);
             }
         }
     }

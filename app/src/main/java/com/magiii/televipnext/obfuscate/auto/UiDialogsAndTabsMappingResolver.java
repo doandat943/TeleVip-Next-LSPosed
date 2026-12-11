@@ -1259,7 +1259,7 @@ final class UiDialogsAndTabsMappingResolver {
                     && !"prepareFragmentToSlide".equals(m.name) && setViewVisibleMethod != null) {
                 for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(mainTabsDesc, m.name, m.paramDescs, null)) {
                     if (setViewVisibleMethod.equals(ref.name) && ref.paramDescs.length == 3
-                            && (animLinearDesc.equals(ref.ownerDesc) || "Lorg/telegram/ui/Components/AnimatedLinearLayout;".equals(ref.ownerDesc))) {
+                            && isAnimatedLinearOwner(scanner, ref.ownerDesc, animLinearDesc)) {
                         checkCallTabMethod = m.name;
                         checkCallTabParams = m.paramDescs;
                         break;
@@ -1332,7 +1332,7 @@ final class UiDialogsAndTabsMappingResolver {
                 }
                 for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(mainTabsDesc, m.name, m.paramDescs, null)) {
                     if (setViewVisibleMethod.equals(ref.name) && ref.paramDescs.length == 3
-                            && (animLinearDesc.equals(ref.ownerDesc) || "Lorg/telegram/ui/Components/AnimatedLinearLayout;".equals(ref.ownerDesc))) {
+                            && isAnimatedLinearOwner(scanner, ref.ownerDesc, animLinearDesc)) {
                         checkCallTabMethod = m.name;
                         checkCallTabParams = m.paramDescs;
                         break;
@@ -1345,7 +1345,7 @@ final class UiDialogsAndTabsMappingResolver {
             int setVisCalls = 0;
             for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(mainTabsDesc, checkCallTabMethod, checkCallTabParams, null)) {
                 if (setViewVisibleMethod.equals(ref.name) && ref.paramDescs.length == 3
-                        && (animLinearDesc.equals(ref.ownerDesc) || "Lorg/telegram/ui/Components/AnimatedLinearLayout;".equals(ref.ownerDesc))) {
+                        && isAnimatedLinearOwner(scanner, ref.ownerDesc, animLinearDesc)) {
                     setVisCalls++;
                 }
             }
@@ -1470,27 +1470,24 @@ final class UiDialogsAndTabsMappingResolver {
         }
     }
 
+    private static boolean isAnimatedLinearOwner(DexScanner scanner, String ownerDesc, String animLinearDesc) {
+        if (ownerDesc == null) return false;
+        return ownerDesc.equals(animLinearDesc)
+                || "Lorg/telegram/ui/Components/AnimatedLinearLayout;".equals(ownerDesc)
+                || (animLinearDesc != null && scanner.isSubclassOf(ownerDesc, animLinearDesc));
+    }
+
     private static void resolveNewsFeedGates(MappingContext ctx, DexScanner scanner, String mainTabsDesc) {
         String msgCtrlDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGES_CONTROLLER);
         if (msgCtrlDesc == null || mainTabsDesc == null) return;
 
         Set<String> calledBoolMethods = new LinkedHashSet<>();
         for (DexScanner.MethodInfo m : scanner.getMethods(mainTabsDesc)) {
-            if (!"onFragmentCreate".equals(m.name) || m.paramDescs.length != 0) continue;
+            if (m.codeOff == 0) continue;
             for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
                     mainTabsDesc, m.name, m.paramDescs, msgCtrlDesc)) {
                 if ("Z".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
                     calledBoolMethods.add(ref.name);
-                }
-            }
-        }
-        if (calledBoolMethods.isEmpty()) {
-            for (DexScanner.MethodInfo m : scanner.getMethods(mainTabsDesc)) {
-                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                        mainTabsDesc, m.name, m.paramDescs, msgCtrlDesc)) {
-                    if ("Z".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
-                        calledBoolMethods.add(ref.name);
-                    }
                 }
             }
         }

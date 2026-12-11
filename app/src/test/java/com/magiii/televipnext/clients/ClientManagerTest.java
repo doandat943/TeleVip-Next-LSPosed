@@ -8,6 +8,7 @@ import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class ClientManagerTest {
@@ -59,7 +60,7 @@ public class ClientManagerTest {
         assertEquals("13.2.2", ClientManager.Client.Nagram.getMaxTestedVersion());
         assertEquals("13.2.2", ClientManager.Client.Cherrygram.getMaxTestedVersion());
         assertEquals("13.4.4", ClientManager.Client.Nekogram.getMaxTestedVersion());
-        assertEquals("13.2.2.2", ClientManager.Client.Telegraph.getMaxTestedVersion());
+        assertEquals("13.4.6.0", ClientManager.Client.Telegraph.getMaxTestedVersion());
         assertEquals("13.2.3.0", ClientManager.Client.forkgram.getMaxTestedVersion());
         assertEquals("13.4.7.0", ClientManager.Client.forkgramBeta.getMaxTestedVersion());
         assertEquals("org.forkclient.messenger.beta", ClientManager.Client.forkgramBeta.getPackageName());
@@ -72,7 +73,7 @@ public class ClientManagerTest {
         assertEquals("13.2.2-2", ClientManager.Client.Momogram.getMaxTestedVersion());
         assertEquals("13.2.2", ClientManager.Client.iMe.getMaxTestedVersion());
         assertEquals("13.2.2", ClientManager.Client.iMeWeb.getMaxTestedVersion());
-        assertEquals("13.2.2", ClientManager.Client.NagramXF.getMaxTestedVersion());
+        assertEquals("13.4.4", ClientManager.Client.NagramXF.getMaxTestedVersion());
         assertEquals("1.66.1", ClientManager.Client.Nicegram.getMaxTestedVersion());
         assertEquals("13.3.2", ClientManager.Client.XPlus.getMaxTestedVersion());
         assertEquals("1.9.0.5.0", ClientManager.Client.Turrit.getMaxTestedVersion());
@@ -80,5 +81,25 @@ public class ClientManagerTest {
         assertEquals("13.2.2", ClientManager.Client.ExteraGram.getMaxTestedVersion());
         assertEquals("13.4.0", ClientManager.Client.EntinyGram.getMaxTestedVersion());
         assertEquals("ua.entaytion.entinygram", ClientManager.Client.EntinyGram.getPackageName());
+        assertEquals("nu.gpu.nagram", ClientManager.Client.NagramX.getPackageName());
+        assertEquals("13.4.4", ClientManager.Client.NagramX.getMaxTestedVersion());
+    }
+
+    @Test
+    public void findClientResolvesExactAndClonePackages() {
+        assertEquals(ClientManager.Client.TelegramWeb,
+                ClientManager.findClient("org.telegram.messenger.web.clone"));
+        assertEquals(ClientManager.Client.Nagram,
+                ClientManager.findClient("xyz.nextalone.nagram.clone2"));
+        assertEquals(ClientManager.Client.NagramX,
+                ClientManager.findClient("nu.gpu.nagram.clone"));
+        assertEquals(ClientManager.Client.Telegram,
+                ClientManager.findClient("org.telegram.messenger_clone"));
+        assertEquals(ClientManager.Client.NagramX,
+                ClientManager.findClient("com.dual.nu.gpu.nagram"));
+        assertTrue(ClientManager.is(ClientManager.Client.NagramX, "nu.gpu.nagram.clone"));
+        assertNull(ClientManager.findClient("com.example.unknown"));
+        assertNull(ClientManager.findClient(""));
+        assertNull(ClientManager.findClient(null));
     }
 }

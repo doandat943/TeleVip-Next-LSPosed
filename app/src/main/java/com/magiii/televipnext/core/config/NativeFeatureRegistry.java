@@ -1087,6 +1087,7 @@ public final class NativeFeatureRegistry {
         Map<String, NativeFeatureTarget> nxfMap = REGISTRY.get(ClientManager.Client.NagramXF);
         if (nxfMap == null || nxfMap.isEmpty()) return;
         registerShared(new java.util.LinkedHashMap<>(nxfMap),
+                ClientManager.Client.NagramX,
                 ClientManager.Client.NagramXTurbo,
                 ClientManager.Client.NagramXTurboAlt,
                 ClientManager.Client.NXGram);

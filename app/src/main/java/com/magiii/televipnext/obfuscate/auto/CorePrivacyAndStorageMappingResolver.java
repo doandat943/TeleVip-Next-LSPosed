@@ -413,7 +413,7 @@ final class CorePrivacyAndStorageMappingResolver {
             }
         }
 
-        // getRestrictedLanguages() -> Set<String> (references "do_not_translate" pref key)
+        // getRestrictedLanguages() -> Set<String> (references "do_not_translate" pref key on older clients)
         String restrictedLangsM = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
             if (m.paramDescs.length == 0
@@ -426,6 +426,130 @@ final class CorePrivacyAndStorageMappingResolver {
         if (restrictedLangsM != null) {
             ctx.addMethod("TranslateController", "getRestrictedLanguages", restrictedLangsM);
         }
+
+        // isLanguageRestricted(String) -> Z (TG 13.4+ replacement for per-message translate gate)
+        String isLangRestricted = MappingContext.hasMethodNamed(scanner, tcDesc, "isLanguageRestricted")
+                ? "isLanguageRestricted"
+                : null;
+        if (isLangRestricted == null) {
+            List<DexScanner.MethodInfo> strBoolCands = new ArrayList<>();
+            for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+                if (!m.isStatic && "Z".equals(m.returnDesc)
+                        && m.paramDescs.length == 1 && "Ljava/lang/String;".equals(m.paramDescs[0])) {
+                    strBoolCands.add(m);
+                }
+            }
+            if (strBoolCands.size() == 1) {
+                isLangRestricted = strBoolCands.get(0).name;
+            } else {
+                for (DexScanner.MethodInfo m : strBoolCands) {
+                    if (callsAndroidTextUtilsEquals(scanner, tcDesc, m)) {
+                        isLangRestricted = m.name;
+                        break;
+                    }
+                }
+            }
+        }
+        if (isLangRestricted != null) {
+            ctx.addMethod("TranslateController", "isLanguageRestricted", isLangRestricted);
+        }
+
+        // isContextTranslateEnabled() -> Z (reads "translate_button" pref)
+        String isContextEnabled = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+            if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0
+                    && ("isContextTranslateEnabled".equals(m.name) || m.usesString("translate_button"))) {
+                isContextEnabled = m.name;
+                if ("isContextTranslateEnabled".equals(m.name)) break;
+            }
+        }
+        if (isContextEnabled != null) {
+            ctx.addMethod("TranslateController", "isContextTranslateEnabled", isContextEnabled);
+        }
+
+        // isDialogTranslatable(long) -> Z & isTranslateDialogHidden(long) -> Z
+        String isDialogTranslatable = MappingContext.hasMethodNamed(scanner, tcDesc, "isDialogTranslatable")
+                ? "isDialogTranslatable"
+                : null;
+        String isDialogHidden = MappingContext.hasMethodNamed(scanner, tcDesc, "isTranslateDialogHidden")
+                ? "isTranslateDialogHidden"
+                : null;
+        String getClientUidMethod = ctx.methodMap.get("UserConfig#getClientUserId");
+        String chatFullDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT_FULL);
+        String msgCtrlDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGES_CONTROLLER);
+        String getChatFullMethod = ctx.methodMap.get("MessagesController#getChatFull");
+
+        for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+            if (m.isStatic || !"Z".equals(m.returnDesc)
+                    || m.paramDescs.length != 1 || !"J".equals(m.paramDescs[0])) {
+                continue;
+            }
+            if (isDialogHidden == null) {
+                if (m.readsFieldNamed("translations_disabled")
+                        || (getChatFullMethod != null && msgCtrlDesc != null
+                                && callsMethodNamed(scanner, tcDesc, m, msgCtrlDesc, getChatFullMethod)
+                                && callsSetContains(scanner, tcDesc, m)
+                                && !callsMethodNamed(scanner, tcDesc, m, tcDesc, feat1)
+                                && !(userConfigDesc != null && getClientUidMethod != null
+                                        && callsMethodNamed(scanner, tcDesc, m, userConfigDesc, getClientUidMethod)))) {
+                    isDialogHidden = m.name;
+                    continue;
+                }
+            }
+            if (isDialogTranslatable == null) {
+                boolean hasFeat1 = feat1 == null || callsMethodNamed(scanner, tcDesc, m, tcDesc, feat1);
+                boolean hasUid = userConfigDesc != null && getClientUidMethod != null
+                        && callsMethodNamed(scanner, tcDesc, m, userConfigDesc, getClientUidMethod);
+                if (hasFeat1 && hasUid && !m.readsFieldNamed("translations_disabled")) {
+                    isDialogTranslatable = m.name;
+                }
+            }
+        }
+        if (isDialogHidden == null && chatFullDesc != null && msgCtrlDesc != null && getChatFullMethod != null) {
+            // Fallback for tgnet-obfuscated forks: only isTranslateDialogHidden reads ChatFull boolean + calls getChatFull + HashSet.contains
+            for (DexScanner.MethodInfo m : scanner.getMethods(tcDesc)) {
+                if (m.isStatic || !"Z".equals(m.returnDesc)
+                        || m.paramDescs.length != 1 || !"J".equals(m.paramDescs[0])) {
+                    continue;
+                }
+                if (callsMethodNamed(scanner, tcDesc, m, msgCtrlDesc, getChatFullMethod)
+                        && !callsMethodNamed(scanner, tcDesc, m, tcDesc, feat1)) {
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(tcDesc, m.name, m.paramDescs, chatFullDesc)) {
+                        if ("Z".equals(rf.typeDesc)) {
+                            isDialogHidden = m.name;
+                            break;
+                        }
+                    }
+                    if (isDialogHidden != null) break;
+                }
+            }
+        }
+        if (isDialogTranslatable != null) {
+            ctx.addMethod("TranslateController", "isDialogTranslatable", isDialogTranslatable);
+        }
+        if (isDialogHidden != null) {
+            ctx.addMethod("TranslateController", "isTranslateDialogHidden", isDialogHidden);
+        }
+    }
+
+    private static boolean callsSetContains(
+            DexScanner scanner, String ownerDesc, DexScanner.MethodInfo m) {
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(ownerDesc, m.name, m.paramDescs, null)) {
+            if ("contains".equals(ref.name)
+                    && ("Ljava/util/HashSet;".equals(ref.ownerDesc) || "Ljava/util/Set;".equals(ref.ownerDesc))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean callsAndroidTextUtilsEquals(
+            DexScanner scanner, String ownerDesc, DexScanner.MethodInfo m) {
+        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                ownerDesc, m.name, m.paramDescs, "Landroid/text/TextUtils;")) {
+            if ("equals".equals(ref.name)) return true;
+        }
+        return false;
     }
 
     private static boolean callsMethodNamed(
