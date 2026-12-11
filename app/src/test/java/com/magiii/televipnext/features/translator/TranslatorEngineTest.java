@@ -275,4 +275,39 @@ public class TranslatorEngineTest {
         assertEquals(TranslatorConfig.PROVIDER_OPENAI, safeLocal.provider);
         assertFalse("Local LLM on Secret chat must disable cloud autoFallback", safeLocal.autoFallback);
     }
+
+    @Test
+    public void stateDefaultsAndCopyPreserveGlobalAndComposeTranslateToggles() {
+        State def = new State();
+        assertTrue(def.forceGlobalTranslate);
+        assertTrue(def.showComposeTranslateButton);
+
+        def.forceGlobalTranslate = false;
+        def.showComposeTranslateButton = false;
+        State copied = def.copy();
+        assertFalse(copied.forceGlobalTranslate);
+        assertFalse(copied.showComposeTranslateButton);
+    }
+
+    @Test
+    public void composeTranslateButtonLayoutAvoidsAttachOverlapAndRestoresPadding() {
+        // Paperclip visible (e.g. 144px = 48dp): button clears attach strip completely
+        assertEquals(144, ComposeTranslateHooks.computeComposeButtonMarginEnd(144, 18));
+        // Paperclip + AI/notify visible (288px): button clears full trailing strip
+        assertEquals(288, ComposeTranslateHooks.computeComposeButtonMarginEnd(288, 18));
+        // No trailing buttons visible: falls back to idle gap
+        assertEquals(18, ComposeTranslateHooks.computeComposeButtonMarginEnd(0, 18));
+
+        // EditText padding clears 文A + gap beyond EditText's 48dp marginEnd
+        assertEquals(114, ComposeTranslateHooks.computeEditTextPaddingEnd(0, 144, 144, 96, 18, true));
+        // When attachLayout is hidden (etMarginEnd=0), padding clears idle gap + 文A + textGap
+        assertEquals(132, ComposeTranslateHooks.computeEditTextPaddingEnd(0, 0, 18, 96, 18, true));
+        // When draft cleared (btnVisible=false), original base padding is restored
+        assertEquals(12, ComposeTranslateHooks.computeEditTextPaddingEnd(12, 144, 144, 96, 18, false));
+
+        // Vertical centering inside 44dp (110px) and 48dp (120px) composer rows with 26dp (65px) button
+        assertEquals(22, ComposeTranslateHooks.computeComposeButtonBottomMargin(110, 65, 22));
+        assertEquals(27, ComposeTranslateHooks.computeComposeButtonBottomMargin(120, 65, 22));
+        assertEquals(22, ComposeTranslateHooks.computeComposeButtonBottomMargin(0, 65, 22));
+    }
 }

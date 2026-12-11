@@ -8,10 +8,14 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
+import android.text.TextWatcher;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -56,9 +60,11 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Translate Before Send (composer draft translation + per-chat outgoing auto-translate):
@@ -78,12 +84,19 @@ public final class ComposeTranslateHooks {
     private static final int MAX_CHATS_STORED = 200;
 
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "tv-compose-tr");
         t.setDaemon(true);
         return t;
     });
+
+    private static final class MainHandlerHolder {
+        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
+    }
+
+    private static void postMain(Runnable r) {
+        MainHandlerHolder.INSTANCE.post(r);
+    }
 
     private static volatile boolean initialized = false;
     private static volatile Method sendParamsMethodObj;
@@ -227,12 +240,24 @@ public final class ComposeTranslateHooks {
                     pruneDeadChatFragments();
                     ACTIVE_CHAT_FRAGMENTS.put(dialogId, new WeakReference<>(param.thisObject));
 
-                    if (!isActive()) return;
+                    if (!isActive() && !(TranslatorHooks.isFeatureEnabled() && TranslatorConfig.getState().showComposeTranslateButton)) {
+                        return;
+                    }
                     int account = chat.getCurrentAccount();
                     if (TranslatorHooks.preparePrivacySafeState(account, dialogId, TranslatorConfig.getMutableCopy()) == null) {
                         return;
                     }
 
+                    if (TranslatorConfig.getState().showComposeTranslateButton) {
+                        Object enterView = readMappedObject(param.thisObject, "ChatActivity", "chatActivityEnterView");
+                        if (enterView instanceof View) {
+                            final Object chatFragRef = param.thisObject;
+                            ((View) enterView).post(() ->
+                                    attachComposeTranslateButton((View) enterView, chatFragRef, account, dialogId));
+                        }
+                    }
+
+                    if (!isActive()) return;
                     ActionBarMenuItem headerItem = chat.getHeaderItem();
                     if (headerItem.getActionBarMenuItem() != null) {
                         int icon = SettingsIconResolver.resolveDrawableId("msg_translate", "msg_language", "msg_edit");
@@ -392,7 +417,7 @@ public final class ComposeTranslateHooks {
                                 return;
                             }
                             if (reviewFirst) {
-                                MAIN.post(() -> {
+                                postMain(() -> {
                                     EditText editText = findComposerEditText(peer);
                                     if (editText != null) {
                                         LAST_TRANSLATED_DRAFT.put(peer, translated);
@@ -426,7 +451,7 @@ public final class ComposeTranslateHooks {
     private static void dispatchOriginal(Object helperInstance, Object paramsObj) {
         Method m = sendParamsMethodObj;
         if (m == null || helperInstance == null || paramsObj == null) return;
-        MAIN.post(() -> {
+        postMain(() -> {
             try {
                 synchronized (BYPASS_PARAMS) {
                     BYPASS_PARAMS.add(paramsObj);
@@ -476,35 +501,7 @@ public final class ComposeTranslateHooks {
                             showShortToast(Translator.get(Keys.TranslatorBeforeSendEmpty));
                             return;
                         }
-                        State rawSt = TranslatorConfig.getMutableCopy();
-                        rawSt.targetLangOverride = langRef[0];
-                        final State safeSt = TranslatorHooks.preparePrivacySafeState(account, dialogId, rawSt);
-                        if (safeSt == null) {
-                            showShortToast(Translator.get(Keys.AiCatchupPrivacyBlocked));
-                            return;
-                        }
-                        final EditText targetEt = et;
-                        final String targetLang = langRef[0];
-                        sheet.dismiss();
-                        EXECUTOR.execute(() -> {
-                            try {
-                                TranslationResponse res = TranslatorEngine.translateSingle(safeSt, draft, targetLang);
-                                String translated = res.texts != null && !res.texts.isEmpty() ? res.texts.get(0) : "";
-                                if (translated != null && !translated.trim().isEmpty()) {
-                                    MAIN.post(() -> {
-                                        LAST_TRANSLATED_DRAFT.put(dialogId, translated);
-                                        setComposerTextClamped(targetEt, translated);
-                                        showShortToast(String.format(
-                                                Locale.getDefault(),
-                                                Translator.get(Keys.TranslatorBeforeSendToast),
-                                                targetLang.toUpperCase(Locale.US)));
-                                    });
-                                }
-                            } catch (Throwable err) {
-                                Logger.e(err);
-                                showShortToast(err.getMessage() != null ? err.getMessage() : "Translate failed");
-                            }
-                        });
+                        translateDraftInPlace(chatFrag, et, account, dialogId, langRef[0], sheet::dismiss, null);
                     });
 
             UiSheetComponents.addToggleRow(activity, p, null, rtl, draftCard,
@@ -604,6 +601,354 @@ public final class ComposeTranslateHooks {
         return findComposerEditTextForFragment(chatFrag);
     }
 
+    private static final String TAG_COMPOSE_TR_BTN = "tv_compose_translate_btn";
+    private static final Set<EditText> WATCHED_EDIT_TEXTS =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static final Map<EditText, Integer> BASE_EDIT_TEXT_PAD_END =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<EditText, Integer> LAST_APPLIED_PAD_END =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Set<View> WATCHED_LAYOUT_VIEWS =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static final Set<ViewGroup> WATCHED_PRE_DRAW_PARENTS =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+
+    static int computeComposeButtonMarginEnd(int maxTrailingOccupiedPx, int idleGapPx) {
+        return maxTrailingOccupiedPx > 0 ? maxTrailingOccupiedPx : Math.max(0, idleGapPx);
+    }
+
+    static int computeComposeButtonBottomMargin(int referenceRowHeightPx, int btnHeightPx, int fallbackMarginPx) {
+        if (referenceRowHeightPx <= btnHeightPx || referenceRowHeightPx <= 0) {
+            return Math.max(0, fallbackMarginPx);
+        }
+        return Math.max(0, (referenceRowHeightPx - btnHeightPx) / 2);
+    }
+
+    static int computeEditTextPaddingEnd(
+            int basePadEndPx,
+            int etMarginEndPx,
+            int btnMarginEndPx,
+            int btnWidthPx,
+            int textGapPx,
+            boolean btnVisible) {
+        if (!btnVisible) {
+            return Math.max(0, basePadEndPx);
+        }
+        int requiredFromParentEnd = Math.max(0, btnMarginEndPx) + Math.max(0, btnWidthPx) + Math.max(0, textGapPx);
+        int neededPadding = requiredFromParentEnd - Math.max(0, etMarginEndPx);
+        return Math.max(Math.max(0, basePadEndPx), neededPadding);
+    }
+
+    private static int measureComposerRowHeightPx(ViewGroup parent, EditText et, View btn, int maxRowHeightPx) {
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View sibling = parent.getChildAt(i);
+            if (sibling == et || sibling == btn) continue;
+            if (sibling.getVisibility() == View.VISIBLE) {
+                int h = sibling.getHeight();
+                if (h > 0 && h <= maxRowHeightPx) {
+                    return h;
+                }
+            }
+        }
+        int parentH = parent.getHeight();
+        return parentH > 0 ? Math.min(parentH, maxRowHeightPx) : 0;
+    }
+
+    private static int[] computeDesiredBtnMargins(
+            ViewGroup parent, EditText et, View btn, int btnH, int fallbackBottomMargin, int idleGapPx, int maxRowHeightPx) {
+        int marginEnd = computeComposeButtonMarginEnd(measureTrailingSiblingsExtentPx(parent, et, btn), idleGapPx);
+        int bottomMargin = computeComposeButtonBottomMargin(
+                measureComposerRowHeightPx(parent, et, btn, maxRowHeightPx), btnH, fallbackBottomMargin);
+        return new int[]{marginEnd, bottomMargin};
+    }
+
+    private static boolean hasVisibleDescendant(ViewGroup group) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.getVisibility() == View.VISIBLE && child.getAlpha() > 0.05f && child.getWidth() > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int measureTrailingSiblingsExtentPx(ViewGroup parent, EditText et, View btn) {
+        int parentWidth = parent.getWidth();
+        if (parentWidth <= 0) return 0;
+        boolean rtl = parent.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        int maxExtent = 0;
+        int halfParent = parentWidth / 2;
+        int fullThreshold = (parentWidth * 2) / 3;
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View sibling = parent.getChildAt(i);
+            if (sibling == et || sibling == btn) continue;
+            if (sibling.getVisibility() != View.VISIBLE
+                    || sibling.getAlpha() <= 0.05f
+                    || sibling.getWidth() <= 0
+                    || sibling.getHeight() <= 0) {
+                continue;
+            }
+            if (sibling.getWidth() >= fullThreshold) continue;
+            if (sibling instanceof ViewGroup && !hasVisibleDescendant((ViewGroup) sibling)) continue;
+
+            int extent;
+            if (!rtl) {
+                if (sibling.getLeft() < halfParent) continue;
+                extent = parentWidth - Math.round(sibling.getLeft() + sibling.getTranslationX());
+            } else {
+                if (sibling.getRight() > halfParent) continue;
+                extent = Math.round(sibling.getRight() + sibling.getTranslationX());
+            }
+            if (extent < 0) extent = 0;
+            if (extent > halfParent) extent = halfParent;
+            if (extent > maxExtent) maxExtent = extent;
+        }
+        return maxExtent;
+    }
+
+    private static boolean translateDraftInPlace(
+            Object chatFrag,
+            EditText et,
+            int account,
+            long dialogId,
+            String targetLang,
+            Runnable onBeforeStart,
+            Runnable onFinishUi) {
+        Editable editable = et != null ? et.getText() : null;
+        String draft = editable != null ? editable.toString() : "";
+        if (draft.trim().isEmpty()) {
+            showShortToast(Translator.get(Keys.TranslatorBeforeSendEmpty));
+            return false;
+        }
+        State rawSt = TranslatorConfig.getMutableCopy();
+        rawSt.targetLangOverride = targetLang;
+        final State safeSt = TranslatorHooks.preparePrivacySafeState(account, dialogId, rawSt);
+        if (safeSt == null) {
+            showShortToast(Translator.get(Keys.AiCatchupPrivacyBlocked));
+            return false;
+        }
+        if (onBeforeStart != null) onBeforeStart.run();
+        EXECUTOR.execute(() -> {
+            try {
+                TranslationResponse res = TranslatorEngine.translateSingle(safeSt, draft, targetLang);
+                String translated = res.texts != null && !res.texts.isEmpty() ? res.texts.get(0) : "";
+                if (translated != null && !translated.trim().isEmpty()) {
+                    postMain(() -> {
+                        LAST_TRANSLATED_DRAFT.put(dialogId, translated);
+                        setComposerTextClamped(et, translated);
+                        showShortToast(String.format(
+                                Locale.getDefault(),
+                                Translator.get(Keys.TranslatorBeforeSendToast),
+                                targetLang.toUpperCase(Locale.US)));
+                    });
+                }
+            } catch (Throwable err) {
+                Logger.e(err);
+                showShortToast(err.getMessage() != null ? err.getMessage() : "Translate failed");
+            } finally {
+                if (onFinishUi != null) {
+                    postMain(onFinishUi);
+                }
+            }
+        });
+        return true;
+    }
+
+    private static void attachComposeTranslateButton(View enterView, Object chatFrag, int account, long dialogId) {
+        if (!(enterView instanceof ViewGroup)) return;
+        EditText et = findPrimaryEditText((ViewGroup) enterView);
+        if (et == null) return;
+        ViewGroup parent = et.getParent() instanceof ViewGroup ? (ViewGroup) et.getParent() : null;
+        if (parent == null) return;
+
+        Context ctx = parent.getContext();
+        final int btnW = UiSheetComponents.dp(ctx, 32);
+        final int btnH = UiSheetComponents.dp(ctx, 26);
+        final int fallbackBottomMargin = UiSheetComponents.dp(ctx, 11);
+        final int maxRowHeightPx = UiSheetComponents.dp(ctx, 56);
+        final int textGapPx = UiSheetComponents.dp(ctx, 6);
+        final int idleGapPx = UiSheetComponents.dp(ctx, 6);
+
+        TextView existing = parent.findViewWithTag(TAG_COMPOSE_TR_BTN);
+        TextView btn = existing != null ? existing : createComposeTranslateBadgeButton(ctx);
+        if (existing == null) {
+            if (parent instanceof LinearLayout) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(btnW, btnH);
+                lp.gravity = Gravity.BOTTOM;
+                lp.bottomMargin = fallbackBottomMargin;
+                lp.setMarginStart(UiSheetComponents.dp(ctx, 4));
+                lp.setMarginEnd(UiSheetComponents.dp(ctx, 4));
+                int etIdx = parent.indexOfChild(et);
+                parent.addView(btn, etIdx >= 0 ? etIdx + 1 : parent.getChildCount(), lp);
+            } else if (parent instanceof FrameLayout) {
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(btnW, btnH, Gravity.END | Gravity.BOTTOM);
+                lp.bottomMargin = fallbackBottomMargin;
+                lp.setMarginEnd(idleGapPx);
+                parent.addView(btn, lp);
+            } else {
+                return;
+            }
+        }
+
+        final AtomicBoolean pendingSync = new AtomicBoolean(false);
+        final Runnable syncLayout = () -> {
+            pendingSync.set(false);
+            boolean show = TranslatorHooks.isFeatureEnabled()
+                    && TranslatorConfig.getState().showComposeTranslateButton
+                    && et.getText() != null
+                    && !et.getText().toString().trim().isEmpty();
+            int targetVis = show ? View.VISIBLE : View.GONE;
+            if (btn.getVisibility() != targetVis) {
+                btn.setVisibility(targetVis);
+            }
+            if (parent instanceof FrameLayout && btn.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+                FrameLayout.LayoutParams btnLp = (FrameLayout.LayoutParams) btn.getLayoutParams();
+                int[] want = computeDesiredBtnMargins(
+                        parent, et, btn, btnH, fallbackBottomMargin, idleGapPx, maxRowHeightPx);
+                int desiredMarginEnd = want[0];
+                int desiredBottomMargin = want[1];
+                if (btnLp.getMarginEnd() != desiredMarginEnd || btnLp.bottomMargin != desiredBottomMargin) {
+                    btnLp.setMarginEnd(desiredMarginEnd);
+                    btnLp.bottomMargin = desiredBottomMargin;
+                    btn.setLayoutParams(btnLp);
+                }
+
+                int currentPadEnd = et.getPaddingEnd();
+                Integer lastApplied = LAST_APPLIED_PAD_END.get(et);
+                if (lastApplied == null || lastApplied != currentPadEnd) {
+                    BASE_EDIT_TEXT_PAD_END.put(et, currentPadEnd);
+                }
+                Integer savedPad = BASE_EDIT_TEXT_PAD_END.get(et);
+                int basePadEnd = savedPad != null ? savedPad : currentPadEnd;
+
+                boolean rtl = parent.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+                int etEdgeGapPx;
+                if (et.getWidth() > 0 && parent.getWidth() > 0) {
+                    etEdgeGapPx = !rtl
+                            ? Math.max(0, parent.getWidth() - et.getRight())
+                            : Math.max(0, et.getLeft());
+                } else {
+                    ViewGroup.LayoutParams rawEtLp = et.getLayoutParams();
+                    if (rawEtLp instanceof ViewGroup.MarginLayoutParams) {
+                        ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) rawEtLp;
+                        etEdgeGapPx = Math.max(0, mlp.isMarginRelative()
+                                ? mlp.getMarginEnd()
+                                : (rtl ? mlp.leftMargin : mlp.rightMargin));
+                    } else {
+                        etEdgeGapPx = 0;
+                    }
+                }
+
+                int desiredPadEnd = computeEditTextPaddingEnd(
+                        basePadEnd, etEdgeGapPx, desiredMarginEnd, btnW, textGapPx, show);
+                if (show) {
+                    if (currentPadEnd != desiredPadEnd) {
+                        et.setPaddingRelative(
+                                et.getPaddingStart(), et.getPaddingTop(), desiredPadEnd, et.getPaddingBottom());
+                    }
+                    LAST_APPLIED_PAD_END.put(et, desiredPadEnd);
+                } else {
+                    if (lastApplied != null && currentPadEnd == lastApplied && currentPadEnd != basePadEnd) {
+                        et.setPaddingRelative(
+                                et.getPaddingStart(), et.getPaddingTop(), basePadEnd, et.getPaddingBottom());
+                    }
+                    LAST_APPLIED_PAD_END.remove(et);
+                }
+            }
+        };
+        syncLayout.run();
+        if (pendingSync.compareAndSet(false, true)) {
+            parent.post(syncLayout);
+        }
+
+        if (parent instanceof FrameLayout) {
+            View.OnLayoutChangeListener relayoutListener =
+                    (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                        if ((left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom)
+                                && pendingSync.compareAndSet(false, true)) {
+                            parent.post(syncLayout);
+                        }
+                    };
+            if (WATCHED_LAYOUT_VIEWS.add(parent)) {
+                parent.addOnLayoutChangeListener(relayoutListener);
+            }
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                View sibling = parent.getChildAt(i);
+                if (sibling != et && sibling != btn && WATCHED_LAYOUT_VIEWS.add(sibling)) {
+                    sibling.addOnLayoutChangeListener(relayoutListener);
+                }
+            }
+            if (WATCHED_PRE_DRAW_PARENTS.add(parent)) {
+                parent.getViewTreeObserver().addOnPreDrawListener((ViewTreeObserver.OnPreDrawListener) () -> {
+                    if (btn.getVisibility() == View.VISIBLE
+                            && btn.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+                        FrameLayout.LayoutParams btnLp = (FrameLayout.LayoutParams) btn.getLayoutParams();
+                        int[] want = computeDesiredBtnMargins(
+                                parent, et, btn, btnH, fallbackBottomMargin, idleGapPx, maxRowHeightPx);
+                        if ((btnLp.getMarginEnd() != want[0] || btnLp.bottomMargin != want[1])
+                                && pendingSync.compareAndSet(false, true)) {
+                            parent.post(syncLayout);
+                        }
+                    }
+                    return true;
+                });
+            }
+        }
+
+        btn.setOnClickListener(v -> {
+            btn.setEnabled(false);
+            btn.setText("\u2026");
+            String targetLang = resolveEffectiveOutgoingLang(dialogId);
+            boolean started = translateDraftInPlace(chatFrag, et, account, dialogId, targetLang, null, () -> {
+                btn.setEnabled(true);
+                btn.setText("\u6587A");
+            });
+            if (!started) {
+                btn.setEnabled(true);
+                btn.setText("\u6587A");
+            }
+        });
+        btn.setOnLongClickListener(v -> {
+            showOutgoingTranslateSheet(chatFrag, account, dialogId);
+            return true;
+        });
+
+        if (WATCHED_EDIT_TEXTS.add(et)) {
+            et.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {}
+                @Override
+                public void afterTextChanged(Editable s) {
+                    syncLayout.run();
+                    if (pendingSync.compareAndSet(false, true)) {
+                        parent.post(syncLayout);
+                    }
+                }
+            });
+        }
+    }
+
+    private static TextView createComposeTranslateBadgeButton(Context ctx) {
+        UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
+        TextView btn = new TextView(ctx);
+        btn.setTag(TAG_COMPOSE_TR_BTN);
+        btn.setText("\u6587A");
+        btn.setTextColor(p.accentBlue);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        btn.setGravity(Gravity.CENTER);
+        btn.setContentDescription(Translator.get(Keys.TranslatorBeforeSendDraft));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(p.nativeChipBg);
+        bg.setCornerRadius(UiSheetComponents.dp(ctx, 13));
+        bg.setStroke(Math.max(1, UiSheetComponents.dp(ctx, 1)), p.nativeChipBorder);
+        btn.setBackground(bg);
+        UiDesign.attachPressScale(btn);
+        return btn;
+    }
+
     public static EditText findComposerEditTextForFragment(Object chatFrag) {
         if (chatFrag == null) return null;
         try {
@@ -631,7 +976,7 @@ public final class ComposeTranslateHooks {
 
     private static void showShortToast(String msg) {
         if (msg == null || msg.trim().isEmpty()) return;
-        MAIN.post(() -> {
+        postMain(() -> {
             try {
                 Context ctx = Utils.getCurrentActivity();
                 if (ctx != null) {

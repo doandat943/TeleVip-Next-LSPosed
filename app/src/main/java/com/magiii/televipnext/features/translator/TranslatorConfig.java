@@ -84,6 +84,8 @@ public final class TranslatorConfig {
         public int contextWindow = 5;
         public boolean translateBeforeSend = false;
         public boolean translateBeforeSendReview = true;
+        public boolean forceGlobalTranslate = true;
+        public boolean showComposeTranslateButton = true;
 
         public State copy() {
             State s = new State();
@@ -101,6 +103,8 @@ public final class TranslatorConfig {
             s.contextWindow = contextWindow;
             s.translateBeforeSend = translateBeforeSend;
             s.translateBeforeSendReview = translateBeforeSendReview;
+            s.forceGlobalTranslate = forceGlobalTranslate;
+            s.showComposeTranslateButton = showComposeTranslateButton;
             return s;
         }
 

@@ -9,6 +9,7 @@ import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
+import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.features.ghost.GhostPeerResolver;
 import com.magiii.televipnext.features.translator.TranslationEntityCodec.DecodedText;
 import com.magiii.televipnext.features.translator.TranslationEntityCodec.EncodedText;
@@ -375,35 +376,50 @@ public final class TranslatorHooks {
             }
         };
 
-        // isChatTranslateEnabled()Z
-        String chatEnabledName = Obfuscate.getMethodName("TranslateController", "isChatTranslateEnabled");
-        Method mChatEnabled = ReflectHelper.findMethodExactIfExists(tcCls, chatEnabledName);
-        if (mChatEnabled == null && !"isChatTranslateEnabled".equals(chatEnabledName)) {
-            mChatEnabled = ReflectHelper.findMethodExactIfExists(tcCls, "isChatTranslateEnabled");
-        }
-        if (mChatEnabled != null && mChatEnabled.getReturnType() == boolean.class) {
-            HMethod.hookMethod(mChatEnabled, unlockHook);
-        }
+        hookTcBool(tcCls, "isChatTranslateEnabled", "isChatTranslateEnabled", unlockHook);
+        hookTcBool(tcCls, "isFeatureAvailable0", "isFeatureAvailable", unlockHook);
+        hookTcBool(tcCls, "isFeatureAvailable1", "isFeatureAvailable", unlockHook, long.class);
 
-        // isFeatureAvailable()Z
-        String feat0Name = Obfuscate.getMethodName("TranslateController", "isFeatureAvailable0");
-        Method mFeat0 = ReflectHelper.findMethodExactIfExists(tcCls, feat0Name);
-        if (mFeat0 == null) {
-            mFeat0 = ReflectHelper.findMethodExactIfExists(tcCls, "isFeatureAvailable");
-        }
-        if (mFeat0 != null && mFeat0.getReturnType() == boolean.class) {
-            HMethod.hookMethod(mFeat0, unlockHook);
-        }
+        hookTcBool(tcCls, "isLanguageRestricted", "isLanguageRestricted", new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (!isFeatureEnabled()) return;
+                State st = TranslatorConfig.getState();
+                if (st.alwaysShowTranslate || st.forceGlobalTranslate) {
+                    param.setResult(Boolean.FALSE);
+                }
+            }
+        }, String.class);
 
-        // isFeatureAvailable(long)Z
-        String feat1Name = Obfuscate.getMethodName("TranslateController", "isFeatureAvailable1");
-        Method mFeat1 = ReflectHelper.findMethodExactIfExists(tcCls, feat1Name, long.class);
-        if (mFeat1 == null) {
-            mFeat1 = ReflectHelper.findMethodExactIfExists(tcCls, "isFeatureAvailable", long.class);
-        }
-        if (mFeat1 != null && mFeat1.getReturnType() == boolean.class) {
-            HMethod.hookMethod(mFeat1, unlockHook);
-        }
+        hookTcBool(tcCls, "isContextTranslateEnabled", "isContextTranslateEnabled", new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (!isFeatureEnabled()) return;
+                if (TranslatorConfig.getState().alwaysShowTranslate) {
+                    param.setResult(Boolean.TRUE);
+                }
+            }
+        });
+
+        hookTcBool(tcCls, "isDialogTranslatable", "isDialogTranslatable", new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (!isFeatureEnabled() || isHideTranslateBarActive()) return;
+                if (TranslatorConfig.getState().forceGlobalTranslate) {
+                    param.setResult(Boolean.TRUE);
+                }
+            }
+        }, long.class);
+
+        hookTcBool(tcCls, "isTranslateDialogHidden", "isTranslateDialogHidden", new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (!isFeatureEnabled() || isHideTranslateBarActive()) return;
+                if (TranslatorConfig.getState().forceGlobalTranslate) {
+                    param.setResult(Boolean.FALSE);
+                }
+            }
+        }, long.class);
 
         // FR-071: Always Show Translate (bypass "do_not_translate" restricted languages set)
         String restrictedName = Obfuscate.getMethodName("TranslateController", "getRestrictedLanguages");
@@ -445,6 +461,29 @@ public final class TranslatorHooks {
             try {
                 XposedCompat.hookAllMethods(tcCls, "pushToTranslate", cacheMsgHook);
             } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void hookTcBool(
+            Class<?> tcCls, String mappedKey, String rawFallback, BaseMethodHook hook, Class<?>... params) {
+        String name = Obfuscate.getMethodName("TranslateController", mappedKey);
+        Method m = (name != null && !name.isEmpty())
+                ? ReflectHelper.findMethodExactIfExists(tcCls, name, (Object[]) params)
+                : null;
+        if (m == null && rawFallback != null && !rawFallback.equals(name)) {
+            m = ReflectHelper.findMethodExactIfExists(tcCls, rawFallback, (Object[]) params);
+        }
+        if (m != null && m.getReturnType() == boolean.class) {
+            HMethod.hookMethod(m, hook);
+        }
+    }
+
+    private static boolean isHideTranslateBarActive() {
+        try {
+            ChatUxConfig.State ux = ChatUxConfig.load();
+            return ux != null && ux.enabled && ux.hideTranslateBar;
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 

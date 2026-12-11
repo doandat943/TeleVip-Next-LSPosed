@@ -568,6 +568,34 @@ public final class TranslatorSheet {
             optionsCard.addView(CreditsSheet.createDivider(activity, p));
             optionsCard.addView(buildSwitchRow(
                     activity, p, mediumTf, rtl,
+                    Translator.get(Keys.TranslatorForceGlobalTitle),
+                    Translator.get(Keys.TranslatorForceGlobalDesc),
+                    initialState.forceGlobalTranslate,
+                    next -> {
+                        flushCredentialEdits.run();
+                        State cur = TranslatorConfig.getMutableCopy();
+                        cur.forceGlobalTranslate = next;
+                        TranslatorConfig.saveState(cur);
+                        notifyChanged.run();
+                    }));
+
+            optionsCard.addView(CreditsSheet.createDivider(activity, p));
+            optionsCard.addView(buildSwitchRow(
+                    activity, p, mediumTf, rtl,
+                    Translator.get(Keys.TranslatorComposeBtnTitle),
+                    Translator.get(Keys.TranslatorComposeBtnDesc),
+                    initialState.showComposeTranslateButton,
+                    next -> {
+                        flushCredentialEdits.run();
+                        State cur = TranslatorConfig.getMutableCopy();
+                        cur.showComposeTranslateButton = next;
+                        TranslatorConfig.saveState(cur);
+                        notifyChanged.run();
+                    }));
+
+            optionsCard.addView(CreditsSheet.createDivider(activity, p));
+            optionsCard.addView(buildSwitchRow(
+                    activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorAlwaysShow),
                     Translator.get(Keys.TranslatorAlwaysShowDesc),
                     initialState.alwaysShowTranslate,

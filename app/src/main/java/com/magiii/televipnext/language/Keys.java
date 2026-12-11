@@ -1093,6 +1093,10 @@ public class Keys {
     public static final String TranslatorBeforeSendToast = "TranslatorBeforeSendToast";
     public static final String TranslatorBeforeSendEmpty = "TranslatorBeforeSendEmpty";
     public static final String TranslatorOutgoingData = "TranslatorOutgoingData";
+    public static final String TranslatorForceGlobalTitle = "TranslatorForceGlobalTitle";
+    public static final String TranslatorForceGlobalDesc = "TranslatorForceGlobalDesc";
+    public static final String TranslatorComposeBtnTitle = "TranslatorComposeBtnTitle";
+    public static final String TranslatorComposeBtnDesc = "TranslatorComposeBtnDesc";
 
     // AI Response Sheet & Streaming Markdown
     public static final String AiThinking = "AiThinking";
