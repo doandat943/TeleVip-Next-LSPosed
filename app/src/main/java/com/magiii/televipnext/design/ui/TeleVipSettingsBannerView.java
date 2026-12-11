@@ -27,9 +27,7 @@ import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
 import com.magiii.televipnext.design.custom.CustomThemeCodec;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.drawable.GhostDrawable;
-import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
-import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
@@ -46,7 +44,7 @@ import com.magiii.televipnext.virtuals.messenger.LocaleController;
  */
 public final class TeleVipSettingsBannerView extends FrameLayout {
 
-    public static final int BANNER_HEIGHT_DP = 68;
+    public static final int BANNER_HEIGHT_DP = 58;
     private static final float CARD_RADIUS_DP = 16f;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -136,7 +134,6 @@ public final class TeleVipSettingsBannerView extends FrameLayout {
         lastRenderSignature = sig;
 
         UiDesign.Palette p = UiDesign.Palette.of(light);
-        SurfaceMaterial activeMaterial = cfg.resolveMaterial();
         int accent = activePack.isActive()
                 ? (light ? activePack.accentLight : activePack.accentDark)
                 : p.accentBlue;
@@ -187,17 +184,14 @@ public final class TeleVipSettingsBannerView extends FrameLayout {
             }
         }
 
-        // 4. Normal-proportioned row aligned pixel-for-pixel with Telegram's native Settings rows
+        // 4. Single-line row aligned pixel-for-pixel with Telegram's native Settings rows
         LinearLayout infoRow = new LinearLayout(ctx);
         infoRow.setOrientation(LinearLayout.HORIZONTAL);
         infoRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         infoRow.setGravity(Gravity.CENTER_VERTICAL);
-        infoRow.setPadding(dp(16), hasGarland ? dp(4) : 0, dp(16), 0);
+        infoRow.setPadding(dp(16), hasGarland ? dp(2) : 0, dp(16), 0);
 
         FrameLayout emblemBadge = buildEmblemBadge(ctx, activePack);
-
-        LinearLayout textCol = new LinearLayout(ctx);
-        textCol.setOrientation(LinearLayout.VERTICAL);
 
         TextView titleTv = new TextView(ctx);
         titleTv.setText("TeleVip Next");
@@ -208,24 +202,6 @@ public final class TeleVipSettingsBannerView extends FrameLayout {
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
         titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        textCol.addView(titleTv);
-
-        String subtitle = resolveSubtitle(cfg, activeMaterial, activePack);
-        int softSubtitleColor = activePack.isActive()
-                ? ContrastGuard.blend(accent, p.textSecondary, light ? 0.42f : 0.34f)
-                : p.textSecondary;
-        TextView subTv = new TextView(ctx);
-        subTv.setText(subtitle);
-        subTv.setTextColor(softSubtitleColor);
-        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        subTv.setSingleLine(true);
-        subTv.setEllipsize(TextUtils.TruncateAt.END);
-        subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        subLp.topMargin = dp(1f);
-        textCol.addView(subTv, subLp);
 
         ImageView chevIv = new ImageView(ctx);
         chevIv.setImageDrawable(UiDesign.UiIcons.chevronRight(p.textSecondary, rtl));
@@ -239,13 +215,13 @@ public final class TeleVipSettingsBannerView extends FrameLayout {
             chevLp.rightMargin = dp(8);
             badgeLp.leftMargin = dp(16);
             infoRow.addView(chevIv, chevLp);
-            infoRow.addView(textCol, textLp);
+            infoRow.addView(titleTv, textLp);
             infoRow.addView(emblemBadge, badgeLp);
         } else {
             badgeLp.rightMargin = dp(16);
             chevLp.leftMargin = dp(8);
             infoRow.addView(emblemBadge, badgeLp);
-            infoRow.addView(textCol, textLp);
+            infoRow.addView(titleTv, textLp);
             infoRow.addView(chevIv, chevLp);
         }
 
@@ -286,27 +262,6 @@ public final class TeleVipSettingsBannerView extends FrameLayout {
             badge.addView(ghostIv, new LayoutParams(dp(22), dp(22), Gravity.CENTER));
         }
         return badge;
-    }
-
-    static String resolveSubtitle(
-            DesignConfig.State cfg, SurfaceMaterial activeMaterial, AtmospherePack activePack) {
-        if (activePack != null && activePack.isActive()) {
-            if (!TextUtils.isEmpty(activePack.greetingKey)) {
-                String greeting = Translator.get(activePack.greetingKey);
-                if (!TextUtils.isEmpty(greeting)) return greeting;
-            }
-            if (!TextUtils.isEmpty(activePack.customTitle)) {
-                return activePack.customTitle;
-            }
-            if (!TextUtils.isEmpty(activePack.titleKey)) {
-                return Translator.get(activePack.titleKey);
-            }
-        }
-        String matLabel = activeMaterial != null
-                ? Translator.get(activeMaterial.labelKey)
-                : Translator.get(Keys.DesignMaterialClean);
-        String palLabel = cfg != null ? DesignStudioSheet.resolvePaletteLabel(cfg) : "";
-        return !TextUtils.isEmpty(palLabel) ? (matLabel + " · " + palLabel) : matLabel;
     }
 
     private int dp(float v) {
