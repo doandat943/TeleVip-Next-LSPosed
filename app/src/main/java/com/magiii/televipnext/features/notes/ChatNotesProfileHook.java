@@ -21,7 +21,7 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
-import com.magiii.televipnext.features.other.ShowProfileIdDc;
+import com.magiii.televipnext.features.ui.ShowProfileIdDc;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;

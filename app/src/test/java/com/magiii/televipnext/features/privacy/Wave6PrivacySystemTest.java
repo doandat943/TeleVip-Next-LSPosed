@@ -3,7 +3,7 @@ package com.magiii.televipnext.features.privacy;
 import com.magiii.televipnext.features.chats.FixStuckMentions;
 import com.magiii.televipnext.features.connections.CallPeerInfoHook;
 import com.magiii.televipnext.features.media.PreventMedia;
-import com.magiii.televipnext.features.other.SuppressLanguagePopup;
+import com.magiii.televipnext.features.system.SuppressLanguagePopup;
 
 import org.junit.Test;
 

@@ -1120,7 +1120,7 @@ public final class LocalReadWatermark {
         }
     }
 
-    private static void resolveMaxMidAsync(int account, long dialogId, com.magiii.televipnext.core.callback.IntCallback cb) {
+    private static void resolveMaxMidAsync(int account, long dialogId, java.util.function.IntConsumer cb) {
         try {
             MessagesStorage ms = MessagesStorage.getInstance(account);
             if (ms == null) return;

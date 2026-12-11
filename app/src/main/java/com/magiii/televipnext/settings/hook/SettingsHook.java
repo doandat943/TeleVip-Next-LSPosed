@@ -45,7 +45,7 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 public class SettingsHook {
 
     static final int MAX_BUILTIN_VIEW_TYPE = 1000;
-    private static final int TELEVIP_ITEM_ID = 8353847;
+    private static final int TELEVIPNEXT_ITEM_ID = 8353847;
     private static final String TAG_BANNER_VIEW = "televipnext_settings_banner";
     private static final int TAG_BANNER_ACTIVE = 0x5456_5301;
     private static final int TAG_SAVED_PADDING = 0x5456_5302;
@@ -75,14 +75,14 @@ public class SettingsHook {
                         if (param.args != null && param.args.length >= 2
                                 && param.args[0] instanceof View && param.args[1] != null) {
                             UItem uItem = new UItem(param.args[1]);
-                            boolean isTeleVip = uItem.getID() == TELEVIP_ITEM_ID;
-                            if (isTeleVip) {
+                            boolean isTeleVipNext = uItem.getID() == TELEVIPNEXT_ITEM_ID;
+                            if (isTeleVipNext) {
                                 ImageView iconView = findSettingCellIconView(param.args[0]);
                                 if (iconView != null) {
                                     iconView.setImageDrawable(ghostDrawable);
                                 }
                             }
-                            syncTeleVipEntryBanner(param.args[0], isTeleVip);
+                            syncTeleVipNextEntryBanner(param.args[0], isTeleVipNext);
                         }
                     }
                 };
@@ -129,7 +129,7 @@ public class SettingsHook {
                                     Method m6 = ReflectHelper.findMethodExactIfExists(SettingsActivity$SettingCell$FactoryClass, ofName,
                                             int.class, int.class, int.class, int.class, CharSequence.class, CharSequence.class);
                                     if (m6 != null) {
-                                        uItem = m6.invoke(null, TELEVIP_ITEM_ID, color1, color2, iconArg,
+                                        uItem = m6.invoke(null, TELEVIPNEXT_ITEM_ID, color1, color2, iconArg,
                                                 entryTitle, null);
                                     } else {
                                         for (Method fm : SettingsActivity$SettingCell$FactoryClass.getDeclaredMethods()) {
@@ -141,7 +141,7 @@ public class SettingsHook {
                                                 fm.setAccessible(true);
                                                 Object arg6 = pt[6] == boolean.class ? Boolean.FALSE
                                                         : (pt[6] == int.class ? Integer.valueOf(0) : null);
-                                                uItem = fm.invoke(null, TELEVIP_ITEM_ID, color1, color2, iconArg,
+                                                uItem = fm.invoke(null, TELEVIPNEXT_ITEM_ID, color1, color2, iconArg,
                                                         entryTitle, null, arg6);
                                                 break;
                                             }
@@ -570,13 +570,13 @@ public class SettingsHook {
         } catch (Throwable ignored) {}
     }
 
-    private static void syncTeleVipEntryBanner(Object cellObj, boolean isTeleVipRow) {
+    private static void syncTeleVipNextEntryBanner(Object cellObj, boolean isTeleVipNextRow) {
         if (!(cellObj instanceof ViewGroup)) return;
         try {
             ViewGroup cell = (ViewGroup) cellObj;
             boolean wasActive = Boolean.TRUE.equals(cell.getTag(TAG_BANNER_ACTIVE));
 
-            if (!isTeleVipRow) {
+            if (!isTeleVipNextRow) {
                 if (!wasActive) return;
                 cell.setTag(TAG_BANNER_ACTIVE, Boolean.FALSE);
                 View existing = cell.findViewWithTag(TAG_BANNER_VIEW);

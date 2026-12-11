@@ -14,7 +14,7 @@ import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
-import com.magiii.televipnext.features.other.DisableAppLogging;
+import com.magiii.televipnext.features.system.DisableAppLogging;
 import com.magiii.televipnext.features.ui.CustomFont;
 import com.magiii.televipnext.features.ui.LiquidGlass;
 import com.magiii.televipnext.hooks.HMethod;

@@ -111,7 +111,7 @@ public class HideBottomBarTabs {
     private static final ThreadLocal<Object> TEMP_SHOW_CALLS_UC = new ThreadLocal<>();
     private static final ThreadLocal<Object> CURRENT_OVERFLOW_DIALOGS = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> SETTINGS_ADDED_IN_MENU = new ThreadLocal<>();
-    private static final ThreadLocal<Boolean> TELEVIP_ADDED_IN_MENU = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> TELEVIPNEXT_ADDED_IN_MENU = new ThreadLocal<>();
 
     private static String tabsField;
     private static String tabsViewField;
@@ -209,7 +209,7 @@ public class HideBottomBarTabs {
         return shouldApplyBarChanges(isAnyTabHidden(), isChatsBeforeNewsEnabled(), isCompactBottomBarEnabled());
     }
 
-    public static boolean isQuickTeleVipInMainMenuEnabled() {
+    public static boolean isQuickTeleVipNextInMainMenuEnabled() {
         return ConfigManager.quickSettingsInMainMenu == null
                 || ConfigManager.quickSettingsInMainMenu.isEnable();
     }
@@ -527,11 +527,11 @@ public class HideBottomBarTabs {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 boolean ensureSettings = shouldEnsureSettingsInOverflow();
-                boolean quickTeleVip = isQuickTeleVipInMainMenuEnabled();
-                if (!ensureSettings && !quickTeleVip) return;
+                boolean quickTeleVipNext = isQuickTeleVipNextInMainMenuEnabled();
+                if (!ensureSettings && !quickTeleVipNext) return;
                 CURRENT_OVERFLOW_DIALOGS.set(param.thisObject);
                 SETTINGS_ADDED_IN_MENU.set(ensureSettings ? Boolean.FALSE : Boolean.TRUE);
-                TELEVIP_ADDED_IN_MENU.set(quickTeleVip ? Boolean.FALSE : Boolean.TRUE);
+                TELEVIPNEXT_ADDED_IN_MENU.set(quickTeleVipNext ? Boolean.FALSE : Boolean.TRUE);
                 if (ensureSettings && showCallsTabField != null) {
                     Object uc = resolveUserConfig(param.thisObject);
                     if (uc != null) {
@@ -550,7 +550,7 @@ public class HideBottomBarTabs {
             protected void afterMethod(MethodHookParam param) {
                 CURRENT_OVERFLOW_DIALOGS.remove();
                 SETTINGS_ADDED_IN_MENU.remove();
-                TELEVIP_ADDED_IN_MENU.remove();
+                TELEVIPNEXT_ADDED_IN_MENU.remove();
                 Object uc = TEMP_SHOW_CALLS_UC.get();
                 if (uc != null) {
                     TEMP_SHOW_CALLS_UC.remove();
@@ -612,8 +612,8 @@ public class HideBottomBarTabs {
                         Logger.e(t);
                     }
                 }
-                if (!Boolean.TRUE.equals(TELEVIP_ADDED_IN_MENU.get())) {
-                    TELEVIP_ADDED_IN_MENU.set(Boolean.TRUE);
+                if (!Boolean.TRUE.equals(TELEVIPNEXT_ADDED_IN_MENU.get())) {
+                    TELEVIPNEXT_ADDED_IN_MENU.set(Boolean.TRUE);
                     try {
                         String label = com.magiii.televipnext.language.Translator.getOrDefault(
                                 com.magiii.televipnext.language.Keys.SettingsTitle, "TeleVip Next");

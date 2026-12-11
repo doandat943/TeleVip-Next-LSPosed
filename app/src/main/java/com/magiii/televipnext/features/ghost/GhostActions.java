@@ -1,6 +1,5 @@
 package com.magiii.televipnext.features.ghost;
 
-import com.magiii.televipnext.core.callback.IntCallback;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.application.AndroidUtilities;
@@ -13,6 +12,8 @@ import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.virtuals.tgnet.ConnectionsManager;
 import com.magiii.televipnext.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
+
+import java.util.function.IntConsumer;
 
 /**
  * Active user-initiated and automatic Ghost Mode RPC operations:
@@ -241,11 +242,11 @@ public final class GhostActions {
         }
     }
 
-    public static void queryDialogMaxMessageId(MessagesStorage storage, long dialogId, IntCallback callback) {
+    public static void queryDialogMaxMessageId(MessagesStorage storage, long dialogId, IntConsumer callback) {
         if (callback == null) return;
         DispatchQueue queue = storage != null ? storage.getStorageQueue() : null;
         if (queue == null) {
-            AndroidUtilities.runOnUIThread(() -> callback.run(0));
+            AndroidUtilities.runOnUIThread(() -> callback.accept(0));
             return;
         }
         queue.postRunnable(() -> {
@@ -254,7 +255,7 @@ public final class GhostActions {
                 max = queryMaxInt(storage, "SELECT MAX(mid) FROM messages_topics WHERE uid = " + dialogId);
             }
             final int resolved = max;
-            AndroidUtilities.runOnUIThread(() -> callback.run(resolved));
+            AndroidUtilities.runOnUIThread(() -> callback.accept(resolved));
         });
     }
 

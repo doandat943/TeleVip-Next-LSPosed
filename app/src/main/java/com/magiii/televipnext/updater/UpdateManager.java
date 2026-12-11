@@ -121,7 +121,7 @@ public final class UpdateManager {
     private static final String PREF_CACHED_JSON = "UpdateCachedReleaseJson";
 
     private static final long RESUME_DEBOUNCE_MS = 20_000L;
-    private static final long TELEVIP_OPEN_DEBOUNCE_MS = 15_000L;
+    private static final long TELEVIPNEXT_OPEN_DEBOUNCE_MS = 15_000L;
     private static final long MIN_APK_BYTES = 100L * 1024L;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -316,7 +316,7 @@ public final class UpdateManager {
         }
     }
 
-    public static void onTeleVipOpened(Activity activity) {
+    public static void onTeleVipNextOpened(Activity activity) {
         if (activity == null) return;
         init(activity);
         if (checkPendingRestart(activity)) {
@@ -331,7 +331,7 @@ public final class UpdateManager {
         }
         if (!isAutoCheckEnabled()) return;
         long now = SystemClock.elapsedRealtime();
-        if (now - lastAutoCheckMs >= TELEVIP_OPEN_DEBOUNCE_MS) {
+        if (now - lastAutoCheckMs >= TELEVIPNEXT_OPEN_DEBOUNCE_MS) {
             lastAutoCheckMs = now;
             checkAndPreDownload(activity, false);
         }

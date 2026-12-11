@@ -46,7 +46,7 @@ public class SettingsController {
             ui.setOnWelcomeUnlocked(() -> {
                 Activity a = Utils.getCurrentActivity();
                 if (a != null) {
-                    UpdateManager.onTeleVipOpened(a);
+                    UpdateManager.onTeleVipNextOpened(a);
                     UpdateBanner.bringToFrontIfShown(a);
                 }
             });
@@ -57,7 +57,7 @@ public class SettingsController {
                         TeleVipNextFragmentFactory.setFragmentView(fragHolder[0], v);
                         activeUiRef = new WeakReference<>(ui);
                         if (!ui.isWelcomeGateActive()) {
-                            UpdateManager.onTeleVipOpened(act);
+                            UpdateManager.onTeleVipNextOpened(act);
                             UpdateBanner.bringToFrontIfShown(act);
                         }
                         return v;

@@ -22,7 +22,7 @@ import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.messages.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
-import com.magiii.televipnext.features.other.CopyAttributionConfig;
+import com.magiii.televipnext.features.messages.CopyAttributionConfig;
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;

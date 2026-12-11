@@ -402,7 +402,7 @@ public final class ChatListUxHooks {
             ChatListUxConfig.State cs = ChatListUxConfig.load();
             if (cs.enabled && cs.longPressTitleOpensSettings) {
                 v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                openTeleVipSettings();
+                openTeleVipNextSettings();
                 return true;
             }
             return false;
@@ -681,7 +681,7 @@ public final class ChatListUxHooks {
                     activity, p, mediumTf, Translator.get(Keys.SettingsTitle), UiSheetComponents.BUTTON_PRIMARY);
             settingsBtn.setOnClickListener(v -> {
                 sheet.dismiss();
-                openTeleVipSettings();
+                openTeleVipNextSettings();
             });
             list.addView(settingsBtn, UiSheetComponents.topMarginLp(activity, 8));
 
@@ -806,7 +806,7 @@ public final class ChatListUxHooks {
         return false;
     }
 
-    private static void openTeleVipSettings() {
+    private static void openTeleVipNextSettings() {
         try {
             SettingsController ctrl = SettingsManager.getSettingsController();
             Activity act = Utils.getCurrentActivity();

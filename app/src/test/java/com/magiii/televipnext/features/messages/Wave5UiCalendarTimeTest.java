@@ -3,7 +3,7 @@ package com.magiii.televipnext.features.messages;
 import com.magiii.televipnext.calendar.CalendarDate;
 import com.magiii.televipnext.calendar.ConverterCalendar;
 import com.magiii.televipnext.core.config.SettingsBackupCodec;
-import com.magiii.televipnext.features.other.ShowProfileIdDc;
+import com.magiii.televipnext.features.ui.ShowProfileIdDc;
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
 import com.magiii.televipnext.language.Keys;
 

@@ -26,7 +26,6 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.features.other.ForwardAsCopyHelper;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
