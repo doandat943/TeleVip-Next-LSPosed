@@ -9,12 +9,8 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.PixelFormat;
-import android.graphics.RadialGradient;
-import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -22,7 +18,6 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.os.Build;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -295,6 +290,17 @@ public final class UiDesign {
         return MaterialRenderer.createFloatingToastDrawable(p.tokens, radiusPx, 2.5f);
     }
 
+    /**
+     * Returns a WCAG-compliant text color for floating toast overlays styled with
+     * {@link #createFloatingToastDrawable(Palette, float)}.
+     */
+    public static int floatingToastTextColor(Palette p) {
+        if (p == null || p.tokens == null) {
+            return 0xFFF8FAFC;
+        }
+        return MaterialRenderer.resolveFloatingToastTextColor(p.tokens);
+    }
+
     public static Drawable createInsetSurfaceDrawable(Palette p, float radiusPx) {
         if (!p.usesFloatingChrome) {
             GradientDrawable d = new GradientDrawable();
@@ -343,7 +349,7 @@ public final class UiDesign {
     }
 
     /**
-     * Creates a 32dp circular close button: borderless ripple in Clean mode,
+     * Creates a circular close button: borderless ripple in Clean mode,
      * specular floating glass pill in Liquid Glass / Neon Aurora modes.
      */
     public static ImageView createCloseCircleButton(Context context, Palette p, Runnable onClick) {
@@ -351,7 +357,7 @@ public final class UiDesign {
     }
 
     /**
-     * Creates a 32dp circular back button styled identically to {@link #createCloseCircleButton}.
+     * Creates a circular back button styled identically to {@link #createCloseCircleButton}.
      */
     public static ImageView createBackCircleButton(Context context, Palette p, Runnable onClick) {
         return createHeaderCircleButton(context, p, UiIcons.backArrow(p.textSecondary), onClick);
@@ -362,13 +368,14 @@ public final class UiDesign {
         if (btn == null || p == null) return;
         btn.setImageDrawable(icon);
         btn.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        int pad = dp(context, p.usesFloatingChrome ? 9 : 8);
+        int pad = dp(context, p.usesFloatingChrome ? 11 : 10);
         btn.setPadding(pad, pad, pad, pad);
+        float radius = dp(context, 20);
         if (p.usesFloatingChrome) {
-            btn.setBackground(createPillDrawable(p, dp(context, 16)));
-            btn.setForeground(createPillRippleOverlay(p.ripple, dp(context, 16)));
+            btn.setBackground(createPillDrawable(p, radius));
+            btn.setForeground(createPillRippleOverlay(p.ripple, radius));
         } else {
-            btn.setBackground(createPillRippleOverlay(p.ripple, dp(context, 16)));
+            btn.setBackground(createPillRippleOverlay(p.ripple, radius));
             btn.setForeground(null);
         }
     }
@@ -403,22 +410,24 @@ public final class UiDesign {
             Context context, Palette p, String text, boolean rtl) {
         LinearLayout box = new LinearLayout(context);
         box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         box.setGravity(Gravity.CENTER_VERTICAL);
-        box.setPadding(dp(context, 10), dp(context, 4), dp(context, 8), dp(context, 4));
+        box.setPadding(dp(context, rtl ? 8 : 10), dp(context, 4), dp(context, rtl ? 10 : 8), dp(context, 4));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(p.accentSoft);
         bg.setCornerRadius(dp(context, 10));
         box.setBackground(bg);
 
+        int accentFg = p.tokens.accentText;
         TextView labelTv = new TextView(context);
         labelTv.setText(text);
-        labelTv.setTextColor(p.accentBlue);
+        labelTv.setTextColor(accentFg);
         labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         labelTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         labelTv.setSingleLine(true);
 
         ImageView chevIv = new ImageView(context);
-        chevIv.setImageDrawable(UiIcons.chevronDown(p.accentBlue));
+        chevIv.setImageDrawable(UiIcons.chevronDown(accentFg));
         LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(context, 13), dp(context, 13));
 
         if (rtl) {
@@ -440,6 +449,7 @@ public final class UiDesign {
             Context context, Palette p, String text, boolean rtl) {
         LinearLayout box = new LinearLayout(context);
         box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         box.setGravity(Gravity.CENTER_VERTICAL);
         int padStart = dp(context, 8);
         int padEnd = dp(context, 6);
@@ -450,16 +460,17 @@ public final class UiDesign {
         bg.setCornerRadius(dp(context, 11));
         box.setBackground(bg);
 
+        int accentFg = p.tokens.accentText;
         TextView labelTv = new TextView(context);
         labelTv.setText(text);
-        labelTv.setTextColor(p.accentBlue);
+        labelTv.setTextColor(accentFg);
         labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         labelTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         labelTv.setSingleLine(true);
         labelTv.setIncludeFontPadding(false);
 
         ImageView chevIv = new ImageView(context);
-        chevIv.setImageDrawable(UiIcons.chevronDown(p.accentBlue));
+        chevIv.setImageDrawable(UiIcons.chevronDown(accentFg));
         LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(context, 11), dp(context, 11));
 
         if (rtl) {
@@ -526,7 +537,7 @@ public final class UiDesign {
                 TextView seg = new TextView(ctx);
                 seg.setText(options[i]);
                 seg.setGravity(Gravity.CENTER);
-                seg.setMinHeight(dp(ctx, 38));
+                seg.setMinHeight(dp(ctx, 40));
                 seg.setPadding(dp(ctx, 8), dp(ctx, 9), dp(ctx, 8), dp(ctx, 9));
                 seg.setMaxLines(1);
                 seg.setEllipsize(TextUtils.TruncateAt.END);
@@ -730,12 +741,14 @@ public final class UiDesign {
 
         private void applySegmentStyles() {
             float segR = dp(getContext(), palette.usesFloatingChrome ? 12 : 10);
+            int onAccent = palette.tokens.onAccentText;
+            int onAccentRipple = ContrastGuard.withAlpha(onAccent, 46);
             for (int i = 0; i < segments.length; i++) {
                 TextView seg = segments[i];
                 if (i == selectedIndex) {
                     seg.setBackground(createPrimaryButtonDrawable(palette, segR));
-                    seg.setForeground(createPillRippleOverlay(Color.argb(46, 255, 255, 255), segR));
-                    seg.setTextColor(Color.WHITE);
+                    seg.setForeground(createPillRippleOverlay(onAccentRipple, segR));
+                    seg.setTextColor(onAccent);
                 } else {
                     seg.setBackground(createPillDrawable(palette, segR));
                     seg.setForeground(createPillRippleOverlay(palette.ripple, segR));
@@ -774,13 +787,14 @@ public final class UiDesign {
         if (win != null) {
             WindowInsetsController ic = win.getInsetsController();
             if (ic != null) {
-                int mask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                int mask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
                 ic.setSystemBarsAppearance(light ? mask : 0, mask);
             }
         }
     }
 
-    private static int dp(Context ctx, float v) {
+    public static int dp(Context ctx, float v) {
         return Math.round(v * ctx.getResources().getDisplayMetrics().density);
     }
 
@@ -799,7 +813,7 @@ public final class UiDesign {
      */
     public static final class UnderlineTabBar extends FrameLayout implements TabBar {
 
-        private final View indicatorView;
+        private final GradientDrawable indicatorDrawable;
         private final TextView[] labels;
         private final Palette palette;
         private final ArgbEvaluator labelColorEval = new ArgbEvaluator();
@@ -820,7 +834,6 @@ public final class UiDesign {
 
             LinearLayout row = new LinearLayout(ctx);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             row.setGravity(Gravity.CENTER_VERTICAL);
             addView(row, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
@@ -830,6 +843,7 @@ public final class UiDesign {
             float scaledDensity = ctx.getResources().getDisplayMetrics().scaledDensity;
             int minTextPx = Math.max(1, Math.round(10f * scaledDensity));
             int maxTextPx = Math.max(minTextPx + 1, Math.round(14f * scaledDensity));
+            int activeTextColor = palette.tokens.accentText;
             for (int i = 0; i < titles.length; i++) {
                 final int idx = i;
                 TextView tv = new TextView(ctx);
@@ -841,7 +855,7 @@ public final class UiDesign {
                 tv.setAutoSizeTextTypeUniformWithConfiguration(
                         minTextPx, maxTextPx, 1, TypedValue.COMPLEX_UNIT_PX);
                 tv.setTypeface(medium);
-                tv.setTextColor(i == selectedIndex ? palette.accentBlue : palette.textSecondary);
+                tv.setTextColor(i == selectedIndex ? activeTextColor : palette.textSecondary);
                 tv.setBackground(createPillRippleOverlay(palette.ripple, 8f * density));
                 tv.setOnClickListener(v -> {
                     if (idx != selectedIndex) {
@@ -854,13 +868,10 @@ public final class UiDesign {
                 row.addView(tv, new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
             }
 
-            indicatorView = new View(ctx);
-            GradientDrawable indBg = new GradientDrawable();
-            indBg.setColor(palette.accentBlue);
+            indicatorDrawable = new GradientDrawable();
+            indicatorDrawable.setColor(palette.accentBlue);
             float r = 2f * density;
-            indBg.setCornerRadii(new float[]{r, r, r, r, 0f, 0f, 0f, 0f});
-            indicatorView.setBackground(indBg);
-            addView(indicatorView, new LayoutParams(0, indicatorHeightPx, Gravity.BOTTOM | Gravity.LEFT));
+            indicatorDrawable.setCornerRadii(new float[]{r, r, r, r, 0f, 0f, 0f, 0f});
         }
 
         public void setOnTabSelectedListener(OnTabSelectedListener listener) {
@@ -869,27 +880,35 @@ public final class UiDesign {
 
         public void setDragPosition(float pos) {
             if (labels.length == 0) return;
-            if (indicatorAnim != null) indicatorAnim.cancel();
+            if (indicatorAnim != null) {
+                indicatorAnim.cancel();
+                indicatorAnim = null;
+            }
             currentPos = Math.max(0f, Math.min(pos, labels.length - 1));
             selectedIndex = Math.round(currentPos);
+            int activeTextColor = palette.tokens.accentText;
             for (int i = 0; i < labels.length; i++) {
                 float weight = Math.max(0f, 1f - Math.abs(i - currentPos));
-                int color = (int) labelColorEval.evaluate(weight, palette.textSecondary, palette.accentBlue);
+                int color = (int) labelColorEval.evaluate(weight, palette.textSecondary, activeTextColor);
                 labels[i].setTextColor(color);
             }
-            positionIndicator();
+            invalidate();
         }
 
         public void setSelectedTab(int index, boolean animate) {
             if (index < 0 || index >= labels.length) return;
             this.selectedIndex = index;
+            int activeTextColor = palette.tokens.accentText;
             for (int i = 0; i < labels.length; i++) {
-                labels[i].setTextColor(i == index ? palette.accentBlue : palette.textSecondary);
+                labels[i].setTextColor(i == index ? activeTextColor : palette.textSecondary);
             }
-            if (indicatorAnim != null) indicatorAnim.cancel();
+            if (indicatorAnim != null) {
+                indicatorAnim.cancel();
+                indicatorAnim = null;
+            }
             if (!animate || getWidth() <= 0) {
                 currentPos = index;
-                positionIndicator();
+                invalidate();
                 return;
             }
             indicatorAnim = ValueAnimator.ofFloat(currentPos, index);
@@ -897,31 +916,37 @@ public final class UiDesign {
             indicatorAnim.setInterpolator(new DecelerateInterpolator(1.6f));
             indicatorAnim.addUpdateListener(a -> {
                 currentPos = (float) a.getAnimatedValue();
-                positionIndicator();
+                invalidate();
             });
             indicatorAnim.start();
         }
 
         @Override
-        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-            super.onLayout(changed, left, top, right, bottom);
-            positionIndicator();
+        protected void onDetachedFromWindow() {
+            if (indicatorAnim != null) {
+                indicatorAnim.cancel();
+                indicatorAnim = null;
+            }
+            super.onDetachedFromWindow();
         }
 
-        private void positionIndicator() {
+        @Override
+        protected void dispatchDraw(Canvas canvas) {
+            super.dispatchDraw(canvas);
             if (labels.length == 0) return;
             int innerW = getWidth() - getPaddingLeft() - getPaddingRight();
-            if (innerW <= 0) return;
+            int h = getHeight();
+            if (innerW <= 0 || h <= 0) return;
 
             float tabW = innerW / (float) labels.length;
             int targetW = Math.max(1, Math.round(tabW * 0.56f));
-            LayoutParams lp = (LayoutParams) indicatorView.getLayoutParams();
-            if (lp.width != targetW || lp.height != indicatorHeightPx) {
-                lp.width = targetW;
-                lp.height = indicatorHeightPx;
-                indicatorView.setLayoutParams(lp);
-            }
-            indicatorView.setTranslationX(currentPos * tabW + (tabW - targetW) * 0.5f);
+            boolean isRtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            float visualPos = isRtl ? ((labels.length - 1) - currentPos) : currentPos;
+            int left = getPaddingLeft() + Math.round(visualPos * tabW + (tabW - targetW) * 0.5f);
+            int bottom = h - getPaddingBottom();
+            int top = Math.max(0, bottom - indicatorHeightPx);
+            indicatorDrawable.setBounds(left, top, left + targetW, bottom);
+            indicatorDrawable.draw(canvas);
         }
     }
 
@@ -930,7 +955,7 @@ public final class UiDesign {
      */
     public static final class SegmentedTabBar extends FrameLayout implements TabBar {
 
-        private final View thumbView;
+        private final GradientDrawable thumbDrawable;
         private final TextView[] labels;
         private Palette palette;
         private final ArgbEvaluator labelColorEval = new ArgbEvaluator();
@@ -948,17 +973,14 @@ public final class UiDesign {
             float density = ctx.getResources().getDisplayMetrics().density;
             int pad = Math.round(3f * density);
             setPadding(pad, pad, pad, pad);
-            float trackRadiusDp = palette.usesFloatingChrome ? 18f : 10f;
-            float thumbRadiusDp = palette.usesFloatingChrome ? 15f : 8f;
+            float trackRadiusDp = palette.usesFloatingChrome ? 18f : 12f;
+            float thumbRadiusDp = palette.usesFloatingChrome ? 15f : 9.5f;
             setBackground(createPillDrawable(palette, trackRadiusDp * density));
 
-            thumbView = new View(ctx);
-            GradientDrawable thumbBg = new GradientDrawable();
-            thumbBg.setColor(palette.tabThumbFill);
-            thumbBg.setCornerRadius(thumbRadiusDp * density);
-            thumbBg.setStroke(Math.max(1, Math.round(0.75f * density)), palette.tabThumbBorder);
-            thumbView.setBackground(thumbBg);
-            addView(thumbView, new LayoutParams(0, LayoutParams.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
+            thumbDrawable = new GradientDrawable();
+            thumbDrawable.setColor(palette.tabThumbFill);
+            thumbDrawable.setCornerRadius(thumbRadiusDp * density);
+            thumbDrawable.setStroke(Math.max(1, Math.round(0.75f * density)), palette.tabThumbBorder);
 
             LinearLayout row = new LinearLayout(ctx);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -999,15 +1021,13 @@ public final class UiDesign {
             if (newPalette == null) return;
             this.palette = newPalette;
             float density = getResources().getDisplayMetrics().density;
-            float trackRadiusDp = newPalette.usesFloatingChrome ? 18f : 10f;
-            float thumbRadiusDp = newPalette.usesFloatingChrome ? 15f : 8f;
+            float trackRadiusDp = newPalette.usesFloatingChrome ? 18f : 12f;
+            float thumbRadiusDp = newPalette.usesFloatingChrome ? 15f : 9.5f;
             setBackground(createPillDrawable(newPalette, trackRadiusDp * density));
 
-            GradientDrawable thumbBg = new GradientDrawable();
-            thumbBg.setColor(newPalette.tabThumbFill);
-            thumbBg.setCornerRadius(thumbRadiusDp * density);
-            thumbBg.setStroke(Math.max(1, Math.round(0.75f * density)), newPalette.tabThumbBorder);
-            thumbView.setBackground(thumbBg);
+            thumbDrawable.setColor(newPalette.tabThumbFill);
+            thumbDrawable.setCornerRadius(thumbRadiusDp * density);
+            thumbDrawable.setStroke(Math.max(1, Math.round(0.75f * density)), newPalette.tabThumbBorder);
 
             for (int i = 0; i < labels.length; i++) {
                 float weight = Math.max(0f, 1f - Math.abs(i - currentPos));
@@ -1023,7 +1043,10 @@ public final class UiDesign {
 
         public void setDragPosition(float pos) {
             if (labels.length == 0) return;
-            if (thumbAnim != null) thumbAnim.cancel();
+            if (thumbAnim != null) {
+                thumbAnim.cancel();
+                thumbAnim = null;
+            }
             currentPos = Math.max(0f, Math.min(pos, labels.length - 1));
             selectedIndex = Math.round(currentPos);
             for (int i = 0; i < labels.length; i++) {
@@ -1031,7 +1054,7 @@ public final class UiDesign {
                 int color = (int) labelColorEval.evaluate(weight, palette.textSecondary, palette.textPrimary);
                 labels[i].setTextColor(color);
             }
-            positionThumb();
+            invalidate();
         }
 
         public void setSelectedTab(int index, boolean animate) {
@@ -1040,10 +1063,13 @@ public final class UiDesign {
             for (int i = 0; i < labels.length; i++) {
                 labels[i].setTextColor(i == index ? palette.textPrimary : palette.textSecondary);
             }
-            if (thumbAnim != null) thumbAnim.cancel();
+            if (thumbAnim != null) {
+                thumbAnim.cancel();
+                thumbAnim = null;
+            }
             if (!animate || getWidth() <= 0) {
                 currentPos = index;
-                positionThumb();
+                invalidate();
                 return;
             }
             thumbAnim = ValueAnimator.ofFloat(currentPos, index);
@@ -1051,34 +1077,37 @@ public final class UiDesign {
             thumbAnim.setInterpolator(new DecelerateInterpolator(1.6f));
             thumbAnim.addUpdateListener(a -> {
                 currentPos = (float) a.getAnimatedValue();
-                positionThumb();
+                invalidate();
             });
             thumbAnim.start();
         }
 
         @Override
-        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-            super.onLayout(changed, left, top, right, bottom);
-            positionThumb();
+        protected void onDetachedFromWindow() {
+            if (thumbAnim != null) {
+                thumbAnim.cancel();
+                thumbAnim = null;
+            }
+            super.onDetachedFromWindow();
         }
 
-        private void positionThumb() {
-            if (labels.length == 0) return;
-            int innerW = getWidth() - getPaddingLeft() - getPaddingRight();
-            int innerH = getHeight() - getPaddingTop() - getPaddingBottom();
-            if (innerW <= 0 || innerH <= 0) return;
-
-            float tabW = innerW / (float) labels.length;
-            LayoutParams lp = (LayoutParams) thumbView.getLayoutParams();
-            int targetW = Math.round(tabW);
-            if (lp.width != targetW || lp.height != innerH) {
-                lp.width = targetW;
-                lp.height = innerH;
-                thumbView.setLayoutParams(lp);
+        @Override
+        protected void dispatchDraw(Canvas canvas) {
+            if (labels.length > 0) {
+                int innerW = getWidth() - getPaddingLeft() - getPaddingRight();
+                int innerH = getHeight() - getPaddingTop() - getPaddingBottom();
+                if (innerW > 0 && innerH > 0) {
+                    float tabW = innerW / (float) labels.length;
+                    int targetW = Math.round(tabW);
+                    boolean isRtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+                    float visualPos = isRtl ? ((labels.length - 1) - currentPos) : currentPos;
+                    int tx = getPaddingLeft() + Math.round(visualPos * tabW);
+                    int ty = getPaddingTop();
+                    thumbDrawable.setBounds(tx, ty, tx + targetW, ty + innerH);
+                    thumbDrawable.draw(canvas);
+                }
             }
-            boolean isRtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
-            float visualPos = isRtl ? ((labels.length - 1) - currentPos) : currentPos;
-            thumbView.setTranslationX(visualPos * tabW);
+            super.dispatchDraw(canvas);
         }
     }
 
@@ -1104,7 +1133,7 @@ public final class UiDesign {
             this.checked = initial;
             this.progress = initial ? 1f : 0f;
             this.palette = palette;
-            this.thumbPaint.setColor(Color.WHITE);
+            this.thumbPaint.setColor(palette.tokens.switchThumb);
             this.shadowPaint.setColor(Color.argb(42, 0, 0, 0));
         }
 
@@ -1117,14 +1146,28 @@ public final class UiDesign {
         }
 
         public void setDisabled(boolean disabled) {
+            if (this.disabled == disabled) return;
             this.disabled = disabled;
+            if (anim != null) {
+                anim.cancel();
+                anim = null;
+            }
             if (disabled) {
-                if (anim != null) anim.cancel();
-                this.checked = false;
-                this.progress = 0f;
                 setClickable(false);
+            } else {
+                setClickable(true);
+                this.progress = this.checked ? 1f : 0f;
             }
             invalidate();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            if (anim != null) {
+                anim.cancel();
+                anim = null;
+            }
+            super.onDetachedFromWindow();
         }
 
         public void setChecked(boolean value, boolean animate) {
@@ -1201,7 +1244,7 @@ public final class UiDesign {
             float endX = w - pad - thumbR;
             float cx = startX + (endX - startX) * progress;
 
-            thumbPaint.setColor(Color.WHITE);
+            thumbPaint.setColor(palette.tokens.switchThumb);
             canvas.drawCircle(cx, cy + h * 0.03f, thumbR, shadowPaint);
             canvas.drawCircle(cx, cy, thumbR, thumbPaint);
         }
@@ -1300,7 +1343,7 @@ public final class UiDesign {
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             float density = getResources().getDisplayMetrics().density;
             int desiredW = Math.round(160f * density) + getPaddingLeft() + getPaddingRight();
-            int desiredH = Math.round(36f * density) + getPaddingTop() + getPaddingBottom();
+            int desiredH = Math.round(42f * density) + getPaddingTop() + getPaddingBottom();
             setMeasuredDimension(
                     resolveSize(desiredW, widthMeasureSpec),
                     resolveSize(desiredH, heightMeasureSpec));
@@ -1322,6 +1365,9 @@ public final class UiDesign {
                 startValue = value;
                 dragging = true;
                 horizontalLocked = false;
+                if (getParent() != null) {
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                }
                 return true;
             } else if (action == MotionEvent.ACTION_MOVE) {
                 if (!dragging) return false;
@@ -1339,7 +1385,7 @@ public final class UiDesign {
                         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                         return false;
                     }
-                    if (dx > slop * 0.6f) {
+                    if (dx > slop * 0.4f) {
                         horizontalLocked = true;
                         if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                     } else {
@@ -1427,7 +1473,7 @@ public final class UiDesign {
             }
 
             canvas.drawCircle(cx, cy + 1.2f * d, thumbR, shadowPaint);
-            thumbPaint.setColor(Color.WHITE);
+            thumbPaint.setColor(palette.tokens.switchThumb);
             canvas.drawCircle(cx, cy, thumbR, thumbPaint);
             thumbBorderPaint.setStrokeWidth(Math.max(1f, 0.7f * d));
             thumbBorderPaint.setColor(palette.light ? Color.argb(36, 0, 20, 50) : Color.argb(50, 255, 255, 255));

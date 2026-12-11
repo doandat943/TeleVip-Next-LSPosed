@@ -1,5 +1,7 @@
 package com.magiii.televipnext.settings.ui;
 
+import com.magiii.televipnext.language.Keys;
+
 import org.junit.Test;
 
 import java.util.Arrays;
@@ -7,6 +9,9 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class SettingsSearchIndexTest {
@@ -95,5 +100,81 @@ public class SettingsSearchIndexTest {
         assertEquals("AlwaysShowProxy", hits.get(1).key);
         assertEquals("ProxyDisplay", hits.get(2).key);
         assertEquals("AlphaBetaProxy", hits.get(3).key);
+    }
+
+    @Test
+    public void sheetRouterProvidesExtraSearchTermsForEverySheetKey() {
+        String[] allSheetKeys = {
+                Keys.SayWhereCopyCameFrom,
+                Keys.ShowMediaFileSize,
+                Keys.PlaybackPack,
+                Keys.ChatListUx,
+                Keys.HideBottomBarTabs,
+                Keys.ProxyScraper,
+                Keys.MessageFilters,
+                Keys.TranslatorProvider,
+                Keys.ShowDeletedMessages,
+                Keys.ConfirmBeforeSending,
+                Keys.AutoSplitLongMessages,
+                Keys.MessageContextMenu,
+                Keys.KeywordHighlight,
+                Keys.AutoReply,
+                Keys.AutoForward,
+                Keys.NotificationGuard,
+                Keys.ChatUxPack,
+                Keys.CustomMessageTimeFormat,
+                Keys.PeerBadges,
+                Keys.PrivateChatNotes,
+                Keys.CleanTrackingLinks,
+                Keys.PrivacyShield,
+                Keys.CustomAppFont,
+                Keys.CustomStoragePath,
+                Keys.HiddenChatsVault,
+                Keys.GhostOptionsAndExceptions
+        };
+
+        for (String key : allSheetKeys) {
+            assertTrue("Expected sheet key: " + key, SettingsSheetRouter.isSheetKey(key));
+            String extra = SettingsSheetRouter.resolveExtraSearchTerms(key);
+            assertNotNull("Missing extra search terms for " + key, extra);
+            assertFalse("Blank extra search terms for " + key, extra.trim().isEmpty());
+        }
+        assertNull(SettingsSheetRouter.resolveExtraSearchTerms(null));
+        assertNull(SettingsSheetRouter.resolveExtraSearchTerms("NonExistentKey"));
+    }
+
+    @Test
+    public void newlyAddedExtraSearchTermsAreSearchable() {
+        List<SettingsSearchIndex.Entry> index = Arrays.asList(
+                entry(Keys.SayWhereCopyCameFrom, 1, "Copy Attribution", "", "Messages", "Messages",
+                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.SayWhereCopyCameFrom)),
+                entry(Keys.ShowMediaFileSize, 1, "Media File Size", "", "Media", "Messages",
+                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.ShowMediaFileSize)),
+                entry(Keys.HideBottomBarTabs, 2, "Bottom Bar", "", "Layout", "Appearance",
+                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.HideBottomBarTabs)),
+                entry(Keys.KeywordHighlight, 1, "Keyword Highlight", "", "Messages", "Messages",
+                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.KeywordHighlight)),
+                entry(Keys.AutoReply, 1, "Auto Reply", "", "Sending", "Messages",
+                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.AutoReply)),
+                entry(Keys.CustomMessageTimeFormat, 2, "Message Time", "", "Formatting", "Appearance",
+                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.CustomMessageTimeFormat)),
+                entry(Keys.PeerBadges, 2, "Peer Badges", "", "Formatting", "Appearance",
+                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.PeerBadges))
+        );
+
+        assertEquals(Keys.SayWhereCopyCameFrom, SettingsSearchIndex.search(index, "forward source").get(0).key);
+        assertEquals(Keys.ShowMediaFileSize, SettingsSearchIndex.search(index, "kb mb gb").get(0).key);
+        assertEquals(Keys.HideBottomBarTabs, SettingsSearchIndex.search(index, "bottom navigation").get(0).key);
+        assertEquals(Keys.KeywordHighlight, SettingsSearchIndex.search(index, "bubble tint").get(0).key);
+        assertEquals(Keys.AutoReply, SettingsSearchIndex.search(index, "afk cooldown").get(0).key);
+        assertEquals(Keys.CustomMessageTimeFormat, SettingsSearchIndex.search(index, "timezone utc").get(0).key);
+        assertEquals(Keys.PeerBadges, SettingsSearchIndex.search(index, "mutual contact").get(0).key);
+    }
+
+    @Test
+    public void sheetRouterMarksPrivateChatNotesSummaryAsAsync() {
+        assertTrue(SettingsSheetRouter.isAsyncSummaryKey(Keys.PrivateChatNotes));
+        assertFalse(SettingsSheetRouter.isAsyncSummaryKey(Keys.ProxyScraper));
+        assertFalse(SettingsSheetRouter.isAsyncSummaryKey(null));
     }
 }

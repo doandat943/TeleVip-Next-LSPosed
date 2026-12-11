@@ -106,5 +106,20 @@ public class UiBottomSheetTest {
         // Clamps cleanly at edges
         assertEquals(0, UiBottomSheet.resolveTargetTab(0, 3, -0.2f, -2.0f));
         assertEquals(2, UiBottomSheet.resolveTargetTab(2, 3, 2.2f, 2.0f));
+        // Degenerate single-tab sheet always resolves to 0
+        assertEquals(0, UiBottomSheet.resolveTargetTab(0, 1, 0.9f, 3.0f));
+    }
+
+    @Test
+    public void computeScrimAlphaMatchesUpdatedMaterialScrimAfterRetheme() {
+        int cleanMax = Math.round(0.45f * 255f);
+        int glassMax = Math.round(0.38f * 255f);
+        int neonMax = Math.round(0.56f * 255f);
+
+        assertEquals(cleanMax, UiBottomSheet.computeScrimAlpha(cleanMax, 0f, 1000f));
+        assertEquals(glassMax, UiBottomSheet.computeScrimAlpha(glassMax, 0f, 1000f));
+        assertEquals(neonMax, UiBottomSheet.computeScrimAlpha(neonMax, 0f, 1000f));
+        assertTrue(UiBottomSheet.computeScrimAlpha(neonMax, 250f, 1000f)
+                > UiBottomSheet.computeScrimAlpha(glassMax, 250f, 1000f));
     }
 }

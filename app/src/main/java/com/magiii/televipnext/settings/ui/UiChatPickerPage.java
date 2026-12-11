@@ -17,6 +17,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -44,8 +45,6 @@ import java.util.Set;
 public final class UiChatPickerPage {
 
     private static final int MAX_VISIBLE_ROWS = 100;
-    private static final int ERROR_COLOR_LIGHT = 0xFFD93025;
-    private static final int ERROR_COLOR_DARK = 0xFFFF6B6B;
 
     private static final ChatType[] CATEGORY_FILTERS = {
             null, // All chats
@@ -130,6 +129,7 @@ public final class UiChatPickerPage {
     private final SelectionAdapter adapter;
     private final Runnable onChanged;
     private final List<DialogInfo> allDialogs = new ArrayList<>();
+    private final List<Runnable> visibleRowCheckSyncs = new ArrayList<>();
 
     private EditText searchEt;
     private TextView clearBtn;
@@ -236,6 +236,7 @@ public final class UiChatPickerPage {
         searchEt.setSingleLine(true);
         searchEt.setGravity(Gravity.CENTER_VERTICAL | (rtl ? Gravity.RIGHT : Gravity.LEFT));
         searchEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        searchEt.setMinimumHeight(dp(activity, 40));
         searchEt.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 6), dp(activity, 8));
         searchEt.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -258,7 +259,7 @@ public final class UiChatPickerPage {
         searchPill.setBackground(UiDesign.createPillDrawable(p, dp(activity, 12f)));
 
         LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams clrLp = new LinearLayout.LayoutParams(dp(activity, 34), dp(activity, 34));
+        LinearLayout.LayoutParams clrLp = new LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40));
         if (rtl) {
             searchPill.addView(clearBtn, clrLp);
             searchPill.addView(searchEt, etLp);
@@ -293,13 +294,14 @@ public final class UiChatPickerPage {
 
     private TextView buildDoneButton() {
         float btnRadius = dp(activity, p.usesFloatingChrome ? 13f : 10f);
+        int onAccent = p.tokens.onAccentText;
         TextView btn = new TextView(activity);
-        btn.setTextColor(Color.WHITE);
+        btn.setTextColor(onAccent);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
         btn.setTypeface(mediumTf);
         btn.setGravity(Gravity.CENTER);
         btn.setBackground(UiDesign.createPrimaryButtonDrawable(p, btnRadius));
-        btn.setForeground(UiDesign.createPillRippleOverlay(Color.argb(46, 255, 255, 255), btnRadius));
+        btn.setForeground(UiDesign.createPillRippleOverlay(ContrastGuard.withAlpha(onAccent, 46), btnRadius));
         UiDesign.attachPressScale(btn);
         btn.setOnClickListener(v -> sheet.popPage());
         return btn;
@@ -324,12 +326,13 @@ public final class UiChatPickerPage {
         renderDirectLookup(rawQuery);
 
         listCard.removeAllViews();
+        visibleRowCheckSyncs.clear();
         int shown = 0;
         for (DialogInfo d : allDialogs) {
             if (activeFilter != null && d.type != activeFilter) continue;
             if (!matchesQuery(d, lowerQuery)) continue;
             if (shown > 0) {
-                listCard.addView(CreditsSheet.createDivider(activity, p));
+                listCard.addView(UiSheetComponents.createDivider(activity, p));
             }
             listCard.addView(buildDialogRow(d));
             if (++shown >= MAX_VISIBLE_ROWS) break;
@@ -381,7 +384,7 @@ public final class UiChatPickerPage {
         TextView addTv = new TextView(activity);
         addTv.setText("+ " + String.format(Locale.getDefault(),
                 Translator.get(Keys.FilterPickChatsAddDirect), displayTarget));
-        addTv.setTextColor(p.accentBlue);
+        addTv.setTextColor(p.tokens.accentText);
         addTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
         addTv.setTypeface(mediumTf);
         addTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -407,7 +410,7 @@ public final class UiChatPickerPage {
         int account = UserConfig.getSelectedAccount();
         if (parsedId != null) {
             if (HiddenChatsSession.shouldConcealDialog(account, parsedId)) {
-                statusTv.setTextColor(p.light ? ERROR_COLOR_LIGHT : ERROR_COLOR_DARK);
+                statusTv.setTextColor(p.tokens.dangerRed);
                 statusTv.setText(Translator.get(Keys.FilterPickChatsEmpty));
                 statusTv.setVisibility(View.VISIBLE);
                 return;
@@ -422,7 +425,7 @@ public final class UiChatPickerPage {
         DialogInfo local = LocalDialogCatalog.resolveDialogByUsername(normUn);
         if (local != null && local.dialogId != 0L) {
             if (HiddenChatsSession.shouldConcealDialog(account, local.dialogId)) {
-                statusTv.setTextColor(p.light ? ERROR_COLOR_LIGHT : ERROR_COLOR_DARK);
+                statusTv.setTextColor(p.tokens.dangerRed);
                 statusTv.setText(Translator.get(Keys.FilterPickChatsEmpty));
                 statusTv.setVisibility(View.VISIBLE);
                 return;
@@ -431,7 +434,7 @@ public final class UiChatPickerPage {
             return;
         }
 
-        statusTv.setTextColor(p.accentBlue);
+        statusTv.setTextColor(p.tokens.accentText);
         statusTv.setText(Translator.get(Keys.FilterShadowBanResolving));
         statusTv.setVisibility(View.VISIBLE);
         row.setEnabled(false);
@@ -464,7 +467,7 @@ public final class UiChatPickerPage {
                                     user.username,
                                     LocalDialogCatalog.ChatType.PRIVATE));
                         } else {
-                            statusTv.setTextColor(p.light ? ERROR_COLOR_LIGHT : ERROR_COLOR_DARK);
+                            statusTv.setTextColor(p.tokens.dangerRed);
                             statusTv.setText(Translator.get(Keys.FilterShadowBanNotFound));
                             statusTv.setVisibility(View.VISIBLE);
                         }
@@ -537,7 +540,7 @@ public final class UiChatPickerPage {
             if (checked) {
                 circle.setColor(p.accentBlue);
                 checkView.setText("\u2713");
-                checkView.setTextColor(Color.WHITE);
+                checkView.setTextColor(p.tokens.onAccentText);
             } else {
                 circle.setColor(Color.TRANSPARENT);
                 circle.setStroke(dp(activity, 1.5f), p.textMuted);
@@ -545,6 +548,7 @@ public final class UiChatPickerPage {
             }
             checkView.setBackground(circle);
         };
+        visibleRowCheckSyncs.add(syncCheck);
         syncCheck.run();
 
         LinearLayout.LayoutParams tcLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -561,7 +565,9 @@ public final class UiChatPickerPage {
 
         row.setOnClickListener(v -> {
             adapter.setSelected(info.dialogId, info.title, !adapter.isSelected(info.dialogId));
-            syncCheck.run();
+            for (Runnable r : visibleRowCheckSyncs) {
+                r.run();
+            }
             syncDoneLabel();
             if (onChanged != null) onChanged.run();
         });
@@ -597,8 +603,10 @@ public final class UiChatPickerPage {
         tv.setText(text);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         tv.setTypeface(tf);
+        tv.setGravity(Gravity.CENTER);
         tv.setSingleLine(true);
-        tv.setPadding(dp(ctx, 12), dp(ctx, 6), dp(ctx, 12), dp(ctx, 6));
+        tv.setMinimumHeight(dp(ctx, 40));
+        tv.setPadding(dp(ctx, 13), dp(ctx, 8), dp(ctx, 13), dp(ctx, 8));
         tv.setBackground(new GradientDrawable());
         tv.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(ctx, 13)));
         tv.setClipToOutline(true);
@@ -613,7 +621,7 @@ public final class UiChatPickerPage {
         bg.setStroke(
                 active ? Math.max(1, dp(ctx, 0.8f)) : 0,
                 active ? Color.argb(95, Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue)) : Color.TRANSPARENT);
-        chip.setTextColor(active ? p.accentBlue : p.textSecondary);
+        chip.setTextColor(active ? p.tokens.accentText : p.textSecondary);
     }
 
     private static String chatTypeLabel(ChatType type) {
@@ -639,7 +647,7 @@ public final class UiChatPickerPage {
     }
 
     private static int dp(Context ctx, float dp) {
-        return CreditsSheet.dp(ctx, dp);
+        return UiDesign.dp(ctx, dp);
     }
 
     private static LinearLayout.LayoutParams matchWrap() {

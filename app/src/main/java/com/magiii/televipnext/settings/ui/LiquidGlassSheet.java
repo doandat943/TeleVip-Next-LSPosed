@@ -146,24 +146,63 @@ final class LiquidGlassSheet {
 
             // 1. Mode & Presets Card
             LinearLayout modeCard = UiSheetComponents.createCard(activity, p);
+            final float chipRadius = dp(activity, p.usesFloatingChrome ? 11f : 9f);
+
+            LinearLayout modeSection = new LinearLayout(activity);
+            modeSection.setOrientation(LinearLayout.VERTICAL);
+            modeSection.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 10));
+
+            TextView modeTitle = new TextView(activity);
+            modeTitle.setText(Translator.get(Keys.LiquidGlass));
+            modeTitle.setTextColor(p.textPrimary);
+            modeTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+            modeTitle.setTypeface(mediumTf);
+            modeTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            modeTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            modeSection.addView(modeTitle);
+
             final String[] modeLabels = new String[]{
                     Translator.get(Keys.LiquidGlassDefault),
                     Translator.get(Keys.LiquidGlassOn),
                     Translator.get(Keys.LiquidGlassOff),
                     Translator.get(Keys.LiquidGlassNoBlur)
             };
-            final Runnable syncModeChips = UiSheetComponents.addChipSelectorRow(
-                    activity, p, mediumTf, rtl, modeCard,
-                    Translator.get(Keys.LiquidGlass),
-                    modeLabels,
-                    LiquidGlass::getMode,
-                    idx -> {
+            final TextView[] modeChips = new TextView[modeLabels.length];
+            LinearLayout modeGrid = new LinearLayout(activity);
+            modeGrid.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams mgLp = UiSheetComponents.matchWrap();
+            mgLp.topMargin = dp(activity, 9);
+            for (int rowIdx = 0; rowIdx < modeLabels.length; rowIdx += 2) {
+                LinearLayout chipRow = new LinearLayout(activity);
+                chipRow.setOrientation(LinearLayout.HORIZONTAL);
+                chipRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+                LinearLayout.LayoutParams crLp = UiSheetComponents.matchWrap();
+                if (rowIdx > 0) crLp.topMargin = dp(activity, 8);
+                for (int col = 0; col < 2; col++) {
+                    final int idx = rowIdx + col;
+                    if (idx >= modeLabels.length) break;
+                    TextView chip = createGlassGridChip(activity, p, mediumTf, modeLabels[idx], chipRadius);
+                    chip.setOnClickListener(v -> {
+                        if (LiquidGlass.getMode() != idx) {
+                            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                        }
                         LiquidGlass.setMode(idx);
                         liveVals[0] = LiquidGlass.getMode();
                         refreshUiState[0].run();
                         if (onChanged != null) onChanged.run();
-                    },
-                    false);
+                    });
+                    modeChips[idx] = chip;
+                    LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    if (col == 0) cLp.setMarginEnd(dp(activity, 4));
+                    else cLp.setMarginStart(dp(activity, 4));
+                    chipRow.addView(chip, cLp);
+                }
+                modeGrid.addView(chipRow, crLp);
+            }
+            modeSection.addView(modeGrid, mgLp);
+            modeCard.addView(modeSection);
+
             UiSheetComponents.addCardHint(activity, p, rtl, modeCard,
                     Translator.getOrDefault(Keys.LiquidGlass + "Desc", ""));
 
@@ -181,12 +220,6 @@ final class LiquidGlassSheet {
             presetTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             presetSection.addView(presetTitle);
 
-            LinearLayout presetRow = new LinearLayout(activity);
-            presetRow.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams prLp = UiSheetComponents.matchWrap();
-            prLp.topMargin = dp(activity, 9);
-            presetSection.addView(presetRow, prLp);
-
             final int[] presetIds = new int[]{
                     LiquidGlass.PRESET_DEFAULT,
                     LiquidGlass.PRESET_IOS26,
@@ -200,37 +233,41 @@ final class LiquidGlassSheet {
                     Translator.get(Keys.LiquidGlassPresetSubtle)
             };
             final TextView[] presetChips = new TextView[presetIds.length];
-            final float chipRadius = dp(activity, p.usesFloatingChrome ? 11f : 9f);
-            for (int i = 0; i < presetIds.length; i++) {
-                final int pid = presetIds[i];
-                TextView chip = new TextView(activity);
-                chip.setText(presetLabels[i]);
-                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-                chip.setTypeface(mediumTf);
-                chip.setGravity(Gravity.CENTER);
-                chip.setSingleLine(true);
-                chip.setEllipsize(TextUtils.TruncateAt.END);
-                chip.setMinimumHeight(dp(activity, 36));
-                chip.setPadding(dp(activity, 6), dp(activity, 8), dp(activity, 6), dp(activity, 8));
-                chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipRadius));
-                UiDesign.attachPressScale(chip);
-                chip.setOnClickListener(v -> {
-                    int m = LiquidGlass.getMode();
-                    if (m == LiquidGlass.MODE_OFF || m == LiquidGlass.MODE_NO_BLUR) return;
-                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                    LiquidGlass.applyPreset(pid);
-                    syncLiveValsFromPrefs(liveVals);
-                    for (SliderBinding b : sliderBindings) b.syncFromPrefs();
-                    syncModeChips.run();
-                    refreshUiState[0].run();
-                    if (onChanged != null) onChanged.run();
-                });
-                presetChips[i] = chip;
-                LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (i > 0) cLp.setMarginStart(dp(activity, 6));
-                presetRow.addView(chip, cLp);
+            LinearLayout presetGrid = new LinearLayout(activity);
+            presetGrid.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams prLp = UiSheetComponents.matchWrap();
+            prLp.topMargin = dp(activity, 9);
+            for (int rowIdx = 0; rowIdx < presetIds.length; rowIdx += 2) {
+                LinearLayout presetRow = new LinearLayout(activity);
+                presetRow.setOrientation(LinearLayout.HORIZONTAL);
+                presetRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+                LinearLayout.LayoutParams rowLp = UiSheetComponents.matchWrap();
+                if (rowIdx > 0) rowLp.topMargin = dp(activity, 8);
+                for (int col = 0; col < 2; col++) {
+                    int idx = rowIdx + col;
+                    if (idx >= presetIds.length) break;
+                    final int pid = presetIds[idx];
+                    TextView chip = createGlassGridChip(activity, p, mediumTf, presetLabels[idx], chipRadius);
+                    chip.setOnClickListener(v -> {
+                        int m = LiquidGlass.getMode();
+                        if (m == LiquidGlass.MODE_OFF || m == LiquidGlass.MODE_NO_BLUR) return;
+                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                        LiquidGlass.applyPreset(pid);
+                        syncLiveValsFromPrefs(liveVals);
+                        for (SliderBinding b : sliderBindings) b.syncFromPrefs();
+                        refreshUiState[0].run();
+                        if (onChanged != null) onChanged.run();
+                    });
+                    presetChips[idx] = chip;
+                    LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    if (col == 0) cLp.setMarginEnd(dp(activity, 4));
+                    else cLp.setMarginStart(dp(activity, 4));
+                    presetRow.addView(chip, cLp);
+                }
+                presetGrid.addView(presetRow, rowLp);
             }
+            presetSection.addView(presetGrid, prLp);
             modeCard.addView(presetSection);
             content.addView(modeCard, UiSheetComponents.matchWrap());
 
@@ -365,16 +402,23 @@ final class LiquidGlassSheet {
             final TextView resetRow = UiSheetComponents.addActionRow(
                     activity, p, mediumTf, rtl, coverageCard,
                     Translator.get(Keys.LiquidGlassReset),
-                    Color.rgb(229, 72, 77),
+                    p.tokens.dangerRed,
                     true,
                     () -> {
                         if (LiquidGlass.isDefaultTuning()) return;
-                        LiquidGlass.resetTuning();
-                        syncLiveValsFromPrefs(liveVals);
-                        for (SliderBinding b : sliderBindings) b.syncFromPrefs();
-                        expandSw.setChecked(false, true);
-                        refreshUiState[0].run();
-                        if (onChanged != null) onChanged.run();
+                        new UiDialog.Builder(activity)
+                                .setTitle(Translator.get(Keys.LiquidGlassReset))
+                                .setMessage(Translator.get(Keys.LiquidGlassSettings))
+                                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                                .setPositiveButton(Translator.get(Keys.LiquidGlassReset), () -> {
+                                    LiquidGlass.resetTuning();
+                                    syncLiveValsFromPrefs(liveVals);
+                                    for (SliderBinding b : sliderBindings) b.syncFromPrefs();
+                                    expandSw.setChecked(false, true);
+                                    refreshUiState[0].run();
+                                    if (onChanged != null) onChanged.run();
+                                })
+                                .show();
                     });
             content.addView(coverageCard, UiSheetComponents.topMarginLp(activity, 12));
 
@@ -383,23 +427,30 @@ final class LiquidGlassSheet {
                 int mode = liveVals[0];
                 boolean tuningActive = (mode == LiquidGlass.MODE_DEFAULT || mode == LiquidGlass.MODE_ON);
 
+                for (int i = 0; i < modeChips.length; i++) {
+                    styleGlassChip(activity, p, modeChips[i], i == mode, chipRadius);
+                }
+
                 float activeAlpha = tuningActive ? 1f : 0.45f;
                 presetSection.setAlpha(activeAlpha);
                 translucencyCard.setAlpha(activeAlpha);
                 opticsCard.setAlpha(activeAlpha);
                 expandWrap.setAlpha(activeAlpha);
+                setGroupInteractive(expandWrap, tuningActive);
                 for (SliderBinding b : sliderBindings) {
                     if (b != null) b.setInteractive(tuningActive);
                 }
 
                 int activePreset = LiquidGlass.detectActivePreset();
                 for (int i = 0; i < presetIds.length; i++) {
-                    stylePresetChip(activity, p, presetChips[i], tuningActive && presetIds[i] == activePreset, chipRadius);
+                    styleGlassChip(activity, p, presetChips[i], tuningActive && presetIds[i] == activePreset, chipRadius);
                     presetChips[i].setEnabled(tuningActive);
+                    presetChips[i].setClickable(tuningActive);
                 }
 
                 boolean isDefault = LiquidGlass.isDefaultTuning();
                 resetRow.setEnabled(!isDefault);
+                resetRow.setClickable(!isDefault);
                 resetRow.setAlpha(isDefault ? 0.38f : 1f);
 
                 previewBadge.setText(resolveSummaryLabel());
@@ -477,7 +528,7 @@ final class LiquidGlassSheet {
         int current = getter.getAsInt();
         final TextView valPill = new TextView(ctx);
         valPill.setText(formatter.format(current));
-        valPill.setTextColor(p.accentBlue);
+        valPill.setTextColor(p.tokens.accentText);
         valPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         valPill.setTypeface(mediumTf);
         valPill.setSingleLine(true);
@@ -503,7 +554,7 @@ final class LiquidGlassSheet {
         final UiDesign.UiSliderView slider = new UiDesign.UiSliderView(
                 ctx, p, min, max, step, current, rtl);
         LinearLayout.LayoutParams slLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 34));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 42));
         slLp.topMargin = dp(ctx, 4);
         row.addView(slider, slLp);
 
@@ -537,26 +588,62 @@ final class LiquidGlassSheet {
         };
     }
 
-    private static void stylePresetChip(
+    private static TextView createGlassGridChip(
+            Context ctx, UiDesign.Palette p, Typeface mediumTf, String label, float radius) {
+        TextView chip = new TextView(ctx);
+        chip.setText(label);
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f);
+        chip.setTypeface(mediumTf);
+        chip.setGravity(Gravity.CENTER);
+        chip.setSingleLine(true);
+        chip.setEllipsize(TextUtils.TruncateAt.END);
+        chip.setMinimumHeight(dp(ctx, 40));
+        chip.setPadding(dp(ctx, 10), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8));
+        chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
+        UiDesign.attachPressScale(chip);
+        return chip;
+    }
+
+    private static void styleGlassChip(
             Context ctx, UiDesign.Palette p, TextView chip, boolean selected, float radius) {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(radius);
         if (selected) {
-            bg.setColor(p.accentSoft);
-            bg.setStroke(Math.max(1, dp(ctx, 1.4f)), p.accentBlue);
-            chip.setTextColor(p.accentBlue);
+            bg.setColor(p.accentBlue);
+            chip.setTextColor(p.tokens.onAccentText);
+            chip.setForeground(UiDesign.createPillRippleOverlay(
+                    ContrastGuard.withAlpha(p.tokens.onAccentText, 46), radius));
         } else {
             bg.setColor(p.pillFillTop);
             bg.setStroke(Math.max(1, dp(ctx, 0.75f)), p.divider);
-            chip.setTextColor(p.textSecondary);
+            chip.setTextColor(p.textPrimary);
+            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
         }
         chip.setBackground(bg);
+    }
+
+    private static void setGroupInteractive(View view, boolean enabled) {
+        if (view == null) return;
+        if (view instanceof UiDesign.PillSwitchView) {
+            ((UiDesign.PillSwitchView) view).setDisabled(!enabled);
+            return;
+        }
+        view.setEnabled(enabled);
+        if (view.hasOnClickListeners()) {
+            view.setClickable(enabled);
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) view;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                setGroupInteractive(vg.getChildAt(i), enabled);
+            }
+        }
     }
 
     /**
      * Real-time procedural preview rendering a floating Liquid Glass bar and a translucent chat
      * message bubble over a luminous wallpaper backdrop so every optical slider reacts visually
-     * at 60fps.
+     * at 60fps with cached shaders and zero per-frame object allocations.
      */
     private static final class GlassOpticsPreviewView extends View {
         private final UiDesign.Palette palette;
@@ -566,6 +653,18 @@ final class LiquidGlassSheet {
         private final RectF rect = new RectF();
         private final RectF pillRect = new RectF();
         private final RectF bubbleRect = new RectF();
+        private final RectF tmpRect = new RectF();
+
+        private int cachedW = -1;
+        private int cachedH = -1;
+        private LinearGradient bgGradient;
+        private RadialGradient orb1Gradient;
+        private RadialGradient orb2Gradient;
+        private RadialGradient orb3Gradient;
+        private LinearGradient sheenGradient;
+        private float cachedSheenStrength = -1f;
+        private final int[] sheenColors = new int[4];
+        private final float[] sheenStops = new float[]{0f, 0.36f, 0.68f, 1f};
 
         private int mode = LiquidGlass.MODE_DEFAULT;
         private int opacity = LiquidGlass.DEFAULT_OPACITY;
@@ -594,40 +693,63 @@ final class LiquidGlassSheet {
             invalidate();
         }
 
+        private void ensureStaticShaders(int w, int h) {
+            if (w == cachedW && h == cachedH && bgGradient != null) return;
+            cachedW = w;
+            cachedH = h;
+            cachedSheenStrength = -1f;
+
+            int bgStart = palette.light ? Color.rgb(186, 224, 255) : Color.rgb(16, 28, 52);
+            int bgMid = palette.light ? Color.rgb(218, 206, 255) : Color.rgb(32, 22, 60);
+            int bgEnd = palette.light ? Color.rgb(252, 214, 232) : Color.rgb(18, 42, 58);
+            bgGradient = new LinearGradient(
+                    0f, 0f, w, h,
+                    new int[]{bgStart, bgMid, bgEnd},
+                    new float[]{0f, 0.52f, 1f},
+                    Shader.TileMode.CLAMP);
+
+            orb1Gradient = new RadialGradient(
+                    w * 0.22f, h * 0.38f, 34f * d,
+                    palette.light ? Color.argb(145, 56, 189, 248) : Color.argb(135, 56, 189, 248),
+                    Color.TRANSPARENT, Shader.TileMode.CLAMP);
+            orb2Gradient = new RadialGradient(
+                    w * 0.50f, h * 0.72f, 38f * d,
+                    palette.light ? Color.argb(140, 167, 139, 250) : Color.argb(130, 139, 92, 246),
+                    Color.TRANSPARENT, Shader.TileMode.CLAMP);
+            orb3Gradient = new RadialGradient(
+                    w * 0.80f, h * 0.44f, 32f * d,
+                    palette.light ? Color.argb(140, 244, 114, 182) : Color.argb(128, 236, 72, 153),
+                    Color.TRANSPARENT, Shader.TileMode.CLAMP);
+        }
+
         @Override
         protected void onDraw(Canvas canvas) {
             int w = getWidth();
             int h = getHeight();
             if (w <= 0 || h <= 0) return;
 
+            ensureStaticShaders(w, h);
             boolean glassActive = (mode == LiquidGlass.MODE_DEFAULT || mode == LiquidGlass.MODE_ON);
 
-            // 1. Vibrant wallpaper backdrop so translucency, refraction, and chromatic rim pop clearly
-            int bgStart = palette.light ? Color.rgb(186, 224, 255) : Color.rgb(16, 28, 52);
-            int bgMid = palette.light ? Color.rgb(218, 206, 255) : Color.rgb(32, 22, 60);
-            int bgEnd = palette.light ? Color.rgb(252, 214, 232) : Color.rgb(18, 42, 58);
-            paint.setShader(new LinearGradient(
-                    0f, 0f, w, h,
-                    new int[]{bgStart, bgMid, bgEnd},
-                    new float[]{0f, 0.52f, 1f},
-                    Shader.TileMode.CLAMP));
+            // 1. Vibrant wallpaper backdrop
+            paint.setShader(bgGradient);
             canvas.drawRect(0f, 0f, w, h, paint);
-            paint.setShader(null);
 
             // Luminous bokeh orbs behind the glass surfaces
-            drawBokehOrb(canvas, w * 0.22f, h * 0.38f, 34f * d,
-                    palette.light ? Color.argb(145, 56, 189, 248) : Color.argb(135, 56, 189, 248));
-            drawBokehOrb(canvas, w * 0.50f, h * 0.72f, 38f * d,
-                    palette.light ? Color.argb(140, 167, 139, 250) : Color.argb(130, 139, 92, 246));
-            drawBokehOrb(canvas, w * 0.80f, h * 0.44f, 32f * d,
-                    palette.light ? Color.argb(140, 244, 114, 182) : Color.argb(128, 236, 72, 153));
+            paint.setShader(orb1Gradient);
+            canvas.drawCircle(w * 0.22f, h * 0.38f, 34f * d, paint);
+            paint.setShader(orb2Gradient);
+            canvas.drawCircle(w * 0.50f, h * 0.72f, 38f * d, paint);
+            paint.setShader(orb3Gradient);
+            canvas.drawCircle(w * 0.80f, h * 0.44f, 32f * d, paint);
+            paint.setShader(null);
 
-            // Subtle crisp wallpaper pattern lines to illustrate optical refraction bend
+            // Subtle crisp wallpaper pattern lines
             paint.setColor(palette.light ? Color.argb(38, 15, 23, 42) : Color.argb(36, 255, 255, 255));
             for (int i = 0; i < 4; i++) {
                 float lx = w * (0.14f + i * 0.23f);
-                canvas.drawRoundRect(new RectF(lx, 12f * d, lx + 2.5f * d, h - 12f * d),
-                        1.5f * d, 1.5f * d, paint);
+                tmpRect.set(lx, 12f * d, lx + 2.5f * d, h - 12f * d);
+                canvas.drawRoundRect(tmpRect, 1.5f * d, 1.5f * d, paint);
             }
 
             // 2. Floating Glass Pill (left/center)
@@ -669,13 +791,17 @@ final class LiquidGlassSheet {
             // Inner lens refraction highlight band
             if (glassActive && (normInt > 0.02f || normRefr > 0.02f)) {
                 float sheenStrength = Math.min(1f, normInt * 0.7f + normRefr * 0.45f);
-                int topHighlight = Color.argb(Math.round(120 * sheenStrength), 255, 255, 255);
-                int midHighlight = Color.argb(Math.round(24 * sheenStrength), 255, 255, 255);
-                paint.setShader(new LinearGradient(
-                        pillRect.left, pillRect.top, pillRect.left, pillRect.bottom,
-                        new int[]{topHighlight, midHighlight, Color.TRANSPARENT, Color.argb(Math.round(64 * sheenStrength), 255, 255, 255)},
-                        new float[]{0f, 0.36f, 0.68f, 1f},
-                        Shader.TileMode.CLAMP));
+                if (sheenGradient == null || Math.abs(sheenStrength - cachedSheenStrength) > 0.01f) {
+                    cachedSheenStrength = sheenStrength;
+                    sheenColors[0] = Color.argb(Math.round(120 * sheenStrength), 255, 255, 255);
+                    sheenColors[1] = Color.argb(Math.round(24 * sheenStrength), 255, 255, 255);
+                    sheenColors[2] = Color.TRANSPARENT;
+                    sheenColors[3] = Color.argb(Math.round(64 * sheenStrength), 255, 255, 255);
+                    sheenGradient = new LinearGradient(
+                            pillRect.left, pillRect.top, pillRect.left, pillRect.bottom,
+                            sheenColors, sheenStops, Shader.TileMode.CLAMP);
+                }
+                paint.setShader(sheenGradient);
                 canvas.drawRoundRect(pillRect, pillR, pillR, paint);
                 paint.setShader(null);
             }
@@ -695,9 +821,8 @@ final class LiquidGlassSheet {
                 float cx = pillRect.left + segW * (i + 0.5f);
                 if (i == 0) {
                     paint.setColor(ContrastGuard.withAlpha(palette.accentBlue, 46));
-                    canvas.drawRoundRect(
-                            new RectF(cx - 18f * d, pillCy - 12f * d, cx + 18f * d, pillCy + 12f * d),
-                            12f * d, 12f * d, paint);
+                    tmpRect.set(cx - 18f * d, pillCy - 12f * d, cx + 18f * d, pillCy + 12f * d);
+                    canvas.drawRoundRect(tmpRect, 12f * d, 12f * d, paint);
                     paint.setColor(palette.accentBlue);
                 } else {
                     paint.setColor(ContrastGuard.withAlpha(palette.textPrimary, 130));
@@ -729,11 +854,11 @@ final class LiquidGlassSheet {
             float lineR2 = bubLeft + (bubRight - bubLeft) * 0.58f;
             if (lineR1 > lineL + 6f * d) {
                 paint.setColor(ContrastGuard.withAlpha(palette.textPrimary, 165));
-                canvas.drawRoundRect(new RectF(lineL, topY + 12f * d, lineR1, topY + 16f * d),
-                        2f * d, 2f * d, paint);
+                tmpRect.set(lineL, topY + 12f * d, lineR1, topY + 16f * d);
+                canvas.drawRoundRect(tmpRect, 2f * d, 2f * d, paint);
                 paint.setColor(ContrastGuard.withAlpha(palette.textPrimary, 115));
-                canvas.drawRoundRect(new RectF(lineL, topY + 21f * d, Math.max(lineL + 8f * d, lineR2), topY + 25f * d),
-                        2f * d, 2f * d, paint);
+                tmpRect.set(lineL, topY + 21f * d, Math.max(lineL + 8f * d, lineR2), topY + 25f * d);
+                canvas.drawRoundRect(tmpRect, 2f * d, 2f * d, paint);
             }
 
             // Outer frame hairline border
@@ -742,16 +867,9 @@ final class LiquidGlassSheet {
             rect.set(0.5f, 0.5f, w - 0.5f, h - 0.5f);
             canvas.drawRoundRect(rect, palette.cardRadiusDp * d, palette.cardRadiusDp * d, strokePaint);
         }
-
-        private void drawBokehOrb(Canvas canvas, float cx, float cy, float r, int color) {
-            paint.setShader(new RadialGradient(
-                    cx, cy, r, color, Color.TRANSPARENT, Shader.TileMode.CLAMP));
-            canvas.drawCircle(cx, cy, r, paint);
-            paint.setShader(null);
-        }
     }
 
     private static int dp(Context ctx, float v) {
-        return Math.round(v * ctx.getResources().getDisplayMetrics().density);
+        return UiDesign.dp(ctx, v);
     }
 }

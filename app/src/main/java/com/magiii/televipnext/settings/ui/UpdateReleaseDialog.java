@@ -77,26 +77,16 @@ public final class UpdateReleaseDialog {
             final boolean canTranslate = ReleaseNotesTranslator.shouldOfferTranslation(originalNotes, targetLang);
             final boolean translatedRtl = Translator.isRtlLang(targetLang);
 
-            LinearLayout box = new LinearLayout(activity);
-            box.setOrientation(LinearLayout.VERTICAL);
-            box.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-            box.setBackground(UiDesign.createInsetSurfaceDrawable(
-                    p, dp(activity, p.usesFloatingChrome ? 16 : 12)));
-            box.setClipToOutline(true);
-
             final TranslatePillViews translatePill = canTranslate
                     ? buildTranslatePill(activity, p, mediumTf, rtl)
                     : null;
 
-            box.addView(buildHeaderRow(activity, p, mediumTf, rtl, apkSizeBytes, translatePill));
+            final LinearLayout headerRow = buildHeaderRow(activity, p, mediumTf, rtl, apkSizeBytes, translatePill);
 
-            View divider = new View(activity);
+            final View divider = new View(activity);
             divider.setBackgroundColor(p.divider);
-            box.addView(divider, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    Math.max(1, dp(activity, 0.7f))));
 
-            ScrollView scroll = new ScrollView(activity);
+            final ScrollView scroll = new ScrollView(activity);
             scroll.setVerticalScrollBarEnabled(true);
             scroll.setScrollbarFadingEnabled(true);
             scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
@@ -108,8 +98,43 @@ public final class UpdateReleaseDialog {
 
             scroll.addView(bodyCol, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            final int dividerH = Math.max(1, dp(activity, 0.7f));
+            LinearLayout box = new LinearLayout(activity) {
+                @Override
+                protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                    int w = MeasureSpec.getSize(widthMeasureSpec);
+                    int hMode = MeasureSpec.getMode(heightMeasureSpec);
+                    int hSize = MeasureSpec.getSize(heightMeasureSpec);
+                    int exactW = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY);
+                    headerRow.measure(exactW, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                    divider.measure(exactW, MeasureSpec.makeMeasureSpec(dividerH, MeasureSpec.EXACTLY));
+                    int fixedH = headerRow.getMeasuredHeight() + divider.getMeasuredHeight();
+                    int scrollSpec = (hMode == MeasureSpec.UNSPECIFIED)
+                            ? MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                            : MeasureSpec.makeMeasureSpec(Math.max(0, hSize - fixedH), MeasureSpec.AT_MOST);
+                    scroll.measure(exactW, scrollSpec);
+                    int totalH = fixedH + scroll.getMeasuredHeight();
+                    if (hMode == MeasureSpec.EXACTLY) {
+                        totalH = hSize;
+                    } else if (hMode == MeasureSpec.AT_MOST) {
+                        totalH = Math.min(totalH, hSize);
+                    }
+                    setMeasuredDimension(w, totalH);
+                }
+            };
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            box.setBackground(UiDesign.createInsetSurfaceDrawable(
+                    p, dp(activity, p.usesFloatingChrome ? 16 : 12)));
+            box.setClipToOutline(true);
+
+            box.addView(headerRow, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            box.addView(divider, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dividerH));
             box.addView(scroll, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             final AtomicBoolean dismissed = new AtomicBoolean(false);
             if (translatePill != null) {
@@ -226,8 +251,8 @@ public final class UpdateReleaseDialog {
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setClickable(true);
         pill.setFocusable(true);
-        pill.setMinimumHeight(dp(ctx, 30));
-        pill.setPadding(dp(ctx, 9), dp(ctx, 5), dp(ctx, 9), dp(ctx, 5));
+        pill.setMinimumHeight(dp(ctx, 40));
+        pill.setPadding(dp(ctx, 10), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8));
         pill.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(ctx, 8)));
         UiDesign.attachPressScale(pill);
 
@@ -272,7 +297,7 @@ public final class UpdateReleaseDialog {
             bg.setColor(p.accentSoft);
             bg.setStroke(strokeW, Color.argb(
                     96, Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue)));
-            fgColor = p.accentBlue;
+            fgColor = p.tokens.accentText;
             text = Translator.get(Keys.UpdateShowOriginalChangelog);
             enabled = true;
             alpha = 1f;
@@ -314,7 +339,7 @@ public final class UpdateReleaseDialog {
 
         TextView whatsNewTv = new TextView(ctx);
         whatsNewTv.setText(Translator.get(Keys.UpdateWhatsNew));
-        whatsNewTv.setTextColor(p.accentBlue);
+        whatsNewTv.setTextColor(p.tokens.accentText);
         whatsNewTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         whatsNewTv.setTypeface(mediumTf);
         whatsNewTv.setSingleLine(true);
@@ -409,7 +434,7 @@ public final class UpdateReleaseDialog {
             if (hasSectionTitle) {
                 TextView secTv = new TextView(ctx);
                 secTv.setText(section.title);
-                secTv.setTextColor(p.accentBlue);
+                secTv.setTextColor(p.tokens.accentText);
                 secTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
                 secTv.setTypeface(mediumTf);
                 secTv.setLayoutDirection(layoutDir);
@@ -452,7 +477,7 @@ public final class UpdateReleaseDialog {
 
         TextView dotTv = new TextView(ctx);
         dotTv.setText("\u2022");
-        dotTv.setTextColor(p.accentBlue);
+        dotTv.setTextColor(p.tokens.accentText);
         dotTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         dotTv.setTypeface(Typeface.DEFAULT_BOLD);
         dotTv.setLineSpacing(dp(ctx, 2.5f), 1.0f);
@@ -493,7 +518,7 @@ public final class UpdateReleaseDialog {
             } else if (seg.code) {
                 ssb.setSpan(new TypefaceSpan("monospace"), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 ssb.setSpan(new RelativeSizeSpan(0.92f), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                ssb.setSpan(new ForegroundColorSpan(p.accentBlue), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                ssb.setSpan(new ForegroundColorSpan(p.tokens.accentText), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
         }
         return ssb;

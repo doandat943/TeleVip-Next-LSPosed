@@ -77,8 +77,14 @@ final class NativeFeatureChipController {
 
         LinearLayout chipBox = new LinearLayout(context);
         chipBox.setOrientation(LinearLayout.HORIZONTAL);
+        chipBox.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         chipBox.setGravity(Gravity.CENTER_VERTICAL);
-        chipBox.setPadding(dp(8), dp(3.5f), dp(8), dp(3.5f));
+        if (tapTarget == null && (jumpable || hasBinding)) {
+            chipBox.setMinimumHeight(dp(40));
+            chipBox.setPadding(dp(10), dp(8), dp(10), dp(8));
+        } else {
+            chipBox.setPadding(dp(8), dp(3.5f), dp(8), dp(3.5f));
+        }
         GradientDrawable chipBg = new GradientDrawable();
         chipBg.setCornerRadius(dp(9));
         chipBox.setBackground(chipBg);

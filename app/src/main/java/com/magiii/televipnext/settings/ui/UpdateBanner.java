@@ -13,6 +13,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
@@ -20,6 +21,8 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
@@ -127,12 +130,13 @@ public final class UpdateBanner {
             card.setElevation(dp(activity, 8));
             card.setClickable(true);
             card.setFocusable(true);
-            UiDesign.attachPressScale(card);
 
-            int badgeColor = isRestartMode ? Color.rgb(22, 163, 74) : p.accentBlue;
+            int restartFill = ContrastGuard.ensureContrast(p.tokens.successGreen, Color.WHITE, ContrastGuard.MIN_TEXT_CONTRAST);
+            int badgeColor = isRestartMode ? restartFill : p.accentBlue;
+            int badgeIconFg = isRestartMode ? ContrastGuard.bestOnColor(restartFill) : p.tokens.onAccentText;
             int iconType = isRestartMode ? UiDesign.ICON_RESTART : UiDesign.ICON_UPDATE;
             ImageView iconIv = new ImageView(activity);
-            iconIv.setImageDrawable(UiDesign.UiIcons.badgeDrawable(p, badgeColor, dp(activity, 10), iconType, Color.WHITE));
+            iconIv.setImageDrawable(UiDesign.UiIcons.badgeDrawable(p, badgeColor, dp(activity, 10), iconType, badgeIconFg));
             LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(activity, 34), dp(activity, 34));
             if (rtl) {
                 iconLp.leftMargin = dp(activity, 10);
@@ -187,16 +191,17 @@ public final class UpdateBanner {
                 }
             };
 
+            int ctaFg = isRestartMode ? ContrastGuard.bestOnColor(restartFill) : p.tokens.onAccentText;
             TextView ctaBtn = new TextView(activity);
             ctaBtn.setText(actionLabel);
-            ctaBtn.setTextColor(Color.WHITE);
+            ctaBtn.setTextColor(ctaFg);
             ctaBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
             ctaBtn.setTypeface(mediumTf);
             ctaBtn.setSingleLine(true);
             ctaBtn.setEllipsize(android.text.TextUtils.TruncateAt.END);
             ctaBtn.setGravity(Gravity.CENTER);
-            ctaBtn.setMinimumHeight(dp(activity, 34));
-            ctaBtn.setPadding(dp(activity, 12), dp(activity, 6), dp(activity, 12), dp(activity, 6));
+            ctaBtn.setMinimumHeight(dp(activity, 40));
+            ctaBtn.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8));
             float ctaRadius = dp(activity, p.usesFloatingChrome ? 12f : 10f);
             final android.graphics.drawable.Drawable ctaBg;
             if (isRestartMode) {
@@ -211,7 +216,8 @@ public final class UpdateBanner {
             ctaMask.setColor(Color.WHITE);
             ctaMask.setCornerRadius(ctaRadius);
             ctaBtn.setBackground(ctaBg);
-            ctaBtn.setForeground(new RippleDrawable(ColorStateList.valueOf(Color.argb(48, 255, 255, 255)), null, ctaMask));
+            ctaBtn.setForeground(new RippleDrawable(
+                    ColorStateList.valueOf(ContrastGuard.withAlpha(ctaFg, 48)), null, ctaMask));
             UiDesign.attachPressScale(ctaBtn);
             ctaBtn.setOnClickListener(v -> triggerAction.run());
 
@@ -226,14 +232,15 @@ public final class UpdateBanner {
 
             ImageView closeBtn = UiDesign.createCloseCircleButton(
                     activity, p, () -> animateDismiss(card, root, onDismiss));
-            int closeSize = dp(activity, 34);
-            int closePad = dp(activity, 9);
+            closeBtn.setContentDescription(Translator.get(Keys.Cancel));
+            int closeSize = dp(activity, 40);
+            int closePad = dp(activity, 10);
             closeBtn.setPadding(closePad, closePad, closePad, closePad);
             card.addView(closeBtn, new LinearLayout.LayoutParams(closeSize, closeSize));
 
             card.setOnClickListener(v -> triggerAction.run());
 
-            int statusH = getStatusBarHeight(activity);
+            int statusH = getTopInset(activity, root);
             FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP);
             cardLp.leftMargin = dp(activity, 12);
@@ -289,12 +296,22 @@ public final class UpdateBanner {
                 .start();
     }
 
-    private static int getStatusBarHeight(Activity activity) {
+    private static int getTopInset(Activity activity, View root) {
+        try {
+            if (root != null) {
+                WindowInsets insets = root.getRootWindowInsets();
+                if (insets != null) {
+                    int top = insets.getInsets(WindowInsets.Type.statusBars() | WindowInsets.Type.displayCutout()).top;
+                    if (top > 0) return top;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
         int id = activity.getResources().getIdentifier("status_bar_height", "dimen", "android");
         return id > 0 ? activity.getResources().getDimensionPixelSize(id) : dp(activity, 24);
     }
 
     private static int dp(android.content.Context ctx, float v) {
-        return Math.round(v * ctx.getResources().getDisplayMetrics().density);
+        return UiDesign.dp(ctx, v);
     }
 }

@@ -55,4 +55,51 @@ public class UiChatPickerPageTest {
         assertEquals(1, adapter.getSelectedCount());
         assertFalse(adapter.isSelected(-555L));
     }
+
+    @Test
+    public void singleSelectAdapterReplacesPriorSelectionCleanly() {
+        final long[] pickedId = {0L};
+        final String[] pickedTitle = {""};
+        UiChatPickerPage.SelectionAdapter singleSelect = new UiChatPickerPage.SelectionAdapter() {
+            @Override
+            public boolean isSelected(long dialogId) {
+                return dialogId != 0L && pickedId[0] == dialogId;
+            }
+
+            @Override
+            public void setSelected(long dialogId, String title, boolean selected) {
+                if (selected && dialogId != 0L) {
+                    pickedId[0] = dialogId;
+                    pickedTitle[0] = title != null ? title.trim() : "";
+                } else if (!selected && pickedId[0] == dialogId) {
+                    pickedId[0] = 0L;
+                    pickedTitle[0] = "";
+                }
+            }
+
+            @Override
+            public int getSelectedCount() {
+                return pickedId[0] != 0L ? 1 : 0;
+            }
+
+            @Override
+            public Map<Long, String> getSelectedSnapshot() {
+                Map<Long, String> out = new LinkedHashMap<>();
+                if (pickedId[0] != 0L) {
+                    out.put(pickedId[0], pickedTitle[0]);
+                }
+                return out;
+            }
+        };
+
+        singleSelect.setSelected(101L, "Alice", true);
+        assertTrue(singleSelect.isSelected(101L));
+        assertEquals(1, singleSelect.getSelectedCount());
+
+        singleSelect.setSelected(202L, "Bob", true);
+        assertFalse(singleSelect.isSelected(101L));
+        assertTrue(singleSelect.isSelected(202L));
+        assertEquals(1, singleSelect.getSelectedCount());
+        assertEquals("Bob", singleSelect.getSelectedSnapshot().get(202L));
+    }
 }

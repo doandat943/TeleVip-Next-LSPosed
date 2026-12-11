@@ -5,7 +5,6 @@ import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.os.Build;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -23,6 +22,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
@@ -164,6 +164,7 @@ public final class UiDialog {
 
                 int maxCardH = Math.round(activity.getResources().getDisplayMetrics().heightPixels * 0.78f);
                 FrameLayout scrim = createScrim(activity, cancelable, dialog);
+                scrim.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
                 LinearLayout card = createCardContainer(activity, p, maxCardH);
                 card.setPadding(dp(activity, 20), dp(activity, 20), dp(activity, 20), dp(activity, 18));
 
@@ -219,9 +220,7 @@ public final class UiDialog {
                     }
                     FrameLayout customHolder = new FrameLayout(activity);
                     View attachedCustom = customView;
-                    boolean alreadyScrollable = (customView instanceof ScrollView)
-                            || (customView instanceof android.widget.AbsListView)
-                            || customView.getClass().getName().toLowerCase().contains("recycler");
+                    boolean alreadyScrollable = isOrContainsScrollable(customView);
                     if (customViewScrollable && !alreadyScrollable) {
                         ScrollView sv = new ScrollView(activity);
                         sv.setVerticalScrollBarEnabled(false);
@@ -244,6 +243,7 @@ public final class UiDialog {
                 if (hasPos || hasNeg) {
                     LinearLayout btnRow = new LinearLayout(activity);
                     btnRow.setOrientation(LinearLayout.HORIZONTAL);
+                    btnRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
                     btnRow.setGravity(Gravity.CENTER_VERTICAL);
 
                     if (hasPos && hasNeg) {
@@ -308,7 +308,7 @@ public final class UiDialog {
                         if (neutralAction != null) neutralAction.run();
                     });
                     LinearLayout.LayoutParams nLp = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 38));
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 40));
                     nLp.topMargin = dp(activity, 8);
                     card.addView(neutralBtn, nLp);
                 }
@@ -432,9 +432,10 @@ public final class UiDialog {
 
         float pillRadius = dp(ctx, p.usesFloatingChrome ? 14f : 10f);
         if (primary) {
+            int onAccent = p.tokens.onAccentText;
             btn.setBackground(UiDesign.createPrimaryButtonDrawable(p, pillRadius));
-            btn.setForeground(UiDesign.createPillRippleOverlay(Color.argb(46, 255, 255, 255), pillRadius));
-            btn.setTextColor(Color.WHITE);
+            btn.setForeground(UiDesign.createPillRippleOverlay(ContrastGuard.withAlpha(onAccent, 46), pillRadius));
+            btn.setTextColor(onAccent);
         } else {
             btn.setBackground(UiDesign.createPillDrawable(p, pillRadius));
             btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, pillRadius));
@@ -444,7 +445,25 @@ public final class UiDialog {
         return btn;
     }
 
+    private static boolean isOrContainsScrollable(View view) {
+        if (view == null) return false;
+        if ((view instanceof ScrollView)
+                || (view instanceof android.widget.AbsListView)
+                || view.getClass().getName().toLowerCase().contains("recycler")) {
+            return true;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) view;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                if (isOrContainsScrollable(vg.getChildAt(i))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private static int dp(Context ctx, float v) {
-        return Math.round(v * ctx.getResources().getDisplayMetrics().density);
+        return UiDesign.dp(ctx, v);
     }
 }

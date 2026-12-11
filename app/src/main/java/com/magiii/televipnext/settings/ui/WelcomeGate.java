@@ -130,15 +130,17 @@ public final class WelcomeGate {
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         topBar.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(14), statusBarHeight + dp(hasAtm ? 18 : 10), dp(14), dp(4));
+        boolean hasHeaderDecor = hasAtm && activePack.headerMotif != AtmospherePack.HeaderMotif.NONE;
+        topBar.setPadding(dp(14), statusBarHeight + dp(hasHeaderDecor ? 34 : 10), dp(14), dp(4));
 
         ImageView exitBtn = UiDesign.createBackCircleButton(context, p, () -> {
             if (callbacks != null) callbacks.onCloseRequested();
         });
+        exitBtn.setContentDescription("Back");
         if (rtl) {
             exitBtn.setScaleX(-1f);
         }
-        topBar.addView(exitBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        topBar.addView(exitBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
         column.addView(topBar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -220,7 +222,7 @@ public final class WelcomeGate {
 
         noticeCard.addView(buildNoticeRow(
                 createCustomBadgeDrawable(p, privacyColor, badgeRadius,
-                        createShieldCheckIcon(p.usesSolidBadges ? Color.WHITE : privacyColor)),
+                        createShieldCheckIcon(p.usesSolidBadges ? ContrastGuard.bestOnColor(privacyColor) : privacyColor)),
                 Translator.get(Keys.WelcomeNoticePrivacyTitle),
                 Translator.get(Keys.WelcomeNoticePrivacyDesc)));
 
@@ -228,14 +230,14 @@ public final class WelcomeGate {
 
         noticeCard.addView(buildNoticeRow(
                 createCustomBadgeDrawable(p, disclaimerColor, badgeRadius,
-                        UiDesign.UiIcons.infoIcon(p.usesSolidBadges ? Color.WHITE : disclaimerColor)),
+                        UiDesign.UiIcons.infoIcon(p.usesSolidBadges ? ContrastGuard.bestOnColor(disclaimerColor) : disclaimerColor)),
                 Translator.get(Keys.WelcomeNoticeDisclaimerTitle),
                 Translator.get(Keys.WelcomeNoticeDisclaimerDesc)));
 
         noticeCard.addView(createInsetDivider(p));
 
         noticeCard.addView(buildNoticeRow(
-                UiDesign.UiIcons.badgeDrawable(p, tipsColor, badgeRadius, UiDesign.ICON_SPARKLES, Color.WHITE),
+                UiDesign.UiIcons.badgeDrawable(p, tipsColor, badgeRadius, UiDesign.ICON_SPARKLES, ContrastGuard.bestOnColor(tipsColor)),
                 Translator.get(Keys.WelcomeNoticeTipsTitle),
                 Translator.get(Keys.WelcomeNoticeTipsDesc)));
 
@@ -282,7 +284,7 @@ public final class WelcomeGate {
 
         ImageView tgBadge = new ImageView(context);
         tgBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
-                p, p.accentBlue, dp(11), UiDesign.ICON_TELEGRAM, Color.WHITE));
+                p, p.accentBlue, dp(11), UiDesign.ICON_TELEGRAM, p.tokens.onAccentText));
         LinearLayout.LayoutParams tgBadgeLp = new LinearLayout.LayoutParams(dp(38), dp(38));
 
         LinearLayout optTextCol = new LinearLayout(context);
@@ -340,9 +342,10 @@ public final class WelcomeGate {
 
         // Primary CTA: Accept & Continue
         float primaryRadius = dp(p.usesFloatingChrome ? 16f : 12f);
+        int onAccent = p.tokens.onAccentText;
         this.continueBtn = new TextView(context);
         this.continueBtn.setText(Translator.get(Keys.WelcomeContinue));
-        this.continueBtn.setTextColor(Color.WHITE);
+        this.continueBtn.setTextColor(onAccent);
         this.continueBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
         this.continueBtn.setTypeface(mediumTf);
         this.continueBtn.setGravity(Gravity.CENTER);
@@ -350,7 +353,7 @@ public final class WelcomeGate {
         this.continueBtn.setEllipsize(TextUtils.TruncateAt.END);
         this.continueBtn.setPadding(dp(16), 0, dp(16), 0);
         this.continueBtn.setBackground(UiDesign.createPrimaryButtonDrawable(p, primaryRadius));
-        this.continueBtn.setForeground(UiDesign.createPillRippleOverlay(Color.argb(46, 255, 255, 255), primaryRadius));
+        this.continueBtn.setForeground(UiDesign.createPillRippleOverlay(ContrastGuard.withAlpha(onAccent, 46), primaryRadius));
         UiDesign.attachPressScale(this.continueBtn);
         this.continueBtn.setOnClickListener(v -> onContinueClicked());
         this.bottomDock.addView(this.continueBtn, new LinearLayout.LayoutParams(
@@ -370,7 +373,7 @@ public final class WelcomeGate {
             if (callbacks != null) callbacks.onCloseRequested();
         });
         LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
         closeLp.topMargin = dp(6);
         this.bottomDock.addView(this.closeBtn, closeLp);
 
@@ -432,9 +435,12 @@ public final class WelcomeGate {
 
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(999));
-        int tintText = p.light ? pack.accentLight : pack.accentDark;
-        bg.setColor(ContrastGuard.withAlpha(tintText, p.light ? 26 : 42));
-        bg.setStroke(Math.max(1, dp(0.8f)), ContrastGuard.withAlpha(tintText, p.light ? 64 : 92));
+        int rawTint = p.light ? pack.accentLight : pack.accentDark;
+        int pillBg = ContrastGuard.withAlpha(rawTint, p.light ? 26 : 42);
+        int effectiveBg = ContrastGuard.compositeOver(pillBg, p.baseBg);
+        int tintText = ContrastGuard.ensureContrast(rawTint, effectiveBg, ContrastGuard.MIN_TEXT_CONTRAST);
+        bg.setColor(pillBg);
+        bg.setStroke(Math.max(1, dp(0.8f)), ContrastGuard.withAlpha(rawTint, p.light ? 64 : 92));
         pill.setBackground(bg);
 
         ImageView iconIv = new ImageView(context);
@@ -759,13 +765,14 @@ public final class WelcomeGate {
             checkPaint.setStyle(Paint.Style.STROKE);
             checkPaint.setStrokeCap(Paint.Cap.ROUND);
             checkPaint.setStrokeJoin(Paint.Join.ROUND);
-            checkPaint.setColor(Color.WHITE);
+            checkPaint.setColor(ContrastGuard.bestOnColor(fillColor));
         }
 
         void setFillColor(int color) {
             if (this.fillColor != color) {
                 this.fillColor = color;
                 fillPaint.setColor(color);
+                checkPaint.setColor(ContrastGuard.bestOnColor(color));
                 invalidate();
             }
         }

@@ -1,0 +1,352 @@
+package com.magiii.televipnext.settings.ui;
+
+import android.content.Context;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+
+/**
+ * Interactive drag-to-dismiss, upward rubber-banding, and leading-edge swipe-back container
+ * backing {@link UiBottomSheet}.
+ */
+final class UiSheetDragLayout extends LinearLayout {
+
+    private final UiBottomSheet owner;
+    private final int maxSheetHeight;
+    private final int touchSlop;
+    private final int edgeZonePx;
+    private final float density;
+    private final int[] locBuf = new int[2];
+
+    private boolean dragging;
+    private boolean edgeSwiping;
+    private boolean edgeSwipeEligible;
+    private boolean lockedToChild;
+    private boolean touchInScrollView;
+    private boolean crossedDismissHaptic;
+    private int activePointerId = MotionEvent.INVALID_POINTER_ID;
+    private float downRawX;
+    private float downRawY;
+    private float dragAnchorRawY;
+    private float dragStartTranslationY;
+    private float edgeAnchorRawX;
+    private VelocityTracker velocityTracker;
+
+    UiSheetDragLayout(Context context, UiBottomSheet owner, int maxSheetHeight) {
+        super(context);
+        this.owner = owner;
+        this.maxSheetHeight = maxSheetHeight;
+        this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        this.edgeZonePx = UiDesign.dp(context, 28);
+        this.density = context.getResources().getDisplayMetrics().density;
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        int apronPx = owner.getApronPx();
+        int mode = MeasureSpec.getMode(heightMeasureSpec);
+        int size = MeasureSpec.getSize(heightMeasureSpec);
+        int availVisible = (mode == MeasureSpec.UNSPECIFIED)
+                ? maxSheetHeight
+                : Math.min(Math.max(0, size - apronPx), maxSheetHeight);
+        boolean fixed = owner.isFixedHeight();
+        boolean hasPushed = owner.hasPushedPages();
+        boolean lockHeight = fixed || hasPushed;
+        int targetVisible = availVisible;
+        int subH = owner.getSubPageHeightPx();
+        if (!fixed && hasPushed && subH > 0) {
+            targetVisible = Math.min(availVisible, subH);
+        }
+        int totalWithApron = Math.max(0, targetVisible) + apronPx;
+        int childMode = lockHeight ? MeasureSpec.EXACTLY : MeasureSpec.AT_MOST;
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(totalWithApron, childMode));
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        recycleTracker();
+        super.onDetachedFromWindow();
+    }
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent ev) {
+        if (owner.isDismissing()) return false;
+        int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            resetGestureState(ev);
+            return false;
+        }
+        if (action == MotionEvent.ACTION_POINTER_UP) {
+            handlePointerUp(ev);
+            return dragging || edgeSwiping;
+        }
+        if (action == MotionEvent.ACTION_MOVE) {
+            if (dragging || edgeSwiping) return true;
+            if (lockedToChild) return false;
+            addRawMotionEvent(velocityTracker, ev);
+            float rx = getPointerRawX(ev);
+            float ry = getPointerRawY(ev);
+            float dx = rx - downRawX;
+            float dy = ry - downRawY;
+
+            // 1. Leading-edge interactive swipe-back on pushed sub-pages
+            if (edgeSwipeEligible) {
+                float inwardDx = owner.isRtl() ? -dx : dx;
+                if (inwardDx > touchSlop && inwardDx > Math.abs(dy) * 1.15f) {
+                    startEdgeSwipe(rx);
+                    return true;
+                }
+            }
+
+            // 2. Vertical drag-to-dismiss / upward rubber-band
+            if (touchInScrollView) {
+                if (Math.abs(dx) > touchSlop && Math.abs(dx) >= Math.abs(dy)) {
+                    lockedToChild = true;
+                    return false;
+                }
+                if (dy < -touchSlop && Math.abs(dy) >= Math.abs(dx)) {
+                    lockedToChild = true;
+                    return false;
+                }
+                if (dy > touchSlop && Math.abs(dy) > Math.abs(dx) * 1.15f) {
+                    ScrollView sv = owner.getActiveScrollView();
+                    if (sv == null || !sv.canScrollVertically(-1)) {
+                        startDragging(ry);
+                        return true;
+                    }
+                    lockedToChild = true;
+                    return false;
+                }
+            } else {
+                if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.15f) {
+                    lockedToChild = true;
+                    return false;
+                }
+                if (Math.abs(dy) > touchSlop && Math.abs(dy) > Math.abs(dx) * 1.15f) {
+                    startDragging(ry);
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            if (!dragging && !edgeSwiping) {
+                recycleTracker();
+                if (Math.abs(getTranslationY()) > 0.5f) {
+                    owner.animateSnapBack(0f);
+                }
+            }
+            lockedToChild = false;
+            activePointerId = MotionEvent.INVALID_POINTER_ID;
+        }
+        return dragging || edgeSwiping;
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent ev) {
+        if (owner.isDismissing()) return true;
+        int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            resetGestureState(ev);
+            return true;
+        }
+        if (action == MotionEvent.ACTION_POINTER_UP) {
+            handlePointerUp(ev);
+            return true;
+        }
+        if (velocityTracker == null) {
+            velocityTracker = VelocityTracker.obtain();
+        }
+        addRawMotionEvent(velocityTracker, ev);
+
+        float rx = getPointerRawX(ev);
+        float ry = getPointerRawY(ev);
+        boolean rtl = owner.isRtl();
+
+        if (action == MotionEvent.ACTION_MOVE) {
+            float dx = rx - downRawX;
+            float dy = ry - downRawY;
+            if (!dragging && !edgeSwiping && !lockedToChild) {
+                if (edgeSwipeEligible) {
+                    float inwardDx = rtl ? -dx : dx;
+                    if (inwardDx > touchSlop && inwardDx > Math.abs(dy) * 1.15f) {
+                        startEdgeSwipe(rx);
+                    }
+                }
+                if (!edgeSwiping) {
+                    if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.15f) {
+                        lockedToChild = true;
+                    } else if (Math.abs(dy) > touchSlop && Math.abs(dy) > Math.abs(dx) * 1.15f) {
+                        startDragging(ry);
+                    }
+                }
+            }
+            if (edgeSwiping) {
+                float inward = Math.max(0f, rtl ? (edgeAnchorRawX - rx) : (rx - edgeAnchorRawX));
+                owner.updateEdgeSwipe(inward);
+            } else if (dragging) {
+                float rawTy = dragStartTranslationY + (ry - dragAnchorRawY);
+                float ty = rawTy < 0f
+                        ? UiBottomSheet.applyRubberBand(rawTy, owner.getApronPx() * 0.78f)
+                        : rawTy;
+                owner.setSheetOffset(ty);
+                boolean overThreshold = UiBottomSheet.shouldDismissOnRelease(
+                        ty, 0f, owner.getVisibleSheetHeight(), density);
+                if (overThreshold && !crossedDismissHaptic) {
+                    crossedDismissHaptic = true;
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                } else if (!overThreshold) {
+                    crossedDismissHaptic = false;
+                }
+            }
+            return true;
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            if (edgeSwiping) {
+                float vx = 0f;
+                if (action == MotionEvent.ACTION_UP && velocityTracker != null) {
+                    velocityTracker.computeCurrentVelocity(1000);
+                    vx = velocityTracker.getXVelocity();
+                }
+                float inward = Math.max(0f, rtl ? (edgeAnchorRawX - rx) : (rx - edgeAnchorRawX));
+                float inwardVel = rtl ? -vx : vx;
+                edgeSwiping = false;
+                lockedToChild = false;
+                activePointerId = MotionEvent.INVALID_POINTER_ID;
+                recycleTracker();
+                owner.finishEdgeSwipe(inward, inwardVel, action == MotionEvent.ACTION_UP, density);
+                return true;
+            }
+            if (dragging) {
+                float vy = 0f;
+                if (action == MotionEvent.ACTION_UP && velocityTracker != null) {
+                    velocityTracker.computeCurrentVelocity(1000);
+                    vy = velocityTracker.getYVelocity();
+                }
+                dragging = false;
+                lockedToChild = false;
+                activePointerId = MotionEvent.INVALID_POINTER_ID;
+                recycleTracker();
+                owner.setGrabHandleEngaged(false);
+
+                if (action == MotionEvent.ACTION_UP
+                        && UiBottomSheet.shouldDismissOnRelease(
+                        getTranslationY(), vy, owner.getVisibleSheetHeight(), density)) {
+                    owner.animateDismiss(vy);
+                } else {
+                    owner.animateSnapBack(vy);
+                }
+                return true;
+            }
+            lockedToChild = false;
+            activePointerId = MotionEvent.INVALID_POINTER_ID;
+            recycleTracker();
+            if (Math.abs(getTranslationY()) > 0.5f) {
+                owner.animateSnapBack(0f);
+            }
+        }
+        return true;
+    }
+
+    private void startEdgeSwipe(float rawX) {
+        if (!owner.beginEdgeSwipe()) return;
+        edgeSwiping = true;
+        edgeAnchorRawX = rawX;
+        if (getParent() != null) {
+            getParent().requestDisallowInterceptTouchEvent(true);
+        }
+    }
+
+    private void resetGestureState(MotionEvent ev) {
+        owner.interruptActiveAnimatorIfIdle();
+        dragging = false;
+        edgeSwiping = false;
+        lockedToChild = false;
+        crossedDismissHaptic = false;
+        activePointerId = ev.getPointerId(0);
+        downRawX = ev.getRawX();
+        downRawY = ev.getRawY();
+        dragAnchorRawY = downRawY;
+        dragStartTranslationY = getTranslationY();
+        touchInScrollView = isTouchInScrollView(ev);
+        edgeSwipeEligible = owner.hasPushedPages() && !owner.isPageTransitioning() && isLeadingEdgeTouch(ev);
+        recycleTracker();
+        velocityTracker = VelocityTracker.obtain();
+        addRawMotionEvent(velocityTracker, ev);
+    }
+
+    private boolean isLeadingEdgeTouch(MotionEvent ev) {
+        float x = ev.getX();
+        int w = getWidth();
+        if (w <= 0) return false;
+        return owner.isRtl() ? (x >= w - edgeZonePx) : (x <= edgeZonePx);
+    }
+
+    private float getPointerRawX(MotionEvent ev) {
+        int idx = ev.findPointerIndex(activePointerId);
+        if (idx <= 0) return ev.getRawX();
+        return ev.getRawX() + (ev.getX(idx) - ev.getX(0));
+    }
+
+    private float getPointerRawY(MotionEvent ev) {
+        int idx = ev.findPointerIndex(activePointerId);
+        if (idx <= 0) return ev.getRawY();
+        return ev.getRawY() + (ev.getY(idx) - ev.getY(0));
+    }
+
+    private void handlePointerUp(MotionEvent ev) {
+        int pointerIndex = ev.getActionIndex();
+        int pointerId = ev.getPointerId(pointerIndex);
+        if (pointerId == activePointerId) {
+            int newIndex = pointerIndex == 0 ? 1 : 0;
+            if (newIndex < ev.getPointerCount()) {
+                activePointerId = ev.getPointerId(newIndex);
+                dragAnchorRawY = getPointerRawY(ev);
+                dragStartTranslationY = getTranslationY();
+                edgeAnchorRawX = getPointerRawX(ev);
+            }
+        }
+    }
+
+    private void startDragging(float rawY) {
+        owner.cancelActiveAnimator();
+        dragging = true;
+        dragAnchorRawY = rawY;
+        dragStartTranslationY = getTranslationY();
+        owner.setGrabHandleEngaged(true);
+        if (getParent() != null) {
+            getParent().requestDisallowInterceptTouchEvent(true);
+        }
+    }
+
+    private boolean isTouchInScrollView(MotionEvent ev) {
+        ScrollView sv = owner.getActiveScrollView();
+        if (sv == null || sv.getVisibility() != View.VISIBLE || sv.getHeight() <= 0) {
+            return false;
+        }
+        sv.getLocationOnScreen(locBuf);
+        float rx = ev.getRawX();
+        float ry = ev.getRawY();
+        return rx >= locBuf[0] && rx <= locBuf[0] + sv.getWidth()
+                && ry >= locBuf[1] && ry <= locBuf[1] + sv.getHeight();
+    }
+
+    private void recycleTracker() {
+        if (velocityTracker != null) {
+            velocityTracker.recycle();
+            velocityTracker = null;
+        }
+    }
+
+    private void addRawMotionEvent(VelocityTracker tracker, MotionEvent src) {
+        if (tracker == null || src == null) return;
+        MotionEvent copy = MotionEvent.obtain(src);
+        copy.setLocation(getPointerRawX(src), getPointerRawY(src));
+        tracker.addMovement(copy);
+        copy.recycle();
+    }
+}

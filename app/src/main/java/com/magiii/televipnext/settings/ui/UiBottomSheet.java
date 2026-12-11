@@ -11,16 +11,11 @@ import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.os.Handler;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
-import android.view.MotionEvent;
-import android.view.VelocityTracker;
 import android.view.View;
-import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.ViewTreeObserver;
@@ -38,6 +33,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 
 import java.util.ArrayList;
@@ -60,9 +56,18 @@ import java.util.List;
  */
 public final class UiBottomSheet {
 
-    private static final Interpolator DRAWER_INTERPOLATOR = new PathInterpolator(0.32f, 0.72f, 0f, 1f);
+    private static volatile Interpolator drawerInterpolator;
     private static final float SPRING_OMEGA = 19.6f; // ~0.32s response
     private static final float PARALLAX_RATIO = 0.26f;
+
+    static Interpolator drawerInterpolator() {
+        Interpolator cached = drawerInterpolator;
+        if (cached == null) {
+            cached = new PathInterpolator(0.32f, 0.72f, 0f, 1f);
+            drawerInterpolator = cached;
+        }
+        return cached;
+    }
 
     public interface OnTabChangedListener {
         void onTabChanged(int index);
@@ -75,9 +80,9 @@ public final class UiBottomSheet {
     public static final class TabController {
         public final UiDesign.SegmentedTabBar tabBar;
         public final LinearLayout[] pages;
-        private final HorizontalTabPager pager;
+        private final UiSheetTabPager pager;
 
-        TabController(UiDesign.SegmentedTabBar tabBar, LinearLayout[] pages, HorizontalTabPager pager) {
+        TabController(UiDesign.SegmentedTabBar tabBar, LinearLayout[] pages, UiSheetTabPager pager) {
             this.tabBar = tabBar;
             this.pages = pages;
             this.pager = pager;
@@ -115,7 +120,7 @@ public final class UiBottomSheet {
     public final LinearLayout content;
 
     private final FrameLayout scrim;
-    private final DragSheetLayout dragSheet;
+    private final UiSheetDragLayout dragSheet;
     private final View grabHandle;
     private final FrameLayout pageContainer;
     private final ImageView backBtn;
@@ -158,7 +163,7 @@ public final class UiBottomSheet {
         final LinearLayout content;
         final View footerHairline;
         final LinearLayout footerBox;
-        HorizontalTabPager tabPager;
+        UiSheetTabPager tabPager;
         UiDesign.SegmentedTabBar tabBarView;
         final Runnable onPop;
         boolean popRan;
@@ -192,7 +197,7 @@ public final class UiBottomSheet {
 
         void applyFooterBottomPadding(int hPadPx, int topPadPx, int bottomPadPx) {
             if (footerBox != null) {
-                footerBox.setPadding(hPadPx, topPadPx, hPadPx, bottomPadPx);
+                setPaddingSafe(footerBox, hPadPx, topPadPx, hPadPx, bottomPadPx);
             }
         }
 
@@ -206,10 +211,10 @@ public final class UiBottomSheet {
         void applyContentBottomPadding(int hPadPx, int topPadPx, int bottomPadPx) {
             if (tabPager != null) {
                 for (LinearLayout col : tabPager.tabContents) {
-                    col.setPadding(hPadPx, topPadPx, hPadPx, bottomPadPx);
+                    setPaddingSafe(col, hPadPx, topPadPx, hPadPx, bottomPadPx);
                 }
             } else if (content != null) {
-                content.setPadding(hPadPx, topPadPx, hPadPx, bottomPadPx);
+                setPaddingSafe(content, hPadPx, topPadPx, hPadPx, bottomPadPx);
             }
         }
 
@@ -255,7 +260,7 @@ public final class UiBottomSheet {
         this.maxSheetH = Math.min((int) (screenH * maxHeightRatio), dp(activity, maxHeightDp));
         float topRadius = dp(activity, p.sheetTopRadiusDp);
 
-        this.dragSheet = new DragSheetLayout(activity, this.maxSheetH);
+        this.dragSheet = new UiSheetDragLayout(activity, this, this.maxSheetH);
         dragSheet.setOrientation(LinearLayout.VERTICAL);
         dragSheet.setClickable(true);
         dragSheet.setPadding(0, 0, 0, apronPx);
@@ -295,56 +300,46 @@ public final class UiBottomSheet {
         dragSheet.addView(topBar, topBarLp);
 
         this.backBtn = UiDesign.createBackCircleButton(activity, p, this::popPage);
+        this.backBtn.setContentDescription("Back");
         this.backBtn.setVisibility(View.INVISIBLE);
         this.backBtn.setAlpha(0f);
         this.backBtn.setEnabled(false);
-        topBar.addView(this.backBtn, new LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 32)));
+        topBar.addView(this.backBtn, new LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40)));
 
-        if (hasSubtitle) {
-            LinearLayout titleCol = new LinearLayout(activity);
-            titleCol.setOrientation(LinearLayout.VERTICAL);
-            titleCol.setGravity(Gravity.CENTER_HORIZONTAL);
-            LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            colLp.leftMargin = dp(activity, 8);
-            colLp.rightMargin = dp(activity, 8);
+        LinearLayout titleCol = new LinearLayout(activity);
+        titleCol.setOrientation(LinearLayout.VERTICAL);
+        titleCol.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        colLp.leftMargin = dp(activity, 6);
+        colLp.rightMargin = dp(activity, 6);
 
-            this.titleTv = new TextView(activity);
-            this.titleTv.setText(title);
-            this.titleTv.setTextColor(p.textPrimary);
-            this.titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16.5f);
-            this.titleTv.setTypeface(mediumTf);
-            this.titleTv.setLetterSpacing(-0.015f);
-            this.titleTv.setGravity(Gravity.CENTER);
-            this.titleTv.setSingleLine(true);
-            this.titleTv.setEllipsize(TextUtils.TruncateAt.END);
-            titleCol.addView(this.titleTv);
+        this.titleTv = new TextView(activity);
+        this.titleTv.setText(title);
+        this.titleTv.setTextColor(p.textPrimary);
+        this.titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, hasSubtitle ? 16.5f : 17f);
+        this.titleTv.setTypeface(mediumTf);
+        this.titleTv.setLetterSpacing(-0.015f);
+        this.titleTv.setGravity(Gravity.CENTER);
+        this.titleTv.setSingleLine(true);
+        this.titleTv.setEllipsize(TextUtils.TruncateAt.END);
+        titleCol.addView(this.titleTv);
 
-            this.subTv = new TextView(activity);
-            this.subTv.setText(subtitle);
-            this.subTv.setTextColor(p.textMuted);
-            this.subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            this.subTv.setTypeface(mediumTf);
-            this.subTv.setGravity(Gravity.CENTER);
-            this.subTv.setSingleLine(true);
-            titleCol.addView(this.subTv);
+        this.subTv = new TextView(activity);
+        this.subTv.setText(hasSubtitle ? subtitle : "");
+        this.subTv.setTextColor(p.textMuted);
+        this.subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        this.subTv.setTypeface(mediumTf);
+        this.subTv.setGravity(Gravity.CENTER);
+        this.subTv.setSingleLine(true);
+        this.subTv.setEllipsize(TextUtils.TruncateAt.END);
+        this.subTv.setVisibility(hasSubtitle ? View.VISIBLE : View.GONE);
+        titleCol.addView(this.subTv);
 
-            topBar.addView(titleCol, colLp);
-        } else {
-            this.titleTv = new TextView(activity);
-            this.titleTv.setText(title);
-            this.titleTv.setTextColor(p.textPrimary);
-            this.titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
-            this.titleTv.setTypeface(mediumTf);
-            this.titleTv.setLetterSpacing(-0.015f);
-            this.titleTv.setGravity(Gravity.CENTER);
-            this.titleTv.setSingleLine(true);
-            this.titleTv.setEllipsize(TextUtils.TruncateAt.END);
-            this.subTv = null;
-            topBar.addView(this.titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        }
+        topBar.addView(titleCol, colLp);
 
         this.closeBtn = UiDesign.createCloseCircleButton(activity, p, this::dismiss);
-        topBar.addView(this.closeBtn, new LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 32)));
+        this.closeBtn.setContentDescription(Translator.get(Keys.Cancel));
+        topBar.addView(this.closeBtn, new LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40)));
 
         // 3. Page stack container (holds root page + any pushed sub-pages)
         this.pageContainer = new FrameLayout(activity);
@@ -368,7 +363,7 @@ public final class UiBottomSheet {
                 appliedNavInsetBottom = navBottom;
                 appliedImeInsetBottom = imeBottom;
                 if (keyboardInsetsEnabled) {
-                    this.scrim.setPadding(0, 0, 0, imeBottom);
+                    setPaddingSafe(this.scrim, 0, 0, 0, imeBottom);
                 }
                 int contentBottom = (keyboardInsetsEnabled && imeBottom > 0)
                         ? dp(activity, 14)
@@ -388,11 +383,27 @@ public final class UiBottomSheet {
                 }
                 if (attachedToastView != null
                         && attachedToastView.getLayoutParams() instanceof FrameLayout.LayoutParams) {
-                    FrameLayout.LayoutParams toastLp = (FrameLayout.LayoutParams) attachedToastView.getLayoutParams();
-                    toastLp.bottomMargin = (keyboardInsetsEnabled && imeBottom > 0)
+                    final int newToastBottom = (keyboardInsetsEnabled && imeBottom > 0)
                             ? dp(activity, 14)
                             : (navBottom + dp(activity, 20));
-                    attachedToastView.setLayoutParams(toastLp);
+                    final TextView toastTv = attachedToastView;
+                    FrameLayout.LayoutParams toastLp = (FrameLayout.LayoutParams) toastTv.getLayoutParams();
+                    if (toastLp.bottomMargin != newToastBottom) {
+                        Runnable applyToastMargin = () -> {
+                            if (toastTv.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+                                FrameLayout.LayoutParams lpNow = (FrameLayout.LayoutParams) toastTv.getLayoutParams();
+                                if (lpNow.bottomMargin != newToastBottom) {
+                                    lpNow.bottomMargin = newToastBottom;
+                                    toastTv.setLayoutParams(lpNow);
+                                }
+                            }
+                        };
+                        if (toastTv.isInLayout()) {
+                            toastTv.post(applyToastMargin);
+                        } else {
+                            applyToastMargin.run();
+                        }
+                    }
                 }
             }
             return insets;
@@ -449,6 +460,11 @@ public final class UiBottomSheet {
     public void retheme(UiDesign.Palette newPalette) {
         if (newPalette == null) return;
         this.palette = newPalette;
+        this.maxScrimAlpha = newPalette.light ? 66 : 122;
+        int currentScrimAlpha = computeScrimAlpha(
+                this.maxScrimAlpha, dragSheet.getTranslationY(), getVisibleSheetHeight());
+        this.scrimBg.setColor(Color.argb(currentScrimAlpha, 0, 0, 0));
+
         final float topRadius = dp(activity, newPalette.sheetTopRadiusDp);
         dragSheet.setBackground(UiDesign.createAuroraBackground(newPalette));
         dragSheet.setOutlineProvider(new ViewOutlineProvider() {
@@ -477,6 +493,7 @@ public final class UiBottomSheet {
             if (entry.tabBarView != null) entry.tabBarView.applyPalette(newPalette);
         }
         if (attachedToastView != null) {
+            attachedToastView.setTextColor(UiDesign.floatingToastTextColor(newPalette));
             attachedToastView.setBackground(UiDesign.createFloatingToastDrawable(newPalette, dp(activity, 20)));
         }
         UiDesign.applySheetSystemBarAppearance(dialog, newPalette.light);
@@ -599,8 +616,8 @@ public final class UiBottomSheet {
                 ? dp(activity, 14)
                 : (bottomInset + dp(activity, 22));
 
-        HorizontalTabPager pager = new HorizontalTabPager(
-                activity, titles.length, safeInitial, tabBar, contentBottom, rootPage.scrollHairline);
+        UiSheetTabPager pager = new UiSheetTabPager(
+                activity, this, titles.length, safeInitial, tabBar, contentBottom, rootPage.scrollHairline);
         rootPage.tabPager = pager;
         rootPage.scrollView = pager.getActiveScrollView();
         if (pageStack.size() == 1) {
@@ -716,7 +733,7 @@ public final class UiBottomSheet {
 
         ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
         anim.setDuration(durationMs);
-        anim.setInterpolator(DRAWER_INTERPOLATOR);
+        anim.setInterpolator(drawerInterpolator());
         anim.addUpdateListener(a -> {
             float t = (float) a.getAnimatedValue();
             incoming.rootView.setTranslationX(incomingStartX * (1f - t));
@@ -800,7 +817,7 @@ public final class UiBottomSheet {
         return new PageEntry(title, subtitle, pageRoot, pinnedBox, hairline, sv, col, footerHairline, footerBox, onPop);
     }
 
-    private ScrollView createStyledScrollView(
+    ScrollView createStyledScrollView(
             Context ctx, int bottomPadPx, final View hairline, final int fadeDistPx) {
         ScrollView sv = new ScrollView(ctx);
         sv.setVerticalScrollBarEnabled(false);
@@ -926,7 +943,7 @@ public final class UiBottomSheet {
             return attachedToastView;
         }
         TextView toastView = new TextView(activity);
-        toastView.setTextColor(Color.WHITE);
+        toastView.setTextColor(UiDesign.floatingToastTextColor(palette));
         toastView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         toastView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         toastView.setPadding(dp(activity, 16), dp(activity, 9), dp(activity, 16), dp(activity, 9));
@@ -971,11 +988,133 @@ public final class UiBottomSheet {
         handler.postDelayed(hide, 1800);
     }
 
-    private int getVisibleSheetHeight() {
+    int getApronPx() {
+        return apronPx;
+    }
+
+    boolean isFixedHeight() {
+        return fixedHeight;
+    }
+
+    int getSubPageHeightPx() {
+        return subPageHeightPx;
+    }
+
+    boolean isRtl() {
+        return rtl;
+    }
+
+    boolean isDismissing() {
+        return dismissing;
+    }
+
+    boolean isPageTransitioning() {
+        return pageTransitioning;
+    }
+
+    boolean hasPushedPages() {
+        return pageStack.size() > 1;
+    }
+
+    ScrollView getActiveScrollView() {
+        return activeScrollView;
+    }
+
+    void onRootTabScrollViewChanged(ScrollView sv) {
+        rootPage.scrollView = sv;
+        if (pageStack.size() == 1) {
+            activeScrollView = sv;
+        }
+    }
+
+    void interruptActiveAnimatorIfIdle() {
+        if (!dismissing && activeAnimator != null) {
+            cancelActiveAnimator();
+        }
+    }
+
+    boolean beginEdgeSwipe() {
+        if (pageStack.size() <= 1 || pageTransitioning) return false;
+        cancelPageAnimator();
+        PageEntry top = pageStack.get(pageStack.size() - 1);
+        PageEntry prev = pageStack.get(pageStack.size() - 2);
+        top.rootView.setBackgroundColor(palette.baseBg);
+        prev.rootView.setVisibility(View.VISIBLE);
+        return true;
+    }
+
+    void updateEdgeSwipe(float inwardPx) {
+        if (pageStack.size() <= 1) return;
+        float w = Math.max(1f, pageContainer.getWidth());
+        float clamped = Math.max(0f, Math.min(w, inwardPx));
+        float progress = clamped / w;
+        float dir = rtl ? -1f : 1f;
+        PageEntry top = pageStack.get(pageStack.size() - 1);
+        PageEntry prev = pageStack.get(pageStack.size() - 2);
+        top.rootView.setTranslationX(dir * clamped);
+        prev.rootView.setTranslationX(-dir * w * PARALLAX_RATIO * (1f - progress));
+        prev.rootView.setAlpha(0.88f + 0.12f * progress);
+    }
+
+    void finishEdgeSwipe(float inwardPx, float inwardVel, boolean allowCommit, float density) {
+        if (pageStack.size() <= 1) return;
+        float w = Math.max(1f, pageContainer.getWidth());
+        float progress = Math.max(0f, Math.min(1f, inwardPx / w));
+        boolean commit = allowCommit && (progress >= 0.30f || (inwardVel >= 550f * density && progress > 0.04f));
+        float dir = rtl ? -1f : 1f;
+        PageEntry top = pageStack.get(pageStack.size() - 1);
+        PageEntry prev = pageStack.get(pageStack.size() - 2);
+
+        if (commit) {
+            hideKeyboard();
+            pageStack.remove(pageStack.size() - 1);
+            activeScrollView = prev.getCurrentScrollView();
+            float remaining = Math.max(0f, w - inwardPx);
+            long dur = inwardVel > 0f ? computeDismissDurationMs(remaining, inwardVel) : 190L;
+            slidePages(top, prev, prev.rootView.getTranslationX(), top.rootView.getTranslationX(),
+                    dir * w, prev.rootView.getAlpha(), 1f, dur, true);
+            updateHeaderForTopPage(prev.title, prev.subtitle, pageStack.size() > 1);
+            if (!fixedHeight && pageStack.size() == 1) {
+                subPageHeightPx = 0;
+            }
+        } else {
+            cancelPageAnimator();
+            pageTransitioning = true;
+            final float startTopX = top.rootView.getTranslationX();
+            final float startPrevX = prev.rootView.getTranslationX();
+            final float targetPrevX = -dir * w * PARALLAX_RATIO;
+            final float startPrevAlpha = prev.rootView.getAlpha();
+            ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
+            anim.setDuration(190L);
+            anim.setInterpolator(drawerInterpolator());
+            anim.addUpdateListener(a -> {
+                float t = (float) a.getAnimatedValue();
+                top.rootView.setTranslationX(startTopX * (1f - t));
+                prev.rootView.setTranslationX(startPrevX + (targetPrevX - startPrevX) * t);
+                prev.rootView.setAlpha(startPrevAlpha + (0.88f - startPrevAlpha) * t);
+            });
+            anim.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (pageAnimator == animation) pageAnimator = null;
+                    top.rootView.setTranslationX(0f);
+                    top.rootView.setBackground(null);
+                    prev.rootView.setTranslationX(0f);
+                    prev.rootView.setAlpha(1f);
+                    prev.rootView.setVisibility(View.INVISIBLE);
+                    pageTransitioning = false;
+                }
+            });
+            pageAnimator = anim;
+            anim.start();
+        }
+    }
+
+    int getVisibleSheetHeight() {
         return Math.max(0, dragSheet.getHeight() - apronPx);
     }
 
-    private void setSheetOffset(float translationY) {
+    void setSheetOffset(float translationY) {
         float minTy = -apronPx * 0.85f;
         float clamped = Math.max(minTy, translationY);
         dragSheet.setTranslationY(clamped);
@@ -983,13 +1122,13 @@ public final class UiBottomSheet {
         scrimBg.setColor(Color.argb(alpha, 0, 0, 0));
     }
 
-    private void setGrabHandleEngaged(boolean engaged) {
+    void setGrabHandleEngaged(boolean engaged) {
         grabHandle.animate().cancel();
         grabHandle.animate()
                 .scaleX(engaged ? 1.18f : 1f)
                 .alpha(engaged ? 1f : 0.78f)
                 .setDuration(engaged ? 110 : 160)
-                .setInterpolator(DRAWER_INTERPOLATOR)
+                .setInterpolator(drawerInterpolator())
                 .start();
     }
 
@@ -1007,7 +1146,7 @@ public final class UiBottomSheet {
         }
     }
 
-    private static boolean areAnimationsEnabled() {
+    static boolean areAnimationsEnabled() {
         try {
             return ValueAnimator.areAnimatorsEnabled();
         } catch (Throwable ignored) {
@@ -1024,7 +1163,7 @@ public final class UiBottomSheet {
         }
         ValueAnimator anim = ValueAnimator.ofFloat(startY, 0f);
         anim.setDuration(300);
-        anim.setInterpolator(DRAWER_INTERPOLATOR);
+        anim.setInterpolator(drawerInterpolator());
         anim.addUpdateListener(a -> setSheetOffset((float) a.getAnimatedValue()));
         anim.addListener(new AnimatorListenerAdapter() {
             @Override
@@ -1038,7 +1177,7 @@ public final class UiBottomSheet {
         anim.start();
     }
 
-    private void animateSnapBack(float velocityY) {
+    void animateSnapBack(float velocityY) {
         if (dismissing) return;
         cancelActiveAnimator();
         final float startY = dragSheet.getTranslationY();
@@ -1077,7 +1216,7 @@ public final class UiBottomSheet {
         anim.start();
     }
 
-    private void animateDismiss(float velocityY) {
+    void animateDismiss(float velocityY) {
         if (dismissing) return;
         dismissing = true;
         pageTransitioning = false;
@@ -1101,7 +1240,7 @@ public final class UiBottomSheet {
                 : 190L;
         ValueAnimator anim = ValueAnimator.ofFloat(currentTy, targetTy);
         anim.setDuration(duration);
-        anim.setInterpolator(DRAWER_INTERPOLATOR);
+        anim.setInterpolator(drawerInterpolator());
         anim.addUpdateListener(a -> setSheetOffset((float) a.getAnimatedValue()));
         anim.addListener(new AnimatorListenerAdapter() {
             @Override
@@ -1116,7 +1255,7 @@ public final class UiBottomSheet {
         anim.start();
     }
 
-    private void cancelActiveAnimator() {
+    void cancelActiveAnimator() {
         if (activeAnimator != null) {
             ValueAnimator anim = activeAnimator;
             activeAnimator = null;
@@ -1232,6 +1371,24 @@ public final class UiBottomSheet {
         }
     }
 
+    private static void setPaddingSafe(View view, int l, int t, int r, int b) {
+        if (view == null) return;
+        if (view.getPaddingLeft() == l && view.getPaddingTop() == t
+                && view.getPaddingRight() == r && view.getPaddingBottom() == b) {
+            return;
+        }
+        if (view.isInLayout()) {
+            view.post(() -> {
+                if (view.getPaddingLeft() != l || view.getPaddingTop() != t
+                        || view.getPaddingRight() != r || view.getPaddingBottom() != b) {
+                    view.setPadding(l, t, r, b);
+                }
+            });
+        } else {
+            view.setPadding(l, t, r, b);
+        }
+    }
+
     private static int dp(Context ctx, float v) {
         return Math.round(v * ctx.getResources().getDisplayMetrics().density);
     }
@@ -1274,704 +1431,6 @@ public final class UiBottomSheet {
                 }
             } catch (Throwable ignored) {
             }
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // Horizontal swipeable tab pager (phase-locked with SegmentedTabBar)
-    // -------------------------------------------------------------------------
-
-    private final class HorizontalTabPager extends FrameLayout {
-        final ScrollView[] scrollViews;
-        final LinearLayout[] tabContents;
-        private final UiDesign.SegmentedTabBar tabBar;
-        private final View hairline;
-        private final int fadeDistPx;
-        private final int touchSlop;
-        private final float density;
-
-        int currentTab;
-        float dragPos;
-        OnTabChangedListener onTabChanged;
-
-        private ValueAnimator tabAnim;
-        private boolean swiping;
-        private boolean verticalLocked;
-        private int activePointerId = MotionEvent.INVALID_POINTER_ID;
-        private float downX;
-        private float downY;
-        private float dragStartPos;
-        private VelocityTracker tracker;
-
-        HorizontalTabPager(
-                Context ctx,
-                int tabCount,
-                int initialIndex,
-                UiDesign.SegmentedTabBar tabBar,
-                int contentBottomPadPx,
-                View hairline) {
-            super(ctx);
-            this.tabBar = tabBar;
-            this.hairline = hairline;
-            this.fadeDistPx = dp(ctx, 14);
-            this.touchSlop = ViewConfiguration.get(ctx).getScaledTouchSlop();
-            this.density = ctx.getResources().getDisplayMetrics().density;
-            this.currentTab = initialIndex;
-            this.dragPos = initialIndex;
-            this.scrollViews = new ScrollView[tabCount];
-            this.tabContents = new LinearLayout[tabCount];
-
-            setClipChildren(true);
-            for (int i = 0; i < tabCount; i++) {
-                ScrollView sv = createStyledScrollView(ctx, contentBottomPadPx, hairline, fadeDistPx);
-                scrollViews[i] = sv;
-                tabContents[i] = (LinearLayout) sv.getChildAt(0);
-                sv.setVisibility(i == initialIndex ? View.VISIBLE : View.INVISIBLE);
-                addView(sv, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-            }
-
-            tabBar.setOnTabSelectedListener(idx -> {
-                if (idx == currentTab && !swiping) {
-                    scrollTabToTop(idx);
-                    return;
-                }
-                selectTab(idx, true, true);
-            });
-        }
-
-        ScrollView getActiveScrollView() {
-            return scrollViews[currentTab];
-        }
-
-        void scrollTabToTop(int idx) {
-            if (idx < 0 || idx >= scrollViews.length) return;
-            ScrollView sv = scrollViews[idx];
-            if (sv.getScrollY() > 0) {
-                sv.smoothScrollTo(0, 0);
-            }
-        }
-
-        void selectTab(int index, boolean animate, boolean notify) {
-            if (index < 0 || index >= scrollViews.length) return;
-            boolean changed = index != currentTab;
-            currentTab = index;
-            rootPage.scrollView = scrollViews[currentTab];
-            if (pageStack.size() == 1) {
-                activeScrollView = rootPage.scrollView;
-            }
-            if (changed && notify && onTabChanged != null) {
-                onTabChanged.onTabChanged(currentTab);
-            }
-            animateToPosition(index, animate ? 240L : 0L);
-        }
-
-        private void animateToPosition(final float targetPos, long durationMs) {
-            cancelTabAnim();
-            if (durationMs <= 0L || !areAnimationsEnabled() || getWidth() <= 0 || Math.abs(dragPos - targetPos) < 0.002f) {
-                dragPos = targetPos;
-                applyPagerPosition(dragPos, true);
-                tabBar.setDragPosition(dragPos);
-                return;
-            }
-            final float startPos = dragPos;
-            ValueAnimator anim = ValueAnimator.ofFloat(startPos, targetPos);
-            anim.setDuration(durationMs);
-            anim.setInterpolator(DRAWER_INTERPOLATOR);
-            anim.addUpdateListener(a -> {
-                dragPos = (float) a.getAnimatedValue();
-                applyPagerPosition(dragPos, false);
-                tabBar.setDragPosition(Math.max(0f, Math.min(scrollViews.length - 1, dragPos)));
-            });
-            anim.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    if (tabAnim == animation) {
-                        tabAnim = null;
-                        dragPos = targetPos;
-                        applyPagerPosition(dragPos, true);
-                        tabBar.setDragPosition(dragPos);
-                    }
-                }
-            });
-            tabAnim = anim;
-            anim.start();
-        }
-
-        private void cancelTabAnim() {
-            if (tabAnim != null) {
-                ValueAnimator a = tabAnim;
-                tabAnim = null;
-                a.cancel();
-            }
-        }
-
-        private void applyPagerPosition(float pos, boolean settled) {
-            int w = getWidth();
-            float dir = rtl ? -1f : 1f;
-            for (int i = 0; i < scrollViews.length; i++) {
-                ScrollView sv = scrollViews[i];
-                if (settled) {
-                    boolean active = (i == currentTab);
-                    sv.setVisibility(active ? View.VISIBLE : View.INVISIBLE);
-                    sv.setTranslationX(0f);
-                } else {
-                    boolean near = Math.abs(i - pos) < 1.05f;
-                    sv.setVisibility(near ? View.VISIBLE : View.INVISIBLE);
-                    if (near && w > 0) {
-                        sv.setTranslationX((i - pos) * w * dir);
-                    }
-                }
-            }
-            if (hairline != null) {
-                int lo = Math.max(0, Math.min(scrollViews.length - 1, (int) Math.floor(pos)));
-                int hi = Math.max(0, Math.min(scrollViews.length - 1, (int) Math.ceil(pos)));
-                float frac = Math.max(0f, Math.min(1f, pos - lo));
-                float aLo = computeScrollEdgeAlpha(scrollViews[lo].getScrollY(), fadeDistPx);
-                float aHi = computeScrollEdgeAlpha(scrollViews[hi].getScrollY(), fadeDistPx);
-                hairline.setAlpha(aLo + (aHi - aLo) * frac);
-            }
-        }
-
-        @Override
-        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-            super.onLayout(changed, left, top, right, bottom);
-            applyPagerPosition(dragPos, !swiping && tabAnim == null);
-        }
-
-        @Override
-        public boolean onInterceptTouchEvent(MotionEvent ev) {
-            if (scrollViews.length <= 1 || dismissing || pageStack.size() > 1) return false;
-            int action = ev.getActionMasked();
-            if (action == MotionEvent.ACTION_DOWN) {
-                swiping = false;
-                verticalLocked = false;
-                activePointerId = ev.getPointerId(0);
-                downX = ev.getX();
-                downY = ev.getY();
-                dragStartPos = dragPos;
-                recycleTracker();
-                tracker = VelocityTracker.obtain();
-                tracker.addMovement(ev);
-                return false;
-            }
-            if (action == MotionEvent.ACTION_MOVE) {
-                if (swiping) return true;
-                if (verticalLocked) return false;
-                int ptr = ev.findPointerIndex(activePointerId);
-                if (ptr < 0) return false;
-                float x = ev.getX(ptr);
-                float y = ev.getY(ptr);
-                float dx = x - downX;
-                float dy = y - downY;
-                if (Math.abs(dy) > touchSlop && Math.abs(dy) > Math.abs(dx) * 1.1f) {
-                    verticalLocked = true;
-                    return false;
-                }
-                if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.15f) {
-                    if (canDescendantScrollHorizontally(scrollViews[currentTab], (int) -dx, x, y)) {
-                        verticalLocked = true;
-                        return false;
-                    }
-                    cancelTabAnim();
-                    swiping = true;
-                    downX = x;
-                    dragStartPos = dragPos;
-                    if (getParent() != null) {
-                        getParent().requestDisallowInterceptTouchEvent(true);
-                    }
-                    return true;
-                }
-                return false;
-            }
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                swiping = false;
-                verticalLocked = false;
-                activePointerId = MotionEvent.INVALID_POINTER_ID;
-                recycleTracker();
-            }
-            return swiping;
-        }
-
-        @Override
-        public boolean onTouchEvent(MotionEvent ev) {
-            if (scrollViews.length <= 1 || dismissing || pageStack.size() > 1) return false;
-            int action = ev.getActionMasked();
-            if (tracker == null) {
-                tracker = VelocityTracker.obtain();
-            }
-            tracker.addMovement(ev);
-
-            if (action == MotionEvent.ACTION_MOVE) {
-                int ptr = ev.findPointerIndex(activePointerId);
-                if (ptr < 0) return true;
-                float x = ev.getX(ptr);
-                float w = Math.max(1f, getWidth());
-                float dir = rtl ? -1f : 1f;
-                float rawPos = dragStartPos - ((x - downX) / w) * dir;
-                float maxIdx = scrollViews.length - 1;
-                if (rawPos < 0f) {
-                    dragPos = applyRubberBand(rawPos, 0.32f);
-                } else if (rawPos > maxIdx) {
-                    dragPos = maxIdx + applyRubberBand(rawPos - maxIdx, 0.32f);
-                } else {
-                    dragPos = rawPos;
-                }
-                applyPagerPosition(dragPos, false);
-                tabBar.setDragPosition(Math.max(0f, Math.min(maxIdx, dragPos)));
-                return true;
-            }
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                float pageVel = 0f;
-                if (action == MotionEvent.ACTION_UP && tracker != null) {
-                    tracker.computeCurrentVelocity(1000);
-                    float vx = tracker.getXVelocity(activePointerId);
-                    float w = Math.max(1f, getWidth());
-                    float dir = rtl ? -1f : 1f;
-                    pageVel = (-vx / w) * dir;
-                }
-                swiping = false;
-                verticalLocked = false;
-                activePointerId = MotionEvent.INVALID_POINTER_ID;
-                recycleTracker();
-
-                int target = action == MotionEvent.ACTION_UP
-                        ? resolveTargetTab(currentTab, scrollViews.length, dragPos, pageVel)
-                        : currentTab;
-                if (target != currentTab) {
-                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                }
-                selectTab(target, true, true);
-                return true;
-            }
-            return true;
-        }
-
-        private boolean canDescendantScrollHorizontally(View v, int direction, float x, float y) {
-            if (v instanceof ViewGroup) {
-                ViewGroup group = (ViewGroup) v;
-                int sx = v.getScrollX();
-                int sy = v.getScrollY();
-                for (int i = group.getChildCount() - 1; i >= 0; i--) {
-                    View child = group.getChildAt(i);
-                    if (child.getVisibility() != View.VISIBLE) continue;
-                    float cx = x + sx - child.getLeft();
-                    float cy = y + sy - child.getTop();
-                    if (cx >= 0 && cx < child.getWidth() && cy >= 0 && cy < child.getHeight()) {
-                        if (canDescendantScrollHorizontally(child, direction, cx, cy)) {
-                            return true;
-                        }
-                    }
-                }
-            }
-            return v != this && !(v instanceof ScrollView) && v.canScrollHorizontally(direction);
-        }
-
-        private void recycleTracker() {
-            if (tracker != null) {
-                tracker.recycle();
-                tracker = null;
-            }
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // Interactive drag-to-dismiss + rubber-banding + leading-edge swipe-back
-    // -------------------------------------------------------------------------
-
-    private final class DragSheetLayout extends LinearLayout {
-        private final int maxSheetHeight;
-        private final int touchSlop;
-        private final int edgeZonePx;
-        private final float density;
-        private final int[] locBuf = new int[2];
-
-        private boolean dragging;
-        private boolean edgeSwiping;
-        private boolean edgeSwipeEligible;
-        private boolean lockedToChild;
-        private boolean touchInScrollView;
-        private boolean crossedDismissHaptic;
-        private int activePointerId = MotionEvent.INVALID_POINTER_ID;
-        private float downRawX;
-        private float downRawY;
-        private float dragAnchorRawY;
-        private float dragStartTranslationY;
-        private float edgeAnchorRawX;
-        private VelocityTracker velocityTracker;
-
-        DragSheetLayout(Context context, int maxSheetHeight) {
-            super(context);
-            this.maxSheetHeight = maxSheetHeight;
-            this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
-            this.edgeZonePx = dp(context, 28);
-            this.density = context.getResources().getDisplayMetrics().density;
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int mode = MeasureSpec.getMode(heightMeasureSpec);
-            int size = MeasureSpec.getSize(heightMeasureSpec);
-            int availVisible = (mode == MeasureSpec.UNSPECIFIED)
-                    ? maxSheetHeight
-                    : Math.min(Math.max(0, size - apronPx), maxSheetHeight);
-            boolean lockHeight = fixedHeight || pageStack.size() > 1;
-            int targetVisible = availVisible;
-            if (!fixedHeight && pageStack.size() > 1 && subPageHeightPx > 0) {
-                targetVisible = Math.min(availVisible, subPageHeightPx);
-            }
-            int totalWithApron = Math.max(0, targetVisible) + apronPx;
-            int childMode = lockHeight ? MeasureSpec.EXACTLY : MeasureSpec.AT_MOST;
-            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(totalWithApron, childMode));
-        }
-
-        @Override
-        public boolean onInterceptTouchEvent(MotionEvent ev) {
-            if (dismissing) return false;
-            int action = ev.getActionMasked();
-            if (action == MotionEvent.ACTION_DOWN) {
-                resetGestureState(ev);
-                return false;
-            }
-            if (action == MotionEvent.ACTION_POINTER_UP) {
-                handlePointerUp(ev);
-                return dragging || edgeSwiping;
-            }
-            if (action == MotionEvent.ACTION_MOVE) {
-                if (dragging || edgeSwiping) return true;
-                if (lockedToChild) return false;
-                addRawMotionEvent(velocityTracker, ev);
-                float rx = getPointerRawX(ev);
-                float ry = getPointerRawY(ev);
-                float dx = rx - downRawX;
-                float dy = ry - downRawY;
-
-                // 1. Leading-edge interactive swipe-back on pushed sub-pages
-                if (edgeSwipeEligible) {
-                    float inwardDx = rtl ? -dx : dx;
-                    if (inwardDx > touchSlop && inwardDx > Math.abs(dy) * 1.15f) {
-                        startEdgeSwipe(rx);
-                        return true;
-                    }
-                }
-
-                // 2. Vertical drag-to-dismiss / upward rubber-band
-                if (touchInScrollView) {
-                    if (Math.abs(dx) > touchSlop && Math.abs(dx) >= Math.abs(dy)) {
-                        lockedToChild = true;
-                        return false;
-                    }
-                    if (dy < -touchSlop && Math.abs(dy) >= Math.abs(dx)) {
-                        lockedToChild = true;
-                        return false;
-                    }
-                    if (dy > touchSlop && Math.abs(dy) > Math.abs(dx) * 1.15f) {
-                        if (activeScrollView == null || !activeScrollView.canScrollVertically(-1)) {
-                            startDragging(ry);
-                            return true;
-                        }
-                        lockedToChild = true;
-                        return false;
-                    }
-                } else {
-                    if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.15f) {
-                        lockedToChild = true;
-                        return false;
-                    }
-                    if (Math.abs(dy) > touchSlop && Math.abs(dy) > Math.abs(dx) * 1.15f) {
-                        startDragging(ry);
-                        return true;
-                    }
-                }
-                return false;
-            }
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                if (!dragging && !edgeSwiping) {
-                    recycleTracker();
-                    if (Math.abs(getTranslationY()) > 0.5f) {
-                        animateSnapBack(0f);
-                    }
-                }
-                lockedToChild = false;
-                activePointerId = MotionEvent.INVALID_POINTER_ID;
-            }
-            return dragging || edgeSwiping;
-        }
-
-        @Override
-        public boolean onTouchEvent(MotionEvent ev) {
-            if (dismissing) return true;
-            int action = ev.getActionMasked();
-            if (action == MotionEvent.ACTION_DOWN) {
-                resetGestureState(ev);
-                return true;
-            }
-            if (action == MotionEvent.ACTION_POINTER_UP) {
-                handlePointerUp(ev);
-                return true;
-            }
-            if (velocityTracker == null) {
-                velocityTracker = VelocityTracker.obtain();
-            }
-            addRawMotionEvent(velocityTracker, ev);
-
-            float rx = getPointerRawX(ev);
-            float ry = getPointerRawY(ev);
-
-            if (action == MotionEvent.ACTION_MOVE) {
-                float dx = rx - downRawX;
-                float dy = ry - downRawY;
-                if (!dragging && !edgeSwiping && !lockedToChild) {
-                    if (edgeSwipeEligible) {
-                        float inwardDx = rtl ? -dx : dx;
-                        if (inwardDx > touchSlop && inwardDx > Math.abs(dy) * 1.15f) {
-                            startEdgeSwipe(rx);
-                        }
-                    }
-                    if (!edgeSwiping) {
-                        if (Math.abs(dx) > touchSlop && Math.abs(dx) > Math.abs(dy) * 1.15f) {
-                            lockedToChild = true;
-                        } else if (Math.abs(dy) > touchSlop && Math.abs(dy) > Math.abs(dx) * 1.15f) {
-                            startDragging(ry);
-                        }
-                    }
-                }
-                if (edgeSwiping) {
-                    float inward = Math.max(0f, rtl ? (edgeAnchorRawX - rx) : (rx - edgeAnchorRawX));
-                    updateEdgeSwipe(inward);
-                } else if (dragging) {
-                    float rawTy = dragStartTranslationY + (ry - dragAnchorRawY);
-                    float ty = rawTy < 0f
-                            ? applyRubberBand(rawTy, apronPx * 0.78f)
-                            : rawTy;
-                    setSheetOffset(ty);
-                    boolean overThreshold = shouldDismissOnRelease(ty, 0f, getVisibleSheetHeight(), density);
-                    if (overThreshold && !crossedDismissHaptic) {
-                        crossedDismissHaptic = true;
-                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                    } else if (!overThreshold) {
-                        crossedDismissHaptic = false;
-                    }
-                }
-                return true;
-            }
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                if (edgeSwiping) {
-                    float vx = 0f;
-                    if (action == MotionEvent.ACTION_UP && velocityTracker != null) {
-                        velocityTracker.computeCurrentVelocity(1000);
-                        vx = velocityTracker.getXVelocity();
-                    }
-                    float inward = Math.max(0f, rtl ? (edgeAnchorRawX - rx) : (rx - edgeAnchorRawX));
-                    float inwardVel = rtl ? -vx : vx;
-                    edgeSwiping = false;
-                    lockedToChild = false;
-                    activePointerId = MotionEvent.INVALID_POINTER_ID;
-                    recycleTracker();
-                    finishEdgeSwipe(inward, inwardVel, action == MotionEvent.ACTION_UP);
-                    return true;
-                }
-                if (dragging) {
-                    float vy = 0f;
-                    if (action == MotionEvent.ACTION_UP && velocityTracker != null) {
-                        velocityTracker.computeCurrentVelocity(1000);
-                        vy = velocityTracker.getYVelocity();
-                    }
-                    dragging = false;
-                    lockedToChild = false;
-                    activePointerId = MotionEvent.INVALID_POINTER_ID;
-                    recycleTracker();
-                    setGrabHandleEngaged(false);
-
-                    if (action == MotionEvent.ACTION_UP
-                            && shouldDismissOnRelease(getTranslationY(), vy, getVisibleSheetHeight(), density)) {
-                        animateDismiss(vy);
-                    } else {
-                        animateSnapBack(vy);
-                    }
-                    return true;
-                }
-                lockedToChild = false;
-                activePointerId = MotionEvent.INVALID_POINTER_ID;
-                recycleTracker();
-                if (Math.abs(getTranslationY()) > 0.5f) {
-                    animateSnapBack(0f);
-                }
-            }
-            return true;
-        }
-
-        private void startEdgeSwipe(float rawX) {
-            if (pageStack.size() <= 1 || pageTransitioning) return;
-            cancelPageAnimator();
-            edgeSwiping = true;
-            edgeAnchorRawX = rawX;
-            PageEntry top = pageStack.get(pageStack.size() - 1);
-            PageEntry prev = pageStack.get(pageStack.size() - 2);
-            top.rootView.setBackgroundColor(palette.baseBg);
-            prev.rootView.setVisibility(View.VISIBLE);
-            if (getParent() != null) {
-                getParent().requestDisallowInterceptTouchEvent(true);
-            }
-        }
-
-        private void updateEdgeSwipe(float inwardPx) {
-            if (pageStack.size() <= 1) return;
-            float w = Math.max(1f, pageContainer.getWidth());
-            float clamped = Math.max(0f, Math.min(w, inwardPx));
-            float progress = clamped / w;
-            float dir = rtl ? -1f : 1f;
-            PageEntry top = pageStack.get(pageStack.size() - 1);
-            PageEntry prev = pageStack.get(pageStack.size() - 2);
-            top.rootView.setTranslationX(dir * clamped);
-            prev.rootView.setTranslationX(-dir * w * PARALLAX_RATIO * (1f - progress));
-            prev.rootView.setAlpha(0.88f + 0.12f * progress);
-        }
-
-        private void finishEdgeSwipe(float inwardPx, float inwardVel, boolean allowCommit) {
-            if (pageStack.size() <= 1) return;
-            float w = Math.max(1f, pageContainer.getWidth());
-            float progress = Math.max(0f, Math.min(1f, inwardPx / w));
-            boolean commit = allowCommit && (progress >= 0.30f || (inwardVel >= 550f * density && progress > 0.04f));
-            float dir = rtl ? -1f : 1f;
-            PageEntry top = pageStack.get(pageStack.size() - 1);
-            PageEntry prev = pageStack.get(pageStack.size() - 2);
-
-            if (commit) {
-                hideKeyboard();
-                pageStack.remove(pageStack.size() - 1);
-                activeScrollView = prev.getCurrentScrollView();
-                float remaining = Math.max(0f, w - inwardPx);
-                long dur = inwardVel > 0f ? computeDismissDurationMs(remaining, inwardVel) : 190L;
-                slidePages(top, prev, prev.rootView.getTranslationX(), top.rootView.getTranslationX(),
-                        dir * w, prev.rootView.getAlpha(), 1f, dur, true);
-                updateHeaderForTopPage(prev.title, prev.subtitle, pageStack.size() > 1);
-                if (!fixedHeight && pageStack.size() == 1) {
-                    subPageHeightPx = 0;
-                }
-            } else {
-                // Smoothly spring the sub-page back into place
-                cancelPageAnimator();
-                pageTransitioning = true;
-                final float startTopX = top.rootView.getTranslationX();
-                final float startPrevX = prev.rootView.getTranslationX();
-                final float targetPrevX = -dir * w * PARALLAX_RATIO;
-                final float startPrevAlpha = prev.rootView.getAlpha();
-                ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
-                anim.setDuration(190L);
-                anim.setInterpolator(DRAWER_INTERPOLATOR);
-                anim.addUpdateListener(a -> {
-                    float t = (float) a.getAnimatedValue();
-                    top.rootView.setTranslationX(startTopX * (1f - t));
-                    prev.rootView.setTranslationX(startPrevX + (targetPrevX - startPrevX) * t);
-                    prev.rootView.setAlpha(startPrevAlpha + (0.88f - startPrevAlpha) * t);
-                });
-                anim.addListener(new AnimatorListenerAdapter() {
-                    @Override
-                    public void onAnimationEnd(Animator animation) {
-                        if (pageAnimator == animation) pageAnimator = null;
-                        top.rootView.setTranslationX(0f);
-                        top.rootView.setBackground(null);
-                        prev.rootView.setTranslationX(0f);
-                        prev.rootView.setAlpha(1f);
-                        prev.rootView.setVisibility(View.INVISIBLE);
-                        pageTransitioning = false;
-                    }
-                });
-                pageAnimator = anim;
-                anim.start();
-            }
-        }
-
-        private void resetGestureState(MotionEvent ev) {
-            // Interrupt any in-flight enter/snap-back animation immediately on finger contact
-            if (!dismissing && activeAnimator != null) {
-                cancelActiveAnimator();
-            }
-            dragging = false;
-            edgeSwiping = false;
-            lockedToChild = false;
-            crossedDismissHaptic = false;
-            activePointerId = ev.getPointerId(0);
-            downRawX = ev.getRawX();
-            downRawY = ev.getRawY();
-            dragAnchorRawY = downRawY;
-            dragStartTranslationY = getTranslationY();
-            touchInScrollView = isTouchInScrollView(ev);
-            edgeSwipeEligible = pageStack.size() > 1 && !pageTransitioning && isLeadingEdgeTouch(ev);
-            recycleTracker();
-            velocityTracker = VelocityTracker.obtain();
-            addRawMotionEvent(velocityTracker, ev);
-        }
-
-        private boolean isLeadingEdgeTouch(MotionEvent ev) {
-            float x = ev.getX();
-            int w = getWidth();
-            if (w <= 0) return false;
-            return rtl ? (x >= w - edgeZonePx) : (x <= edgeZonePx);
-        }
-
-        private float getPointerRawX(MotionEvent ev) {
-            int idx = ev.findPointerIndex(activePointerId);
-            if (idx <= 0) return ev.getRawX();
-            return ev.getRawX() + (ev.getX(idx) - ev.getX(0));
-        }
-
-        private float getPointerRawY(MotionEvent ev) {
-            int idx = ev.findPointerIndex(activePointerId);
-            if (idx <= 0) return ev.getRawY();
-            return ev.getRawY() + (ev.getY(idx) - ev.getY(0));
-        }
-
-        private void handlePointerUp(MotionEvent ev) {
-            int pointerIndex = ev.getActionIndex();
-            int pointerId = ev.getPointerId(pointerIndex);
-            if (pointerId == activePointerId) {
-                int newIndex = pointerIndex == 0 ? 1 : 0;
-                if (newIndex < ev.getPointerCount()) {
-                    activePointerId = ev.getPointerId(newIndex);
-                    dragAnchorRawY = getPointerRawY(ev);
-                    dragStartTranslationY = getTranslationY();
-                    edgeAnchorRawX = getPointerRawX(ev);
-                }
-            }
-        }
-
-        private void startDragging(float rawY) {
-            cancelActiveAnimator();
-            dragging = true;
-            dragAnchorRawY = rawY;
-            dragStartTranslationY = getTranslationY();
-            setGrabHandleEngaged(true);
-            if (getParent() != null) {
-                getParent().requestDisallowInterceptTouchEvent(true);
-            }
-        }
-
-        private boolean isTouchInScrollView(MotionEvent ev) {
-            ScrollView sv = activeScrollView;
-            if (sv == null || sv.getVisibility() != View.VISIBLE || sv.getHeight() <= 0) {
-                return false;
-            }
-            sv.getLocationOnScreen(locBuf);
-            float rx = ev.getRawX();
-            float ry = ev.getRawY();
-            return rx >= locBuf[0] && rx <= locBuf[0] + sv.getWidth()
-                    && ry >= locBuf[1] && ry <= locBuf[1] + sv.getHeight();
-        }
-
-        private void recycleTracker() {
-            if (velocityTracker != null) {
-                velocityTracker.recycle();
-                velocityTracker = null;
-            }
-        }
-
-        private void addRawMotionEvent(VelocityTracker tracker, MotionEvent src) {
-            if (tracker == null || src == null) return;
-            MotionEvent copy = MotionEvent.obtain(src);
-            copy.setLocation(getPointerRawX(src), getPointerRawY(src));
-            tracker.addMovement(copy);
-            copy.recycle();
         }
     }
 }

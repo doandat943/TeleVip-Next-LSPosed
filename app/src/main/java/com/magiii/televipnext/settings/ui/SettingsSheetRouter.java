@@ -3,9 +3,12 @@ package com.magiii.televipnext.settings.ui;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
+import android.os.Handler;
+import android.os.Looper;
 
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.connections.ProxyScraper;
 import com.magiii.televipnext.features.connections.ProxyScraperConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
@@ -54,10 +57,12 @@ import com.magiii.televipnext.features.ui.PeerBadges;
 import com.magiii.televipnext.features.ui.PeerBadgesConfig;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.vault.VaultDatabase;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 
 import java.util.Locale;
+import java.util.function.Consumer;
 
 /**
  * Single dispatch table for Settings sheet rows: summary pill labels, sheet launchers,
@@ -72,7 +77,47 @@ final class SettingsSheetRouter {
         void onRefreshNativeChips();
     }
 
+    private static volatile Handler mainHandler;
+    private static volatile int cachedNotesAccount = Integer.MIN_VALUE;
+    private static volatile int cachedNotesCount = -1;
+
     private SettingsSheetRouter() {}
+
+    private static void postToMain(Runnable r) {
+        Handler h = mainHandler;
+        if (h == null) {
+            h = new Handler(Looper.getMainLooper());
+            mainHandler = h;
+        }
+        h.post(r);
+    }
+
+    static boolean isAsyncSummaryKey(String key) {
+        return Keys.PrivateChatNotes.equals(key);
+    }
+
+    static void loadSummaryLabelAsync(Context context, String key, Consumer<String> onReady) {
+        if (onReady == null || key == null) return;
+        if (!Keys.PrivateChatNotes.equals(key)) {
+            onReady.accept(resolveSummaryLabel(context, key));
+            return;
+        }
+        final int account = UserConfig.getSelectedAccount();
+        MessageStorage.getStorage().post(() -> {
+            VaultDatabase db = VaultDatabase.getInstance();
+            int count = db != null ? db.countNotes(account, HiddenChatsSession.getConcealedDialogs(account)) : 0;
+            cachedNotesAccount = account;
+            cachedNotesCount = Math.max(0, count);
+            final String label = formatNotesCount(cachedNotesCount);
+            postToMain(() -> onReady.accept(label));
+        });
+    }
+
+    private static String formatNotesCount(int count) {
+        return count <= 0
+                ? "0"
+                : String.format(Locale.getDefault(), Translator.get(Keys.ChatNotesCountFormat), count);
+    }
 
     static boolean isSheetKey(String key) {
         if (key == null) return false;
@@ -217,12 +262,9 @@ final class SettingsSheetRouter {
                     Translator.get(Keys.MediaFileSizeOff));
         }
         if (Keys.PrivateChatNotes.equals(key)) {
-            VaultDatabase db = VaultDatabase.getInstance();
             int account = UserConfig.getSelectedAccount();
-            int count = db != null ? db.countNotes(account, HiddenChatsSession.getConcealedDialogs(account)) : 0;
-            return count <= 0
-                    ? "0"
-                    : String.format(Locale.getDefault(), Translator.get(Keys.ChatNotesCountFormat), count);
+            int count = (cachedNotesAccount == account && cachedNotesCount >= 0) ? cachedNotesCount : 0;
+            return formatNotesCount(count);
         }
         if (Keys.CleanTrackingLinks.equals(key)) {
             return CleanLinksConfig.formatSummaryLabel(
@@ -362,7 +404,7 @@ final class SettingsSheetRouter {
                 if (enabled) AutoSplitHooks.init();
             });
         } else if (Keys.PrivateChatNotes.equals(key)) {
-            ChatNotesSheet.show(context, p, () -> cb.onLabelChanged(resolveSummaryLabel(context, key)));
+            ChatNotesSheet.show(context, p, () -> loadSummaryLabelAsync(context, key, cb::onLabelChanged));
         } else if (Keys.MessageContextMenu.equals(key)) {
             MessageMenuSheet.show(context, p, () -> {
                 boolean enabled = MessageMenuConfig.isEnabled();
@@ -512,11 +554,70 @@ final class SettingsSheetRouter {
             bgColor = Color.rgb(255, 138, 52);
             iconType = UiDesign.ICON_SPARKLES;
         }
-        return UiDesign.UiIcons.badgeDrawable(p, bgColor, r, iconType, Color.WHITE);
+        return UiDesign.UiIcons.badgeDrawable(p, bgColor, r, iconType, ContrastGuard.bestOnColor(bgColor));
     }
 
     static String resolveExtraSearchTerms(String key) {
         if (key == null) return null;
+        if (Keys.SayWhereCopyCameFrom.equals(key)) {
+            return Translator.get(Keys.CopyAttrSender) + " "
+                    + Translator.get(Keys.CopyAttrChat) + " "
+                    + Translator.get(Keys.CopyAttrMessageId) + " "
+                    + Translator.get(Keys.CopyAttrDate) + " "
+                    + Translator.get(Keys.CopyAttrTime) + " "
+                    + Translator.get(Keys.CopyAttrLinks) + " "
+                    + Translator.get(Keys.CopyAttrStyleLayout)
+                    + " copy attribution forward source sender header footer quote italic bold";
+        }
+        if (Keys.ShowMediaFileSize.equals(key)) {
+            return Translator.get(Keys.MediaFileSizeTypes) + " "
+                    + Translator.get(Keys.MediaFileSizePhoto) + " "
+                    + Translator.get(Keys.MediaFileSizeVideo) + " "
+                    + Translator.get(Keys.MediaFileSizeRoundVideo) + " "
+                    + Translator.get(Keys.MediaFileSizeGif) + " "
+                    + Translator.get(Keys.MediaFileSizeDocument) + " "
+                    + Translator.get(Keys.MediaFileSizeMusic) + " "
+                    + Translator.get(Keys.MediaFileSizeVoice) + " "
+                    + Translator.get(Keys.MediaFileSizeSticker)
+                    + " media file size kb mb gb photo video document sticker badge";
+        }
+        if (Keys.HideBottomBarTabs.equals(key)) {
+            return Translator.get(Keys.BottomTabsSlots) + " "
+                    + Translator.get(Keys.BottomTabsChats) + " "
+                    + Translator.get(Keys.BottomTabsCalls) + " "
+                    + Translator.get(Keys.BottomTabsNews) + " "
+                    + Translator.get(Keys.BottomTabsSettings) + " "
+                    + Translator.get(Keys.BottomTabsHide)
+                    + " bottom navigation bar tabs hide customize contacts calls settings";
+        }
+        if (Keys.KeywordHighlight.equals(key)) {
+            return Translator.get(Keys.KeywordHighlightTintBubble) + " "
+                    + Translator.get(Keys.KeywordHighlightCaseSensitive) + " "
+                    + Translator.get(Keys.KeywordHighlightInputHint)
+                    + " keyword highlight watch alert color word bubble tint mention";
+        }
+        if (Keys.AutoReply.equals(key)) {
+            return Translator.get(Keys.AutoReplyPrivateOnly) + " "
+                    + Translator.get(Keys.AutoReplyIgnoreBots) + " "
+                    + Translator.get(Keys.AutoReplyMessageLabel) + " "
+                    + Translator.get(Keys.AutoReplyCooldownLabel) + " "
+                    + Translator.get(Keys.AutoReplyExcludedChats)
+                    + " auto reply away afk automatic respond message cooldown";
+        }
+        if (Keys.CustomMessageTimeFormat.equals(key)) {
+            return Translator.get(Keys.MessageTimePatternLabel) + " "
+                    + Translator.get(Keys.MessageTimeTimezoneLabel) + " "
+                    + Translator.get(Keys.MessageTimeTimezoneSystem)
+                    + " time date timestamp seconds 24h 12h timezone utc format clock";
+        }
+        if (Keys.PeerBadges.equals(key)) {
+            return Translator.get(Keys.PeerBadgesSurfacesTitle) + " "
+                    + Translator.get(Keys.PeerBadgesSurfaceAvatar) + " "
+                    + Translator.get(Keys.PeerBadgesSurfaceProfile) + " "
+                    + Translator.get(Keys.PeerBadgesSectionRelationship) + " "
+                    + Translator.get(Keys.PeerBadgesSectionIntrinsic)
+                    + " peer badges mutual contact admin bot scam fake verified premium dc avatar profile";
+        }
         if (Keys.ProxyScraper.equals(key)) {
             return Translator.get(Keys.ProxyScraperRowTitle) + " "
                     + Translator.get(Keys.ProxyScraperRemoveDeadTitle) + " "

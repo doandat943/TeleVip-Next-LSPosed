@@ -1,7 +1,6 @@
 package com.magiii.televipnext.settings.ui;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
@@ -13,6 +12,8 @@ import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 
 /**
  * Shared, cohesive building blocks for all TeleVip bottom sheets so spacing, typography,
@@ -217,6 +218,7 @@ public final class UiSheetComponents {
 
         LinearLayout chipRow = new LinearLayout(ctx);
         chipRow.setOrientation(LinearLayout.HORIZONTAL);
+        chipRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         LinearLayout.LayoutParams crLp = matchWrap();
         if (label != null && !label.isEmpty()) {
             crLp.topMargin = dp(ctx, 8);
@@ -232,7 +234,7 @@ public final class UiSheetComponents {
                 bg.setCornerRadius(chipRadius);
                 bg.setColor(active ? p.accentBlue : p.accentSoft);
                 chips[i].setBackground(bg);
-                chips[i].setTextColor(active ? Color.WHITE : p.textPrimary);
+                chips[i].setTextColor(active ? p.tokens.onAccentText : p.textPrimary);
             }
         };
         for (int i = 0; i < labels.length; i++) {
@@ -244,8 +246,8 @@ public final class UiSheetComponents {
             chip.setGravity(Gravity.CENTER);
             chip.setSingleLine(true);
             chip.setEllipsize(TextUtils.TruncateAt.END);
-            chip.setMinimumHeight(dp(ctx, 36));
-            chip.setPadding(dp(ctx, 6), dp(ctx, 8), dp(ctx, 6), dp(ctx, 8));
+            chip.setMinimumHeight(dp(ctx, 40));
+            chip.setPadding(dp(ctx, 6), dp(ctx, 9), dp(ctx, 6), dp(ctx, 9));
             chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipRadius));
             UiDesign.attachPressScale(chip);
             chip.setOnClickListener(v -> {
@@ -289,9 +291,10 @@ public final class UiSheetComponents {
         tv.setTextColor(textColor);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
         tv.setTypeface(mediumTf);
-        tv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        tv.setGravity(Gravity.CENTER_VERTICAL | (rtl ? Gravity.RIGHT : Gravity.LEFT));
         tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        tv.setPadding(dp(ctx, 16), dp(ctx, 13), dp(ctx, 16), dp(ctx, 13));
+        tv.setMinimumHeight(dp(ctx, 44));
+        tv.setPadding(dp(ctx, 16), dp(ctx, 12), dp(ctx, 16), dp(ctx, 12));
         tv.setBackground(UiDesign.createRowRipple(p.ripple));
         tv.setOnClickListener(v -> {
             if (onClick != null) onClick.run();
@@ -317,14 +320,16 @@ public final class UiSheetComponents {
 
         float radius = dp(ctx, p.usesFloatingChrome ? 12f : 10f);
         if (style == BUTTON_PRIMARY) {
-            btn.setTextColor(Color.WHITE);
+            int onAccent = p.tokens.onAccentText;
+            btn.setTextColor(onAccent);
             btn.setBackground(UiDesign.createPrimaryButtonDrawable(p, radius));
-            btn.setForeground(UiDesign.createPillRippleOverlay(Color.argb(46, 255, 255, 255), radius));
+            btn.setForeground(UiDesign.createPillRippleOverlay(ContrastGuard.withAlpha(onAccent, 46), radius));
         } else if (style == BUTTON_DANGER) {
-            btn.setTextColor(Color.rgb(229, 72, 77));
+            int danger = p.tokens.dangerRed;
+            btn.setTextColor(danger);
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(radius);
-            bg.setColor(Color.argb(p.light ? 24 : 36, 229, 72, 77));
+            bg.setColor(ContrastGuard.withAlpha(danger, p.light ? 24 : 36));
             btn.setBackground(bg);
             btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
         } else {
