@@ -8,6 +8,7 @@ import android.os.Bundle;
 import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Clients.ClientManager;
+import com.magiii.televipnext.bookmark.ChatBookmarkFeature;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.other.DisableAppLogging;
 import com.magiii.televipnext.features.ui.LiquidGlass;
@@ -34,6 +35,17 @@ public final class HookEntry {
         Utils.classLoader = classLoader;
         Utils.pkgName = packageName;
         Utils.sourceDir = appInfo != null ? appInfo.sourceDir : null;
+
+        // Register bookmarks before the first chat view is created.
+        if (ChatBookmarkFeature.supportsPackage(packageName)) {
+            try {
+                ChatBookmarkFeature.install(packageName, classLoader);
+            } catch (Throwable t) {
+                com.magiii.televipnext.xposed.XposedCompat.log(
+                        android.util.Log.ERROR, "TeleVipBookmark",
+                        "Failed to register bookmark hooks", t);
+            }
+        }
 
         HMethod.hookMethod(Application.class, "onCreate", new BaseMethodHook() {
             @Override
