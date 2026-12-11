@@ -57,7 +57,7 @@ public final class HookEntry {
                 Utils.setCurrentActivity(act);
                 UpdateManager.init(act);
                 if (!isStart) {
-                    TeleVip.startHook();
+                    TeleVipNext.startHook();
                     isStart = true;
                 }
             }

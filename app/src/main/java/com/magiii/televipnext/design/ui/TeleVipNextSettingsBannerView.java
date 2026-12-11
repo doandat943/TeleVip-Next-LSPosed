@@ -42,7 +42,7 @@ import com.magiii.televipnext.virtuals.messenger.LocaleController;
  * delicate translucent top motif, sparse ambient particles, and live updates via
  * {@link DesignConfig#addListener(Runnable)}.
  */
-public final class TeleVipSettingsBannerView extends FrameLayout {
+public final class TeleVipNextSettingsBannerView extends FrameLayout {
 
     public static final int BANNER_HEIGHT_DP = 58;
     private static final float CARD_RADIUS_DP = 16f;
@@ -54,7 +54,7 @@ public final class TeleVipSettingsBannerView extends FrameLayout {
     private boolean listenerRegistered = false;
     private String lastRenderSignature = "";
 
-    public TeleVipSettingsBannerView(Context context) {
+    public TeleVipNextSettingsBannerView(Context context) {
         super(context);
         setClickable(false);
         setFocusable(false);

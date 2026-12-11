@@ -10,7 +10,7 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.settings.NativeFeatureNavigator;
-import com.magiii.televipnext.settings.host.TeleVipFragmentFactory;
+import com.magiii.televipnext.settings.host.TeleVipNextFragmentFactory;
 import com.magiii.televipnext.settings.ui.SettingsActivity;
 import com.magiii.televipnext.settings.ui.UiDialog;
 import com.magiii.televipnext.settings.ui.UpdateBanner;
@@ -22,7 +22,7 @@ import java.lang.ref.WeakReference;
 
 /**
  * Presents TeleVip Next Settings as a native Telegram {@code BaseFragment}
- * inside {@code ActionBarLayout} using {@link TeleVipFragmentFactory}.
+ * inside {@code ActionBarLayout} using {@link TeleVipNextFragmentFactory}.
  */
 public class SettingsController {
 
@@ -51,10 +51,10 @@ public class SettingsController {
                 }
             });
 
-            TeleVipFragmentFactory.Callbacks callbacks = new TeleVipFragmentFactory.Callbacks(
+            TeleVipNextFragmentFactory.Callbacks callbacks = new TeleVipNextFragmentFactory.Callbacks(
                     ctx -> {
                         View v = ui.createView(() -> requestClose(fragHolder[0], ui));
-                        TeleVipFragmentFactory.setFragmentView(fragHolder[0], v);
+                        TeleVipNextFragmentFactory.setFragmentView(fragHolder[0], v);
                         activeUiRef = new WeakReference<>(ui);
                         if (!ui.isWelcomeGateActive()) {
                             UpdateManager.onTeleVipOpened(act);
@@ -81,9 +81,9 @@ public class SettingsController {
                     }
             );
 
-            Object fragment = TeleVipFragmentFactory.createFragment(callbacks);
+            Object fragment = TeleVipNextFragmentFactory.createFragment(callbacks);
             if (fragment == null) {
-                Logger.w("SettingsController.openView(): TeleVipFragmentFactory returned null");
+                Logger.w("SettingsController.openView(): TeleVipNextFragmentFactory returned null");
                 return;
             }
             fragHolder[0] = fragment;
@@ -138,7 +138,7 @@ public class SettingsController {
                         })
                         .setNegativeButton(Translator.get(Keys.RestartLater), () -> {
                             restartPromptDialog = null;
-                            TeleVipFragmentFactory.finishFragment(fragment);
+                            TeleVipNextFragmentFactory.finishFragment(fragment);
                         })
                         .show();
                 if (dlg != null) {
@@ -157,7 +157,7 @@ public class SettingsController {
 
     private void requestClose(Object fragment, SettingsActivity ui) {
         if (handleBackRequest(fragment, ui, true)) {
-            TeleVipFragmentFactory.finishFragment(fragment);
+            TeleVipNextFragmentFactory.finishFragment(fragment);
         }
     }
 

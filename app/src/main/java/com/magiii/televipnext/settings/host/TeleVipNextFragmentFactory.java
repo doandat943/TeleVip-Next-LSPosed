@@ -24,7 +24,7 @@ import dalvik.system.InMemoryDexClassLoader;
  * via {@link InMemoryDexClassLoader} so TeleVip Next integrates directly into Telegram's
  * {@code ActionBarLayout} navigation stack.
  */
-public final class TeleVipFragmentFactory {
+public final class TeleVipNextFragmentFactory {
 
     private static final String HOST_CLASS_NAME = "televipnext.HostFragment";
     private static final String HOST_CLASS_DESC = "Ltelevipnext/HostFragment;";
@@ -32,7 +32,7 @@ public final class TeleVipFragmentFactory {
     private static volatile Class<?> cachedHostClass;
     private static volatile String cachedKey;
 
-    private TeleVipFragmentFactory() {}
+    private TeleVipNextFragmentFactory() {}
 
     public static final class Callbacks {
         public final Function<Context, View> onCreateView;

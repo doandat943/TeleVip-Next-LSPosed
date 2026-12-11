@@ -11,7 +11,7 @@ import com.magiii.televipnext.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.settings.SettingsManager;
 import com.magiii.televipnext.settings.controller.SettingsController;
 
-public class TeleVip {
+public class TeleVipNext {
     
     public static void startHook() {
         long t0 = System.currentTimeMillis();

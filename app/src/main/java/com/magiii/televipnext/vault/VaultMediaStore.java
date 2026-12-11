@@ -27,7 +27,7 @@ import java.util.Collection;
 import java.util.Locale;
 
 /**
- * Local Vault media backup store ({@code TeleVip/vault/media/}) with strict per-file (15 MB)
+ * Local Vault media backup store ({@code TeleVipNext/vault/media/}) with strict per-file (15 MB)
  * and total vault (200 MB) size caps, atomic copies, safe cleanup scoped strictly to the Vault
  * media directory, and MediaStore export for viewing/saving backed-up media.
  */
@@ -76,7 +76,7 @@ public final class VaultMediaStore {
 
     /**
      * Resolves any locally cached Telegram media file for {@code rawTlMsg} and copies it into
-     * {@code TeleVip/vault/media/} if within size limits. Returns the backup absolute path or {@code ""}.
+     * {@code TeleVipNext/vault/media/} if within size limits. Returns the backup absolute path or {@code ""}.
      */
     public static String backupMediaForMessage(int account, long dialogId, int msgId, Object rawTlMsg) {
         if (rawTlMsg == null || msgId <= 0) return "";
@@ -378,7 +378,7 @@ public final class VaultMediaStore {
     }
 
     /**
-     * Deletes a backed-up media file ONLY if it resides strictly inside {@code TeleVip/vault/media/}.
+     * Deletes a backed-up media file ONLY if it resides strictly inside {@code TeleVipNext/vault/media/}.
      */
     public static void deleteFileSafe(String path) {
         if (path == null || path.isEmpty()) return;

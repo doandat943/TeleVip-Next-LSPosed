@@ -19,7 +19,7 @@ import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.controller.SettingsController;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
-import com.magiii.televipnext.design.ui.TeleVipSettingsBannerView;
+import com.magiii.televipnext.design.ui.TeleVipNextSettingsBannerView;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.adapters.DrawerLayoutAdapter;
 import com.magiii.televipnext.virtuals.SettingsIconResolver;
@@ -613,7 +613,7 @@ public class SettingsHook {
 
             ensureSettingCellLayoutHooks(cell.getClass());
             int bannerH = Math.round(
-                    TeleVipSettingsBannerView.BANNER_HEIGHT_DP * cell.getResources().getDisplayMetrics().density);
+                    TeleVipNextSettingsBannerView.BANNER_HEIGHT_DP * cell.getResources().getDisplayMetrics().density);
 
             View existing = cell.findViewWithTag(TAG_BANNER_VIEW);
             if (!wasActive) {
@@ -649,11 +649,11 @@ public class SettingsHook {
                 cell.setLayoutParams(lp);
             }
 
-            TeleVipSettingsBannerView banner;
-            if (existing instanceof TeleVipSettingsBannerView) {
-                banner = (TeleVipSettingsBannerView) existing;
+            TeleVipNextSettingsBannerView banner;
+            if (existing instanceof TeleVipNextSettingsBannerView) {
+                banner = (TeleVipNextSettingsBannerView) existing;
             } else {
-                banner = new TeleVipSettingsBannerView(cell.getContext());
+                banner = new TeleVipNextSettingsBannerView(cell.getContext());
                 banner.setTag(TAG_BANNER_VIEW);
                 ViewGroup.LayoutParams bLp;
                 if (cell instanceof LinearLayout) {
@@ -698,7 +698,7 @@ public class SettingsHook {
                         }
                         if (w <= 0) return;
                         int targetH = Math.round(
-                                TeleVipSettingsBannerView.BANNER_HEIGHT_DP
+                                TeleVipNextSettingsBannerView.BANNER_HEIGHT_DP
                                         * cell.getResources().getDisplayMetrics().density);
                         banner.measure(
                                 View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
