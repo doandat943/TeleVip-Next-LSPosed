@@ -521,7 +521,8 @@ public class UpdateInstallerActivity extends Activity {
 
                 Intent statusIntent = new Intent(this, UpdateInstallerActivity.class);
                 statusIntent.setAction(ACTION_INSTALL_SESSION_STATUS);
-                int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE;
+                int piFlags = PendingIntent.FLAG_UPDATE_CURRENT
+                        | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0);
                 PendingIntent sender = PendingIntent.getActivity(this, sessionId, statusIntent, piFlags);
                 session.commit(sender.getIntentSender());
                 session.close();

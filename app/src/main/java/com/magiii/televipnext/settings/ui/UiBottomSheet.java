@@ -20,7 +20,6 @@ import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.ViewTreeObserver;
 import android.view.Window;
-import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.Interpolator;
@@ -355,9 +354,9 @@ public final class UiBottomSheet {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         this.scrim.setOnApplyWindowInsetsListener((v, insets) -> {
-            int navBottom = insets.getInsets(WindowInsets.Type.systemBars()).bottom;
+            int navBottom = UiDesign.resolveSystemBarBottomInset(insets, getNavBarHeight(activity));
             int imeBottom = keyboardInsetsEnabled
-                    ? insets.getInsets(WindowInsets.Type.ime()).bottom
+                    ? UiDesign.resolveImeBottomInset(activity, insets, navBottom)
                     : 0;
             if (navBottom != appliedNavInsetBottom || imeBottom != appliedImeInsetBottom) {
                 appliedNavInsetBottom = navBottom;

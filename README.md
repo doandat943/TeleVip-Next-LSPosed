@@ -1,7 +1,7 @@
 # TeleVip Next
 
 <p>
-  <img src="https://img.shields.io/badge/Platform-Android%208.1%2B-green" alt="Android 8.1+">
+  <img src="https://img.shields.io/badge/Platform-Android%2010%2B-green" alt="Android 10+">
   <img src="https://img.shields.io/badge/Framework-LSPosed%20%2F%20Modern%20Xposed-blue" alt="LSPosed / Modern Xposed">
   <img src="https://img.shields.io/badge/Package-com.magiii.televipnext-blueviolet" alt="Package">
   <img src="https://img.shields.io/badge/License-GPL--3.0-orange" alt="GPL-3.0">

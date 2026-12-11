@@ -18,6 +18,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -25,6 +26,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
@@ -776,7 +778,11 @@ public final class UiDesign {
         win.setStatusBarColor(Color.TRANSPARENT);
         win.setNavigationBarColor(Color.TRANSPARENT);
         win.setNavigationBarContrastEnforced(false);
-        win.setDecorFitsSystemWindows(false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            win.setDecorFitsSystemWindows(false);
+        } else {
+            applyLegacyEdgeToEdgeFlags(win, light);
+        }
     }
 
     /**
@@ -784,14 +790,59 @@ public final class UiDesign {
      */
     public static void applySheetSystemBarAppearance(Dialog dialog, boolean light) {
         Window win = dialog.getWindow();
-        if (win != null) {
+        if (win == null) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             WindowInsetsController ic = win.getInsetsController();
             if (ic != null) {
                 int mask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
                         | WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
                 ic.setSystemBarsAppearance(light ? mask : 0, mask);
             }
+        } else {
+            applyLegacyEdgeToEdgeFlags(win, light);
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void applyLegacyEdgeToEdgeFlags(Window win, boolean light) {
+        int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+        if (light) {
+            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                    | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        }
+        win.getDecorView().setSystemUiVisibility(flags);
+    }
+
+    /**
+     * Resolves system navigation bar bottom inset cleanly across API 29 and API 30+.
+     * Passing {@code fallbackNavHeight < 0} falls back to {@code getSystemWindowInsetBottom()}.
+     */
+    @SuppressWarnings("deprecation")
+    public static int resolveSystemBarBottomInset(WindowInsets insets, int fallbackNavHeight) {
+        if (insets == null) return Math.max(0, fallbackNavHeight);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return insets.getInsets(WindowInsets.Type.systemBars()).bottom;
+        }
+        int stableNav = insets.getStableInsetBottom();
+        if (stableNav > 0) return stableNav;
+        return fallbackNavHeight >= 0 ? fallbackNavHeight : insets.getSystemWindowInsetBottom();
+    }
+
+    /**
+     * Resolves soft keyboard (IME) bottom inset across API 29 and API 30+.
+     */
+    @SuppressWarnings("deprecation")
+    public static int resolveImeBottomInset(Context ctx, WindowInsets insets, int navBottom) {
+        if (insets == null) return 0;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return insets.getInsets(WindowInsets.Type.ime()).bottom;
+        }
+        int sysBottom = insets.getSystemWindowInsetBottom();
+        return sysBottom > navBottom + dp(ctx, 48) ? sysBottom : 0;
     }
 
     public static int dp(Context ctx, float v) {

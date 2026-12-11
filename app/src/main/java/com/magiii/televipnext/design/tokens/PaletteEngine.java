@@ -1,6 +1,7 @@
 package com.magiii.televipnext.design.tokens;
 
 import android.content.Context;
+import android.os.Build;
 
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
@@ -471,7 +472,7 @@ public final class PaletteEngine {
         int fallbackAccent = light ? 0xFF2563EB : 0xFF93C5FD;
         int fallbackSecondary = light ? 0xFF4F46E5 : 0xFFA5B4FC;
         int fallbackTint = light ? 0xFFF3F6FC : 0xFF11151D;
-        if (ctx == null) {
+        if (ctx == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             return new int[]{fallbackAccent, fallbackSecondary, fallbackTint};
         }
         try {

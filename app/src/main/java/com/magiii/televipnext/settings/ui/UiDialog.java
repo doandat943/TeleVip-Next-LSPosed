@@ -11,7 +11,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.InputMethodManager;
@@ -376,7 +375,8 @@ public final class UiDialog {
             Dialog dialog, FrameLayout scrim, LinearLayout card, boolean forInput, View focusTarget) {
         if (forInput) {
             scrim.setOnApplyWindowInsetsListener((v, insets) -> {
-                int imeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                int navBottom = UiDesign.resolveSystemBarBottomInset(insets, 0);
+                int imeBottom = UiDesign.resolveImeBottomInset(v.getContext(), insets, navBottom);
                 v.setPadding(0, 0, 0, imeBottom);
                 return insets;
             });

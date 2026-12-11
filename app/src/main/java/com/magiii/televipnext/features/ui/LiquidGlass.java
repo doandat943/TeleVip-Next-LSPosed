@@ -7,6 +7,8 @@ import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
 
+import androidx.annotation.RequiresApi;
+
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
@@ -531,8 +533,8 @@ public class LiquidGlass {
         try {
             String hookedLiteMode = hookLiteMode();
             String hookedCanBlurChat = hookSharedConfig();
-            boolean hookedShader = hookRuntimeShaderCtor();
-            String hookedEffect = hookLiquidGlassEffect();
+            boolean hookedShader = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && hookRuntimeShaderCtor();
+            String hookedEffect = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ? hookLiquidGlassEffect() : null;
             String hookedBbd = hookBlurredBackgroundDrawable();
             String hookedBubble = hookMessageDrawable();
             int hookedFragments = hookFragmentResumes();
@@ -652,6 +654,7 @@ public class LiquidGlass {
         return sharedConfigCls.getName() + "#" + canBlurChatMethod.getName();
     }
 
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private static boolean hookRuntimeShaderCtor() {
         if (Build.VERSION.SDK_INT < 33) return false;
         try {
@@ -710,6 +713,7 @@ public class LiquidGlass {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private static String hookLiquidGlassEffect() {
         if (Build.VERSION.SDK_INT < 33) return null;
         Class<?> lgeCls = ClassLoad.getClass(ClassNames.LIQUID_GLASS_EFFECT, Utils.classLoader, false);

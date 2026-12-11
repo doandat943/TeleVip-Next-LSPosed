@@ -2,6 +2,7 @@ package com.magiii.televipnext.design.custom;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.os.Build;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -150,9 +151,13 @@ public final class CustomThemeCodec {
         Bitmap scaled = scaleDownBitmap(src, Math.max(16, maxW), Math.max(16, maxH));
         try {
             int[] qualities = new int[]{82, 68, 54, 40, 28};
+            @SuppressWarnings("deprecation")
+            Bitmap.CompressFormat webpFormat = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                    ? Bitmap.CompressFormat.WEBP_LOSSY
+                    : Bitmap.CompressFormat.WEBP;
             for (int q : qualities) {
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
-                if (scaled.compress(Bitmap.CompressFormat.WEBP_LOSSY, q, out)) {
+                if (scaled.compress(webpFormat, q, out)) {
                     byte[] bytes = out.toByteArray();
                     if (bytes.length > 0 && bytes.length <= MAX_IMAGE_RAW_BYTES) {
                         return Base64.getEncoder().encodeToString(bytes);

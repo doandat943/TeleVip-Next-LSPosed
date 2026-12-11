@@ -15,7 +15,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
-import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -25,6 +24,7 @@ import android.widget.TextView;
 import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.config.CoreFeatureCatalog;
 import com.magiii.televipnext.core.config.FeatureHookBootstrapper;
 import com.magiii.televipnext.core.config.NativeFeatureTarget;
@@ -230,8 +230,8 @@ public class SettingsActivity {
         rootView.setClickable(true);
         rootView.setFocusable(true);
         rootView.setOnApplyWindowInsetsListener((v, insets) -> {
-            int navBottom = insets.getInsets(WindowInsets.Type.systemBars()).bottom;
-            int imeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom;
+            int navBottom = UiDesign.resolveSystemBarBottomInset(insets, -1);
+            int imeBottom = UiDesign.resolveImeBottomInset(context, insets, navBottom);
             if (navBottom != appliedNavInsetBottom || imeBottom != appliedImeInsetBottom) {
                 appliedNavInsetBottom = navBottom;
                 appliedImeInsetBottom = imeBottom;

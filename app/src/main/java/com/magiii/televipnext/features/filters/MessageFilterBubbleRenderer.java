@@ -12,12 +12,15 @@ import android.graphics.RenderEffect;
 import android.graphics.RenderNode;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.SystemClock;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+
+import androidx.annotation.RequiresApi;
 
 import com.magiii.televipnext.features.filters.MessageFilterConfig.State;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MatchKind;
@@ -188,6 +191,7 @@ final class MessageFilterBubbleRenderer {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.S)
     static final class BlurRenderNodeHelper {
         private static final long ASYNC_MEDIA_REFRESH_DELAY_MS = 280L;
         private static final int MAX_ASYNC_MEDIA_RECORDS = 3;
@@ -367,7 +371,9 @@ final class MessageFilterBubbleRenderer {
         REHIDE_SYNC_HEIGHT.clear();
         REHIDE_DRAWN_SIDE.clear();
         CELL_BUBBLE_SHAPES.clear();
-        BlurRenderNodeHelper.clear();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            BlurRenderNodeHelper.clear();
+        }
     }
 
     static void resolveChatCellAccessors(Class<?> cellCls) {
@@ -433,7 +439,11 @@ final class MessageFilterBubbleRenderer {
                     Canvas origCanvas = canvasHolder[0];
                     int cw = cell.getWidth();
                     int ch = cell.getHeight();
-                    if (origCanvas != null && origCanvas.isHardwareAccelerated() && cw > 0 && ch > 0) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                            && origCanvas != null
+                            && origCanvas.isHardwareAccelerated()
+                            && cw > 0
+                            && ch > 0) {
                         Object rawMsg = getCellMessageObject(cell);
                         CapturedBubbleShape shape = getValidBubbleShape(cell, rawMsg);
                         RectF contentRect = new RectF();
@@ -474,7 +484,7 @@ final class MessageFilterBubbleRenderer {
                     session = null;
                 }
                 Object blurEntry = session != null ? session.blurEntry : null;
-                if (session != null) {
+                if (session != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     if (session.bgDepth > 0) {
                         session.bgDepth = 0;
                         if (session.bgRecCanvas != null) {
@@ -520,7 +530,7 @@ final class MessageFilterBubbleRenderer {
                     // Inside ChatMessageCell#onDraw: redirect bubble background drawing away from
                     // the blurred content RenderNode into our crisp unblurred bg RenderNode.
                     ActiveBlurSession session = ACTIVE_BLUR_SESSION.get();
-                    if (session != null && session.cell == cell) {
+                    if (session != null && session.cell == cell && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         if (session.bgDepth == 0 && !session.bgRecorded) {
                             session.bgRecCanvas = BlurRenderNodeHelper.beginBgRecording(
                                     session.blurEntry, cell.getWidth(), cell.getHeight());
@@ -547,7 +557,7 @@ final class MessageFilterBubbleRenderer {
 
             @Override
             public void onAfterBackgroundDraw(View cell, boolean insideOnDraw, boolean returnedTrue) {
-                if (!insideOnDraw) return;
+                if (!insideOnDraw || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
                 ActiveBlurSession session = ACTIVE_BLUR_SESSION.get();
                 if (session == null || session.cell != cell) return;
                 if (returnedTrue) {
@@ -1022,7 +1032,7 @@ final class MessageFilterBubbleRenderer {
             resolveBlurFallbackRect(cell, bounds);
         }
 
-        if (blurEntry != null) {
+        if (blurEntry != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // Layer 1: crisp unblurred native Telegram bubble + curved tail + drop shadow (when drawn inside onDraw)
             BlurRenderNodeHelper.drawBgNodeIfPresent(canvas, blurEntry);
             // Layer 2: GPU-blurred message content strictly clipped to Telegram's exact MessageDrawable Path
