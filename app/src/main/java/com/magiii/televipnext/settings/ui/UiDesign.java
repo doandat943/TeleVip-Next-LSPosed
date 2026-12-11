@@ -357,9 +357,9 @@ public final class UiDesign {
         return createHeaderCircleButton(context, p, UiIcons.backArrow(p.textSecondary), onClick);
     }
 
-    private static ImageView createHeaderCircleButton(
-            Context context, Palette p, Drawable icon, Runnable onClick) {
-        ImageView btn = new ImageView(context);
+    public static void styleHeaderCircleButton(
+            ImageView btn, Context context, Palette p, Drawable icon) {
+        if (btn == null || p == null) return;
         btn.setImageDrawable(icon);
         btn.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int pad = dp(context, p.usesFloatingChrome ? 9 : 8);
@@ -369,7 +369,14 @@ public final class UiDesign {
             btn.setForeground(createPillRippleOverlay(p.ripple, dp(context, 16)));
         } else {
             btn.setBackground(createPillRippleOverlay(p.ripple, dp(context, 16)));
+            btn.setForeground(null);
         }
+    }
+
+    private static ImageView createHeaderCircleButton(
+            Context context, Palette p, Drawable icon, Runnable onClick) {
+        ImageView btn = new ImageView(context);
+        styleHeaderCircleButton(btn, context, p, icon);
         attachPressScale(btn);
         if (onClick != null) {
             btn.setOnClickListener(v -> onClick.run());
@@ -925,7 +932,7 @@ public final class UiDesign {
 
         private final View thumbView;
         private final TextView[] labels;
-        private final Palette palette;
+        private Palette palette;
         private final ArgbEvaluator labelColorEval = new ArgbEvaluator();
         private int selectedIndex = 0;
         private float currentPos = 0f;
@@ -986,6 +993,28 @@ public final class UiDesign {
                 labels[i] = tv;
                 row.addView(tv, new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f));
             }
+        }
+
+        public void applyPalette(Palette newPalette) {
+            if (newPalette == null) return;
+            this.palette = newPalette;
+            float density = getResources().getDisplayMetrics().density;
+            float trackRadiusDp = newPalette.usesFloatingChrome ? 18f : 10f;
+            float thumbRadiusDp = newPalette.usesFloatingChrome ? 15f : 8f;
+            setBackground(createPillDrawable(newPalette, trackRadiusDp * density));
+
+            GradientDrawable thumbBg = new GradientDrawable();
+            thumbBg.setColor(newPalette.tabThumbFill);
+            thumbBg.setCornerRadius(thumbRadiusDp * density);
+            thumbBg.setStroke(Math.max(1, Math.round(0.75f * density)), newPalette.tabThumbBorder);
+            thumbView.setBackground(thumbBg);
+
+            for (int i = 0; i < labels.length; i++) {
+                float weight = Math.max(0f, 1f - Math.abs(i - currentPos));
+                int color = (int) labelColorEval.evaluate(weight, newPalette.textSecondary, newPalette.textPrimary);
+                labels[i].setTextColor(color);
+            }
+            invalidate();
         }
 
         public void setOnTabSelectedListener(OnTabSelectedListener listener) {
@@ -1275,6 +1304,11 @@ public final class UiDesign {
             setMeasuredDimension(
                     resolveSize(desiredW, widthMeasureSpec),
                     resolveSize(desiredH, heightMeasureSpec));
+        }
+
+        @Override
+        public boolean canScrollHorizontally(int direction) {
+            return enabledState;
         }
 
         @Override

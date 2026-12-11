@@ -181,4 +181,35 @@ public class LiquidGlassTest {
         // Invalid generation
         assertFalse(LiquidGlass.shouldRefreshOnResume(true, null, 0));
     }
+
+    @Test
+    public void formatSummaryLabelCoversAllModesAndPresets() {
+        assertEquals("Default", LiquidGlass.formatSummaryLabel(
+                LiquidGlass.MODE_DEFAULT, LiquidGlass.PRESET_DEFAULT, true,
+                "Default", "On", "Off", "Disable Blur", "iOS 26", "Crystal", "Subtle", "Custom"));
+        assertEquals("iOS 26", LiquidGlass.formatSummaryLabel(
+                LiquidGlass.MODE_DEFAULT, LiquidGlass.PRESET_IOS26, false,
+                "Default", "On", "Off", "Disable Blur", "iOS 26", "Crystal", "Subtle", "Custom"));
+        assertEquals("Custom", LiquidGlass.formatSummaryLabel(
+                LiquidGlass.MODE_DEFAULT, LiquidGlass.PRESET_CUSTOM, false,
+                "Default", "On", "Off", "Disable Blur", "iOS 26", "Crystal", "Subtle", "Custom"));
+        assertEquals("On", LiquidGlass.formatSummaryLabel(
+                LiquidGlass.MODE_ON, LiquidGlass.PRESET_DEFAULT, true,
+                "Default", "On", "Off", "Disable Blur", "iOS 26", "Crystal", "Subtle", "Custom"));
+        assertEquals("On · Crystal", LiquidGlass.formatSummaryLabel(
+                LiquidGlass.MODE_ON, LiquidGlass.PRESET_CRYSTAL, false,
+                "Default", "On", "Off", "Disable Blur", "iOS 26", "Crystal", "Subtle", "Custom"));
+        assertEquals("On · Subtle", LiquidGlass.formatSummaryLabel(
+                LiquidGlass.MODE_ON, LiquidGlass.PRESET_SUBTLE, false,
+                "Default", "On", "Off", "Disable Blur", "iOS 26", "Crystal", "Subtle", "Custom"));
+        assertEquals("On · Custom", LiquidGlass.formatSummaryLabel(
+                LiquidGlass.MODE_ON, LiquidGlass.PRESET_CUSTOM, false,
+                "Default", "On", "Off", "Disable Blur", "iOS 26", "Crystal", "Subtle", "Custom"));
+        assertEquals("Off", LiquidGlass.formatSummaryLabel(
+                LiquidGlass.MODE_OFF, LiquidGlass.PRESET_IOS26, false,
+                "Default", "On", "Off", "Disable Blur", "iOS 26", "Crystal", "Subtle", "Custom"));
+        assertEquals("Disable Blur", LiquidGlass.formatSummaryLabel(
+                LiquidGlass.MODE_NO_BLUR, LiquidGlass.PRESET_CRYSTAL, false,
+                "Default", "On", "Off", "Disable Blur", "iOS 26", "Crystal", "Subtle", "Custom"));
+    }
 }

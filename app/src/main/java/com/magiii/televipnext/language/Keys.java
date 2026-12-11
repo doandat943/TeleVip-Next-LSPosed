@@ -1845,4 +1845,15 @@ public class Keys {
     public static final String PlaybackBestQualityMediaDesc = "PlaybackBestQualityMediaDesc";
     public static final String PlaybackSequentialDownloads = "PlaybackSequentialDownloads";
     public static final String PlaybackSequentialDownloadsDesc = "PlaybackSequentialDownloadsDesc";
+
+    // Appearance Sheets (Design Studio & Liquid Glass Sheet)
+    public static final String DesignTabStyle = "DesignTabStyle";
+    public static final String DesignTabAtmosphere = "DesignTabAtmosphere";
+    public static final String DesignSectionTelegram = "DesignSectionTelegram";
+    public static final String DesignReducedMotion = "DesignReducedMotion";
+    public static final String DesignReducedMotionDesc = "DesignReducedMotionDesc";
+    public static final String LiquidGlassSectionTranslucency = "LiquidGlassSectionTranslucency";
+    public static final String LiquidGlassSectionOptics = "LiquidGlassSectionOptics";
+    public static final String LiquidGlassSectionCoverage = "LiquidGlassSectionCoverage";
+    public static final String LiquidGlassPresetCustom = "LiquidGlassPresetCustom";
 }

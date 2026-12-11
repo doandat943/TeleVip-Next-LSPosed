@@ -133,4 +133,35 @@ public class DesignEngineTest {
         assertTrue(afterDelete.customThemes.isEmpty());
         assertEquals(PaletteSource.TELEGRAM.id, afterDelete.paletteSource);
     }
+
+    @Test
+    public void reducedMotionAndCustomThemeActivationPersistCleanly() {
+        DesignConfig.setReducedMotion(true);
+        assertTrue(DesignConfig.getState().reducedMotion);
+        assertTrue(AtmosphereEngine.isReducedMotion(null));
+
+        DesignConfig.setReducedMotion(false);
+        assertFalse(DesignConfig.getState().reducedMotion);
+
+        CustomThemeSpec first = CustomThemeSpec.createVietnamNonLaStarter();
+        first.id = "custom_a";
+        first.name = "Theme A";
+        first.material = SurfaceMaterial.CLEAN.slug;
+        DesignConfig.upsertCustomTheme(first, false);
+
+        CustomThemeSpec second = CustomThemeSpec.createVietnamNonLaStarter();
+        second.id = "custom_b";
+        second.name = "Theme B";
+        second.material = SurfaceMaterial.NEON_AURORA.slug;
+        DesignConfig.upsertCustomTheme(second, true);
+
+        assertEquals("custom_b", DesignConfig.getState().activeCustomThemeId);
+        assertEquals(SurfaceMaterial.NEON_AURORA, DesignConfig.getState().resolveMaterial());
+
+        DesignConfig.activateCustomTheme("custom_a");
+        DesignConfig.State st = DesignConfig.getState();
+        assertEquals(PaletteSource.CUSTOM.id, st.paletteSource);
+        assertEquals("custom_a", st.activeCustomThemeId);
+        assertEquals(SurfaceMaterial.CLEAN, st.resolveMaterial());
+    }
 }

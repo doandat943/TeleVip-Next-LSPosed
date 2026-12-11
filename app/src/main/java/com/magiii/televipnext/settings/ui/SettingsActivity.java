@@ -68,12 +68,14 @@ import com.magiii.televipnext.features.storage.StoragePathHooks;
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
 import com.magiii.televipnext.features.ui.CustomFontConfig;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
+import com.magiii.televipnext.features.ui.LiquidGlass;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
 import com.magiii.televipnext.design.custom.DesignConfig;
-import com.magiii.televipnext.design.ui.DesignStudioSectionBuilder;
+import com.magiii.televipnext.design.material.SurfaceMaterial;
+import com.magiii.televipnext.design.ui.DesignStudioSheet;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -915,7 +917,7 @@ public class SettingsActivity {
             indexingTab = TAB_APPEARANCE;
             indexingTabTitle = getTabTitle(TAB_APPEARANCE);
             indexingSectionTitle = Translator.get(Keys.DesignStudioTitle);
-            LinearLayout styleCard = DesignStudioSectionBuilder.buildCard(context, p, isRtl, this::onDesignChanged);
+            LinearLayout styleCard = buildDesignStudioEntryCard(p);
             String designExtra = Translator.get(Keys.DesignMaterialClean) + " "
                     + Translator.get(Keys.DesignMaterialYou) + " "
                     + Translator.get(Keys.DesignMaterialLiquidGlass) + " "
@@ -926,8 +928,9 @@ public class SettingsActivity {
                     + Translator.get(Keys.DesignPackSakura) + " "
                     + Translator.get(Keys.DesignAtmosphereTitleHat) + " "
                     + Translator.get(Keys.DesignAtmosphereChatBg) + " "
+                    + Translator.get(Keys.DesignReducedMotion) + " "
                     + Translator.get(Keys.DesignAmoledBlack) + " amoled black snow santa hat non la holiday wallpaper "
-                    + "non la vietnam tet trung thu sakura korea halloween fireworks theme custom material you";
+                    + "non la vietnam tet trung thu sakura korea halloween fireworks theme custom material you reduced motion";
             registerSearchEntry(Keys.DesignStudioTitle, styleCard,
                     Translator.get(Keys.DesignStudioTitle),
                     Translator.get(Keys.DesignStudioDesc),
@@ -1024,11 +1027,17 @@ public class SettingsActivity {
 
     private LinearLayout buildSectionCard(String headerKey, List<ConfigItem> items, UiDesign.Palette p) {
         if (Keys.LiquidGlassSettings.equals(headerKey)) {
-            LinearLayout glassCard = LiquidGlassSectionBuilder.buildCard(context, p, isRtl);
+            LinearLayout glassCard = buildLiquidGlassEntryCard(p);
             String glassExtra = Translator.get(Keys.LiquidGlass) + " "
                     + Translator.get(Keys.LiquidGlassPreset) + " "
+                    + Translator.get(Keys.LiquidGlassOpacity) + " "
+                    + Translator.get(Keys.LiquidGlassBubbleOpacity) + " "
+                    + Translator.get(Keys.LiquidGlassIntensity) + " "
+                    + Translator.get(Keys.LiquidGlassThickness) + " "
+                    + Translator.get(Keys.LiquidGlassRefractIndex) + " "
+                    + Translator.get(Keys.LiquidGlassChromatic) + " "
                     + Translator.get(Keys.LiquidGlassExpandAll)
-                    + " glass blur opacity refraction chromatic crystal ios";
+                    + " glass blur opacity refraction chromatic crystal ios subtle bubble";
             registerSearchEntry(Keys.LiquidGlassSettings, glassCard,
                     Translator.get(Keys.LiquidGlassSettings),
                     Translator.getOrDefault(Keys.LiquidGlass + "Desc", null),
@@ -1117,6 +1126,208 @@ public class SettingsActivity {
         for (int i = 0; i < actions.size(); i++) {
             card.addView(buildTextItemContainer(actions.get(i), p, i == 0));
         }
+        return card;
+    }
+
+    private LinearLayout buildDesignStudioEntryCard(UiDesign.Palette p) {
+        DesignConfig.State cfg = DesignConfig.getState();
+        SurfaceMaterial activeMaterial = cfg.resolveMaterial();
+        AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
+
+        LinearLayout card = createSurfaceCard(p);
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(14), dp(16), dp(14));
+        row.setMinimumHeight(dp(60));
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
+
+        ImageView iconBadge = new ImageView(context);
+        iconBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+                p, p.accentBlue, dp(9), UiDesign.ICON_PALETTE, Color.WHITE));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(34), dp(34));
+
+        LinearLayout textCol = new LinearLayout(context);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+
+        TextView titleTv = new TextView(context);
+        titleTv.setText(Translator.get(Keys.DesignStudioTitle));
+        titleTv.setTextColor(p.textPrimary);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        textCol.addView(titleTv);
+
+        TextView subTv = new TextView(context);
+        subTv.setText(DesignStudioSheet.formatEntrySubtitle(cfg, activePack));
+        subTv.setTextColor(p.textSecondary);
+        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        subTv.setLineSpacing(dp(2f), 1.0f);
+        subTv.setMaxLines(2);
+        subTv.setEllipsize(TextUtils.TruncateAt.END);
+        subTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(2f);
+        textCol.addView(subTv, subLp);
+
+        LinearLayout trailingBox = new LinearLayout(context);
+        trailingBox.setOrientation(LinearLayout.HORIZONTAL);
+        trailingBox.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        trailingBox.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView materialPill = new TextView(context);
+        materialPill.setText(Translator.get(activeMaterial.labelKey));
+        materialPill.setTextColor(p.accentBlue);
+        materialPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        materialPill.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        materialPill.setSingleLine(true);
+        materialPill.setEllipsize(TextUtils.TruncateAt.END);
+        materialPill.setMaxWidth(dp(120));
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setColor(p.accentSoft);
+        pillBg.setCornerRadius(dp(10));
+        materialPill.setBackground(pillBg);
+        materialPill.setPadding(dp(10), dp(4), dp(10), dp(4));
+
+        if (activePack.isActive()) {
+            int packAccent = p.light ? activePack.accentLight : activePack.accentDark;
+            ImageView packIv = new ImageView(context);
+            packIv.setImageDrawable(AtmosphereArtwork.createPackIconDrawable(activePack, packAccent));
+            LinearLayout.LayoutParams pkLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+            if (isRtl) {
+                pkLp.leftMargin = dp(6);
+                trailingBox.addView(materialPill);
+                trailingBox.addView(packIv, pkLp);
+            } else {
+                pkLp.rightMargin = dp(6);
+                trailingBox.addView(packIv, pkLp);
+                trailingBox.addView(materialPill);
+            }
+        } else {
+            trailingBox.addView(materialPill);
+        }
+
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams trailLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (isRtl) {
+            trailLp.rightMargin = dp(12);
+            iconLp.leftMargin = dp(14);
+            row.addView(trailingBox, trailLp);
+            row.addView(textCol, textLp);
+            row.addView(iconBadge, iconLp);
+        } else {
+            iconLp.rightMargin = dp(14);
+            trailLp.leftMargin = dp(10);
+            row.addView(iconBadge, iconLp);
+            row.addView(textCol, textLp);
+            row.addView(trailingBox, trailLp);
+        }
+
+        row.setOnClickListener(v -> DesignStudioSheet.show(context, this::onDesignChanged));
+        card.addView(row);
+        return card;
+    }
+
+    private LinearLayout buildLiquidGlassEntryCard(UiDesign.Palette p) {
+        LinearLayout card = createSurfaceCard(p);
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(14), dp(16), dp(14));
+        row.setMinimumHeight(dp(60));
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
+
+        ImageView iconBadge = new ImageView(context);
+        iconBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+                p, Color.rgb(14, 165, 233), dp(9), UiDesign.ICON_GLASS, Color.WHITE));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(34), dp(34));
+
+        LinearLayout textCol = new LinearLayout(context);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+
+        TextView titleTv = new TextView(context);
+        titleTv.setText(Translator.get(Keys.LiquidGlassSettings));
+        titleTv.setTextColor(p.textPrimary);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        textCol.addView(titleTv);
+
+        String subtitle = Translator.getOrDefault(Keys.LiquidGlass + "Desc", null);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView subTv = new TextView(context);
+            subTv.setText(subtitle);
+            subTv.setTextColor(p.textSecondary);
+            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            subTv.setLineSpacing(dp(2f), 1.0f);
+            subTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+            subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            subLp.topMargin = dp(2f);
+            textCol.addView(subTv, subLp);
+        }
+
+        final ConfigItem glassItem = ConfigManager.liquidGlass;
+        if (glassItem != null && glassItem.hasNativeEquivalent()) {
+            nativeChipController.attachNativeHintChip(textCol, null, glassItem, glassItem.getNativeTarget(), p);
+        }
+
+        final TextView statusPill = new TextView(context);
+        statusPill.setTextColor(p.accentBlue);
+        statusPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        statusPill.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        statusPill.setSingleLine(true);
+        statusPill.setEllipsize(TextUtils.TruncateAt.END);
+        statusPill.setMaxWidth(dp(145));
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setColor(p.accentSoft);
+        pillBg.setCornerRadius(dp(10));
+        statusPill.setBackground(pillBg);
+        statusPill.setPadding(dp(10), dp(4), dp(10), dp(4));
+
+        Runnable refreshStatus = () -> statusPill.setText(LiquidGlassSheet.resolveSummaryLabel());
+        refreshStatus.run();
+        rowUiSyncRunners.put(Keys.LiquidGlass, refreshStatus);
+
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (isRtl) {
+            pillLp.rightMargin = dp(12);
+            iconLp.leftMargin = dp(14);
+            row.addView(statusPill, pillLp);
+            row.addView(textCol, textLp);
+            row.addView(iconBadge, iconLp);
+        } else {
+            iconLp.rightMargin = dp(14);
+            pillLp.leftMargin = dp(10);
+            row.addView(iconBadge, iconLp);
+            row.addView(textCol, textLp);
+            row.addView(statusPill, pillLp);
+        }
+
+        row.setOnClickListener(v -> LiquidGlassSheet.show(context, p, () -> {
+            refreshStatus.run();
+            if (glassItem != null) {
+                if (LiquidGlass.hasActiveOverride(LiquidGlass.getMode(), LiquidGlass.isDefaultTuning())) {
+                    nativeChipController.onTeleVipItemEnabled(glassItem);
+                } else {
+                    nativeChipController.refreshNativeChipStates();
+                }
+            }
+            updateHeaderRestartIndicator();
+        }));
+        card.addView(row);
         return card;
     }
 

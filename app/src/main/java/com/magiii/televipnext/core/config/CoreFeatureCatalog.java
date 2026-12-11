@@ -71,14 +71,14 @@ public final class CoreFeatureCatalog {
 
             reg.register(FeatureSpec.builder(
                             Keys.DesignStudioTitle, FeatureSpec.Tab.APPEARANCE, Keys.DesignStudioTitle,
-                            FeatureSpec.ControlKind.CUSTOM_CARD)
+                            FeatureSpec.ControlKind.SHEET)
                     .backup(Keys.DesignEngineData, FeatureSpec.BackupType.STRING, SettingsBackupCodec.CAT_APPEARANCE)
                     .liveUiRefresher(TelegramAtmosphereHook::refreshAll)
                     .build());
 
             reg.register(FeatureSpec.builder(
                             Keys.LiquidGlass, FeatureSpec.Tab.APPEARANCE, Keys.LiquidGlassSettings,
-                            FeatureSpec.ControlKind.CUSTOM_CARD)
+                            FeatureSpec.ControlKind.SHEET)
                     .backup(Keys.LiquidGlass + "Int", FeatureSpec.BackupType.INT, SettingsBackupCodec.CAT_APPEARANCE)
                     .liveUiRefresher(() -> {
                         if (LiquidGlass.isSupported()) LiquidGlass.refreshAll();

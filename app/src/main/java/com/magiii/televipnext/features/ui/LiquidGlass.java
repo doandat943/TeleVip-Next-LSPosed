@@ -241,6 +241,37 @@ public class LiquidGlass {
         return mode != MODE_DEFAULT || !defaultTuning;
     }
 
+    /** Formats a concise status pill label for the Liquid Glass entry card on Settings -> Appearance. */
+    public static String formatSummaryLabel(
+            int mode,
+            int activePreset,
+            boolean defaultTuning,
+            String lblDefault,
+            String lblOn,
+            String lblOff,
+            String lblNoBlur,
+            String lblPresetIos,
+            String lblPresetCrystal,
+            String lblPresetSubtle,
+            String lblPresetCustom) {
+        if (mode == MODE_OFF) return lblOff;
+        if (mode == MODE_NO_BLUR) return lblNoBlur;
+        String presetTag = null;
+        if (activePreset == PRESET_IOS26) {
+            presetTag = lblPresetIos;
+        } else if (activePreset == PRESET_CRYSTAL) {
+            presetTag = lblPresetCrystal;
+        } else if (activePreset == PRESET_SUBTLE) {
+            presetTag = lblPresetSubtle;
+        } else if (!defaultTuning) {
+            presetTag = lblPresetCustom;
+        }
+        if (mode == MODE_ON) {
+            return presetTag != null ? (lblOn + " · " + presetTag) : lblOn;
+        }
+        return presetTag != null ? presetTag : lblDefault;
+    }
+
     public static boolean shouldRefreshOnResume(
             boolean hasActiveOverride, Integer lastAppliedGen, int currentGen) {
         if (currentGen <= 0) return false;

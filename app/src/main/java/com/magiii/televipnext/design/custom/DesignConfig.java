@@ -238,6 +238,22 @@ public final class DesignConfig {
         update(s -> s.particleIntensity = Math.max(0, Math.min(100, intensityPercent)));
     }
 
+    public static void setReducedMotion(boolean enabled) {
+        update(s -> s.reducedMotion = enabled);
+    }
+
+    public static void activateCustomTheme(String id) {
+        if (id == null || id.isEmpty()) return;
+        update(s -> {
+            CustomThemeSpec target = s.findCustomTheme(id);
+            if (target != null) {
+                s.paletteSource = PaletteSource.CUSTOM.id;
+                s.activeCustomThemeId = target.id;
+                s.material = target.material;
+            }
+        });
+    }
+
     public static void setApplyAtmosphereToTelegram(boolean enabled) {
         update(s -> s.applyAtmosphereToTelegram = enabled);
     }

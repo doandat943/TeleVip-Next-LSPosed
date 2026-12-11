@@ -98,6 +98,17 @@ public final class UiBottomSheet {
         public void scrollCurrentTabToTop() {
             pager.scrollTabToTop(pager.currentTab);
         }
+
+        public int getScrollY(int index) {
+            if (index < 0 || index >= pager.scrollViews.length) return 0;
+            return pager.scrollViews[index].getScrollY();
+        }
+
+        public void restoreScrollY(int index, int scrollY) {
+            if (index < 0 || index >= pager.scrollViews.length || scrollY <= 0) return;
+            final ScrollView sv = pager.scrollViews[index];
+            sv.post(() -> sv.scrollTo(0, scrollY));
+        }
     }
 
     public final Dialog dialog;
@@ -108,11 +119,12 @@ public final class UiBottomSheet {
     private final View grabHandle;
     private final FrameLayout pageContainer;
     private final ImageView backBtn;
+    private final ImageView closeBtn;
     private final TextView titleTv;
     private final TextView subTv;
 
     private final Activity activity;
-    private final UiDesign.Palette palette;
+    private UiDesign.Palette palette;
     private final SheetDialog sheetDialog;
     private final ColorDrawable scrimBg;
     private final int apronPx;
@@ -331,8 +343,8 @@ public final class UiBottomSheet {
             topBar.addView(this.titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
 
-        ImageView closeBtn = UiDesign.createCloseCircleButton(activity, p, this::dismiss);
-        topBar.addView(closeBtn, new LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 32)));
+        this.closeBtn = UiDesign.createCloseCircleButton(activity, p, this::dismiss);
+        topBar.addView(this.closeBtn, new LinearLayout.LayoutParams(dp(activity, 32), dp(activity, 32)));
 
         // 3. Page stack container (holds root page + any pushed sub-pages)
         this.pageContainer = new FrameLayout(activity);
@@ -428,6 +440,46 @@ public final class UiBottomSheet {
     public void refreshLayoutDirection() {
         this.rtl = Translator.isRtl();
         this.scrim.setLayoutDirection(this.rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+    }
+
+    /**
+     * Re-themes the open bottom sheet in place (backdrop, corner radius, chrome buttons, hairlines,
+     * and tab bar) without dismissing or flickering the window.
+     */
+    public void retheme(UiDesign.Palette newPalette) {
+        if (newPalette == null) return;
+        this.palette = newPalette;
+        final float topRadius = dp(activity, newPalette.sheetTopRadiusDp);
+        dragSheet.setBackground(UiDesign.createAuroraBackground(newPalette));
+        dragSheet.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight() + Math.round(topRadius), topRadius);
+            }
+        });
+        dragSheet.invalidateOutline();
+
+        GradientDrawable handleBg = new GradientDrawable();
+        handleBg.setColor(newPalette.light ? Color.argb(46, 15, 23, 42) : Color.argb(60, 255, 255, 255));
+        handleBg.setCornerRadius(dp(activity, 2));
+        grabHandle.setBackground(handleBg);
+
+        titleTv.setTextColor(newPalette.textPrimary);
+        if (subTv != null) {
+            subTv.setTextColor(newPalette.textMuted);
+        }
+        UiDesign.styleHeaderCircleButton(backBtn, activity, newPalette, UiDesign.UiIcons.backArrow(newPalette.textSecondary));
+        UiDesign.styleHeaderCircleButton(closeBtn, activity, newPalette, UiDesign.UiIcons.closeIcon(newPalette.textSecondary));
+
+        for (PageEntry entry : pageStack) {
+            if (entry.scrollHairline != null) entry.scrollHairline.setBackgroundColor(newPalette.divider);
+            if (entry.footerHairline != null) entry.footerHairline.setBackgroundColor(newPalette.divider);
+            if (entry.tabBarView != null) entry.tabBarView.applyPalette(newPalette);
+        }
+        if (attachedToastView != null) {
+            attachedToastView.setBackground(UiDesign.createFloatingToastDrawable(newPalette, dp(activity, 20)));
+        }
+        UiDesign.applySheetSystemBarAppearance(dialog, newPalette.light);
     }
 
     public void setRootHeader(String title, String subtitle) {
