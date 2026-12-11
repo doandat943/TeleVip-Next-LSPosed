@@ -1,5 +1,6 @@
 package com.magiii.televipnext.settings.ui;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -25,6 +26,7 @@ import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.CoreFeatureCatalog;
+import com.magiii.televipnext.core.config.FeatureHookBootstrapper;
 import com.magiii.televipnext.core.config.NativeFeatureTarget;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
@@ -896,6 +898,14 @@ public class SettingsActivity {
         int hMargin = dp(p.usesFloatingChrome ? 12 : 14);
         int bMargin = dp(p.usesFloatingChrome ? 14 : 16);
 
+        if (FeatureHookBootstrapper.isTeleVipPaused()) {
+            for (int i = 0; i < TAB_COUNT; i++) {
+                if (tabContainers[i] != null) {
+                    tabContainers[i].addView(buildSafeModeWarningBanner(p), marginLp(hMargin, 0, hMargin, bMargin));
+                }
+            }
+        }
+
         LinearLayout appearanceCol = tabContainers[TAB_APPEARANCE];
         if (appearanceCol != null) {
             searchController.setIndexingContext(
@@ -1187,6 +1197,61 @@ public class SettingsActivity {
         pill.setBackground(pillBg);
         pill.setPadding(dp(10), dp(4.5f), dp(10), dp(4.5f));
         return pill;
+    }
+
+    private LinearLayout buildSafeModeWarningBanner(UiDesign.Palette p) {
+        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(p.cardRadiusDp));
+        bg.setColor(p.restartBadgeBg);
+        bg.setStroke(Math.max(1, dp(1f)), p.restartBadgeBorder);
+        card.setBackground(bg);
+
+        TextView titleTv = new TextView(context);
+        titleTv.setText(Translator.get(Keys.SafeModeActiveTitle));
+        titleTv.setTextColor(p.restartBadgeText);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        titleTv.setTypeface(mediumTf);
+        titleTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        card.addView(titleTv);
+
+        TextView descTv = new TextView(context);
+        descTv.setText(Translator.get(Keys.SafeModeActiveDesc));
+        descTv.setTextColor(p.textSecondary);
+        descTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        descTv.setLineSpacing(dp(2f), 1.0f);
+        descTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        descTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        descLp.topMargin = dp(4);
+        card.addView(descTv, descLp);
+
+        TextView btn = new TextView(context);
+        btn.setText(Translator.get(Keys.SafeModeDisableRestartBtn));
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        btn.setTypeface(mediumTf);
+        btn.setGravity(Gravity.CENTER);
+        btn.setPadding(dp(14), dp(9), dp(14), dp(9));
+        int fillColor = ContrastGuard.ensureContrast(p.tokens.warningOrange, Color.WHITE, ContrastGuard.MIN_TEXT_CONTRAST);
+        btn.setTextColor(ContrastGuard.bestOnColor(fillColor));
+        GradientDrawable btnBg = new GradientDrawable();
+        btnBg.setColor(fillColor);
+        btnBg.setCornerRadius(dp(12));
+        btn.setBackground(btnBg);
+        btn.setOnClickListener(v -> {
+            ConfigManager.setPauseTeleVipHooksEnabled(false);
+            RestartTrampolineActivity.restartHost(Utils.getCurrentActivity());
+        });
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        btnLp.topMargin = dp(10);
+        card.addView(btn, btnLp);
+        return card;
     }
 
     private void notifyDependentRows(String parentKey) {
@@ -1685,6 +1750,21 @@ public class SettingsActivity {
         row.setOnClickListener(v -> {
             if (sw.isDisabled()) return;
             boolean next = !sw.isChecked();
+            if (Keys.PauseTeleVipHooks.equals(itemKey) && next) {
+                new AlertDialog.Builder(context)
+                        .setTitle(Translator.get(Keys.SafeModeConfirmTitle))
+                        .setMessage(Translator.get(Keys.SafeModeConfirmMessage))
+                        .setPositiveButton(Translator.get(Keys.SafeModeConfirmEnable), (d, which) -> {
+                            sw.setChecked(true, true);
+                            sw.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                            ConfigManager.setPauseTeleVipHooksEnabled(true);
+                            item.run();
+                            RestartTrampolineActivity.restartHost(Utils.getCurrentActivity());
+                        })
+                        .setNegativeButton(Translator.get(Keys.Cancel), null)
+                        .show();
+                return;
+            }
             sw.setChecked(next, true);
             sw.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
             item.setEnable(next);

@@ -1737,6 +1737,13 @@ public class Keys {
     public static final String ProxyPauseOnVpnDesc = "ProxyPauseOnVpnDesc";
     public static final String PauseTeleVipHooks = "PauseTeleVipHooks";
     public static final String PauseTeleVipHooksDesc = "PauseTeleVipHooksDesc";
+    public static final String SafeModeActiveTitle = "SafeModeActiveTitle";
+    public static final String SafeModeActiveDesc = "SafeModeActiveDesc";
+    public static final String SafeModeDisableRestartBtn = "SafeModeDisableRestartBtn";
+    public static final String SafeModeBadge = "SafeModeBadge";
+    public static final String SafeModeConfirmTitle = "SafeModeConfirmTitle";
+    public static final String SafeModeConfirmMessage = "SafeModeConfirmMessage";
+    public static final String SafeModeConfirmEnable = "SafeModeConfirmEnable";
     public static final String QuickPresetsSection = "QuickPresetsSection";
     public static final String QuickPresetsHint = "QuickPresetsHint";
     public static final String QuickPresetQuietBtn = "QuickPresetQuietBtn";

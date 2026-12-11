@@ -10,9 +10,12 @@ import android.widget.LinearLayout;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.design.drawable.GhostDrawable;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
@@ -124,13 +127,16 @@ public class SettingsHook {
 
                                 Object uItem = null;
                                 try {
+                                    String safeSub = (ConfigPreferences.isInitialized()
+                                            && ConfigPreferences.getBoolean(Keys.PauseTeleVipHooks))
+                                            ? Translator.get(Keys.SafeModeBadge) : null;
                                     String entryTitle = formatEntryTitle("TeleVip Next", LocaleController.isRTL());
                                     int iconArg = android.R.color.transparent;
                                     Method m6 = ReflectHelper.findMethodExactIfExists(SettingsActivity$SettingCell$FactoryClass, ofName,
                                             int.class, int.class, int.class, int.class, CharSequence.class, CharSequence.class);
                                     if (m6 != null) {
                                         uItem = m6.invoke(null, TELEVIPNEXT_ITEM_ID, color1, color2, iconArg,
-                                                entryTitle, null);
+                                                entryTitle, safeSub);
                                     } else {
                                         for (Method fm : SettingsActivity$SettingCell$FactoryClass.getDeclaredMethods()) {
                                             Class<?>[] pt = fm.getParameterTypes();
@@ -142,7 +148,7 @@ public class SettingsHook {
                                                 Object arg6 = pt[6] == boolean.class ? Boolean.FALSE
                                                         : (pt[6] == int.class ? Integer.valueOf(0) : null);
                                                 uItem = fm.invoke(null, TELEVIPNEXT_ITEM_ID, color1, color2, iconArg,
-                                                        entryTitle, null, arg6);
+                                                        entryTitle, safeSub, arg6);
                                                 break;
                                             }
                                         }
@@ -806,9 +812,14 @@ public class SettingsHook {
                                 itemConstructor.setAccessible(true);
                             }
 
+                            boolean safeMode = ConfigPreferences.isInitialized()
+                                    && ConfigPreferences.getBoolean(Keys.PauseTeleVipHooks);
+                            String drawerLabel = safeMode
+                                    ? "TeleVip Next (" + Translator.get(Keys.SafeModeBadge) + ")"
+                                    : "TeleVip Next";
                             Object newItem = itemConstructor.newInstance(
                                     8353847,
-                                    formatEntryTitle("TeleVip Next", LocaleController.isRTL()),
+                                    formatEntryTitle(drawerLabel, LocaleController.isRTL()),
                                     SettingsIconResolver.getIconSettings());
 
                             if (items instanceof ArrayList<?>) {

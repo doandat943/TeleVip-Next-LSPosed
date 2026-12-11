@@ -3,11 +3,8 @@ package com.magiii.televipnext.ui;
 import android.app.Activity;
 import android.app.Dialog;
 import android.app.PendingIntent;
-import android.content.BroadcastReceiver;
 import android.content.ClipData;
-import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
@@ -94,9 +91,10 @@ public class UpdateInstallerActivity extends Activity {
 
     private File pendingApkFile;
     private boolean waitingUnknownSourcesPerm = false;
+    private boolean waitingUnknownSourcesPaused = false;
+    private boolean restoredPendingUnknownPerm = false;
     private boolean installLaunched = false;
     private boolean sessionFallbackUsed = false;
-    private BroadcastReceiver sessionStatusReceiver;
     private int activeSessionId = -1;
     private String expectedSha256;
     private String msgSignMismatch;
@@ -132,6 +130,7 @@ public class UpdateInstallerActivity extends Activity {
         }
 
         if (waitingUnknownSourcesPerm && pendingApkFile != null && pendingApkFile.isFile()) {
+            restoredPendingUnknownPerm = true;
             return;
         }
         waitingUnknownSourcesPerm = false;
@@ -148,15 +147,28 @@ public class UpdateInstallerActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        if (waitingUnknownSourcesPerm && !installLaunched) {
+            waitingUnknownSourcesPaused = true;
+        }
+        super.onPause();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
-        if (waitingUnknownSourcesPerm && !installLaunched) {
+        if (waitingUnknownSourcesPerm && !installLaunched
+                && (waitingUnknownSourcesPaused || restoredPendingUnknownPerm)) {
+            waitingUnknownSourcesPerm = false;
+            waitingUnknownSourcesPaused = false;
+            restoredPendingUnknownPerm = false;
             File candidate = pendingApkFile != null ? pendingApkFile : readPersistedPendingApk();
+            clearPersistedPendingApk();
             if (getPackageManager().canRequestPackageInstalls()
                     && candidate != null && candidate.isFile()) {
-                waitingUnknownSourcesPerm = false;
-                clearPersistedPendingApk();
                 launchSystemInstaller(candidate);
+            } else {
+                showRestrictedSettingsFallbackAndFinish();
             }
         }
     }
@@ -165,9 +177,12 @@ public class UpdateInstallerActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (intent != null && ACTION_INSTALL_SESSION_STATUS.equals(intent.getAction())) {
+            handleSessionStatusIntent(intent);
+            return;
+        }
         if (!processing && !waitingUnknownSourcesPerm) {
             abandonActiveSessionQuietly();
-            unregisterSessionStatusReceiver();
             installLaunched = false;
             sessionFallbackUsed = false;
             handleIncomingIntent(intent);
@@ -177,7 +192,6 @@ public class UpdateInstallerActivity extends Activity {
     @Override
     protected void onDestroy() {
         dismissProgressDialog();
-        unregisterSessionStatusReceiver();
         Call call = activeCall;
         if (call != null) {
             call.cancel();
@@ -191,6 +205,8 @@ public class UpdateInstallerActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_UNKNOWN_SOURCES) {
             waitingUnknownSourcesPerm = false;
+            waitingUnknownSourcesPaused = false;
+            restoredPendingUnknownPerm = false;
             File candidate = pendingApkFile != null ? pendingApkFile : readPersistedPendingApk();
             clearPersistedPendingApk();
             if (getPackageManager().canRequestPackageInstalls()
@@ -200,12 +216,29 @@ public class UpdateInstallerActivity extends Activity {
                     launchSystemInstaller(candidate);
                 }
             } else {
-                finishSilently();
+                showRestrictedSettingsFallbackAndFinish();
             }
         } else if (requestCode == REQ_INSTALL) {
             clearPersistedPendingApk();
             finishSilently();
         }
+    }
+
+    private void showRestrictedSettingsFallbackAndFinish() {
+        if (!isFinishing() && !isDestroyed()) {
+            Toast.makeText(this,
+                    msgAllowUnknown + " (Settings \u2192 Apps \u2192 \u22EE \u2192 Allow restricted settings)",
+                    Toast.LENGTH_LONG).show();
+            String fallbackUrl = getIntent() != null ? trimToNull(getIntent().getStringExtra(EXTRA_DOWNLOAD_URL)) : null;
+            if (UpdateVersion.isAllowedDownloadUrl(fallbackUrl)) {
+                try {
+                    Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl));
+                    browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(browserIntent);
+                } catch (Throwable ignored) {}
+            }
+        }
+        finishSilently();
     }
 
     private void initMessagesFromIntent(Intent intent) {
@@ -461,7 +494,7 @@ public class UpdateInstallerActivity extends Activity {
 
     private void launchViaPackageInstallerSession(File apkFile) {
         abandonActiveSessionQuietly();
-        registerSessionStatusReceiver(apkFile);
+        pendingApkFile = apkFile;
         executor.execute(() -> {
             PackageInstaller.Session session = null;
             int sessionId = -1;
@@ -486,10 +519,10 @@ public class UpdateInstallerActivity extends Activity {
                     session.fsync(out);
                 }
 
-                Intent statusIntent = new Intent(ACTION_INSTALL_SESSION_STATUS);
-                statusIntent.setPackage(getPackageName());
+                Intent statusIntent = new Intent(this, UpdateInstallerActivity.class);
+                statusIntent.setAction(ACTION_INSTALL_SESSION_STATUS);
                 int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE;
-                PendingIntent sender = PendingIntent.getBroadcast(this, sessionId, statusIntent, piFlags);
+                PendingIntent sender = PendingIntent.getActivity(this, sessionId, statusIntent, piFlags);
                 session.commit(sender.getIntentSender());
                 session.close();
                 session = null;
@@ -500,75 +533,50 @@ public class UpdateInstallerActivity extends Activity {
                 } else if (sessionId >= 0) {
                     try { getPackageManager().getPackageInstaller().abandonSession(sessionId); } catch (Throwable ignored) {}
                 }
-                mainHandler.post(() -> {
-                    unregisterSessionStatusReceiver();
-                    launchViaActionView(apkFile);
-                });
+                mainHandler.post(() -> launchViaActionView(apkFile));
             }
         });
     }
 
-    private void registerSessionStatusReceiver(File apkFile) {
-        unregisterSessionStatusReceiver();
-        sessionStatusReceiver = new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context context, Intent intent) {
-                if (intent == null || !ACTION_INSTALL_SESSION_STATUS.equals(intent.getAction())) {
+    private void handleSessionStatusIntent(Intent intent) {
+        if (intent == null || !ACTION_INSTALL_SESSION_STATUS.equals(intent.getAction())) {
+            return;
+        }
+        int receivedSession = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
+        if (activeSessionId >= 0 && receivedSession >= 0 && receivedSession != activeSessionId) {
+            return;
+        }
+        int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            if (isFinishing() || isDestroyed()) return;
+            @SuppressWarnings("deprecation")
+            Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirm != null) {
+                try {
+                    startActivity(confirm);
                     return;
-                }
-                int receivedSession = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
-                if (activeSessionId >= 0 && receivedSession >= 0 && receivedSession != activeSessionId) {
-                    return;
-                }
-                int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
-                if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                    if (isFinishing() || isDestroyed()) return;
-                    @SuppressWarnings("deprecation")
-                    Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
-                    if (confirm != null) {
-                        try {
-                            startActivity(confirm);
-                            return;
-                        } catch (Throwable ignored) {}
-                    }
-                    fallbackToActionViewOnce(apkFile);
-                } else if (status == PackageInstaller.STATUS_SUCCESS
-                        || status == PackageInstaller.STATUS_FAILURE_ABORTED) {
-                    clearPersistedPendingApk();
-                    finishSilently();
-                } else if (status == PackageInstaller.STATUS_FAILURE_CONFLICT
-                        || status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE) {
-                    clearPersistedPendingApk();
-                    showToastAndFinish(msgSignMismatch);
-                } else {
-                    fallbackToActionViewOnce(apkFile);
-                }
+                } catch (Throwable ignored) {}
             }
-        };
-        IntentFilter filter = new IntentFilter(ACTION_INSTALL_SESSION_STATUS);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(sessionStatusReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            fallbackToActionViewOnce(pendingApkFile);
+        } else if (status == PackageInstaller.STATUS_SUCCESS
+                || status == PackageInstaller.STATUS_FAILURE_ABORTED) {
+            clearPersistedPendingApk();
+            finishSilently();
+        } else if (status == PackageInstaller.STATUS_FAILURE_CONFLICT
+                || status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE) {
+            clearPersistedPendingApk();
+            showToastAndFinish(msgSignMismatch);
         } else {
-            registerReceiver(sessionStatusReceiver, filter);
+            fallbackToActionViewOnce(pendingApkFile);
         }
     }
 
     private void fallbackToActionViewOnce(File apkFile) {
-        unregisterSessionStatusReceiver();
         if (!sessionFallbackUsed && apkFile != null && apkFile.isFile()) {
             sessionFallbackUsed = true;
             launchViaActionView(apkFile);
         } else {
             showToastAndFinish(msgFailed);
-        }
-    }
-
-    private void unregisterSessionStatusReceiver() {
-        if (sessionStatusReceiver != null) {
-            try {
-                unregisterReceiver(sessionStatusReceiver);
-            } catch (Throwable ignored) {}
-            sessionStatusReceiver = null;
         }
     }
 
@@ -590,7 +598,6 @@ public class UpdateInstallerActivity extends Activity {
             install.setDataAndType(uri, "application/vnd.android.package-archive");
             install.setClipData(ClipData.newRawUri("televipnext_update", uri));
             install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            install.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true);
             install.putExtra(Intent.EXTRA_RETURN_RESULT, true);
             try {
                 startActivityForResult(install, REQ_INSTALL);

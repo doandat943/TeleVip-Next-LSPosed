@@ -212,7 +212,16 @@ public class ConfigManager {
     public static ConfigItem unlimitedPinnedChats;
 
     // Tab 3 — Tools: System & Fixes
-    static ConfigItem pauseTeleVipHooks;
+    public static ConfigItem pauseTeleVipHooks;
+
+    public static void setPauseTeleVipHooksEnabled(boolean enabled) {
+        if (ConfigPreferences.isInitialized()) {
+            ConfigPreferences.putBoolean(Keys.PauseTeleVipHooks, enabled);
+        }
+        if (pauseTeleVipHooks != null) {
+            pauseTeleVipHooks.setEnable(enabled);
+        }
+    }
     public static ConfigItem hideUpdateApp;
     public static ConfigItem suppressLanguagePopup;
     public static ConfigItem fixStuckMentions;

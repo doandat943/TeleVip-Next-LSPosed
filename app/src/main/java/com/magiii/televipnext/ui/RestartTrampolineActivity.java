@@ -116,6 +116,10 @@ public class RestartTrampolineActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 34) {
             try {
                 ActivityOptions opts = ActivityOptions.makeBasic();
+                if (Build.VERSION.SDK_INT >= 35) {
+                    opts.setPendingIntentCreatorBackgroundActivityStartMode(
+                            ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+                }
                 opts.setPendingIntentBackgroundActivityStartMode(
                         ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
                 return PendingIntent.getActivity(ctx, BACKUP_ALARM_REQUEST_CODE, intent, flags, opts.toBundle());

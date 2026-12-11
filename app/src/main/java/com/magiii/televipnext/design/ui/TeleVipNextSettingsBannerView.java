@@ -19,6 +19,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
@@ -28,6 +29,7 @@ import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.drawable.GhostDrawable;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.ui.TelegramThemeEngine;
+import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
@@ -141,6 +143,8 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
         DesignConfig.State cfg = DesignConfig.getState();
         AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
         boolean reduced = AtmosphereEngine.isReducedMotion(ctx);
+        boolean safeMode = ConfigPreferences.isInitialized()
+                && ConfigPreferences.getBoolean(Keys.PauseTeleVipHooks);
 
         UiDesign.Palette p = UiDesign.Palette.of(light);
         int cardBase = TelegramThemeEngine.resolveSettingsBannerSurfaceColor(cfg, p.tokens, light);
@@ -149,6 +153,7 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
                 + "|" + light
                 + "|" + rtl
                 + "|" + reduced
+                + "|" + safeMode
                 + "|" + activePack.id
                 + "|" + (activePack.customBadgeBase64 != null ? activePack.customBadgeBase64.hashCode() : 0)
                 + "|" + cfg.particleIntensity
@@ -233,6 +238,22 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
         chevIv.setImageDrawable(UiDesign.UiIcons.chevronRight(p.textSecondary, rtl));
         chevIv.setAlpha(0.38f);
 
+        TextView safePill = null;
+        if (safeMode) {
+            safePill = new TextView(ctx);
+            safePill.setText(Translator.get(Keys.SafeModeBadge));
+            safePill.setTextColor(p.restartBadgeText);
+            safePill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            safePill.setTypeface(mediumTf);
+            safePill.setSingleLine(true);
+            safePill.setPadding(dp(8), dp(3), dp(8), dp(3));
+            GradientDrawable pillBg = new GradientDrawable();
+            pillBg.setColor(p.restartBadgeBg);
+            pillBg.setStroke(Math.max(1, dp(0.75f)), p.restartBadgeBorder);
+            pillBg.setCornerRadius(dp(99));
+            safePill.setBackground(pillBg);
+        }
+
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(30), dp(30));
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(15), dp(15));
@@ -241,6 +262,12 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
             chevLp.rightMargin = dp(8);
             badgeLp.leftMargin = dp(16);
             infoRow.addView(chevIv, chevLp);
+            if (safePill != null) {
+                LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                spLp.rightMargin = dp(6);
+                infoRow.addView(safePill, spLp);
+            }
             infoRow.addView(titleTv, textLp);
             infoRow.addView(emblemBadge, badgeLp);
         } else {
@@ -248,6 +275,12 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
             chevLp.leftMargin = dp(8);
             infoRow.addView(emblemBadge, badgeLp);
             infoRow.addView(titleTv, textLp);
+            if (safePill != null) {
+                LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                spLp.leftMargin = dp(8);
+                infoRow.addView(safePill, spLp);
+            }
             infoRow.addView(chevIv, chevLp);
         }
 
