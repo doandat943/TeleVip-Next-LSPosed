@@ -287,4 +287,20 @@ public class ClassNames {
     public static final String EMULATOR_DETECTOR = "org.telegram.messenger.EmulatorDetector";
     public static final String TL_CONTACTS_IMPORT_CONTACTS = "org.telegram.tgnet.TLRPC$TL_contacts_importContacts";
     public static final String REACTIONS_EFFECT_OVERLAY = "org.telegram.ui.Components.Reactions.ReactionsEffectOverlay";
+    public static final String LOGIN_ACTIVITY = "org.telegram.ui.LoginActivity";
+    public static final String LOGIN_PHONE_VIEW = "org.telegram.ui.LoginActivity$PhoneView";
+    public static final String LOGIN_PAY_VIEW = "org.telegram.ui.LoginActivity$LoginPayView";
+    public static final String SLIDE_VIEW = "org.telegram.ui.Components.SlideView";
+    public static final String SERIALIZED_DATA = "org.telegram.tgnet.SerializedData";
+    public static final String TL_AUTH_SEND_CODE = "org.telegram.tgnet.TLRPC$TL_auth_sendCode";
+    public static final String TL_AUTH_EXPORT_LOGIN_TOKEN = "org.telegram.tgnet.TLRPC$TL_auth_exportLoginToken";
+    public static final String TL_AUTH_IMPORT_LOGIN_TOKEN = "org.telegram.tgnet.TLRPC$TL_auth_importLoginToken";
+    public static final String TL_AUTH_LOGIN_TOKEN = "org.telegram.tgnet.TLRPC$TL_auth_loginToken";
+    public static final String TL_AUTH_LOGIN_TOKEN_MIGRATE_TO = "org.telegram.tgnet.TLRPC$TL_auth_loginTokenMigrateTo";
+    public static final String TL_AUTH_LOGIN_TOKEN_SUCCESS = "org.telegram.tgnet.TLRPC$TL_auth_loginTokenSuccess";
+    public static final String TL_AUTH_AUTHORIZATION = "org.telegram.tgnet.TLRPC$TL_auth_authorization";
+    public static final String TL_AUTH_SENT_CODE_PAYMENT_REQUIRED = "org.telegram.tgnet.TLRPC$TL_auth_sentCodePaymentRequired";
+    public static final String TL_ACCOUNT_GET_PASSWORD = "org.telegram.tgnet.tl.TL_account$getPassword";
+    public static final String TL_ACCOUNT_PASSWORD = "org.telegram.tgnet.tl.TL_account$Password";
+    public static final String TL_UPDATE_LOGIN_TOKEN = "org.telegram.tgnet.tl.TL_update$TL_updateLoginToken";
 }

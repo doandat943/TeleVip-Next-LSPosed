@@ -74,6 +74,8 @@ final class CoreMappingResolver {
                 ctx.resolvedDescOrRaw(ClassNames.PHOTO_VIEWER),
                 ctx.resolvedDescOrRaw(ClassNames.CHAT_MESSAGE_CELL));
         ClientNativeSettingsResolver.resolveClientNativeSettings(ctx, scanner, base.baseFragmentDesc);
+        LoginAndAuthMappingResolver.resolveLoginAndAuth(
+                ctx, scanner, base.baseFragmentDesc, ctx.resolvedDescOrRaw(ClassNames.BUILD_VARS));
     }
 
     static String extractVideoInfoLayoutFromOnLayoutWrites(List<String> slWrites) {

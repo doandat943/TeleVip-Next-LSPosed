@@ -73,6 +73,16 @@ final class TgnetConstructorMappingResolver {
         ctorTargets.put(0x6126a43c, ClassNames.TL_MESSAGES_SEARCH_GLOBAL);
         ctorTargets.put(0x4bc6589a, ClassNames.TL_MESSAGES_SEARCH_GLOBAL);
         ctorTargets.put(0xf2c4f24d, ClassNames.TL_CHANNELS_SEARCH_POSTS);
+        ctorTargets.put(0xa677244f, ClassNames.TL_AUTH_SEND_CODE);
+        ctorTargets.put(0xb7e085fe, ClassNames.TL_AUTH_EXPORT_LOGIN_TOKEN);
+        ctorTargets.put(0x95ac5ce4, ClassNames.TL_AUTH_IMPORT_LOGIN_TOKEN);
+        ctorTargets.put(0x629f1980, ClassNames.TL_AUTH_LOGIN_TOKEN);
+        ctorTargets.put(0x068e9916, ClassNames.TL_AUTH_LOGIN_TOKEN_MIGRATE_TO);
+        ctorTargets.put(0x390d5c5e, ClassNames.TL_AUTH_LOGIN_TOKEN_SUCCESS);
+        ctorTargets.put(0x2ea2c0d4, ClassNames.TL_AUTH_AUTHORIZATION);
+        ctorTargets.put(0xf8827ebf, ClassNames.TL_AUTH_SENT_CODE_PAYMENT_REQUIRED);
+        ctorTargets.put(0x548a30f5, ClassNames.TL_ACCOUNT_GET_PASSWORD);
+        ctorTargets.put(0x564fe691, ClassNames.TL_UPDATE_LOGIN_TOKEN);
         ctorTargets.put(0x894cc99c, ClassNames.TL_MESSAGES_REQUEST_URL_AUTH);
         ctorTargets.put(0xe33f5613, ClassNames.TL_MESSAGES_REQUEST_URL_AUTH);
         ctorTargets.put(0x18dd4e92, ClassNames.TL_MESSAGES_ACCEPT_URL_AUTH);

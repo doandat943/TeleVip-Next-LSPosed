@@ -15,6 +15,10 @@ public class ConnectionsManager {
         this.connectionsManager = instance;
     }
 
+    public Object getInstanceObject() {
+        return connectionsManager;
+    }
+
     public void sendRequest(Object object, Object completionBlock) {
         ReflectHelper.callMethod(connectionsManager, Obfuscate.getMethodName("ConnectionsManager", "sendRequest"), object, completionBlock);
     }

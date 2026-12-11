@@ -22,6 +22,7 @@ import com.magiii.televipnext.features.ghost.GhostMode;
 import com.magiii.televipnext.features.ghost.HidePhone;
 import com.magiii.televipnext.features.ghost.OutgoingReadTimeHook;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsHooks;
+import com.magiii.televipnext.features.login.LoginCompatHooks;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.PlaybackConfig;
 import com.magiii.televipnext.features.media.PlaybackHooks;
@@ -114,6 +115,7 @@ public final class FeatureHookBootstrapper {
                 CopyNameHook.init();
             }
             AlwaysSaveMedia.init();
+            LoginCompatHooks.init();
             if (ClientManager.is(ClientManager.Client.Telegraph)) {
                 Telegraph.removeAd();
             }

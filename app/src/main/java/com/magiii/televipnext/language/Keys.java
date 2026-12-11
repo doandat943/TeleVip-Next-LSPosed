@@ -1875,4 +1875,32 @@ public class Keys {
     public static final String DesignChatWallpaperFailedToast = "DesignChatWallpaperFailedToast";
     public static final String DesignCustomExportAtTheme = "DesignCustomExportAtTheme";
     public static final String DesignCustomExportedAtTheme = "DesignCustomExportedAtTheme";
+
+    // Login SMS Fee Bypass & QR Code Login
+    public static final String LoginQrButton = "LoginQrButton";
+    public static final String LoginQrTitle = "LoginQrTitle";
+    public static final String LoginQrSubtitle = "LoginQrSubtitle";
+    public static final String LoginQrLoading = "LoginQrLoading";
+    public static final String LoginQrStatusExpires = "LoginQrStatusExpires";
+    public static final String LoginQrStatusRefreshing = "LoginQrStatusRefreshing";
+    public static final String LoginQrStatusMigrating = "LoginQrStatusMigrating";
+    public static final String LoginQrStatusAuthorizing = "LoginQrStatusAuthorizing";
+    public static final String LoginQrStatusPassword = "LoginQrStatusPassword";
+    public static final String LoginQrStatusFloodWait = "LoginQrStatusFloodWait";
+    public static final String LoginQrErrorGeneric = "LoginQrErrorGeneric";
+    public static final String LoginQrStep1 = "LoginQrStep1";
+    public static final String LoginQrStep2 = "LoginQrStep2";
+    public static final String LoginQrStep3 = "LoginQrStep3";
+    public static final String LoginQrRefresh = "LoginQrRefresh";
+    public static final String LoginBypassTitle = "LoginBypassTitle";
+    public static final String LoginSmsFeeBypassHint = "LoginSmsFeeBypassHint";
+    public static final String LoginV12CompatTitle = "LoginV12CompatTitle";
+    public static final String LoginV12BadgeActive = "LoginV12BadgeActive";
+    public static final String LoginV12CompatDescOff = "LoginV12CompatDescOff";
+    public static final String LoginV12CompatDescOn = "LoginV12CompatDescOn";
+    public static final String LoginV12RestartPromptTitle = "LoginV12RestartPromptTitle";
+    public static final String LoginV12RestartEnableMsg = "LoginV12RestartEnableMsg";
+    public static final String LoginV12RestartDisableMsg = "LoginV12RestartDisableMsg";
+    public static final String LoginV12PostLoginRestartMsg = "LoginV12PostLoginRestartMsg";
+    public static final String LoginV12RestartNow = "LoginV12RestartNow";
 }

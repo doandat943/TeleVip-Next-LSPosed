@@ -14,6 +14,7 @@ import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
+import com.magiii.televipnext.features.login.LoginCompatHooks;
 import com.magiii.televipnext.features.system.DisableAppLogging;
 import com.magiii.televipnext.features.ui.CustomFont;
 import com.magiii.televipnext.features.ui.LiquidGlass;
@@ -50,6 +51,7 @@ public final class HookEntry {
                     Application app = (Application) param.thisObject;
                     if (!isPausedEarly(app)) {
                         DisableAppLogging.initEarly(app);
+                        LoginCompatHooks.initEarly(app);
                         CustomFont.initEarly(app);
                         HiddenChatsSession.initLifecycle(app);
                     } else {
@@ -84,6 +86,7 @@ public final class HookEntry {
                     if (isStart) {
                         if (!ConfigManager.isTeleVipPaused()) {
                             LiquidGlass.onLaunchActivityResumed(act);
+                            LoginCompatHooks.onLaunchActivityResumed(act);
                         }
                         UpdateManager.onTelegramResumed(act);
                     }
