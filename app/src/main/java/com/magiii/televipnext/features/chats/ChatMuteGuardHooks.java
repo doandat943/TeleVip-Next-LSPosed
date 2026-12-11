@@ -19,7 +19,6 @@ import com.magiii.televipnext.settings.ui.UiDialog;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog;
 import com.magiii.televipnext.xposed.ReflectHelper;
-import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -82,12 +81,16 @@ public final class ChatMuteGuardHooks {
     private static void hookMuteLock() {
         Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATIONS_CONTROLLER, Utils.classLoader, false);
         if (ncCls == null) return;
+        String muteDialogMapped = Obfuscate.getMethodName("NotificationsController", "muteDialog");
+        String muteUntilMapped = Obfuscate.getMethodName("NotificationsController", "muteUntil");
         for (Method m : ncCls.getDeclaredMethods()) {
             if (Modifier.isStatic(m.getModifiers())) continue;
             String n = m.getName();
             Class<?>[] pt = m.getParameterTypes();
             boolean isMuteMethod = "muteDialog".equals(n)
                     || "muteUntil".equals(n)
+                    || (muteDialogMapped != null && muteDialogMapped.equals(n) && pt.length >= 2 && pt[0] == long.class)
+                    || (muteUntilMapped != null && muteUntilMapped.equals(n) && pt.length >= 2 && pt[0] == long.class)
                     || (n.toLowerCase(Locale.ROOT).contains("mute")
                         && pt.length >= 2 && pt[0] == long.class);
             if (!isMuteMethod) continue;
@@ -145,8 +148,9 @@ public final class ChatMuteGuardHooks {
         Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
         if (chatCls == null) return;
 
-        // Hook ChatActivity#updateBottomOverlay() (or mapped name) plus createView
-        Method updateMethod = ReflectHelper.findMethodInHierarchy(chatCls, "updateBottomOverlay");
+        // Hook ChatActivity#updateBottomOverlay(boolean) (or 0-arg fallback) plus createView
+        String mappedUpdateOverlay = Obfuscate.getMethodName("ChatActivity", "updateBottomOverlay");
+        Method updateMethod = findUpdateBottomOverlayMethod(chatCls, mappedUpdateOverlay);
         if (updateMethod != null) {
             HMethod.hookMethod(updateMethod, new BaseMethodHook() {
                 @Override
@@ -171,6 +175,18 @@ public final class ChatMuteGuardHooks {
                 }
             });
         }
+    }
+
+    static Method findUpdateBottomOverlayMethod(Class<?> chatCls, String mappedName) {
+        if (chatCls == null) return null;
+        for (String name : new String[]{mappedName, "updateBottomOverlay"}) {
+            if (name == null || name.isEmpty()) continue;
+            Method m1 = ReflectHelper.findMethodInHierarchy(chatCls, name, boolean.class);
+            if (m1 != null) return m1;
+            Method m0 = ReflectHelper.findMethodInHierarchy(chatCls, name);
+            if (m0 != null) return m0;
+        }
+        return null;
     }
 
     private static void applyBottomMuteBarHide(Object chatActivity) {

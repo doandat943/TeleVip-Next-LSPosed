@@ -44,6 +44,15 @@ public class ForwardedMessageDate {
 
     public static volatile boolean loaded;
 
+    static final String STYLED_SEPARATOR = "  \u00b7  ";
+
+    /** Marker subclass of RelativeSizeSpan so repeated ViewHolder rebinds never re-style or shrink text. */
+    static final class ForwardedDateStyleSpan extends RelativeSizeSpan {
+        ForwardedDateStyleSpan() {
+            super(0.85f);
+        }
+    }
+
     private static volatile boolean reflectionInitialized;
     private static Field hasPsaHintField;
     private static Field cachedFwdFromField;
@@ -165,8 +174,36 @@ public class ForwardedMessageDate {
     }
 
     /**
+     * Pure-Java idempotency guard: returns {@code true} if {@code text} already carries our
+     * {@link ForwardedDateStyleSpan} marker or already uses the expanded {@link #STYLED_SEPARATOR}.
+     */
+    static boolean isHeaderAlreadyStyled(CharSequence text) {
+        if (text == null) return false;
+        if (text instanceof Spanned) {
+            if (((Spanned) text).getSpans(0, text.length(), ForwardedDateStyleSpan.class).length > 0) {
+                return true;
+            }
+        }
+        return text.toString().contains(STYLED_SEPARATOR);
+    }
+
+    /**
+     * Pure-Java idempotent spacer transform: converts a single unstyled {@code " · "} into
+     * {@code "  ·  "} exactly once without ever growing spaces on repeated calls.
+     */
+    static String formatStyledHeaderOnce(CharSequence text) {
+        if (text == null) return null;
+        String str = text.toString();
+        if (str.contains(STYLED_SEPARATOR)) return str;
+        int sepIdx = str.indexOf(ForwardedMessageDateFormatter.HEADER_SEPARATOR);
+        if (sepIdx <= 0) return null;
+        int sepEnd = sepIdx + ForwardedMessageDateFormatter.HEADER_SEPARATOR.length();
+        return str.substring(0, sepIdx) + STYLED_SEPARATOR + str.substring(sepEnd);
+    }
+
+    /**
      * Styles the appended forwarded-date suffix inside {@code ChatMessageCell.forwardedNameLayout[0]}
-     * with smaller muted typography and breathing room (FR-050).
+     * with smaller muted typography and breathing room (FR-050), strictly idempotent across rebinds.
      */
     private static void styleForwardedNameLayout(Object cell) {
         try {
@@ -176,17 +213,15 @@ public class ForwardedMessageDate {
             if (layouts.length == 0 || layouts[0] == null) return;
             StaticLayout first = layouts[0];
             CharSequence text = first.getText();
-            if (text == null) return;
+            if (text == null || isHeaderAlreadyStyled(text)) return;
             String str = text.toString();
             int sepIdx = str.indexOf(ForwardedMessageDateFormatter.HEADER_SEPARATOR);
             if (sepIdx <= 0) return;
 
-            SpannableStringBuilder sb = text instanceof SpannableStringBuilder
-                    ? new SpannableStringBuilder(text)
-                    : new SpannableStringBuilder(text);
+            SpannableStringBuilder sb = new SpannableStringBuilder(text);
             int sepEnd = sepIdx + ForwardedMessageDateFormatter.HEADER_SEPARATOR.length();
-            // Add subtle extra breathing space around the dot separator
-            sb.replace(sepIdx, sepEnd, "  \u00b7  ");
+            // Add subtle extra breathing space around the dot separator (idempotent via marker span + guard)
+            sb.replace(sepIdx, sepEnd, STYLED_SEPARATOR);
             int styledStart = sepIdx;
             int styledEnd = sb.length();
 
@@ -197,7 +232,7 @@ public class ForwardedMessageDate {
                     Color.red(baseColor),
                     Color.green(baseColor),
                     Color.blue(baseColor));
-            sb.setSpan(new RelativeSizeSpan(0.85f), styledStart, styledEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sb.setSpan(new ForwardedDateStyleSpan(), styledStart, styledEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             sb.setSpan(new ForegroundColorSpan(mutedColor), styledStart, styledEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
 
             int width = Math.max(first.getWidth(), 1);

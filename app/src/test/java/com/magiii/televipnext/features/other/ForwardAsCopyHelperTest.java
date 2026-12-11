@@ -8,8 +8,10 @@ import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -379,5 +381,316 @@ public class ForwardAsCopyHelperTest {
         FakeFwdHeader blank = new FakeFwdHeader();
         blank.from_name = "   ";
         assertNull(ForwardAsCopyHelper.resolveForwardedSender(mc, blank));
+    }
+
+    // -------------------------------------------------------------------------
+    // R8 processForwardFromMyName & PlusForwardHelper resolution tests
+    // -------------------------------------------------------------------------
+
+    private static final class UnobfuscatedPlusSendMessagesHelper {
+        @SuppressWarnings("unused")
+        void processForwardFromMyName(ArrayList<Object> msgs, long peer) {}
+    }
+
+    private static final class ObfuscatedPlusSendMessagesHelper {
+        @SuppressWarnings("unused")
+        static void staticHelper(ArrayList<Object> msgs, long peer) {}
+
+        @SuppressWarnings("unused")
+        int sendMessage(ArrayList<Object> msgs, long peer) { return 0; }
+
+        @SuppressWarnings("unused")
+        void d0(ArrayList<Object> msgs, long peer) {}
+    }
+
+    private static final class OfficialR8SendMessagesHelper {
+        @SuppressWarnings("unused")
+        int p0(ArrayList<Object> msgs, long peer, boolean a, boolean b, boolean c, int d) { return 0; }
+
+        @SuppressWarnings("unused")
+        static void helper(ArrayList<Object> msgs, long peer) {}
+    }
+
+    private static final class AmbiguousSendMessagesHelper {
+        @SuppressWarnings("unused")
+        void a(ArrayList<Object> msgs, long peer) {}
+
+        @SuppressWarnings("unused")
+        void b(ArrayList<Object> msgs, long peer) {}
+    }
+
+    private static final class ObfuscatedPlusForwardHelper {
+        @SuppressWarnings("unused")
+        void a(ArrayList<Object> msgs, long peer, boolean notify, int schedule, Object replyTo) {}
+    }
+
+    private static final class AmbiguousPlusForwardHelper {
+        @SuppressWarnings("unused")
+        void a(ArrayList<Object> msgs, long peer, boolean notify, int schedule, Object replyTo) {}
+
+        @SuppressWarnings("unused")
+        void b(ArrayList<Object> msgs, long peer, boolean notify, int schedule, Object replyTo) {}
+    }
+
+    @Test
+    public void resolveProcessForwardFromMyNameHandlesRawMappedR8FallbackAndAmbiguity() {
+        assertNull(ForwardAsCopyHelper.resolveProcessForwardFromMyNameMethod(null));
+
+        Method raw = ForwardAsCopyHelper.resolveProcessForwardFromMyNameMethod(
+                UnobfuscatedPlusSendMessagesHelper.class);
+        assertNotNull(raw);
+        assertEquals("processForwardFromMyName", raw.getName());
+
+        Method mapped = ForwardAsCopyHelper.resolveProcessForwardFromMyNameMethod(
+                ObfuscatedPlusSendMessagesHelper.class, "d0");
+        assertNotNull(mapped);
+        assertEquals("d0", mapped.getName());
+
+        // Unmapped R8 fallback: unique non-static void (ArrayList, long) resolves to d0
+        Method r8Fallback = ForwardAsCopyHelper.resolveProcessForwardFromMyNameMethod(
+                ObfuscatedPlusSendMessagesHelper.class, "processForwardFromMyName");
+        assertNotNull(r8Fallback);
+        assertEquals("d0", r8Fallback.getName());
+
+        // Official R8 SendMessagesHelper has no 2-arg instance void method -> null
+        assertNull(ForwardAsCopyHelper.resolveProcessForwardFromMyNameMethod(
+                OfficialR8SendMessagesHelper.class, "processForwardFromMyName"));
+
+        // Ambiguous 2-arg instance void methods without name match -> null (refuses to guess)
+        assertNull(ForwardAsCopyHelper.resolveProcessForwardFromMyNameMethod(
+                AmbiguousSendMessagesHelper.class, "processForwardFromMyName"));
+        // Explicit mapped name disambiguates
+        Method disambiguated = ForwardAsCopyHelper.resolveProcessForwardFromMyNameMethod(
+                AmbiguousSendMessagesHelper.class, "b");
+        assertNotNull(disambiguated);
+        assertEquals("b", disambiguated.getName());
+    }
+
+    @Test
+    public void resolvePlusShareForwardMethodHandlesMappedUniqueFallbackAndAmbiguity() {
+        assertNull(ForwardAsCopyHelper.resolvePlusShareForwardMethod(null, "a"));
+
+        Method mapped = ForwardAsCopyHelper.resolvePlusShareForwardMethod(
+                ObfuscatedPlusForwardHelper.class, "a");
+        assertNotNull(mapped);
+        assertEquals("a", mapped.getName());
+
+        Method uniqueFallback = ForwardAsCopyHelper.resolvePlusShareForwardMethod(
+                ObfuscatedPlusForwardHelper.class, "processForwardFromMyName");
+        assertNotNull(uniqueFallback);
+        assertEquals("a", uniqueFallback.getName());
+
+        assertNull(ForwardAsCopyHelper.resolvePlusShareForwardMethod(
+                AmbiguousPlusForwardHelper.class, "processForwardFromMyName"));
+    }
+
+    // -------------------------------------------------------------------------
+    // R8 SendMessageParams album grouping tests (params HashMap + direct fields)
+    // -------------------------------------------------------------------------
+
+    private static final class ModernR8SendMessageParams {
+        @SuppressWarnings("unused")
+        long p;
+        HashMap<String, String> y;
+    }
+
+    private static final class LegacyDirectGroupSendMessageParams {
+        long groupId;
+        boolean finalGroupMessage;
+    }
+
+    private static final class MappedDirectGroupSendMessageParams {
+        long g;
+        boolean f;
+    }
+
+    private static final class AmbiguousMapSendMessageParams {
+        @SuppressWarnings("unused")
+        HashMap<String, String> a;
+        @SuppressWarnings("unused")
+        HashMap<String, String> b;
+    }
+
+    private static final class IncompatibleSendMessageParams {
+        @SuppressWarnings("unused")
+        long peer;
+        @SuppressWarnings("unused")
+        boolean notify;
+    }
+
+    @Test
+    public void albumGroupingWorksOnModernR8ParamsMapMappedAndUnmapped() {
+        // 1. Mapped params field ("y")
+        ForwardAsCopySender.AlbumGroupingBinding mappedBinding =
+                ForwardAsCopySender.resolveAlbumGroupingBinding(
+                        ModernR8SendMessageParams.class, "groupId", "finalGroupMessage", "y");
+        assertNotNull(mappedBinding);
+        assertFalse(mappedBinding.hasDirectFields());
+        assertTrue(mappedBinding.hasParamsMap());
+
+        // 2. Unmapped R8 fallback (unique HashMap field on SendMessageParams)
+        ForwardAsCopySender.AlbumGroupingBinding fallbackBinding =
+                ForwardAsCopySender.resolveAlbumGroupingBinding(
+                        ModernR8SendMessageParams.class, "groupId", "finalGroupMessage", "params");
+        assertNotNull(fallbackBinding);
+        assertTrue(fallbackBinding.hasParamsMap());
+
+        ModernR8SendMessageParams first = new ModernR8SendMessageParams();
+        assertTrue(ForwardAsCopySender.applyAlbumGrouping(fallbackBinding, first, 987654321L, false));
+        assertNotNull(first.y);
+        assertEquals("987654321", first.y.get("groupId"));
+        assertNull(first.y.get("final"));
+
+        // Existing params entries preserved and final flag set on last item
+        ModernR8SendMessageParams last = new ModernR8SendMessageParams();
+        last.y = new HashMap<>();
+        last.y.put("originalPath", "/tmp/a.jpg");
+        assertTrue(ForwardAsCopySender.applyAlbumGrouping(fallbackBinding, last, 987654321L, true));
+        assertEquals("/tmp/a.jpg", last.y.get("originalPath"));
+        assertEquals("987654321", last.y.get("groupId"));
+        assertEquals("1", last.y.get("final"));
+
+        // Re-applying with isFinal=false strips stale final marker
+        assertTrue(ForwardAsCopySender.applyAlbumGrouping(fallbackBinding, last, 987654321L, false));
+        assertNull(last.y.get("final"));
+    }
+
+    @Test
+    public void albumGroupingSupportsDirectFieldsRawAndMappedAndRejectsAmbiguousClasses() {
+        ForwardAsCopySender.AlbumGroupingBinding rawDirect =
+                ForwardAsCopySender.resolveAlbumGroupingBinding(LegacyDirectGroupSendMessageParams.class);
+        assertNotNull(rawDirect);
+        assertTrue(rawDirect.hasDirectFields());
+        LegacyDirectGroupSendMessageParams legacy = new LegacyDirectGroupSendMessageParams();
+        assertTrue(ForwardAsCopySender.applyAlbumGrouping(rawDirect, legacy, 424242L, true));
+        assertEquals(424242L, legacy.groupId);
+        assertTrue(legacy.finalGroupMessage);
+
+        ForwardAsCopySender.AlbumGroupingBinding mappedDirect =
+                ForwardAsCopySender.resolveAlbumGroupingBinding(
+                        MappedDirectGroupSendMessageParams.class, "g", "f", "params");
+        assertNotNull(mappedDirect);
+        assertTrue(mappedDirect.hasDirectFields());
+        MappedDirectGroupSendMessageParams obf = new MappedDirectGroupSendMessageParams();
+        assertTrue(ForwardAsCopySender.applyAlbumGrouping(mappedDirect, obf, 77777L, false));
+        assertEquals(77777L, obf.g);
+        assertFalse(obf.f);
+
+        // Zero groupId rejected
+        assertFalse(ForwardAsCopySender.applyAlbumGrouping(mappedDirect, obf, 0L, true));
+
+        // Ambiguous HashMap fields without mapped name -> null
+        assertNull(ForwardAsCopySender.resolveAlbumGroupingBinding(
+                AmbiguousMapSendMessageParams.class, "groupId", "finalGroupMessage", "params"));
+
+        // Incompatible class -> null
+        assertNull(ForwardAsCopySender.resolveAlbumGroupingBinding(IncompatibleSendMessageParams.class));
+    }
+
+    // -------------------------------------------------------------------------
+    // ForwardAsCopyPanelBridge decomposition tests
+    // -------------------------------------------------------------------------
+
+    private static final class FakeEnterView {
+        boolean forceShowCalled;
+        boolean forceShowArg1;
+        boolean forceShowArg2;
+        boolean hideTopCalled;
+        boolean hideTopAnimated;
+
+        @SuppressWarnings("unused")
+        void setForceShowSendButton(boolean show, boolean animated) {
+            this.forceShowCalled = true;
+            this.forceShowArg1 = show;
+            this.forceShowArg2 = animated;
+        }
+
+        @SuppressWarnings("unused")
+        void hideTopView(boolean animated) {
+            this.hideTopCalled = true;
+            this.hideTopAnimated = animated;
+        }
+    }
+
+    private static final class FakeChatActivity {
+        Object messagePreviewParams;
+        byte topViewWasVisible;
+        short fieldPanelShown;
+        boolean waitingForSendingMessageLoad;
+        FakeEnterView chatActivityEnterView = new FakeEnterView();
+    }
+
+    private static final class FakeForwardTargetSmh {
+        ArrayList<Object> capturedList;
+        boolean capturedFromMyName;
+        boolean bypassWasActive;
+
+        @SuppressWarnings("unused")
+        int sendMessage(ArrayList<Object> list, long peer, boolean fromMyName, boolean hideCaption) {
+            this.capturedList = list;
+            this.capturedFromMyName = fromMyName;
+            this.bypassWasActive = ForwardAsCopyHelper.isBypassInterceptActive();
+            return 1;
+        }
+    }
+
+    @Test
+    public void panelBridgeCapturesRestoresAndDismissesChatForwardPanelState() {
+        FakeChatActivity chat = new FakeChatActivity();
+        Object preview = new Object();
+        chat.messagePreviewParams = preview;
+        chat.topViewWasVisible = 2;
+        chat.fieldPanelShown = 3;
+
+        ForwardAsCopyPanelBridge.ChatForwardPanelSnapshot snap =
+                ForwardAsCopyPanelBridge.captureChatPanelSnapshot(chat);
+        assertNotNull(snap);
+
+        snap.markWaitingForSending();
+        assertTrue(chat.waitingForSendingMessageLoad);
+
+        // Simulate Telegram clearing preview state while picker is open
+        chat.messagePreviewParams = null;
+        chat.topViewWasVisible = 0;
+        chat.fieldPanelShown = 0;
+
+        // User cancels picker -> restorePendingForward puts everything back
+        snap.restorePendingForward();
+        assertFalse(chat.waitingForSendingMessageLoad);
+        assertSame(preview, chat.messagePreviewParams);
+        assertEquals((byte) 2, chat.topViewWasVisible);
+        assertEquals((short) 3, chat.fieldPanelShown);
+        assertTrue(chat.chatActivityEnterView.forceShowCalled);
+        assertTrue(chat.chatActivityEnterView.forceShowArg1);
+        assertTrue(chat.chatActivityEnterView.forceShowArg2);
+
+        // User confirms send -> dismissTopViewAfterSend clears waiting flag and hides top view
+        snap.markWaitingForSending();
+        snap.dismissTopViewAfterSend();
+        assertFalse(chat.waitingForSendingMessageLoad);
+        assertTrue(chat.chatActivityEnterView.hideTopCalled);
+        assertTrue(chat.chatActivityEnterView.hideTopAnimated);
+    }
+
+    @Test
+    public void panelBridgeInvokeOriginalForwardClonesArgsAndAppliesHideSenderFlag() throws Exception {
+        FakeForwardTargetSmh smh = new FakeForwardTargetSmh();
+        Method m = FakeForwardTargetSmh.class.getDeclaredMethod(
+                "sendMessage", ArrayList.class, long.class, boolean.class, boolean.class);
+        ArrayList<Object> originalList = new ArrayList<>();
+        originalList.add("orig");
+        Object[] savedArgs = new Object[]{originalList, -100555L, Boolean.FALSE, Boolean.TRUE};
+
+        ArrayList<Object> passthrough = new ArrayList<>();
+        passthrough.add("pass");
+        ForwardAsCopyPanelBridge.invokeOriginalForward(smh, m, savedArgs, passthrough, true);
+
+        assertSame(passthrough, smh.capturedList);
+        assertTrue(smh.capturedFromMyName);
+        assertTrue(smh.bypassWasActive);
+        assertFalse(ForwardAsCopyHelper.isBypassInterceptActive());
+        // Saved args must not be mutated
+        assertSame(originalList, savedArgs[0]);
+        assertEquals(Boolean.FALSE, savedArgs[2]);
     }
 }

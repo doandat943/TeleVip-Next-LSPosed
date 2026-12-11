@@ -83,24 +83,37 @@ public final class HidePremiumClutter {
                 ClassNames.SETTINGS_ACTIVITY_SETTING_CELL,
                 ClassNames.TEXT_CELL
         };
+        String mappedSettingSet = Obfuscate.getMethodName("SettingsActivity$SettingCell", "set");
         for (String clsName : candidateClasses) {
             Class<?> cls = ClassLoad.getClass(clsName, Utils.classLoader, false);
             if (cls == null) continue;
+            boolean isSettingCell = ClassNames.SETTINGS_ACTIVITY_SETTING_CELL.equals(clsName);
             for (Method m : cls.getDeclaredMethods()) {
                 if (Modifier.isStatic(m.getModifiers())) continue;
                 Class<?>[] pt = m.getParameterTypes();
                 if (pt.length >= 1 && (pt[0] == CharSequence.class || pt[0] == String.class)
                         && m.getReturnType() == void.class) {
                     String mn = m.getName();
-                    if (mn.startsWith("set") || mn.length() <= 2) {
+                    boolean matchesTarget = mn.startsWith("setText")
+                            || "set".equals(mn)
+                            || (isSettingCell && mappedSettingSet != null && mappedSettingSet.equals(mn))
+                            || (mn.length() <= 2 && pt.length >= 2);
+                    if (matchesTarget) {
                         HMethod.hookMethod(m, new BaseMethodHook() {
                             @Override
                             protected void afterMethod(MethodHookParam param) {
-                                if (!isEnabled() || !(param.thisObject instanceof View)) return;
+                                if (!(param.thisObject instanceof View)) return;
+                                View cell = (View) param.thisObject;
+                                if (!isEnabled()) {
+                                    // Always restore previously collapsed recycled cells after toggle-OFF
+                                    if (Boolean.TRUE.equals(cell.getTag(0x5456_434C))) {
+                                        restoreView(cell);
+                                    }
+                                    return;
+                                }
                                 if (param.args == null || param.args.length == 0) return;
                                 Object first = param.args[0];
                                 if (!(first instanceof CharSequence)) return;
-                                View cell = (View) param.thisObject;
                                 if (shouldHideClutterLabel((CharSequence) first)) {
                                     collapseView(cell);
                                 } else if (Boolean.TRUE.equals(cell.getTag(0x5456_434C))) {
@@ -159,9 +172,11 @@ public final class HidePremiumClutter {
             cell.setVisibility(View.GONE);
             ViewGroup.LayoutParams lp = cell.getLayoutParams();
             if (lp != null && lp.height != 0) {
-                cell.setTag(0x5456_434D, lp.height);
+                if (cell.getTag(0x5456_434D) == null) {
+                    cell.setTag(0x5456_434D, lp.height);
+                }
                 lp.height = 0;
-                cell.setLayoutParams(lp);
+                applyLayoutParamsSafe(cell, lp);
             }
         } catch (Throwable ignored) {}
     }
@@ -171,11 +186,24 @@ public final class HidePremiumClutter {
             cell.setTag(0x5456_434C, null);
             cell.setVisibility(View.VISIBLE);
             Object savedH = cell.getTag(0x5456_434D);
+            cell.setTag(0x5456_434D, null);
             ViewGroup.LayoutParams lp = cell.getLayoutParams();
-            if (lp != null && savedH instanceof Integer) {
-                lp.height = (Integer) savedH;
-                cell.setLayoutParams(lp);
+            if (lp != null) {
+                if (savedH instanceof Integer) {
+                    lp.height = (Integer) savedH;
+                } else if (lp.height == 0) {
+                    lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                }
+                applyLayoutParamsSafe(cell, lp);
             }
         } catch (Throwable ignored) {}
+    }
+
+    private static void applyLayoutParamsSafe(View cell, ViewGroup.LayoutParams lp) {
+        if (cell.isInLayout()) {
+            cell.post(() -> cell.setLayoutParams(lp));
+        } else {
+            cell.setLayoutParams(lp);
+        }
     }
 }

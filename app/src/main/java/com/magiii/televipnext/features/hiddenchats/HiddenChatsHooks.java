@@ -7,7 +7,6 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Build;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
@@ -28,7 +27,6 @@ import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
 import com.magiii.televipnext.virtuals.SettingsIconResolver;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
-import com.magiii.televipnext.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
@@ -653,37 +651,10 @@ public final class HiddenChatsHooks {
                 });
             }
 
-            // 2. Long-press ActionBar#titleTextView (View or View[])
-            String titleFld = Obfuscate.getFieldName("ActionBar", "titleTextView");
-            Field tf = ReflectHelper.findFieldIfExists(actionBar.getClass(), titleFld);
-            if (tf == null && !"titleTextView".equals(titleFld)) {
-                tf = ReflectHelper.findFieldIfExists(actionBar.getClass(), "titleTextView");
-            }
-            if (tf != null) {
-                tf.setAccessible(true);
-                Object tvObj = tf.get(actionBar);
-                if (tvObj instanceof View) {
-                    bindTitleTrigger((View) tvObj);
-                } else if (tvObj instanceof Object[]) {
-                    for (Object el : (Object[]) tvObj) {
-                        if (el instanceof View) bindTitleTrigger((View) el);
-                    }
-                }
-            }
+            // 2. Harmonized title long-press (ActionBar titleTextView + TG 13.4+ DialogStoriesCell)
+            com.magiii.televipnext.features.ui.ChatListUxHooks.bindDialogsTitleLongPressTargets(
+                    dialogsActivityObj, actionBar);
         } catch (Throwable ignored) {}
-    }
-
-    private static void bindTitleTrigger(View titleView) {
-        if (titleView == null || Boolean.TRUE.equals(titleView.getTag(TAG_TRIGGER_ATTACHED))) return;
-        titleView.setTag(TAG_TRIGGER_ATTACHED, Boolean.TRUE);
-        titleView.setLongClickable(true);
-        titleView.setOnLongClickListener(v -> {
-            HiddenChatsConfig.State st = HiddenChatsConfig.load();
-            if (!st.enabled || !st.hasPinConfigured() || !st.triggerTitleLongPress) return false;
-            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-            openVaultWithAuth(Utils.getCurrentActivity());
-            return true;
-        });
     }
 
     public static void openVaultWithAuth(Activity activity) {
@@ -711,7 +682,7 @@ public final class HiddenChatsHooks {
                     dialogsActivityObj, Obfuscate.getFieldName("BaseFragment", "actionBar"));
             if (actionBar == null) return;
             String amField = Obfuscate.getFieldName("ActionBar", "actionMode");
-            Object actionMode = ReflectHelper.getObjectField(actionBar, amField);
+            Object actionMode = findActionModeViewGroup(actionBar, amField);
             if (!(actionMode instanceof ViewGroup)) return;
 
             ViewGroup amGroup = (ViewGroup) actionMode;
@@ -774,14 +745,23 @@ public final class HiddenChatsHooks {
                     for (Long did : toHide) {
                         removeTelegramNotificationsForDialog(acc, did);
                     }
-                    // Exit ActionMode cleanly
+                    // Exit ActionMode cleanly (mapped + unobfuscated + visibility fallback on R8)
                     Object actionBar = ReflectHelper.getObjectField(
                             daObj, Obfuscate.getFieldName("BaseFragment", "actionBar"));
                     if (actionBar != null) {
-                        Method hideAm = ReflectHelper.findMethodInHierarchy(actionBar.getClass(), "hideActionMode");
+                        String hideAmName = Obfuscate.getMethodName("ActionBar", "hideActionMode");
+                        Method hideAm = ReflectHelper.findMethodInHierarchy(actionBar.getClass(), hideAmName);
+                        if (hideAm == null && !"hideActionMode".equals(hideAmName)) {
+                            hideAm = ReflectHelper.findMethodInHierarchy(actionBar.getClass(), "hideActionMode");
+                        }
                         if (hideAm != null) {
                             hideAm.setAccessible(true);
                             hideAm.invoke(actionBar);
+                        } else {
+                            Object am = findActionModeViewGroup(actionBar, Obfuscate.getFieldName("ActionBar", "actionMode"));
+                            if (am instanceof View) {
+                                ((View) am).setVisibility(View.GONE);
+                            }
                         }
                     }
                     ((List<?>) selObj).clear();
@@ -821,6 +801,7 @@ public final class HiddenChatsHooks {
 
                     boolean nextHidden = !HiddenChatsConfig.isHidden(acc, did);
                     HiddenChatsConfig.setDialogHidden(acc, did, nextHidden);
+                    Activity act = Utils.getCurrentActivity();
                     if (nextHidden) {
                         removeTelegramNotificationsForDialog(acc, did);
                         // Close chat immediately after hiding so it vanishes cleanly
@@ -830,9 +811,12 @@ public final class HiddenChatsHooks {
                             fm.setAccessible(true);
                             fm.invoke(chatObj, true);
                         }
+                    } else {
+                        // Clear FLAG_SECURE immediately when unhiding an open hidden chat
+                        HiddenChatsSession.unregisterOpenHiddenChat(chatObj, act);
+                        updateChatMenuHideLabel(chat, false);
                     }
                     refreshVisibleDialogsLists();
-                    Activity act = Utils.getCurrentActivity();
                     if (act != null && !act.isFinishing()) {
                         Toast.makeText(act,
                                 Translator.get(nextHidden ? Keys.HiddenChatsChatHiddenToast : Keys.HiddenChatsChatUnhiddenToast),
@@ -843,6 +827,53 @@ public final class HiddenChatsHooks {
                 }
             }
         });
+    }
+
+    private static ViewGroup findActionModeViewGroup(Object actionBar, String amField) {
+        if (actionBar == null) return null;
+        try {
+            if (amField != null && !amField.isEmpty()
+                    && ReflectHelper.findFieldIfExists(actionBar.getClass(), amField) != null) {
+                Object v = ReflectHelper.getObjectField(actionBar, amField);
+                if (v instanceof ViewGroup) return (ViewGroup) v;
+            }
+            if (!"actionMode".equals(amField)
+                    && ReflectHelper.findFieldIfExists(actionBar.getClass(), "actionMode") != null) {
+                Object v = ReflectHelper.getObjectField(actionBar, "actionMode");
+                if (v instanceof ViewGroup) return (ViewGroup) v;
+            }
+            // R8 fallback: ActionBar#actionMode is a visible ActionBarMenu child distinct from primary menu
+            Class<?> abMenuCls = ClassLoad.getClass(ClassNames.ACTION_BAR_MENU, Utils.classLoader, false);
+            if (abMenuCls != null && actionBar instanceof ViewGroup) {
+                ViewGroup ab = (ViewGroup) actionBar;
+                ViewGroup fallback = null;
+                for (int i = ab.getChildCount() - 1; i >= 0; i--) {
+                    View c = ab.getChildAt(i);
+                    if (abMenuCls.isInstance(c) && c instanceof ViewGroup) {
+                        if (c.getVisibility() == View.VISIBLE) return (ViewGroup) c;
+                        if (fallback == null) fallback = (ViewGroup) c;
+                    }
+                }
+                return fallback;
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static void updateChatMenuHideLabel(ChatActivity chat, boolean hidden) {
+        try {
+            ActionBarMenuItem headerItem = chat.getHeaderItem();
+            Object raw = headerItem != null ? headerItem.getActionBarMenuItem() : null;
+            if (raw == null) return;
+            Method getSub = ReflectHelper.findMethodInHierarchy(raw.getClass(), "getSubItem", int.class);
+            if (getSub == null) return;
+            Object sub = getSub.invoke(raw, ID_CHAT_MENU_HIDE_CHAT);
+            if (sub == null) return;
+            Method setText = ReflectHelper.findMethodInHierarchy(sub.getClass(), "setText", CharSequence.class);
+            if (setText != null) {
+                setText.invoke(sub, Translator.get(hidden ? Keys.HiddenChatsUnhideAction : Keys.HiddenChatsHideAction));
+            }
+        } catch (Throwable ignored) {}
     }
 
     // -------------------------------------------------------------------------

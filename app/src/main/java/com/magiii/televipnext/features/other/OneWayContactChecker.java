@@ -24,6 +24,7 @@ import com.magiii.televipnext.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.virtuals.ui.ProfileActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -56,7 +57,7 @@ public final class OneWayContactChecker {
     private static volatile boolean loaded = false;
     private static final Set<Class<?>> HOOKED_CLICK_CLASSES =
             Collections.synchronizedSet(new HashSet<>());
-    private static final Map<Object, Object> MENU_CLICK_TO_PROFILE =
+    private static final Map<Object, WeakReference<Object>> MENU_CLICK_TO_PROFILE =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private OneWayContactChecker() {}
@@ -165,10 +166,14 @@ public final class OneWayContactChecker {
     private static boolean hasSubMenuSafe(Object menuItemObj) {
         if (menuItemObj == null) return false;
         try {
-            Method m = ReflectHelper.findMethodInHierarchy(menuItemObj.getClass(), "hasSubMenu");
-            if (m != null && m.getReturnType() == boolean.class) {
-                Object res = m.invoke(menuItemObj);
-                return Boolean.TRUE.equals(res);
+            String mapped = Obfuscate.getMethodName("ActionBarMenuItem", "hasSubMenu");
+            for (String n : new String[]{mapped, "hasSubMenu"}) {
+                if (n == null || n.isEmpty()) continue;
+                Method m = ReflectHelper.findMethodInHierarchy(menuItemObj.getClass(), n);
+                if (m != null && m.getReturnType() == boolean.class) {
+                    Object res = m.invoke(menuItemObj);
+                    return Boolean.TRUE.equals(res);
+                }
             }
             for (Field f : menuItemObj.getClass().getDeclaredFields()) {
                 if (!Modifier.isStatic(f.getModifiers())
@@ -208,7 +213,7 @@ public final class OneWayContactChecker {
                 }
             }
             if (listener == null) return;
-            MENU_CLICK_TO_PROFILE.put(listener, profileObj);
+            MENU_CLICK_TO_PROFILE.put(listener, new WeakReference<>(profileObj));
 
             Class<?> concrete = listener.getClass();
             if (HOOKED_CLICK_CLASSES.add(concrete)) {
@@ -226,7 +231,8 @@ public final class OneWayContactChecker {
                                 return;
                             }
                             if ((Integer) param.args[0] != ID_PROFILE_CHECK_ONEWAY) return;
-                            Object prof = MENU_CLICK_TO_PROFILE.get(param.thisObject);
+                            WeakReference<Object> profRef = MENU_CLICK_TO_PROFILE.get(param.thisObject);
+                            Object prof = profRef != null ? profRef.get() : null;
                             if (prof == null) return;
                             param.setResult(null);
                             triggerCheckForProfile(prof);

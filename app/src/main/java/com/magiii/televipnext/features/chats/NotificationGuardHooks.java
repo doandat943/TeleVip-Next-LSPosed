@@ -26,9 +26,8 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.Iterator;
-import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 
 /**
  * Runtime hooks for Smart Notification Controls:
@@ -87,6 +86,7 @@ public final class NotificationGuardHooks {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
                     if (NotificationGuardConfig.isDndActive()) {
+                        releaseCountDownLatch(param.args);
                         param.setResult(null);
                         return;
                     }
@@ -146,6 +146,7 @@ public final class NotificationGuardHooks {
 
                         if (filtered != null) {
                             if (filtered.isEmpty()) {
+                                releaseCountDownLatch(param.args);
                                 param.setResult(null);
                             } else {
                                 param.args[0] = filtered;
@@ -216,11 +217,57 @@ public final class NotificationGuardHooks {
         });
     }
 
+    static void releaseCountDownLatch(Object[] args) {
+        if (args == null) return;
+        for (Object arg : args) {
+            if (arg instanceof CountDownLatch) {
+                ((CountDownLatch) arg).countDown();
+            }
+        }
+    }
+
     private static Object findDialogsOverflowMenuItem(Object dialogsActivity) {
         Object item = MappedReflect.getObject(dialogsActivity, "DialogsActivity", "otherItem");
         if (item != null) return item;
         item = MappedReflect.getObject(dialogsActivity, "DialogsActivity", "menuItem");
-        return item;
+        if (item != null) return item;
+        try {
+            Class<?> menuItemCls = ClassLoad.getClass(ClassNames.ACTION_BAR_MENU_ITEM, Utils.classLoader, false);
+            if (menuItemCls != null) {
+                for (java.lang.reflect.Field f : dialogsActivity.getClass().getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) || !menuItemCls.isAssignableFrom(f.getType())) continue;
+                    f.setAccessible(true);
+                    Object v = f.get(dialogsActivity);
+                    if (v != null && hasSubMenuSafe(v)) {
+                        return v;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static boolean hasSubMenuSafe(Object menuItemObj) {
+        try {
+            String mapped = Obfuscate.getMethodName("ActionBarMenuItem", "hasSubMenu");
+            for (String n : new String[]{mapped, "hasSubMenu"}) {
+                if (n == null || n.isEmpty()) continue;
+                Method m = ReflectHelper.findMethodInHierarchy(menuItemObj.getClass(), n);
+                if (m != null && m.getReturnType() == boolean.class) {
+                    return Boolean.TRUE.equals(m.invoke(menuItemObj));
+                }
+            }
+            for (java.lang.reflect.Field f : menuItemObj.getClass().getDeclaredFields()) {
+                if (!Modifier.isStatic(f.getModifiers()) && ArrayList.class.isAssignableFrom(f.getType())) {
+                    f.setAccessible(true);
+                    Object val = f.get(menuItemObj);
+                    if (val instanceof ArrayList && !((ArrayList<?>) val).isEmpty()) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     private static void hookOverflowClick(Class<?> listenerCls) {
@@ -257,15 +304,36 @@ public final class NotificationGuardHooks {
 
     private static boolean isDialogMuted(MessagesController mc, long dialogId) {
         Object rawMc = mc.getMessagesController();
-        if (rawMc == null) return false;
+        if (rawMc != null) {
+            try {
+                String mapped = Obfuscate.getMethodName("MessagesController", "isDialogMuted");
+                for (String name : new String[]{mapped, "isDialogMuted"}) {
+                    if (name == null || name.isEmpty()) continue;
+                    Method m2 = ReflectHelper.findMethodExactIfExists(rawMc.getClass(), name, long.class, long.class);
+                    if (m2 != null && m2.getReturnType() == boolean.class) {
+                        return Boolean.TRUE.equals(m2.invoke(rawMc, dialogId, 0L));
+                    }
+                    Method m1 = ReflectHelper.findMethodExactIfExists(rawMc.getClass(), name, long.class);
+                    if (m1 != null && m1.getReturnType() == boolean.class) {
+                        return Boolean.TRUE.equals(m1.invoke(rawMc, dialogId));
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
         try {
-            Method m2 = ReflectHelper.findMethodExactIfExists(rawMc.getClass(), "isDialogMuted", long.class, long.class);
-            if (m2 != null && m2.getReturnType() == boolean.class) {
-                return Boolean.TRUE.equals(m2.invoke(rawMc, dialogId, 0L));
-            }
-            Method m1 = ReflectHelper.findMethodExactIfExists(rawMc.getClass(), "isDialogMuted", long.class);
-            if (m1 != null && m1.getReturnType() == boolean.class) {
-                return Boolean.TRUE.equals(m1.invoke(rawMc, dialogId));
+            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            if (ctx != null) {
+                int acc = rawMc != null
+                        ? MappedReflect.getInt(rawMc, "BaseController", "currentAccount", UserConfig.getSelectedAccount())
+                        : UserConfig.getSelectedAccount();
+                String prefsName = acc == 0 ? "Notifications" : ("Notifications" + acc);
+                android.content.SharedPreferences sp = ctx.getSharedPreferences(prefsName, Context.MODE_PRIVATE);
+                int notify = sp.getInt("notify2_" + dialogId, 0);
+                if (notify == 2) return true;
+                if (notify == 3) {
+                    int until = sp.getInt("notifyuntil_" + dialogId, 0);
+                    return until > (int) (System.currentTimeMillis() / 1000L);
+                }
             }
         } catch (Throwable ignored) {}
         return false;
@@ -274,12 +342,28 @@ public final class NotificationGuardHooks {
     private static long resolveDialogId(Object rawMsgObj, Object owner) {
         try {
             String mName = Obfuscate.getMethodName("MessageObject", "getDialogId");
-            Method m = ReflectHelper.findMethodExactIfExists(rawMsgObj.getClass(), mName);
-            if (m != null) {
-                Object r = m.invoke(rawMsgObj);
-                if (r instanceof Long && (Long) r != 0L) return (Long) r;
+            for (String candidate : new String[]{mName, "getDialogId"}) {
+                if (candidate == null || candidate.isEmpty()) continue;
+                Method m0 = ReflectHelper.findMethodExactIfExists(rawMsgObj.getClass(), candidate);
+                if (m0 != null && !Modifier.isStatic(m0.getModifiers()) && m0.getReturnType() == long.class) {
+                    Object r = m0.invoke(rawMsgObj);
+                    if (r instanceof Long && (Long) r != 0L) return (Long) r;
+                }
+                if (owner != null) {
+                    for (Method m1 : rawMsgObj.getClass().getDeclaredMethods()) {
+                        if (Modifier.isStatic(m1.getModifiers()) && candidate.equals(m1.getName())
+                                && m1.getParameterCount() == 1 && m1.getReturnType() == long.class
+                                && m1.getParameterTypes()[0].isInstance(owner)) {
+                            m1.setAccessible(true);
+                            Object r = m1.invoke(null, owner);
+                            if (r instanceof Long && (Long) r != 0L) return (Long) r;
+                        }
+                    }
+                }
             }
         } catch (Throwable ignored) {}
+        long directDialogId = MappedReflect.getLong(owner, "TLRPC$Message", "dialog_id", 0L);
+        if (directDialogId != 0L) return directDialogId;
         Object peerId = MappedReflect.getObject(owner, "TLRPC$Message", "peer_id");
         if (peerId != null) {
             long uid = MappedReflect.getLong(peerId, "TLRPC$Peer", "user_id", 0L);

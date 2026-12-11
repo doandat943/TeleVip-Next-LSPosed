@@ -6,7 +6,6 @@ import com.google.gson.JsonObject;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.language.Keys;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;

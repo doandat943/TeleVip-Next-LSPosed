@@ -2,10 +2,14 @@ package com.magiii.televipnext.features.chats;
 
 import org.junit.Test;
 
+import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class NotificationAndAutoForwardTest {
@@ -93,5 +97,50 @@ public class NotificationAndAutoForwardTest {
         }
         assertFalse(limiter.tryAcquire(t0 + 5_000L));
         assertTrue(limiter.tryAcquire(t0 + 61_000L));
+    }
+
+    @Test
+    public void notificationGuardReleasesCountDownLatchOnCancel() {
+        CountDownLatch latch = new CountDownLatch(1);
+        Object[] args = new Object[]{new ArrayList<>(), Boolean.TRUE, Boolean.FALSE, latch};
+        NotificationGuardHooks.releaseCountDownLatch(args);
+        assertEquals(0L, latch.getCount());
+
+        // Safe on null or args without a latch
+        NotificationGuardHooks.releaseCountDownLatch(null);
+        NotificationGuardHooks.releaseCountDownLatch(new Object[]{"x", 123});
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeSendMessagesHelper {
+        public void unrelatedVoid(ArrayList<Object> a, long b, boolean c, boolean d, Object extra) {}
+        public int sendMessage(ArrayList<Object> msgs, long peer, boolean fromMyName, boolean noCaption,
+                               boolean notify, int scheduleDate, long topicId) {
+            return 1;
+        }
+    }
+
+    @Test
+    public void autoForwardMatchesExactIntForwardOverloadAndFifoDedup() {
+        Method m = AutoForwardHooks.findExactForwardMethod(FakeSendMessagesHelper.class, Object.class);
+        assertNotNull(m);
+        assertEquals("sendMessage", m.getName());
+        assertEquals(7, m.getParameterCount());
+        assertEquals(int.class, m.getReturnType());
+
+        AutoForwardHooks.clearProcessedKeysForTest();
+        try {
+            assertTrue(AutoForwardHooks.markProcessedOnce("k-0"));
+            assertFalse(AutoForwardHooks.markProcessedOnce("k-0"));
+            for (int i = 1; i < 512; i++) {
+                assertTrue(AutoForwardHooks.markProcessedOnce("k-" + i));
+            }
+            // Adding the 513th entry evicts only oldest (k-0), preserving recent entries (k-511)
+            assertTrue(AutoForwardHooks.markProcessedOnce("k-512"));
+            assertFalse(AutoForwardHooks.markProcessedOnce("k-511"));
+            assertTrue(AutoForwardHooks.markProcessedOnce("k-0"));
+        } finally {
+            AutoForwardHooks.clearProcessedKeysForTest();
+        }
     }
 }

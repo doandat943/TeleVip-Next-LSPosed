@@ -24,8 +24,10 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * 4-layer Xposed-native Custom App Font engine across all 21 Telegram clients:
@@ -54,6 +56,10 @@ public final class CustomFont {
 
     // Snapshotted stock Android Typefaces -> slot constant (IdentityHashMap for reference identity!)
     private static final Map<Typeface, Integer> STOCK_TYPEFACE_SLOTS = new IdentityHashMap<>();
+    // Original Typeface per swept Theme TextPaint (WeakHashMap to avoid leaking paints; sentinel for null)
+    private static final Object NULL_TYPEFACE_SENTINEL = new Object();
+    private static final Map<TextPaint, Object> SWEPT_ORIGINAL_TYPEFACES =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private static volatile Typeface tfRegular;
     private static volatile Typeface tfBold;
@@ -79,12 +85,6 @@ public final class CustomFont {
             else BYPASS.set(prev);
         }
     }
-
-    public static Typeface getLoadedRegular() { return tfRegular; }
-    public static Typeface getLoadedBold() { return tfBold; }
-    public static Typeface getLoadedItalic() { return tfItalic; }
-    public static Typeface getLoadedBoldItalic() { return tfBoldItalic; }
-    public static Typeface getLoadedMono() { return tfMono; }
 
     /**
      * Called from {@code HookEntry} inside {@code Application.onCreate} BEFORE Telegram constructs
@@ -154,6 +154,7 @@ public final class CustomFont {
             tfBoldItalic = null;
             tfMono = null;
             clearTelegramTypefaceCache();
+            restoreThemeTextPaints();
             return;
         }
 
@@ -446,7 +447,9 @@ public final class CustomFont {
                 cf.setAccessible(true);
                 Object mapObj = cf.get(null);
                 if (mapObj instanceof Map<?, ?>) {
-                    ((Map<?, ?>) mapObj).clear();
+                    synchronized (mapObj) {
+                        ((Map<?, ?>) mapObj).clear();
+                    }
                 }
             }
             String medName = Obfuscate.getFieldName("AndroidUtilities", "mediumTypeface");
@@ -479,6 +482,25 @@ public final class CustomFont {
         } catch (Throwable ignored) {}
     }
 
+    private static void restoreThemeTextPaints() {
+        runWithoutOverride(() -> {
+            java.util.List<Map.Entry<TextPaint, Object>> snapshot;
+            synchronized (SWEPT_ORIGINAL_TYPEFACES) {
+                if (SWEPT_ORIGINAL_TYPEFACES.isEmpty()) return;
+                snapshot = new java.util.ArrayList<>(SWEPT_ORIGINAL_TYPEFACES.entrySet());
+                SWEPT_ORIGINAL_TYPEFACES.clear();
+            }
+            for (Map.Entry<TextPaint, Object> entry : snapshot) {
+                TextPaint tp = entry.getKey();
+                if (tp == null) continue;
+                Object orig = entry.getValue();
+                try {
+                    tp.setTypeface(orig == NULL_TYPEFACE_SENTINEL ? null : (Typeface) orig);
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
     private static void applyToTextPaint(TextPaint tp) {
         Typeface cur = tp.getTypeface();
         Typeface target = null;
@@ -497,6 +519,11 @@ public final class CustomFont {
             }
         }
         if (target != null) {
+            synchronized (SWEPT_ORIGINAL_TYPEFACES) {
+                if (!SWEPT_ORIGINAL_TYPEFACES.containsKey(tp)) {
+                    SWEPT_ORIGINAL_TYPEFACES.put(tp, cur != null ? cur : NULL_TYPEFACE_SENTINEL);
+                }
+            }
             BYPASS.set(Boolean.TRUE);
             try {
                 tp.setTypeface(target);

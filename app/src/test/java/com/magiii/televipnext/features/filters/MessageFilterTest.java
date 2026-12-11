@@ -18,12 +18,17 @@ import com.magiii.televipnext.language.Keys;
 import org.junit.After;
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 public class MessageFilterTest {
@@ -487,5 +492,85 @@ public class MessageFilterTest {
 
         assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.Telegram, Keys.MessageFilters));
         assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.Nagram, Keys.MessageFilters));
+    }
+
+    @Test
+    public void decomposedBubbleRendererAndRevealStateHelpersWork() {
+        MessageFilterHooks.resetRevealedForTests();
+        try {
+            assertFalse(MessageFilterHooks.hasRevealedMessages());
+            int epoch0 = MessageFilterHooks.getRevealEpoch();
+            String key = MessageFilterHooks.revealKey(-100123L, 42);
+            assertEquals("-100123:42", key);
+
+            MessageFilterHooks.revealKeys(Collections.singletonList(key));
+            assertTrue(MessageFilterHooks.hasRevealedMessages());
+            assertTrue(MessageFilterHooks.isKeyRevealed(key));
+            assertTrue(MessageFilterHooks.getRevealEpoch() > epoch0);
+
+            MessageFilterHooks.unrevealKeys(Collections.singletonList(key));
+            assertFalse(MessageFilterHooks.hasRevealedMessages());
+            assertFalse(MessageFilterHooks.isKeyRevealed(key));
+
+            MatchResult ruleRes = new MatchResult(MatchKind.GLOBAL_RULE, "r1", "Promo Ads", 5L);
+            MessageFilterBubbleRenderer.CellFilterDecision dec = new MessageFilterBubbleRenderer.CellFilterDecision(
+                    true, false, false, MessageFilterConfig.MODE_COMPACT, ruleRes, Collections.singletonList(key));
+            assertTrue(dec.shouldMask);
+            assertFalse(dec.showRehidePill);
+            assertEquals(MessageFilterConfig.MODE_COMPACT, dec.displayMode);
+            assertEquals("Promo Ads", MessageFilterBubbleRenderer.formatShortReason(dec.result));
+            assertNull(MessageFilterBubbleRenderer.formatShortReason(null));
+            assertNull(MessageFilterBubbleRenderer.formatShortReason(MatchResult.NOT_MATCHED));
+
+            // Hit-box math with 8px slop around [100, 50, 140, 90]
+            assertTrue(MessageFilterBubbleRenderer.isInsideHitBox(100f, 50f, 140f, 90f, 8f, 120f, 70f));
+            assertTrue(MessageFilterBubbleRenderer.isInsideHitBox(100f, 50f, 140f, 90f, 8f, 92f, 98f));
+            assertFalse(MessageFilterBubbleRenderer.isInsideHitBox(100f, 50f, 140f, 90f, 8f, 91f, 70f));
+            assertFalse(MessageFilterBubbleRenderer.isInsideHitBox(100f, 50f, 140f, 90f, 8f, 120f, 99f));
+        } finally {
+            MessageFilterHooks.resetRevealedForTests();
+        }
+    }
+
+    @Test
+    public void decomposedFeedControllerMutationHeuristicsAndRebindFlagsWork() {
+        assertFalse(MessageFilterFeedController.couldMutateMessages(null));
+        assertFalse(MessageFilterFeedController.couldMutateMessages(new Object[0]));
+        assertFalse(MessageFilterFeedController.couldMutateMessages(new Object[]{"ui_only"}));
+        assertTrue(MessageFilterFeedController.couldMutateMessages(new Object[]{new ArrayList<>()}));
+        assertTrue(MessageFilterFeedController.couldMutateMessages(new Object[]{-100123L, Boolean.TRUE}));
+        assertTrue(MessageFilterFeedController.couldMutateMessages(new Object[]{10, 20}));
+        assertTrue(MessageFilterFeedController.couldMutateMessages(new Object[]{10, -100123L}));
+
+        State st = new State();
+        st.enabled = false;
+        st.quoteMaskEnabled = true;
+        st.blockShadowBannedReactions = true;
+        assertEquals(0, MessageFilterFeedController.computeExtensionRebindFlags(st));
+
+        st.enabled = true;
+        assertEquals(3, MessageFilterFeedController.computeExtensionRebindFlags(st));
+        st.blockShadowBannedReactions = false;
+        assertEquals(1, MessageFilterFeedController.computeExtensionRebindFlags(st));
+        st.quoteMaskEnabled = false;
+        assertEquals(0, MessageFilterFeedController.computeExtensionRebindFlags(st));
+
+        Object chatA = new Object();
+        Object chatB = new Object();
+        ChatFeedPruner.FeedViewState<Object> stateA1 = MessageFilterFeedController.getOrCreateFeedState(chatA);
+        ChatFeedPruner.FeedViewState<Object> stateA2 = MessageFilterFeedController.getOrCreateFeedState(chatA);
+        ChatFeedPruner.FeedViewState<Object> stateB = MessageFilterFeedController.getOrCreateFeedState(chatB);
+        assertSame(stateA1, stateA2);
+        assertNotSame(stateA1, stateB);
+
+        // Verify Arrays import is exercised via multi-key revealKeys batch
+        MessageFilterHooks.resetRevealedForTests();
+        try {
+            MessageFilterHooks.revealKeys(Arrays.asList("1:1", "1:2"));
+            assertTrue(MessageFilterHooks.isKeyRevealed("1:1"));
+            assertTrue(MessageFilterHooks.isKeyRevealed("1:2"));
+        } finally {
+            MessageFilterHooks.resetRevealedForTests();
+        }
     }
 }

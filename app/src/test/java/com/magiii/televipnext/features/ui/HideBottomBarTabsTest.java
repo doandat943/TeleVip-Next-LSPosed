@@ -246,4 +246,22 @@ public class HideBottomBarTabsTest {
         assertNotNull(r8News);
         assertEquals("F3", r8News.getName());
     }
+
+    @Test
+    public void compactBottomBarGateAndSafeEdgeSwipeBandWorkCorrectly() {
+        // Compact bottom bar MUST trigger applyToInstance even when 0 tabs are hidden
+        assertFalse(HideBottomBarTabs.shouldApplyBarChanges(false, false, false));
+        assertTrue(HideBottomBarTabs.shouldApplyBarChanges(false, false, true));
+
+        // Edge swipe side menu MUST stay clear of Android's <= 28dp system back edge
+        float density = 3.0f;
+        assertFalse(ChatListUxHooks.isSafeSideMenuSwipeStart(10f * density, 1080, density, false));
+        assertFalse(ChatListUxHooks.isSafeSideMenuSwipeStart(28f * density, 1080, density, false));
+        assertTrue(ChatListUxHooks.isSafeSideMenuSwipeStart(40f * density, 1080, density, false));
+        assertFalse(ChatListUxHooks.isSafeSideMenuSwipeStart(100f * density, 1080, density, false));
+
+        // RTL mirrors from right edge
+        assertFalse(ChatListUxHooks.isSafeSideMenuSwipeStart(1080 - 20f * density, 1080, density, true));
+        assertTrue(ChatListUxHooks.isSafeSideMenuSwipeStart(1080 - 45f * density, 1080, density, true));
+    }
 }

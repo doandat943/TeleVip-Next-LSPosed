@@ -5,6 +5,7 @@ import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -37,9 +38,9 @@ import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -125,7 +126,7 @@ public final class CleanLinksHooks {
                             || !(param.args[1] instanceof Uri)) {
                         return;
                     }
-                    pushOpenUrlCoreDepth();
+                    boolean proceedToOriginal = true;
                     try {
                         CleanLinksConfig.State cfg = CleanLinksConfig.load();
                         if (!cfg.enabled || Boolean.TRUE.equals(BYPASS_PREVIEW.get())) {
@@ -144,6 +145,7 @@ public final class CleanLinksHooks {
                             if (act != null) {
                                 final Object[] savedArgs = param.args.clone();
                                 final Member targetMember = param.method;
+                                proceedToOriginal = false;
                                 param.setResult(null);
                                 launchSafePreview(act, urlStr, cfg.cleanIncomingOpen, resolvedUrl -> {
                                     savedArgs[1] = Uri.parse(resolvedUrl);
@@ -163,12 +165,17 @@ public final class CleanLinksHooks {
 
                         if (cfg.openLinksExternally && shouldForceExternalBrowser(urlStr)) {
                             if (openViaExternalBrowser(browserCls, (Context) param.args[0], urlStr)) {
+                                proceedToOriginal = false;
                                 param.setResult(null);
                                 return;
                             }
                         }
                     } catch (Throwable t) {
                         Logger.e(t);
+                    } finally {
+                        if (proceedToOriginal) {
+                            pushOpenUrlCoreDepth();
+                        }
                     }
                 }
 
@@ -554,25 +561,23 @@ public final class CleanLinksHooks {
                     }
                 }
             }
-        }
-
-        // 3. Clean attached WebPage preview URL so Telegram generates a clean link preview
-        Object webPage = readMappedObject(paramsObj, "SendMessageParams", "webPage");
-        if (webPage != null) {
-            String wpUrl = readMappedString(webPage, "TLRPC$WebPage", "url");
-            if (wpUrl != null && !wpUrl.isEmpty()) {
-                String cleaned = UrlCleaner.cleanUrlDetailed(wpUrl, cfg.unwrapRedirects).url;
-                if (cleaned != null && !cleaned.equals(wpUrl)) {
-                    writeMappedObject(webPage, "TLRPC$WebPage", "url", cleaned);
+            // 3. Clean attached WebPage preview URL so Telegram generates a clean link preview
+            Object webPage = readMappedObject(paramsObj, "SendMessageParams", "webPage");
+            if (webPage != null) {
+                String wpUrl = readMappedString(webPage, "TLRPC$WebPage", "url");
+                if (wpUrl != null && !wpUrl.isEmpty()) {
+                    String cleaned = UrlCleaner.cleanUrlDetailed(wpUrl, cfg.unwrapRedirects).url;
+                    if (cleaned != null && !cleaned.equals(wpUrl)) {
+                        writeMappedObject(webPage, "TLRPC$WebPage", "url", cleaned);
+                    }
                 }
             }
         }
 
-        // 4. Optional Social Link Preview Fixer (skip secret chats via negative-shifted peer check)
+        // 4. Optional Social Link Preview Fixer (skip secret chats via Telegram's encrypted dialog bitmask)
         if (cfg.fixLinkPreviews) {
             long peer = MappedReflect.getLong(paramsObj, "SendMessageParams", "peer");
-            boolean isSecretChat = (peer >> 32) != 0 && peer > 0 && ((peer >> 32) > 0);
-            if (!isSecretChat) {
+            if (!isSecretChatDialogId(peer)) {
                 List<LinkPreviewFixer.Rule> rules = LinkPreviewFixer.parseRules(cfg.linkPreviewRules);
                 if (!rules.isEmpty()) {
                     for (String fieldKey : new String[]{"message", "caption"}) {
@@ -657,6 +662,16 @@ public final class CleanLinksHooks {
     }
 
     /**
+     * Telegram encodes secret (encrypted) chat dialog IDs with bit 62 set and sign bit clear
+     * ({@code 0x4000000000000000L | (chatId & 0xFFFFFFFFL)}). Modern user IDs {@code >= 2^32}
+     * do not have bit 62 set and must NOT be classified as secret chats.
+     */
+    public static boolean isSecretChatDialogId(long dialogId) {
+        return (dialogId & 0x4000000000000000L) != 0L
+                && (dialogId & 0x8000000000000000L) == 0L;
+    }
+
+    /**
      * Returns {@code true} when an HTTP(S) URL is an ordinary external web page (never Telegram
      * deep links, sign-in OAuth, Fragment, or payment hosts) eligible for external-browser routing.
      */
@@ -680,28 +695,58 @@ public final class CleanLinksHooks {
     }
 
     private static boolean openViaExternalBrowser(Class<?> browserCls, Context ctx, String url) {
-        if (browserCls == null || ctx == null || url == null) return false;
-        String extName = Obfuscate.getMethodName("Browser", "openInExternalBrowser");
-        if (extName == null || extName.isEmpty()) extName = "openInExternalBrowser";
-        Method m = ReflectHelper.findMethodExactIfExists(browserCls, extName, Context.class, String.class, boolean.class);
-        if (m == null) {
-            m = ReflectHelper.findMethodExactIfExists(browserCls, extName, Context.class, String.class);
-        }
-        if (m == null) return false;
-        try {
-            m.setAccessible(true);
-            BYPASS_PREVIEW.set(Boolean.TRUE);
-            if (m.getParameterCount() == 3) {
-                m.invoke(null, ctx, url, Boolean.FALSE);
-            } else {
-                m.invoke(null, ctx, url);
+        if (ctx == null || url == null || url.isEmpty()) return false;
+        Method m = findExternalBrowserMethod(browserCls);
+        if (m != null) {
+            try {
+                m.setAccessible(true);
+                BYPASS_PREVIEW.set(Boolean.TRUE);
+                int pc = m.getParameterCount();
+                if (pc == 4) {
+                    m.invoke(null, ctx, url, Boolean.FALSE, null);
+                } else if (pc == 3) {
+                    m.invoke(null, ctx, url, Boolean.FALSE);
+                } else {
+                    m.invoke(null, ctx, url);
+                }
+                return true;
+            } catch (Throwable ignored) {
+            } finally {
+                BYPASS_PREVIEW.remove();
             }
+        }
+        // Fallback when R8 renames/inlines all Browser.openInExternalBrowser overloads
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            if (!(ctx instanceof Activity)) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            ctx.startActivity(intent);
             return true;
         } catch (Throwable ignored) {
             return false;
-        } finally {
-            BYPASS_PREVIEW.remove();
         }
+    }
+
+    static Method findExternalBrowserMethod(Class<?> browserCls) {
+        if (browserCls == null) return null;
+        String extName = Obfuscate.getMethodName("Browser", "openInExternalBrowser");
+        String[] candidates = (extName != null && !extName.isEmpty() && !"openInExternalBrowser".equals(extName))
+                ? new String[]{extName, "openInExternalBrowser"}
+                : new String[]{"openInExternalBrowser"};
+        for (String name : candidates) {
+            Method m4 = ReflectHelper.findMethodExactIfExists(
+                    browserCls, name, Context.class, String.class, boolean.class, String.class);
+            if (m4 != null && Modifier.isStatic(m4.getModifiers())) return m4;
+            Method m3 = ReflectHelper.findMethodExactIfExists(
+                    browserCls, name, Context.class, String.class, boolean.class);
+            if (m3 != null && Modifier.isStatic(m3.getModifiers())) return m3;
+            Method m2 = ReflectHelper.findMethodExactIfExists(
+                    browserCls, name, Context.class, String.class);
+            if (m2 != null && Modifier.isStatic(m2.getModifiers())) return m2;
+        }
+        return null;
     }
 
     private static List<UrlCleaner.EntityRange> extractEntityRanges(List<?> entities) {
@@ -766,16 +811,16 @@ public final class CleanLinksHooks {
     // Helpers
     // -------------------------------------------------------------------------
 
-    private static int getOpenUrlCoreDepth() {
+    static int getOpenUrlCoreDepth() {
         Integer d = IN_OPEN_URL_CORE.get();
         return d != null ? d : 0;
     }
 
-    private static void pushOpenUrlCoreDepth() {
+    static void pushOpenUrlCoreDepth() {
         IN_OPEN_URL_CORE.set(getOpenUrlCoreDepth() + 1);
     }
 
-    private static void popOpenUrlCoreDepth() {
+    static void popOpenUrlCoreDepth() {
         int next = getOpenUrlCoreDepth() - 1;
         if (next <= 0) {
             IN_OPEN_URL_CORE.remove();
@@ -835,18 +880,6 @@ public final class CleanLinksHooks {
 
     private static int dp(Context ctx, float dp) {
         return Math.round(dp * ctx.getResources().getDisplayMetrics().density);
-    }
-
-    private static Field resolveField(Object obj, String classKey, String rawField) {
-        if (obj == null) return null;
-        Class<?> cls = obj.getClass();
-        String mapped = Obfuscate.getFieldName(classKey, rawField);
-        Field f = ReflectHelper.findFieldIfExists(cls, mapped);
-        if (f == null && !rawField.equals(mapped)) {
-            f = ReflectHelper.findFieldIfExists(cls, rawField);
-        }
-        if (f != null) f.setAccessible(true);
-        return f;
     }
 
     private static Object readMappedObject(Object obj, String classKey, String rawField) {

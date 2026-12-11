@@ -5,7 +5,6 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
-import android.os.Build;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
@@ -28,7 +27,9 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
@@ -53,8 +54,10 @@ public class ShowMediaFileSize {
     private static final float REACTIONS_BELOW_MIN_GAP_DP = 24f;
 
     private static final CachedMediaInfo NONE = new CachedMediaInfo(null, 0, false);
-    private static final WeakHashMap<Object, CachedMediaInfo> SIZE_CACHE = new WeakHashMap<>();
-    private static final WeakHashMap<Object, DurationPatch> PATCHED_DURATIONS = new WeakHashMap<>();
+    private static final Map<Object, CachedMediaInfo> SIZE_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, DurationPatch> PATCHED_DURATIONS =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private static final Paint BG_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final TextPaint TEXT_PAINT = new TextPaint(Paint.ANTI_ALIAS_FLAG);

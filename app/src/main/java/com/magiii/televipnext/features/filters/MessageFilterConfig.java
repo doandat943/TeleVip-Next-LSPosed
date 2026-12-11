@@ -8,7 +8,6 @@ import com.google.gson.JsonParser;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.logging.Logger;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -17,8 +16,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Persistent configuration, rule models, Anti-AD presets, and JSON Import/Export

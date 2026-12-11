@@ -1,5 +1,6 @@
 package com.magiii.televipnext.features.other;
 
+import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.View;
 
@@ -14,6 +15,7 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.virtuals.actionbar.SimpleTextView;
+import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.messenger.LocaleController;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
@@ -111,37 +113,94 @@ public class EditOnlineTextView {
                 return;
             }
 
-            boolean changed = applyTextToView(primaryStv, primaryView, targetText);
-            if (onlineTextViewArray.length > 1 && onlineTextViewArray[0] != null && onlineTextViewArray[0] != hideTarget) {
-                SimpleTextView collapsedStv = new SimpleTextView(onlineTextViewArray[0]);
-                View collapsedView = collapsedStv.getSimpleTextView();
-                if (collapsedView != null) {
-                    CharSequence collapsedCur = safeGetText(collapsedStv);
-                    if (originalText != null && TextUtils.equals(collapsedCur, originalText)) {
-                        if (applyTextToView(collapsedStv, collapsedView, targetText)) {
-                            changed = true;
-                        }
+            int mutedOfflineColor = resolveMutedOfflineColor();
+            boolean changed = applyTextToView(primaryStv, primaryView, targetText, mutedOfflineColor);
+            // Update ALL onlineTextViewArray slots (including [0] and [2..n] on newer Telegram builds)
+            for (int i = 0; i < onlineTextViewArray.length; i++) {
+                Object slot = onlineTextViewArray[i];
+                if (slot == null || slot == hideTarget) continue;
+                SimpleTextView slotStv = new SimpleTextView(slot);
+                View slotView = slotStv.getSimpleTextView();
+                if (slotView == null) continue;
+                CharSequence slotCur = safeGetText(slotStv);
+                if (slotCur != null && (TextUtils.equals(slotCur, originalText) || TextUtils.equals(slotCur, targetText))) {
+                    if (applyTextToView(slotStv, slotView, targetText, mutedOfflineColor)) {
+                        changed = true;
                     }
                 }
             }
 
             if (changed) {
-                profileActivity.needLayout(false);
+                if (primaryView.isInLayout()) {
+                    primaryView.post(() -> {
+                        try {
+                            profileActivity.needLayout(false);
+                        } catch (Throwable ignored) {}
+                    });
+                } else {
+                    profileActivity.needLayout(false);
+                }
             }
         } finally {
             IN_APPLY.remove();
         }
     }
 
-    private static boolean applyTextToView(SimpleTextView stv, View view, String targetText) {
+    private static boolean applyTextToView(SimpleTextView stv, View view, String targetText, int offlineColor) {
         CharSequence current = safeGetText(stv);
-        if (TextUtils.equals(current, targetText)) {
+        boolean textChanged = !TextUtils.equals(current, targetText);
+        if (textChanged) {
+            stv.setText(targetText);
+        }
+        boolean colorChanged = applyOfflineTextColor(stv, offlineColor);
+        if (!textChanged && !colorChanged) {
             return false;
         }
-        stv.setText(targetText);
-        view.requestLayout();
+        if (textChanged) {
+            if (view.isInLayout()) {
+                view.post(view::requestLayout);
+            } else {
+                view.requestLayout();
+            }
+        }
         view.invalidate();
         return true;
+    }
+
+    static int resolveMutedOfflineColor() {
+        try {
+            boolean light = Theme.isLight();
+            return light ? 0xFF707579 : 0xFF8E99A4;
+        } catch (Throwable ignored) {
+            return 0xFF8E99A4;
+        }
+    }
+
+    private static boolean applyOfflineTextColor(SimpleTextView stv, int targetColor) {
+        try {
+            TextPaint paint = stv.getTextPaint();
+            if (paint != null && paint.getColor() == targetColor) {
+                return false;
+            }
+            View rawView = stv.getSimpleTextView();
+            if (rawView != null) {
+                String mapped = Obfuscate.getMethodName("SimpleTextView", "setTextColor");
+                for (String n : new String[]{mapped, "setTextColor"}) {
+                    if (n == null || n.isEmpty()) continue;
+                    Method m = ReflectHelper.findMethodExactIfExists(rawView.getClass(), n, int.class);
+                    if (m != null) {
+                        m.setAccessible(true);
+                        m.invoke(rawView, targetColor);
+                        return true;
+                    }
+                }
+            }
+            if (paint != null) {
+                paint.setColor(targetColor);
+                return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     private static CharSequence safeGetText(SimpleTextView stv) {

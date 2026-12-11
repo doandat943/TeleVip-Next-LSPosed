@@ -1,7 +1,9 @@
 package com.magiii.televipnext.features.ui;
 
 import android.graphics.Canvas;
+import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.view.View;
 
 import com.magiii.televipnext.features.ui.PeerBadgeKind.Glyph;
 import com.magiii.televipnext.features.ui.PeerBadgeKind.Layer;
@@ -10,6 +12,8 @@ import com.magiii.televipnext.features.ui.PeerBadgeResolver.PeerSnapshot;
 import com.magiii.televipnext.features.ui.PeerBadgeResolver.ResolvedBadge;
 import com.magiii.televipnext.features.ui.PeerBadgesConfig.Config;
 import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.obfuscate.ObfuscationManager;
+import com.magiii.televipnext.obfuscate.struct.ClientObfuscationData;
 
 import org.junit.Test;
 
@@ -941,5 +945,143 @@ public class PeerBadgesTest {
         assertEquals(1, oversized.rowOfPill[1]);
         assertEquals(250f, oversized.rowWidths[0], 0.01f);
         assertEquals(60f, oversized.rowWidths[1], 0.01f);
+    }
+
+    // -------------------------------------------------------------------------
+    // Extracted PeerBadgeRenderer & PeerBadgeSnapshotExtractor unit tests
+    // -------------------------------------------------------------------------
+
+    @SuppressWarnings("unused")
+    private static class UnobfImageReceiver {
+        float imageX;
+        float overrideAlpha = 0.42f;
+        View parentView;
+        float getAlpha() { return overrideAlpha; }
+    }
+
+    @SuppressWarnings("unused")
+    private static class R8ImageReceiver {
+        float L0 = 10f;
+        float M0 = 20f;
+        float e1 = 0.35f;
+        View e;
+        float getAlpha() { return e1; }
+    }
+
+    @SuppressWarnings("unused")
+    private static class UnobfAvatarStoryParams {
+        float progressToSegments = 1f;
+        float alpha = 0.6f;
+        RectF originalAvatarRect;
+    }
+
+    @SuppressWarnings("unused")
+    private static class UniqueFloatAvatarStoryParams {
+        float u = 0.25f;
+        RectF F;
+    }
+
+    @SuppressWarnings("unused")
+    private static class R8MultiFloatAvatarStoryParams {
+        float e = 1f;
+        float u = 0.55f;
+        float B = 1f;
+        RectF F;
+    }
+
+    @Test
+    public void extractedRendererGeometryAndAlphaHelpersWorkDirectly() {
+        PeerBadgeRenderer.WrappedRowLayout layout =
+                PeerBadgeRenderer.computeWrappedRowLayout(new float[]{70f, 80f, 90f}, 2, 200f, 6f);
+        assertEquals(1, layout.rowCount);
+        assertEquals(2, layout.rowOfPill.length);
+        assertEquals(156f, layout.rowWidths[0], 0.01f);
+
+        assertFalse(PeerBadgeRenderer.resolveAvatarOnRight(20f, 100f, 1080f, false));
+        assertTrue(PeerBadgeRenderer.resolveAvatarOnRight(920f, 100f, 1080f, false));
+        assertTrue(PeerBadgeRenderer.resolveAvatarOnRight(0f, 100f, 120f, true));
+        assertFalse(PeerBadgeRenderer.resolveAvatarOnRight(0f, 100f, 120f, false));
+
+        assertEquals(20f + 16f * 0.85f, PeerBadgeRenderer.computeBadgeCenterY(20f, 16f, 500f), 0.01f);
+        assertEquals(17f, PeerBadgeRenderer.computeBadgeCenterY(-50f, 16f, 500f), 0.01f);
+        assertEquals(483f, PeerBadgeRenderer.computeBadgeCenterY(495f, 16f, 500f), 0.01f);
+
+        assertEquals(0.36f, PeerBadgeRenderer.combineAlpha(0.6f, 0.6f), 0.001f);
+        assertEquals(0, PeerBadgeRenderer.toPaintAlpha(-0.5f));
+        assertEquals(255, PeerBadgeRenderer.toPaintAlpha(1.5f));
+    }
+
+    @Test
+    public void snapshotExtractorResolvesR8AlphaAndBoundsViaMappedReflectAndSafeFallbacks() throws Exception {
+        // 1. Unobfuscated ImageReceiver resolves overrideAlpha directly
+        UnobfImageReceiver unobfIr = new UnobfImageReceiver();
+        Field unobfIrAlpha = PeerBadgeSnapshotExtractor.resolveImageReceiverAlphaField(UnobfImageReceiver.class);
+        assertNotNull(unobfIrAlpha);
+        assertEquals("overrideAlpha", unobfIrAlpha.getName());
+        assertEquals(0.42f, PeerBadgeSnapshotExtractor.readFloat(unobfIr, unobfIrAlpha, null, 1f), 0.001f);
+
+        // 2. R8 ImageReceiver with multiple floats safely avoids guessing a random float field
+        //    and syncs alpha accurately through ImageReceiver#getAlpha()F (kept across R8 builds)
+        R8ImageReceiver r8Ir = new R8ImageReceiver();
+        assertNull(PeerBadgeSnapshotExtractor.resolveImageReceiverAlphaField(R8ImageReceiver.class));
+        Method r8GetAlpha = PeerBadgeSnapshotExtractor.resolveImageReceiverAlphaGetter(R8ImageReceiver.class);
+        assertNotNull(r8GetAlpha);
+        assertEquals("getAlpha", r8GetAlpha.getName());
+        assertEquals(0.35f, PeerBadgeSnapshotExtractor.readFloat(r8Ir, null, r8GetAlpha, 1f), 0.001f);
+
+        // Unique View / RectF field-type fallbacks resolve obfuscated fields cleanly
+        Field r8ParentView = PeerBadgeSnapshotExtractor.findMappedOrUniqueField(
+                R8ImageReceiver.class, "ImageReceiver", "parentView", View.class);
+        assertNotNull(r8ParentView);
+        assertEquals("e", r8ParentView.getName());
+
+        Field r8OrigRect = PeerBadgeSnapshotExtractor.findMappedOrUniqueField(
+                R8MultiFloatAvatarStoryParams.class, "AvatarStoryParams", "originalAvatarRect", RectF.class);
+        assertNotNull(r8OrigRect);
+        assertEquals("F", r8OrigRect.getName());
+
+        // 3. AvatarStoryParams alpha: unobfuscated direct name, unique-float fallback, and safe multi-float null
+        UnobfAvatarStoryParams unobfParams = new UnobfAvatarStoryParams();
+        Field unobfParamsAlpha = PeerBadgeSnapshotExtractor.resolveParamsAlphaField(UnobfAvatarStoryParams.class);
+        assertNotNull(unobfParamsAlpha);
+        assertEquals("alpha", unobfParamsAlpha.getName());
+        assertEquals(0.6f, PeerBadgeSnapshotExtractor.readFloat(unobfParams, unobfParamsAlpha, null, 1f), 0.001f);
+
+        UniqueFloatAvatarStoryParams uniqueParams = new UniqueFloatAvatarStoryParams();
+        Field uniqueParamsAlpha = PeerBadgeSnapshotExtractor.resolveParamsAlphaField(UniqueFloatAvatarStoryParams.class);
+        assertNotNull(uniqueParamsAlpha);
+        assertEquals("u", uniqueParamsAlpha.getName());
+        assertEquals(0.25f, PeerBadgeSnapshotExtractor.readFloat(uniqueParams, uniqueParamsAlpha, null, 1f), 0.001f);
+
+        R8MultiFloatAvatarStoryParams r8Params = new R8MultiFloatAvatarStoryParams();
+        assertNull(PeerBadgeSnapshotExtractor.resolveParamsAlphaField(R8MultiFloatAvatarStoryParams.class));
+        assertEquals(1f, PeerBadgeSnapshotExtractor.readFloat(r8Params, null, null, 1f), 0.001f);
+
+        // 4. When AutoMapping supplies R8 field mappings, MappedReflect resolves both fields directly
+        Field dataField = ObfuscationManager.class.getDeclaredField("currentClientData");
+        dataField.setAccessible(true);
+        Object prevData = dataField.get(null);
+        try {
+            ClientObfuscationData mapped = ClientObfuscationData.parse(
+                    "{\"fields\":["
+                            + "{\"c\":\"ImageReceiver\",\"o\":\"overrideAlpha\",\"r\":\"e1\"},"
+                            + "{\"c\":\"AvatarStoryParams\",\"o\":\"alpha\",\"r\":\"u\"}"
+                            + "]}",
+                    null);
+            assertNotNull(mapped);
+            dataField.set(null, mapped);
+
+            Field mappedIrAlpha = PeerBadgeSnapshotExtractor.resolveImageReceiverAlphaField(R8ImageReceiver.class);
+            assertNotNull(mappedIrAlpha);
+            assertEquals("e1", mappedIrAlpha.getName());
+            assertEquals(0.35f, PeerBadgeSnapshotExtractor.readFloat(r8Ir, mappedIrAlpha, null, 1f), 0.001f);
+
+            Field mappedParamsAlpha = PeerBadgeSnapshotExtractor.resolveParamsAlphaField(R8MultiFloatAvatarStoryParams.class);
+            assertNotNull(mappedParamsAlpha);
+            assertEquals("u", mappedParamsAlpha.getName());
+            assertEquals(0.55f, PeerBadgeSnapshotExtractor.readFloat(r8Params, mappedParamsAlpha, null, 1f), 0.001f);
+        } finally {
+            dataField.set(null, prevData);
+        }
     }
 }

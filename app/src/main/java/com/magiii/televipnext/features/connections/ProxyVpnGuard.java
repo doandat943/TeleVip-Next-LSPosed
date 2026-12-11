@@ -1,6 +1,7 @@
 package com.magiii.televipnext.features.connections;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -17,6 +18,7 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 
 /**
  * Automatically pauses Telegram's MTProto/SOCKS proxy while an Android system VPN is connected
@@ -54,7 +56,10 @@ public final class ProxyVpnGuard {
     }
 
     public static void init() {
-        if (initialized) return;
+        if (initialized) {
+            reconcileNow();
+            return;
+        }
         initialized = true;
         try {
             Context ctx = ApplicationLoaderHook.getApplicationContext();
@@ -88,16 +93,27 @@ public final class ProxyVpnGuard {
         }
     }
 
+    /** Reconciles proxy state immediately (e.g. when the user toggles the guard OFF while paused). */
+    public static void reconcileNow() {
+        try {
+            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            if (ctx == null) return;
+            ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return;
+            reconcileVpnState(isAnyVpnActive(cm));
+        } catch (Throwable ignored) {}
+    }
+
     private static void reconcileVpnState(boolean vpnActive) {
         try {
-            boolean curProxy = readSharedConfigProxyEnabled();
+            boolean curProxy = readProxyEnabled();
             Transition tr = computeTransition(isEnabled(), vpnActive, curProxy, pausedByVpn);
             if (tr == Transition.PAUSE_PROXY) {
                 pausedByVpn = true;
-                writeSharedConfigProxyEnabled(false);
+                applyProxyEnabled(false);
             } else if (tr == Transition.RESTORE_PROXY) {
                 pausedByVpn = false;
-                writeSharedConfigProxyEnabled(true);
+                applyProxyEnabled(true);
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -117,41 +133,154 @@ public final class ProxyVpnGuard {
         return false;
     }
 
-    private static boolean readSharedConfigProxyEnabled() {
+    private static boolean readProxyEnabled() {
         try {
             Class<?> scCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
-            if (scCls == null) return false;
-            String fName = Obfuscate.getFieldName("SharedConfig", "proxyEnabled");
-            Field f = ReflectHelper.findFieldIfExists(scCls, fName);
-            if (f == null) f = ReflectHelper.findFieldIfExists(scCls, "proxyEnabled");
-            if (f != null && f.getType() == boolean.class) {
-                f.setAccessible(true);
-                return f.getBoolean(null);
+            if (scCls != null) {
+                String mName = Obfuscate.getMethodName("SharedConfig", "isProxyEnabled");
+                for (String n : new String[]{mName, "isProxyEnabled"}) {
+                    if (n == null || n.isEmpty()) continue;
+                    Method m = ReflectHelper.findMethodExactIfExists(scCls, n);
+                    if (m != null && Modifier.isStatic(m.getModifiers()) && m.getReturnType() == boolean.class) {
+                        return Boolean.TRUE.equals(m.invoke(null));
+                    }
+                }
+                String fName = Obfuscate.getFieldName("SharedConfig", "proxyEnabled");
+                Field f = ReflectHelper.findFieldIfExists(scCls, fName);
+                if (f == null) f = ReflectHelper.findFieldIfExists(scCls, "proxyEnabled");
+                if (f != null && f.getType() == boolean.class) {
+                    f.setAccessible(true);
+                    return f.getBoolean(null);
+                }
+            }
+        } catch (Throwable ignored) {}
+        // R8-proof fallback: Telegram persists proxy_enabled in global mainconfig SharedPreferences
+        try {
+            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            if (ctx != null) {
+                return ctx.getSharedPreferences("mainconfig", Context.MODE_PRIVATE)
+                        .getBoolean("proxy_enabled", false);
             }
         } catch (Throwable ignored) {}
         return false;
     }
 
-    private static void writeSharedConfigProxyEnabled(boolean enabled) {
+    private static void applyProxyEnabled(boolean enabled) {
         try {
+            // 1. Update SharedConfig.proxyEnabled + mainconfig SharedPreferences so UI & reconnect state stay in sync
             Class<?> scCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
-            if (scCls == null) return;
-            String fName = Obfuscate.getFieldName("SharedConfig", "proxyEnabled");
-            Field f = ReflectHelper.findFieldIfExists(scCls, fName);
-            if (f == null) f = ReflectHelper.findFieldIfExists(scCls, "proxyEnabled");
-            if (f == null || f.getType() != boolean.class) return;
-            f.setAccessible(true);
-            f.setBoolean(null, enabled);
+            if (scCls != null) {
+                String fName = Obfuscate.getFieldName("SharedConfig", "proxyEnabled");
+                Field f = ReflectHelper.findFieldIfExists(scCls, fName);
+                if (f == null) f = ReflectHelper.findFieldIfExists(scCls, "proxyEnabled");
+                if (f != null && f.getType() == boolean.class) {
+                    f.setAccessible(true);
+                    f.setBoolean(null, enabled);
+                }
+            }
+            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            String addr = "";
+            int port = 0;
+            String user = "";
+            String pass = "";
+            String secret = "";
+            if (ctx != null) {
+                SharedPreferences sp = ctx.getSharedPreferences("mainconfig", Context.MODE_PRIVATE);
+                sp.edit().putBoolean("proxy_enabled", enabled).apply();
+                if (enabled) {
+                    addr = sp.getString("proxy_ip", "");
+                    port = sp.getInt("proxy_port", 1080);
+                    user = sp.getString("proxy_user", "");
+                    pass = sp.getString("proxy_pass", "");
+                    secret = sp.getString("proxy_secret", "");
+                }
+            }
 
-            String saveName = Obfuscate.getMethodName("SharedConfig", "saveConfig");
-            Method saveM = ReflectHelper.findMethodExactIfExists(scCls, saveName);
-            if (saveM == null) saveM = ReflectHelper.findMethodExactIfExists(scCls, "saveConfig");
-            if (saveM != null) {
-                saveM.setAccessible(true);
-                saveM.invoke(null);
+            // 2. Apply live to native MTProto sockets via ConnectionsManager.setProxySettings / native_setProxySettings
+            applyNativeProxySettings(scCls, enabled, addr, port, user, pass, secret);
+
+            if (scCls != null) {
+                String saveName = Obfuscate.getMethodName("SharedConfig", "saveConfig");
+                Method saveM = ReflectHelper.findMethodExactIfExists(scCls, saveName);
+                if (saveM == null) saveM = ReflectHelper.findMethodExactIfExists(scCls, "saveConfig");
+                if (saveM != null) {
+                    saveM.setAccessible(true);
+                    saveM.invoke(null);
+                }
             }
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    static boolean applyNativeProxySettings(
+            Class<?> scCls, boolean enabled, String addr, int port, String user, String pass, String secret) {
+        Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
+        if (cmCls == null) return false;
+        String safeAddr = enabled && addr != null ? addr : "";
+        int safePort = enabled ? port : 0;
+        String safeUser = enabled && user != null ? user : "";
+        String safePass = enabled && pass != null ? pass : "";
+        String safeSecret = enabled && secret != null ? secret : "";
+
+        // Path A: Telegram 13.4+ static ConnectionsManager.setProxySettings(boolean, ProxyInfo)
+        try {
+            for (Method m : cmCls.getDeclaredMethods()) {
+                if (!Modifier.isStatic(m.getModifiers()) || !"setProxySettings".equals(m.getName())) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length == 2 && pt[0] == boolean.class && !pt[1].isPrimitive()) {
+                    Object currentProxy = enabled ? resolveSharedConfigCurrentProxy(scCls, pt[1]) : null;
+                    if (!enabled || currentProxy != null) {
+                        m.setAccessible(true);
+                        m.invoke(null, enabled, currentProxy);
+                        return true;
+                    }
+                } else if (pt.length == 6 && pt[0] == boolean.class && pt[1] == String.class
+                        && pt[2] == int.class && pt[3] == String.class
+                        && pt[4] == String.class && pt[5] == String.class) {
+                    m.setAccessible(true);
+                    m.invoke(null, enabled, safeAddr, safePort, safeUser, safePass, safeSecret);
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        // Path B: Direct JNI native_setProxySettings(int account, String addr, int port, String user, String pass, String secret)
+        try {
+            Method nativeM = ReflectHelper.findMethodExactIfExists(
+                    cmCls, "native_setProxySettings",
+                    int.class, String.class, int.class, String.class, String.class, String.class);
+            if (nativeM != null && Modifier.isStatic(nativeM.getModifiers())) {
+                nativeM.setAccessible(true);
+                for (int account = 0; account < 4; account++) {
+                    nativeM.invoke(null, account, safeAddr, safePort, safeUser, safePass, safeSecret);
+                }
+                return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private static Object resolveSharedConfigCurrentProxy(Class<?> scCls, Class<?> proxyInfoCls) {
+        if (scCls == null || proxyInfoCls == null) return null;
+        try {
+            String mapped = Obfuscate.getFieldName("SharedConfig", "currentProxy");
+            for (String n : new String[]{mapped, "currentProxy"}) {
+                if (n == null || n.isEmpty()) continue;
+                Field f = ReflectHelper.findFieldIfExists(scCls, n);
+                if (f != null && Modifier.isStatic(f.getModifiers()) && proxyInfoCls.isAssignableFrom(f.getType())) {
+                    f.setAccessible(true);
+                    return f.get(null);
+                }
+            }
+            for (Field f : scCls.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) && f.getType() == proxyInfoCls) {
+                    f.setAccessible(true);
+                    Object v = f.get(null);
+                    if (v != null) return v;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
     }
 }

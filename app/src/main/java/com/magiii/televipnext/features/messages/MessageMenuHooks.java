@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -55,6 +56,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Hooks {@code ChatActivity#fillMessageMenu}, {@code processSelectedOption}, and the chat overflow
@@ -88,14 +91,23 @@ public final class MessageMenuHooks {
     /** Signed-byte menu ID (-128..-2) for R8 ActionBarMenuItem narrowing compatibility. */
     public static final int ID_CHAT_MENU_BOOKMARKS = -114;
 
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final class MainHandlerHolder {
+        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
+    }
+
+    private static final ExecutorService MENU_IO_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "TeleVipNext-MsgMenuIO");
+        t.setDaemon(true);
+        return t;
+    });
+
     private static volatile boolean initialized = false;
     private static final Set<Class<?>> HOOKED_CLICK_CLASSES =
             Collections.synchronizedSet(new HashSet<>());
 
     private static volatile WeakReference<Object> lastMsgObjRef;
     private static volatile long lastDialogId;
-    private static volatile int lastAccount;
+    private static volatile int lastAccount = -1;
 
     private MessageMenuHooks() {}
 
@@ -179,8 +191,9 @@ public final class MessageMenuHooks {
                         long selfId = UserConfig.getInstance(account).getClientUserId();
                         String text = extractMessageText(rawMsgObj);
                         boolean hasText = !TextUtils.isEmpty(text);
-                        boolean hasCachedMedia = (cfg.deleteFromCache || cfg.saveCoverArt)
-                                && ForwardAsCopyHelper.resolveLocalMediaFile(account, rawMsgObj) != null;
+                        // Avoid UI-thread disk stat() on every message tap: inspect in-memory TLRPC$Message.media
+                        boolean hasMedia = hasDownloadableMediaInMemory(rawMsgObj);
+                        boolean hasAudioOrVideo = hasAudioOrVideoDocumentInMemory(rawMsgObj);
 
                         if (cfg.saveToSavedMessages && selfId != 0L && dialogId != selfId) {
                             addMenuEntry(items, options, icons, OPTION_SAVE_TO_SAVED,
@@ -207,7 +220,7 @@ public final class MessageMenuHooks {
                                     Translator.get(Keys.MsgMenuReplyInPrivate),
                                     "msg_reply", "msg_message");
                         }
-                        if (cfg.deleteFromCache && hasCachedMedia) {
+                        if (cfg.deleteFromCache && hasMedia) {
                             addMenuEntry(items, options, icons, OPTION_DELETE_FROM_CACHE,
                                     Translator.get(Keys.MsgMenuDeleteFromCache),
                                     "msg_clear", "msg_delete");
@@ -228,7 +241,7 @@ public final class MessageMenuHooks {
                                     Translator.get(Keys.MsgMenuForwardPlainText),
                                     "msg_forward", "msg_copy");
                         }
-                        if (cfg.saveCoverArt && hasCachedMedia) {
+                        if (cfg.saveCoverArt && hasAudioOrVideo) {
                             addMenuEntry(items, options, icons, OPTION_SAVE_COVER_ART,
                                     Translator.get(Keys.MsgMenuSaveCoverArt),
                                     "msg_gallery", "msg_download");
@@ -266,7 +279,8 @@ public final class MessageMenuHooks {
 
                         Object chatFrag = param.thisObject;
                         ChatActivity chat = new ChatActivity(chatFrag);
-                        int account = chat.getCurrentAccount();
+                        int rawAccount = MappedReflect.getInt(chatFrag, "BaseFragment", "currentAccount", -1);
+                        int account = resolveAccountSafe(rawAccount, lastAccount);
                         long dialogId = chat.getDialogId();
                         Object rawMsgObj = null;
                         try {
@@ -279,7 +293,6 @@ public final class MessageMenuHooks {
                             rawMsgObj = lastMsgObjRef.get();
                         }
                         if (dialogId == 0L) dialogId = lastDialogId;
-                        if (account == 0 && lastAccount != 0) account = lastAccount;
                         if (rawMsgObj == null) return;
 
                         final Object fChat = chatFrag;
@@ -287,7 +300,7 @@ public final class MessageMenuHooks {
                         final int fAcc = account;
                         final long fDid = dialogId;
 
-                        MAIN.post(() -> handleOption(opt, fChat, fMsg, fAcc, fDid));
+                        MainHandlerHolder.INSTANCE.post(() -> handleOption(opt, fChat, fMsg, fAcc, fDid));
                     } catch (Throwable t) {
                         Logger.e(t);
                     }
@@ -354,7 +367,7 @@ public final class MessageMenuHooks {
                         long dialogId = chat.getDialogId();
                         Activity act = Utils.getCurrentActivity();
                         if (act == null || act.isFinishing()) return;
-                        MAIN.post(() -> MessageBookmarksSheet.show(act, account, dialogId,
+                        MainHandlerHolder.INSTANCE.post(() -> MessageBookmarksSheet.show(act, account, dialogId,
                                 entry -> {
                                     if (entry.dialogId == dialogId) {
                                         chat.scrollToMessageId(entry.messageId, 0, true, 0, true, 0);
@@ -419,18 +432,21 @@ public final class MessageMenuHooks {
                 break;
             }
             case OPTION_DELETE_FROM_CACHE: {
-                File f = ForwardAsCopyHelper.resolveLocalMediaFile(account, rawMsgObj);
-                if (f != null && f.exists()) {
-                    long bytes = f.length();
-                    if (f.delete()) {
-                        showToast(act, String.format(Locale.getDefault(),
-                                Translator.get(Keys.MsgMenuDeletedCacheToast), formatSize(bytes)));
+                final WeakReference<Activity> actRef = new WeakReference<>(act);
+                MENU_IO_EXECUTOR.execute(() -> {
+                    File f = ForwardAsCopyHelper.resolveLocalMediaFile(account, rawMsgObj);
+                    final String toastMsg;
+                    if (f != null && f.exists()) {
+                        long bytes = f.length();
+                        toastMsg = f.delete()
+                                ? String.format(Locale.getDefault(),
+                                        Translator.get(Keys.MsgMenuDeletedCacheToast), formatSize(bytes))
+                                : Translator.get(Keys.MsgMenuActionFailed);
                     } else {
-                        showToast(act, Translator.get(Keys.MsgMenuActionFailed));
+                        toastMsg = Translator.get(Keys.MsgMenuNoCachedFile);
                     }
-                } else {
-                    showToast(act, Translator.get(Keys.MsgMenuNoCachedFile));
-                }
+                    MainHandlerHolder.INSTANCE.post(() -> showToast(actRef.get(), toastMsg));
+                });
                 break;
             }
             case OPTION_BOOKMARK_MESSAGE: {
@@ -463,9 +479,14 @@ public final class MessageMenuHooks {
                 break;
             }
             case OPTION_SAVE_COVER_ART: {
-                File f = ForwardAsCopyHelper.resolveLocalMediaFile(account, rawMsgObj);
-                boolean saved = act != null && f != null && f.exists() && extractAndSaveCoverArt(act, f);
-                showToast(act, Translator.get(saved ? Keys.MsgMenuCoverSavedToast : Keys.MsgMenuCoverNotFoundToast));
+                final Context appCtx = act != null ? act.getApplicationContext() : null;
+                final WeakReference<Activity> actRef = new WeakReference<>(act);
+                MENU_IO_EXECUTOR.execute(() -> {
+                    File f = ForwardAsCopyHelper.resolveLocalMediaFile(account, rawMsgObj);
+                    boolean saved = appCtx != null && f != null && f.exists() && extractAndSaveCoverArt(appCtx, f);
+                    String toastMsg = Translator.get(saved ? Keys.MsgMenuCoverSavedToast : Keys.MsgMenuCoverNotFoundToast);
+                    MainHandlerHolder.INSTANCE.post(() -> showToast(actRef.get(), toastMsg));
+                });
                 break;
             }
             case OPTION_HIDE_FOR_ME: {
@@ -531,7 +552,7 @@ public final class MessageMenuHooks {
             String getInst = Obfuscate.getMethodName("SendMessagesHelper", "getInstance");
             Object smh = ReflectHelper.callStaticMethod(smhCls, getInst, account);
             if (smh == null) return false;
-            String ofName = Obfuscate.getMethodName("SendMessageParams", "of");
+            String ofName = Obfuscate.getMethodName("SendMessageParams", "ofText");
             Object params = null;
             for (Method m : paramsCls.getDeclaredMethods()) {
                 if (!Modifier.isStatic(m.getModifiers())) continue;
@@ -554,7 +575,9 @@ public final class MessageMenuHooks {
             if (params == null) return false;
             String sendM = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageParams");
             Method sm = ReflectHelper.findMethodExactIfExists(smhCls, sendM, paramsCls);
-            if (sm == null) sm = ReflectHelper.findMethodExactIfExists(smhCls, "sendMessage", paramsCls);
+            if (sm == null && !"sendMessage".equals(sendM)) {
+                sm = ReflectHelper.findMethodExactIfExists(smhCls, "sendMessage", paramsCls);
+            }
             if (sm == null) return false;
             sm.setAccessible(true);
             sm.invoke(smh, params);
@@ -585,8 +608,10 @@ public final class MessageMenuHooks {
             android.content.ContentValues cv = new android.content.ContentValues();
             cv.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name);
             cv.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-            cv.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH,
-                    android.os.Environment.DIRECTORY_PICTURES + "/Telegram");
+            if (Build.VERSION.SDK_INT >= 29) {
+                cv.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH,
+                        android.os.Environment.DIRECTORY_PICTURES + "/Telegram");
+            }
             android.net.Uri uri = ctx.getContentResolver().insert(
                     android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
             if (uri == null) return false;
@@ -774,6 +799,50 @@ public final class MessageMenuHooks {
         return null;
     }
 
+    /**
+     * Resolves the fragment's account slot without conflating valid Account {@code 0} with a missing
+     * account ({@code < 0}).
+     */
+    static int resolveAccountSafe(int fragmentAccount, int fallbackAccount) {
+        if (fragmentAccount >= 0) return fragmentAccount;
+        return Math.max(0, fallbackAccount);
+    }
+
+    private static boolean hasDownloadableMediaInMemory(Object rawMsgObj) {
+        if (rawMsgObj == null) return false;
+        Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
+        if (owner == null) return false;
+        Object media = MappedReflect.getObject(owner, "TLRPC$Message", "media");
+        if (media == null) return false;
+        return !ClassLoad.isTlInstance(media, ClassNames.TLRPC_MESSAGE_MEDIA_EMPTY, "TL_messageMediaEmpty")
+                && !ClassLoad.isTlInstance(media, ClassNames.TLRPC_MESSAGE_MEDIA_WEBPAGE, "TL_messageMediaWebPage");
+    }
+
+    private static boolean hasAudioOrVideoDocumentInMemory(Object rawMsgObj) {
+        if (rawMsgObj == null) return false;
+        Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
+        if (owner == null) return false;
+        Object media = MappedReflect.getObject(owner, "TLRPC$Message", "media");
+        if (media == null) return false;
+        Object doc = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
+        if (doc == null) return false;
+        String mime = MappedReflect.getString(doc, "TLRPC$Document", "mime_type");
+        if (mime != null && (mime.startsWith("audio/") || mime.startsWith("video/"))) {
+            return true;
+        }
+        Object attrs = MappedReflect.getObject(doc, "TLRPC$Document", "attributes");
+        if (attrs instanceof List<?>) {
+            for (Object attr : (List<?>) attrs) {
+                if (attr == null) continue;
+                if (ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO, "TL_documentAttributeAudio")
+                        || ClassLoad.isTlInstance(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, "TL_documentAttributeVideo")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private static String extractMessageText(Object rawMsgObj) {
         if (rawMsgObj == null) return "";
         Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
@@ -857,7 +926,7 @@ public final class MessageMenuHooks {
 
     private static void showToast(Context ctx, String msg) {
         if (ctx == null || TextUtils.isEmpty(msg)) return;
-        MAIN.post(() -> {
+        MainHandlerHolder.INSTANCE.post(() -> {
             try {
                 Toast.makeText(ctx.getApplicationContext(), msg, Toast.LENGTH_SHORT).show();
             } catch (Throwable ignored) {}

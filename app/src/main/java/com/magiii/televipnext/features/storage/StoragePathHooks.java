@@ -67,6 +67,7 @@ public final class StoragePathHooks {
 
     private static final ThreadLocal<Integer> IN_MEDIA_SAVE = new ThreadLocal<>();
     private static final ThreadLocal<String> SAVE_CHAT_NAME = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> IN_CR_INSERT = new ThreadLocal<>();
 
     private StoragePathHooks() {}
 
@@ -397,10 +398,14 @@ public final class StoragePathHooks {
     }
 
     private static void installContentResolverInsertHook() {
+        // MediaStore.MediaColumns.RELATIVE_PATH and MediaStore.Downloads require API 29+ (Android 10)
+        if (Build.VERSION.SDK_INT < 29) return;
+
         BaseMethodHook insertHook = new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (getSaveDepth() <= 0) return;
+                if (Build.VERSION.SDK_INT < 29) return;
+                if (getSaveDepth() <= 0 || Boolean.TRUE.equals(IN_CR_INSERT.get())) return;
                 StoragePathConfig.State cfg = StoragePathConfig.load();
                 if (!cfg.enabled || !cfg.smartSaveEnabled) return;
                 if (param.args == null || param.args.length < 2
@@ -413,6 +418,7 @@ public final class StoragePathHooks {
                 String uriStr = uri.toString();
                 if (!uriStr.startsWith("content://media/")) return;
 
+                IN_CR_INSERT.set(Boolean.TRUE);
                 try {
                     String chatName = SAVE_CHAT_NAME.get();
                     if ((chatName == null || chatName.isEmpty()) && cfg.organizeByChat) {
@@ -443,15 +449,25 @@ public final class StoragePathHooks {
                     Logger.e(t);
                 }
             }
+
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                IN_CR_INSERT.remove();
+            }
         };
 
+        // On Android 11+ (API 30+), 2-arg insert(Uri, ContentValues) delegates to 3-arg insert(Uri, ContentValues, Bundle).
+        // Hook ONLY the canonical overload for the current SDK to avoid double-hooking and redundant work.
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                Method m3 = ContentResolver.class.getDeclaredMethod("insert", Uri.class, ContentValues.class, Bundle.class);
+                HMethod.hookMethod(m3, insertHook);
+                return;
+            } catch (Throwable ignored) {}
+        }
         try {
             Method m2 = ContentResolver.class.getDeclaredMethod("insert", Uri.class, ContentValues.class);
             HMethod.hookMethod(m2, insertHook);
-        } catch (Throwable ignored) {}
-        try {
-            Method m3 = ContentResolver.class.getDeclaredMethod("insert", Uri.class, ContentValues.class, Bundle.class);
-            HMethod.hookMethod(m3, insertHook);
         } catch (Throwable ignored) {}
     }
 

@@ -120,12 +120,6 @@ public final class CleanLinksConfig {
         loadCustomClearUrlsIntoEngine();
     }
 
-    public static String getCustomClearUrlsJson() {
-        if (!ConfigPreferences.isInitialized()) return "";
-        String s = ConfigPreferences.getString(Keys.ClearUrlsCustomRules);
-        return s != null ? s : "";
-    }
-
     public static void loadCustomClearUrlsIntoEngine() {
         if (!ConfigPreferences.isInitialized()) return;
         String raw = ConfigPreferences.getString(Keys.ClearUrlsCustomRules);

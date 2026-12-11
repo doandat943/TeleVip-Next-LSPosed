@@ -22,10 +22,6 @@ public class HideSeen {
         GhostRpcClassifier.allowRequest(req);
     }
 
-    static boolean consumeAllowedReadRequest(Object req) {
-        return GhostRpcClassifier.consumeAllowedRequest(req);
-    }
-
     public static boolean isHideSeenEnabled() {
         return GhostPolicy.isHideReadPotentiallyActive();
     }
@@ -99,14 +95,6 @@ public class HideSeen {
         }
     }
 
-    public static boolean isTLMessagesReadHistoryRequest(Object object) {
-        return ClassLoad.isTlInstance(object, ClassNames.TL_MESSAGES_READ_HISTORY, "TL_messages_readHistory");
-    }
-
-    public static boolean isTLChannelsReadHistoryRequest(Object object) {
-        return ClassLoad.isTlInstance(object, ClassNames.TL_CHANNELS_READ_HISTORY, "TL_channels_readHistory");
-    }
-
     public static boolean isReadMessageRequest(Object object) {
         if (object == null) return false;
         int account = 0;
@@ -133,17 +121,5 @@ public class HideSeen {
         if (privateHide) return !isChannelOrGroup;
         if (channelHide) return isChannelOrGroup;
         return false;
-    }
-
-    static boolean isChannelOrGroupInputPeer(Object rawPeer) {
-        if (rawPeer == null) return false;
-        long channelId = GhostPeerResolver.readMappedLong(rawPeer, "TLRPC$InputPeer", "channel_id");
-        long chatId = GhostPeerResolver.readMappedLong(rawPeer, "TLRPC$InputPeer", "chat_id");
-        return channelId > 0L || chatId > 0L;
-    }
-
-    public static Long getDialogId(TLRPC.InputPeer peer) {
-        if (peer == null || peer.getInputPeer() == null) return 0L;
-        return GhostPeerResolver.dialogIdFromInputPeer(peer.getInputPeer(), UserConfig.getSelectedAccount());
     }
 }

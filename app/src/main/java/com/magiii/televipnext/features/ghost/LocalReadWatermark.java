@@ -17,7 +17,6 @@ import com.magiii.televipnext.virtuals.sqlite.SQLitePreparedStatement;
 import com.magiii.televipnext.virtuals.messenger.DispatchQueue;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
@@ -1376,20 +1375,6 @@ public final class LocalReadWatermark {
             }
         }
         return cachedDialogsNeedReloadId;
-    }
-
-    private static Field resolveMappedField(Object obj, String classKey, String rawName) {
-        if (obj == null) return null;
-        Class<?> cls = obj.getClass();
-        String mapped = Obfuscate.getFieldName(classKey, rawName);
-        Field f = mapped != null ? ReflectHelper.findFieldIfExists(cls, mapped) : null;
-        if (f == null && !rawName.equals(mapped)) {
-            f = ReflectHelper.findFieldIfExists(cls, rawName);
-        }
-        if (f != null) {
-            f.setAccessible(true);
-        }
-        return f;
     }
 
     private static Object readMappedObject(Object obj, String classKey, String rawName) {

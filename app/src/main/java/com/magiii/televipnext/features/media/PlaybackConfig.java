@@ -88,6 +88,7 @@ public final class PlaybackConfig {
         if (ConfigManager.playbackPack != null) {
             ConfigManager.playbackPack.setEnable(norm.enabled);
         }
+        PlaybackHooks.syncBestQualityPref();
     }
 
     public static boolean isEnabled() {

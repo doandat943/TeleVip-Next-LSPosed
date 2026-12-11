@@ -28,7 +28,9 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class AutoReplyHooks {
 
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final class MainHandlerHolder {
+        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
+    }
     private static final Map<String, Long> LAST_REPLY_MS = new ConcurrentHashMap<>();
     private static volatile boolean initialized = false;
 
@@ -92,7 +94,7 @@ public final class AutoReplyHooks {
                             final String reply = cfg.replyText.trim();
                             final int fAcc = account;
                             final long fDid = dialogId;
-                            MAIN.postDelayed(() -> sendPlainText(fAcc, fDid, reply), 900L);
+                            MainHandlerHolder.INSTANCE.postDelayed(() -> sendPlainText(fAcc, fDid, reply), 900L);
                         }
                     } catch (Throwable t) {
                         Logger.e(t);
@@ -108,12 +110,28 @@ public final class AutoReplyHooks {
     private static long resolveDialogId(Object rawMsgObj, Object owner) {
         try {
             String mName = Obfuscate.getMethodName("MessageObject", "getDialogId");
-            Method m = ReflectHelper.findMethodExactIfExists(rawMsgObj.getClass(), mName);
-            if (m != null) {
-                Object r = m.invoke(rawMsgObj);
-                if (r instanceof Long && (Long) r != 0L) return (Long) r;
+            for (String candidate : new String[]{mName, "getDialogId"}) {
+                if (candidate == null || candidate.isEmpty()) continue;
+                Method m0 = ReflectHelper.findMethodExactIfExists(rawMsgObj.getClass(), candidate);
+                if (m0 != null && !Modifier.isStatic(m0.getModifiers()) && m0.getReturnType() == long.class) {
+                    Object r = m0.invoke(rawMsgObj);
+                    if (r instanceof Long && (Long) r != 0L) return (Long) r;
+                }
+                if (owner != null) {
+                    for (Method m1 : rawMsgObj.getClass().getDeclaredMethods()) {
+                        if (Modifier.isStatic(m1.getModifiers()) && candidate.equals(m1.getName())
+                                && m1.getParameterCount() == 1 && m1.getReturnType() == long.class
+                                && m1.getParameterTypes()[0].isInstance(owner)) {
+                            m1.setAccessible(true);
+                            Object r = m1.invoke(null, owner);
+                            if (r instanceof Long && (Long) r != 0L) return (Long) r;
+                        }
+                    }
+                }
             }
         } catch (Throwable ignored) {}
+        long directDialogId = MappedReflect.getLong(owner, "TLRPC$Message", "dialog_id", 0L);
+        if (directDialogId != 0L) return directDialogId;
         Object peerId = MappedReflect.getObject(owner, "TLRPC$Message", "peer_id");
         if (peerId != null) {
             long uid = MappedReflect.getLong(peerId, "TLRPC$Peer", "user_id", 0L);
@@ -146,7 +164,7 @@ public final class AutoReplyHooks {
             Object smh = ReflectHelper.callStaticMethod(smhCls, getInst, account);
             if (smh == null) return;
 
-            String ofText = Obfuscate.getMethodName("SendMessageParams", "of");
+            String ofText = Obfuscate.getMethodName("SendMessageParams", "ofText");
             Object params = null;
             for (Method m : paramsCls.getDeclaredMethods()) {
                 if (!Modifier.isStatic(m.getModifiers())) continue;
@@ -167,8 +185,11 @@ public final class AutoReplyHooks {
                 }
             }
             if (params == null) return;
-            String sendM = Obfuscate.getMethodName("SendMessagesHelper", "sendMessage");
+            String sendM = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageParams");
             Method sendMethod = ReflectHelper.findMethodExactIfExists(smhCls, sendM, paramsCls);
+            if (sendMethod == null && !"sendMessage".equals(sendM)) {
+                sendMethod = ReflectHelper.findMethodExactIfExists(smhCls, "sendMessage", paramsCls);
+            }
             if (sendMethod != null) {
                 sendMethod.setAccessible(true);
                 sendMethod.invoke(smh, params);

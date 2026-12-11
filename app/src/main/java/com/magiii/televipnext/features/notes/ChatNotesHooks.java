@@ -38,6 +38,7 @@ import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -78,7 +79,7 @@ public final class ChatNotesHooks {
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private static final class BannerEntry {
-        final Object chatActivityObj;
+        final WeakReference<Object> chatActivityRef;
         final int account;
         final long dialogId;
         final FrameLayout rootContainer;
@@ -98,7 +99,7 @@ public final class ChatNotesHooks {
                 LinearLayout bannerView,
                 TextView noteTextView,
                 View.OnLayoutChangeListener layoutListener) {
-            this.chatActivityObj = chatActivityObj;
+            this.chatActivityRef = new WeakReference<>(chatActivityObj);
             this.account = account;
             this.dialogId = dialogId;
             this.rootContainer = rootContainer;
@@ -348,8 +349,12 @@ public final class ChatNotesHooks {
         closeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
         closeBtn.setGravity(Gravity.CENTER);
         closeBtn.setPadding(dp(ctx, 8), dp(ctx, 2), dp(ctx, 8), dp(ctx, 2));
+        final WeakReference<Object> chatWeakRef = new WeakReference<>(chatActivityObj);
         closeBtn.setOnClickListener(v -> {
-            DISMISSED_SESSIONS.put(chatActivityObj, Boolean.TRUE);
+            Object chatObj = chatWeakRef.get();
+            if (chatObj != null) {
+                DISMISSED_SESSIONS.put(chatObj, Boolean.TRUE);
+            }
             banner.setVisibility(View.GONE);
         });
 
@@ -399,40 +404,74 @@ public final class ChatNotesHooks {
 
     private static void syncBanner(BannerEntry entry) {
         if (entry == null || entry.bannerView == null) return;
-        if (!isShowBannerEnabled() || Boolean.TRUE.equals(DISMISSED_SESSIONS.get(entry.chatActivityObj))) {
-            entry.bannerView.setVisibility(View.GONE);
+        Object chatObj = entry.chatActivityRef.get();
+        if (chatObj == null || !isShowBannerEnabled() || Boolean.TRUE.equals(DISMISSED_SESSIONS.get(chatObj))) {
+            setBannerVisibilitySafe(entry, View.GONE, false);
             return;
         }
         ChatNote note = VaultDatabase.getNoteFast(entry.account, entry.dialogId);
         if (note == null || !note.pinned || note.noteText.trim().isEmpty()) {
-            entry.bannerView.setVisibility(View.GONE);
+            setBannerVisibilitySafe(entry, View.GONE, false);
             return;
         }
-        entry.noteTextView.setText(note.noteText.trim());
+        String trimmed = note.noteText.trim();
+        if (!TextUtils.equals(entry.noteTextView.getText(), trimmed)) {
+            entry.noteTextView.setText(trimmed);
+        }
         updateBannerPositionAndVisibility(entry);
     }
 
     private static void updateBannerPositionAndVisibility(BannerEntry entry) {
         if (entry == null || entry.bannerView == null) return;
-        if (!isShowBannerEnabled() || Boolean.TRUE.equals(DISMISSED_SESSIONS.get(entry.chatActivityObj))) {
-            entry.bannerView.setVisibility(View.GONE);
+        Object chatObj = entry.chatActivityRef.get();
+        if (chatObj == null || !isShowBannerEnabled() || Boolean.TRUE.equals(DISMISSED_SESSIONS.get(chatObj))) {
+            setBannerVisibilitySafe(entry, View.GONE, false);
             return;
         }
         ChatNote note = VaultDatabase.getNoteFast(entry.account, entry.dialogId);
         if (note == null || !note.pinned || note.noteText.trim().isEmpty()) {
-            entry.bannerView.setVisibility(View.GONE);
+            setBannerVisibilitySafe(entry, View.GONE, false);
             return;
         }
         // Auto-hide when ChatActivity enters Search or ActionMode (headerItem hidden)
         if (entry.headerItemView != null && entry.headerItemView.getVisibility() != View.VISIBLE) {
-            entry.bannerView.setVisibility(View.GONE);
+            setBannerVisibilitySafe(entry, View.GONE, false);
             return;
         }
 
         int topOffset = computeTopPanelBottom(entry);
-        entry.bannerView.setTranslationY(topOffset + dp(entry.bannerView.getContext(), 6));
-        entry.bannerView.setVisibility(View.VISIBLE);
-        entry.bannerView.bringToFront();
+        float targetY = topOffset + dp(entry.bannerView.getContext(), 6);
+        if (Math.abs(entry.bannerView.getTranslationY() - targetY) > 0.5f) {
+            entry.bannerView.setTranslationY(targetY);
+        }
+        setBannerVisibilitySafe(entry, View.VISIBLE, true);
+    }
+
+    private static void setBannerVisibilitySafe(BannerEntry entry, int targetVis, boolean ensureFront) {
+        LinearLayout banner = entry.bannerView;
+        FrameLayout root = entry.rootContainer;
+        if (banner == null || root == null) return;
+        boolean visDiffers = banner.getVisibility() != targetVis;
+        boolean needsFront = ensureFront
+                && root.getChildCount() > 1
+                && root.indexOfChild(banner) != root.getChildCount() - 1;
+        if (!visDiffers && !needsFront) return;
+
+        Runnable apply = () -> {
+            if (banner.getVisibility() != targetVis) {
+                banner.setVisibility(targetVis);
+            }
+            if (ensureFront
+                    && root.getChildCount() > 1
+                    && root.indexOfChild(banner) != root.getChildCount() - 1) {
+                banner.bringToFront();
+            }
+        };
+        if (banner.isInLayout() || root.isInLayout()) {
+            banner.post(apply);
+        } else {
+            apply.run();
+        }
     }
 
     private static int computeTopPanelBottom(BannerEntry entry) {

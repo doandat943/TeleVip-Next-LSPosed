@@ -170,6 +170,19 @@ public final class ChatUxConfig {
     }
 
     /**
+     * Computes the UTF-16 insertion offset for a directional control mark (RLM / LRM / ZWNJ).
+     */
+    public static int computeDirectionMarkerInsertOffset(CharSequence text, int cursorOffset, String marker) {
+        String safe = text != null ? text.toString() : "";
+        int pos = Math.max(0, Math.min(safe.length(), cursorOffset));
+        if (MARK_ZWNJ.equals(marker)) {
+            return pos;
+        }
+        int lineStart = safe.lastIndexOf('\n', Math.max(0, pos - 1));
+        return lineStart < 0 ? 0 : lineStart + 1;
+    }
+
+    /**
      * Pure-Java helper that inserts a Unicode directional control mark (RLM / LRM / ZWNJ)
      * at the start of the active line or selection offset.
      */
@@ -177,13 +190,7 @@ public final class ChatUxConfig {
         String safe = text != null ? text : "";
         String mark = marker != null ? marker : "";
         if (mark.isEmpty()) return safe;
-        int pos = Math.max(0, Math.min(safe.length(), cursorOffset));
-        if (MARK_ZWNJ.equals(mark)) {
-            return safe.substring(0, pos) + mark + safe.substring(pos);
-        }
-        // For RLM / LRM, place at the start of the current line for clean BiDi line direction
-        int lineStart = safe.lastIndexOf('\n', Math.max(0, pos - 1));
-        int insertAt = lineStart < 0 ? 0 : lineStart + 1;
+        int insertAt = computeDirectionMarkerInsertOffset(safe, cursorOffset, mark);
         return safe.substring(0, insertAt) + mark + safe.substring(insertAt);
     }
 

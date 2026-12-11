@@ -68,10 +68,16 @@ public final class KeywordHighlightHooks {
             });
 
             MessageBubblePipeline.registerCellBindObserver((cell, messageObject) -> {
+                if (messageObject == null) return;
                 KeywordHighlightConfig.State st = KeywordHighlightConfig.peek();
-                if (!st.enabled || st.rules.isEmpty() || messageObject == null) return;
-                applyInlineSpans(messageObject, "messageText", st);
-                applyInlineSpans(messageObject, "caption", st);
+                if (!st.enabled || st.rules.isEmpty()) {
+                    stripHighlightSpans(messageObject, "messageText");
+                    stripHighlightSpans(messageObject, "caption");
+                    return;
+                }
+                int stateHash = computeRulesHash(st);
+                applyInlineSpans(messageObject, "messageText", st, stateHash);
+                applyInlineSpans(messageObject, "caption", st, stateHash);
             });
         } catch (Throwable t) {
             Logger.e(t);
@@ -87,11 +93,41 @@ public final class KeywordHighlightHooks {
         return KeywordHighlightConfig.matchFirstColor(cap, st);
     }
 
-    private static void applyInlineSpans(Object messageObject, String fieldName, KeywordHighlightConfig.State st) {
+    private static int computeRulesHash(KeywordHighlightConfig.State st) {
+        int h = 17;
+        h = 31 * h + (st.caseSensitive ? 1 : 0);
+        h = 31 * h + (st.tintBubble ? 1 : 0);
+        for (KeywordHighlightConfig.HighlightRule r : st.rules) {
+            if (r == null) continue;
+            h = 31 * h + (r.keyword != null ? r.keyword.hashCode() : 0);
+            h = 31 * h + r.colorArgb;
+        }
+        return h;
+    }
+
+    private static void stripHighlightSpans(Object messageObject, String fieldName) {
+        CharSequence raw = readCharSeq(messageObject, fieldName);
+        if (!(raw instanceof Spannable)) return;
+        Spannable sp = (Spannable) raw;
+        HighlightMarkerSpan[] bgs = sp.getSpans(0, sp.length(), HighlightMarkerSpan.class);
+        if (bgs != null) {
+            for (HighlightMarkerSpan s : bgs) sp.removeSpan(s);
+        }
+        HighlightBoldSpan[] bolds = sp.getSpans(0, sp.length(), HighlightBoldSpan.class);
+        if (bolds != null) {
+            for (HighlightBoldSpan s : bolds) sp.removeSpan(s);
+        }
+    }
+
+    private static void applyInlineSpans(
+            Object messageObject, String fieldName, KeywordHighlightConfig.State st, int stateHash) {
         CharSequence raw = readCharSeq(messageObject, fieldName);
         if (raw == null || raw.length() == 0) return;
         List<KeywordHighlightConfig.MatchSpan> matches = KeywordHighlightConfig.findMatches(raw, st);
-        if (matches.isEmpty()) return;
+        if (matches.isEmpty()) {
+            stripHighlightSpans(messageObject, fieldName);
+            return;
+        }
 
         Spannable sp;
         if (raw instanceof Spannable) {
@@ -100,15 +136,20 @@ public final class KeywordHighlightHooks {
             sp = new SpannableStringBuilder(raw);
             MappedReflect.setObject(messageObject, "MessageObject", fieldName, sp);
         }
-        // Avoid duplicating spans on recycled binds
+        // Skip only if existing marker spans match the current rules/colors version; otherwise refresh cleanly
         HighlightMarkerSpan[] existing = sp.getSpans(0, sp.length(), HighlightMarkerSpan.class);
-        if (existing != null && existing.length > 0) return;
+        if (existing != null && existing.length > 0 && existing[0].stateHash == stateHash) {
+            return;
+        }
+        if (existing != null && existing.length > 0) {
+            stripHighlightSpans(messageObject, fieldName);
+        }
 
         for (KeywordHighlightConfig.MatchSpan m : matches) {
             if (m.start >= 0 && m.end <= sp.length() && m.start < m.end) {
                 int bg = Color.argb(72, Color.red(m.colorArgb), Color.green(m.colorArgb), Color.blue(m.colorArgb));
-                sp.setSpan(new HighlightMarkerSpan(bg), m.start, m.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                sp.setSpan(new StyleSpan(Typeface.BOLD), m.start, m.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sp.setSpan(new HighlightMarkerSpan(bg, stateHash), m.start, m.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                sp.setSpan(new HighlightBoldSpan(), m.start, m.end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
         }
     }
@@ -119,8 +160,17 @@ public final class KeywordHighlightHooks {
     }
 
     private static final class HighlightMarkerSpan extends BackgroundColorSpan {
-        HighlightMarkerSpan(int color) {
+        final int stateHash;
+
+        HighlightMarkerSpan(int color, int stateHash) {
             super(color);
+            this.stateHash = stateHash;
+        }
+    }
+
+    private static final class HighlightBoldSpan extends StyleSpan {
+        HighlightBoldSpan() {
+            super(Typeface.BOLD);
         }
     }
 }

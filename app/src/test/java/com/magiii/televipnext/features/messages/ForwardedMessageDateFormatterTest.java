@@ -7,7 +7,9 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 public class ForwardedMessageDateFormatterTest {
 
@@ -90,5 +92,23 @@ public class ForwardedMessageDateFormatterTest {
                 ForwardedMessageDateFormatter.formatHeader("Forwarded from · 15 Nov, 14:25", "15 Nov, 14:25"));
         assertEquals("Forwarded from",
                 ForwardedMessageDateFormatter.formatHeader("Forwarded from", null));
+    }
+
+    @Test
+    public void styledHeaderSpacingIsStrictlyIdempotentAcrossRepeatedRebinds() {
+        String raw = ForwardedMessageDateFormatter.formatHeader("Forwarded from ", "15 Nov, 14:25");
+        assertEquals("Forwarded from · 15 Nov, 14:25", raw);
+        assertFalse(ForwardedMessageDate.isHeaderAlreadyStyled(raw));
+
+        String styled = ForwardedMessageDate.formatStyledHeaderOnce(raw);
+        assertEquals("Forwarded from  \u00b7  15 Nov, 14:25", styled);
+        assertTrue(ForwardedMessageDate.isHeaderAlreadyStyled(styled));
+
+        // Repeated ViewHolder rebinds MUST NOT grow spaces around the middle dot
+        for (int i = 0; i < 5; i++) {
+            styled = ForwardedMessageDate.formatStyledHeaderOnce(styled);
+            assertEquals("Forwarded from  \u00b7  15 Nov, 14:25", styled);
+            assertTrue(ForwardedMessageDate.isHeaderAlreadyStyled(styled));
+        }
     }
 }

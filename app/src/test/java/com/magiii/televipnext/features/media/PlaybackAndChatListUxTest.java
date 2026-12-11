@@ -1,5 +1,8 @@
 package com.magiii.televipnext.features.media;
 
+import android.media.AudioManager;
+import android.view.KeyEvent;
+
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
 import com.magiii.televipnext.features.ui.ChatListUxConfig;
 import com.magiii.televipnext.features.ui.LocalPeerAliasStore;
@@ -7,7 +10,12 @@ import com.magiii.televipnext.features.ui.StyledTextNormalizer;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -104,5 +112,28 @@ public class PlaybackAndChatListUxTest {
         assertTrue(compact.isCustomized());
         assertTrue(compact.compactBottomBar);
         assertTrue(compact.swipeSideMenu);
+    }
+
+    @Test
+    public void volumeKeyGuardScopesToMediaAndSequentialQueuePreservesFifoOrder() {
+        assertTrue(PlaybackHooks.shouldGuardVolumeKeyForMedia(
+                true, KeyEvent.KEYCODE_VOLUME_UP, AudioManager.MODE_NORMAL, false));
+        assertFalse(PlaybackHooks.shouldGuardVolumeKeyForMedia(
+                true, KeyEvent.KEYCODE_VOLUME_UP, AudioManager.MODE_IN_COMMUNICATION, false));
+        assertFalse(PlaybackHooks.shouldGuardVolumeKeyForMedia(
+                true, KeyEvent.KEYCODE_VOLUME_DOWN, AudioManager.MODE_IN_CALL, false));
+        assertFalse(PlaybackHooks.shouldGuardVolumeKeyForMedia(
+                true, KeyEvent.KEYCODE_VOLUME_DOWN, AudioManager.MODE_RINGTONE, false));
+        assertFalse(PlaybackHooks.shouldGuardVolumeKeyForMedia(
+                true, KeyEvent.KEYCODE_VOLUME_UP, AudioManager.MODE_NORMAL, true));
+
+        List<Object> ops = new ArrayList<>(Arrays.asList("fileA", "fileB", "fileC"));
+        List<Object> deferred = PlaybackHooks.trimQueueToSingleHead(ops);
+        assertNotNull(deferred);
+        assertEquals(Arrays.asList("fileA"), ops);
+        assertEquals(Arrays.asList("fileB", "fileC"), deferred);
+
+        PlaybackHooks.restoreQueueTail(ops, deferred);
+        assertEquals(Arrays.asList("fileA", "fileB", "fileC"), ops);
     }
 }

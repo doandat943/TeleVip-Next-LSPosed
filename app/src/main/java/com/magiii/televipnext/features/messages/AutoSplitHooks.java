@@ -17,7 +17,6 @@ import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -475,7 +474,7 @@ public final class AutoSplitHooks {
     static Object allocateAndShallowCopy(Object source) {
         if (source == null) return null;
         Class<?> cls = source.getClass();
-        Object copy = allocateInstanceSafe(cls);
+        Object copy = ReflectHelper.allocateInstance(cls);
         if (copy == null) return null;
         for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
@@ -489,52 +488,9 @@ public final class AutoSplitHooks {
         return copy;
     }
 
-    private static Object allocateInstanceSafe(Class<?> cls) {
-        // 1. Direct 0-arg constructor when preserved
-        try {
-            Constructor<?> c = cls.getDeclaredConstructor();
-            c.setAccessible(true);
-            return c.newInstance();
-        } catch (Throwable ignored) {}
-
-        // 2. XposedCompat.newInstanceSpecial walking up to nearest superclass 0-arg ctor
-        //    (handles R8-stripped SendMessageParams & TLRPC$MessageEntity subclasses on 10/21 APKs)
-        for (Class<?> sup = cls.getSuperclass(); sup != null; sup = sup.getSuperclass()) {
-            try {
-                Constructor<?> superCtor = sup.getDeclaredConstructor();
-                superCtor.setAccessible(true);
-                Object inst = XposedCompat.newInstanceSpecial(superCtor, cls);
-                if (inst != null) return inst;
-            } catch (Throwable ignored) {}
-        }
-
-        // 3. Last-resort Unsafe.allocateInstance (for non-Xposed or fallback environments)
-        try {
-            Class<?> unsafeCls = Class.forName("sun.misc.Unsafe");
-            Field f = unsafeCls.getDeclaredField("theUnsafe");
-            f.setAccessible(true);
-            Object unsafe = f.get(null);
-            return unsafeCls.getMethod("allocateInstance", Class.class).invoke(unsafe, cls);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
     // -------------------------------------------------------------------------
     // Mapped reflection helpers
     // -------------------------------------------------------------------------
-
-    private static Field resolveField(Object obj, String classKey, String rawField) {
-        if (obj == null) return null;
-        Class<?> cls = obj.getClass();
-        String mapped = Obfuscate.getFieldName(classKey, rawField);
-        Field f = ReflectHelper.findFieldIfExists(cls, mapped);
-        if (f == null && !rawField.equals(mapped)) {
-            f = ReflectHelper.findFieldIfExists(cls, rawField);
-        }
-        if (f != null) f.setAccessible(true);
-        return f;
-    }
 
     private static Object readMappedObject(Object obj, String classKey, String rawField) {
         return MappedReflect.getObject(obj, classKey, rawField);

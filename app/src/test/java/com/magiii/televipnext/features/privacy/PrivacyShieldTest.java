@@ -5,8 +5,11 @@ import com.magiii.televipnext.logging.DiagnosticReportBuilder;
 
 import org.junit.Test;
 
+import java.lang.reflect.Method;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class PrivacyShieldTest {
@@ -122,5 +125,50 @@ public class PrivacyShieldTest {
         assertFalse(redacted.contains("AbCdEf12345"));
         assertFalse(redacted.contains("sk-secret999"));
         assertTrue(redacted.contains("v13.4.6"));
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeAnimatingPinView {
+        private final StringBuilder obfuscatedBuf = new StringBuilder("9944");
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeSharedConfigR8 {
+        public static boolean g(String passcode) {
+            return "1234".equals(passcode);
+        }
+    }
+
+    @Test
+    public void duressSessionEnforcesReceiveOnlyAndExtractsAnimatingPinView() {
+        PrivacyShieldConfig.State cfg = new PrivacyShieldConfig.State();
+        cfg.enabled = true;
+        cfg.receiveOnlyMode = false;
+        cfg.keepDraftsLocal = false;
+
+        // Without duress, mutating actions & drafts are allowed when receiveOnlyMode is OFF
+        assertEquals(PrivacyShieldHooks.RpcVerdict.ALLOW,
+                PrivacyShieldHooks.evaluateRpcPolicy(cfg, false, false, false, false, false, false, false, true, false));
+        assertEquals(PrivacyShieldHooks.RpcVerdict.ALLOW,
+                PrivacyShieldHooks.evaluateRpcPolicy(cfg, false, false, false, true, false, false, false, false, false));
+
+        // With duressSessionActive == true, mutating actions & drafts MUST be blocked even if receiveOnlyMode == false
+        assertEquals(PrivacyShieldHooks.RpcVerdict.DROP_RECEIVE_ONLY,
+                PrivacyShieldHooks.evaluateRpcPolicy(cfg, false, false, false, false, false, false, false, true, true));
+        assertEquals(PrivacyShieldHooks.RpcVerdict.DROP_WITH_BOOL_TRUE,
+                PrivacyShieldHooks.evaluateRpcPolicy(cfg, false, false, false, true, false, false, false, false, true));
+
+        // Even if PrivacyShield master toggle is flipped OFF during an active duress session, duress holds until real unlock
+        cfg.enabled = false;
+        assertEquals(PrivacyShieldHooks.RpcVerdict.DROP_RECEIVE_ONLY,
+                PrivacyShieldHooks.evaluateRpcPolicy(cfg, false, false, false, false, false, false, false, true, true));
+
+        // Extract 4-digit PIN from obfuscated AnimatingTextView StringBuilder field
+        assertEquals("9944", PrivacyShieldHooks.extractEnteredPasscode(new FakeAnimatingPinView()));
+
+        // Resolve unique static boolean(String) SharedConfig.checkPasscode on R8
+        Method checkM = PrivacyShieldHooks.findSharedConfigCheckPasscode(FakeSharedConfigR8.class);
+        assertNotNull(checkM);
+        assertEquals("g", checkM.getName());
     }
 }

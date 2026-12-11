@@ -405,12 +405,6 @@ public class AlwaysShowProxy {
         return ReflectHelper.findMethodExactIfExists(cls, name) != null;
     }
 
-    private static ViewGroup ensureActionBarAndMenu(Object dialogsActivity, Context[] ctxOut) {
-        Object actionBar = getActionBar(dialogsActivity);
-        if (actionBar == null) return null;
-        return obtainActionBarMenu(actionBar);
-    }
-
     private static Object getActionBar(Object fragment) {
         if (fragment == null) return null;
         String mapped = Obfuscate.getFieldName("BaseFragment", "actionBar");

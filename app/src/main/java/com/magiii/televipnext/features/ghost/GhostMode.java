@@ -219,8 +219,4 @@ public class GhostMode {
             }
         }, OFFLINE_AFTER_SEND_DELAY_MS);
     }
-
-    public static boolean isOnlineRequest(Object object) {
-        return ClassLoad.isTlInstance(object, ClassNames.TL_ACCOUNT_UPDATE_STATUS, "TL_account$updateStatus");
-    }
 }

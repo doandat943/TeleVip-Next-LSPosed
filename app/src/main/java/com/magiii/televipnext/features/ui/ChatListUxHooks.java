@@ -4,9 +4,12 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -16,6 +19,8 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsHooks;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -29,6 +34,7 @@ import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.settings.ui.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
+import com.magiii.televipnext.virtuals.messenger.LocaleController;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -36,10 +42,12 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Runtime hooks for Chat List &amp; Navigation UX enhancements:
@@ -61,10 +69,14 @@ public final class ChatListUxHooks {
 
     private static final int TAG_TITLE_LONG_PRESS = 0x5456544C;
     private static final int TAG_EDGE_SWIPE_GUARD = 0x5456534D;
+    private static final int TAG_EDGE_SWIPE_STATE = 0x5456534E;
+    private static final int TAG_PREVIEW_ACTIONS_BAR = 0x54565042;
     private static final String PREF_CONTACTS_PROMPT_SEEN = "televipnext_contacts_prompt_seen";
 
     private static volatile boolean initialized = false;
     private static volatile boolean launchFolderApplied = false;
+    private static final Set<Class<?>> HOOKED_SWIPE_VIEW_CLASSES =
+            Collections.synchronizedSet(new HashSet<>());
 
     private ChatListUxHooks() {}
 
@@ -80,6 +92,7 @@ public final class ChatListUxHooks {
             hookQuietContactsNag();
             hookStyledUnicodeSearch();
             hookLocalPeerAliasDisplay();
+            hookChatPreviewActionButtons();
         } catch (Throwable t) {
             initialized = false;
             Logger.e(t);
@@ -163,27 +176,17 @@ public final class ChatListUxHooks {
                     ChatListUxConfig.State cfg = ChatListUxConfig.load();
                     try {
                         Object actionBar = MappedReflect.getObject(param.thisObject, "BaseFragment", "actionBar");
-                        if (cfg.enabled && actionBar != null) {
-                            if (!cfg.customTitle.isEmpty() || !cfg.titleEmoji.isEmpty()) {
+                        if (actionBar != null) {
+                            if (cfg.enabled && (!cfg.customTitle.isEmpty() || !cfg.titleEmoji.isEmpty())) {
                                 String curTitle = readActionBarTitle(actionBar);
                                 String custom = ChatListUxConfig.formatCustomChatListTitle(cfg, curTitle);
                                 applyActionBarTitle(actionBar, custom);
                             }
-                            if (cfg.longPressTitleOpensSettings) {
-                                View titleView = findActionBarTitleView(actionBar);
-                                if (titleView != null && !Boolean.TRUE.equals(titleView.getTag(TAG_TITLE_LONG_PRESS))) {
-                                    titleView.setTag(TAG_TITLE_LONG_PRESS, Boolean.TRUE);
-                                    titleView.setLongClickable(true);
-                                    titleView.setOnLongClickListener(v -> {
-                                        openTeleVipSettings();
-                                        return true;
-                                    });
-                                }
-                            }
+                            bindDialogsTitleLongPressTargets(param.thisObject, actionBar);
                         }
-                        // Edge-swipe right Side Menu for tab-bar Telegram
-                        if (BottomBarTabsConfig.isSwipeSideMenu() && param.getResult() instanceof View) {
-                            attachEdgeSwipeSideMenu((View) param.getResult());
+                        // Edge-swipe Side Menu for tab-bar Telegram (checked live on touch, never clobbers OnTouchListener)
+                        if (param.getResult() instanceof ViewGroup) {
+                            attachEdgeSwipeSideMenu((ViewGroup) param.getResult());
                         }
                     } catch (Throwable ignored) {}
                 }
@@ -381,36 +384,275 @@ public final class ChatListUxHooks {
         });
     }
 
-    private static void attachEdgeSwipeSideMenu(View root) {
-        if (root == null || Boolean.TRUE.equals(root.getTag(TAG_EDGE_SWIPE_GUARD))) return;
-        root.setTag(TAG_EDGE_SWIPE_GUARD, Boolean.TRUE);
-        final float edgePx = 28f * root.getResources().getDisplayMetrics().density;
-        final float triggerDx = 76f * root.getResources().getDisplayMetrics().density;
-        final float[] down = new float[]{-1f, -1f};
-        root.setOnTouchListener((v, ev) -> {
-            if (!BottomBarTabsConfig.isSwipeSideMenu()) return false;
-            int action = ev.getActionMasked();
-            if (action == MotionEvent.ACTION_DOWN) {
-                if (ev.getX() <= edgePx) {
-                    down[0] = ev.getX();
-                    down[1] = ev.getY();
-                } else {
-                    down[0] = -1f;
-                }
-            } else if (action == MotionEvent.ACTION_MOVE && down[0] >= 0f) {
-                float dx = ev.getX() - down[0];
-                float dy = Math.abs(ev.getY() - down[1]);
-                if (dx >= triggerDx && dy < triggerDx) {
-                    down[0] = -1f;
-                    Activity act = Utils.getCurrentActivity();
-                    if (act != null && !act.isFinishing()) {
-                        showQuickSideMenu(act);
-                    }
-                }
-            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                down[0] = -1f;
+    /**
+     * Unified title long-press handler shared by {@link ChatListUxHooks} and {@link HiddenChatsHooks}
+     * so neither clobbers the other and toggling either feature OFF takes effect immediately.
+     */
+    public static void attachUnifiedTitleLongPress(View titleView) {
+        if (titleView == null || Boolean.TRUE.equals(titleView.getTag(TAG_TITLE_LONG_PRESS))) return;
+        titleView.setTag(TAG_TITLE_LONG_PRESS, Boolean.TRUE);
+        titleView.setLongClickable(true);
+        titleView.setOnLongClickListener(v -> {
+            HiddenChatsConfig.State hs = HiddenChatsConfig.load();
+            if (hs.enabled && hs.hasPinConfigured() && hs.triggerTitleLongPress) {
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                HiddenChatsHooks.openVaultWithAuth(Utils.getCurrentActivity());
+                return true;
+            }
+            ChatListUxConfig.State cs = ChatListUxConfig.load();
+            if (cs.enabled && cs.longPressTitleOpensSettings) {
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                openTeleVipSettings();
+                return true;
             }
             return false;
+        });
+    }
+
+    /**
+     * Binds the unified title long-press trigger to ActionBar title view(s) AND Telegram 13.4+
+     * {@code DialogStoriesCell} title views.
+     */
+    public static void bindDialogsTitleLongPressTargets(Object dialogsActivity, Object actionBar) {
+        if (actionBar != null) {
+            View tv = findActionBarTitleView(actionBar);
+            if (tv != null && tv != actionBar) {
+                attachUnifiedTitleLongPress(tv);
+            }
+            try {
+                String titleFld = Obfuscate.getFieldName("ActionBar", "titleTextView");
+                Field tf = ReflectHelper.findFieldIfExists(actionBar.getClass(), titleFld);
+                if (tf == null && !"titleTextView".equals(titleFld)) {
+                    tf = ReflectHelper.findFieldIfExists(actionBar.getClass(), "titleTextView");
+                }
+                if (tf != null) {
+                    tf.setAccessible(true);
+                    Object tvObj = tf.get(actionBar);
+                    if (tvObj instanceof View) {
+                        attachUnifiedTitleLongPress((View) tvObj);
+                    } else if (tvObj instanceof Object[]) {
+                        for (Object el : (Object[]) tvObj) {
+                            if (el instanceof View) attachUnifiedTitleLongPress((View) el);
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        // Telegram 13.4+: DialogStoriesCell owns the visible title text on DialogsActivity
+        if (dialogsActivity != null) {
+            try {
+                Object storiesCell = MappedReflect.getObject(dialogsActivity, "DialogsActivity", "dialogStoriesCell");
+                if (storiesCell == null) {
+                    for (Field f : dialogsActivity.getClass().getDeclaredFields()) {
+                        if (Modifier.isStatic(f.getModifiers()) || !View.class.isAssignableFrom(f.getType())) continue;
+                        String sn = f.getType().getSimpleName();
+                        if (sn.contains("DialogStoriesCell")) {
+                            f.setAccessible(true);
+                            storiesCell = f.get(dialogsActivity);
+                            if (storiesCell != null) break;
+                        }
+                    }
+                }
+                if (storiesCell instanceof View) {
+                    View storiesView = (View) storiesCell;
+                    attachUnifiedTitleLongPress(storiesView);
+                    Object storiesTitle = MappedReflect.getObject(storiesCell, "DialogStoriesCell", "titleView");
+                    if (storiesTitle instanceof View) {
+                        attachUnifiedTitleLongPress((View) storiesTitle);
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void hookChatPreviewActionButtons() {
+        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+        if (chatCls == null) return;
+        String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
+        Method m = ReflectHelper.findMethodInHierarchy(chatCls, createViewName, Context.class);
+        if (m == null && !"createView".equals(createViewName)) {
+            m = ReflectHelper.findMethodInHierarchy(chatCls, "createView", Context.class);
+        }
+        if (m == null) return;
+        HMethod.hookMethod(m, new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                if (!cfg.enabled || !cfg.chatPreviewActionButtons || param.thisObject == null) return;
+                if (!isFragmentInPreviewMode(param.thisObject)) return;
+                if (!(param.getResult() instanceof ViewGroup)) return;
+                try {
+                    attachChatPreviewActionBar(param.thisObject, (ViewGroup) param.getResult());
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    private static boolean isFragmentInPreviewMode(Object fragment) {
+        if (fragment == null) return false;
+        if (MappedReflect.getBoolean(fragment, "BaseFragment", "inPreviewMode", false)) {
+            return true;
+        }
+        try {
+            Method m = ReflectHelper.findMethodInHierarchy(fragment.getClass(), "isInPreviewMode");
+            if (m != null && m.getReturnType() == boolean.class) {
+                return Boolean.TRUE.equals(m.invoke(fragment));
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private static void attachChatPreviewActionBar(Object chatFrag, ViewGroup root) {
+        if (root.findViewWithTag(TAG_PREVIEW_ACTIONS_BAR) != null) return;
+        Context ctx = root.getContext();
+        if (ctx == null) return;
+        UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
+        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        int padH = UiSheetComponents.dp(ctx, 10);
+        int padV = UiSheetComponents.dp(ctx, 8);
+
+        LinearLayout bar = new LinearLayout(ctx);
+        bar.setTag(TAG_PREVIEW_ACTIONS_BAR);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(padH, padV, padH, padV);
+        bar.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(ctx, 18)));
+        bar.setElevation(UiSheetComponents.dp(ctx, 6));
+
+        String openLabel = LocaleController.getString(ctx, "OpenChat");
+        if (openLabel == null || openLabel.trim().isEmpty()) {
+            openLabel = LocaleController.getString(ctx, "Open");
+        }
+        if (openLabel == null || openLabel.trim().isEmpty()) {
+            openLabel = "Open";
+        }
+        TextView openBtn = UiSheetComponents.createActionButton(
+                ctx, p, mediumTf, openLabel, UiSheetComponents.BUTTON_PRIMARY);
+        openBtn.setOnClickListener(v -> expandPreviewChat(chatFrag));
+
+        TextView closeBtn = UiSheetComponents.createActionButton(
+                ctx, p, mediumTf, Translator.get(Keys.Cancel), UiSheetComponents.BUTTON_SECONDARY);
+        closeBtn.setOnClickListener(v -> finishPreviewChat(chatFrag));
+
+        LinearLayout.LayoutParams btnLp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        btnLp1.setMarginEnd(UiSheetComponents.dp(ctx, 8));
+        LinearLayout.LayoutParams btnLp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        bar.addView(openBtn, btnLp1);
+        bar.addView(closeBtn, btnLp2);
+
+        FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        int m = UiSheetComponents.dp(ctx, 12);
+        barLp.setMargins(m, 0, m, m);
+        root.addView(bar, barLp);
+    }
+
+    private static void expandPreviewChat(Object chatFrag) {
+        if (chatFrag == null) return;
+        try {
+            Object parentLayout = MappedReflect.getObject(chatFrag, "BaseFragment", "parentLayout");
+            if (parentLayout != null) {
+                Method expand = ReflectHelper.findMethodInHierarchy(parentLayout.getClass(), "expandPreviewFragment");
+                if (expand != null) {
+                    expand.invoke(parentLayout);
+                    return;
+                }
+            }
+            Method finishPrev = ReflectHelper.findMethodInHierarchy(chatFrag.getClass(), "finishPreviewFragment");
+            if (finishPrev != null) {
+                finishPrev.invoke(chatFrag);
+            }
+            com.magiii.televipnext.virtuals.ui.ChatActivity chat =
+                    new com.magiii.televipnext.virtuals.ui.ChatActivity(chatFrag);
+            long did = chat.getDialogId();
+            Activity act = Utils.getCurrentActivity();
+            if (did != 0L && act != null) {
+                openChatById(act, String.valueOf(did));
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void finishPreviewChat(Object chatFrag) {
+        if (chatFrag == null) return;
+        try {
+            Method finishPrev = ReflectHelper.findMethodInHierarchy(chatFrag.getClass(), "finishPreviewFragment");
+            if (finishPrev != null) {
+                finishPrev.invoke(chatFrag);
+                return;
+            }
+            String finishBool = Obfuscate.getMethodName("BaseFragment", "finishFragmentBool");
+            Method fm = ReflectHelper.findMethodInHierarchy(chatFrag.getClass(), finishBool, boolean.class);
+            if (fm == null) fm = ReflectHelper.findMethodInHierarchy(chatFrag.getClass(), "finishFragment", boolean.class);
+            if (fm != null) {
+                fm.invoke(chatFrag, true);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    /**
+     * Checks whether a touch-down X coordinate is inside the safe inner-edge band for the
+     * Quick Side Menu swipe gesture (strictly outside Android's {@code <= 28dp} system back edge).
+     */
+    static boolean isSafeSideMenuSwipeStart(float downX, int viewWidth, float density, boolean rtl) {
+        float d = density > 0f ? density : 1f;
+        float systemBackEdgePx = 28f * d;
+        float outerBandPx = 76f * d;
+        if (rtl && viewWidth > 0) {
+            float fromRight = viewWidth - downX;
+            return fromRight > systemBackEdgePx && fromRight <= outerBandPx;
+        }
+        return downX > systemBackEdgePx && downX <= outerBandPx;
+    }
+
+    private static void attachEdgeSwipeSideMenu(ViewGroup root) {
+        if (root == null || Boolean.TRUE.equals(root.getTag(TAG_EDGE_SWIPE_GUARD))) return;
+        root.setTag(TAG_EDGE_SWIPE_GUARD, Boolean.TRUE);
+        Class<?> viewCls = root.getClass();
+        if (!HOOKED_SWIPE_VIEW_CLASSES.add(viewCls)) return;
+        Method interceptM = ReflectHelper.findMethodInHierarchy(viewCls, "onInterceptTouchEvent", MotionEvent.class);
+        if (interceptM == null) return;
+        HMethod.hookMethod(interceptM, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (!BottomBarTabsConfig.isSwipeSideMenu()) return;
+                if (!(param.thisObject instanceof View)) return;
+                View v = (View) param.thisObject;
+                if (!Boolean.TRUE.equals(v.getTag(TAG_EDGE_SWIPE_GUARD))) return;
+                if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof MotionEvent)) return;
+                MotionEvent ev = (MotionEvent) param.args[0];
+
+                float[] state = v.getTag(TAG_EDGE_SWIPE_STATE) instanceof float[]
+                        ? (float[]) v.getTag(TAG_EDGE_SWIPE_STATE) : null;
+                if (state == null) {
+                    state = new float[]{-1f, -1f};
+                    v.setTag(TAG_EDGE_SWIPE_STATE, state);
+                }
+                float density = v.getResources().getDisplayMetrics().density;
+                boolean rtl = Translator.isRtl();
+                float triggerDx = 76f * density;
+                int action = ev.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    if (isSafeSideMenuSwipeStart(ev.getX(), v.getWidth(), density, rtl)) {
+                        state[0] = ev.getX();
+                        state[1] = ev.getY();
+                    } else {
+                        state[0] = -1f;
+                    }
+                } else if (action == MotionEvent.ACTION_MOVE && state[0] >= 0f) {
+                    float dx = rtl ? (state[0] - ev.getX()) : (ev.getX() - state[0]);
+                    float dy = Math.abs(ev.getY() - state[1]);
+                    if (dx >= triggerDx && dy < dx * 0.55f) {
+                        state[0] = -1f;
+                        Activity act = Utils.getCurrentActivity();
+                        if (act != null && !act.isFinishing()) {
+                            showQuickSideMenu(act);
+                        }
+                        param.setResult(Boolean.TRUE);
+                    }
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    state[0] = -1f;
+                }
+            }
         });
     }
 

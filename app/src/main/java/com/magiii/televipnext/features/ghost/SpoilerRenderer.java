@@ -19,10 +19,10 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 
 /**
  * Handles Telegram spoiler reflection (SpoilersTextView / TextStyleSpan / TextStyleRun),
@@ -44,9 +44,6 @@ final class SpoilerRenderer {
     private static Constructor<?> textStyleSpanCtor;
     private static int textStyleSpanCtorArity;
     private static Class<?> textStyleRunClass;
-    private static Constructor<?> textStyleRunCtor;
-    private static Object unsafeInstance;
-    private static Method unsafeAllocateInstance;
     private static Field runFlagsField;
 
     private SpoilerRenderer() {
@@ -179,12 +176,6 @@ final class SpoilerRenderer {
                         } catch (NoSuchMethodException ignored) {
                         }
                     }
-                    Constructor<?> runCtor = null;
-                    try {
-                        runCtor = runCls.getDeclaredConstructor();
-                        runCtor.setAccessible(true);
-                    } catch (NoSuchMethodException ignored) {
-                    }
                     Field flags = HidePhone.findFieldWithFallback(runCls, "TextStyleRun", "flags", "flags");
                     if (spanCtor != null && flags != null) {
                         spanCtor.setAccessible(true);
@@ -192,19 +183,7 @@ final class SpoilerRenderer {
                         textStyleSpanCtor = spanCtor;
                         textStyleSpanCtorArity = arity;
                         textStyleRunClass = runCls;
-                        textStyleRunCtor = runCtor;
                         runFlagsField = flags;
-                        if (runCtor == null) {
-                            try {
-                                Class<?> unsafeClass = Class.forName("sun.misc.Unsafe");
-                                Field theUnsafe = unsafeClass.getDeclaredField("theUnsafe");
-                                theUnsafe.setAccessible(true);
-                                unsafeInstance = theUnsafe.get(null);
-                                unsafeAllocateInstance = unsafeClass.getMethod("allocateInstance", Class.class);
-                            } catch (Throwable t) {
-                                Logger.e(t);
-                            }
-                        }
                     }
                 }
             } catch (Throwable t) {
@@ -216,11 +195,9 @@ final class SpoilerRenderer {
 
     private static Object newTextStyleRun() {
         try {
-            if (textStyleRunCtor != null) {
-                return textStyleRunCtor.newInstance();
-            }
-            if (textStyleRunClass != null && unsafeInstance != null && unsafeAllocateInstance != null) {
-                return unsafeAllocateInstance.invoke(unsafeInstance, textStyleRunClass);
+            Object inst = ReflectHelper.allocateInstance(textStyleRunClass);
+            if (inst != null) {
+                return inst;
             }
         } catch (Throwable t) {
             if (!loggedSpoilerSpanError) {

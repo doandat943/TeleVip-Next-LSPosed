@@ -4,7 +4,6 @@ import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
@@ -62,5 +61,13 @@ public class MessageMenuAndBookmarksTest {
         assertEquals(42, e.messageId);
         assertEquals("Dev Group", e.chatTitle);
         assertEquals("Important note", e.snippet);
+    }
+
+    @Test
+    public void resolveAccountSafePreservesAccountZeroWhenSwitchingBack() {
+        assertEquals(0, MessageMenuHooks.resolveAccountSafe(0, 2));
+        assertEquals(1, MessageMenuHooks.resolveAccountSafe(1, 0));
+        assertEquals(2, MessageMenuHooks.resolveAccountSafe(-1, 2));
+        assertEquals(0, MessageMenuHooks.resolveAccountSafe(-1, -1));
     }
 }

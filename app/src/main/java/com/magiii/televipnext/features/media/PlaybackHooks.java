@@ -5,6 +5,7 @@ import android.app.KeyguardManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.media.AudioManager;
@@ -40,6 +41,7 @@ import com.magiii.televipnext.xposed.XposedCompat;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -52,8 +54,11 @@ public final class PlaybackHooks {
 
     public static final int OPTION_VIEW_LYRICS = 8353922;
 
+    private static final String PREF_ORIG_COMPRESS_VIDEO2 = "televipnext_orig_compress_video2";
+
     private static volatile boolean initialized = false;
     private static volatile WeakReference<Object> lastAudioMsgObjRef;
+    private static final ThreadLocal<List<Object>> SEQUENTIAL_DEFERRED_TAIL = new ThreadLocal<>();
 
     private static final ExecutorService LYRICS_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "TeleVipNext-Lyrics");
@@ -78,6 +83,8 @@ public final class PlaybackHooks {
             hookVolumeKeyKeepMuted();
             hookVoiceFullPlayer();
             hookBestQualityMediaDefault();
+            hookSequentialDownloadQueue();
+            syncBestQualityPref();
         } catch (Throwable t) {
             initialized = false;
             Logger.e(t);
@@ -406,7 +413,20 @@ public final class PlaybackHooks {
     private static boolean isCurrentPlayingVoiceOrRoundVideo(Object mediaController) {
         if (mediaController == null) return false;
         try {
-            Object cur = ReflectHelper.getObjectField(mediaController, "playingMessageObject");
+            Object cur = MappedReflect.getObject(mediaController, "MediaController", "playingMessageObject");
+            if (cur == null) {
+                Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
+                if (msgObjCls != null) {
+                    for (Field f : mediaController.getClass().getDeclaredFields()) {
+                        if (Modifier.isStatic(f.getModifiers()) || f.getType() != msgObjCls) continue;
+                        f.setAccessible(true);
+                        Object val = f.get(mediaController);
+                        if (val != null && isVoiceOrRoundVideoMessage(val)) {
+                            return true;
+                        }
+                    }
+                }
+            }
             return cur != null && isVoiceOrRoundVideoMessage(cur);
         } catch (Throwable ignored) {
             return false;
@@ -464,14 +484,31 @@ public final class PlaybackHooks {
     private static long readVideoPlayerCurrentPosition(Object photoViewer) {
         if (photoViewer == null) return -1L;
         try {
-            Field f = ReflectHelper.findFieldIfExists(photoViewer.getClass(), "videoPlayer");
-            if (f == null) return -1L;
-            f.setAccessible(true);
-            Object vp = f.get(photoViewer);
-            if (vp == null) return -1L;
-            Method m = ReflectHelper.findMethodExactIfExists(vp.getClass(), "getCurrentPosition");
-            if (m != null) {
-                Object r = m.invoke(vp);
+            Object vp = MappedReflect.getObject(photoViewer, "PhotoViewer", "videoPlayer");
+            if (vp != null) {
+                long pos = invokeGetCurrentPosition(vp);
+                if (pos >= 0L) return pos;
+            }
+            // R8 fallback: scan PhotoViewer fields for a VideoPlayer instance exposing getCurrentPosition()J
+            for (Field f : photoViewer.getClass().getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
+                String tn = f.getType().getName();
+                if (tn.startsWith("java.") || tn.startsWith("android.")) continue;
+                f.setAccessible(true);
+                Object cand = f.get(photoViewer);
+                if (cand == null) continue;
+                long pos = invokeGetCurrentPosition(cand);
+                if (pos >= 0L) return pos;
+            }
+        } catch (Throwable ignored) {}
+        return -1L;
+    }
+
+    private static long invokeGetCurrentPosition(Object player) {
+        try {
+            Method m = ReflectHelper.findMethodExactIfExists(player.getClass(), "getCurrentPosition");
+            if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == long.class) {
+                Object r = m.invoke(player);
                 if (r instanceof Number) return ((Number) r).longValue();
             }
         } catch (Throwable ignored) {}
@@ -487,6 +524,31 @@ public final class PlaybackHooks {
         }
     }
 
+    /**
+     * Pure-Java guard ensuring volume-key mute protection ONLY applies to media playback
+     * (never during voice calls, VoIP calls, or ringtones).
+     */
+    static boolean shouldGuardVolumeKeyForMedia(
+            boolean featureEnabled, int keyCode, int audioMode, boolean inVoiceCall) {
+        if (!featureEnabled) return false;
+        if (keyCode != KeyEvent.KEYCODE_VOLUME_UP && keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return false;
+        if (inVoiceCall) return false;
+        return audioMode == AudioManager.MODE_NORMAL;
+    }
+
+    private static boolean isInActiveVoiceCall() {
+        try {
+            Class<?> voipCls = ClassLoad.getClass(ClassNames.VOIP_SERVICE, Utils.classLoader, false);
+            if (voipCls != null) {
+                Method m = ReflectHelper.findMethodExactIfExists(voipCls, "getSharedInstance");
+                if (m != null && Modifier.isStatic(m.getModifiers())) {
+                    if (m.invoke(null) != null) return true;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
     private static void hookVolumeKeyKeepMuted() {
         Class<?> launchCls = ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY, Utils.classLoader, false);
         if (launchCls == null) return;
@@ -499,16 +561,19 @@ public final class PlaybackHooks {
                 if (!cfg.enabled || !cfg.keepVideosMutedOnVolumeKeys) return;
                 if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Integer)) return;
                 int keyCode = (Integer) param.args[0];
-                if (keyCode != KeyEvent.KEYCODE_VOLUME_UP && keyCode != KeyEvent.KEYCODE_VOLUME_DOWN) return;
                 if (!(param.thisObject instanceof Context)) return;
                 try {
                     AudioManager am = (AudioManager) ((Context) param.thisObject).getSystemService(Context.AUDIO_SERVICE);
-                    if (am != null) {
-                        int dir = keyCode == KeyEvent.KEYCODE_VOLUME_UP
-                                ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER;
-                        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI);
-                        param.setResult(Boolean.TRUE);
+                    if (am == null) return;
+                    if (!shouldGuardVolumeKeyForMedia(true, keyCode, am.getMode(), isInActiveVoiceCall())) {
+                        return;
                     }
+                    // Scope strictly to active media/video playback so call/ringer volume stays normal
+                    if (!am.isMusicActive()) return;
+                    int dir = keyCode == KeyEvent.KEYCODE_VOLUME_UP
+                            ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER;
+                    am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI);
+                    param.setResult(Boolean.TRUE);
                 } catch (Throwable ignored) {}
             }
         });
@@ -517,7 +582,11 @@ public final class PlaybackHooks {
     private static void hookVoiceFullPlayer() {
         Class<?> fcvCls = ClassLoad.getClass("org.telegram.ui.Components.FragmentContextView", Utils.classLoader, false);
         if (fcvCls != null) {
-            Method isVoice = ReflectHelper.findMethodExactIfExists(fcvCls, "isPlayingVoice");
+            String mapped = Obfuscate.getMethodName("FragmentContextView", "isPlayingVoice");
+            Method isVoice = ReflectHelper.findMethodExactIfExists(fcvCls, mapped);
+            if (isVoice == null && !"isPlayingVoice".equals(mapped)) {
+                isVoice = ReflectHelper.findMethodExactIfExists(fcvCls, "isPlayingVoice");
+            }
             if (isVoice != null && isVoice.getReturnType() == boolean.class) {
                 HMethod.hookMethod(isVoice, new BaseMethodHook() {
                     @Override
@@ -532,6 +601,37 @@ public final class PlaybackHooks {
         }
     }
 
+    /**
+     * Reconciles Telegram's {@code mainconfig.compress_video2} preference with
+     * {@link PlaybackConfig.State#sendBestQualityMedia}, restoring the user's saved original
+     * value cleanly when toggled OFF.
+     */
+    public static void syncBestQualityPref() {
+        try {
+            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            if (ctx == null) return;
+            SharedPreferences sp = ctx.getSharedPreferences("mainconfig", Context.MODE_PRIVATE);
+            PlaybackConfig.State cfg = PlaybackConfig.load();
+            if (cfg.enabled && cfg.sendBestQualityMedia) {
+                if (!sp.contains(PREF_ORIG_COMPRESS_VIDEO2)) {
+                    int orig = sp.getInt("compress_video2", 1);
+                    sp.edit()
+                            .putInt(PREF_ORIG_COMPRESS_VIDEO2, orig)
+                            .putInt("compress_video2", 0)
+                            .apply();
+                } else if (sp.getInt("compress_video2", 0) != 0) {
+                    sp.edit().putInt("compress_video2", 0).apply();
+                }
+            } else if (sp.contains(PREF_ORIG_COMPRESS_VIDEO2)) {
+                int orig = sp.getInt(PREF_ORIG_COMPRESS_VIDEO2, 1);
+                sp.edit()
+                        .putInt("compress_video2", orig)
+                        .remove(PREF_ORIG_COMPRESS_VIDEO2)
+                        .apply();
+            }
+        } catch (Throwable ignored) {}
+    }
+
     private static void hookBestQualityMediaDefault() {
         Class<?> pvCls = ClassLoad.getClass(ClassNames.PHOTO_VIEWER, Utils.classLoader, false);
         if (pvCls == null) return;
@@ -543,22 +643,118 @@ public final class PlaybackHooks {
                     PlaybackConfig.State cfg = PlaybackConfig.load();
                     if (!cfg.enabled || !cfg.sendBestQualityMedia || param.thisObject == null) return;
                     try {
-                        Field hq = ReflectHelper.findFieldIfExists(pvCls, "sendPhotoHighQuality");
+                        String mappedHq = Obfuscate.getFieldName("PhotoViewer", "sendPhotoHighQuality");
+                        Field hq = ReflectHelper.findFieldIfExists(pvCls, mappedHq);
+                        if (hq == null) hq = ReflectHelper.findFieldIfExists(pvCls, "sendPhotoHighQuality");
                         if (hq != null && hq.getType() == boolean.class) {
                             hq.setAccessible(true);
                             hq.setBoolean(param.thisObject, true);
                         }
-                        Context ctx = ApplicationLoaderHook.getApplicationContext();
-                        if (ctx != null) {
-                            ctx.getSharedPreferences("mainconfig", Context.MODE_PRIVATE)
-                                    .edit()
-                                    .putInt("compress_video2", 0)
-                                    .apply();
-                        }
+                        syncBestQualityPref();
                     } catch (Throwable ignored) {}
                 }
             });
         }
+    }
+
+    /**
+     * Wires {@link PlaybackConfig.State#sequentialDownloadQueue}:
+     * limits {@code FileLoaderPriorityQueue#checkLoadingOperationInternal()} to start only the head
+     * (oldest/highest-priority) download at a time while preserving the full queued list for UI &amp; cancel.
+     */
+    private static void hookSequentialDownloadQueue() {
+        Class<?> queueCls = resolvePriorityQueueClass();
+        if (queueCls == null) return;
+
+        Field allOpsField = findQueueOperationsListField(queueCls);
+        Method checkInternal = findCheckLoadingInternalMethod(queueCls);
+        if (allOpsField == null || checkInternal == null) return;
+        allOpsField.setAccessible(true);
+
+        HMethod.hookMethod(checkInternal, new BaseMethodHook() {
+            @Override
+            @SuppressWarnings("unchecked")
+            protected void beforeMethod(MethodHookParam param) {
+                PlaybackConfig.State cfg = PlaybackConfig.load();
+                if (!cfg.enabled || !cfg.sequentialDownloadQueue || param.thisObject == null) return;
+                try {
+                    Object raw = allOpsField.get(param.thisObject);
+                    if (raw instanceof List<?>) {
+                        List<Object> deferred = trimQueueToSingleHead((List<Object>) raw);
+                        if (deferred != null) {
+                            SEQUENTIAL_DEFERRED_TAIL.set(deferred);
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+
+            @Override
+            @SuppressWarnings("unchecked")
+            protected void afterMethod(MethodHookParam param) {
+                List<Object> deferred = SEQUENTIAL_DEFERRED_TAIL.get();
+                if (deferred == null) return;
+                SEQUENTIAL_DEFERRED_TAIL.remove();
+                try {
+                    Object raw = allOpsField.get(param.thisObject);
+                    if (raw instanceof List<?>) {
+                        restoreQueueTail((List<Object>) raw, deferred);
+                    }
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    static List<Object> trimQueueToSingleHead(List<Object> allOps) {
+        if (allOps == null || allOps.size() <= 1) return null;
+        List<Object> deferred = new ArrayList<>(allOps.subList(1, allOps.size()));
+        allOps.subList(1, allOps.size()).clear();
+        return deferred;
+    }
+
+    static void restoreQueueTail(List<Object> allOps, List<Object> deferred) {
+        if (allOps == null || deferred == null || deferred.isEmpty()) return;
+        allOps.addAll(deferred);
+    }
+
+    private static Class<?> resolvePriorityQueueClass() {
+        Class<?> direct = ClassLoad.getClass("org.telegram.messenger.FileLoaderPriorityQueue", Utils.classLoader, false);
+        if (direct != null) return direct;
+        // R8 fallback: FileLoader holds FileLoaderPriorityQueue[] arrays (largeFilesQueue / smallFilesQueue)
+        Class<?> flCls = ClassLoad.getClass(ClassNames.FILE_LOADER, Utils.classLoader, false);
+        if (flCls == null) return null;
+        for (Field f : flCls.getDeclaredFields()) {
+            if (Modifier.isStatic(f.getModifiers()) || !f.getType().isArray()) continue;
+            Class<?> comp = f.getType().getComponentType();
+            if (comp == null || comp.isPrimitive()) continue;
+            if (findQueueOperationsListField(comp) != null && findCheckLoadingInternalMethod(comp) != null) {
+                return comp;
+            }
+        }
+        return null;
+    }
+
+    private static Field findQueueOperationsListField(Class<?> queueCls) {
+        Field direct = ReflectHelper.findFieldIfExists(queueCls, "allOperations");
+        if (direct != null && List.class.isAssignableFrom(direct.getType())) return direct;
+        for (Field f : queueCls.getDeclaredFields()) {
+            if (!Modifier.isStatic(f.getModifiers()) && ArrayList.class.isAssignableFrom(f.getType())) {
+                return f;
+            }
+        }
+        return null;
+    }
+
+    private static Method findCheckLoadingInternalMethod(Class<?> queueCls) {
+        Method direct = ReflectHelper.findMethodExactIfExists(queueCls, "checkLoadingOperationInternal");
+        if (direct != null && !Modifier.isStatic(direct.getModifiers())) return direct;
+        // In FileLoaderPriorityQueue, checkLoadingOperationInternal() is the unique private ()V method
+        for (Method m : queueCls.getDeclaredMethods()) {
+            if (Modifier.isPrivate(m.getModifiers()) && !Modifier.isStatic(m.getModifiers())
+                    && m.getParameterCount() == 0 && m.getReturnType() == void.class) {
+                return m;
+            }
+        }
+        return null;
     }
 
     private static long extractMessageDateSeconds(Object rawMsgObj) {

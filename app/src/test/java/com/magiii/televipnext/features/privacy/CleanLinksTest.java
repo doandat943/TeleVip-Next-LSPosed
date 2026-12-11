@@ -1,13 +1,16 @@
 package com.magiii.televipnext.features.privacy;
 
+import android.content.Context;
+
 import org.junit.Test;
 
-import java.util.Arrays;
+import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 public class CleanLinksTest {
@@ -214,5 +217,38 @@ public class CleanLinksTest {
         assertFalse(CleanLinksHooks.shouldForceExternalBrowser("https://t.me/channel"));
         assertFalse(CleanLinksHooks.shouldForceExternalBrowser("https://oauth.telegram.org/auth"));
         assertFalse(CleanLinksHooks.shouldForceExternalBrowser("https://fragment.com/username"));
+    }
+
+    @SuppressWarnings("unused")
+    private static final class FakeR8Browser4Arg {
+        public static boolean openInExternalBrowser(Context ctx, String url, boolean alert, String pkg) {
+            return true;
+        }
+    }
+
+    @Test
+    public void secretChatDialogIdBitmaskAllowsModern64BitUsersAndFinds4ArgExternalBrowser() {
+        // Modern 2021+ Telegram user IDs >= 2^32 MUST NOT be misclassified as secret chats
+        assertFalse(CleanLinksHooks.isSecretChatDialogId(5_000_000_000L));
+        assertFalse(CleanLinksHooks.isSecretChatDialogId(7_891_234_567L));
+        assertFalse(CleanLinksHooks.isSecretChatDialogId(123456L));
+        assertFalse(CleanLinksHooks.isSecretChatDialogId(-1001234567890L));
+        assertFalse(CleanLinksHooks.isSecretChatDialogId(0L));
+
+        // Real Telegram encrypted dialog IDs have bit 62 set and sign bit clear
+        assertTrue(CleanLinksHooks.isSecretChatDialogId(0x4000000000000000L | 98765L));
+        assertFalse(CleanLinksHooks.isSecretChatDialogId(0xC000000000000000L | 98765L));
+
+        // 4-arg Browser.openInExternalBrowser(Context, String, boolean, String) resolution
+        Method m4 = CleanLinksHooks.findExternalBrowserMethod(FakeR8Browser4Arg.class);
+        assertNotNull(m4);
+        assertEquals(4, m4.getParameterCount());
+
+        // IN_OPEN_URL_CORE depth stays balanced
+        assertEquals(0, CleanLinksHooks.getOpenUrlCoreDepth());
+        CleanLinksHooks.pushOpenUrlCoreDepth();
+        assertEquals(1, CleanLinksHooks.getOpenUrlCoreDepth());
+        CleanLinksHooks.popOpenUrlCoreDepth();
+        assertEquals(0, CleanLinksHooks.getOpenUrlCoreDepth());
     }
 }

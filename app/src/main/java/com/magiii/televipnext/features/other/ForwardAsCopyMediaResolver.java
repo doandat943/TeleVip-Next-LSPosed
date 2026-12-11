@@ -5,6 +5,7 @@ import android.text.TextUtils;
 import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.messenger.FileLoader;
@@ -39,14 +40,14 @@ final class ForwardAsCopyMediaResolver {
         try {
             Object owner = ForwardAsCopyHelper.getOwner(rawMsgObj);
             if (owner == null) return null;
-            Object media = ForwardAsCopyHelper.getMappedField(owner, "TLRPC$Message", "media");
+            Object media = MappedReflect.getObject(owner, "TLRPC$Message", "media");
             if (media == null) return null;
-            Object photo = ForwardAsCopyHelper.getMappedField(media, "TLRPC$MessageMedia", "photo");
+            Object photo = MappedReflect.getObject(media, "TLRPC$MessageMedia", "photo");
             if (photo != null && !isEmptyPhoto(photo)) {
                 File f = resolvePhotoFile(account, owner, photo, true);
                 if (f != null && f.exists()) return f;
             }
-            Object doc = ForwardAsCopyHelper.getMappedField(media, "TLRPC$MessageMedia", "document");
+            Object doc = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
             if (doc != null && !isEmptyDocument(doc)) {
                 File f = resolveDocumentFile(account, owner, doc);
                 if (f != null && f.exists()) return f;
@@ -96,7 +97,7 @@ final class ForwardAsCopyMediaResolver {
     static File resolvePhotoFileForSize(FileLoader fl, Object photo, Object photoSize) {
         if (fl == null || photoSize == null) return null;
         if (photo != null) {
-            Object imgLoc = ForwardAsCopyHelper.createImageLocationForPhoto(photoSize, photo);
+            Object imgLoc = ForwardAsCopySender.createImageLocationForPhoto(photoSize, photo);
             if (imgLoc != null) {
                 File local = resolveExistingFile(callGetLocalFile(fl, imgLoc));
                 if (local != null) return local;
@@ -135,10 +136,10 @@ final class ForwardAsCopyMediaResolver {
 
     static long getExpectedPhotoSizeBytes(Object photoSize) {
         if (photoSize == null) return 0L;
-        long size = ForwardAsCopyHelper.getMappedLongOrIntField(photoSize, "TLRPC$PhotoSize", "size");
+        long size = MappedReflect.getLong(photoSize, "TLRPC$PhotoSize", "size", 0L);
         if (ClassLoad.isTlInstance(photoSize, ClassNames.TLRPC_TL_PHOTO_SIZE_PROGRESSIVE, "TL_photoSizeProgressive")
                 || photoSize.getClass().getSimpleName().contains("Progressive")) {
-            ArrayList<Object> progSizes = ForwardAsCopyHelper.getMappedListField(photoSize, "TLRPC$TL_photoSizeProgressive", "sizes");
+            ArrayList<Object> progSizes = getMappedList(photoSize, "TLRPC$TL_photoSizeProgressive", "sizes");
             if (progSizes != null && !progSizes.isEmpty()) {
                 Object last = progSizes.get(progSizes.size() - 1);
                 if (last instanceof Number) {
@@ -239,7 +240,7 @@ final class ForwardAsCopyMediaResolver {
         if (attach != null) return attach;
 
         if (!ClientManager.isTgnetObfuscated()) {
-            String localPath = ForwardAsCopyHelper.getStringField(document, "localPath");
+            String localPath = MappedReflect.getString(document, null, "localPath");
             if (!TextUtils.isEmpty(localPath)) {
                 File localFile = new File(localPath);
                 if (existsNonEmpty(localFile)) return localFile;
@@ -259,7 +260,7 @@ final class ForwardAsCopyMediaResolver {
     }
 
     private static File checkAttachPath(Object owner) {
-        String p = ForwardAsCopyHelper.getMappedStringField(owner, "TLRPC$Message", "attachPath");
+        String p = MappedReflect.getString(owner, "TLRPC$Message", "attachPath");
         if (p != null && !p.isEmpty()) {
             File f = new File(p);
             if (existsNonEmpty(f)) return f;
@@ -268,7 +269,7 @@ final class ForwardAsCopyMediaResolver {
     }
 
     static List<Object> getPhotoSizesDesc(Object photo) {
-        ArrayList<Object> sizes = ForwardAsCopyHelper.getMappedListField(photo, "TLRPC$Photo", "sizes");
+        ArrayList<Object> sizes = getMappedList(photo, "TLRPC$Photo", "sizes");
         if (sizes == null || sizes.isEmpty()) return Collections.emptyList();
         List<Object> candidates = new ArrayList<>();
         for (Object ps : sizes) {
@@ -299,14 +300,14 @@ final class ForwardAsCopyMediaResolver {
     }
 
     private static long photoArea(Object ps) {
-        int w = ForwardAsCopyHelper.getMappedIntField(ps, "TLRPC$PhotoSize", "w");
-        int h = ForwardAsCopyHelper.getMappedIntField(ps, "TLRPC$PhotoSize", "h");
+        int w = MappedReflect.getInt(ps, "TLRPC$PhotoSize", "w", 0);
+        int h = MappedReflect.getInt(ps, "TLRPC$PhotoSize", "h", 0);
         return (long) w * h;
     }
 
     private static int photoMaxDim(Object ps) {
-        int w = ForwardAsCopyHelper.getMappedIntField(ps, "TLRPC$PhotoSize", "w");
-        int h = ForwardAsCopyHelper.getMappedIntField(ps, "TLRPC$PhotoSize", "h");
+        int w = MappedReflect.getInt(ps, "TLRPC$PhotoSize", "w", 0);
+        int h = MappedReflect.getInt(ps, "TLRPC$PhotoSize", "h", 0);
         return Math.max(w, h);
     }
 
@@ -402,7 +403,7 @@ final class ForwardAsCopyMediaResolver {
 
         Method dirMethod = cachedGetDirMethod;
         if (dirMethod == null && !getDirMethodScanned) {
-            synchronized (ForwardAsCopyHelper.class) {
+            synchronized (ForwardAsCopyMediaResolver.class) {
                 if (!getDirMethodScanned) {
                     Class<?> flClass = ClassLoad.getClass(ClassNames.FILE_LOADER, Utils.classLoader, false);
                     if (flClass != null) {
@@ -450,8 +451,8 @@ final class ForwardAsCopyMediaResolver {
         if (!ClientManager.isTgnetObfuscated() && photo.getClass().getSimpleName().contains("Empty")) {
             return true;
         }
-        ArrayList<Object> sizes = ForwardAsCopyHelper.getMappedListField(photo, "TLRPC$Photo", "sizes");
-        long id = ForwardAsCopyHelper.getMappedLongOrIntField(photo, "TLRPC$Photo", "id");
+        ArrayList<Object> sizes = getMappedList(photo, "TLRPC$Photo", "sizes");
+        long id = MappedReflect.getLong(photo, "TLRPC$Photo", "id", 0L);
         return id == 0L && (sizes == null || sizes.isEmpty());
     }
 
@@ -460,9 +461,9 @@ final class ForwardAsCopyMediaResolver {
         if (!ClientManager.isTgnetObfuscated() && document.getClass().getSimpleName().contains("Empty")) {
             return true;
         }
-        long id = ForwardAsCopyHelper.getMappedLongOrIntField(document, "TLRPC$Document", "id");
-        long size = ForwardAsCopyHelper.getMappedLongOrIntField(document, "TLRPC$Document", "size");
-        ArrayList<Object> attrs = ForwardAsCopyHelper.getMappedListField(document, "TLRPC$Document", "attributes");
+        long id = MappedReflect.getLong(document, "TLRPC$Document", "id", 0L);
+        long size = MappedReflect.getLong(document, "TLRPC$Document", "size", 0L);
+        ArrayList<Object> attrs = getMappedList(document, "TLRPC$Document", "attributes");
         return id == 0L && size == 0L && (attrs == null || attrs.isEmpty());
     }
 
@@ -472,12 +473,12 @@ final class ForwardAsCopyMediaResolver {
                 || ClassLoad.isTlInstance(media, ClassNames.TLRPC_MESSAGE_MEDIA_WEBPAGE, "MediaWebPage")) {
             return true;
         }
-        return ForwardAsCopyHelper.getMappedField(media, "TLRPC$MessageMedia", "webpage") != null;
+        return MappedReflect.getObject(media, "TLRPC$MessageMedia", "webpage") != null;
     }
 
     static boolean isGeoOrVenueMedia(Object media) {
         if (media == null) return false;
-        if (ForwardAsCopyHelper.getMappedField(media, "TLRPC$MessageMedia", "geo") != null) return true;
+        if (MappedReflect.getObject(media, "TLRPC$MessageMedia", "geo") != null) return true;
         if (!ClientManager.isTgnetObfuscated()) {
             String sn = media.getClass().getSimpleName();
             return sn.contains("Geo") || sn.contains("Venue");
@@ -486,7 +487,7 @@ final class ForwardAsCopyMediaResolver {
     }
 
     static boolean isStickerMessage(Object msgObj, Object document) {
-        ArrayList<Object> attrs = ForwardAsCopyHelper.getMappedListField(document, "TLRPC$Document", "attributes");
+        ArrayList<Object> attrs = getMappedList(document, "TLRPC$Document", "attributes");
         if (attrs != null) {
             for (Object a : attrs) {
                 if (ClassLoad.isTlInstance(a, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_STICKER, "Sticker")) {
@@ -498,7 +499,7 @@ final class ForwardAsCopyMediaResolver {
     }
 
     static boolean isVideoDocument(Object document) {
-        ArrayList<Object> attrs = ForwardAsCopyHelper.getMappedListField(document, "TLRPC$Document", "attributes");
+        ArrayList<Object> attrs = getMappedList(document, "TLRPC$Document", "attributes");
         if (attrs != null) {
             for (Object a : attrs) {
                 if (ClassLoad.isTlInstance(a, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, "AttributeVideo")) {
@@ -506,12 +507,12 @@ final class ForwardAsCopyMediaResolver {
                 }
             }
         }
-        String mime = ForwardAsCopyHelper.getMappedStringField(document, "TLRPC$Document", "mime_type");
+        String mime = MappedReflect.getString(document, "TLRPC$Document", "mime_type");
         return mime != null && mime.startsWith("video/");
     }
 
     static boolean isAnimatedGifDocument(Object document) {
-        ArrayList<Object> attrs = ForwardAsCopyHelper.getMappedListField(document, "TLRPC$Document", "attributes");
+        ArrayList<Object> attrs = getMappedList(document, "TLRPC$Document", "attributes");
         if (attrs != null) {
             for (Object a : attrs) {
                 if (ClassLoad.isTlInstance(a, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_ANIMATED, "AttributeAnimated")) {
@@ -519,8 +520,14 @@ final class ForwardAsCopyMediaResolver {
                 }
             }
         }
-        String mime = ForwardAsCopyHelper.getMappedStringField(document, "TLRPC$Document", "mime_type");
+        String mime = MappedReflect.getString(document, "TLRPC$Document", "mime_type");
         return "image/gif".equalsIgnoreCase(mime);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ArrayList<Object> getMappedList(Object obj, String ownerKey, String rawField) {
+        Object val = MappedReflect.getObject(obj, ownerKey, rawField);
+        return val instanceof ArrayList ? (ArrayList<Object>) val : null;
     }
 
 }

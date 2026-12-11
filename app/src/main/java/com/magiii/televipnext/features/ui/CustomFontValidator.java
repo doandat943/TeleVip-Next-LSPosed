@@ -1,7 +1,6 @@
 package com.magiii.televipnext.features.ui;
 
 import android.graphics.Typeface;
-import android.os.Build;
 import android.text.TextPaint;
 
 import java.io.File;

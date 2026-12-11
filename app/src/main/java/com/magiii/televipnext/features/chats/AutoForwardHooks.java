@@ -19,6 +19,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -125,15 +126,23 @@ public final class AutoForwardHooks {
         }
     }
 
-    private static boolean markProcessedOnce(String key) {
+    static boolean markProcessedOnce(String key) {
         synchronized (PROCESSED_KEYS) {
             if (PROCESSED_KEYS.contains(key)) return false;
             if (PROCESSED_KEYS.size() >= MAX_DEDUP_ENTRIES) {
-                PROCESSED_KEYS.clear();
+                Iterator<String> it = PROCESSED_KEYS.iterator();
+                if (it.hasNext()) {
+                    it.next();
+                    it.remove();
+                }
             }
             PROCESSED_KEYS.add(key);
             return true;
         }
+    }
+
+    static void clearProcessedKeysForTest() {
+        PROCESSED_KEYS.clear();
     }
 
     private static void dispatchForward(
@@ -143,31 +152,21 @@ public final class AutoForwardHooks {
                 ForwardAsCopyHelper.copyMessageToPeer(account, rawMsgObj, targetDialogId, hideCaption);
                 return;
             }
-            // Try native SendMessagesHelper#sendMessage(ArrayList, long, boolean, boolean, int, ...)
+            // Match exact SendMessagesHelper forward overload returning int (never invoke arbitrary methods with nulls)
             Class<?> smhCls = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
             if (smhCls != null) {
                 String getInst = Obfuscate.getMethodName("SendMessagesHelper", "getInstance");
                 Object smh = ReflectHelper.callStaticMethod(smhCls, getInst, account);
                 if (smh != null) {
-                    ArrayList<Object> msgs = new ArrayList<>(1);
-                    msgs.add(rawMsgObj);
-                    for (Method m : smhCls.getDeclaredMethods()) {
-                        if (Modifier.isStatic(m.getModifiers())) continue;
-                        Class<?>[] pt = m.getParameterTypes();
-                        if (pt.length >= 4 && ArrayList.class.isAssignableFrom(pt[0])
-                                && pt[1] == long.class && pt[2] == boolean.class && pt[3] == boolean.class) {
-                            Object[] args = new Object[pt.length];
-                            args[0] = msgs;
-                            args[1] = targetDialogId;
-                            args[2] = false; // forwardFromMyName
-                            args[3] = hideCaption;
-                            for (int i = 4; i < pt.length; i++) {
-                                if (pt[i] == boolean.class) args[i] = false;
-                                else if (pt[i] == int.class) args[i] = 0;
-                                else if (pt[i] == long.class) args[i] = 0L;
-                            }
-                            m.setAccessible(true);
-                            m.invoke(smh, args);
+                    Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
+                    Method fwdMethod = findExactForwardMethod(smhCls, msgObjCls);
+                    if (fwdMethod != null) {
+                        ArrayList<Object> msgs = new ArrayList<>(1);
+                        msgs.add(rawMsgObj);
+                        Object[] args = buildForwardArgs(fwdMethod.getParameterTypes(), msgs, targetDialogId, hideCaption);
+                        if (args != null) {
+                            fwdMethod.setAccessible(true);
+                            fwdMethod.invoke(smh, args);
                             return;
                         }
                     }
@@ -178,6 +177,53 @@ public final class AutoForwardHooks {
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    static Method findExactForwardMethod(Class<?> smhCls, Class<?> msgObjCls) {
+        if (smhCls == null) return null;
+        String mapped = Obfuscate.getMethodName("SendMessagesHelper", "sendMessage");
+        Method best7 = null;
+        Method best6 = null;
+        Method best9 = null;
+        for (Method m : smhCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != int.class) continue;
+            if (mapped != null && !mapped.isEmpty() && !"sendMessage".equals(mapped)
+                    && !mapped.equals(m.getName()) && !"sendMessage".equals(m.getName())) {
+                // Still allow matching if Obfuscate wasn't mapped for this overload, but prefer exact signature below
+            }
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length < 6 || pt[0] != ArrayList.class || pt[1] != long.class
+                    || pt[2] != boolean.class || pt[3] != boolean.class
+                    || pt[4] != boolean.class || pt[5] != int.class) {
+                continue;
+            }
+            boolean nameMatch = "sendMessage".equals(m.getName()) || (mapped != null && mapped.equals(m.getName()));
+            if (pt.length == 7 && pt[6] == long.class) {
+                if (best7 == null || nameMatch) best7 = m;
+            } else if (pt.length == 6) {
+                if (best6 == null || nameMatch) best6 = m;
+            } else if (pt.length == 9 && msgObjCls != null && pt[6] == msgObjCls
+                    && pt[7] == int.class && pt[8] == long.class) {
+                if (best9 == null || nameMatch) best9 = m;
+            }
+        }
+        if (best7 != null) return best7;
+        if (best6 != null) return best6;
+        return best9;
+    }
+
+    static Object[] buildForwardArgs(Class<?>[] pt, ArrayList<Object> msgs, long targetDialogId, boolean hideCaption) {
+        if (pt == null || pt.length < 6) return null;
+        if (pt.length == 7) {
+            return new Object[]{msgs, targetDialogId, Boolean.FALSE, hideCaption, Boolean.TRUE, 0, 0L};
+        }
+        if (pt.length == 6) {
+            return new Object[]{msgs, targetDialogId, Boolean.FALSE, hideCaption, Boolean.TRUE, 0};
+        }
+        if (pt.length == 9) {
+            return new Object[]{msgs, targetDialogId, Boolean.FALSE, hideCaption, Boolean.TRUE, 0, null, 0, 0L};
+        }
+        return null;
     }
 
     private static boolean isForwardedFromSelf(Object owner, long selfId) {
@@ -202,12 +248,28 @@ public final class AutoForwardHooks {
     private static long resolveDialogId(Object rawMsgObj, Object owner) {
         try {
             String mName = Obfuscate.getMethodName("MessageObject", "getDialogId");
-            Method m = ReflectHelper.findMethodExactIfExists(rawMsgObj.getClass(), mName);
-            if (m != null) {
-                Object r = m.invoke(rawMsgObj);
-                if (r instanceof Long && (Long) r != 0L) return (Long) r;
+            for (String candidate : new String[]{mName, "getDialogId"}) {
+                if (candidate == null || candidate.isEmpty()) continue;
+                Method m0 = ReflectHelper.findMethodExactIfExists(rawMsgObj.getClass(), candidate);
+                if (m0 != null && !Modifier.isStatic(m0.getModifiers()) && m0.getReturnType() == long.class) {
+                    Object r = m0.invoke(rawMsgObj);
+                    if (r instanceof Long && (Long) r != 0L) return (Long) r;
+                }
+                if (owner != null) {
+                    for (Method m1 : rawMsgObj.getClass().getDeclaredMethods()) {
+                        if (Modifier.isStatic(m1.getModifiers()) && candidate.equals(m1.getName())
+                                && m1.getParameterCount() == 1 && m1.getReturnType() == long.class
+                                && m1.getParameterTypes()[0].isInstance(owner)) {
+                            m1.setAccessible(true);
+                            Object r = m1.invoke(null, owner);
+                            if (r instanceof Long && (Long) r != 0L) return (Long) r;
+                        }
+                    }
+                }
             }
         } catch (Throwable ignored) {}
+        long directDialogId = MappedReflect.getLong(owner, "TLRPC$Message", "dialog_id", 0L);
+        if (directDialogId != 0L) return directDialogId;
         Object peerId = MappedReflect.getObject(owner, "TLRPC$Message", "peer_id");
         if (peerId != null) {
             long uid = MappedReflect.getLong(peerId, "TLRPC$Peer", "user_id", 0L);

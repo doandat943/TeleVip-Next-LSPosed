@@ -5,6 +5,7 @@ import android.text.TextUtils;
 import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
@@ -12,6 +13,7 @@ import com.magiii.televipnext.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -55,11 +57,11 @@ final class ForwardAsCopyAttribution {
 
     static ResolvedSender resolveForwardedSender(Object mc, Object fwdFrom) {
         if (fwdFrom == null) return null;
-        Object fromPeer = ForwardAsCopyHelper.getMappedField(fwdFrom, "TLRPC$MessageFwdHeader", "from_id");
+        Object fromPeer = MappedReflect.getObject(fwdFrom, "TLRPC$MessageFwdHeader", "from_id");
         if (fromPeer != null) {
-            long fwdUserId = ForwardAsCopyHelper.getMappedLongField(fromPeer, "TLRPC$Peer", "user_id");
-            long fwdChannelId = ForwardAsCopyHelper.getMappedLongField(fromPeer, "TLRPC$Peer", "channel_id");
-            long fwdChatId = ForwardAsCopyHelper.getMappedLongField(fromPeer, "TLRPC$Peer", "chat_id");
+            long fwdUserId = MappedReflect.getLong(fromPeer, "TLRPC$Peer", "user_id", 0L);
+            long fwdChannelId = MappedReflect.getLong(fromPeer, "TLRPC$Peer", "channel_id", 0L);
+            long fwdChatId = MappedReflect.getLong(fromPeer, "TLRPC$Peer", "chat_id", 0L);
             if (fwdUserId != 0L) {
                 Object fwdUser = ForwardAsCopyHelper.getUserById(mc, fwdUserId);
                 String name = formatUserName(fwdUser, fwdUserId);
@@ -70,14 +72,14 @@ final class ForwardAsCopyAttribution {
             if (fwdChannelId != 0L) {
                 Object fwdChat = ForwardAsCopyHelper.getChatById(mc, fwdChannelId);
                 if (fwdChat != null) {
-                    String title = ForwardAsCopyHelper.getMappedStringField(fwdChat, "TLRPC$Chat", "title");
+                    String title = MappedReflect.getString(fwdChat, "TLRPC$Chat", "title");
                     String scu = getActiveUsername(fwdChat, "TLRPC$Chat");
                     String url = !isEmptyStr(scu) ? ("https://t.me/" + scu) : null;
                     if (!isEmptyStr(title)) {
                         return new ResolvedSender(title, url, null);
                     }
                 }
-                String fwdPostAuthor = ForwardAsCopyHelper.getMappedStringField(fwdFrom, "TLRPC$MessageFwdHeader", "post_author");
+                String fwdPostAuthor = MappedReflect.getString(fwdFrom, "TLRPC$MessageFwdHeader", "post_author");
                 if (!isEmptyStr(fwdPostAuthor)) {
                     return new ResolvedSender(fwdPostAuthor, null, null);
                 }
@@ -85,14 +87,14 @@ final class ForwardAsCopyAttribution {
             if (fwdChatId != 0L) {
                 Object fwdChat = ForwardAsCopyHelper.getChatById(mc, fwdChatId);
                 if (fwdChat != null) {
-                    String title = ForwardAsCopyHelper.getMappedStringField(fwdChat, "TLRPC$Chat", "title");
+                    String title = MappedReflect.getString(fwdChat, "TLRPC$Chat", "title");
                     if (!isEmptyStr(title)) {
                         return new ResolvedSender(title, null, null);
                     }
                 }
             }
         }
-        String fromName = ForwardAsCopyHelper.getMappedStringField(fwdFrom, "TLRPC$MessageFwdHeader", "from_name");
+        String fromName = MappedReflect.getString(fwdFrom, "TLRPC$MessageFwdHeader", "from_name");
         if (!isEmptyStr(fromName)) {
             String trimmed = fromName.trim();
             if (!trimmed.isEmpty()) {
@@ -114,11 +116,11 @@ final class ForwardAsCopyAttribution {
         long did = ForwardAsCopyHelper.getMessageDialogId(msgObj, owner);
         if (did == 0L) return null;
 
-        int msgId = ForwardAsCopyHelper.getMappedIntField(owner, "TLRPC$Message", "id");
-        long dateEpochSec = ForwardAsCopyHelper.getMappedLongOrIntField(owner, "TLRPC$Message", "date");
-        Object fwdFrom = ForwardAsCopyHelper.getMappedField(owner, "TLRPC$Message", "fwd_from");
+        int msgId = MappedReflect.getInt(owner, "TLRPC$Message", "id", 0);
+        long dateEpochSec = MappedReflect.getLong(owner, "TLRPC$Message", "date", 0L);
+        Object fwdFrom = MappedReflect.getObject(owner, "TLRPC$Message", "fwd_from");
         if (dateEpochSec <= 0L && fwdFrom != null) {
-            dateEpochSec = ForwardAsCopyHelper.getMappedLongOrIntField(fwdFrom, "TLRPC$MessageFwdHeader", "date");
+            dateEpochSec = MappedReflect.getLong(fwdFrom, "TLRPC$MessageFwdHeader", "date", 0L);
         }
         String chatTitle = null;
         String messageUrl = null;
@@ -136,24 +138,24 @@ final class ForwardAsCopyAttribution {
                 long chatAbsId = -did;
                 Object chat = ForwardAsCopyHelper.getChatById(mc, chatAbsId);
                 if (chat != null) {
-                    chatTitle = ForwardAsCopyHelper.getMappedStringField(chat, "TLRPC$Chat", "title");
+                    chatTitle = MappedReflect.getString(chat, "TLRPC$Chat", "title");
                 }
 
                 String chatUsername = getActiveUsername(chat, "TLRPC$Chat");
-                Object peerId = ForwardAsCopyHelper.getMappedField(owner, "TLRPC$Message", "peer_id");
-                long channelId = peerId != null ? ForwardAsCopyHelper.getMappedLongField(peerId, "TLRPC$Peer", "channel_id") : 0L;
+                Object peerId = MappedReflect.getObject(owner, "TLRPC$Message", "peer_id");
+                long channelId = peerId != null ? MappedReflect.getLong(peerId, "TLRPC$Peer", "channel_id", 0L) : 0L;
                 if (channelId == 0L && chat != null
-                        && (ForwardAsCopyHelper.getMappedBooleanField(chat, "TLRPC$Chat", "megagroup")
-                        || ForwardAsCopyHelper.getMappedBooleanField(chat, "TLRPC$Chat", "broadcast"))) {
+                        && (MappedReflect.getBoolean(chat, "TLRPC$Chat", "megagroup", false)
+                        || MappedReflect.getBoolean(chat, "TLRPC$Chat", "broadcast", false))) {
                     channelId = chatAbsId;
                 }
 
                 int topicId = 0;
-                Object replyTo = ForwardAsCopyHelper.getMappedField(owner, "TLRPC$Message", "reply_to");
-                if (replyTo != null && ForwardAsCopyHelper.getMappedBooleanField(replyTo, "TLRPC$MessageReplyHeader", "forum_topic")) {
-                    topicId = ForwardAsCopyHelper.getMappedIntField(replyTo, "TLRPC$MessageReplyHeader", "reply_to_top_id");
+                Object replyTo = MappedReflect.getObject(owner, "TLRPC$Message", "reply_to");
+                if (replyTo != null && MappedReflect.getBoolean(replyTo, "TLRPC$MessageReplyHeader", "forum_topic", false)) {
+                    topicId = MappedReflect.getInt(replyTo, "TLRPC$MessageReplyHeader", "reply_to_top_id", 0);
                     if (topicId <= 0) {
-                        topicId = ForwardAsCopyHelper.getMappedIntField(replyTo, "TLRPC$MessageReplyHeader", "reply_to_msg_id");
+                        topicId = MappedReflect.getInt(replyTo, "TLRPC$MessageReplyHeader", "reply_to_msg_id", 0);
                     }
                 }
 
@@ -174,10 +176,10 @@ final class ForwardAsCopyAttribution {
                     senderUrl = fwdSender.url;
                     senderUser = fwdSender.user;
                 } else {
-                    Object fromPeer = ForwardAsCopyHelper.getMappedField(owner, "TLRPC$Message", "from_id");
+                    Object fromPeer = MappedReflect.getObject(owner, "TLRPC$Message", "from_id");
                     if (fromPeer != null) {
-                        long fromUserId = ForwardAsCopyHelper.getMappedLongField(fromPeer, "TLRPC$Peer", "user_id");
-                        long fromChannelId = ForwardAsCopyHelper.getMappedLongField(fromPeer, "TLRPC$Peer", "channel_id");
+                        long fromUserId = MappedReflect.getLong(fromPeer, "TLRPC$Peer", "user_id", 0L);
+                        long fromChannelId = MappedReflect.getLong(fromPeer, "TLRPC$Peer", "channel_id", 0L);
                         if (fromUserId != 0L) {
                             senderUser = ForwardAsCopyHelper.getUserById(mc, fromUserId);
                             senderName = formatUserName(senderUser, fromUserId);
@@ -188,7 +190,7 @@ final class ForwardAsCopyAttribution {
                         } else if (fromChannelId != 0L && fromChannelId != chatAbsId) {
                             Object sChat = ForwardAsCopyHelper.getChatById(mc, fromChannelId);
                             if (sChat != null) {
-                                senderName = ForwardAsCopyHelper.getMappedStringField(sChat, "TLRPC$Chat", "title");
+                                senderName = MappedReflect.getString(sChat, "TLRPC$Chat", "title");
                                 String scu = getActiveUsername(sChat, "TLRPC$Chat");
                                 if (!TextUtils.isEmpty(scu)) {
                                     senderUrl = "https://t.me/" + scu;
@@ -197,7 +199,7 @@ final class ForwardAsCopyAttribution {
                         }
                     }
                     if (TextUtils.isEmpty(senderName)) {
-                        String postAuthor = ForwardAsCopyHelper.getMappedStringField(owner, "TLRPC$Message", "post_author");
+                        String postAuthor = MappedReflect.getString(owner, "TLRPC$Message", "post_author");
                         if (!TextUtils.isEmpty(postAuthor)) {
                             senderName = postAuthor;
                         }
@@ -215,7 +217,7 @@ final class ForwardAsCopyAttribution {
                     senderUser = fwdSender.user;
                 } else {
                     long senderUserId = did;
-                    if (ForwardAsCopyHelper.getMappedBooleanField(owner, "TLRPC$Message", "out")) {
+                    if (MappedReflect.getBoolean(owner, "TLRPC$Message", "out", false)) {
                         try {
                             UserConfig uc = UserConfig.getInstance(account);
                             long selfId = uc != null ? uc.getClientUserId() : 0L;
@@ -302,8 +304,8 @@ final class ForwardAsCopyAttribution {
         try {
             Object ent = ClassLoad.newTlInstance(className);
             if (ent == null) return null;
-            ForwardAsCopyHelper.setMappedIntField(ent, "TLRPC$MessageEntity", "offset", offset);
-            ForwardAsCopyHelper.setMappedIntField(ent, "TLRPC$MessageEntity", "length", length);
+            MappedReflect.setInt(ent, "TLRPC$MessageEntity", "offset", offset);
+            MappedReflect.setInt(ent, "TLRPC$MessageEntity", "length", length);
             return ent;
         } catch (Throwable ignored) {
             return null;
@@ -312,14 +314,14 @@ final class ForwardAsCopyAttribution {
 
     private static String getActiveUsername(Object obj, String ownerKey) {
         if (obj == null) return null;
-        String u = ForwardAsCopyHelper.getMappedStringField(obj, ownerKey, "username");
+        String u = MappedReflect.getString(obj, ownerKey, "username");
         if (!isEmptyStr(u)) return u;
-        ArrayList<Object> list = ForwardAsCopyHelper.getMappedListField(obj, ownerKey, "usernames");
+        ArrayList<Object> list = getMappedList(obj, ownerKey, "usernames");
         if (list != null) {
             for (Object item : list) {
                 if (item == null) continue;
-                if (ForwardAsCopyHelper.getMappedBooleanField(item, "TLRPC$TL_username", "active")) {
-                    String name = ForwardAsCopyHelper.getMappedStringField(item, "TLRPC$TL_username", "username");
+                if (MappedReflect.getBoolean(item, "TLRPC$TL_username", "active", false)) {
+                    String name = MappedReflect.getString(item, "TLRPC$TL_username", "username");
                     if (!isEmptyStr(name)) return name;
                 }
             }
@@ -329,8 +331,8 @@ final class ForwardAsCopyAttribution {
 
     private static String formatUserName(Object user, long fallbackId) {
         if (user != null) {
-            String fn = ForwardAsCopyHelper.getMappedStringField(user, "TLRPC$User", "first_name");
-            String ln = ForwardAsCopyHelper.getMappedStringField(user, "TLRPC$User", "last_name");
+            String fn = MappedReflect.getString(user, "TLRPC$User", "first_name");
+            String ln = MappedReflect.getString(user, "TLRPC$User", "last_name");
             String full = ((fn != null ? fn : "") + (ln != null && !ln.isEmpty() ? " " + ln : "")).trim();
             if (!full.isEmpty()) return full;
             String uname = getActiveUsername(user, "TLRPC$User");
@@ -343,9 +345,9 @@ final class ForwardAsCopyAttribution {
         try {
             Object ent = ClassLoad.newTlInstance(ClassNames.TLRPC_TL_MESSAGE_ENTITY_TEXT_URL);
             if (ent == null) return null;
-            ForwardAsCopyHelper.setMappedIntField(ent, "TLRPC$MessageEntity", "offset", offset);
-            ForwardAsCopyHelper.setMappedIntField(ent, "TLRPC$MessageEntity", "length", length);
-            ForwardAsCopyHelper.setMappedObjectField(ent, "TLRPC$MessageEntity", "url", url);
+            MappedReflect.setInt(ent, "TLRPC$MessageEntity", "offset", offset);
+            MappedReflect.setInt(ent, "TLRPC$MessageEntity", "length", length);
+            MappedReflect.setObject(ent, "TLRPC$MessageEntity", "url", url);
             return ent;
         } catch (Throwable ignored) {
             return null;
@@ -358,9 +360,9 @@ final class ForwardAsCopyAttribution {
             if (!isValidInputUser(inputUser)) return null;
             Object ent = ClassLoad.newTlInstance(ClassNames.TLRPC_TL_INPUT_MESSAGE_ENTITY_MENTION_NAME);
             if (ent == null) return null;
-            ForwardAsCopyHelper.setMappedIntField(ent, "TLRPC$MessageEntity", "offset", offset);
-            ForwardAsCopyHelper.setMappedIntField(ent, "TLRPC$MessageEntity", "length", length);
-            ForwardAsCopyHelper.setMappedObjectField(ent, "TLRPC$TL_inputMessageEntityMentionName", "user_id", inputUser);
+            MappedReflect.setInt(ent, "TLRPC$MessageEntity", "offset", offset);
+            MappedReflect.setInt(ent, "TLRPC$MessageEntity", "length", length);
+            MappedReflect.setObject(ent, "TLRPC$TL_inputMessageEntityMentionName", "user_id", inputUser);
             return ent;
         } catch (Throwable ignored) {
             return null;
@@ -376,8 +378,8 @@ final class ForwardAsCopyAttribution {
                 && inputUser.getClass().getSimpleName().contains("Empty")) {
             return false;
         }
-        long userId = ForwardAsCopyHelper.getMappedLongField(inputUser, "TLRPC$InputUser", "user_id");
-        long accessHash = ForwardAsCopyHelper.getMappedLongField(inputUser, "TLRPC$InputUser", "access_hash");
+        long userId = MappedReflect.getLong(inputUser, "TLRPC$InputUser", "user_id", 0L);
+        long accessHash = MappedReflect.getLong(inputUser, "TLRPC$InputUser", "access_hash", 0L);
         return userId != 0L && accessHash != 0L;
     }
 
@@ -421,13 +423,15 @@ final class ForwardAsCopyAttribution {
         for (Object ent : entities) {
             if (ent == null) continue;
             try {
-                int origOff = ForwardAsCopyHelper.getMappedIntField(ent, "TLRPC$MessageEntity", "offset");
-                int origLen = ForwardAsCopyHelper.getMappedIntField(ent, "TLRPC$MessageEntity", "length");
+                int origOff = MappedReflect.getInt(ent, "TLRPC$MessageEntity", "offset", 0);
+                int origLen = MappedReflect.getInt(ent, "TLRPC$MessageEntity", "length", 0);
                 if (origOff < 0 || origOff >= bodyLimit || origLen <= 0) continue;
                 int clampedLen = Math.min(origLen, bodyLimit - origOff);
                 if (clampedLen <= 0) continue;
 
-                Object copy = ent.getClass().newInstance();
+                Constructor<?> ctor = ent.getClass().getDeclaredConstructor();
+                ctor.setAccessible(true);
+                Object copy = ctor.newInstance();
                 for (Class<?> c = ent.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
                     for (Field f : c.getDeclaredFields()) {
                         if (Modifier.isStatic(f.getModifiers()) || Modifier.isFinal(f.getModifiers())) continue;
@@ -435,12 +439,18 @@ final class ForwardAsCopyAttribution {
                         f.set(copy, f.get(ent));
                     }
                 }
-                ForwardAsCopyHelper.setMappedIntField(copy, "TLRPC$MessageEntity", "offset", origOff + shift);
-                ForwardAsCopyHelper.setMappedIntField(copy, "TLRPC$MessageEntity", "length", clampedLen);
+                MappedReflect.setInt(copy, "TLRPC$MessageEntity", "offset", origOff + shift);
+                MappedReflect.setInt(copy, "TLRPC$MessageEntity", "length", clampedLen);
                 out.add(copy);
             } catch (Throwable ignored) {}
         }
         return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ArrayList<Object> getMappedList(Object obj, String ownerKey, String rawField) {
+        Object val = MappedReflect.getObject(obj, ownerKey, rawField);
+        return val instanceof ArrayList ? (ArrayList<Object>) val : null;
     }
 
 }

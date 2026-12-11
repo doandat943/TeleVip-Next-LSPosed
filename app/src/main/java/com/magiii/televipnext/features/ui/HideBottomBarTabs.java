@@ -20,6 +20,7 @@ import com.magiii.televipnext.virtuals.messenger.LocaleController;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -103,7 +104,7 @@ public class HideBottomBarTabs {
 
     private static final Map<Object, Boolean> ACTIVE_MAIN_TABS =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<Object, Object> VIEWPAGER_TO_MAIN_TABS =
+    private static final Map<Object, WeakReference<Object>> VIEWPAGER_TO_MAIN_TABS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private static final ThreadLocal<Boolean> IN_APPLY = new ThreadLocal<>();
@@ -194,6 +195,18 @@ public class HideBottomBarTabs {
 
     public static boolean isChatsBeforeNewsEnabled() {
         return !isNativeLocked() && BottomBarTabsConfig.isChatsBeforeNews();
+    }
+
+    public static boolean isCompactBottomBarEnabled() {
+        return !isNativeLocked() && BottomBarTabsConfig.isCompactBottomBar();
+    }
+
+    static boolean shouldApplyBarChanges(boolean anyTabHidden, boolean chatsBeforeNews, boolean compactBottomBar) {
+        return anyTabHidden || chatsBeforeNews || compactBottomBar;
+    }
+
+    private static boolean shouldApplyBarChanges() {
+        return shouldApplyBarChanges(isAnyTabHidden(), isChatsBeforeNewsEnabled(), isCompactBottomBarEnabled());
     }
 
     public static boolean isQuickTeleVipInMainMenuEnabled() {
@@ -326,7 +339,7 @@ public class HideBottomBarTabs {
 
     public static void refreshAll() {
         resolveSymbols();
-        if (checkOptionalTabsMethod == null && !isAnyTabHidden() && !hasAppliedHiddenState) {
+        if (checkOptionalTabsMethod == null && !shouldApplyBarChanges() && !hasAppliedHiddenState) {
             return;
         }
         AndroidUtilities.runOnUIThread(() -> {
@@ -340,14 +353,14 @@ public class HideBottomBarTabs {
                     if (checkOptionalTabsMethod != null) {
                         invokeNoArgIfExists(mainTabs, checkOptionalTabsMethod);
                     }
-                    if (isAnyTabHidden() || hasAppliedHiddenState || isChatsBeforeNewsEnabled()) {
+                    if (shouldApplyBarChanges() || hasAppliedHiddenState) {
                         applyToInstance(mainTabs, false);
                     }
                 } catch (Throwable t) {
                     Logger.e(t);
                 }
             }
-            hasAppliedHiddenState = isAnyTabHidden() || isChatsBeforeNewsEnabled();
+            hasAppliedHiddenState = shouldApplyBarChanges();
         });
     }
 
@@ -372,7 +385,7 @@ public class HideBottomBarTabs {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
                         registerInstance(param.thisObject);
-                        if (isAnyTabHidden() || isChatsBeforeNewsEnabled()) {
+                        if (shouldApplyBarChanges()) {
                             applyToInstance(param.thisObject, false);
                         }
                     }
@@ -393,7 +406,7 @@ public class HideBottomBarTabs {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
                         registerInstance(param.thisObject);
-                        if (isAnyTabHidden() || hasAppliedHiddenState) applyToInstance(param.thisObject, false);
+                        if (shouldApplyBarChanges() || hasAppliedHiddenState) applyToInstance(param.thisObject, false);
                     }
                 });
             }
@@ -406,7 +419,7 @@ public class HideBottomBarTabs {
                     protected void afterMethod(MethodHookParam param) {
                         if (Boolean.TRUE.equals(IN_APPLY.get())) return;
                         registerInstance(param.thisObject);
-                        if (!isAnyTabHidden()) return;
+                        if (!shouldApplyBarChanges() && !hasAppliedHiddenState) return;
                         boolean animated = param.args.length > animArgIdx
                                 && Boolean.TRUE.equals(param.args[animArgIdx]);
                         applyToInstance(param.thisObject, animated);
@@ -414,13 +427,18 @@ public class HideBottomBarTabs {
                 });
             }
 
-            if (ReflectHelper.findMethodExactIfExists(mainTabsCls, "checkUi_contactsOrFeedTabVisible", boolean.class) != null) {
-                HMethod.hookMethod(mainTabsCls, "checkUi_contactsOrFeedTabVisible", boolean.class, new BaseMethodHook() {
+            String checkContactsFeedName = Obfuscate.getMethodName("MainTabsActivity", "checkUi_contactsOrFeedTabVisible");
+            Method checkContactsFeedM = ReflectHelper.findMethodExactIfExists(mainTabsCls, checkContactsFeedName, boolean.class);
+            if (checkContactsFeedM == null && !"checkUi_contactsOrFeedTabVisible".equals(checkContactsFeedName)) {
+                checkContactsFeedM = ReflectHelper.findMethodExactIfExists(mainTabsCls, "checkUi_contactsOrFeedTabVisible", boolean.class);
+            }
+            if (checkContactsFeedM != null) {
+                HMethod.hookMethod(checkContactsFeedM, new BaseMethodHook() {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
                         if (Boolean.TRUE.equals(IN_APPLY.get())) return;
                         registerInstance(param.thisObject);
-                        if (!isAnyTabHidden()) return;
+                        if (!shouldApplyBarChanges() && !hasAppliedHiddenState) return;
                         boolean animated = param.args.length > 0 && Boolean.TRUE.equals(param.args[0]);
                         applyToInstance(param.thisObject, animated);
                     }
@@ -454,7 +472,8 @@ public class HideBottomBarTabs {
                     HMethod.hookMethod(vpLayoutCls, canScrollBackwardMethod, MotionEvent.class, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            Object mainTabs = VIEWPAGER_TO_MAIN_TABS.get(param.thisObject);
+                            WeakReference<Object> ref = VIEWPAGER_TO_MAIN_TABS.get(param.thisObject);
+                            Object mainTabs = ref != null ? ref.get() : null;
                             if (!isAnyTabHidden() || mainTabs == null) return;
                             int cur = getCurrentPosition(param.thisObject);
                             if (cur >= 0 && (cur - 1 < 0 || isPositionHidden(mainTabs, cur - 1))) {
@@ -468,7 +487,8 @@ public class HideBottomBarTabs {
                     HMethod.hookMethod(vpLayoutCls, canScrollForwardMethod, MotionEvent.class, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
-                            Object mainTabs = VIEWPAGER_TO_MAIN_TABS.get(param.thisObject);
+                            WeakReference<Object> ref = VIEWPAGER_TO_MAIN_TABS.get(param.thisObject);
+                            Object mainTabs = ref != null ? ref.get() : null;
                             if (!isAnyTabHidden() || mainTabs == null) return;
                             int cur = getCurrentPosition(param.thisObject);
                             if (cur >= 0 && (cur + 1 >= resolveTabLayout(mainTabs).tabsCount || isPositionHidden(mainTabs, cur + 1))) {
@@ -852,7 +872,7 @@ public class HideBottomBarTabs {
         ACTIVE_MAIN_TABS.put(mainTabs, Boolean.TRUE);
         Object vp = getFieldSafe(mainTabs, viewPagerField);
         if (vp != null) {
-            VIEWPAGER_TO_MAIN_TABS.put(vp, mainTabs);
+            VIEWPAGER_TO_MAIN_TABS.put(vp, new WeakReference<>(mainTabs));
         }
     }
 
@@ -868,7 +888,7 @@ public class HideBottomBarTabs {
             }
             View tabsView = (View) tabsViewObj;
             Object[] tabs = (Object[]) tabsArrObj;
-            if (isAnyTabHidden()) {
+            if (shouldApplyBarChanges()) {
                 hasAppliedHiddenState = true;
             }
 
@@ -884,8 +904,15 @@ public class HideBottomBarTabs {
             }
             if (!setMaxWidthChecked) {
                 setMaxWidthChecked = true;
-                setMaxWidthMethodObj = ReflectHelper.findMethodInHierarchy(
-                        tabsView.getClass(), "setMaxWidth", int.class);
+                String mappedMaxW = Obfuscate.getMethodName("AnimatedLinearLayout", "setMaxWidth");
+                if (mappedMaxW != null && !mappedMaxW.isEmpty()) {
+                    setMaxWidthMethodObj = ReflectHelper.findMethodInHierarchy(
+                            tabsView.getClass(), mappedMaxW, int.class);
+                }
+                if (setMaxWidthMethodObj == null) {
+                    setMaxWidthMethodObj = ReflectHelper.findMethodInHierarchy(
+                            tabsView.getClass(), "setMaxWidth", int.class);
+                }
             }
 
             boolean showCallsTab = false;
@@ -976,7 +1003,8 @@ public class HideBottomBarTabs {
             }
 
             int visibleCount = 1 + ((visContacts || visFeed) ? 1 : 0) + ((visSettings || visCalls) ? 1 : 0) + (visProfile ? 1 : 0);
-            boolean compactBar = BottomBarTabsConfig.isCompactBottomBar();
+            boolean compactBar = isCompactBottomBarEnabled();
+            boolean appliedMaxWidth = false;
             if (setMaxWidthMethodObj != null) {
                 int maxWidthDp;
                 if (compactBar) {
@@ -985,12 +1013,19 @@ public class HideBottomBarTabs {
                     maxWidthDp = visibleCount >= 4 ? PILL_MAX_WIDTH_4_TABS_DP
                             : (visibleCount == 3 ? PILL_MAX_WIDTH_3_TABS_DP : PILL_MAX_WIDTH_2_TABS_DP);
                 }
-                setMaxWidthMethodObj.invoke(tabsView, AndroidUtilities.dp(maxWidthDp));
+                try {
+                    setMaxWidthMethodObj.invoke(tabsView, AndroidUtilities.dp(maxWidthDp));
+                    appliedMaxWidth = true;
+                } catch (Throwable ignored) {}
             }
             try {
                 float targetScaleY = compactBar ? 0.88f : 1.0f;
                 if (Math.abs(tabsView.getScaleY() - targetScaleY) > 0.01f) {
                     tabsView.setScaleY(targetScaleY);
+                }
+                float targetScaleX = (compactBar && !appliedMaxWidth) ? 0.92f : 1.0f;
+                if (Math.abs(tabsView.getScaleX() - targetScaleX) > 0.01f) {
+                    tabsView.setScaleX(targetScaleX);
                 }
             } catch (Throwable ignored) {}
 
