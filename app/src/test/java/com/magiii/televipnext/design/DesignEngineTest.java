@@ -187,6 +187,7 @@ public class DesignEngineTest {
         assertEquals(0, DesignConfig.getState().telegramChatWallpaperDim);
 
         DesignConfig.setTelegramChatWallpaperDim(35);
+        DesignConfig.setTelegramChatWallpaperMode(DesignConfig.WALLPAPER_MODE_PATTERN);
         String json = DesignConfig.toJson(DesignConfig.getState());
         DesignConfig.State restored = DesignConfig.parseFromJson(json);
         assertTrue(restored.applyThemeToTelegram);
@@ -195,5 +196,10 @@ public class DesignEngineTest {
         assertFalse(restored.telegramThemeBubbles);
         assertTrue(restored.telegramChatWallpaperTint);
         assertEquals(35, restored.telegramChatWallpaperDim);
+        assertEquals(DesignConfig.WALLPAPER_MODE_PATTERN, restored.telegramChatWallpaperMode);
+
+        // Unknown wallpaper mode normalizes safely back to telegram default
+        DesignConfig.setTelegramChatWallpaperMode("invalid_mode");
+        assertEquals(DesignConfig.WALLPAPER_MODE_TELEGRAM, DesignConfig.getState().telegramChatWallpaperMode);
     }
 }

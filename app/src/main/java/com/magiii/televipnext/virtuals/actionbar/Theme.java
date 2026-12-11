@@ -158,6 +158,51 @@ public class Theme {
         return false;
     }
 
+    /**
+     * Reads Telegram's built-in default color for {@code keyId} via {@code Theme.getDefaultColor(int)}
+     * without consulting {@code currentColors} or triggering any override recursion.
+     */
+    public static int getDefaultColor(int keyId, int fallback) {
+        try {
+            Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
+            if (themeCls == null) return fallback;
+            Method m = findStaticMethod(
+                    themeCls,
+                    Obfuscate.getMethodName("Theme", "getDefaultColor"),
+                    "getDefaultColor",
+                    int.class);
+            if (m != null) {
+                Object res = m.invoke(null, keyId);
+                if (res instanceof Integer) {
+                    return (Integer) res;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return fallback;
+    }
+
+    /**
+     * Reloads Telegram's chat wallpaper and broadcasts {@code didSetNewWallpapper} to all live chats.
+     */
+    public static boolean reloadWallpaper() {
+        try {
+            Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
+            if (themeCls == null) return false;
+            Method m = findStaticMethod(
+                    themeCls,
+                    Obfuscate.getMethodName("Theme", "reloadWallpaper"),
+                    "reloadWallpaper",
+                    boolean.class);
+            if (m != null) {
+                m.invoke(null, false);
+                return true;
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+        return false;
+    }
+
     private static Method findGetThemeMethod(Class<?> themeCls) {
         Method m = ReflectHelper.findMethodExactIfExists(
                 themeCls, Obfuscate.getMethodName("Theme", "getTheme"), String.class);

@@ -22,6 +22,18 @@ public final class DesignConfig {
     public static final int SCHEMA_VERSION = 1;
     public static final int MAX_CUSTOM_THEMES = 24;
 
+    public static final String WALLPAPER_MODE_TELEGRAM = "telegram";
+    public static final String WALLPAPER_MODE_GRADIENT = "gradient";
+    public static final String WALLPAPER_MODE_PATTERN = "pattern";
+    public static final String WALLPAPER_MODE_IMAGE = "image";
+
+    public static String normalizeWallpaperMode(String mode) {
+        if (WALLPAPER_MODE_GRADIENT.equals(mode)) return WALLPAPER_MODE_GRADIENT;
+        if (WALLPAPER_MODE_PATTERN.equals(mode)) return WALLPAPER_MODE_PATTERN;
+        if (WALLPAPER_MODE_IMAGE.equals(mode)) return WALLPAPER_MODE_IMAGE;
+        return WALLPAPER_MODE_TELEGRAM;
+    }
+
     public static final class State {
         public int schemaVersion = SCHEMA_VERSION;
         /** Axis 2: Surface Material slug ({@code clean}, {@code material_you}, {@code liquid_glass}, {@code neon_aurora}). */
@@ -60,6 +72,10 @@ public final class DesignConfig {
         public boolean telegramChatWallpaperTint = false;
         /** Dim Telegram chat wallpapers by {@code 0..75}% behind message bubbles. */
         public int telegramChatWallpaperDim = 0;
+        /** Chat wallpaper replacement mode ({@code telegram}, {@code gradient}, {@code pattern}, {@code image}). */
+        public String telegramChatWallpaperMode = WALLPAPER_MODE_TELEGRAM;
+        /** Monotonic version counter bumped whenever user picks or clears a custom chat wallpaper photo. */
+        public long telegramChatWallpaperImageVer = 0L;
         /** Active custom theme ID when {@code paletteSource == "custom"}. */
         public String activeCustomThemeId = "";
         /** Saved custom themes created in Custom Theme Studio or imported via {@code .tvtheme.json}. */
@@ -86,6 +102,8 @@ public final class DesignConfig {
             c.telegramThemeBubbles = telegramThemeBubbles;
             c.telegramChatWallpaperTint = telegramChatWallpaperTint;
             c.telegramChatWallpaperDim = telegramChatWallpaperDim;
+            c.telegramChatWallpaperMode = telegramChatWallpaperMode;
+            c.telegramChatWallpaperImageVer = telegramChatWallpaperImageVer;
             c.activeCustomThemeId = activeCustomThemeId;
             c.customThemes = new ArrayList<>();
             if (customThemes != null) {
@@ -108,6 +126,8 @@ public final class DesignConfig {
             }
             particleIntensity = Math.max(0, Math.min(100, particleIntensity));
             telegramChatWallpaperDim = Math.max(0, Math.min(75, telegramChatWallpaperDim));
+            telegramChatWallpaperMode = normalizeWallpaperMode(telegramChatWallpaperMode);
+            if (telegramChatWallpaperImageVer < 0L) telegramChatWallpaperImageVer = 0L;
             if (customThemes == null) {
                 customThemes = new ArrayList<>();
             }
@@ -311,6 +331,15 @@ public final class DesignConfig {
 
     public static void setTelegramChatWallpaperDim(int dimPercent) {
         update(s -> s.telegramChatWallpaperDim = Math.max(0, Math.min(75, dimPercent)));
+    }
+
+    public static void setTelegramChatWallpaperMode(String mode) {
+        String normalized = normalizeWallpaperMode(mode);
+        update(s -> s.telegramChatWallpaperMode = normalized);
+    }
+
+    public static void bumpTelegramChatWallpaperImageVersion() {
+        update(s -> s.telegramChatWallpaperImageVer = System.currentTimeMillis());
     }
 
     public static CustomThemeSpec upsertCustomTheme(CustomThemeSpec theme, boolean activate) {

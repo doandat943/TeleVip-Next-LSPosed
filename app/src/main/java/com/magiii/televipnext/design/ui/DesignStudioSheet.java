@@ -20,6 +20,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
@@ -34,12 +35,15 @@ import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
 import com.magiii.televipnext.design.tokens.PaletteSource;
+import com.magiii.televipnext.features.ui.ChatWallpaperEngine;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.settings.ui.CreditsSheet;
 import com.magiii.televipnext.settings.ui.UiBottomSheet;
 import com.magiii.televipnext.settings.ui.UiDesign;
+import com.magiii.televipnext.settings.ui.UiFilePicker;
 import com.magiii.televipnext.settings.ui.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
@@ -406,6 +410,165 @@ public final class DesignStudioSheet {
 
         themeSubGroup.setAlpha(cfg.applyThemeToTelegram ? 1f : 0.45f);
         tgThemeCard.addView(themeSubGroup, UiSheetComponents.matchWrap());
+
+        // Chat Background Replacement Selector (Telegram / Gradient / Pattern / Custom Photo)
+        tgThemeCard.addView(UiSheetComponents.createDivider(activity, p));
+        LinearLayout wpWrap = new LinearLayout(activity);
+        wpWrap.setOrientation(LinearLayout.VERTICAL);
+        wpWrap.setPadding(dp(activity, 14), dp(activity, 13), dp(activity, 14), dp(activity, 12));
+
+        String currentWpMode = DesignConfig.normalizeWallpaperMode(cfg.telegramChatWallpaperMode);
+        String[] wpModes = {
+                DesignConfig.WALLPAPER_MODE_TELEGRAM,
+                DesignConfig.WALLPAPER_MODE_GRADIENT,
+                DesignConfig.WALLPAPER_MODE_PATTERN,
+                DesignConfig.WALLPAPER_MODE_IMAGE
+        };
+        String[] wpLabels = {
+                Translator.get(Keys.DesignChatWallpaperTelegram),
+                Translator.get(Keys.DesignChatWallpaperGradient),
+                Translator.get(Keys.DesignChatWallpaperPattern),
+                Translator.get(Keys.DesignChatWallpaperImage)
+        };
+        String activeWpLabel = wpLabels[0];
+        for (int i = 0; i < wpModes.length; i++) {
+            if (wpModes[i].equals(currentWpMode)) {
+                activeWpLabel = wpLabels[i];
+                break;
+            }
+        }
+
+        LinearLayout wpTop = new LinearLayout(activity);
+        wpTop.setOrientation(LinearLayout.HORIZONTAL);
+        wpTop.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        wpTop.setGravity(Gravity.CENTER_VERTICAL);
+        wpTop.setPadding(dp(activity, 2), 0, dp(activity, 2), dp(activity, 10));
+
+        TextView wpLabel = new TextView(activity);
+        wpLabel.setText(Translator.get(Keys.DesignChatWallpaperMode));
+        wpLabel.setTextColor(p.textPrimary);
+        wpLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        wpLabel.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        wpLabel.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+
+        TextView wpPill = createCompactPill(activity, p, mediumTf, activeWpLabel);
+        LinearLayout.LayoutParams wpLblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (rtl) {
+            LinearLayout.LayoutParams wpValLp = UiSheetComponents.wrapWrap();
+            wpValLp.rightMargin = dp(activity, 10);
+            wpTop.addView(wpPill, wpValLp);
+            wpTop.addView(wpLabel, wpLblLp);
+        } else {
+            wpLblLp.rightMargin = dp(activity, 10);
+            wpTop.addView(wpLabel, wpLblLp);
+            wpTop.addView(wpPill);
+        }
+        wpWrap.addView(wpTop);
+
+        final Runnable pickCustomChatPhoto = () -> UiFilePicker.openDocument(activity, "image/*", null, uri -> {
+            if (uri == null) return;
+            MessageStorage.getStorage().post(() -> {
+                boolean saved = ChatWallpaperEngine.saveCustomWallpaperFromUri(activity, uri);
+                activity.runOnUiThread(() -> {
+                    if (activity.isFinishing()) return;
+                    if (!saved) {
+                        Toast.makeText(activity, Translator.get(Keys.DesignChatWallpaperFailedToast), Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    DesignConfig.bumpTelegramChatWallpaperImageVersion();
+                    DesignConfig.setTelegramChatWallpaperMode(DesignConfig.WALLPAPER_MODE_IMAGE);
+                    Toast.makeText(activity, Translator.get(Keys.DesignChatWallpaperSavedToast), Toast.LENGTH_SHORT).show();
+                    notifyAndRebind.run();
+                });
+            });
+        });
+
+        for (int rowIdx = 0; rowIdx < wpModes.length; rowIdx += 2) {
+            LinearLayout wpRow = new LinearLayout(activity);
+            wpRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rLp = UiSheetComponents.matchWrap();
+            if (rowIdx > 0) rLp.topMargin = dp(activity, 8);
+            wpRow.setLayoutParams(rLp);
+
+            for (int col = 0; col < 2; col++) {
+                int idx = rowIdx + col;
+                if (idx >= wpModes.length) break;
+                final String modeVal = wpModes[idx];
+                boolean active = modeVal.equals(currentWpMode);
+                TextView chip = new TextView(activity);
+                chip.setText(wpLabels[idx]);
+                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                chip.setTypeface(mediumTf);
+                chip.setGravity(Gravity.CENTER);
+                chip.setSingleLine(true);
+                chip.setEllipsize(TextUtils.TruncateAt.END);
+                chip.setMinimumHeight(dp(activity, 38));
+                chip.setPadding(dp(activity, 10), dp(activity, 8), dp(activity, 10), dp(activity, 8));
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(chipRadius);
+                bg.setColor(active ? p.accentBlue : p.accentSoft);
+                chip.setBackground(bg);
+                chip.setTextColor(active ? Color.WHITE : p.textPrimary);
+                chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipRadius));
+                UiDesign.attachPressScale(chip);
+                chip.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    if (DesignConfig.WALLPAPER_MODE_IMAGE.equals(modeVal)
+                            && !ChatWallpaperEngine.hasCustomWallpaper(activity)) {
+                        pickCustomChatPhoto.run();
+                        return;
+                    }
+                    if (!modeVal.equals(DesignConfig.getState().telegramChatWallpaperMode)) {
+                        DesignConfig.setTelegramChatWallpaperMode(modeVal);
+                        notifyAndRebind.run();
+                    }
+                });
+                LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (col == 0) cLp.setMarginEnd(dp(activity, 4));
+                else cLp.setMarginStart(dp(activity, 4));
+                wpRow.addView(chip, cLp);
+            }
+            wpWrap.addView(wpRow);
+        }
+
+        if (DesignConfig.WALLPAPER_MODE_IMAGE.equals(currentWpMode)) {
+            boolean hasPhoto = ChatWallpaperEngine.hasCustomWallpaper(activity);
+            LinearLayout photoActions = new LinearLayout(activity);
+            photoActions.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams paLp = UiSheetComponents.matchWrap();
+            paLp.topMargin = dp(activity, 10);
+
+            TextView pickBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf,
+                    Translator.get(Keys.DesignChatWallpaperPickImage),
+                    UiSheetComponents.BUTTON_SECONDARY);
+            pickBtn.setOnClickListener(v -> pickCustomChatPhoto.run());
+
+            if (hasPhoto) {
+                LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0, dp(activity, 40), 1f);
+                p1.setMarginEnd(dp(activity, 8));
+                photoActions.addView(pickBtn, p1);
+
+                TextView clearBtn = UiSheetComponents.createActionButton(
+                        activity, p, mediumTf,
+                        Translator.get(Keys.DesignChatWallpaperClearImage),
+                        UiSheetComponents.BUTTON_SECONDARY);
+                clearBtn.setTextColor(Color.rgb(229, 72, 77));
+                clearBtn.setOnClickListener(v -> {
+                    ChatWallpaperEngine.clearCustomWallpaper(activity);
+                    DesignConfig.bumpTelegramChatWallpaperImageVersion();
+                    DesignConfig.setTelegramChatWallpaperMode(DesignConfig.WALLPAPER_MODE_TELEGRAM);
+                    notifyAndRebind.run();
+                });
+                photoActions.addView(clearBtn, new LinearLayout.LayoutParams(0, dp(activity, 40), 1f));
+            } else {
+                photoActions.addView(pickBtn, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 40)));
+            }
+            wpWrap.addView(photoActions, paLp);
+        }
+        tgThemeCard.addView(wpWrap);
 
         // Chat Wallpaper Dimming slider (always active, independent of theme colors)
         tgThemeCard.addView(UiSheetComponents.createDivider(activity, p));

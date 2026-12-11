@@ -184,7 +184,10 @@ public class TelegramThemeEngineTest {
         assertTrue(darkDoc.contains("windowBackgroundWhite="));
         assertTrue(darkDoc.contains("chats_actionBackground="));
         assertTrue(darkDoc.contains("chat_outBubble="));
+        assertTrue(darkDoc.contains("chat_outBubbleGradient="));
         assertTrue(darkDoc.contains("chat_inBubble="));
+        assertTrue(darkDoc.contains("chat_wallpaper="));
+        assertTrue(darkDoc.contains("chat_wallpaper_gradient_to3="));
 
         // Verify every non-comment line is valid key=signedInt format
         int entries = 0;
@@ -195,6 +198,41 @@ public class TelegramThemeEngineTest {
             Integer.parseInt(line.substring(eq + 1));
             entries++;
         }
-        assertTrue("Expected at least 60 native .attheme entries, got " + entries, entries >= 60);
+        assertTrue("Expected at least 65 native .attheme entries, got " + entries, entries >= 65);
+    }
+
+    @Test
+    public void telegram134GlassKeysAndChatWallpaperGradientResolveCleanly() {
+        DesignConfig.State st = activeThemeState();
+        ColorTokens lightTokens = makeTokens(SurfaceMaterial.LIQUID_GLASS, true, 0xFF7C3AED, 0xFFEC4899);
+
+        // Telegram 13.4+ floating glass nav & search keys keep exact alpha while recoloring
+        Integer glassTabs = TelegramThemeEngine.resolveColorOverride(
+                "glass_targetMainTabs", 0xD8FFFFFF, lightTokens, st, false);
+        assertNotNull(glassTabs);
+        assertEquals(0xD8, (glassTabs >>> 24) & 0xFF);
+        assertNotEquals(0xD8FFFFFF, glassTabs.intValue());
+
+        Integer glassSelText = TelegramThemeEngine.resolveColorOverride(
+                "glass_tabSelectedText", 0xFF007AFF, lightTokens, st, false);
+        assertNotNull(glassSelText);
+
+        Integer outGrad = TelegramThemeEngine.resolveColorOverride(
+                "chat_outBubbleGradient", 0xFFE3F5D4, lightTokens, st, false);
+        assertNotNull(outGrad);
+
+        // ChatWallpaperEngine resolves 4 distinct-feel stops for Light, Dark, and AMOLED
+        int[] lightWp = ChatWallpaperEngine.resolveGradientColors(lightTokens, false, false);
+        assertEquals(4, lightWp.length);
+        assertTrue(ContrastGuard.relativeLuminance(lightWp[0]) > 0.55);
+
+        ColorTokens darkTokens = makeTokens(SurfaceMaterial.NEON_AURORA, false, 0xFFA855F7, 0xFFEC4899);
+        int[] darkWp = ChatWallpaperEngine.resolveGradientColors(darkTokens, true, false);
+        assertEquals(4, darkWp.length);
+        assertTrue(ContrastGuard.relativeLuminance(darkWp[0]) < 0.15);
+
+        int[] amoledWp = ChatWallpaperEngine.resolveGradientColors(darkTokens, true, true);
+        assertEquals(4, amoledWp.length);
+        assertTrue(ContrastGuard.relativeLuminance(amoledWp[1]) < 0.01);
     }
 }

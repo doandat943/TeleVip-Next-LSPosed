@@ -1870,6 +1870,15 @@ public class Keys {
     public static final String DesignChatWallpaperTint = "DesignChatWallpaperTint";
     public static final String DesignChatWallpaperTintDesc = "DesignChatWallpaperTintDesc";
     public static final String DesignChatWallpaperDim = "DesignChatWallpaperDim";
+    public static final String DesignChatWallpaperMode = "DesignChatWallpaperMode";
+    public static final String DesignChatWallpaperTelegram = "DesignChatWallpaperTelegram";
+    public static final String DesignChatWallpaperGradient = "DesignChatWallpaperGradient";
+    public static final String DesignChatWallpaperPattern = "DesignChatWallpaperPattern";
+    public static final String DesignChatWallpaperImage = "DesignChatWallpaperImage";
+    public static final String DesignChatWallpaperPickImage = "DesignChatWallpaperPickImage";
+    public static final String DesignChatWallpaperClearImage = "DesignChatWallpaperClearImage";
+    public static final String DesignChatWallpaperSavedToast = "DesignChatWallpaperSavedToast";
+    public static final String DesignChatWallpaperFailedToast = "DesignChatWallpaperFailedToast";
     public static final String DesignCustomExportAtTheme = "DesignCustomExportAtTheme";
     public static final String DesignCustomExportedAtTheme = "DesignCustomExportedAtTheme";
 }

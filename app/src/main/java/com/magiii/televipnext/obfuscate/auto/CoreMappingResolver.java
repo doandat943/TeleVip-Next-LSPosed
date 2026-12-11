@@ -1916,6 +1916,100 @@ final class CoreMappingResolver {
                 if (curColorsF != null) {
                     ctx.addField("Theme", "currentColors", curColorsF);
                 }
+
+                String reloadWpM = null;
+                if (MappingContext.hasMethodNamed(scanner, themeDesc, "reloadWallpaper")) {
+                    reloadWpM = "reloadWallpaper";
+                } else {
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            themeDesc, refreshColorsM, new String[]{"Z", "Z"}, themeDesc)) {
+                        if (ref.paramDescs.length == 1 && "Z".equals(ref.paramDescs[0])
+                                && "V".equals(ref.returnDesc)) {
+                            reloadWpM = ref.name;
+                            break;
+                        }
+                    }
+                }
+                if (reloadWpM != null) {
+                    ctx.addMethod("Theme", "reloadWallpaper", reloadWpM);
+                }
+            }
+
+            // Theme.getDefaultColor(I)->I (19/19 APKs verified)
+            String defColorM = null;
+            if (MappingContext.hasMethodNamed(scanner, themeDesc, "getDefaultColor")) {
+                defColorM = "getDefaultColor";
+            } else {
+                for (DexScanner.MethodInfo m : scanner.getMethods(themeDesc)) {
+                    if (m.isStatic && "I".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && "I".equals(m.paramDescs[0])
+                            && m.getInsnsSize() >= 25 && m.getInsnsSize() <= 160) {
+                        boolean readsIntArr = false;
+                        boolean readsSparse = false;
+                        for (DexScanner.FieldInfo fi : scanner.getReadStaticFieldsInMethod(
+                                themeDesc, m.name, m.paramDescs, themeDesc)) {
+                            if ("[I".equals(fi.typeDesc)) readsIntArr = true;
+                            if ("Landroid/util/SparseIntArray;".equals(fi.typeDesc)) readsSparse = true;
+                        }
+                        if (readsIntArr && readsSparse) {
+                            defColorM = m.name;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (defColorM != null) {
+                ctx.addMethod("Theme", "getDefaultColor", defColorM);
+            }
+
+            // Telegram 13.4+ Theme.overrideColor(I, ResourcesProvider)->Integer (shadows currentColors!)
+            for (DexScanner.MethodInfo m : scanner.getMethods(themeDesc)) {
+                if (m.isStatic && "Ljava/lang/Integer;".equals(m.returnDesc)
+                        && m.paramDescs.length == 2 && "I".equals(m.paramDescs[0])
+                        && m.getInsnsSize() >= 100) {
+                    ctx.addMethod("Theme", "overrideColor", m.name);
+                    break;
+                }
+            }
+
+            // Theme.getCachedWallpaper()->Drawable & getCachedWallpaperNonBlocking()->Drawable (19/19 APKs verified)
+            String cachedWpM = MappingContext.hasZeroArgMethodNamed(scanner, themeDesc, "getCachedWallpaper")
+                    ? "getCachedWallpaper" : null;
+            String cachedWpNbM = MappingContext.hasZeroArgMethodNamed(scanner, themeDesc, "getCachedWallpaperNonBlocking")
+                    ? "getCachedWallpaperNonBlocking" : null;
+            if (cachedWpM == null || cachedWpNbM == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(themeDesc)) {
+                    if (!m.isStatic || m.paramDescs.length != 0
+                            || !"Landroid/graphics/drawable/Drawable;".equals(m.returnDesc)) {
+                        continue;
+                    }
+                    int sz = m.getInsnsSize();
+                    if (cachedWpNbM == null && sz >= 3 && sz <= 12) {
+                        int drawReads = 0;
+                        for (DexScanner.FieldInfo fi : scanner.getReadStaticFieldsInMethod(
+                                themeDesc, m.name, m.paramDescs, themeDesc)) {
+                            if ("Landroid/graphics/drawable/Drawable;".equals(fi.typeDesc)) drawReads++;
+                        }
+                        if (drawReads >= 2) {
+                            cachedWpNbM = m.name;
+                        }
+                    }
+                    if (cachedWpM == null && sz >= 25 && sz <= 70) {
+                        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                                themeDesc, m.name, m.paramDescs, null)) {
+                            if ("Ljava/util/concurrent/CountDownLatch;".equals(ref.ownerDesc)) {
+                                cachedWpM = m.name;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if (cachedWpM != null) {
+                ctx.addMethod("Theme", "getCachedWallpaper", cachedWpM);
+            }
+            if (cachedWpNbM != null) {
+                ctx.addMethod("Theme", "getCachedWallpaperNonBlocking", cachedWpNbM);
             }
 
             if (themeInfoDesc != null) {

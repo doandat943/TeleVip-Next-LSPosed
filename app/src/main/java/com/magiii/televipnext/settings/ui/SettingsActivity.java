@@ -934,11 +934,12 @@ public class SettingsActivity {
                     + Translator.get(Keys.DesignTelegramAccents) + " "
                     + Translator.get(Keys.DesignTelegramSurfaces) + " "
                     + Translator.get(Keys.DesignTelegramBubbles) + " "
+                    + Translator.get(Keys.DesignChatWallpaperMode) + " "
                     + Translator.get(Keys.DesignChatWallpaperTint) + " "
                     + Translator.get(Keys.DesignChatWallpaperDim) + " "
                     + Translator.get(Keys.DesignAmoledBlack) + " amoled black snow santa hat non la holiday wallpaper "
                     + "non la vietnam tet trung thu sakura korea halloween fireworks theme custom material you reduced motion "
-                    + "monet bubble wallpaper dim attheme telegram theme accent surface";
+                    + "monet bubble wallpaper dim attheme telegram theme accent surface background gradient pattern photo";
             registerSearchEntry(Keys.DesignStudioTitle, styleCard,
                     Translator.get(Keys.DesignStudioTitle),
                     Translator.get(Keys.DesignStudioDesc),

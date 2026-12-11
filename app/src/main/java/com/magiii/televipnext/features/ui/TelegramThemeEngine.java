@@ -14,6 +14,7 @@ import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
+import com.magiii.televipnext.design.tokens.PaletteSource;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
@@ -56,7 +57,10 @@ public final class TelegramThemeEngine {
             "chat_emojiPanelBackground",
             "chats_menuBackground",
             "player_background",
-            "inappPlayerBackground"
+            "inappPlayerBackground",
+            "navigationBarColor",
+            "glass_targetMainTabs",
+            "glass_targetMainTopPanel"
     );
 
     static final Set<String> ACTION_BAR_KEYS = unmodifiableSet(
@@ -69,6 +73,8 @@ public final class TelegramThemeEngine {
             "windowBackgroundGray",
             "windowBackgroundUnchecked",
             "chat_emojiSearchBackground",
+            "dialogSearchBackground",
+            "chats_tabUnreadUnactiveBackground",
             "graySection",
             "chats_pinnedOverlay",
             "actionBarActionModeDefault",
@@ -167,6 +173,9 @@ public final class TelegramThemeEngine {
     static final Set<String> ACCENT_TEXT_KEYS = unmodifiableSet(
             "actionBarTabActiveText",
             "actionBarTabLine",
+            "glass_tabSelectedText",
+            "profile_tabSelectedText",
+            "profile_tabSelectedLine",
             "chat_attachActiveTab",
             "chat_emojiPanelIconSelected",
             "chat_emojiPanelStickerPackSelectorLine",
@@ -223,7 +232,8 @@ public final class TelegramThemeEngine {
             "chat_emojiPanelStickerPackSelector",
             "actionBarTabSelector",
             "dialogButtonSelector",
-            "chat_selectedBackground"
+            "chat_selectedBackground",
+            "glass_tabSelected"
     );
 
     // --- 3. Message Bubble Key Groups ---
@@ -253,6 +263,8 @@ public final class TelegramThemeEngine {
     private static volatile boolean hookedApplyCommon = false;
     private static volatile Map<Integer, String> cachedIdToName;
     private static volatile Field cachedCurrentColorsField;
+    private static volatile SparseIntArray activeOverrideMap;
+    private static volatile boolean activeOverrideIsDark = false;
     private static volatile String lastThemeSignature = "";
     private static Runnable pendingRefreshRunnable;
 
@@ -443,6 +455,7 @@ public final class TelegramThemeEngine {
 
         boolean isOutBubble = "chat_outBubble".equals(keyName)
                 || "chat_outBubbleSelected".equals(keyName)
+                || "chat_outBubbleGradient".equals(keyName)
                 || "chat_outBubbleGradient1".equals(keyName)
                 || "chat_outBubbleGradient2".equals(keyName)
                 || "chat_outBubbleGradient3".equals(keyName)
@@ -453,9 +466,9 @@ public final class TelegramThemeEngine {
             int g2;
             int g3;
             if (pastelLight) {
-                g1 = ContrastGuard.blend(0xFFFFFFFF, tokens.accentBlue, 0.14f);
-                g2 = ContrastGuard.blend(0xFFFFFFFF, tokens.accentSecondary, 0.19f);
-                g3 = ContrastGuard.blend(0xFFFFFFFF, tokens.accentBlue, 0.22f);
+                g1 = ContrastGuard.blend(0xFFFFFFFF, tokens.accentBlue, 0.20f);
+                g2 = ContrastGuard.blend(0xFFFFFFFF, tokens.accentSecondary, 0.25f);
+                g3 = ContrastGuard.blend(0xFFFFFFFF, tokens.accentBlue, 0.28f);
             } else if (!isDark) {
                 g1 = ContrastGuard.ensureContrast(tokens.accentBlue, 0xFFFFFFFF, ContrastGuard.MIN_TEXT_CONTRAST);
                 g2 = ContrastGuard.ensureContrast(
@@ -463,7 +476,7 @@ public final class TelegramThemeEngine {
                         0xFFFFFFFF, ContrastGuard.MIN_TEXT_CONTRAST);
                 g3 = ContrastGuard.ensureContrast(tokens.accentSecondary, 0xFFFFFFFF, ContrastGuard.MIN_TEXT_CONTRAST);
             } else {
-                float mix = tokens.material == SurfaceMaterial.NEON_AURORA ? 0.48f : 0.36f;
+                float mix = tokens.material == SurfaceMaterial.NEON_AURORA ? 0.52f : 0.40f;
                 g1 = ContrastGuard.ensureContrast(
                         ContrastGuard.blend(0xFF121622, tokens.accentBlue, mix), 0xFFFFFFFF, 5.2);
                 g2 = ContrastGuard.ensureContrast(
@@ -471,7 +484,9 @@ public final class TelegramThemeEngine {
                 g3 = ContrastGuard.ensureContrast(
                         ContrastGuard.blend(0xFF161A2A, tokens.accentBlue, mix + 0.12f), 0xFFFFFFFF, 5.2);
             }
-            if ("chat_outBubble".equals(keyName) || "chat_outBubbleGradient1".equals(keyName)) {
+            if ("chat_outBubble".equals(keyName)
+                    || "chat_outBubbleGradient".equals(keyName)
+                    || "chat_outBubbleGradient1".equals(keyName)) {
                 return preserveAlpha(g1, alpha);
             }
             if ("chat_outBubbleGradient2".equals(keyName) || "chat_outBubbleGradientAnimated".equals(keyName)) {
@@ -536,7 +551,7 @@ public final class TelegramThemeEngine {
         String[] bubbleKeys = {
                 "chat_inBubble", "chat_inBubbleSelected",
                 "chat_outBubble", "chat_outBubbleSelected",
-                "chat_outBubbleGradient1", "chat_outBubbleGradient2",
+                "chat_outBubbleGradient", "chat_outBubbleGradient2",
                 "chat_outBubbleGradient3", "chat_outBubbleGradientAnimated"
         };
         for (String k : bubbleKeys) {
@@ -546,6 +561,13 @@ public final class TelegramThemeEngine {
         for (String k : OUT_BUBBLE_ACCENT_KEYS) {
             putResolved(out, k, isDark ? 0xFF93C5FD : 0xFF3E9542, tokens, effective, isDark);
         }
+
+        int[] wp = ChatWallpaperEngine.resolveGradientColors(tokens, isDark, effective.amoledBlackTelegram && isDark);
+        out.put("chat_wallpaper", wp[0]);
+        out.put("chat_wallpaper_gradient_to", wp[1]);
+        out.put("chat_wallpaper_gradient_to2", wp[2]);
+        out.put("chat_wallpaper_gradient_to3", wp[3]);
+        out.put("chat_wallpaper_gradient_rotation", 45);
 
         for (Map.Entry<String, Integer> e : out.entrySet()) {
             sb.append(e.getKey()).append('=').append(e.getValue()).append('\n');
@@ -580,6 +602,7 @@ public final class TelegramThemeEngine {
 
             lastThemeSignature = buildThemeSignature(DesignConfig.getState());
             installThemeHooks(themeCls);
+            ChatWallpaperEngine.init();
 
             DesignConfig.addListener(() -> {
                 DesignConfig.State st = DesignConfig.getState();
@@ -590,8 +613,10 @@ public final class TelegramThemeEngine {
                 }
             });
 
-            // Apply immediately on cold boot if already enabled
-            if (isAnyTelegramThemeActive(DesignConfig.getState(), !Theme.isLight())) {
+            // Apply immediately on cold boot if theme or custom chat wallpaper is already enabled
+            DesignConfig.State initial = DesignConfig.getState();
+            if (isAnyTelegramThemeActive(initial, !Theme.isLight())
+                    || ChatWallpaperEngine.isCustomWallpaperModeActive(initial)) {
                 scheduleLiveRefresh(themeCls);
             }
         } catch (Throwable t) {
@@ -635,6 +660,45 @@ public final class TelegramThemeEngine {
                 }
             }
         }
+
+        // Telegram 13.4+ New UI / Liquid Glass shadow override (Theme.y0(int, ResourcesProvider)->Integer):
+        // Intercepts ~80 core UI keys BEFORE currentColors is consulted; hook AFTER so our overrides win!
+        String overrideName = Obfuscate.getMethodName("Theme", "overrideColor");
+        if (overrideName != null && !overrideName.isEmpty()) {
+            for (Method m : themeCls.getDeclaredMethods()) {
+                if (!Modifier.isStatic(m.getModifiers()) || !overrideName.equals(m.getName())) continue;
+                Class<?>[] pts = m.getParameterTypes();
+                if (pts.length == 2 && pts[0] == int.class && m.getReturnType() == Integer.class) {
+                    HMethod.hookMethod(m, new BaseMethodHook() {
+                        @Override
+                        protected void afterMethod(MethodHookParam param) {
+                            Object res = param.getResult();
+                            if (!(res instanceof Integer)) return;
+                            SparseIntArray map = activeOverrideMap;
+                            if (map == null) return;
+                            int keyId = (Integer) param.args[0];
+                            int idx = map.indexOfKey(keyId);
+                            if (idx < 0) return;
+                            int orig = (Integer) res;
+                            int origAlpha = (orig >>> 24) & 0xFF;
+                            if (origAlpha == 0) return;
+                            int target = map.valueAt(idx);
+                            if (param.args[1] != null) {
+                                // Protect per-overlay forced dark/light surfaces (e.g. PhotoViewer dark overlay in light mode)
+                                boolean origDark = ContrastGuard.relativeLuminance(orig) < 0.22;
+                                boolean targetLight = ContrastGuard.relativeLuminance(target) > 0.65;
+                                if (!activeOverrideIsDark && origDark && targetLight) return;
+                                boolean origLight = ContrastGuard.relativeLuminance(orig) > 0.72;
+                                boolean targetDark = ContrastGuard.relativeLuminance(target) < 0.20;
+                                if (activeOverrideIsDark && origLight && targetDark) return;
+                            }
+                            param.setResult(preserveAlpha(target, origAlpha));
+                        }
+                    });
+                    break;
+                }
+            }
+        }
     }
 
     private static Handler getMainHandler() {
@@ -662,8 +726,10 @@ public final class TelegramThemeEngine {
                 if (Boolean.TRUE.equals(IN_REFRESH.get())) return;
                 IN_REFRESH.set(Boolean.TRUE);
                 try {
+                    ChatWallpaperEngine.invalidateCache();
                     if (!Theme.refreshCurrentThemeColors()) {
                         applyOverridesToCurrentColors(themeCls);
+                        Theme.reloadWallpaper();
                     }
                 } catch (Throwable t) {
                     Logger.e(t);
@@ -679,29 +745,72 @@ public final class TelegramThemeEngine {
         try {
             DesignConfig.State st = DesignConfig.getState();
             boolean isDark = !Theme.isLight();
-            if (!isAnyTelegramThemeActive(st, isDark)) return;
+            if (!isAnyTelegramThemeActive(st, isDark)) {
+                activeOverrideMap = null;
+                activeOverrideIsDark = isDark;
+                return;
+            }
 
             Map<Integer, String> idToName = getOrBuildKeyMap(themeCls);
             if (idToName.isEmpty()) return;
 
             SparseIntArray curColors = resolveCurrentColorsArray(themeCls);
-            if (curColors == null || curColors.size() < 20) return;
+            if (curColors == null) return;
 
             ColorTokens tokens = st.applyThemeToTelegram ? PaletteEngine.resolve(!isDark) : null;
+            SparseIntArray newMap = new SparseIntArray(idToName.size());
 
             for (Map.Entry<Integer, String> entry : idToName.entrySet()) {
                 int keyId = entry.getKey();
+                String keyName = entry.getValue();
                 int idx = curColors.indexOfKey(keyId);
-                if (idx < 0) continue;
-                int orig = curColors.valueAt(idx);
-                Integer target = resolveColorOverride(entry.getValue(), orig, tokens, st, isDark);
-                if (target != null && target != orig) {
+                int orig;
+                if (idx >= 0) {
+                    orig = curColors.valueAt(idx);
+                } else {
+                    // Telegram built-in Day/Night themes store most keys in defaultColors rather than
+                    // currentColors; read the true default baseline so every surface, tab, and bubble updates!
+                    orig = Theme.getDefaultColor(keyId, 0);
+                    if (orig == 0 && !isOptionalGradientKey(keyName)) {
+                        orig = fallbackBaselineColor(keyName, isDark);
+                    }
+                }
+                Integer target = resolveColorOverride(keyName, orig, tokens, st, isDark);
+                if (target != null) {
                     curColors.put(keyId, target);
+                    newMap.put(keyId, target);
                 }
             }
+            activeOverrideIsDark = isDark;
+            activeOverrideMap = newMap;
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static boolean isOptionalGradientKey(String keyName) {
+        return "chat_outBubbleGradient".equals(keyName)
+                || "chat_outBubbleGradient1".equals(keyName)
+                || "chat_outBubbleGradient2".equals(keyName)
+                || "chat_outBubbleGradient3".equals(keyName)
+                || "chat_outBubbleGradientAnimated".equals(keyName);
+    }
+
+    private static int fallbackBaselineColor(String keyName, boolean isDark) {
+        if (ACCENT_WASH_KEYS.contains(keyName)) {
+            return isDark ? 0x3360A5FA : 0x26007AFF;
+        }
+        if (ACCENT_ON_FILL_KEYS.contains(keyName)) {
+            return 0xFFFFFFFF;
+        }
+        if (ACCENT_FILL_KEYS.contains(keyName) || ACCENT_PRESSED_FILL_KEYS.contains(keyName)
+                || ACCENT_TEXT_KEYS.contains(keyName)) {
+            return 0xFF3390EC;
+        }
+        if ("chat_outBubble".equals(keyName) || "chat_outBubbleSelected".equals(keyName)) {
+            return isDark ? 0xFF2B5278 : 0xFFE3F5D4;
+        }
+        return isDark ? 0xFF181D25 : 0xFFFFFFFF;
     }
 
     private static SparseIntArray resolveCurrentColorsArray(Class<?> themeCls) {
@@ -838,6 +947,7 @@ public final class TelegramThemeEngine {
                 || "chat_inBubbleSelected".equals(k)
                 || "chat_outBubble".equals(k)
                 || "chat_outBubbleSelected".equals(k)
+                || "chat_outBubbleGradient".equals(k)
                 || "chat_outBubbleGradient1".equals(k)
                 || "chat_outBubbleGradient2".equals(k)
                 || "chat_outBubbleGradient3".equals(k)
@@ -852,6 +962,7 @@ public final class TelegramThemeEngine {
                 : "";
         return st.amoledBlackTelegram + "|" + st.applyThemeToTelegram
                 + "|" + st.telegramThemeAccents + "|" + st.telegramThemeSurfaces + "|" + st.telegramThemeBubbles
+                + "|" + st.telegramChatWallpaperMode + "|" + st.telegramChatWallpaperImageVer
                 + "|" + st.material + "|" + st.paletteSource + "|" + st.palettePreset
                 + "|" + st.atmosphereMode + "|" + st.atmospherePackId
                 + "|" + ctSig;
@@ -862,65 +973,85 @@ public final class TelegramThemeEngine {
             return new SurfacePalette(COLOR_PURE_BLACK, COLOR_PURE_BLACK, COLOR_AMOLED_ELEVATED, COLOR_AMOLED_DIVIDER);
         }
         SurfaceMaterial m = t.material;
+        int glow1 = t.glowPrimary != 0 ? t.glowPrimary : t.accentBlue;
+        boolean customPalette = t.paletteSource != PaletteSource.TELEGRAM;
         if (!isDark) {
             switch (m) {
                 case MATERIAL_YOU: {
-                    int primary = ContrastGuard.blend(0xFFFFFFFF, t.baseBg, 0.48f);
+                    int primary = ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.085f);
                     return new SurfacePalette(
                             primary,
-                            ContrastGuard.blend(0xFFECEFF6, t.accentBlue, 0.085f),
-                            ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.03f),
-                            ContrastGuard.blend(primary, t.accentBlue, 0.13f));
-                }
-                case LIQUID_GLASS: {
-                    int primary = ContrastGuard.blend(0xFFFFFFFF, t.baseBg, 0.36f);
-                    return new SurfacePalette(
-                            primary,
-                            ContrastGuard.blend(0xFFEAF1FB, t.accentBlue, 0.075f),
-                            0xFFFBFCFF,
-                            ContrastGuard.blend(primary, t.accentBlue, 0.11f));
-                }
-                case NEON_AURORA: {
-                    int primary = ContrastGuard.blend(0xFFFFFFFF, t.baseBg, 0.56f);
-                    return new SurfacePalette(
-                            primary,
-                            ContrastGuard.blend(0xFFEDE8FF, t.accentBlue, 0.11f),
-                            ContrastGuard.blend(0xFFFFFFFF, t.accentSecondary, 0.04f),
+                            ContrastGuard.blend(0xFFEEF1F7, t.accentBlue, 0.16f),
+                            ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.04f),
                             ContrastGuard.blend(primary, t.accentBlue, 0.16f));
                 }
+                case LIQUID_GLASS: {
+                    int primary = ContrastGuard.blend(0xFFF6FAFF, glow1, 0.11f);
+                    return new SurfacePalette(
+                            primary,
+                            ContrastGuard.blend(0xFFE7F0FC, t.accentBlue, 0.15f),
+                            ContrastGuard.blend(0xFFFFFFFF, glow1, 0.03f),
+                            ContrastGuard.blend(primary, t.accentBlue, 0.14f));
+                }
+                case NEON_AURORA: {
+                    int primary = ContrastGuard.blend(0xFFF9F4FF, t.accentBlue, 0.12f);
+                    return new SurfacePalette(
+                            primary,
+                            ContrastGuard.blend(0xFFEEE5FF, t.accentSecondary, 0.20f),
+                            ContrastGuard.blend(0xFFFFFFFF, t.accentSecondary, 0.055f),
+                            ContrastGuard.blend(primary, t.accentSecondary, 0.19f));
+                }
                 case CLEAN:
-                default:
-                    return new SurfacePalette(0xFFFFFFFF, 0xFFF2F3F7, 0xFFFFFFFF, 0xFFE3E6ED);
+                default: {
+                    if (customPalette) {
+                        int primary = ContrastGuard.blend(0xFFFFFFFF, t.accentBlue, 0.035f);
+                        return new SurfacePalette(
+                                primary,
+                                ContrastGuard.blend(0xFFF1F3F7, t.accentBlue, 0.075f),
+                                0xFFFFFFFF,
+                                ContrastGuard.blend(primary, t.accentBlue, 0.12f));
+                    }
+                    return new SurfacePalette(0xFFFFFFFF, 0xFFF2F4F8, 0xFFFFFFFF, 0xFFE3E6ED);
+                }
             }
         }
         switch (m) {
             case MATERIAL_YOU: {
-                int primary = ContrastGuard.blend(0xFF141820, t.baseBg, 0.65f);
+                int primary = ContrastGuard.blend(0xFF141822, t.accentBlue, 0.13f);
                 return new SurfacePalette(
                         primary,
-                        ContrastGuard.blend(0xFF0E1118, t.accentBlue, 0.06f),
-                        ContrastGuard.blend(0xFF1D222D, t.accentBlue, 0.09f),
-                        ContrastGuard.blend(primary, t.accentBlue, 0.18f));
+                        ContrastGuard.blend(0xFF0C0F17, t.accentBlue, 0.09f),
+                        ContrastGuard.blend(0xFF1D2332, t.accentBlue, 0.17f),
+                        ContrastGuard.blend(primary, t.accentBlue, 0.22f));
             }
             case LIQUID_GLASS: {
-                int primary = ContrastGuard.blend(0xFF101826, t.baseBg, 0.55f);
+                int primary = ContrastGuard.blend(0xFF0E1727, t.accentBlue, 0.14f);
                 return new SurfacePalette(
                         primary,
-                        ContrastGuard.blend(0xFF0A101B, t.accentBlue, 0.07f),
-                        ContrastGuard.blend(0xFF172236, t.accentBlue, 0.10f),
-                        ContrastGuard.blend(primary, t.accentBlue, 0.17f));
+                        ContrastGuard.blend(0xFF080E1A, t.accentBlue, 0.10f),
+                        ContrastGuard.blend(0xFF15233A, t.accentBlue, 0.18f),
+                        ContrastGuard.blend(primary, t.accentBlue, 0.20f));
             }
             case NEON_AURORA: {
-                int primary = ContrastGuard.blend(0xFF110D24, t.baseBg, 0.65f);
+                int primary = ContrastGuard.blend(0xFF120C28, t.accentBlue, 0.17f);
                 return new SurfacePalette(
                         primary,
-                        ContrastGuard.blend(0xFF090717, t.accentSecondary, 0.08f),
-                        ContrastGuard.blend(0xFF1B1536, t.accentBlue, 0.14f),
-                        ContrastGuard.blend(primary, t.accentBlue, 0.24f));
+                        ContrastGuard.blend(0xFF090619, t.accentSecondary, 0.14f),
+                        ContrastGuard.blend(0xFF1C143D, t.accentSecondary, 0.22f),
+                        ContrastGuard.blend(primary, t.accentSecondary, 0.26f));
             }
             case CLEAN:
-            default:
+            default: {
+                if (customPalette) {
+                    int primary = ContrastGuard.blend(0xFF171C24, t.accentBlue, 0.05f);
+                    return new SurfacePalette(
+                            primary,
+                            ContrastGuard.blend(0xFF0F1319, t.accentBlue, 0.04f),
+                            ContrastGuard.blend(0xFF202632, t.accentBlue, 0.07f),
+                            ContrastGuard.blend(primary, t.accentBlue, 0.14f));
+                }
                 return new SurfacePalette(0xFF181D25, 0xFF11151B, 0xFF202631, 0xFF282E3A);
+            }
         }
     }
 
