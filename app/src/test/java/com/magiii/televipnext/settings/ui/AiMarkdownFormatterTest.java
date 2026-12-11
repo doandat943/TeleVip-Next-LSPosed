@@ -1,11 +1,14 @@
 package com.magiii.televipnext.settings.ui;
 
+import com.magiii.televipnext.design.tokens.ContrastGuard;
+
 import org.junit.Test;
 
 import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class AiMarkdownFormatterTest {
@@ -109,5 +112,79 @@ public class AiMarkdownFormatterTest {
         assertTrue(segs.get(3).isCode);
         assertEquals("", segs.get(3).language);
         assertEquals("plain code", segs.get(3).code);
+    }
+
+    @Test
+    public void resolveCitationBg_derivesFromPaletteAccentNotHardcodedBlue() {
+        int emerald = 0xFF34D399;
+        int lightBg = AiMarkdownFormatter.resolveCitationBg(emerald, true);
+        int darkBg = AiMarkdownFormatter.resolveCitationBg(emerald, false);
+
+        assertEquals(ContrastGuard.withAlpha(emerald, 34), lightBg);
+        assertEquals(ContrastGuard.withAlpha(emerald, 52), darkBg);
+        assertEquals(emerald & 0x00FFFFFF, lightBg & 0x00FFFFFF);
+        assertEquals(emerald & 0x00FFFFFF, darkBg & 0x00FFFFFF);
+
+        int sakura = 0xFFF472B6;
+        assertEquals(ContrastGuard.withAlpha(sakura, 34), AiMarkdownFormatter.resolveCitationBg(sakura, true));
+        assertEquals(ContrastGuard.withAlpha(sakura, 52), AiMarkdownFormatter.resolveCitationBg(sakura, false));
+    }
+
+    @Test
+    public void dpToPx_scalesByDisplayDensityWithSafeFallback() {
+        assertEquals(16, AiMarkdownFormatter.dpToPx(16f, 1.0f));
+        assertEquals(32, AiMarkdownFormatter.dpToPx(16f, 2.0f));
+        assertEquals(48, AiMarkdownFormatter.dpToPx(16f, 3.0f));
+        assertEquals(44, AiMarkdownFormatter.dpToPx(16f, 2.75f));
+        // Invalid/unset density falls back safely to 1.0f
+        assertEquals(16, AiMarkdownFormatter.dpToPx(16f, 0f));
+        assertEquals(16, AiMarkdownFormatter.dpToPx(16f, -2f));
+        assertEquals(16, AiMarkdownFormatter.dpToPx(16f, Float.NaN));
+    }
+
+    @Test
+    public void resolveSafeLinkUrl_allowsHttpHttpsTgAndRejectsUnsafeSchemes() {
+        assertEquals("https://example.com/docs?a=1#top",
+                AiMarkdownFormatter.resolveSafeLinkUrl("https://example.com/docs?a=1#top"));
+        assertEquals("http://localhost:8080/test",
+                AiMarkdownFormatter.resolveSafeLinkUrl("http://localhost:8080/test"));
+        assertEquals("tg://resolve?domain=telegram",
+                AiMarkdownFormatter.resolveSafeLinkUrl("tg://resolve?domain=telegram"));
+        assertEquals("HTTPS://Example.Org/path",
+                AiMarkdownFormatter.resolveSafeLinkUrl("  HTTPS://Example.Org/path  "));
+
+        assertNull(AiMarkdownFormatter.resolveSafeLinkUrl("javascript:alert(1)"));
+        assertNull(AiMarkdownFormatter.resolveSafeLinkUrl("file:///etc/passwd"));
+        assertNull(AiMarkdownFormatter.resolveSafeLinkUrl("content://com.example/secret"));
+        assertNull(AiMarkdownFormatter.resolveSafeLinkUrl("intent://scan/#Intent;end"));
+        assertNull(AiMarkdownFormatter.resolveSafeLinkUrl("data:text/html,<b>hi</b>"));
+        assertNull(AiMarkdownFormatter.resolveSafeLinkUrl("https://"));
+        assertNull(AiMarkdownFormatter.resolveSafeLinkUrl("https:///nohost"));
+        assertNull(AiMarkdownFormatter.resolveSafeLinkUrl("tg://"));
+        assertNull(AiMarkdownFormatter.resolveSafeLinkUrl("https://example.com/has space"));
+        assertNull(AiMarkdownFormatter.resolveSafeLinkUrl(""));
+        assertNull(AiMarkdownFormatter.resolveSafeLinkUrl(null));
+    }
+
+    @Test
+    public void parseBlocks_quotePreservesInlineLinkAndCitationTokens() {
+        String md = "> See [Guide](https://example.com) and [#77] for details.";
+        List<AiMarkdownFormatter.Block> blocks = AiMarkdownFormatter.parseBlocks(md);
+        assertEquals(1, blocks.size());
+        assertEquals(AiMarkdownFormatter.BlockType.QUOTE, blocks.get(0).type);
+
+        List<AiMarkdownFormatter.InlineSpanToken> tokens = AiMarkdownFormatter.parseInline(blocks.get(0).text);
+        boolean foundLink = false;
+        boolean foundCitation = false;
+        for (AiMarkdownFormatter.InlineSpanToken tok : tokens) {
+            if (tok.kind == AiMarkdownFormatter.InlineKind.LINK && "https://example.com".equals(tok.meta)) {
+                foundLink = true;
+            }
+            if (tok.kind == AiMarkdownFormatter.InlineKind.CITATION && "77".equals(tok.meta)) {
+                foundCitation = true;
+            }
+        }
+        assertTrue(foundLink);
+        assertTrue(foundCitation);
     }
 }

@@ -27,6 +27,7 @@ import android.widget.TextView;
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.messages.DeletedBadgeRenderer;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
@@ -82,8 +83,34 @@ public final class DeletedMessagesSheet {
                 if (onChanged != null) onChanged.run();
             };
 
+            // Forward references for master-OFF and archive-OFF dimming
+            final LinearLayout[] styleCardHolder = new LinearLayout[1];
+            final LinearLayout[] behaviorCardHolder = new LinearLayout[1];
+            final LinearLayout[] excludedCardHolder = new LinearLayout[1];
+            final UiDesign.PillSwitchView[] saveMediaSwHolder = new UiDesign.PillSwitchView[1];
+
+            final Runnable syncDependencyDimming = () -> {
+                boolean anyScopeOn = ConfigManager.isShowDeletedAnyEnabled();
+                applyCardEnabledState(styleCardHolder[0], anyScopeOn);
+                applyCardEnabledState(behaviorCardHolder[0], anyScopeOn);
+                applyCardEnabledState(excludedCardHolder[0], anyScopeOn);
+
+                UiDesign.PillSwitchView saveMediaSw = saveMediaSwHolder[0];
+                if (saveMediaSw != null) {
+                    boolean saveMediaActive = anyScopeOn && DeletedMessagesConfig.isArchiveEnabled();
+                    saveMediaSw.setEnabled(saveMediaActive);
+                    saveMediaSw.setClickable(saveMediaActive);
+                    if (saveMediaSw.getParent() instanceof View) {
+                        View row = (View) saveMediaSw.getParent();
+                        row.setEnabled(saveMediaActive);
+                        row.setClickable(saveMediaActive);
+                        row.setAlpha((!anyScopeOn || DeletedMessagesConfig.isArchiveEnabled()) ? 1f : 0.45f);
+                    }
+                }
+            };
+
             // 0. Master & Scope Controls Card (Private Chats / Groups / Channels)
-            LinearLayout scopeCard = createCard(activity, p);
+            LinearLayout scopeCard = UiSheetComponents.createCard(activity, p);
             final ConfigItem[] scopeItems = {
                     ConfigManager.showDeletedPrivate,
                     ConfigManager.showDeletedGroups,
@@ -111,74 +138,39 @@ public final class DeletedMessagesSheet {
                 if (anyOn) {
                     ShowDeletedMessages.init();
                 }
+                syncDependencyDimming.run();
                 notifyChanged.run();
             };
 
-            LinearLayout masterRow = new LinearLayout(activity);
-            masterRow.setOrientation(LinearLayout.HORIZONTAL);
-            masterRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-            masterRow.setGravity(Gravity.CENTER_VERTICAL);
-            masterRow.setPadding(dp(activity, 16), dp(activity, 13), dp(activity, 16), dp(activity, 13));
-            masterRow.setBackground(UiDesign.createRowRipple(p.ripple));
-
-            LinearLayout mTextCol = new LinearLayout(activity);
-            mTextCol.setOrientation(LinearLayout.VERTICAL);
-            TextView mTitle = new TextView(activity);
-            mTitle.setText(Translator.get(Keys.ShowDeletedMessages));
-            mTitle.setTextColor(p.textPrimary);
-            mTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-            mTitle.setTypeface(mediumTf);
-            mTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            mTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            mTextCol.addView(mTitle, matchWrap());
-
             String mDescStr = Translator.getOrDefault(Keys.ShowDeletedMessages + "Desc", "");
-            if (!TextUtils.isEmpty(mDescStr)) {
-                TextView mSub = new TextView(activity);
-                mSub.setText(mDescStr);
-                mSub.setTextColor(p.textSecondary);
-                mSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-                mSub.setLineSpacing(dp(activity, 1.5f), 1f);
-                mSub.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-                mSub.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                LinearLayout.LayoutParams msLp = matchWrap();
-                msLp.topMargin = dp(activity, 2);
-                mTextCol.addView(mSub, msLp);
-            }
-
-            UiDesign.PillSwitchView masterSw = new UiDesign.PillSwitchView(
-                    activity, ConfigManager.isShowDeletedAnyEnabled(), p);
-            masterSwitchHolder[0] = masterSw;
-            LinearLayout.LayoutParams mtLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            LinearLayout.LayoutParams mSwLp = new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 28));
-            if (rtl) {
-                mSwLp.rightMargin = dp(activity, 12);
-                masterRow.addView(masterSw, mSwLp);
-                masterRow.addView(mTextCol, mtLp);
-            } else {
-                mtLp.rightMargin = dp(activity, 12);
-                masterRow.addView(mTextCol, mtLp);
-                masterRow.addView(masterSw, mSwLp);
-            }
-            masterRow.setOnClickListener(v -> {
-                boolean next = !ConfigManager.isShowDeletedAnyEnabled();
-                for (int i = 0; i < scopeItems.length; i++) {
-                    boolean val = next && (i != 2);
-                    ConfigPreferences.putBoolean(scopeKeys[i], val);
-                    if (scopeItems[i] != null) scopeItems[i].setEnable(val);
-                }
-                syncScopeStates.run();
-            });
-            scopeCard.addView(masterRow, matchWrap());
+            masterSwitchHolder[0] = UiSheetComponents.addToggleRow(
+                    activity, p, mediumTf, rtl, scopeCard,
+                    Translator.get(Keys.ShowDeletedMessages),
+                    TextUtils.isEmpty(mDescStr) ? null : mDescStr,
+                    ConfigManager::isShowDeletedAnyEnabled,
+                    next -> {
+                        for (int i = 0; i < scopeItems.length; i++) {
+                            boolean val = next && (i != 2);
+                            ConfigPreferences.putBoolean(scopeKeys[i], val);
+                            if (scopeItems[i] != null) scopeItems[i].setEnable(val);
+                        }
+                    },
+                    syncScopeStates,
+                    false);
 
             for (int i = 0; i < scopeKeys.length; i++) {
-                scopeCard.addView(CreditsSheet.createDivider(activity, p));
+                scopeCard.addView(UiSheetComponents.createDivider(activity, p));
                 final int idx = i;
                 LinearLayout sRow = new LinearLayout(activity);
                 sRow.setOrientation(LinearLayout.HORIZONTAL);
-                sRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                sRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
                 sRow.setGravity(Gravity.CENTER_VERTICAL);
-                sRow.setPadding(dp(activity, 20), dp(activity, 11), dp(activity, 16), dp(activity, 11));
+                sRow.setMinimumHeight(UiSheetComponents.dp(activity, 50));
+                sRow.setPaddingRelative(
+                        UiSheetComponents.dp(activity, 24),
+                        UiSheetComponents.dp(activity, 11),
+                        UiSheetComponents.dp(activity, 16),
+                        UiSheetComponents.dp(activity, 11));
                 sRow.setBackground(UiDesign.createRowRipple(p.ripple));
 
                 TextView sTitle = new TextView(activity);
@@ -192,46 +184,52 @@ public final class DeletedMessagesSheet {
                 UiDesign.PillSwitchView sSw = new UiDesign.PillSwitchView(activity, initOn, p);
                 scopeSwitches[idx] = sSw;
 
-                LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                LinearLayout.LayoutParams sSwLp = new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 28));
-                if (rtl) {
-                    sSwLp.rightMargin = dp(activity, 12);
-                    sRow.addView(sSw, sSwLp);
-                    sRow.addView(sTitle, stLp);
-                } else {
-                    stLp.rightMargin = dp(activity, 12);
-                    sRow.addView(sTitle, stLp);
-                    sRow.addView(sSw, sSwLp);
-                }
-                sRow.setOnClickListener(v -> {
+                LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                stLp.setMarginEnd(UiSheetComponents.dp(activity, 12));
+                LinearLayout.LayoutParams sSwLp = new LinearLayout.LayoutParams(
+                        UiSheetComponents.dp(activity, 48), UiSheetComponents.dp(activity, 28));
+                sRow.addView(sTitle, stLp);
+                sRow.addView(sSw, sSwLp);
+
+                Runnable toggleScope = () -> {
                     boolean cur = scopeItems[idx] != null && scopeItems[idx].isEnable();
                     boolean next = !cur;
                     ConfigPreferences.putBoolean(scopeKeys[idx], next);
                     if (scopeItems[idx] != null) scopeItems[idx].setEnable(next);
+                    sSw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                     syncScopeStates.run();
-                });
-                scopeCard.addView(sRow, matchWrap());
+                };
+                sRow.setOnClickListener(v -> toggleScope.run());
+                sSw.setOnClickListener(v -> toggleScope.run());
+                scopeCard.addView(sRow, UiSheetComponents.matchWrap());
             }
-            content.addView(scopeCard, matchWrap());
+            content.addView(scopeCard, UiSheetComponents.matchWrap());
 
             // 1. Live Badge Preview + Style + Color Card
-            LinearLayout styleCard = createCard(activity, p);
-            styleCard.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 14));
-            LinearLayout.LayoutParams scCardLp = matchWrap();
-            scCardLp.topMargin = dp(activity, 12);
+            LinearLayout styleCard = UiSheetComponents.createCard(activity, p);
+            styleCardHolder[0] = styleCard;
 
-            styleCard.addView(createSectionCaption(activity, p, mediumTf, rtl,
-                    Translator.get(Keys.DeletedBadgePreview)), matchWrap());
+            LinearLayout styleBody = new LinearLayout(activity);
+            styleBody.setOrientation(LinearLayout.VERTICAL);
+            styleBody.setPadding(
+                    UiSheetComponents.dp(activity, 16),
+                    UiSheetComponents.dp(activity, 14),
+                    UiSheetComponents.dp(activity, 16),
+                    UiSheetComponents.dp(activity, 14));
+
+            styleBody.addView(createSectionCaption(activity, p, mediumTf, rtl,
+                    Translator.get(Keys.DeletedBadgePreview)), UiSheetComponents.matchWrap());
 
             LinearLayout bubble = new LinearLayout(activity);
             bubble.setOrientation(LinearLayout.VERTICAL);
-            bubble.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 8));
-            GradientDrawable bubbleBg = new GradientDrawable();
-            bubbleBg.setColor(p.light ? Color.argb(26, 28, 128, 232) : Color.argb(38, 88, 178, 255));
-            bubbleBg.setCornerRadius(dp(activity, 14));
-            bubble.setBackground(bubbleBg);
-            LinearLayout.LayoutParams bubLp = matchWrap();
-            bubLp.topMargin = dp(activity, 8);
+            bubble.setPadding(
+                    UiSheetComponents.dp(activity, 14),
+                    UiSheetComponents.dp(activity, 10),
+                    UiSheetComponents.dp(activity, 14),
+                    UiSheetComponents.dp(activity, 8));
+            final float bubbleRadius = UiSheetComponents.dp(activity, 14);
+            bubble.setBackground(UiDesign.createInsetSurfaceDrawable(p, bubbleRadius));
 
             TextView sampleText = new TextView(activity);
             sampleText.setText(Translator.get(Keys.CopyAttrSampleMessage));
@@ -239,51 +237,38 @@ public final class DeletedMessagesSheet {
             sampleText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
             sampleText.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             sampleText.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            bubble.addView(sampleText, matchWrap());
+            bubble.addView(sampleText, UiSheetComponents.matchWrap());
 
             final TextView previewTimeTv = new TextView(activity);
             previewTimeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             previewTimeTv.setTypeface(mediumTf);
             previewTimeTv.setGravity(Gravity.END);
-            LinearLayout.LayoutParams ptLp = matchWrap();
-            ptLp.topMargin = dp(activity, 4);
-            bubble.addView(previewTimeTv, ptLp);
-            styleCard.addView(bubble, bubLp);
+            bubble.addView(previewTimeTv, UiSheetComponents.topMarginLp(activity, 4));
+            styleBody.addView(bubble, UiSheetComponents.topMarginLp(activity, 8));
 
             TextView partsLbl = createSectionCaption(activity, p, mediumTf, rtl,
                     Translator.get(Keys.DeletedBadgeComponents));
-            LinearLayout.LayoutParams slLp = matchWrap();
-            slLp.topMargin = dp(activity, 14);
-            styleCard.addView(partsLbl, slLp);
+            styleBody.addView(partsLbl, UiSheetComponents.topMarginLp(activity, 14));
 
             final LinearLayout partsList = new LinearLayout(activity);
             partsList.setOrientation(LinearLayout.VERTICAL);
-            GradientDrawable partsBoxBg = new GradientDrawable();
-            partsBoxBg.setCornerRadius(dp(activity, 14));
-            partsBoxBg.setColor(p.light ? Color.argb(12, 15, 23, 42) : Color.argb(20, 255, 255, 255));
-            partsBoxBg.setStroke(Math.max(1, dp(activity, 0.75f)), p.divider);
-            partsList.setBackground(partsBoxBg);
+            partsList.setBackground(UiDesign.createInsetSurfaceDrawable(p, UiSheetComponents.dp(activity, 14)));
             partsList.setClipToOutline(true);
-            LinearLayout.LayoutParams sgLp = matchWrap();
-            sgLp.topMargin = dp(activity, 8);
-            styleCard.addView(partsList, sgLp);
+            styleBody.addView(partsList, UiSheetComponents.topMarginLp(activity, 8));
 
             TextView colorLbl = createSectionCaption(activity, p, mediumTf, rtl,
                     Translator.get(Keys.DeletedBadgeColor));
-            LinearLayout.LayoutParams clLp = matchWrap();
-            clLp.topMargin = dp(activity, 14);
-            styleCard.addView(colorLbl, clLp);
+            styleBody.addView(colorLbl, UiSheetComponents.topMarginLp(activity, 14));
 
             final LinearLayout colorRow = new LinearLayout(activity);
             colorRow.setOrientation(LinearLayout.HORIZONTAL);
             colorRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             colorRow.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams crLp = matchWrap();
-            crLp.topMargin = dp(activity, 8);
-            styleCard.addView(colorRow, crLp);
+            styleBody.addView(colorRow, UiSheetComponents.topMarginLp(activity, 8));
 
             final long sampleDeletedAt = System.currentTimeMillis();
-            final String sampleTimeHhmm = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(sampleDeletedAt));
+            final String sampleTimeHhmm = new SimpleDateFormat("HH:mm", Locale.getDefault())
+                    .format(new Date(sampleDeletedAt));
             final String deletedWord = Translator.get(Keys.Deleted);
 
             final int[] partBits = {
@@ -301,29 +286,37 @@ public final class DeletedMessagesSheet {
             final Runnable[] renderBadgeControls = new Runnable[1];
 
             for (int i = 0; i < partBits.length; i++) {
-                if (i > 0) partsList.addView(CreditsSheet.createDivider(activity, p));
+                if (i > 0) partsList.addView(UiSheetComponents.createDivider(activity, p));
                 final int idx = i;
                 final int bit = partBits[i];
 
                 LinearLayout row = new LinearLayout(activity);
                 row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                row.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(activity, 14), dp(activity, 11), dp(activity, 14), dp(activity, 11));
+                row.setMinimumHeight(UiSheetComponents.dp(activity, 50));
+                row.setPadding(
+                        UiSheetComponents.dp(activity, 14),
+                        UiSheetComponents.dp(activity, 10),
+                        UiSheetComponents.dp(activity, 14),
+                        UiSheetComponents.dp(activity, 10));
                 row.setBackground(UiDesign.createRowRipple(p.ripple));
 
                 TextView miniPill = new TextView(activity);
                 miniPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
                 miniPill.setTypeface(mediumTf);
                 miniPill.setSingleLine(true);
+                miniPill.setEllipsize(TextUtils.TruncateAt.END);
+                miniPill.setMaxWidth(UiSheetComponents.dp(activity, 96));
                 miniPill.setGravity(Gravity.CENTER);
-                miniPill.setMinWidth(dp(activity, 58));
-                miniPill.setMinHeight(dp(activity, 26));
-                miniPill.setPadding(dp(activity, 8), dp(activity, 4), dp(activity, 8), dp(activity, 4));
-                GradientDrawable mpBg = new GradientDrawable();
-                mpBg.setCornerRadius(dp(activity, 8));
-                mpBg.setColor(p.light ? Color.argb(235, 255, 255, 255) : Color.argb(190, 22, 30, 42));
-                miniPill.setBackground(mpBg);
+                miniPill.setMinWidth(UiSheetComponents.dp(activity, 58));
+                miniPill.setMinHeight(UiSheetComponents.dp(activity, 26));
+                miniPill.setPadding(
+                        UiSheetComponents.dp(activity, 8),
+                        UiSheetComponents.dp(activity, 4),
+                        UiSheetComponents.dp(activity, 8),
+                        UiSheetComponents.dp(activity, 4));
+                miniPill.setBackground(UiDesign.createPillDrawable(p, UiSheetComponents.dp(activity, 8)));
                 partPreviewPills[idx] = miniPill;
 
                 TextView titleTv = new TextView(activity);
@@ -340,35 +333,32 @@ public final class DeletedMessagesSheet {
                         activity, DeletedMessagesConfig.isBadgePartEnabled(bit), p);
                 partSwitches[idx] = sw;
 
-                LinearLayout.LayoutParams mpLp = wrapWrap();
-                LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 28));
-                if (rtl) {
-                    swLp.rightMargin = dp(activity, 12);
-                    mpLp.leftMargin = dp(activity, 10);
-                    row.addView(sw, swLp);
-                    row.addView(titleTv, tLp);
-                    row.addView(miniPill, mpLp);
-                } else {
-                    mpLp.rightMargin = dp(activity, 10);
-                    tLp.rightMargin = dp(activity, 12);
-                    row.addView(miniPill, mpLp);
-                    row.addView(titleTv, tLp);
-                    row.addView(sw, swLp);
-                }
+                LinearLayout.LayoutParams mpLp = UiSheetComponents.wrapWrap();
+                mpLp.setMarginEnd(UiSheetComponents.dp(activity, 10));
+                LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                tLp.setMarginEnd(UiSheetComponents.dp(activity, 12));
+                LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                        UiSheetComponents.dp(activity, 48), UiSheetComponents.dp(activity, 28));
+                row.addView(miniPill, mpLp);
+                row.addView(titleTv, tLp);
+                row.addView(sw, swLp);
 
-                row.setOnClickListener(v -> {
+                Runnable togglePart = () -> {
                     boolean currentlyOn = DeletedMessagesConfig.isBadgePartEnabled(bit);
                     boolean changed = DeletedMessagesConfig.setBadgePartEnabled(bit, !currentlyOn);
                     if (!changed) {
-                        v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                        row.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                         return;
                     }
                     sw.setChecked(!currentlyOn, true);
+                    sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                     MessageTimeModifier.refreshAllVisibleDeletedCells();
                     if (renderBadgeControls[0] != null) renderBadgeControls[0].run();
-                });
-                partsList.addView(row, matchWrap());
+                };
+                row.setOnClickListener(v -> togglePart.run());
+                sw.setOnClickListener(v -> togglePart.run());
+                partsList.addView(row, UiSheetComponents.matchWrap());
             }
 
             renderBadgeControls[0] = () -> {
@@ -377,22 +367,37 @@ public final class DeletedMessagesSheet {
                 int curColor = DeletedMessagesConfig.resolveBadgeColor(curColorIdx);
                 boolean highlightOn = DeletedMessagesConfig.isHighlightBubble();
 
+                final int effBubbleBg;
                 if (highlightOn) {
-                    bubbleBg.setColor((curColor & 0x00FFFFFF) | (p.light ? 0x1A000000 : 0x26000000));
-                    bubbleBg.setStroke(Math.max(1, dp(activity, 1.3f)),
-                            (curColor & 0x00FFFFFF) | (p.light ? 0x62000000 : 0x7A000000));
+                    int tintFill = ContrastGuard.withAlpha(curColor, p.light ? 26 : 38);
+                    GradientDrawable hlBg = new GradientDrawable();
+                    hlBg.setCornerRadius(bubbleRadius);
+                    hlBg.setColor(tintFill);
+                    hlBg.setStroke(
+                            Math.max(1, UiSheetComponents.dp(activity, 1.3f)),
+                            ContrastGuard.withAlpha(curColor, p.light ? 98 : 122));
+                    bubble.setBackground(hlBg);
+                    effBubbleBg = ContrastGuard.compositeOver(tintFill, p.cardFillTop);
                 } else {
-                    bubbleBg.setColor(p.light ? Color.argb(26, 28, 128, 232) : Color.argb(38, 88, 178, 255));
-                    bubbleBg.setStroke(0, Color.TRANSPARENT);
+                    bubble.setBackground(UiDesign.createInsetSurfaceDrawable(p, bubbleRadius));
+                    effBubbleBg = p.usesFloatingChrome
+                            ? ContrastGuard.compositeOver(p.pillFillTop, p.cardFillTop)
+                            : p.baseBg;
                 }
 
+                int readableBubbleColor = ContrastGuard.ensureContrast(
+                        curColor, effBubbleBg, ContrastGuard.MIN_TEXT_CONTRAST);
                 SpannableStringBuilder previewSsb = DeletedBadgeRenderer.buildBadgeSpannable(
-                        deletedWord, curParts, sampleDeletedAt, curColor);
+                        deletedWord, curParts, sampleDeletedAt, readableBubbleColor);
                 int timeStart = previewSsb.length();
                 previewSsb.append("  14:32");
                 previewSsb.setSpan(new ForegroundColorSpan(p.textSecondary),
                         timeStart, previewSsb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 previewTimeTv.setText(previewSsb);
+
+                int effPillBg = ContrastGuard.compositeOver(p.pillFillTop, p.cardFillTop);
+                int readablePillColor = ContrastGuard.ensureContrast(
+                        curColor, effPillBg, ContrastGuard.MIN_TEXT_CONTRAST);
 
                 boolean singleActive = Integer.bitCount(curParts) <= 1;
                 for (int i = 0; i < partBits.length; i++) {
@@ -400,7 +405,7 @@ public final class DeletedMessagesSheet {
                     partSwitches[i].setChecked(on, false);
                     partSwitches[i].setAlpha(on && singleActive ? 0.65f : 1f);
 
-                    int pillColor = on ? curColor : p.textMuted;
+                    int pillColor = on ? readablePillColor : p.textMuted;
                     if (partBits[i] == DeletedMessagesConfig.PART_ICON) {
                         partPreviewPills[i].setText(DeletedBadgeRenderer.buildBadgeSpannable(
                                 deletedWord, DeletedMessagesConfig.PART_ICON, sampleDeletedAt, pillColor));
@@ -423,71 +428,84 @@ public final class DeletedMessagesSheet {
                         MessageTimeModifier.refreshAllVisibleDeletedCells();
                         renderBadgeControls[0].run();
                     });
-                    LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(dp(activity, 36), dp(activity, 36));
-                    dLp.setMarginEnd(dp(activity, 10));
+                    LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
+                            UiSheetComponents.dp(activity, 40), UiSheetComponents.dp(activity, 40));
+                    dLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
                     colorRow.addView(swatch, dLp);
+                }
+                if (styleCardHolder[0] != null) {
+                    setSubtreeEnabled(colorRow, ConfigManager.isShowDeletedAnyEnabled());
                 }
             };
             renderBadgeControls[0].run();
 
-            View hlDiv = new View(activity);
-            hlDiv.setBackgroundColor(p.divider);
-            LinearLayout.LayoutParams hlDivLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(activity, 0.75f)));
-            hlDivLp.topMargin = dp(activity, 14);
-            styleCard.addView(hlDiv, hlDivLp);
-
-            View hlRow = buildSwitchRow(activity, p, mediumTf, rtl,
+            styleCard.addView(styleBody, UiSheetComponents.matchWrap());
+            UiSheetComponents.addToggleRow(
+                    activity, p, mediumTf, rtl, styleCard,
                     Translator.get(Keys.DeletedHighlightBubble),
                     Translator.get(Keys.DeletedHighlightBubbleDesc),
-                    DeletedMessagesConfig.isHighlightBubble(),
-                    val -> {
-                        DeletedMessagesConfig.setHighlightBubble(val);
+                    DeletedMessagesConfig::isHighlightBubble,
+                    DeletedMessagesConfig::setHighlightBubble,
+                    () -> {
                         renderBadgeControls[0].run();
                         MessageTimeModifier.refreshAllVisibleDeletedCells();
-                    });
-            hlRow.setPadding(0, dp(activity, 12), 0, dp(activity, 2));
-            styleCard.addView(hlRow, matchWrap());
-            content.addView(styleCard, scCardLp);
+                    },
+                    true);
+            content.addView(styleCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // 2. Behavior Toggles Card
-            LinearLayout behaviorCard = createCard(activity, p);
-            LinearLayout.LayoutParams behLp = matchWrap();
-            behLp.topMargin = dp(activity, 12);
+            LinearLayout behaviorCard = UiSheetComponents.createCard(activity, p);
+            behaviorCardHolder[0] = behaviorCard;
 
-            behaviorCard.addView(buildSwitchRow(activity, p, mediumTf, rtl,
+            UiSheetComponents.addToggleRow(
+                    activity, p, mediumTf, rtl, behaviorCard,
                     Translator.get(Keys.DeletedArchiveToggle),
                     Translator.get(Keys.DeletedArchiveToggleDesc),
-                    DeletedMessagesConfig.isArchiveEnabled(),
-                    DeletedMessagesConfig::setArchiveEnabled));
-            behaviorCard.addView(CreditsSheet.createDivider(activity, p));
+                    DeletedMessagesConfig::isArchiveEnabled,
+                    DeletedMessagesConfig::setArchiveEnabled,
+                    syncDependencyDimming,
+                    false);
 
-            behaviorCard.addView(buildSwitchRow(activity, p, mediumTf, rtl,
+            saveMediaSwHolder[0] = UiSheetComponents.addToggleRow(
+                    activity, p, mediumTf, rtl, behaviorCard,
                     Translator.get(Keys.DeletedSaveMedia),
                     Translator.get(Keys.DeletedSaveMediaDesc),
-                    DeletedMessagesConfig.isSaveMediaFiles(),
-                    DeletedMessagesConfig::setSaveMediaFiles));
-            behaviorCard.addView(CreditsSheet.createDivider(activity, p));
+                    DeletedMessagesConfig::isSaveMediaFiles,
+                    v -> {
+                        if (DeletedMessagesConfig.isArchiveEnabled()) {
+                            DeletedMessagesConfig.setSaveMediaFiles(v);
+                        }
+                    },
+                    null,
+                    true);
 
-            behaviorCard.addView(buildSwitchRow(activity, p, mediumTf, rtl,
+            UiSheetComponents.addToggleRow(
+                    activity, p, mediumTf, rtl, behaviorCard,
                     Translator.get(Keys.DeletedIgnoreBots),
                     Translator.get(Keys.DeletedIgnoreBotsDesc),
-                    DeletedMessagesConfig.isIgnoreBots(),
-                    DeletedMessagesConfig::setIgnoreBots));
-            behaviorCard.addView(CreditsSheet.createDivider(activity, p));
+                    DeletedMessagesConfig::isIgnoreBots,
+                    DeletedMessagesConfig::setIgnoreBots,
+                    null,
+                    true);
 
-            behaviorCard.addView(buildSwitchRow(activity, p, mediumTf, rtl,
+            UiSheetComponents.addToggleRow(
+                    activity, p, mediumTf, rtl, behaviorCard,
                     Translator.get(Keys.DeletedIgnoreOwn),
                     Translator.get(Keys.DeletedIgnoreOwnDesc),
-                    DeletedMessagesConfig.isIgnoreOwnMessages(),
-                    DeletedMessagesConfig::setIgnoreOwnMessages));
-            content.addView(behaviorCard, behLp);
+                    DeletedMessagesConfig::isIgnoreOwnMessages,
+                    DeletedMessagesConfig::setIgnoreOwnMessages,
+                    null,
+                    true);
+            content.addView(behaviorCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // 3. Excluded Chats Card
-            LinearLayout excludedCard = createCard(activity, p);
-            excludedCard.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 14));
-            LinearLayout.LayoutParams exLp = matchWrap();
-            exLp.topMargin = dp(activity, 12);
+            LinearLayout excludedCard = UiSheetComponents.createCard(activity, p);
+            excludedCardHolder[0] = excludedCard;
+            excludedCard.setPadding(
+                    UiSheetComponents.dp(activity, 16),
+                    UiSheetComponents.dp(activity, 14),
+                    UiSheetComponents.dp(activity, 16),
+                    UiSheetComponents.dp(activity, 14));
 
             LinearLayout exHeader = new LinearLayout(activity);
             exHeader.setOrientation(LinearLayout.HORIZONTAL);
@@ -503,7 +521,7 @@ public final class DeletedMessagesSheet {
             exTitle.setTypeface(mediumTf);
             exTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             exTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            exTitles.addView(exTitle, matchWrap());
+            exTitles.addView(exTitle, UiSheetComponents.matchWrap());
 
             TextView exDesc = new TextView(activity);
             exDesc.setText(Translator.get(Keys.DeletedExcludedChatsDesc));
@@ -511,20 +529,22 @@ public final class DeletedMessagesSheet {
             exDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             exDesc.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             exDesc.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            exTitles.addView(exDesc, matchWrap());
+            exTitles.addView(exDesc, UiSheetComponents.matchWrap());
             exHeader.addView(exTitles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+            int accentPillFg = ContrastGuard.ensureContrast(
+                    p.tokens.accentText,
+                    ContrastGuard.compositeOver(p.accentSoft, p.cardFillTop),
+                    ContrastGuard.MIN_TEXT_CONTRAST);
             TextView addExBtn = createMiniActionPill(activity, p, mediumTf,
-                    Translator.get(Keys.DeletedAddExcludedChat), p.accentBlue, p.accentSoft);
-            LinearLayout.LayoutParams addExLp = wrapWrap();
-            addExLp.setMarginStart(dp(activity, 8));
+                    Translator.get(Keys.DeletedAddExcludedChat), accentPillFg, p.accentSoft);
+            LinearLayout.LayoutParams addExLp = UiSheetComponents.wrapWrap();
+            addExLp.setMarginStart(UiSheetComponents.dp(activity, 8));
             exHeader.addView(addExBtn, addExLp);
-            excludedCard.addView(exHeader, matchWrap());
+            excludedCard.addView(exHeader, UiSheetComponents.matchWrap());
 
             final WrapChipGroup excludedChips = new WrapChipGroup(activity, 8f, 8f, rtl);
-            LinearLayout.LayoutParams ecLp = matchWrap();
-            ecLp.topMargin = dp(activity, 10);
-            excludedCard.addView(excludedChips, ecLp);
+            excludedCard.addView(excludedChips, UiSheetComponents.topMarginLp(activity, 10));
 
             final Runnable[] renderExcluded = new Runnable[1];
             renderExcluded[0] = () -> {
@@ -535,40 +555,44 @@ public final class DeletedMessagesSheet {
                     none.setText(Translator.get(Keys.DeletedNoExcludedChats));
                     none.setTextColor(p.textMuted);
                     none.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-                    excludedChips.addView(none, wrapWrap());
+                    excludedChips.addView(none, UiSheetComponents.wrapWrap());
                     return;
                 }
                 for (Map.Entry<Long, String> e : map.entrySet()) {
                     final long did = e.getKey();
-                    String lbl = e.getValue() + "  \u00D7";
-                    TextView chip = createMiniActionPill(activity, p, mediumTf, lbl, p.textPrimary, p.nativeMutedPillBg);
-                    chip.setOnClickListener(v -> {
+                    View chip = buildExcludedChatChip(activity, p, mediumTf, rtl, e.getValue(), () -> {
                         DeletedMessagesConfig.removeExcludedDialog(did);
                         renderExcluded[0].run();
                     });
-                    excludedChips.addView(chip, wrapWrap());
+                    excludedChips.addView(chip, UiSheetComponents.wrapWrap());
                 }
+                setSubtreeEnabled(excludedChips, ConfigManager.isShowDeletedAnyEnabled());
             };
             renderExcluded[0].run();
 
             addExBtn.setOnClickListener(v -> openExcludeChatPicker(
                     activity, sheet, p, mediumTf, rtl, renderExcluded[0]));
-            content.addView(excludedCard, exLp);
+            content.addView(excludedCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // 4. Direct Shortcut Card -> Centralized VaultSheet
-            LinearLayout vaultCard = createCard(activity, p);
+            LinearLayout vaultCard = UiSheetComponents.createCard(activity, p);
             vaultCard.setOrientation(LinearLayout.HORIZONTAL);
-            vaultCard.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            vaultCard.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             vaultCard.setGravity(Gravity.CENTER_VERTICAL);
-            vaultCard.setPadding(dp(activity, 16), dp(activity, 13), dp(activity, 16), dp(activity, 13));
-            vaultCard.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(activity, p.cardRadiusDp)));
-            LinearLayout.LayoutParams vcLp = matchWrap();
-            vcLp.topMargin = dp(activity, 12);
+            vaultCard.setPadding(
+                    UiSheetComponents.dp(activity, 16),
+                    UiSheetComponents.dp(activity, 13),
+                    UiSheetComponents.dp(activity, 16),
+                    UiSheetComponents.dp(activity, 13));
+            vaultCard.setForeground(UiDesign.createPillRippleOverlay(
+                    p.ripple, UiSheetComponents.dp(activity, p.cardRadiusDp)));
 
             ImageView vIcon = new ImageView(activity);
             vIcon.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
-                    p, VAULT_BADGE_COLOR, dp(activity, 9), UiDesign.ICON_VAULT, Color.WHITE));
-            LinearLayout.LayoutParams vIconLp = new LinearLayout.LayoutParams(dp(activity, 34), dp(activity, 34));
+                    p, VAULT_BADGE_COLOR, UiSheetComponents.dp(activity, 9), UiDesign.ICON_VAULT, Color.WHITE));
+            LinearLayout.LayoutParams vIconLp = new LinearLayout.LayoutParams(
+                    UiSheetComponents.dp(activity, 34), UiSheetComponents.dp(activity, 34));
+            vIconLp.setMarginEnd(UiSheetComponents.dp(activity, 12));
 
             LinearLayout vTextCol = new LinearLayout(activity);
             vTextCol.setOrientation(LinearLayout.VERTICAL);
@@ -579,7 +603,7 @@ public final class DeletedMessagesSheet {
             vTitle.setTypeface(mediumTf);
             vTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             vTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            vTextCol.addView(vTitle, matchWrap());
+            vTextCol.addView(vTitle, UiSheetComponents.matchWrap());
 
             final TextView vSub = new TextView(activity);
             vSub.setText(Translator.get(Keys.VaultSubtitle));
@@ -587,27 +611,17 @@ public final class DeletedMessagesSheet {
             vSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             vSub.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             vSub.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams vsLp = matchWrap();
-            vsLp.topMargin = dp(activity, 2);
-            vTextCol.addView(vSub, vsLp);
+            vTextCol.addView(vSub, UiSheetComponents.topMarginLp(activity, 2));
 
             TextView openPill = createMiniActionPill(activity, p, mediumTf,
-                    Translator.get(Keys.VaultOpenBtn), p.accentBlue, p.accentSoft);
-            LinearLayout.LayoutParams vtLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            LinearLayout.LayoutParams opLp = wrapWrap();
-            if (rtl) {
-                opLp.rightMargin = dp(activity, 12);
-                vIconLp.leftMargin = dp(activity, 12);
-                vaultCard.addView(openPill, opLp);
-                vaultCard.addView(vTextCol, vtLp);
-                vaultCard.addView(vIcon, vIconLp);
-            } else {
-                vIconLp.rightMargin = dp(activity, 12);
-                opLp.leftMargin = dp(activity, 10);
-                vaultCard.addView(vIcon, vIconLp);
-                vaultCard.addView(vTextCol, vtLp);
-                vaultCard.addView(openPill, opLp);
-            }
+                    Translator.get(Keys.VaultOpenBtn), accentPillFg, p.accentSoft);
+            LinearLayout.LayoutParams vtLp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams opLp = UiSheetComponents.wrapWrap();
+            opLp.setMarginStart(UiSheetComponents.dp(activity, 10));
+            vaultCard.addView(vIcon, vIconLp);
+            vaultCard.addView(vTextCol, vtLp);
+            vaultCard.addView(openPill, opLp);
 
             final Runnable loadVaultSub = () -> MessageStorage.getStorage().post(() -> {
                 VaultDatabase db = VaultDatabase.getInstance();
@@ -631,13 +645,79 @@ public final class DeletedMessagesSheet {
                 renderExcluded[0].run();
                 notifyChanged.run();
             }));
-            content.addView(vaultCard, vcLp);
+            content.addView(vaultCard, UiSheetComponents.topMarginLp(activity, 12));
+
+            // Apply initial master-OFF and Save-to-Vault dimming
+            syncDependencyDimming.run();
 
             sheet.dialog.setOnDismissListener(d -> dismissed.set(true));
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static void applyCardEnabledState(View card, boolean enabled) {
+        if (card == null) return;
+        card.setAlpha(enabled ? 1f : 0.45f);
+        setSubtreeEnabled(card, enabled);
+    }
+
+    private static void setSubtreeEnabled(View view, boolean enabled) {
+        if (view == null) return;
+        view.setEnabled(enabled);
+        if (view instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) view;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                setSubtreeEnabled(vg.getChildAt(i), enabled);
+            }
+        }
+    }
+
+    private static View buildExcludedChatChip(
+            Activity activity,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            String label,
+            Runnable onRemove) {
+        LinearLayout chip = new LinearLayout(activity);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setMinimumHeight(UiSheetComponents.dp(activity, 40));
+        chip.setPaddingRelative(
+                UiSheetComponents.dp(activity, 12),
+                UiSheetComponents.dp(activity, 8),
+                UiSheetComponents.dp(activity, 10),
+                UiSheetComponents.dp(activity, 8));
+        float radius = UiSheetComponents.dp(activity, 14);
+        chip.setBackground(UiDesign.createPillDrawable(p, radius));
+        chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
+        chip.setClipToOutline(true);
+        UiDesign.attachPressScale(chip);
+
+        TextView nameTv = new TextView(activity);
+        nameTv.setText(label);
+        nameTv.setTextColor(p.textPrimary);
+        nameTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        nameTv.setTypeface(mediumTf);
+        nameTv.setSingleLine(true);
+        nameTv.setEllipsize(TextUtils.TruncateAt.END);
+        nameTv.setMaxWidth(UiSheetComponents.dp(activity, 200));
+
+        TextView closeTv = new TextView(activity);
+        closeTv.setText("\u00D7");
+        closeTv.setTextColor(p.textSecondary);
+        closeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        closeTv.setTypeface(mediumTf);
+        LinearLayout.LayoutParams xLp = UiSheetComponents.wrapWrap();
+        xLp.setMarginStart(UiSheetComponents.dp(activity, 6));
+
+        chip.addView(nameTv, UiSheetComponents.wrapWrap());
+        chip.addView(closeTv, xLp);
+        chip.setOnClickListener(v -> onRemove.run());
+        return chip;
     }
 
     private static void openExcludeChatPicker(
@@ -677,73 +757,6 @@ public final class DeletedMessagesSheet {
                 onUpdated);
     }
 
-    private interface BoolConsumer {
-        void accept(boolean value);
-    }
-
-    private static View buildSwitchRow(
-            Activity activity,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            boolean rtl,
-            String title,
-            String subtitle,
-            boolean initialValue,
-            BoolConsumer onToggle) {
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 12));
-        row.setBackground(UiDesign.createRowRipple(p.ripple));
-
-        LinearLayout textCol = new LinearLayout(activity);
-        textCol.setOrientation(LinearLayout.VERTICAL);
-
-        TextView tTv = new TextView(activity);
-        tTv.setText(title);
-        tTv.setTextColor(p.textPrimary);
-        tTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        tTv.setTypeface(mediumTf);
-        tTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        tTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        textCol.addView(tTv, matchWrap());
-
-        if (!TextUtils.isEmpty(subtitle)) {
-            TextView sTv = new TextView(activity);
-            sTv.setText(subtitle);
-            sTv.setTextColor(p.textSecondary);
-            sTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            sTv.setLineSpacing(dp(activity, 1.5f), 1f);
-            sTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            sTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams sLp = matchWrap();
-            sLp.topMargin = dp(activity, 2);
-            textCol.addView(sTv, sLp);
-        }
-
-        final boolean[] state = {initialValue};
-        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, initialValue, p);
-        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 28));
-        if (rtl) {
-            swLp.rightMargin = dp(activity, 12);
-            row.addView(sw, swLp);
-            row.addView(textCol, tLp);
-        } else {
-            tLp.rightMargin = dp(activity, 12);
-            row.addView(textCol, tLp);
-            row.addView(sw, swLp);
-        }
-
-        row.setOnClickListener(v -> {
-            state[0] = !state[0];
-            sw.setChecked(state[0], true);
-            onToggle.accept(state[0]);
-        });
-        return row;
-    }
-
     private static View createColorSwatch(
             Activity activity,
             int swatchColor,
@@ -754,15 +767,18 @@ public final class DeletedMessagesSheet {
             GradientDrawable ring = new GradientDrawable();
             ring.setShape(GradientDrawable.OVAL);
             ring.setColor(Color.TRANSPARENT);
-            ring.setStroke(dp(activity, 2f), swatchColor);
+            ring.setStroke(UiSheetComponents.dp(activity, 2f), swatchColor);
             wrap.setBackground(ring);
         }
         View dot = new ColorDotView(activity, swatchColor, selected);
         FrameLayout.LayoutParams dotLp = new FrameLayout.LayoutParams(
-                dp(activity, 28), dp(activity, 28), Gravity.CENTER);
+                UiSheetComponents.dp(activity, 30), UiSheetComponents.dp(activity, 30), Gravity.CENTER);
         wrap.addView(dot, dotLp);
         UiDesign.attachPressScale(wrap);
-        wrap.setOnClickListener(v -> onClick.run());
+        wrap.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            onClick.run();
+        });
         return wrap;
     }
 
@@ -788,7 +804,7 @@ public final class DeletedMessagesSheet {
             canvas.drawCircle(w * 0.5f, h * 0.5f, r, paint);
             if (checked) {
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setColor(Color.WHITE);
+                paint.setColor(ContrastGuard.bestOnColor(fillColor));
                 paint.setStrokeWidth(Math.max(2f, w * 0.095f));
                 paint.setStrokeCap(Paint.Cap.ROUND);
                 paint.setStrokeJoin(Paint.Join.ROUND);
@@ -811,17 +827,22 @@ public final class DeletedMessagesSheet {
         TextView btn = new TextView(activity);
         btn.setText(text);
         btn.setTextColor(textColor);
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         btn.setTypeface(mediumTf);
         btn.setGravity(Gravity.CENTER);
         btn.setSingleLine(true);
         btn.setEllipsize(TextUtils.TruncateAt.END);
-        btn.setPadding(dp(activity, 10), dp(activity, 6), dp(activity, 10), dp(activity, 6));
+        btn.setMinimumHeight(UiSheetComponents.dp(activity, 40));
+        btn.setPadding(
+                UiSheetComponents.dp(activity, 12),
+                UiSheetComponents.dp(activity, 8),
+                UiSheetComponents.dp(activity, 12),
+                UiSheetComponents.dp(activity, 8));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(bgColor);
-        bg.setCornerRadius(dp(activity, 12));
+        bg.setCornerRadius(UiSheetComponents.dp(activity, 12));
         btn.setBackground(bg);
-        btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(activity, 12)));
+        btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, UiSheetComponents.dp(activity, 12)));
         UiDesign.attachPressScale(btn);
         return btn;
     }
@@ -840,26 +861,5 @@ public final class DeletedMessagesSheet {
         tv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         return tv;
-    }
-
-    private static LinearLayout createCard(Activity activity, UiDesign.Palette p) {
-        LinearLayout card = new LinearLayout(activity);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiDesign.createCardDrawable(p, dp(activity, p.cardRadiusDp)));
-        card.setClipToOutline(true);
-        card.setClipToPadding(false);
-        return card;
-    }
-
-    private static LinearLayout.LayoutParams matchWrap() {
-        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    }
-
-    private static LinearLayout.LayoutParams wrapWrap() {
-        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    }
-
-    private static int dp(Context ctx, float v) {
-        return Math.round(v * ctx.getResources().getDisplayMetrics().density);
     }
 }

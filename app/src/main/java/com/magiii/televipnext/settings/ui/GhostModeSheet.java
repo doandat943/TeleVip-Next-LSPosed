@@ -8,7 +8,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -186,7 +185,7 @@ final class GhostModeSheet {
         card.addView(chipsHolder, chLp);
 
         UiSheetComponents.addActionRow(activity, p, mediumTf, rtl, card,
-                "+ " + Translator.get(Keys.GhostAddChat), p.accentBlue, true,
+                "+ " + Translator.get(Keys.GhostAddChat), p.tokens.accentText, true,
                 () -> openPicker(activity, sheet, p, mediumTf, rtl, titleKey, mode, onUpdated));
 
         return card;
@@ -242,14 +241,19 @@ final class GhostModeSheet {
         for (Map.Entry<Long, String> e : dialogs.entrySet()) {
             final long did = e.getKey();
             if (HiddenChatsSession.shouldConcealDialog(account, did)) continue;
-            String display = UiChatPickerPage.resolveChatDisplayName(did, e.getValue());
-            if (display == null || display.isEmpty()) display = "Chat " + did;
+            String resolved = UiChatPickerPage.resolveChatDisplayName(did, e.getValue());
+            final String display = (resolved != null && !resolved.isEmpty()) ? resolved : ("Chat " + did);
 
             TextView chip = buildChip(activity, p, mediumTf, display + "  \u00D7");
-            chip.setOnClickListener(v -> {
-                GhostConfig.removeChatOverride(did);
-                onUpdated.run();
-            });
+            chip.setOnClickListener(v -> new UiDialog.Builder(activity)
+                    .setTitle(display)
+                    .setMessage(Translator.get(Keys.GhostUseDefault) + "?")
+                    .setPositiveButton(Translator.get(Keys.Done), () -> {
+                        GhostConfig.removeChatOverride(did);
+                        onUpdated.run();
+                    })
+                    .setNegativeButton(Translator.get(Keys.Cancel), null)
+                    .show());
             group.addView(chip);
             visibleCount++;
         }
@@ -298,14 +302,19 @@ final class GhostModeSheet {
         chip.setTextColor(p.textPrimary);
         chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         chip.setTypeface(mediumTf);
+        chip.setGravity(Gravity.CENTER);
         chip.setSingleLine(true);
         chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        chip.setPadding(UiSheetComponents.dp(activity, 11), UiSheetComponents.dp(activity, 6),
-                UiSheetComponents.dp(activity, 11), UiSheetComponents.dp(activity, 6));
+        chip.setMinimumHeight(UiSheetComponents.dp(activity, 40));
+        chip.setPadding(UiSheetComponents.dp(activity, 13), UiSheetComponents.dp(activity, 9),
+                UiSheetComponents.dp(activity, 13), UiSheetComponents.dp(activity, 9));
+        float radius = UiSheetComponents.dp(activity, 14);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(p.accentSoft);
-        bg.setCornerRadius(UiSheetComponents.dp(activity, 14));
+        bg.setCornerRadius(radius);
         chip.setBackground(bg);
+        chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
+        chip.setClipToOutline(true);
         UiDesign.attachPressScale(chip);
         return chip;
     }

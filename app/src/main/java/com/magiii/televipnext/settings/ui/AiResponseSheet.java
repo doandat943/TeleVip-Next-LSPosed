@@ -10,24 +10,35 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.text.Layout;
+import android.text.Selection;
+import android.text.Spannable;
 import android.text.TextUtils;
-import android.text.method.LinkMovementMethod;
+import android.text.method.ArrowKeyMovementMethod;
+import android.text.style.ClickableSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.ai.core.AiCallHandle;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiHttpClient;
 import com.magiii.televipnext.features.ai.core.AiMessage;
 import com.magiii.televipnext.features.ai.core.AiModelEntry;
 import com.magiii.televipnext.features.ai.core.AiModelRef;
+import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
 import com.magiii.televipnext.features.ai.core.AiRequest;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiResponse;
@@ -40,6 +51,7 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.settings.ui.FilterKeywordChips.WrapChipGroup;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
+import com.magiii.televipnext.virtuals.messenger.UserConfig;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -48,6 +60,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
@@ -68,8 +81,6 @@ public final class AiResponseSheet {
 
     private static final long COALESCE_MS = 40L;
     private static final int COLLAPSE_USER_PREVIEW_CHARS = 220;
-    private static final int ERROR_COLOR_LIGHT = 0xFFD93025;
-    private static final int ERROR_COLOR_DARK = 0xFFFF6B6B;
 
     /**
      * Optional web search augmenter populated by AiWebSearchClient.
@@ -103,6 +114,62 @@ public final class AiResponseSheet {
         if (th != null && th.isAvailable()) return true;
         WebSearchHook wh = webSearchHook;
         return wh != null && wh.isAvailable();
+    }
+
+    private static boolean isDialogPrivacyBlocked(long dialogId) {
+        if (dialogId == 0L) return false;
+        int account = 0;
+        try {
+            account = UserConfig.getSelectedAccount();
+        } catch (Throwable ignored) {}
+        return AiPrivacyGuard.isDialogBlocked(account, dialogId);
+    }
+
+    /**
+     * Preserves full native text selection handles ({@link ArrowKeyMovementMethod}) while still
+     * dispatching quick taps on {@link ClickableSpan} (citations and links).
+     */
+    private static final class SelectableLinkMovementMethod extends ArrowKeyMovementMethod {
+        private float downX;
+        private float downY;
+        private boolean moved;
+
+        @Override
+        public boolean onTouchEvent(TextView widget, Spannable buffer, MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                downX = event.getX();
+                downY = event.getY();
+                moved = false;
+            } else if (action == MotionEvent.ACTION_MOVE) {
+                int slop = ViewConfiguration.get(widget.getContext()).getScaledTouchSlop();
+                if (Math.abs(event.getX() - downX) > slop || Math.abs(event.getY() - downY) > slop) {
+                    moved = true;
+                }
+            } else if (action == MotionEvent.ACTION_UP && !moved) {
+                long pressDuration = event.getEventTime() - event.getDownTime();
+                boolean hasSelection = Selection.getSelectionStart(buffer) != Selection.getSelectionEnd(buffer);
+                if (!hasSelection && pressDuration < ViewConfiguration.getLongPressTimeout()) {
+                    Layout layout = widget.getLayout();
+                    if (layout != null) {
+                        int x = (int) event.getX() - widget.getTotalPaddingLeft() + widget.getScrollX();
+                        int y = (int) event.getY() - widget.getTotalPaddingTop() + widget.getScrollY();
+                        if (y >= 0 && y < layout.getHeight()) {
+                            int line = layout.getLineForVertical(y);
+                            if (x >= layout.getLineLeft(line) && x <= layout.getLineRight(line)) {
+                                int off = layout.getOffsetForHorizontal(line, x);
+                                ClickableSpan[] links = buffer.getSpans(off, off, ClickableSpan.class);
+                                if (links != null && links.length > 0) {
+                                    links[0].onClick(widget);
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return super.onTouchEvent(widget, buffer, event);
+        }
     }
 
     /**
@@ -261,6 +328,10 @@ public final class AiResponseSheet {
         if (spec == null) return;
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
+        if (isDialogPrivacyBlocked(spec.dialogId)) {
+            Toast.makeText(activity, Translator.get(Keys.AiCatchupPrivacyBlocked), Toast.LENGTH_SHORT).show();
+            return;
+        }
         try {
             new SessionController(activity, spec).present();
         } catch (Throwable t) {
@@ -277,8 +348,11 @@ public final class AiResponseSheet {
         final LaunchSpec spec;
         final UiDesign.Palette p;
         final Typeface mediumTf;
+        final boolean rtl;
+        final float density;
         final Handler main = new Handler(Looper.getMainLooper());
         final AtomicBoolean dismissed = new AtomicBoolean(false);
+        final AtomicLong streamGen = new AtomicLong(0L);
         final int errorColor;
 
         final UiBottomSheet sheet;
@@ -287,6 +361,7 @@ public final class AiResponseSheet {
 
         final List<AiMessage> history = new ArrayList<>();
         final List<ContextAttachment> activeContextChips = new ArrayList<>();
+        final List<String> removedContextPreviews = new ArrayList<>();
         AiResolvedModel activeModel;
         AiTaskSlot activeSlot;
         String activeSystemPrompt;
@@ -297,6 +372,7 @@ public final class AiResponseSheet {
         boolean webSearchEnabled;
 
         AiCallHandle activeHandle;
+        Runnable activeTimerRunnable;
         boolean streaming;
 
         // UI widgets
@@ -315,7 +391,9 @@ public final class AiResponseSheet {
             this.spec = spec;
             this.p = UiDesign.Palette.of(Theme.isLight());
             this.mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
-            this.errorColor = p.light ? ERROR_COLOR_LIGHT : ERROR_COLOR_DARK;
+            this.rtl = Translator.isRtl();
+            this.density = activity.getResources().getDisplayMetrics().density;
+            this.errorColor = p.tokens.dangerRed;
 
             this.activeSlot = spec.taskSlot;
             this.activeModel = spec.initialModel != null
@@ -326,7 +404,7 @@ public final class AiResponseSheet {
             this.sessionReasoningOverride = spec.reasoningOverride;
             this.sessionTemperatureOverride = spec.temperatureOverride;
             this.sessionMaxTokensOverride = spec.maxTokensOverride;
-            this.webSearchEnabled = spec.webSearchInitial;
+            this.webSearchEnabled = spec.webSearchInitial && !isDialogPrivacyBlocked(spec.dialogId);
             this.history.addAll(spec.initialMessages);
             this.activeContextChips.addAll(spec.contextAttachments);
 
@@ -345,6 +423,11 @@ public final class AiResponseSheet {
             sheet.dialog.setOnDismissListener(d -> {
                 dismissed.set(true);
                 cancelActiveStream();
+                toastView.animate().cancel();
+                if (hideToastRef[0] != null) {
+                    main.removeCallbacks(hideToastRef[0]);
+                    hideToastRef[0] = null;
+                }
                 main.removeCallbacksAndMessages(null);
             });
 
@@ -372,16 +455,18 @@ public final class AiResponseSheet {
             // Row 1: Unified Model Picker pill
             HorizontalScrollView topHsv = new HorizontalScrollView(activity);
             topHsv.setHorizontalScrollBarEnabled(false);
+            topHsv.setFillViewport(true);
             LinearLayout topRow = new LinearLayout(activity);
             topRow.setOrientation(LinearLayout.HORIZONTAL);
-            topRow.setGravity(Gravity.CENTER_VERTICAL);
+            topRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
 
             profileChipTv = createPillChip(formatProfileChipLabel(), true);
             profileChipTv.setOnClickListener(v -> openProfilePickerSubPage());
             topRow.addView(profileChipTv, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            topHsv.addView(topRow);
+            topHsv.addView(topRow, new HorizontalScrollView.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             headerWrap.addView(topHsv, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -389,9 +474,12 @@ public final class AiResponseSheet {
             if (!activeContextChips.isEmpty()) {
                 HorizontalScrollView ctxHsv = new HorizontalScrollView(activity);
                 ctxHsv.setHorizontalScrollBarEnabled(false);
+                ctxHsv.setFillViewport(true);
                 contextChipsRow = new LinearLayout(activity);
                 contextChipsRow.setOrientation(LinearLayout.HORIZONTAL);
-                ctxHsv.addView(contextChipsRow);
+                contextChipsRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+                ctxHsv.addView(contextChipsRow, new HorizontalScrollView.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                 LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 cLp.topMargin = dp(6);
@@ -403,9 +491,12 @@ public final class AiResponseSheet {
             if (!spec.switchableActions.isEmpty()) {
                 HorizontalScrollView hsv = new HorizontalScrollView(activity);
                 hsv.setHorizontalScrollBarEnabled(false);
+                hsv.setFillViewport(true);
                 actionChipsRow = new LinearLayout(activity);
                 actionChipsRow.setOrientation(LinearLayout.HORIZONTAL);
-                hsv.addView(actionChipsRow);
+                actionChipsRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+                hsv.addView(actionChipsRow, new HorizontalScrollView.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                 LinearLayout.LayoutParams hsvLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 hsvLp.topMargin = dp(8);
@@ -420,27 +511,28 @@ public final class AiResponseSheet {
         private void rebuildContextChips() {
             if (contextChipsRow == null) return;
             contextChipsRow.removeAllViews();
+            View parentHsv = contextChipsRow.getParent() instanceof View ? (View) contextChipsRow.getParent() : null;
             if (activeContextChips.isEmpty()) {
                 contextChipsRow.setVisibility(View.GONE);
+                if (parentHsv != null) parentHsv.setVisibility(View.GONE);
                 return;
             }
+            if (parentHsv != null) parentHsv.setVisibility(View.VISIBLE);
             contextChipsRow.setVisibility(View.VISIBLE);
             for (int i = 0; i < activeContextChips.size(); i++) {
-                final int idx = i;
                 final ContextAttachment att = activeContextChips.get(i);
                 String text = "\uD83D\uDCCE " + att.label + (att.removable ? "  \u00D7" : "");
                 TextView chip = createPillChip(text, false);
-                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-                chip.setPadding(dp(10), dp(4), dp(10), dp(4));
+                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                if (i > 0) lp.leftMargin = dp(6);
-                chip.setOnClickListener(v -> openContextPreviewSubPage(att, idx));
+                if (i > 0) lp.setMarginStart(dp(6));
+                chip.setOnClickListener(v -> openContextPreviewSubPage(att));
                 contextChipsRow.addView(chip, lp);
             }
         }
 
-        private void openContextPreviewSubPage(ContextAttachment att, int index) {
+        private void openContextPreviewSubPage(ContextAttachment att) {
             LinearLayout page = sheet.pushPage(Translator.get(Keys.AiContextAttachedTitle), null);
             if (page == null) return;
 
@@ -449,10 +541,12 @@ public final class AiResponseSheet {
 
             TextView title = new TextView(activity);
             title.setText(att.label);
-            title.setTextColor(p.accentBlue);
+            title.setTextColor(p.tokens.accentText);
             title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
             title.setTypeface(mediumTf);
-            card.addView(title);
+            title.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            title.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            card.addView(title, UiSheetComponents.matchWrap());
 
             if (!TextUtils.isEmpty(att.previewText)) {
                 TextView body = new TextView(activity);
@@ -461,30 +555,92 @@ public final class AiResponseSheet {
                 body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
                 body.setLineSpacing(dp(2), 1f);
                 body.setTextIsSelectable(true);
+                body.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                body.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 bLp.topMargin = dp(8);
                 card.addView(body, bLp);
             }
 
-            if (att.removable && index >= 0 && index < activeContextChips.size()) {
-                TextView detachBtn = createPillChip(Translator.get(Keys.AiDeleteAction), false);
+            if (att.removable && activeContextChips.contains(att)) {
+                float r = dp(12);
+                TextView detachBtn = new TextView(activity);
+                detachBtn.setText(Translator.get(Keys.AiDeleteAction));
                 detachBtn.setTextColor(errorColor);
+                detachBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+                detachBtn.setTypeface(mediumTf);
                 detachBtn.setGravity(Gravity.CENTER);
+                detachBtn.setMinimumHeight(dp(42));
+                detachBtn.setPadding(dp(14), dp(10), dp(14), dp(10));
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(ContrastGuard.withAlpha(errorColor, p.light ? 26 : 40));
+                bg.setCornerRadius(r);
+                detachBtn.setBackground(bg);
+                detachBtn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
+                UiDesign.attachPressScale(detachBtn);
                 LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 dLp.topMargin = dp(12);
                 detachBtn.setOnClickListener(v -> {
-                    if (index < activeContextChips.size()) {
-                        activeContextChips.remove(index);
+                    activeContextChips.remove(att);
+                    if (!TextUtils.isEmpty(att.previewText)) {
+                        if (!removedContextPreviews.contains(att.previewText)) {
+                            removedContextPreviews.add(att.previewText);
+                        }
+                        stripRemovedContextFromHistory(att.previewText);
                     }
                     rebuildContextChips();
+                    if (!streaming) {
+                        renderExistingTurns(history.size());
+                    }
                     sheet.popPage();
-                    showToast(Translator.get(Keys.AiContextRemoved));
+                    showToast(Translator.get(Keys.AiContextRemoved), false);
                 });
                 card.addView(detachBtn, dLp);
             }
             page.addView(card, UiSheetComponents.matchWrap());
+        }
+
+        private void stripRemovedContextFromHistory(String preview) {
+            if (TextUtils.isEmpty(preview)) return;
+            for (int i = 0; i < history.size(); i++) {
+                AiMessage msg = history.get(i);
+                if (msg == null || !AiMessage.ROLE_USER.equals(msg.role) || TextUtils.isEmpty(msg.text)) {
+                    continue;
+                }
+                String cleaned = stripRemovedContextFromText(msg.text, preview);
+                if (!cleaned.equals(msg.text)) {
+                    history.set(i, msg.hasImage()
+                            ? AiMessage.userWithImage(cleaned, msg.imageBase64, msg.imageMimeType)
+                            : AiMessage.user(cleaned));
+                }
+            }
+        }
+
+        private String applyRemovedContexts(String text) {
+            if (TextUtils.isEmpty(text) || removedContextPreviews.isEmpty()) return text;
+            String out = text;
+            for (String preview : removedContextPreviews) {
+                out = stripRemovedContextFromText(out, preview);
+            }
+            return out;
+        }
+
+        private static String stripRemovedContextFromText(String text, String preview) {
+            if (TextUtils.isEmpty(text) || TextUtils.isEmpty(preview)) return text;
+            String target = "Recent chat context:\n" + preview + "\n\nTarget message:\n";
+            if (text.contains(target)) {
+                return text.replace(target, "").trim();
+            }
+            String prefixed = "Recent chat context:\n" + preview + "\n\n";
+            if (text.contains(prefixed)) {
+                return text.replace(prefixed, "").trim();
+            }
+            if (text.contains(preview)) {
+                return text.replace(preview, "").replaceAll("\n{3,}", "\n\n").trim();
+            }
+            return text;
         }
 
         private void rebuildActionChips() {
@@ -496,14 +652,22 @@ public final class AiResponseSheet {
                 TextView chip = createPillChip(opt.title, selected);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                if (i > 0) lp.leftMargin = dp(6);
-                chip.setOnClickListener(v -> switchAction(opt));
+                if (i > 0) lp.setMarginStart(dp(6));
+                chip.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    switchAction(opt);
+                });
                 actionChipsRow.addView(chip, lp);
             }
         }
 
         private void switchAction(ActionOption opt) {
             if (opt == null) return;
+            if (isDialogPrivacyBlocked(spec.dialogId)) {
+                cancelActiveStream();
+                showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
+                return;
+            }
             cancelActiveStream();
             activeActionId = opt.id;
             activeSystemPrompt = opt.systemPrompt;
@@ -527,6 +691,7 @@ public final class AiResponseSheet {
             String newPrompt = spec.actionUserPromptBuilder != null
                     ? spec.actionUserPromptBuilder.apply(opt)
                     : (firstUser != null ? firstUser.text : "");
+            newPrompt = applyRemovedContexts(newPrompt);
             history.clear();
             if (firstUser != null && firstUser.hasImage()) {
                 history.add(AiMessage.userWithImage(newPrompt, firstUser.imageBase64, firstUser.imageMimeType));
@@ -558,24 +723,33 @@ public final class AiResponseSheet {
             // Row 1: Inline Per-Turn Controls (Reasoning / Tools / Session Params)
             HorizontalScrollView ctrlHsv = new HorizontalScrollView(activity);
             ctrlHsv.setHorizontalScrollBarEnabled(false);
+            ctrlHsv.setFillViewport(true);
             LinearLayout ctrlRow = new LinearLayout(activity);
             ctrlRow.setOrientation(LinearLayout.HORIZONTAL);
-            ctrlRow.setGravity(Gravity.CENTER_VERTICAL);
+            ctrlRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
 
             reasoningChipTv = createPillChip("", false);
-            reasoningChipTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            reasoningChipTv.setPadding(dp(10), dp(4), dp(10), dp(4));
-            reasoningChipTv.setOnClickListener(v -> cycleReasoningOverride());
+            reasoningChipTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            reasoningChipTv.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                cycleReasoningOverride();
+            });
             ctrlRow.addView(reasoningChipTv);
 
             if (hasAnyToolRuntime()) {
                 webChipTv = createPillChip("", webSearchEnabled);
-                webChipTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-                webChipTv.setPadding(dp(10), dp(4), dp(10), dp(4));
+                webChipTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
                 LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                wLp.leftMargin = dp(6);
+                wLp.setMarginStart(dp(6));
                 webChipTv.setOnClickListener(v -> {
+                    if (isDialogPrivacyBlocked(spec.dialogId)) {
+                        webSearchEnabled = false;
+                        syncInlineControlChips();
+                        showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
+                        return;
+                    }
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                     webSearchEnabled = !webSearchEnabled;
                     syncInlineControlChips();
                 });
@@ -583,16 +757,16 @@ public final class AiResponseSheet {
             }
 
             paramsChipTv = createPillChip("", false);
-            paramsChipTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            paramsChipTv.setPadding(dp(10), dp(4), dp(10), dp(4));
+            paramsChipTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            pLp.leftMargin = dp(6);
+            pLp.setMarginStart(dp(6));
             paramsChipTv.setOnClickListener(v -> openSessionParamsSubPage());
             ctrlRow.addView(paramsChipTv, pLp);
 
             syncInlineControlChips();
-            ctrlHsv.addView(ctrlRow);
+            ctrlHsv.addView(ctrlRow, new HorizontalScrollView.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             chLp.bottomMargin = dp(7);
@@ -603,22 +777,25 @@ public final class AiResponseSheet {
             footerRow.setOrientation(LinearLayout.HORIZONTAL);
             footerRow.setGravity(Gravity.CENTER_VERTICAL);
 
-            int inputBgColor = p.light ? 0xFFF1F5F9 : 0xFF1A2230;
             followUpEt = new EditText(activity);
             followUpEt.setHint(Translator.get(Keys.AiFollowUpHint));
             followUpEt.setHintTextColor(p.textMuted);
             followUpEt.setTextColor(p.textPrimary);
             followUpEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+            // Omit TYPE_TEXT_FLAG_MULTI_LINE + disable horizontal scrolling so IME shows Send while wrapping up to 3 lines
+            followUpEt.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            followUpEt.setHorizontallyScrolling(false);
             followUpEt.setMaxLines(3);
             followUpEt.setImeOptions(EditorInfo.IME_ACTION_SEND);
+            followUpEt.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+            followUpEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            followUpEt.setMinimumHeight(dp(42));
             followUpEt.setPadding(dp(12), dp(9), dp(12), dp(9));
-            GradientDrawable inputBg = new GradientDrawable();
-            inputBg.setColor(inputBgColor);
-            inputBg.setCornerRadius(dp(16));
-            inputBg.setStroke(Math.max(1, dp(0.75f)), p.divider);
-            followUpEt.setBackground(inputBg);
+            followUpEt.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(16)));
             followUpEt.setOnEditorActionListener((v, actionId, event) -> {
-                if (actionId == EditorInfo.IME_ACTION_SEND) {
+                if (actionId == EditorInfo.IME_ACTION_SEND
+                        || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                        && event.getAction() == KeyEvent.ACTION_DOWN)) {
                     submitFollowUp();
                     return true;
                 }
@@ -628,19 +805,20 @@ public final class AiResponseSheet {
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
             sendBtnTv = new TextView(activity);
-            sendBtnTv.setText(Translator.get(Keys.AiSend));
-            sendBtnTv.setTextColor(Color.WHITE);
             sendBtnTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
             sendBtnTv.setTypeface(mediumTf);
             sendBtnTv.setGravity(Gravity.CENTER);
-            sendBtnTv.setPadding(dp(14), dp(9), dp(14), dp(9));
-            GradientDrawable sendBg = new GradientDrawable();
-            sendBg.setColor(p.accentBlue);
-            sendBg.setCornerRadius(dp(16));
-            sendBtnTv.setBackground(sendBg);
+            sendBtnTv.setSingleLine(true);
+            sendBtnTv.setEllipsize(TextUtils.TruncateAt.END);
+            sendBtnTv.setMinimumHeight(dp(42));
+            sendBtnTv.setMinimumWidth(dp(56));
+            sendBtnTv.setPadding(dp(16), dp(10), dp(16), dp(10));
+            UiDesign.attachPressScale(sendBtnTv);
+            syncSendButton();
+
             LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            sLp.leftMargin = dp(8);
+            sLp.setMarginStart(dp(8));
             sendBtnTv.setOnClickListener(v -> {
                 if (streaming) {
                     cancelActiveStream();
@@ -706,7 +884,7 @@ public final class AiResponseSheet {
                     StringBuilder sb = new StringBuilder();
                     if (sessionTemperatureOverride != null) sb.append("T ").append(sessionTemperatureOverride);
                     if (sessionMaxTokensOverride != null) {
-                        if (sb.length() > 0) sb.append(" · ");
+                        if (sb.length() > 0) sb.append(" \u00B7 ");
                         sb.append("Max ").append(sessionMaxTokensOverride);
                     }
                     paramsChipTv.setText(sb.toString());
@@ -724,12 +902,8 @@ public final class AiResponseSheet {
             LinearLayout card = UiSheetComponents.createCard(activity, p);
             card.setPadding(dp(16), dp(14), dp(16), dp(16));
 
-            TextView tLbl = new TextView(activity);
-            tLbl.setText(Translator.get(Keys.AiTemperatureLabel));
-            tLbl.setTextColor(p.textSecondary);
-            tLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            tLbl.setTypeface(mediumTf);
-            card.addView(tLbl);
+            TextView tLbl = createSubPageLabel(Translator.get(Keys.AiTemperatureLabel));
+            card.addView(tLbl, UiSheetComponents.matchWrap());
 
             EditText tempEt = createSubPageInput(
                     sessionTemperatureOverride != null ? String.valueOf(sessionTemperatureOverride) : "",
@@ -738,11 +912,7 @@ public final class AiResponseSheet {
             tLp.topMargin = dp(4);
             card.addView(tempEt, tLp);
 
-            TextView mLbl = new TextView(activity);
-            mLbl.setText(Translator.get(Keys.AiMaxTokensLabel));
-            mLbl.setTextColor(p.textSecondary);
-            mLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            mLbl.setTypeface(mediumTf);
+            TextView mLbl = createSubPageLabel(Translator.get(Keys.AiMaxTokensLabel));
             LinearLayout.LayoutParams mlLp = UiSheetComponents.matchWrap();
             mlLp.topMargin = dp(10);
             card.addView(mLbl, mlLp);
@@ -754,11 +924,7 @@ public final class AiResponseSheet {
             mLp.topMargin = dp(4);
             card.addView(maxEt, mLp);
 
-            TextView sLbl = new TextView(activity);
-            sLbl.setText(Translator.get(Keys.AiActionSystemPromptLabel));
-            sLbl.setTextColor(p.textSecondary);
-            sLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            sLbl.setTypeface(mediumTf);
+            TextView sLbl = createSubPageLabel(Translator.get(Keys.AiActionSystemPromptLabel));
             LinearLayout.LayoutParams slLp = UiSheetComponents.matchWrap();
             slLp.topMargin = dp(10);
             card.addView(sLbl, slLp);
@@ -768,7 +934,8 @@ public final class AiResponseSheet {
                     InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
             sysEt.setMinLines(3);
             sysEt.setMaxLines(6);
-            sysEt.setGravity(Gravity.TOP | Gravity.START);
+            sysEt.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
+            sysEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams syLp = UiSheetComponents.matchWrap();
             syLp.topMargin = dp(4);
             card.addView(sysEt, syLp);
@@ -784,24 +951,16 @@ public final class AiResponseSheet {
                 sessionReasoningOverride = null;
                 sessionTemperatureOverride = null;
                 sessionMaxTokensOverride = null;
+                activeSystemPrompt = spec.systemPrompt;
                 syncInlineControlChips();
                 sheet.popPage();
             });
             LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rLp.rightMargin = dp(8);
+            rLp.setMarginEnd(dp(8));
             btnRow.addView(resetBtn, rLp);
 
-            TextView applyBtn = new TextView(activity);
-            applyBtn.setText(Translator.get(Keys.AiSaveProfile));
-            applyBtn.setTextColor(Color.WHITE);
-            applyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-            applyBtn.setTypeface(mediumTf);
-            applyBtn.setPadding(dp(16), dp(8), dp(16), dp(8));
-            GradientDrawable aBg = new GradientDrawable();
-            aBg.setColor(p.accentBlue);
-            aBg.setCornerRadius(dp(12));
-            applyBtn.setBackground(aBg);
+            TextView applyBtn = createPrimaryButton(Translator.get(Keys.AiSaveProfile));
             applyBtn.setOnClickListener(v -> {
                 String ts = tempEt.getText() != null ? tempEt.getText().toString().trim() : "";
                 if (ts.isEmpty()) {
@@ -825,6 +984,17 @@ public final class AiResponseSheet {
             page.addView(card, UiSheetComponents.matchWrap());
         }
 
+        private TextView createSubPageLabel(String text) {
+            TextView lbl = new TextView(activity);
+            lbl.setText(text);
+            lbl.setTextColor(p.textSecondary);
+            lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            lbl.setTypeface(mediumTf);
+            lbl.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            lbl.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            return lbl;
+        }
+
         private EditText createSubPageInput(String initial, String hint, int inputType) {
             EditText et = new EditText(activity);
             et.setText(initial != null ? initial : "");
@@ -833,27 +1003,54 @@ public final class AiResponseSheet {
             et.setTextColor(p.textPrimary);
             et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
             et.setInputType(inputType);
+            et.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+            et.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            et.setMinimumHeight(dp(42));
             et.setPadding(dp(12), dp(9), dp(12), dp(9));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(p.light ? 0xFFF1F5F9 : 0xFF1A2230);
-            bg.setCornerRadius(dp(10));
-            bg.setStroke(Math.max(1, dp(1)), p.divider);
-            et.setBackground(bg);
+            et.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(10)));
             return et;
+        }
+
+        private TextView createPrimaryButton(String text) {
+            float r = dp(12);
+            TextView btn = new TextView(activity);
+            btn.setText(text);
+            btn.setTextColor(p.tokens.onAccentText);
+            btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            btn.setTypeface(mediumTf);
+            btn.setGravity(Gravity.CENTER);
+            btn.setSingleLine(true);
+            btn.setEllipsize(TextUtils.TruncateAt.END);
+            btn.setMinimumHeight(dp(42));
+            btn.setPadding(dp(16), dp(10), dp(16), dp(10));
+            btn.setBackground(UiDesign.createPrimaryButtonDrawable(p, r));
+            btn.setForeground(UiDesign.createPillRippleOverlay(
+                    ContrastGuard.withAlpha(p.tokens.onAccentText, 46), r));
+            UiDesign.attachPressScale(btn);
+            return btn;
         }
 
         private void syncSendButton() {
             if (sendBtnTv == null) return;
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(16));
+            float r = dp(16);
             if (streaming) {
+                int stopBgColor = p.tokens.dangerRed;
+                int stopFg = ContrastGuard.bestOnColor(stopBgColor);
                 sendBtnTv.setText(Translator.get(Keys.AiStop));
-                bg.setColor(errorColor);
+                sendBtnTv.setTextColor(stopFg);
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(r);
+                bg.setColor(stopBgColor);
+                sendBtnTv.setBackground(bg);
+                sendBtnTv.setForeground(UiDesign.createPillRippleOverlay(
+                        ContrastGuard.withAlpha(stopFg, 46), r));
             } else {
                 sendBtnTv.setText(Translator.get(Keys.AiSend));
-                bg.setColor(p.accentBlue);
+                sendBtnTv.setTextColor(p.tokens.onAccentText);
+                sendBtnTv.setBackground(UiDesign.createPrimaryButtonDrawable(p, r));
+                sendBtnTv.setForeground(UiDesign.createPillRippleOverlay(
+                        ContrastGuard.withAlpha(p.tokens.onAccentText, 46), r));
             }
-            sendBtnTv.setBackground(bg);
         }
 
         private void submitFollowUp() {
@@ -861,12 +1058,17 @@ public final class AiResponseSheet {
             String q = followUpEt.getText() != null ? followUpEt.getText().toString().trim() : "";
             if (q.isEmpty()) return;
 
+            if (isDialogPrivacyBlocked(spec.dialogId)) {
+                showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
+                return;
+            }
+
             if (activeModel == null || !activeModel.isReady()) {
                 activeModel = AiConfig.resolveModel(activeSlot);
                 refreshProfileChip();
             }
             if (activeModel == null || !activeModel.isReady()) {
-                showToast(Translator.get(Keys.AiNotConfiguredTitle));
+                showToast(Translator.get(Keys.AiNotConfiguredTitle), true);
                 return;
             }
 
@@ -909,28 +1111,22 @@ public final class AiResponseSheet {
             title.setTextColor(p.textPrimary);
             title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
             title.setTypeface(mediumTf);
-            card.addView(title);
+            title.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            title.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            card.addView(title, UiSheetComponents.matchWrap());
 
             TextView desc = new TextView(activity);
             desc.setText(Translator.get(Keys.AiNotConfiguredDesc));
             desc.setTextColor(p.textSecondary);
             desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            desc.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            desc.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             dlp.topMargin = dp(6);
             card.addView(desc, dlp);
 
-            TextView btn = new TextView(activity);
-            btn.setText(Translator.get(Keys.AiOpenPlatform));
-            btn.setTextColor(Color.WHITE);
-            btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-            btn.setTypeface(mediumTf);
-            btn.setGravity(Gravity.CENTER);
-            btn.setPadding(dp(16), dp(10), dp(16), dp(10));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(p.accentBlue);
-            bg.setCornerRadius(dp(12));
-            btn.setBackground(bg);
+            TextView btn = createPrimaryButton(Translator.get(Keys.AiOpenPlatform));
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             blp.topMargin = dp(12);
@@ -959,17 +1155,12 @@ public final class AiResponseSheet {
             wlp.bottomMargin = dp(8);
             wrap.setLayoutParams(wlp);
 
-            int chipBgColor = p.light ? 0xFFF1F5F9 : 0xFF1A2230;
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(chipBgColor);
-            bg.setCornerRadius(dp(12));
-            bg.setStroke(Math.max(1, dp(0.75f)), p.divider);
-            wrap.setBackground(bg);
-            wrap.setPadding(dp(12), dp(8), dp(10), dp(8));
+            wrap.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(12)));
+            wrap.setPadding(dp(12), dp(6), dp(6), dp(6));
 
             LinearLayout row = new LinearLayout(activity);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.TOP);
+            row.setGravity(Gravity.CENTER_VERTICAL);
 
             String displayText = msg.text != null ? msg.text.trim() : "";
             if (msg.hasImage()) {
@@ -980,6 +1171,9 @@ public final class AiResponseSheet {
             tv.setTextColor(p.textSecondary);
             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
             tv.setLineSpacing(dp(2), 1f);
+            tv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            tv.setPadding(0, dp(4), 0, dp(4));
 
             if (collapseIfLong && displayText.length() > COLLAPSE_USER_PREVIEW_CHARS) {
                 final String full = displayText;
@@ -1000,11 +1194,16 @@ public final class AiResponseSheet {
             TextView editBtn = new TextView(activity);
             editBtn.setText("\u270E");
             editBtn.setTextColor(p.textMuted);
-            editBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-            editBtn.setPadding(dp(8), dp(2), dp(4), dp(2));
+            editBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+            editBtn.setGravity(Gravity.CENTER);
+            editBtn.setMinimumWidth(dp(40));
+            editBtn.setMinimumHeight(dp(40));
+            editBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(20)));
+            UiDesign.attachPressScale(editBtn);
             editBtn.setOnClickListener(v -> openEditUserPromptSubPage(turnIndex));
-            row.addView(editBtn, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+            editLp.setMarginStart(dp(4));
+            row.addView(editBtn, editLp);
 
             wrap.addView(row);
             return wrap;
@@ -1026,20 +1225,11 @@ public final class AiResponseSheet {
                     InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
             editEt.setMinLines(3);
             editEt.setMaxLines(10);
-            editEt.setGravity(Gravity.TOP | Gravity.START);
+            editEt.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
+            editEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             card.addView(editEt, UiSheetComponents.matchWrap());
 
-            TextView resendBtn = new TextView(activity);
-            resendBtn.setText(Translator.get(Keys.AiEditResend));
-            resendBtn.setTextColor(Color.WHITE);
-            resendBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-            resendBtn.setTypeface(mediumTf);
-            resendBtn.setGravity(Gravity.CENTER);
-            resendBtn.setPadding(dp(16), dp(10), dp(16), dp(10));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(p.accentBlue);
-            bg.setCornerRadius(dp(12));
-            resendBtn.setBackground(bg);
+            TextView resendBtn = createPrimaryButton(Translator.get(Keys.AiEditResend));
             LinearLayout.LayoutParams rLp = UiSheetComponents.matchWrap();
             rLp.topMargin = dp(12);
             resendBtn.setOnClickListener(v -> {
@@ -1063,7 +1253,7 @@ public final class AiResponseSheet {
         private void switchModelAndRetryTurn(int assistantIndex) {
             AiModelRef currentRef = activeModel != null ? activeModel.toRef() : null;
             AiModelPickerPage.push(
-                    activity, sheet, p, mediumTf, Translator.isRtl(),
+                    activity, sheet, p, mediumTf, rtl,
                     Translator.get(Keys.AiTryAnotherModel),
                     currentRef, null, true, picked -> {
                         if (picked == null || picked.isEmpty()) return;
@@ -1082,7 +1272,6 @@ public final class AiResponseSheet {
                 history.remove(history.size() - 1);
             }
             if (history.size() > 2) {
-                // Keep only the latest user message to cut context length aggressively
                 AiMessage latest = history.get(history.size() - 1);
                 history.clear();
                 history.add(latest);
@@ -1103,10 +1292,18 @@ public final class AiResponseSheet {
 
         private void streamForCurrentHistory() {
             cancelActiveStream();
+            if (isDialogPrivacyBlocked(spec.dialogId)) {
+                webSearchEnabled = false;
+                syncInlineControlChips();
+                showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
+                return;
+            }
             if (activeModel == null || !activeModel.isReady()) {
                 renderNotConfiguredCard();
                 return;
             }
+
+            final long gen = streamGen.incrementAndGet();
             streaming = true;
             syncSendButton();
 
@@ -1118,23 +1315,37 @@ public final class AiResponseSheet {
             final List<AiMessage> requestMessages = new ArrayList<>(history);
             final AiResolvedModel chosenModel = activeModel.copy();
             final ToolRuntimeHook activeToolHook = toolRuntimeHook;
-            final boolean useNativeTools = webSearchEnabled && activeToolHook != null && activeToolHook.isAvailable();
+            final boolean allowTools = webSearchEnabled && !isDialogPrivacyBlocked(spec.dialogId);
+            final boolean useNativeTools = allowTools && activeToolHook != null && activeToolHook.isAvailable();
             final boolean useLegacyWebPrefetch = !useNativeTools
-                    && webSearchEnabled && webSearchHook != null && webSearchHook.isAvailable();
+                    && allowTools && webSearchHook != null && webSearchHook.isAvailable();
             final long startMs = System.currentTimeMillis();
 
-            // Live elapsed timer while streaming
+            // Live elapsed timer strictly scoped to stream generation
             final Runnable[] timerRef = new Runnable[1];
             timerRef[0] = () -> {
-                if (dismissed.get() || !streaming) return;
+                if (dismissed.get() || !streaming || streamGen.get() != gen) {
+                    if (activeTimerRunnable == timerRef[0]) activeTimerRunnable = null;
+                    return;
+                }
                 double elapsedSec = (System.currentTimeMillis() - startMs) / 1000.0;
                 card.updateLiveElapsed(elapsedSec);
                 main.postDelayed(timerRef[0], 200L);
             };
+            activeTimerRunnable = timerRef[0];
             main.postDelayed(timerRef[0], 200L);
 
             Runnable launchHttp = () -> {
-                if (dismissed.get()) return;
+                if (dismissed.get() || streamGen.get() != gen) return;
+                if (isDialogPrivacyBlocked(spec.dialogId)) {
+                    stopElapsedTimer();
+                    streaming = false;
+                    activeHandle = null;
+                    syncSendButton();
+                    conversationContainer.removeView(card.root);
+                    showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
+                    return;
+                }
                 AiRequest req = AiRequest.builder()
                         .model(chosenModel)
                         .taskSlot(activeSlot)
@@ -1151,7 +1362,7 @@ public final class AiResponseSheet {
 
                 Runnable flushUi = () -> {
                     uiFlushPending.set(false);
-                    if (dismissed.get()) return;
+                    if (dismissed.get() || streamGen.get() != gen) return;
                     String snapshotText;
                     String snapshotThink;
                     synchronized (textBuf) {
@@ -1168,9 +1379,9 @@ public final class AiResponseSheet {
                 AiStreamListener streamCb = new AiStreamListener() {
                     @Override
                     public void onToolStep(AiToolStepEvent step) {
-                        if (dismissed.get() || step == null) return;
+                        if (dismissed.get() || streamGen.get() != gen || step == null) return;
                         main.post(() -> {
-                            if (dismissed.get()) return;
+                            if (dismissed.get() || streamGen.get() != gen) return;
                             card.upsertToolStep(step);
                             if (sheet.isNearBottom(dp(140))) {
                                 sheet.scrollToBottom(false);
@@ -1180,7 +1391,8 @@ public final class AiResponseSheet {
 
                     @Override
                     public void onThinking(String thoughtDelta) {
-                        if (dismissed.get() || thoughtDelta == null || thoughtDelta.isEmpty()) return;
+                        if (dismissed.get() || streamGen.get() != gen
+                                || thoughtDelta == null || thoughtDelta.isEmpty()) return;
                         synchronized (textBuf) {
                             thinkBuf.append(thoughtDelta);
                         }
@@ -1191,7 +1403,8 @@ public final class AiResponseSheet {
 
                     @Override
                     public void onDelta(String textDelta) {
-                        if (dismissed.get() || textDelta == null || textDelta.isEmpty()) return;
+                        if (dismissed.get() || streamGen.get() != gen
+                                || textDelta == null || textDelta.isEmpty()) return;
                         synchronized (textBuf) {
                             textBuf.append(textDelta);
                         }
@@ -1202,15 +1415,21 @@ public final class AiResponseSheet {
 
                     @Override
                     public void onComplete(AiResponse response) {
+                        if (dismissed.get() || streamGen.get() != gen) return;
                         main.post(() -> {
-                            if (dismissed.get()) return;
+                            if (dismissed.get() || streamGen.get() != gen) return;
+                            stopElapsedTimer();
                             streaming = false;
                             activeHandle = null;
                             syncSendButton();
-                            String finalText = response != null && !TextUtils.isEmpty(response.text)
-                                    ? response.text : textBuf.toString();
-                            String finalThink = response != null && !TextUtils.isEmpty(response.thinking)
-                                    ? response.thinking : thinkBuf.toString();
+                            String finalText;
+                            String finalThink;
+                            synchronized (textBuf) {
+                                finalText = response != null && !TextUtils.isEmpty(response.text)
+                                        ? response.text : textBuf.toString();
+                                finalThink = response != null && !TextUtils.isEmpty(response.thinking)
+                                        ? response.thinking : thinkBuf.toString();
+                            }
                             if (assistantHistoryIndex == history.size()) {
                                 history.add(AiMessage.assistant(finalText));
                             } else if (assistantHistoryIndex < history.size()) {
@@ -1226,8 +1445,10 @@ public final class AiResponseSheet {
 
                     @Override
                     public void onError(Throwable error) {
+                        if (dismissed.get() || streamGen.get() != gen) return;
                         main.post(() -> {
-                            if (dismissed.get()) return;
+                            if (dismissed.get() || streamGen.get() != gen) return;
+                            stopElapsedTimer();
                             streaming = false;
                             activeHandle = null;
                             syncSendButton();
@@ -1248,11 +1469,15 @@ public final class AiResponseSheet {
             if (useLegacyWebPrefetch && !requestMessages.isEmpty()) {
                 AiMessage last = requestMessages.get(requestMessages.size() - 1);
                 if (AiMessage.ROLE_USER.equals(last.role) && !TextUtils.isEmpty(last.text)) {
-                    new Thread(() -> {
+                    Thread webThread = new Thread(() -> {
+                        if (dismissed.get() || streamGen.get() != gen || isDialogPrivacyBlocked(spec.dialogId)) {
+                            return;
+                        }
                         try {
                             WebSearchHook hook = webSearchHook;
                             if (hook != null) {
                                 String augmented = hook.augmentPromptWithSearch(last.text);
+                                if (dismissed.get() || streamGen.get() != gen) return;
                                 if (!TextUtils.isEmpty(augmented)) {
                                     requestMessages.set(requestMessages.size() - 1,
                                             last.hasImage()
@@ -1263,8 +1488,12 @@ public final class AiResponseSheet {
                         } catch (Throwable t) {
                             Logger.e(t);
                         }
-                        main.post(launchHttp);
-                    }, "tv-ai-web").start();
+                        if (!dismissed.get() && streamGen.get() == gen) {
+                            main.post(launchHttp);
+                        }
+                    }, "tv-ai-web");
+                    webThread.setDaemon(true);
+                    webThread.start();
                     return;
                 }
             }
@@ -1272,7 +1501,16 @@ public final class AiResponseSheet {
             launchHttp.run();
         }
 
+        private void stopElapsedTimer() {
+            if (activeTimerRunnable != null) {
+                main.removeCallbacks(activeTimerRunnable);
+                activeTimerRunnable = null;
+            }
+        }
+
         private void cancelActiveStream() {
+            streamGen.incrementAndGet();
+            stopElapsedTimer();
             AiCallHandle h = activeHandle;
             activeHandle = null;
             if (h != null) h.cancel();
@@ -1300,7 +1538,7 @@ public final class AiResponseSheet {
         private void openProfilePickerSubPage() {
             AiModelRef currentRef = activeModel != null ? activeModel.toRef() : null;
             AiModelPickerPage.push(
-                    activity, sheet, p, mediumTf, Translator.isRtl(),
+                    activity, sheet, p, mediumTf, rtl,
                     Translator.get(Keys.AiPickModelTitle),
                     currentRef, null, true, picked -> {
                         if (picked == null || picked.isEmpty()) return;
@@ -1309,7 +1547,6 @@ public final class AiResponseSheet {
                         activeModel = resolved;
                         AiConfig.recordRecentModel(picked);
                         refreshProfileChip();
-                        // Only auto-run if the last message is an unanswered user prompt
                         if (!streaming && !history.isEmpty()
                                 && AiMessage.ROLE_USER.equals(history.get(history.size() - 1).role)) {
                             streamForCurrentHistory();
@@ -1318,8 +1555,8 @@ public final class AiResponseSheet {
         }
 
         private String formatProfileChipLabel() {
-            if (activeModel == null) return Translator.get(Keys.AiStatusUnconfigured) + " ▾";
-            return activeModel.getDisplayLabel() + " ▾";
+            if (activeModel == null) return Translator.get(Keys.AiStatusUnconfigured) + " \u25BE";
+            return activeModel.getDisplayLabel() + " \u25BE";
         }
 
         private void refreshProfileChip() {
@@ -1333,26 +1570,30 @@ public final class AiResponseSheet {
             tv.setText(label);
             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             tv.setTypeface(mediumTf);
+            tv.setGravity(Gravity.CENTER);
             tv.setSingleLine(true);
             tv.setEllipsize(TextUtils.TruncateAt.END);
-            tv.setPadding(dp(12), dp(6), dp(12), dp(6));
+            tv.setMinimumHeight(dp(40));
+            tv.setPadding(dp(12), dp(8), dp(12), dp(8));
             stylePillChip(tv, active);
+            tv.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(14)));
+            UiDesign.attachPressScale(tv);
             return tv;
         }
 
         private void stylePillChip(TextView tv, boolean active) {
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(14));
+            float r = dp(14);
             if (active) {
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(r);
                 bg.setColor(p.nativeChipBg);
                 bg.setStroke(Math.max(1, dp(1f)), p.nativeChipBorder);
-                tv.setTextColor(p.accentBlue);
+                tv.setBackground(bg);
+                tv.setTextColor(p.tokens.accentText);
             } else {
-                bg.setColor(p.light ? 0xFFF1F5F9 : 0xFF1A2230);
-                bg.setStroke(Math.max(1, dp(0.75f)), p.divider);
+                tv.setBackground(UiDesign.createPillDrawable(p, r));
                 tv.setTextColor(p.textSecondary);
             }
-            tv.setBackground(bg);
         }
 
         private void copyToClipboard(String text) {
@@ -1361,7 +1602,7 @@ public final class AiResponseSheet {
                 ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
                 if (cm != null) {
                     cm.setPrimaryClip(ClipData.newPlainText("TeleVip Next AI", text));
-                    showToast(Translator.get(Keys.AiCopied));
+                    showToast(Translator.get(Keys.AiCopied), false);
                 }
             } catch (Throwable t) {
                 Logger.e(t);
@@ -1370,24 +1611,69 @@ public final class AiResponseSheet {
 
         private void handleCitationTap(int msgId) {
             if (spec.onCitationClick == null || msgId <= 0) return;
-            sheet.dismiss();
-            main.postDelayed(() -> {
+            final IntConsumer cb = spec.onCitationClick;
+            final Runnable jump = () -> {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
                 try {
-                    spec.onCitationClick.accept(msgId);
+                    cb.accept(msgId);
                 } catch (Throwable t) {
                     Logger.e(t);
                 }
-            }, 140L);
+            };
+            sheet.dismiss();
+            // Post on activity decor view (not sheet's main handler) so onDismiss cleanup never cancels the jump
+            View decor = activity.getWindow() != null ? activity.getWindow().getDecorView() : null;
+            if (decor != null) {
+                decor.postDelayed(jump, 140L);
+            } else {
+                new Handler(Looper.getMainLooper()).postDelayed(jump, 140L);
+            }
         }
 
-        private void showToast(String message) {
+        private void showToast(String message, boolean isErr) {
             if (dismissed.get() || TextUtils.isEmpty(message)) return;
-            UiBottomSheet.showToast(toastView, main, hideToastRef, message);
+            toastView.animate().cancel();
+            if (hideToastRef[0] != null) {
+                main.removeCallbacks(hideToastRef[0]);
+                hideToastRef[0] = null;
+            }
+            if (isErr) {
+                int errBg = p.tokens.dangerRed;
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(20));
+                bg.setColor(errBg);
+                toastView.setBackground(bg);
+                toastView.setTextColor(ContrastGuard.bestOnColor(errBg));
+                int slidePx = dp(12);
+                toastView.setText(message);
+                toastView.setVisibility(View.VISIBLE);
+                toastView.setAlpha(0f);
+                toastView.setTranslationY(slidePx);
+                toastView.animate()
+                        .alpha(1f)
+                        .translationY(0f)
+                        .setDuration(180)
+                        .start();
+                Runnable hide = () -> {
+                    if (dismissed.get()) return;
+                    toastView.animate()
+                            .alpha(0f)
+                            .translationY(slidePx)
+                            .setDuration(160)
+                            .withEndAction(() -> toastView.setVisibility(View.GONE))
+                            .start();
+                };
+                hideToastRef[0] = hide;
+                main.postDelayed(hide, 2200L);
+            } else {
+                toastView.setBackground(UiDesign.createFloatingToastDrawable(p, dp(20)));
+                toastView.setTextColor(Color.WHITE);
+                UiBottomSheet.showToast(toastView, main, hideToastRef, message);
+            }
         }
 
         private int dp(float v) {
-            return Math.round(TypedValue.applyDimension(
-                    TypedValue.COMPLEX_UNIT_DIP, v, activity.getResources().getDisplayMetrics()));
+            return UiSheetComponents.dp(activity, v);
         }
 
         // =====================================================================
@@ -1432,13 +1718,15 @@ public final class AiResponseSheet {
                 // Live status label (Thinking... / Generating...)
                 statusTv = new TextView(activity);
                 statusTv.setText(Translator.get(Keys.AiThinking));
-                statusTv.setTextColor(p.accentBlue);
+                statusTv.setTextColor(p.tokens.accentText);
                 statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
                 statusTv.setTypeface(mediumTf);
-                root.addView(statusTv);
+                statusTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                statusTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+                root.addView(statusTv, UiSheetComponents.matchWrap());
 
                 // Live Tool / MCP execution step pills
-                toolStepsGroup = new WrapChipGroup(activity, 6f, 6f, Translator.isRtl());
+                toolStepsGroup = new WrapChipGroup(activity, 6f, 6f, rtl);
                 toolStepsGroup.setVisibility(View.GONE);
                 LinearLayout.LayoutParams tslp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1448,8 +1736,14 @@ public final class AiResponseSheet {
                 // Collapsible reasoning accordion ("Thinking... 3.2s" -> auto-collapses to "Thought for 3.2s ▾")
                 thinkingToggleTv = new TextView(activity);
                 thinkingToggleTv.setTextColor(p.textMuted);
-                thinkingToggleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                thinkingToggleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
                 thinkingToggleTv.setTypeface(mediumTf);
+                thinkingToggleTv.setGravity(Gravity.CENTER_VERTICAL | (rtl ? Gravity.RIGHT : Gravity.LEFT));
+                thinkingToggleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+                thinkingToggleTv.setMinimumHeight(dp(40));
+                thinkingToggleTv.setPadding(dp(8), dp(8), dp(8), dp(8));
+                thinkingToggleTv.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(10)));
+                UiDesign.attachPressScale(thinkingToggleTv);
                 thinkingToggleTv.setVisibility(View.GONE);
                 LinearLayout.LayoutParams ttlp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1462,10 +1756,7 @@ public final class AiResponseSheet {
                 thinkingBodyTv.setTypeface(Typeface.MONOSPACE);
                 thinkingBodyTv.setLineSpacing(dp(2), 1f);
                 thinkingBodyTv.setPadding(dp(10), dp(8), dp(10), dp(8));
-                GradientDrawable thinkBg = new GradientDrawable();
-                thinkBg.setColor(p.light ? 0xFFF1F5F9 : 0xFF1A2230);
-                thinkBg.setCornerRadius(dp(10));
-                thinkingBodyTv.setBackground(thinkBg);
+                thinkingBodyTv.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(10)));
                 thinkingBodyTv.setVisibility(View.GONE);
                 LinearLayout.LayoutParams tblp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1508,9 +1799,11 @@ public final class AiResponseSheet {
                 citHeader.setTextColor(p.textMuted);
                 citHeader.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
                 citHeader.setTypeface(mediumTf);
-                citationsSection.addView(citHeader);
+                citHeader.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                citHeader.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+                citationsSection.addView(citHeader, UiSheetComponents.matchWrap());
 
-                citationsGroup = new WrapChipGroup(activity, 6f, 6f, Translator.isRtl());
+                citationsGroup = new WrapChipGroup(activity, 6f, 6f, rtl);
                 LinearLayout.LayoutParams cglp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 cglp.topMargin = dp(6);
@@ -1521,6 +1814,8 @@ public final class AiResponseSheet {
                 metaTv = new TextView(activity);
                 metaTv.setTextColor(p.textMuted);
                 metaTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                metaTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                metaTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 metaTv.setVisibility(View.GONE);
                 LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1528,7 +1823,7 @@ public final class AiResponseSheet {
                 root.addView(metaTv, mlp);
 
                 // Wrap-aware action buttons row (Copy / Insert / Quote / Retry / Switch Model / Error Recovery)
-                actionsRow = new WrapChipGroup(activity, 6f, 6f, Translator.isRtl());
+                actionsRow = new WrapChipGroup(activity, 6f, 6f, rtl);
                 actionsRow.setVisibility(View.GONE);
                 LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1542,8 +1837,8 @@ public final class AiResponseSheet {
                 tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
                 tv.setLineSpacing(dp(3), 1f);
                 tv.setTextIsSelectable(true);
-                tv.setMovementMethod(LinkMovementMethod.getInstance());
-                tv.setHighlightColor(Color.TRANSPARENT);
+                tv.setMovementMethod(new SelectableLinkMovementMethod());
+                tv.setHighlightColor(p.accentSoft);
                 return tv;
             }
 
@@ -1563,8 +1858,7 @@ public final class AiResponseSheet {
                 TextView pill = toolStepViews.get(step.stepId);
                 if (pill == null) {
                     pill = createPillChip(label, step.status != AiToolStepEvent.Status.ERROR);
-                    pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-                    pill.setPadding(dp(10), dp(4), dp(10), dp(4));
+                    pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
                     toolStepViews.put(step.stepId, pill);
                     toolStepsGroup.addView(pill);
                 } else {
@@ -1592,10 +1886,12 @@ public final class AiResponseSheet {
 
                 TextView h = new TextView(activity);
                 h.setText(toolName);
-                h.setTextColor(p.accentBlue);
+                h.setTextColor(p.tokens.accentText);
                 h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
                 h.setTypeface(mediumTf);
-                card.addView(h);
+                h.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                h.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+                card.addView(h, UiSheetComponents.matchWrap());
 
                 TextView b = new TextView(activity);
                 b.setText(output);
@@ -1603,6 +1899,8 @@ public final class AiResponseSheet {
                 b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
                 b.setLineSpacing(dp(2), 1f);
                 b.setTextIsSelectable(true);
+                b.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                b.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 LinearLayout.LayoutParams blp = UiSheetComponents.matchWrap();
                 blp.topMargin = dp(8);
                 card.addView(b, blp);
@@ -1652,7 +1950,8 @@ public final class AiResponseSheet {
                     streamingBodyTv.setVisibility(View.VISIBLE);
                     streamingBodyTv.setText(AiMarkdownFormatter.format(
                             currentText, p,
-                            spec.onCitationClick != null ? SessionController.this::handleCitationTap : null));
+                            spec.onCitationClick != null ? SessionController.this::handleCitationTap : null,
+                            density));
                 }
             }
 
@@ -1685,7 +1984,7 @@ public final class AiResponseSheet {
                             ? String.format(Locale.US, Translator.get(Keys.AiMetaTokens), resp.model, sec, totalTok)
                             : String.format(Locale.US, Translator.get(Keys.AiMetaLatency), resp.model, sec);
                     if (resp.usedFallback) {
-                        meta = meta + " · " + Translator.get(Keys.AiFallbackTag);
+                        meta = meta + " \u00B7 " + Translator.get(Keys.AiFallbackTag);
                     }
                     metaTv.setText(meta);
                     metaTv.setVisibility(View.VISIBLE);
@@ -1732,7 +2031,7 @@ public final class AiResponseSheet {
                 if (!hasCodeBlock) {
                     segmentsContainer.setVisibility(View.GONE);
                     streamingBodyTv.setVisibility(View.VISIBLE);
-                    streamingBodyTv.setText(AiMarkdownFormatter.format(markdown, p, citCb));
+                    streamingBodyTv.setText(AiMarkdownFormatter.format(markdown, p, citCb, density));
                     return;
                 }
 
@@ -1749,7 +2048,7 @@ public final class AiResponseSheet {
                         segmentsContainer.addView(buildCodeBlockCard(seg.language, seg.code), lp);
                     } else {
                         TextView tv = createProseTextView();
-                        tv.setText(AiMarkdownFormatter.formatBlocks(seg.proseBlocks, p, citCb));
+                        tv.setText(AiMarkdownFormatter.formatBlocks(seg.proseBlocks, p, citCb, density));
                         segmentsContainer.addView(tv, lp);
                     }
                 }
@@ -1758,42 +2057,47 @@ public final class AiResponseSheet {
             private View buildCodeBlockCard(String language, String code) {
                 LinearLayout box = new LinearLayout(activity);
                 box.setOrientation(LinearLayout.VERTICAL);
-                GradientDrawable bg = new GradientDrawable();
-                bg.setColor(p.light ? 0xFFF1F5F9 : 0xFF141B26);
-                bg.setCornerRadius(dp(10));
-                bg.setStroke(Math.max(1, dp(0.75f)), p.divider);
-                box.setBackground(bg);
+                box.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(10)));
 
                 // Header bar: [lang]  ....  [Copy]
                 LinearLayout hdr = new LinearLayout(activity);
                 hdr.setOrientation(LinearLayout.HORIZONTAL);
                 hdr.setGravity(Gravity.CENTER_VERTICAL);
-                hdr.setPadding(dp(12), dp(6), dp(8), dp(6));
+                hdr.setPadding(dp(12), dp(4), dp(8), dp(4));
 
                 TextView langTv = new TextView(activity);
                 langTv.setText(!TextUtils.isEmpty(language) ? language : "code");
                 langTv.setTextColor(p.textMuted);
                 langTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
                 langTv.setTypeface(mediumTf);
+                langTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                langTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 hdr.addView(langTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+                float copyR = dp(10);
                 TextView copyCodeBtn = new TextView(activity);
                 copyCodeBtn.setText(Translator.get(Keys.AiCopy));
-                copyCodeBtn.setTextColor(p.accentBlue);
-                copyCodeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                copyCodeBtn.setTextColor(p.tokens.accentText);
+                copyCodeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
                 copyCodeBtn.setTypeface(mediumTf);
-                copyCodeBtn.setPadding(dp(10), dp(3), dp(10), dp(3));
+                copyCodeBtn.setGravity(Gravity.CENTER);
+                copyCodeBtn.setMinimumHeight(dp(40));
+                copyCodeBtn.setMinimumWidth(dp(48));
+                copyCodeBtn.setPadding(dp(12), dp(8), dp(12), dp(8));
                 GradientDrawable cBg = new GradientDrawable();
                 cBg.setColor(p.accentSoft);
-                cBg.setCornerRadius(dp(8));
+                cBg.setCornerRadius(copyR);
                 copyCodeBtn.setBackground(cBg);
+                copyCodeBtn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, copyR));
+                UiDesign.attachPressScale(copyCodeBtn);
                 copyCodeBtn.setOnClickListener(v -> copyToClipboard(code));
                 hdr.addView(copyCodeBtn);
                 box.addView(hdr, UiSheetComponents.matchWrap());
 
                 View divider = new View(activity);
                 divider.setBackgroundColor(p.divider);
-                box.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.75f))));
+                box.addView(divider, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.75f))));
 
                 HorizontalScrollView hsv = new HorizontalScrollView(activity);
                 hsv.setHorizontalScrollBarEnabled(false);
@@ -1903,23 +2207,26 @@ public final class AiResponseSheet {
             }
 
             private TextView createActionButton(String label, boolean primary, Runnable onClick) {
+                float r = dp(12);
                 TextView btn = new TextView(activity);
                 btn.setText(label);
                 btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
                 btn.setTypeface(mediumTf);
+                btn.setGravity(Gravity.CENTER);
                 btn.setSingleLine(true);
-                btn.setPadding(dp(12), dp(6), dp(12), dp(6));
-                GradientDrawable bg = new GradientDrawable();
-                bg.setCornerRadius(dp(12));
+                btn.setEllipsize(TextUtils.TruncateAt.END);
+                btn.setMinimumHeight(dp(40));
+                btn.setPadding(dp(14), dp(8), dp(14), dp(8));
                 if (primary) {
-                    bg.setColor(p.accentBlue);
-                    btn.setTextColor(Color.WHITE);
+                    btn.setBackground(UiDesign.createPrimaryButtonDrawable(p, r));
+                    btn.setTextColor(p.tokens.onAccentText);
+                    btn.setForeground(UiDesign.createPillRippleOverlay(
+                            ContrastGuard.withAlpha(p.tokens.onAccentText, 46), r));
                 } else {
-                    bg.setColor(p.light ? 0xFFF1F5F9 : 0xFF1A2230);
-                    bg.setStroke(Math.max(1, dp(0.75f)), p.divider);
+                    btn.setBackground(UiDesign.createPillDrawable(p, r));
                     btn.setTextColor(p.textPrimary);
+                    btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
                 }
-                btn.setBackground(bg);
                 UiDesign.attachPressScale(btn);
                 btn.setOnClickListener(v -> onClick.run());
                 return btn;

@@ -5,17 +5,20 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.features.messages.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
@@ -41,11 +44,14 @@ final class MessageTimeFormatSheet {
         try {
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
+            Handler mainHandler = new Handler(Looper.getMainLooper());
             final MessageTimeConfig.State working = MessageTimeConfig.getCopy();
 
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.CustomMessageTimeFormat), 0.88f, 680);
             sheet.enableKeyboardInsets();
+            TextView toastView = sheet.attachToastOverlay();
+            final Runnable[] hideToast = new Runnable[1];
             LinearLayout content = sheet.content;
 
             // Live preview card
@@ -54,21 +60,20 @@ final class MessageTimeFormatSheet {
                     activity, p, mediumTf,
                     Translator.get(Keys.MessageTimePreviewLabel), Color.rgb(42, 133, 255), UiDesign.ICON_UI));
             final TextView previewTv = new TextView(activity);
-            previewTv.setTextColor(p.accentBlue);
+            previewTv.setTextColor(p.tokens.accentText);
             previewTv.setTypeface(mediumTf);
             previewTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
             previewTv.setGravity(Gravity.CENTER);
-            previewTv.setPadding(CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 10),
-                    CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 14));
+            previewTv.setPadding(UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 10),
+                    UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 14));
             previewCard.addView(previewTv, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             content.addView(previewCard);
 
-            // Master switch + pattern card
+            // Master switch card (remains full opacity when OFF)
+            LinearLayout masterCard = UiSheetComponents.createCard(activity, p);
             LinearLayout patternCard = UiSheetComponents.createCard(activity, p);
-            LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            cardLp.topMargin = CreditsSheet.dp(activity, 12);
+            LinearLayout tzCard = UiSheetComponents.createCard(activity, p);
 
             final EditText patternEt = createStyledInput(activity, p, rtl,
                     Translator.get(Keys.MessageTimePatternHint), working.pattern);
@@ -76,6 +81,14 @@ final class MessageTimeFormatSheet {
                     Translator.get(Keys.MessageTimeTimezoneHint), working.timezoneId);
 
             final Runnable[] syncChipsRef = new Runnable[2];
+            final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
+
+            Runnable syncDimming = () -> {
+                float alpha = working.enabled ? 1.0f : 0.55f;
+                previewCard.setAlpha(alpha);
+                patternCard.setAlpha(alpha);
+                tzCard.setAlpha(alpha);
+            };
 
             Runnable updatePreview = () -> {
                 long nowSec = System.currentTimeMillis() / 1000L;
@@ -89,26 +102,31 @@ final class MessageTimeFormatSheet {
                             MessageTimeModifier.isSecondsEnabled(), Locale.getDefault());
                 }
                 String tzName = MessageTimeConfig.resolveTimeZone(tmp).getID();
-                previewTv.setText((sample != null ? sample : "--:--") + "  ·  " + tzName);
+                previewTv.setText((sample != null ? sample : "--:--") + "  \u00B7  " + tzName);
                 if (syncChipsRef[0] != null) syncChipsRef[0].run();
                 if (syncChipsRef[1] != null) syncChipsRef[1].run();
             };
 
             Runnable persist = () -> {
                 MessageTimeConfig.save(working);
+                if (masterSwRef[0] != null) {
+                    masterSwRef[0].setChecked(working.enabled, true);
+                }
+                syncDimming.run();
                 updatePreview.run();
                 if (onChanged != null) onChanged.run();
             };
 
-            UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, patternCard,
+            masterSwRef[0] = UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
                     Translator.get(Keys.CustomMessageTimeFormat),
                     Translator.get(Keys.CustomMessageTimeFormatDesc),
                     () -> working.enabled,
                     checked -> working.enabled = checked,
                     persist,
                     false);
+            content.addView(masterCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            patternCard.addView(CreditsSheet.createDivider(activity, p));
+            // Pattern card
             syncChipsRef[0] = addPresetChipRow(activity, p, mediumTf, rtl, patternCard,
                     Translator.get(Keys.MessageTimePatternLabel),
                     MessageTimeConfig.PRESET_PATTERNS,
@@ -131,21 +149,19 @@ final class MessageTimeFormatSheet {
             addInputWithApplyRow(activity, p, mediumTf, patternCard, patternEt, () -> {
                 String raw = patternEt.getText() != null ? patternEt.getText().toString().trim() : "";
                 if (!MessageTimeConfig.isValidPattern(raw)) {
-                    Toast.makeText(activity, Translator.get(Keys.MessageTimePatternInvalid), Toast.LENGTH_SHORT).show();
+                    UiBottomSheet.showToast(toastView, mainHandler, hideToast,
+                            Translator.get(Keys.MessageTimePatternInvalid));
                     return;
                 }
                 working.pattern = raw;
                 if (!raw.isEmpty()) working.enabled = true;
                 persist.run();
+                hideKeyboard(activity, patternEt);
+                UiBottomSheet.showToast(toastView, mainHandler, hideToast, Translator.get(Keys.Done));
             });
-            content.addView(patternCard, cardLp);
+            content.addView(patternCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // Timezone card
-            LinearLayout tzCard = UiSheetComponents.createCard(activity, p);
-            LinearLayout.LayoutParams tzCardLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            tzCardLp.topMargin = CreditsSheet.dp(activity, 12);
-
             String[] tzLabels = new String[MessageTimeConfig.PRESET_TIMEZONES.length];
             tzLabels[0] = Translator.get(Keys.MessageTimeTimezoneSystem);
             for (int i = 1; i < MessageTimeConfig.PRESET_TIMEZONES.length; i++) {
@@ -168,21 +184,37 @@ final class MessageTimeFormatSheet {
             addInputWithApplyRow(activity, p, mediumTf, tzCard, tzEt, () -> {
                 String raw = tzEt.getText() != null ? tzEt.getText().toString().trim() : "";
                 if (!raw.isEmpty() && MessageTimeConfig.parseTimeZoneId(raw) == null) {
-                    Toast.makeText(activity, Translator.get(Keys.MessageTimeTimezoneInvalid), Toast.LENGTH_SHORT).show();
+                    UiBottomSheet.showToast(toastView, mainHandler, hideToast,
+                            Translator.get(Keys.MessageTimeTimezoneInvalid));
                     return;
                 }
                 working.timezoneId = MessageTimeConfig.sanitizeTimezoneId(raw);
                 tzEt.setText(working.timezoneId);
                 if (!working.timezoneId.isEmpty()) working.enabled = true;
                 persist.run();
+                hideKeyboard(activity, tzEt);
+                UiBottomSheet.showToast(toastView, mainHandler, hideToast, Translator.get(Keys.Done));
             });
-            content.addView(tzCard, tzCardLp);
+            content.addView(tzCard, UiSheetComponents.topMarginLp(activity, 12));
 
+            syncDimming.run();
             updatePreview.run();
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static void hideKeyboard(Activity activity, View focusView) {
+        if (focusView != null) {
+            focusView.clearFocus();
+        }
+        try {
+            InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null && focusView != null && focusView.getWindowToken() != null) {
+                imm.hideSoftInputFromWindow(focusView.getWindowToken(), 0);
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static MessageTimeConfig.State createPreviewFallback(String tzId) {
@@ -267,9 +299,12 @@ final class MessageTimeFormatSheet {
 
         HorizontalScrollView scroll = new HorizontalScrollView(activity);
         scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setFillViewport(true);
+        scroll.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         LinearLayout chipRow = new LinearLayout(activity);
         chipRow.setOrientation(LinearLayout.HORIZONTAL);
         chipRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        chipRow.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
 
         final TextView[] chipViews = new TextView[titles.length];
         final GradientDrawable[] chipBgs = new GradientDrawable[titles.length];
@@ -280,25 +315,30 @@ final class MessageTimeFormatSheet {
             chip.setText(titles[i]);
             chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             chip.setTypeface(mediumTf);
+            chip.setGravity(Gravity.CENTER);
             chip.setSingleLine(true);
-            chip.setPadding(CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 7),
-                    CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 7));
+            chip.setMinimumHeight(UiSheetComponents.dp(activity, 40));
+            chip.setPadding(UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 9),
+                    UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 9));
 
             GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(CreditsSheet.dp(activity, 14));
+            bg.setCornerRadius(UiSheetComponents.dp(activity, 14));
             chip.setBackground(bg);
-            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, CreditsSheet.dp(activity, 14)));
+            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, UiSheetComponents.dp(activity, 14)));
             chip.setClipToOutline(true);
             UiDesign.attachPressScale(chip);
 
             LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i > 0) cLp.setMarginStart(CreditsSheet.dp(activity, 8));
+            if (i > 0) cLp.setMarginStart(UiSheetComponents.dp(activity, 8));
             chipRow.addView(chip, cLp);
 
             chipViews[i] = chip;
             chipBgs[i] = bg;
-            chip.setOnClickListener(v -> setter.set(val));
+            chip.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                setter.set(val);
+            });
         }
 
         scroll.addView(chipRow);
@@ -311,10 +351,10 @@ final class MessageTimeFormatSheet {
             if (cur == null) cur = "";
             for (int i = 0; i < chipViews.length; i++) {
                 boolean selected = cur.equalsIgnoreCase(values[i]);
-                chipViews[i].setTextColor(selected ? p.accentBlue : p.textSecondary);
+                chipViews[i].setTextColor(selected ? p.tokens.accentText : p.textSecondary);
                 chipBgs[i].setColor(selected ? p.accentSoft : p.divider);
                 chipBgs[i].setStroke(
-                        selected ? Math.max(1, CreditsSheet.dp(activity, 0.8f)) : 0,
+                        selected ? Math.max(1, UiSheetComponents.dp(activity, 0.8f)) : 0,
                         selected ? Color.argb(90, Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue)) : Color.TRANSPARENT);
             }
         };

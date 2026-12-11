@@ -4,9 +4,7 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
@@ -15,6 +13,7 @@ import android.text.InputType;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -69,22 +68,23 @@ public final class ChatNoteEditorSheet {
             // Chat subtitle header
             TextView chatSub = new TextView(activity);
             chatSub.setText(cleanTitle);
-            chatSub.setTextColor(p.accentBlue);
+            chatSub.setTextColor(p.tokens.accentText);
             chatSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
             chatSub.setTypeface(mediumTf);
             chatSub.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             chatSub.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            subLp.bottomMargin = CreditsSheet.dp(activity, 10);
+            subLp.bottomMargin = UiSheetComponents.dp(activity, 10);
             content.addView(chatSub, subLp);
 
             // Note Editor Card
             LinearLayout editorCard = new LinearLayout(activity);
             editorCard.setOrientation(LinearLayout.VERTICAL);
-            editorCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
-            editorCard.setPadding(CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 12),
-                    CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 10));
+            editorCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
+            editorCard.setClipToOutline(true);
+            editorCard.setPadding(UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 12),
+                    UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 10));
 
             EditText noteEt = new EditText(activity);
             noteEt.setHint(Translator.get(Keys.ChatNoteHint));
@@ -100,6 +100,17 @@ public final class ChatNoteEditorSheet {
             noteEt.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
             noteEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             noteEt.setFilters(new InputFilter[]{new InputFilter.LengthFilter(VaultBackupCodec.MAX_CHAT_NOTE_LENGTH)});
+            noteEt.setOnTouchListener((v, event) -> {
+                if (v.getParent() != null) {
+                    int action = event.getActionMasked();
+                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                        v.getParent().requestDisallowInterceptTouchEvent(false);
+                    } else if (v.canScrollVertically(-1) || v.canScrollVertically(1)) {
+                        v.getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                }
+                return false;
+            });
             editorCard.addView(noteEt, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -150,29 +161,71 @@ public final class ChatNoteEditorSheet {
             // Action Buttons Row (Save / Copy / Delete)
             LinearLayout actions = new LinearLayout(activity);
             actions.setOrientation(LinearLayout.HORIZONTAL);
+            actions.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams actLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            actLp.topMargin = CreditsSheet.dp(activity, 14);
+            actLp.topMargin = UiSheetComponents.dp(activity, 14);
 
-            TextView saveBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
+            final boolean[] busy = {false};
+            final TextView[] delBtnRef = new TextView[1];
+            final TextView saveBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
                     Translator.get(Keys.ChatNoteSave), UiSheetComponents.BUTTON_PRIMARY);
+
+            Runnable lockButtons = () -> {
+                busy[0] = true;
+                saveBtn.setEnabled(false);
+                saveBtn.setAlpha(0.55f);
+                if (delBtnRef[0] != null) {
+                    delBtnRef[0].setEnabled(false);
+                    delBtnRef[0].setAlpha(0.55f);
+                }
+            };
+
+            Runnable runDelete = () -> {
+                if (busy[0]) return;
+                lockButtons.run();
+                MessageStorage.getStorage().post(() -> {
+                    VaultDatabase db = VaultDatabase.getInstance();
+                    if (db != null) db.deleteNoteSync(account, dialogId);
+                    mainHandler.post(() -> {
+                        sheet.dismiss();
+                        if (!activity.isFinishing()) {
+                            Toast.makeText(activity, Translator.get(Keys.ChatNoteDeleted), Toast.LENGTH_SHORT).show();
+                        }
+                        if (onSaved != null) onSaved.run();
+                    });
+                });
+            };
+
             saveBtn.setOnClickListener(v -> {
+                if (busy[0]) return;
                 String text = noteEt.getText() != null ? noteEt.getText().toString().trim() : "";
+                if (text.isEmpty()) {
+                    if (existing != null) {
+                        new UiDialog.Builder(activity)
+                                .setTitle(Translator.get(Keys.ChatNoteDelete))
+                                .setMessage(cleanTitle)
+                                .setPositiveButton(Translator.get(Keys.ChatNoteDelete), runDelete)
+                                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                                .show();
+                    } else {
+                        sheet.dismiss();
+                    }
+                    return;
+                }
+                lockButtons.run();
                 long now = System.currentTimeMillis();
                 long created = existing != null && existing.createdAtMs > 0L ? existing.createdAtMs : now;
                 ChatNote updated = new ChatNote(account, dialogId, cleanTitle, text, pinned[0], created, now);
                 MessageStorage.getStorage().post(() -> {
                     VaultDatabase db = VaultDatabase.getInstance();
                     if (db != null) {
-                        if (text.isEmpty()) db.deleteNoteSync(account, dialogId);
-                        else db.saveNoteSync(updated);
+                        db.saveNoteSync(updated);
                     }
                     mainHandler.post(() -> {
                         sheet.dismiss();
                         if (!activity.isFinishing()) {
-                            Toast.makeText(activity,
-                                    Translator.get(text.isEmpty() ? Keys.ChatNoteDeleted : Keys.ChatNoteSaved),
-                                    Toast.LENGTH_SHORT).show();
+                            Toast.makeText(activity, Translator.get(Keys.ChatNoteSaved), Toast.LENGTH_SHORT).show();
                         }
                         if (onSaved != null) onSaved.run();
                     });
@@ -195,29 +248,31 @@ public final class ChatNoteEditorSheet {
 
                 TextView delBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
                         Translator.get(Keys.ChatNoteDelete), UiSheetComponents.BUTTON_DANGER);
-                delBtn.setOnClickListener(v -> MessageStorage.getStorage().post(() -> {
-                    VaultDatabase db = VaultDatabase.getInstance();
-                    if (db != null) db.deleteNoteSync(account, dialogId);
-                    mainHandler.post(() -> {
-                        sheet.dismiss();
-                        if (!activity.isFinishing()) {
-                            Toast.makeText(activity, Translator.get(Keys.ChatNoteDeleted), Toast.LENGTH_SHORT).show();
-                        }
-                        if (onSaved != null) onSaved.run();
-                    });
-                }));
+                delBtnRef[0] = delBtn;
+                delBtn.setOnClickListener(v -> {
+                    if (busy[0]) return;
+                    new UiDialog.Builder(activity)
+                            .setTitle(Translator.get(Keys.ChatNoteDelete))
+                            .setMessage(cleanTitle)
+                            .setPositiveButton(Translator.get(Keys.ChatNoteDelete), runDelete)
+                            .setNegativeButton(Translator.get(Keys.Cancel), null)
+                            .show();
+                });
 
-                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, CreditsSheet.dp(activity, 42), 1f);
-                dlp.setMarginEnd(CreditsSheet.dp(activity, 8));
-                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, CreditsSheet.dp(activity, 42), 1f);
-                clp.setMarginEnd(CreditsSheet.dp(activity, 8));
-                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, CreditsSheet.dp(activity, 42), 1.3f);
+                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                dlp.setMarginEnd(UiSheetComponents.dp(activity, 8));
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                clp.setMarginEnd(UiSheetComponents.dp(activity, 8));
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f);
                 actions.addView(delBtn, dlp);
                 actions.addView(copyBtn, clp);
                 actions.addView(saveBtn, slp);
             } else {
-                actions.addView(saveBtn, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, CreditsSheet.dp(activity, 44)));
+                saveBtn.setMinimumHeight(UiSheetComponents.dp(activity, 44));
+                actions.addView(saveBtn, UiSheetComponents.matchWrap());
             }
             content.addView(actions, actLp);
 

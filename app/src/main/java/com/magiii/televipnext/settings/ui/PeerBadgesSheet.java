@@ -3,18 +3,19 @@ package com.magiii.televipnext.settings.ui;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.ui.PeerBadgeKind;
 import com.magiii.televipnext.features.ui.PeerBadgeKind.Glyph;
 import com.magiii.televipnext.features.ui.PeerBadgeKind.Layer;
@@ -59,17 +60,15 @@ final class PeerBadgesSheet {
             previewBox.setOrientation(LinearLayout.VERTICAL);
             previewBox.setPadding(CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 12),
                     CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 12));
-            GradientDrawable previewBg = new GradientDrawable();
-            previewBg.setCornerRadius(CreditsSheet.dp(activity, 14));
-            previewBg.setColor(p.light ? Color.argb(26, 20, 40, 80) : Color.argb(60, 0, 0, 0));
-            previewBox.setBackground(previewBg);
+            previewBox.setBackground(UiDesign.createInsetSurfaceDrawable(p, CreditsSheet.dp(activity, 14)));
 
             HorizontalScrollView previewScroll = new HorizontalScrollView(activity);
             previewScroll.setHorizontalScrollBarEnabled(false);
+            previewScroll.setFillViewport(true);
             LinearLayout pillRow = new LinearLayout(activity);
             pillRow.setOrientation(LinearLayout.HORIZONTAL);
             pillRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-            pillRow.setGravity(Gravity.CENTER_VERTICAL);
+            pillRow.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
 
             final List<PreviewPillHolder> previewPills = new ArrayList<>();
             PeerBadgeKind[] sampleKinds = {
@@ -145,9 +144,13 @@ final class PeerBadgesSheet {
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesSectionProfileOnly),
                     0xFFF59E0B, UiDesign.ICON_UI));
 
-            Runnable refreshAll = () -> {
+            final List<View> subRows = new ArrayList<>();
+            final List<UiDesign.PillSwitchView> subSwitches = new ArrayList<>();
+
+            final java.util.function.Consumer<Boolean> syncUi = notify -> {
                 PeerBadgesConfig.Config cfg = PeerBadgesConfig.load();
-                float activeAlpha = cfg.enabled ? 1.0f : 0.52f;
+                boolean enabled = cfg.enabled;
+                float activeAlpha = enabled ? 1.0f : 0.52f;
                 previewCard.setAlpha(activeAlpha);
                 surfacesCard.setAlpha(activeAlpha);
                 relationshipCard.setAlpha(activeAlpha);
@@ -155,24 +158,32 @@ final class PeerBadgesSheet {
                 supplementalCard.setAlpha(activeAlpha);
                 profileOnlyCard.setAlpha(activeAlpha);
 
-                for (PreviewPillHolder h : previewPills) {
-                    boolean active = cfg.enabled && cfg.isBadgeEnabled(h.kind);
-                    h.update(p, active);
+                for (View r : subRows) {
+                    r.setEnabled(enabled);
                 }
-                if (onChanged != null) onChanged.run();
+                for (UiDesign.PillSwitchView sw : subSwitches) {
+                    sw.setEnabled(enabled);
+                }
+
+                for (PreviewPillHolder h : previewPills) {
+                    boolean active = enabled && cfg.isBadgeEnabled(h.kind);
+                    h.update(p, active, enabled);
+                }
+                if (notify && onChanged != null) onChanged.run();
             };
+            Runnable refreshAll = () -> syncUi.accept(true);
 
             addToggleRow(activity, p, rtl, masterCard, Keys.PeerBadges, null,
-                    PeerBadgesConfig::isEnabled, PeerBadgesConfig::setEnabled, refreshAll, false);
+                    PeerBadgesConfig::isEnabled, PeerBadgesConfig::setEnabled, refreshAll, false, null, null);
 
             addToggleRow(activity, p, rtl, surfacesCard, Keys.PeerBadgesSurfaceAvatar, null,
                     () -> PeerBadgesConfig.isSurfaceEnabled(PeerBadgesConfig.SURFACE_AVATAR),
                     v -> PeerBadgesConfig.setSurfaceEnabled(PeerBadgesConfig.SURFACE_AVATAR, v),
-                    refreshAll, true);
+                    refreshAll, true, subRows, subSwitches);
             addToggleRow(activity, p, rtl, surfacesCard, Keys.PeerBadgesSurfaceProfile, null,
                     () -> PeerBadgesConfig.isSurfaceEnabled(PeerBadgesConfig.SURFACE_PROFILE),
                     v -> PeerBadgesConfig.setSurfaceEnabled(PeerBadgesConfig.SURFACE_PROFILE, v),
-                    refreshAll, true);
+                    refreshAll, true, subRows, subSwitches);
 
             for (PeerBadgeKind k : PeerBadgeKind.values()) {
                 LinearLayout targetCard = k.isProfileOnly()
@@ -183,7 +194,7 @@ final class PeerBadgesSheet {
                 addToggleRow(activity, p, rtl, targetCard, k.settingsTitleKey, k,
                         () -> PeerBadgesConfig.isBadgeEnabled(k),
                         v -> PeerBadgesConfig.setBadgeEnabled(k, v),
-                        refreshAll, true);
+                        refreshAll, true, subRows, subSwitches);
             }
 
             content.addView(masterCard, cardMarginLp(activity));
@@ -193,7 +204,7 @@ final class PeerBadgesSheet {
             content.addView(supplementalCard, cardMarginLp(activity));
             content.addView(profileOnlyCard, cardMarginLp(activity));
 
-            refreshAll.run();
+            syncUi.accept(false);
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
@@ -235,11 +246,20 @@ final class PeerBadgesSheet {
             this.label = label;
         }
 
-        void update(UiDesign.Palette p, boolean active) {
-            bg.setColor(active ? kind.color : p.divider);
-            label.setTextColor(active ? Color.WHITE : p.textMuted);
-            icon.setGlyphColor(active ? Color.WHITE : p.textMuted);
-            root.setAlpha(active ? 1.0f : 0.55f);
+        void update(UiDesign.Palette p, boolean active, boolean masterEnabled) {
+            if (active) {
+                int onColor = ContrastGuard.bestOnColor(kind.color);
+                bg.setColor(kind.color);
+                label.setTextColor(onColor);
+                icon.setGlyphColor(onColor);
+                root.setAlpha(1.0f);
+            } else {
+                bg.setColor(p.pillFillTop);
+                label.setTextColor(p.textSecondary);
+                icon.setGlyphColor(p.textSecondary);
+                // Avoid double-dimming when previewCard itself is already dimmed
+                root.setAlpha(masterEnabled ? 0.68f : 1.0f);
+            }
         }
     }
 
@@ -264,7 +284,7 @@ final class PeerBadgesSheet {
 
         TextView tv = new TextView(ctx);
         tv.setText(text);
-        tv.setTextColor(Color.WHITE);
+        tv.setTextColor(ContrastGuard.bestOnColor(kind.color));
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
         tv.setTypeface(mediumTf);
         tv.setSingleLine(true);
@@ -283,7 +303,9 @@ final class PeerBadgesSheet {
             BoolGetter getter,
             BoolSetter setter,
             Runnable onUpdate,
-            boolean withDivider) {
+            boolean withDivider,
+            List<View> subRowsOut,
+            List<UiDesign.PillSwitchView> subSwitchesOut) {
         if (withDivider) {
             card.addView(CreditsSheet.createDivider(activity, p));
         }
@@ -293,7 +315,7 @@ final class PeerBadgesSheet {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 11),
                 CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 11));
-        row.setMinimumHeight(CreditsSheet.dp(activity, 48));
+        row.setMinimumHeight(CreditsSheet.dp(activity, 50));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         if (swatchKind != null) {
@@ -347,12 +369,18 @@ final class PeerBadgesSheet {
                 CreditsSheet.dp(activity, 48), CreditsSheet.dp(activity, 28));
         row.addView(sw, swLp);
 
-        row.setOnClickListener(v -> {
+        Runnable toggle = () -> {
+            if (!row.isEnabled()) return;
             boolean next = !sw.isChecked();
             sw.setChecked(next, true);
+            sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             setter.set(next);
             onUpdate.run();
-        });
+        };
+        row.setOnClickListener(v -> toggle.run());
+        sw.setOnClickListener(v -> toggle.run());
+        if (subRowsOut != null) subRowsOut.add(row);
+        if (subSwitchesOut != null) subSwitchesOut.add(sw);
         card.addView(row);
     }
 
@@ -361,12 +389,13 @@ final class PeerBadgesSheet {
         private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Glyph glyph;
         private final boolean drawCircle;
-        private int glyphColor = Color.WHITE;
+        private int glyphColor;
 
         BadgeSwatchView(Context ctx, int circleColor, Glyph glyph, boolean drawCircle) {
             super(ctx);
             this.glyph = glyph;
             this.drawCircle = drawCircle;
+            this.glyphColor = ContrastGuard.bestOnColor(circleColor);
             this.bgPaint.setStyle(Paint.Style.FILL);
             this.bgPaint.setColor(circleColor);
         }

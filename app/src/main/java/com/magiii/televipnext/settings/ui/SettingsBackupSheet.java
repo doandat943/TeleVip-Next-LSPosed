@@ -17,6 +17,7 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -28,6 +29,7 @@ import android.widget.Toast;
 import com.magiii.televipnext.core.config.QuickSetupPresets;
 import com.magiii.televipnext.core.config.SettingsBackupCodec;
 import com.magiii.televipnext.core.config.SettingsBackupManager;
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -53,16 +55,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * and Merge vs. Reset &amp; Apply selector.
  */
 public final class SettingsBackupSheet {
-
-    private static final int WARN_LIGHT = 0xFFB45309;
-    private static final int WARN_DARK = 0xFFFFB74D;
-    private static final int WARN_BG_LIGHT = 0x1AF59E0B;
-    private static final int WARN_BG_DARK = 0x26FFB74D;
-
-    private static final int SAFE_LIGHT = 0xFF15803D;
-    private static final int SAFE_DARK = 0xFF4ADE80;
-    private static final int SAFE_BG_LIGHT = 0x1A22C55E;
-    private static final int SAFE_BG_DARK = 0x264ADE80;
 
     private SettingsBackupSheet() {}
 
@@ -115,14 +107,14 @@ public final class SettingsBackupSheet {
 
             final TextView apiWarnTv = new TextView(activity);
             apiWarnTv.setText(Translator.get(Keys.SettingsBackupApiKeyWarn));
-            apiWarnTv.setTextColor(p.light ? WARN_LIGHT : WARN_DARK);
+            apiWarnTv.setTextColor(p.tokens.warningOrange);
             apiWarnTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             apiWarnTv.setLineSpacing(dp(activity, 1.5f), 1f);
             apiWarnTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             apiWarnTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             apiWarnTv.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8));
             GradientDrawable warnBg = new GradientDrawable();
-            warnBg.setColor(p.light ? WARN_BG_LIGHT : WARN_BG_DARK);
+            warnBg.setColor(ContrastGuard.withAlpha(p.tokens.warningOrange, p.light ? 26 : 38));
             warnBg.setCornerRadius(dp(activity, 10));
             apiWarnTv.setBackground(warnBg);
             apiWarnTv.setVisibility(View.GONE);
@@ -146,14 +138,16 @@ public final class SettingsBackupSheet {
             exportBtnRow.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 14));
 
             TextView exportFileBtn = createActionPill(activity, p, mediumTf,
-                    Translator.get(Keys.SettingsBackupExportFile), Color.WHITE, p.accentBlue);
+                    Translator.get(Keys.SettingsBackupExportFile), true);
             TextView copyJsonBtn = createActionPill(activity, p, mediumTf,
-                    Translator.get(Keys.SettingsBackupCopyJson), p.textPrimary, p.nativeMutedPillBg);
+                    Translator.get(Keys.SettingsBackupCopyJson), false);
 
-            LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(0, dp(activity, 42), 1f);
+            LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             b1Lp.setMarginEnd(dp(activity, 8));
             exportBtnRow.addView(exportFileBtn, b1Lp);
-            exportBtnRow.addView(copyJsonBtn, new LinearLayout.LayoutParams(0, dp(activity, 42), 1f));
+            exportBtnRow.addView(copyJsonBtn, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             exportCard.addView(exportBtnRow, matchWrap());
             content.addView(exportCard, exCardLp);
 
@@ -183,14 +177,16 @@ public final class SettingsBackupSheet {
             importBtnRow.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 14));
 
             TextView importFileBtn = createActionPill(activity, p, mediumTf,
-                    Translator.get(Keys.SettingsBackupImportFile), Color.WHITE, p.accentBlue);
+                    Translator.get(Keys.SettingsBackupImportFile), true);
             TextView pasteJsonBtn = createActionPill(activity, p, mediumTf,
-                    Translator.get(Keys.SettingsBackupPasteJson), p.textPrimary, p.nativeMutedPillBg);
+                    Translator.get(Keys.SettingsBackupPasteJson), false);
 
-            LinearLayout.LayoutParams ib1Lp = new LinearLayout.LayoutParams(0, dp(activity, 42), 1f);
+            LinearLayout.LayoutParams ib1Lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             ib1Lp.setMarginEnd(dp(activity, 8));
             importBtnRow.addView(importFileBtn, ib1Lp);
-            importBtnRow.addView(pasteJsonBtn, new LinearLayout.LayoutParams(0, dp(activity, 42), 1f));
+            importBtnRow.addView(pasteJsonBtn, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             importCard.addView(importBtnRow, matchWrap());
             content.addView(importCard, imCardLp);
 
@@ -220,31 +216,53 @@ public final class SettingsBackupSheet {
             presetBtnRow.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 14));
 
             TextView quietPresetBtn = createActionPill(activity, p, mediumTf,
-                    Translator.get(Keys.QuickPresetQuietBtn), p.textPrimary, p.nativeMutedPillBg);
+                    Translator.get(Keys.QuickPresetQuietBtn), false);
             TextView privacyPresetBtn = createActionPill(activity, p, mediumTf,
-                    Translator.get(Keys.QuickPresetPrivacyBtn), Color.WHITE, p.accentBlue);
+                    Translator.get(Keys.QuickPresetPrivacyBtn), true);
 
             quietPresetBtn.setOnClickListener(v -> {
-                int applied = SettingsBackupManager.applyQuickPreset(QuickSetupPresets.Preset.QUIET_AND_CLEAN);
-                if (applied > 0) {
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                            Translator.get(Keys.QuickPresetAppliedToast, Translator.get(Keys.QuickPresetQuietBtn)));
-                    if (onSettingsRestored != null) onSettingsRestored.run();
-                }
+                if (ioBusy.get()) return;
+                String label = Translator.get(Keys.QuickPresetQuietBtn);
+                new UiDialog.Builder(activity)
+                        .setTitle(label)
+                        .setMessage(Translator.get(Keys.QuickPresetsHint))
+                        .setPositiveButton(Translator.get(Keys.SettingsBackupApplyBtn), () -> {
+                            if (dismissed.get() || ioBusy.get()) return;
+                            int applied = SettingsBackupManager.applyQuickPreset(QuickSetupPresets.Preset.QUIET_AND_CLEAN);
+                            if (applied > 0) {
+                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                                        Translator.get(Keys.QuickPresetAppliedToast, label));
+                                if (onSettingsRestored != null) onSettingsRestored.run();
+                            }
+                        })
+                        .setNegativeButton(Translator.get(Keys.Cancel), null)
+                        .show();
             });
             privacyPresetBtn.setOnClickListener(v -> {
-                int applied = SettingsBackupManager.applyQuickPreset(QuickSetupPresets.Preset.PRIVACY_FORTRESS);
-                if (applied > 0) {
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                            Translator.get(Keys.QuickPresetAppliedToast, Translator.get(Keys.QuickPresetPrivacyBtn)));
-                    if (onSettingsRestored != null) onSettingsRestored.run();
-                }
+                if (ioBusy.get()) return;
+                String label = Translator.get(Keys.QuickPresetPrivacyBtn);
+                new UiDialog.Builder(activity)
+                        .setTitle(label)
+                        .setMessage(Translator.get(Keys.QuickPresetsHint))
+                        .setPositiveButton(Translator.get(Keys.SettingsBackupApplyBtn), () -> {
+                            if (dismissed.get() || ioBusy.get()) return;
+                            int applied = SettingsBackupManager.applyQuickPreset(QuickSetupPresets.Preset.PRIVACY_FORTRESS);
+                            if (applied > 0) {
+                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                                        Translator.get(Keys.QuickPresetAppliedToast, label));
+                                if (onSettingsRestored != null) onSettingsRestored.run();
+                            }
+                        })
+                        .setNegativeButton(Translator.get(Keys.Cancel), null)
+                        .show();
             });
 
-            LinearLayout.LayoutParams pb1Lp = new LinearLayout.LayoutParams(0, dp(activity, 42), 1f);
+            LinearLayout.LayoutParams pb1Lp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             pb1Lp.setMarginEnd(dp(activity, 8));
             presetBtnRow.addView(quietPresetBtn, pb1Lp);
-            presetBtnRow.addView(privacyPresetBtn, new LinearLayout.LayoutParams(0, dp(activity, 42), 1f));
+            presetBtnRow.addView(privacyPresetBtn, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             presetCard.addView(presetBtnRow, matchWrap());
             content.addView(presetCard, prCardLp);
 
@@ -255,10 +273,14 @@ public final class SettingsBackupSheet {
                 copyJsonBtn.setEnabled(!busy);
                 importFileBtn.setEnabled(!busy);
                 pasteJsonBtn.setEnabled(!busy);
+                quietPresetBtn.setEnabled(!busy);
+                privacyPresetBtn.setEnabled(!busy);
                 exportFileBtn.setAlpha(alpha);
                 copyJsonBtn.setAlpha(alpha);
                 importFileBtn.setAlpha(alpha);
                 pasteJsonBtn.setAlpha(alpha);
+                quietPresetBtn.setAlpha(alpha);
+                privacyPresetBtn.setAlpha(alpha);
             };
 
             // Wire Export .json to Downloads
@@ -279,8 +301,7 @@ public final class SettingsBackupSheet {
                             syncBusy.run();
                             if (dismissed.get()) return;
                             if (savedTarget != null) {
-                                String msg = String.format(Locale.getDefault(),
-                                        Translator.get(Keys.SettingsBackupExportSuccess),
+                                String msg = Translator.get(Keys.SettingsBackupExportSuccess,
                                         outcome.settingCount, savedTarget);
                                 UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
                             } else {
@@ -302,22 +323,35 @@ public final class SettingsBackupSheet {
                 });
             });
 
-            // Wire Copy JSON to Clipboard
+            // Wire Copy JSON to Clipboard (off UI thread)
             copyJsonBtn.setOnClickListener(v -> {
-                if (ioBusy.get()) return;
-                try {
-                    SettingsBackupCodec.ExportOutcome outcome =
-                            SettingsBackupManager.exportCurrentSettings(includeApiKeys[0]);
-                    copyToClipboard(activity, outcome.json, outcome.includesApiKeys);
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                            String.format(Locale.getDefault(),
-                                    Translator.get(Keys.SettingsBackupCopied),
-                                    outcome.settingCount));
-                } catch (Throwable t) {
-                    Logger.e(t);
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                            Translator.get(Keys.SettingsBackupExportFailed));
-                }
+                if (!ioBusy.compareAndSet(false, true)) return;
+                syncBusy.run();
+                final boolean incKeys = includeApiKeys[0];
+                MessageStorage.getStorage().post(() -> {
+                    try {
+                        SettingsBackupCodec.ExportOutcome outcome =
+                                SettingsBackupManager.exportCurrentSettings(incKeys);
+                        mainHandler.post(() -> {
+                            ioBusy.set(false);
+                            syncBusy.run();
+                            if (dismissed.get()) return;
+                            copyToClipboard(activity, outcome.json, outcome.includesApiKeys);
+                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                                    Translator.get(Keys.SettingsBackupCopied, outcome.settingCount));
+                        });
+                    } catch (Throwable t) {
+                        Logger.e(t);
+                        mainHandler.post(() -> {
+                            ioBusy.set(false);
+                            syncBusy.run();
+                            if (!dismissed.get()) {
+                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                                        Translator.get(Keys.SettingsBackupExportFailed));
+                            }
+                        });
+                    }
+                });
             });
 
             // Wire Import .json via shared UiFilePicker
@@ -333,32 +367,47 @@ public final class SettingsBackupSheet {
                                 toastView, hideToastHolder, onSettingsRestored));
             });
 
-            // Wire Paste JSON (auto-preview clipboard if valid JSON, otherwise open paste box)
+            // Wire Paste JSON (auto-preview clipboard off UI thread if valid JSON, otherwise open paste box)
             pasteJsonBtn.setOnClickListener(v -> {
                 if (ioBusy.get()) return;
-                String clip = readClipboardText(activity);
+                final String clip = readClipboardText(activity);
                 if (!TextUtils.isEmpty(clip) && clip.length() <= SettingsBackupCodec.MAX_JSON_BYTES) {
-                    SettingsBackupCodec.ParseResult quick = SettingsBackupCodec.parseFromJson(clip);
-                    if (quick.validFormat) {
-                        showImportPreviewDialog(
-                                activity, sheet, p, mediumTf, rtl, quick,
-                                mainHandler, dismissed, toastView, hideToastHolder, onSettingsRestored);
-                        return;
-                    }
-                    if (quick.isVaultBackup) {
-                        UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                Translator.get(Keys.SettingsBackupWrongVaultFile));
-                        return;
-                    }
-                    if (quick.unsupportedVersion) {
-                        UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                Translator.get(Keys.SettingsBackupUnsupportedVersion));
-                        return;
-                    }
+                    if (!ioBusy.compareAndSet(false, true)) return;
+                    syncBusy.run();
+                    MessageStorage.getStorage().post(() -> {
+                        final SettingsBackupCodec.ParseResult quick = SettingsBackupCodec.parseFromJson(clip);
+                        mainHandler.post(() -> {
+                            ioBusy.set(false);
+                            syncBusy.run();
+                            if (dismissed.get() || activity.isFinishing()) return;
+                            if (quick.validFormat) {
+                                showImportPreviewDialog(
+                                        activity, sheet, p, mediumTf, rtl, quick,
+                                        mainHandler, dismissed, toastView, hideToastHolder, onSettingsRestored);
+                                return;
+                            }
+                            if (quick.isVaultBackup) {
+                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                                        Translator.get(Keys.SettingsBackupWrongVaultFile));
+                                return;
+                            }
+                            if (quick.unsupportedVersion) {
+                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                                        Translator.get(Keys.SettingsBackupUnsupportedVersion));
+                                return;
+                            }
+                            showPasteDialog(
+                                    activity, sheet, p, mediumTf, rtl, clip,
+                                    ioBusy, syncBusy, mainHandler, dismissed,
+                                    toastView, hideToastHolder, onSettingsRestored);
+                        });
+                    });
+                    return;
                 }
                 showPasteDialog(
                         activity, sheet, p, mediumTf, rtl, clip,
-                        mainHandler, dismissed, toastView, hideToastHolder, onSettingsRestored);
+                        ioBusy, syncBusy, mainHandler, dismissed,
+                        toastView, hideToastHolder, onSettingsRestored);
             });
 
             sheet.dialog.setOnDismissListener(d -> {
@@ -422,6 +471,8 @@ public final class SettingsBackupSheet {
             final Typeface mediumTf,
             final boolean rtl,
             final String initialText,
+            final AtomicBoolean ioBusy,
+            final Runnable syncBusy,
             final Handler mainHandler,
             final AtomicBoolean dismissed,
             final TextView toastView,
@@ -445,11 +496,20 @@ public final class SettingsBackupSheet {
                 .setTitle(Translator.get(Keys.SettingsBackupPasteJson))
                 .setView(input)
                 .setPositiveButton(Translator.get(Keys.SettingsBackupPreviewBtn), () -> {
-                    String text = input.getText() != null ? input.getText().toString() : "";
-                    SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(text);
-                    handleParseResultForPreview(
-                            activity, sheet, p, mediumTf, rtl, parsed,
-                            mainHandler, dismissed, toastView, hideToastHolder, onSettingsRestored);
+                    final String text = input.getText() != null ? input.getText().toString() : "";
+                    if (!ioBusy.compareAndSet(false, true)) return;
+                    syncBusy.run();
+                    MessageStorage.getStorage().post(() -> {
+                        final SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(text);
+                        mainHandler.post(() -> {
+                            ioBusy.set(false);
+                            syncBusy.run();
+                            if (dismissed.get() || activity.isFinishing()) return;
+                            handleParseResultForPreview(
+                                    activity, sheet, p, mediumTf, rtl, parsed,
+                                    mainHandler, dismissed, toastView, hideToastHolder, onSettingsRestored);
+                        });
+                    });
                 })
                 .setNegativeButton(Translator.get(Keys.Cancel), null)
                 .show();
@@ -507,11 +567,7 @@ public final class SettingsBackupSheet {
         LinearLayout metaCard = new LinearLayout(activity);
         metaCard.setOrientation(LinearLayout.VERTICAL);
         metaCard.setPadding(dp(activity, 13), dp(activity, 11), dp(activity, 13), dp(activity, 11));
-        GradientDrawable metaBg = new GradientDrawable();
-        metaBg.setColor(p.nativeMutedPillBg);
-        metaBg.setCornerRadius(dp(activity, 12));
-        metaBg.setStroke(Math.max(1, dp(activity, 0.75f)), p.divider);
-        metaCard.setBackground(metaBg);
+        metaCard.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(activity, 12)));
 
         boolean firstMetaRow = true;
         if (parsed.exportedAtMs > 0L) {
@@ -531,8 +587,7 @@ public final class SettingsBackupSheet {
         }
         addMetaRow(activity, metaCard, p, mediumTf, rtl,
                 Translator.get(Keys.SettingsBackupPreviewItems),
-                String.format(Locale.getDefault(), Translator.get(Keys.SettingsBackupPreviewCount),
-                        parsed.totalSettingItems()),
+                Translator.get(Keys.SettingsBackupPreviewCount, parsed.totalSettingItems()),
                 !firstMetaRow);
 
         String catSummary = buildCategorySummary(parsed);
@@ -550,20 +605,17 @@ public final class SettingsBackupSheet {
         }
 
         // API key status pill
+        int keyTint = parsed.hasApiKeys ? p.tokens.warningOrange : p.tokens.successGreen;
         TextView keyBadge = new TextView(activity);
         keyBadge.setText(Translator.get(parsed.hasApiKeys
                 ? Keys.SettingsBackupPreviewHasKeys
                 : Keys.SettingsBackupPreviewNoKeys));
-        keyBadge.setTextColor(parsed.hasApiKeys
-                ? (p.light ? WARN_LIGHT : WARN_DARK)
-                : (p.light ? SAFE_LIGHT : SAFE_DARK));
+        keyBadge.setTextColor(keyTint);
         keyBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
         keyBadge.setTypeface(mediumTf);
         keyBadge.setPadding(dp(activity, 9), dp(activity, 4), dp(activity, 9), dp(activity, 4));
         GradientDrawable kbBg = new GradientDrawable();
-        kbBg.setColor(parsed.hasApiKeys
-                ? (p.light ? WARN_BG_LIGHT : WARN_BG_DARK)
-                : (p.light ? SAFE_BG_LIGHT : SAFE_BG_DARK));
+        kbBg.setColor(ContrastGuard.withAlpha(keyTint, p.light ? 26 : 38));
         kbBg.setCornerRadius(dp(activity, 8));
         keyBadge.setBackground(kbBg);
         LinearLayout.LayoutParams kbLp = wrapWrap();
@@ -585,21 +637,35 @@ public final class SettingsBackupSheet {
 
         final LinearLayout[] modeCards = new LinearLayout[2];
         final View[] radioDots = new View[2];
+        final TextView[] modeTitles = new TextView[2];
 
         Runnable updateModeSelection = () -> {
+            float modeRadius = dp(activity, 12);
             for (int i = 0; i < 2; i++) {
                 boolean selected = (i == 0 && !resetFirst[0]) || (i == 1 && resetFirst[0]);
-                GradientDrawable bg = new GradientDrawable();
-                bg.setCornerRadius(dp(activity, 12));
-                bg.setColor(selected ? p.accentSoft : p.nativeMutedPillBg);
-                bg.setStroke(dp(activity, selected ? 1.5f : 0.75f), selected ? p.accentBlue : p.divider);
-                modeCards[i].setBackground(bg);
+                boolean destructive = (i == 1);
+                int selAccent = destructive ? p.tokens.dangerRed : p.accentBlue;
+                int selSoft = destructive
+                        ? ContrastGuard.withAlpha(p.tokens.dangerRed, p.light ? 24 : 38)
+                        : p.accentSoft;
+                if (selected) {
+                    GradientDrawable bg = new GradientDrawable();
+                    bg.setCornerRadius(modeRadius);
+                    bg.setColor(selSoft);
+                    bg.setStroke(dp(activity, 1.5f), selAccent);
+                    modeCards[i].setBackground(bg);
+                } else {
+                    modeCards[i].setBackground(UiDesign.createPillDrawable(p, modeRadius));
+                }
+                if (modeTitles[i] != null) {
+                    modeTitles[i].setTextColor(selected && destructive ? p.tokens.dangerRed : p.textPrimary);
+                }
 
                 GradientDrawable dotBg = new GradientDrawable();
                 dotBg.setShape(GradientDrawable.OVAL);
                 if (selected) {
-                    dotBg.setColor(p.accentBlue);
-                    dotBg.setStroke(dp(activity, 2f), p.accentBlue);
+                    dotBg.setColor(selAccent);
+                    dotBg.setStroke(dp(activity, 2f), selAccent);
                 } else {
                     dotBg.setColor(Color.TRANSPARENT);
                     dotBg.setStroke(dp(activity, 1.5f), p.textMuted);
@@ -611,7 +677,7 @@ public final class SettingsBackupSheet {
         modeCards[0] = buildModeOptionCard(activity, p, mediumTf, rtl,
                 Translator.get(Keys.SettingsBackupModeMerge),
                 Translator.get(Keys.SettingsBackupModeMergeDesc),
-                radioDots, 0, () -> {
+                radioDots, modeTitles, 0, () -> {
                     resetFirst[0] = false;
                     updateModeSelection.run();
                 });
@@ -620,7 +686,7 @@ public final class SettingsBackupSheet {
         modeCards[1] = buildModeOptionCard(activity, p, mediumTf, rtl,
                 Translator.get(Keys.SettingsBackupModeReset),
                 Translator.get(Keys.SettingsBackupModeResetDesc),
-                radioDots, 1, () -> {
+                radioDots, modeTitles, 1, () -> {
                     resetFirst[0] = true;
                     updateModeSelection.run();
                 });
@@ -670,9 +736,7 @@ public final class SettingsBackupSheet {
                     if (!activity.isFinishing()) {
                         new UiDialog.Builder(activity)
                                 .setTitle(Translator.get(Keys.SettingsBackupAppliedTitle))
-                                .setMessage(String.format(Locale.getDefault(),
-                                        Translator.get(Keys.SettingsBackupAppliedMsg),
-                                        res.appliedSettingCount))
+                                .setMessage(Translator.get(Keys.SettingsBackupAppliedMsg, res.appliedSettingCount))
                                 .setPositiveButton(Translator.get(Keys.RestartApp),
                                         () -> RestartTrampolineActivity.restartHost(activity))
                                 .setNegativeButton(Translator.get(Keys.RestartLater), null)
@@ -728,6 +792,7 @@ public final class SettingsBackupSheet {
             String title,
             String desc,
             View[] dotHolder,
+            TextView[] titleHolder,
             int index,
             Runnable onSelect) {
         LinearLayout card = new LinearLayout(activity);
@@ -735,6 +800,8 @@ public final class SettingsBackupSheet {
         card.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(activity, 13), dp(activity, 10), dp(activity, 13), dp(activity, 10));
+        card.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(activity, 12)));
+        card.setClipToOutline(true);
 
         View dot = new View(activity);
         dotHolder[index] = dot;
@@ -750,6 +817,7 @@ public final class SettingsBackupSheet {
         tTv.setTypeface(mediumTf);
         tTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         tTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        titleHolder[index] = tTv;
         textCol.addView(tTv, matchWrap());
 
         TextView dTv = new TextView(activity);
@@ -826,6 +894,7 @@ public final class SettingsBackupSheet {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(activity, 50));
         row.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 10));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
 
@@ -868,11 +937,14 @@ public final class SettingsBackupSheet {
             row.addView(sw, swLp);
         }
 
-        row.setOnClickListener(v -> {
+        Runnable toggle = () -> {
             state[0] = !state[0];
             sw.setChecked(state[0], true);
+            sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             onToggle.accept(state[0]);
-        });
+        };
+        row.setOnClickListener(v -> toggle.run());
+        sw.setOnClickListener(v -> toggle.run());
         return row;
     }
 
@@ -881,22 +953,27 @@ public final class SettingsBackupSheet {
             UiDesign.Palette p,
             Typeface mediumTf,
             String text,
-            int textColor,
-            int bgColor) {
+            boolean primary) {
         TextView btn = new TextView(activity);
         btn.setText(text);
-        btn.setTextColor(textColor);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         btn.setTypeface(mediumTf);
         btn.setGravity(Gravity.CENTER);
-        btn.setSingleLine(true);
+        btn.setMaxLines(2);
         btn.setEllipsize(TextUtils.TruncateAt.END);
-        btn.setPadding(dp(activity, 10), dp(activity, 6), dp(activity, 10), dp(activity, 6));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(bgColor);
-        bg.setCornerRadius(dp(activity, 12));
-        btn.setBackground(bg);
-        btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(activity, 12)));
+        btn.setMinimumHeight(dp(activity, 42));
+        btn.setPadding(dp(activity, 10), dp(activity, 8), dp(activity, 10), dp(activity, 8));
+        float r = dp(activity, 12);
+        if (primary) {
+            btn.setTextColor(p.tokens.onAccentText);
+            btn.setBackground(UiDesign.createPrimaryButtonDrawable(p, r));
+            btn.setForeground(UiDesign.createPillRippleOverlay(
+                    ContrastGuard.withAlpha(p.tokens.onAccentText, 46), r));
+        } else {
+            btn.setTextColor(p.textPrimary);
+            btn.setBackground(UiDesign.createPillDrawable(p, r));
+            btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
+        }
         UiDesign.attachPressScale(btn);
         return btn;
     }

@@ -62,9 +62,12 @@ final class ConfirmSendingSheet {
                     activity, p, mediumTf, Translator.get(Keys.ConfirmSendTypes),
                     Color.rgb(52, 199, 89), UiDesign.ICON_MESSAGES));
 
-            Runnable refreshAll = () -> {
+            Runnable updateDimming = () -> {
                 ConfirmSendingConfig.Config cfg = ConfirmSendingConfig.load();
                 actionsCard.setAlpha(cfg.enabled ? 1.0f : 0.55f);
+            };
+            Runnable refreshAll = () -> {
+                updateDimming.run();
                 if (onChanged != null) onChanged.run();
             };
 
@@ -84,7 +87,7 @@ final class ConfirmSendingSheet {
 
             content.addView(actionsCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            refreshAll.run();
+            updateDimming.run();
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);

@@ -5,7 +5,6 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -16,6 +15,7 @@ import android.text.style.StyleSpan;
 import android.text.style.UnderlineSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.HorizontalScrollView;
@@ -64,7 +64,7 @@ final class CopyAttributionSheet {
 
     static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
-        if (activity == null) return;
+        if (activity == null || activity.isFinishing()) return;
 
         try {
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -118,7 +118,7 @@ final class CopyAttributionSheet {
             final LinearLayout styleCard = new LinearLayout(activity);
             final List<Runnable> syncTasks = new ArrayList<>();
 
-            Runnable refreshAll = () -> {
+            Runnable renderUi = () -> {
                 for (Runnable r : syncTasks) {
                     r.run();
                 }
@@ -127,6 +127,9 @@ final class CopyAttributionSheet {
                 contentCard.setAlpha(detailAlpha);
                 styleCard.setAlpha(detailAlpha);
                 renderPreview(activity, p, previewText, cfg);
+            };
+            Runnable refreshAll = () -> {
+                renderUi.run();
                 if (onChanged != null) {
                     onChanged.run();
                 }
@@ -265,7 +268,7 @@ final class CopyAttributionSheet {
             styleLp.topMargin = CreditsSheet.dp(activity, 12);
             content.addView(styleCard, styleLp);
 
-            refreshAll.run();
+            renderUi.run();
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
@@ -315,7 +318,7 @@ final class CopyAttributionSheet {
                         break;
                     case TEXT_URL:
                     case MENTION_NAME:
-                        ssb.setSpan(new ForegroundColorSpan(p.accentBlue), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        ssb.setSpan(new ForegroundColorSpan(p.tokens.accentText), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         ssb.setSpan(new UnderlineSpan(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         break;
                 }
@@ -383,12 +386,14 @@ final class CopyAttributionSheet {
 
         HorizontalScrollView scroll = new HorizontalScrollView(activity);
         scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setFillViewport(true);
         LinearLayout chipRow = new LinearLayout(activity);
         chipRow.setOrientation(LinearLayout.HORIZONTAL);
         chipRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        chipRow.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
 
         final TextView[] chipViews = new TextView[titles.length];
-        final GradientDrawable[] chipBgs = new GradientDrawable[titles.length];
+        final float chipR = CreditsSheet.dp(activity, 14);
 
         for (int i = 0; i < titles.length; i++) {
             final int val = values[i];
@@ -396,14 +401,13 @@ final class CopyAttributionSheet {
             chip.setText(titles[i]);
             chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
             chip.setTypeface(mediumTf);
+            chip.setGravity(Gravity.CENTER);
             chip.setSingleLine(true);
-            chip.setPadding(CreditsSheet.dp(activity, 13), CreditsSheet.dp(activity, 7),
-                    CreditsSheet.dp(activity, 13), CreditsSheet.dp(activity, 7));
+            chip.setMinHeight(CreditsSheet.dp(activity, 40));
+            chip.setPadding(CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 9),
+                    CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 9));
 
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(CreditsSheet.dp(activity, 14));
-            chip.setBackground(bg);
-            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, CreditsSheet.dp(activity, 14)));
+            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipR));
             chip.setClipToOutline(true);
             UiDesign.attachPressScale(chip);
 
@@ -413,15 +417,16 @@ final class CopyAttributionSheet {
             chipRow.addView(chip, cLp);
 
             chipViews[i] = chip;
-            chipBgs[i] = bg;
             chip.setOnClickListener(v -> {
                 if (getter.get() == val) return;
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 setter.set(val);
                 onUpdate.run();
             });
         }
 
-        scroll.addView(chipRow);
+        scroll.addView(chipRow, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         section.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         parent.addView(section, new LinearLayout.LayoutParams(
@@ -431,11 +436,17 @@ final class CopyAttributionSheet {
             int cur = getter.get();
             for (int i = 0; i < chipViews.length; i++) {
                 boolean selected = (values[i] == cur);
-                chipViews[i].setTextColor(selected ? p.accentBlue : p.textSecondary);
-                chipBgs[i].setColor(selected ? p.accentSoft : p.divider);
-                chipBgs[i].setStroke(
-                        selected ? Math.max(1, CreditsSheet.dp(activity, 0.8f)) : 0,
-                        selected ? Color.argb(90, Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue)) : Color.TRANSPARENT);
+                chipViews[i].setTextColor(selected ? p.tokens.accentText : p.textSecondary);
+                if (selected) {
+                    GradientDrawable selBg = new GradientDrawable();
+                    selBg.setCornerRadius(chipR);
+                    selBg.setColor(p.accentSoft);
+                    selBg.setStroke(Math.max(1, CreditsSheet.dp(activity, 0.8f)),
+                            Color.argb(90, Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue)));
+                    chipViews[i].setBackground(selBg);
+                } else {
+                    chipViews[i].setBackground(UiDesign.createPillDrawable(p, chipR));
+                }
             }
         };
     }

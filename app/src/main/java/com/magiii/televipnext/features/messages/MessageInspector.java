@@ -6,15 +6,17 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -23,8 +25,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import com.magiii.televipnext.core.classes.ClassLoad;
-import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.other.ForwardAsCopyHelper;
 import com.magiii.televipnext.language.Keys;
@@ -261,8 +261,12 @@ public final class MessageInspector {
             final boolean[] revealSecrets = {false};
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.MsgMenuDetailsTitle), 0.88f, 660);
+                    activity, p, mediumTf, Translator.get(Keys.MsgMenuDetailsTitle), 0.88f, 660)
+                    .setFixedHeight(true);
             sheet.enableKeyboardInsets();
+            Handler mainHandler = new Handler(Looper.getMainLooper());
+            Runnable[] hideToastHolder = new Runnable[1];
+            TextView toastView = sheet.attachToastOverlay();
             LinearLayout content = sheet.content;
             int pad = UiSheetComponents.dp(activity, 14);
 
@@ -294,6 +298,8 @@ public final class MessageInspector {
             detailsTv.setTextColor(p.textPrimary);
             detailsTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
             detailsTv.setLineSpacing(UiSheetComponents.dp(activity, 2.5f), 1f);
+            detailsTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            detailsTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             detailsTv.setTextIsSelectable(true);
             detailsTv.setPadding(pad, UiSheetComponents.dp(activity, 8), pad, UiSheetComponents.dp(activity, 12));
             detailsCard.addView(detailsTv, UiSheetComponents.matchWrap());
@@ -311,6 +317,8 @@ public final class MessageInspector {
             jsonTv.setTypeface(Typeface.MONOSPACE);
             jsonTv.setTextColor(p.textPrimary);
             jsonTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            jsonTv.setTextDirection(View.TEXT_DIRECTION_LTR);
+            jsonTv.setGravity(Gravity.LEFT);
             jsonTv.setTextIsSelectable(true);
             jsonTv.setPadding(pad, UiSheetComponents.dp(activity, 8), pad, UiSheetComponents.dp(activity, 12));
             jsonTv.setText(fullJson[0]);
@@ -318,6 +326,7 @@ public final class MessageInspector {
             EditText searchEt = UiSheetComponents.createInput(
                     activity, p, rtl, Translator.get(Keys.MsgMenuDetailsSearchJson));
             searchEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            searchEt.setMinimumHeight(UiSheetComponents.dp(activity, 44));
 
             Runnable applyFilter = () -> {
                 String q = searchEt.getText() != null ? searchEt.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
@@ -356,15 +365,25 @@ public final class MessageInspector {
 
             LinearLayout btnRow = new LinearLayout(activity);
             btnRow.setOrientation(LinearLayout.HORIZONTAL);
+            btnRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             btnRow.setPadding(pad, UiSheetComponents.dp(activity, 4), pad, UiSheetComponents.dp(activity, 6));
 
             TextView copyDetailsBtn = UiSheetComponents.createActionButton(
-                    activity, p, mediumTf, Translator.get(Keys.MsgMenuDetailsCopySummary), UiSheetComponents.BUTTON_SECONDARY);
-            copyDetailsBtn.setOnClickListener(v -> copyText(activity, summaryText));
+                    activity, p, mediumTf,
+                    Translator.get(Keys.MsgMenuDetailsCopySummary),
+                    UiSheetComponents.BUTTON_SECONDARY);
+            copyDetailsBtn.setMinimumHeight(UiSheetComponents.dp(activity, 42));
+            copyDetailsBtn.setOnClickListener(v -> copyText(
+                    activity, summaryText, toastView, mainHandler, hideToastHolder));
 
             TextView copyJsonBtn = UiSheetComponents.createActionButton(
-                    activity, p, mediumTf, Translator.get(Keys.MsgMenuDetailsCopyJson), UiSheetComponents.BUTTON_PRIMARY);
-            copyJsonBtn.setOnClickListener(v -> copyText(activity, fullJson[0]));
+                    activity, p, mediumTf,
+                    Translator.get(Keys.MsgMenuDetailsCopyJson),
+                    UiSheetComponents.BUTTON_PRIMARY);
+            copyJsonBtn.setTextColor(p.tokens.onAccentText);
+            copyJsonBtn.setMinimumHeight(UiSheetComponents.dp(activity, 42));
+            copyJsonBtn.setOnClickListener(v -> copyText(
+                    activity, fullJson[0], toastView, mainHandler, hideToastHolder));
 
             LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             lp1.setMarginEnd(UiSheetComponents.dp(activity, 8));
@@ -374,18 +393,26 @@ public final class MessageInspector {
             jsonCard.addView(jsonTv, UiSheetComponents.matchWrap());
 
             content.addView(jsonCard, UiSheetComponents.topMarginLp(activity, 12));
+            sheet.dialog.setOnDismissListener(dlg -> {
+                if (hideToastHolder[0] != null) {
+                    mainHandler.removeCallbacks(hideToastHolder[0]);
+                    hideToastHolder[0] = null;
+                }
+            });
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
     }
 
-    private static void copyText(Context ctx, String text) {
+    private static void copyText(
+            Context ctx, String text, TextView toastView, Handler mainHandler, Runnable[] hideToastHolder) {
         try {
             ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null) {
                 cm.setPrimaryClip(ClipData.newPlainText("details", text));
-                Toast.makeText(ctx, Translator.get(Keys.Copied, "JSON"), Toast.LENGTH_SHORT).show();
+                UiBottomSheet.showToast(
+                        toastView, mainHandler, hideToastHolder, Translator.get(Keys.Copied, "JSON"));
             }
         } catch (Throwable ignored) {}
     }

@@ -11,15 +11,16 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -79,7 +80,7 @@ public final class CreditsSheet {
 
     public static void show(Context ctx, Runnable onSettingsChanged) {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
-        if (activity == null) return;
+        if (activity == null || activity.isFinishing()) return;
 
         try {
             boolean light = Theme.isLight();
@@ -273,13 +274,15 @@ public final class CreditsSheet {
         nameTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         nameTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         nameTv.setSingleLine(true);
+        nameTv.setEllipsize(TextUtils.TruncateAt.END);
 
         TextView verPill = new TextView(activity);
         verPill.setText(versionLabel);
-        verPill.setTextColor(p.accentBlue);
+        verPill.setTextColor(p.tokens.accentText);
         verPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         verPill.setTypeface(mediumTf);
         verPill.setSingleLine(true);
+        verPill.setEllipsize(TextUtils.TruncateAt.END);
         verPill.setPadding(dp(activity, 8), dp(activity, 2.5f), dp(activity, 8), dp(activity, 2.5f));
         GradientDrawable verBg = new GradientDrawable();
         verBg.setCornerRadius(dp(activity, 6));
@@ -294,6 +297,7 @@ public final class CreditsSheet {
             devPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
             devPill.setTypeface(mediumTf);
             devPill.setSingleLine(true);
+            devPill.setEllipsize(TextUtils.TruncateAt.END);
             devPill.setPadding(dp(activity, 7), dp(activity, 2.5f), dp(activity, 7), dp(activity, 2.5f));
             GradientDrawable devBg = new GradientDrawable();
             devBg.setCornerRadius(dp(activity, 6));
@@ -301,6 +305,8 @@ public final class CreditsSheet {
             devPill.setBackground(devBg);
         }
 
+        LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         LinearLayout.LayoutParams verLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         if (rtl) {
@@ -312,10 +318,10 @@ public final class CreditsSheet {
             }
             verLp.rightMargin = dp(activity, 8);
             titleLine.addView(verPill, verLp);
-            titleLine.addView(nameTv);
+            titleLine.addView(nameTv, nameLp);
         } else {
             verLp.leftMargin = dp(activity, 8);
-            titleLine.addView(nameTv);
+            titleLine.addView(nameTv, nameLp);
             titleLine.addView(verPill, verLp);
             if (devPill != null) {
                 LinearLayout.LayoutParams devLp = new LinearLayout.LayoutParams(
@@ -324,7 +330,8 @@ public final class CreditsSheet {
                 titleLine.addView(devPill, devLp);
             }
         }
-        infoCol.addView(titleLine);
+        infoCol.addView(titleLine, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView tagTv = new TextView(activity);
         tagTv.setText(tagline);
@@ -376,12 +383,14 @@ public final class CreditsSheet {
             holidayPill.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             holidayPill.setGravity(Gravity.CENTER_VERTICAL);
             holidayPill.setPadding(dp(activity, 9), dp(activity, 4.5f), dp(activity, 10), dp(activity, 4.5f));
-            int tintText = p.light ? activePack.accentLight : activePack.accentDark;
+            int rawTint = p.light ? activePack.accentLight : activePack.accentDark;
+            int cardSurface = ContrastGuard.compositeOver(p.cardFillTop, p.baseBg);
+            int tintText = ContrastGuard.ensureContrast(rawTint, cardSurface, ContrastGuard.MIN_TEXT_CONTRAST);
             GradientDrawable holBg = new GradientDrawable();
             holBg.setCornerRadius(dp(activity, 8));
-            holBg.setColor(ContrastGuard.withAlpha(tintText, p.light ? 26 : 42));
+            holBg.setColor(ContrastGuard.withAlpha(rawTint, p.light ? 26 : 42));
             holBg.setStroke(Math.max(1, dp(activity, 0.8f)),
-                    ContrastGuard.withAlpha(tintText, p.light ? 64 : 92));
+                    ContrastGuard.withAlpha(rawTint, p.light ? 64 : 92));
             holidayPill.setBackground(holBg);
 
             ImageView flakeIv = new ImageView(activity);
@@ -397,6 +406,7 @@ public final class CreditsSheet {
             holTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             holTv.setTypeface(mediumTf);
             holTv.setSingleLine(true);
+            holTv.setEllipsize(TextUtils.TruncateAt.END);
 
             if (rtl) {
                 flakeLp.leftMargin = dp(activity, 5);
@@ -426,10 +436,16 @@ public final class CreditsSheet {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
 
+        HorizontalScrollView pillsScroll = new HorizontalScrollView(activity);
+        pillsScroll.setHorizontalScrollBarEnabled(false);
+        pillsScroll.setFillViewport(true);
+        pillsScroll.addView(pillsRow, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         LinearLayout.LayoutParams pillsRowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         pillsRowLp.topMargin = dp(activity, 12);
-        hero.addView(pillsRow, pillsRowLp);
+        hero.addView(pillsScroll, pillsRowLp);
 
         hero.setOnClickListener(v -> {
             String pkg = !TextUtils.isEmpty(Utils.pkgName) ? Utils.pkgName : activity.getPackageName();
@@ -490,7 +506,7 @@ public final class CreditsSheet {
         checkTextCol.addView(checkSub, checkSubLp);
 
         TextView valTv = new TextView(activity);
-        valTv.setTextColor(p.accentBlue);
+        valTv.setTextColor(p.tokens.accentText);
         valTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         valTv.setTypeface(mediumTf);
         valTv.setSingleLine(true);
@@ -538,7 +554,7 @@ public final class CreditsSheet {
 
         final TextView changelogAction = new TextView(activity);
         changelogAction.setText(Translator.get(Keys.UpdateWhatsNewViewFull));
-        changelogAction.setTextColor(p.accentBlue);
+        changelogAction.setTextColor(p.tokens.accentText);
         changelogAction.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         changelogAction.setTypeface(mediumTf);
         changelogAction.setSingleLine(true);
@@ -704,7 +720,8 @@ public final class CreditsSheet {
         card.setClipToOutline(true);
 
         ImageView badge = new ImageView(activity);
-        badge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(p, badgeColor, dp(activity, 10), iconType, Color.WHITE));
+        badge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+                p, badgeColor, dp(activity, 10), iconType, ContrastGuard.bestOnColor(badgeColor)));
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(activity, 34), dp(activity, 34));
 
         LinearLayout textCol = new LinearLayout(activity);
@@ -734,7 +751,7 @@ public final class CreditsSheet {
 
         TextView endPill = new TextView(activity);
         endPill.setText(pillText);
-        endPill.setTextColor(p.accentBlue);
+        endPill.setTextColor(p.tokens.accentText);
         endPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         endPill.setTypeface(mediumTf);
         endPill.setMaxLines(1);
@@ -822,12 +839,13 @@ public final class CreditsSheet {
         headerRow.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 10));
 
         ImageView badge = new ImageView(activity);
-        badge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(p, badgeColor, dp(activity, 7), iconType, Color.WHITE));
+        badge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+                p, badgeColor, dp(activity, 7), iconType, ContrastGuard.bestOnColor(badgeColor)));
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(activity, 24), dp(activity, 24));
 
         TextView headerTv = new TextView(activity);
         headerTv.setText(Translator.get(titleKey));
-        headerTv.setTextColor(p.accentBlue);
+        headerTv.setTextColor(p.tokens.accentText);
         headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
         headerTv.setTypeface(mediumTf);
         headerTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -899,11 +917,14 @@ public final class CreditsSheet {
             row.addView(sw, swLp);
         }
 
-        row.setOnClickListener(v -> {
+        Runnable toggle = () -> {
             boolean next = !sw.isChecked();
             sw.setChecked(next, true);
+            sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             if (onToggle != null) onToggle.onToggle(next);
-        });
+        };
+        row.setOnClickListener(v -> toggle.run());
+        sw.setOnClickListener(v -> toggle.run());
         return row;
     }
 
@@ -956,7 +977,7 @@ public final class CreditsSheet {
             TextView labelTv = new TextView(activity);
             labelTv.setText(Translator.getLanguagePickerLabel(chosen));
             labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-            labelTv.setTextColor(isSelected ? p.accentBlue : p.textPrimary);
+            labelTv.setTextColor(isSelected ? p.tokens.accentText : p.textPrimary);
             if (isSelected) {
                 labelTv.setTypeface(mediumTf);
             }
@@ -973,7 +994,7 @@ public final class CreditsSheet {
                 checkBadge.setBackground(UiDesign.createPrimaryButtonDrawable(p, dp(activity, 11)));
                 int pad = dp(activity, 4);
                 checkBadge.setPadding(pad, pad, pad, pad);
-                checkBadge.setImageDrawable(UiDesign.UiIcons.checkIcon(Color.WHITE));
+                checkBadge.setImageDrawable(UiDesign.UiIcons.checkIcon(p.tokens.onAccentText));
                 LinearLayout.LayoutParams checkLp = new LinearLayout.LayoutParams(dp(activity, 22), dp(activity, 22));
                 if (rtl) {
                     checkLp.rightMargin = dp(activity, 10);
@@ -1034,8 +1055,8 @@ public final class CreditsSheet {
             UiDesign.Palette p,
             UpdateManager.State state,
             UpdateManager.ReleaseInfo info) {
-        int readyGreen = Color.rgb(48, 209, 88);
-        int readyBg = Color.argb(p.light ? 28 : 40, 48, 209, 88);
+        int readyGreen = p.tokens.successGreen;
+        int readyBg = ContrastGuard.withAlpha(readyGreen, p.light ? 28 : 40);
         if (state == UpdateManager.State.READY_TO_INSTALL && info != null) {
             pillTv.setText(Translator.get(Keys.UpdateInstallAction) + " " + info.tag);
             pillTv.setTextColor(readyGreen);
@@ -1046,11 +1067,11 @@ public final class CreditsSheet {
             pillBg.setColor(readyBg);
         } else if (state == UpdateManager.State.CHECKING) {
             pillTv.setText(Translator.get(Keys.UpdateChecking));
-            pillTv.setTextColor(p.accentBlue);
+            pillTv.setTextColor(p.tokens.accentText);
             pillBg.setColor(p.accentSoft);
         } else if (state == UpdateManager.State.DOWNLOADING) {
             pillTv.setText(Translator.get(Keys.UpdateDownloading));
-            pillTv.setTextColor(p.accentBlue);
+            pillTv.setTextColor(p.tokens.accentText);
             pillBg.setColor(p.accentSoft);
         } else if (BuildIdentity.isDevBuild()) {
             pillTv.setText(BuildIdentity.getDevBadgeLabel());
@@ -1058,7 +1079,7 @@ public final class CreditsSheet {
             pillBg.setColor(UiDesign.devBadgeBgColor(p));
         } else {
             pillTv.setText(UpdateManager.getCurrentVersionTag());
-            pillTv.setTextColor(p.accentBlue);
+            pillTv.setTextColor(p.tokens.accentText);
             pillBg.setColor(p.accentSoft);
         }
     }
@@ -1156,13 +1177,13 @@ public final class CreditsSheet {
             int step = dp(activity, 18);
             int stackW = avSize + (shown - 1) * step;
             avatarStack = new FrameLayout(activity);
-            int ringColor = (p.cardFillTop & 0x00FFFFFF) | 0xFF000000;
+            int ringColor = ContrastGuard.compositeOver(p.cardFillTop, p.baseBg);
             int strokePx = Math.max(1, dp(activity, 1.5f));
             for (int i = 0; i < shown; i++) {
                 int bg = avColors.get(i);
                 TextView av = new TextView(activity);
                 av.setText(extractInitial(avNames.get(i), avHandles.get(i)));
-                av.setTextColor(Color.WHITE);
+                av.setTextColor(ContrastGuard.bestOnColor(bg));
                 av.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
                 av.setTypeface(boldTf);
                 av.setGravity(Gravity.CENTER);
@@ -1214,7 +1235,7 @@ public final class CreditsSheet {
         int totalCount = ghContributors.size() + specialThanks.size();
         TextView countPill = new TextView(activity);
         countPill.setText((ghContributors.isEmpty() && loading) ? "..." : String.valueOf(totalCount));
-        countPill.setTextColor(p.accentBlue);
+        countPill.setTextColor(p.tokens.accentText);
         countPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         countPill.setTypeface(mediumTf);
         countPill.setSingleLine(true);
@@ -1284,12 +1305,13 @@ public final class CreditsSheet {
         headerRow.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 10));
 
         ImageView badge = new ImageView(activity);
-        badge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(p, badgeColor, dp(activity, 6), iconType, Color.WHITE));
+        badge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+                p, badgeColor, dp(activity, 6), iconType, ContrastGuard.bestOnColor(badgeColor)));
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(activity, 22), dp(activity, 22));
 
         TextView headerTv = new TextView(activity);
         headerTv.setText(title);
-        headerTv.setTextColor(p.accentBlue);
+        headerTv.setTextColor(p.tokens.accentText);
         headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         headerTv.setTypeface(mediumTf);
         headerTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -1381,12 +1403,12 @@ public final class CreditsSheet {
         if (!iconName.isEmpty()) {
             ImageView iv = new ImageView(activity);
             iv.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
-                    p, avatarBg, dp(activity, 10), resolveIconType(iconName), Color.WHITE));
+                    p, avatarBg, dp(activity, 10), resolveIconType(iconName), ContrastGuard.bestOnColor(avatarBg)));
             avatarView = iv;
         } else {
             TextView mono = new TextView(activity);
             mono.setText(extractInitial(name, handle));
-            mono.setTextColor(p.usesSolidBadges ? Color.WHITE : avatarBg);
+            mono.setTextColor(monogramTextColor(p, avatarBg));
             mono.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
             mono.setTypeface(boldTf);
             mono.setGravity(Gravity.CENTER);
@@ -1413,16 +1435,19 @@ public final class CreditsSheet {
         nameTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         nameTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         nameTv.setSingleLine(true);
+        nameTv.setEllipsize(TextUtils.TruncateAt.END);
 
         TextView handleTv = null;
         LinearLayout.LayoutParams hLp = null;
         if (!handle.isEmpty()) {
             handleTv = new TextView(activity);
             handleTv.setText(handle);
-            handleTv.setTextColor(p.accentBlue);
+            handleTv.setTextColor(p.tokens.accentText);
             handleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
             handleTv.setTypeface(mediumTf);
             handleTv.setSingleLine(true);
+            handleTv.setEllipsize(TextUtils.TruncateAt.END);
+            handleTv.setMaxWidth(dp(activity, 130));
             handleTv.setPadding(dp(activity, 7), dp(activity, 2), dp(activity, 7), dp(activity, 2));
             GradientDrawable hBg = new GradientDrawable();
             hBg.setCornerRadius(dp(activity, 8));
@@ -1431,20 +1456,23 @@ public final class CreditsSheet {
             hLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         }
+        LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         if (rtl) {
             if (handleTv != null) {
                 hLp.rightMargin = dp(activity, 8);
                 nameLine.addView(handleTv, hLp);
             }
-            nameLine.addView(nameTv);
+            nameLine.addView(nameTv, nameLp);
         } else {
-            nameLine.addView(nameTv);
+            nameLine.addView(nameTv, nameLp);
             if (handleTv != null) {
                 hLp.leftMargin = dp(activity, 8);
                 nameLine.addView(handleTv, hLp);
             }
         }
-        textCol.addView(nameLine);
+        textCol.addView(nameLine, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         if (!role.isEmpty()) {
             TextView roleTv = new TextView(activity);
@@ -1611,6 +1639,18 @@ public final class CreditsSheet {
             if (!TextUtils.isEmpty(hex)) return Color.parseColor(hex);
         } catch (Throwable ignored) {}
         return fallback;
+    }
+
+    static int monogramTextColor(UiDesign.Palette p, int avatarColor) {
+        if (p != null && p.usesSolidBadges) {
+            return ContrastGuard.bestOnColor(avatarColor);
+        }
+        int baseSurface = p != null
+                ? ContrastGuard.compositeOver(p.cardFillTop, p.baseBg)
+                : 0xFFFFFFFF;
+        int orbFill = ContrastGuard.compositeOver(
+                ContrastGuard.withAlpha(avatarColor, 30), baseSurface);
+        return ContrastGuard.ensureContrast(avatarColor, orbFill, ContrastGuard.MIN_TEXT_CONTRAST);
     }
 
     static GradientDrawable createMonogramOrbDrawable(UiDesign.Palette p, int avatarColor) {

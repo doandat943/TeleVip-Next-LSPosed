@@ -5,13 +5,14 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
-import android.text.InputType;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
 import com.magiii.televipnext.features.privacy.ClearUrlsRuleEngine;
@@ -19,11 +20,13 @@ import com.magiii.televipnext.features.privacy.LinkPreviewFixer;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.utils.Utils;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Bottom sheet for configuring Clean Tracking Links, Redirect Unwrapping, ClearURLs rules file,
@@ -39,8 +42,22 @@ final class CleanLinksSheet {
         try {
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
+            Handler mainHandler = new Handler(Looper.getMainLooper());
+            Runnable[] hideToastHolder = new Runnable[1];
+            AtomicBoolean dismissed = new AtomicBoolean(false);
+            AtomicBoolean importing = new AtomicBoolean(false);
+
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.CleanTrackingLinks), 0.88f, 680);
+            TextView toastView = sheet.attachToastOverlay();
+            sheet.dialog.setOnDismissListener(d -> {
+                dismissed.set(true);
+                UiFilePicker.clearPendingCallback();
+                if (hideToastHolder[0] != null) {
+                    mainHandler.removeCallbacks(hideToastHolder[0]);
+                    hideToastHolder[0] = null;
+                }
+            });
             LinearLayout content = sheet.content;
 
             final CleanLinksConfig.State state = CleanLinksConfig.load().copy();
@@ -125,6 +142,8 @@ final class CleanLinksSheet {
             TextView statusTv = new TextView(activity);
             statusTv.setTextColor(p.textSecondary);
             statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            statusTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            statusTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             statusTv.setPadding(pad, UiSheetComponents.dp(activity, 8), pad, UiSheetComponents.dp(activity, 4));
             Runnable refreshClearUrlsStatus = () -> {
                 ClearUrlsRuleEngine.RuleSet rs = ClearUrlsRuleEngine.getCustomRuleSet();
@@ -147,33 +166,66 @@ final class CleanLinksSheet {
 
             TextView importBtn = UiSheetComponents.createActionButton(
                     activity, p, mediumTf, Translator.get(Keys.CleanLinksClearUrlsImport), UiSheetComponents.BUTTON_PRIMARY);
-            importBtn.setOnClickListener(v -> UiFilePicker.openDocument(
-                    activity, "*/*", new String[]{"application/json", "text/plain"}, uri -> {
-                        if (uri == null) return;
-                        String json = readUriUtf8(activity, uri, 2 * 1024 * 1024);
-                        if (json == null) {
-                            Toast.makeText(activity, Translator.get(Keys.CleanLinksClearUrlsInvalid), Toast.LENGTH_SHORT).show();
-                            return;
-                        }
-                        ClearUrlsRuleEngine.RuleSet parsed = ClearUrlsRuleEngine.parseClearUrlsJson(json);
-                        if (parsed.isEmpty()) {
-                            Toast.makeText(activity, Translator.get(Keys.CleanLinksClearUrlsInvalid), Toast.LENGTH_SHORT).show();
-                            return;
-                        }
-                        CleanLinksConfig.saveCustomClearUrlsJson(json);
-                        refreshClearUrlsStatus.run();
-                        Toast.makeText(activity,
-                                Translator.get(Keys.CleanLinksClearUrlsLoaded,
-                                        String.valueOf(parsed.providers.size()),
-                                        String.valueOf(parsed.skippedUnsafeCount)),
-                                Toast.LENGTH_SHORT).show();
-                    }));
+            importBtn.setTextColor(p.tokens.onAccentText);
+            importBtn.setOnClickListener(v -> {
+                if (importing.get()) return;
+                UiFilePicker.openDocument(
+                        activity, "*/*", new String[]{"application/json", "text/plain"}, uri -> {
+                            if (uri == null || !importing.compareAndSet(false, true)) return;
+                            importBtn.setEnabled(false);
+                            importBtn.setAlpha(0.55f);
+                            MessageStorage.getStorage().post(() -> {
+                                String json = readUriUtf8(activity, uri, 2 * 1024 * 1024);
+                                ClearUrlsRuleEngine.RuleSet parsed = json != null
+                                        ? ClearUrlsRuleEngine.parseClearUrlsJson(json)
+                                        : null;
+                                boolean valid = parsed != null && !parsed.isEmpty();
+                                if (valid) {
+                                    CleanLinksConfig.saveCustomClearUrlsJson(json);
+                                }
+                                final int provCount = valid ? parsed.providers.size() : 0;
+                                final int skipCount = valid ? parsed.skippedUnsafeCount : 0;
+                                mainHandler.post(() -> {
+                                    importing.set(false);
+                                    importBtn.setEnabled(true);
+                                    importBtn.setAlpha(1f);
+                                    if (dismissed.get() || activity.isFinishing()) return;
+                                    if (!valid) {
+                                        UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                                                Translator.get(Keys.CleanLinksClearUrlsInvalid));
+                                        return;
+                                    }
+                                    refreshClearUrlsStatus.run();
+                                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                                            Translator.get(Keys.CleanLinksClearUrlsLoaded,
+                                                    String.valueOf(provCount),
+                                                    String.valueOf(skipCount)));
+                                });
+                            });
+                        });
+            });
 
             TextView resetBtn = UiSheetComponents.createActionButton(
                     activity, p, mediumTf, Translator.get(Keys.CleanLinksClearUrlsReset), UiSheetComponents.BUTTON_SECONDARY);
             resetBtn.setOnClickListener(v -> {
-                CleanLinksConfig.saveCustomClearUrlsJson("");
-                refreshClearUrlsStatus.run();
+                ClearUrlsRuleEngine.RuleSet rs = ClearUrlsRuleEngine.getCustomRuleSet();
+                if (rs == null || rs.isEmpty()) {
+                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                            Translator.get(Keys.CleanLinksClearUrlsStatusBuiltin));
+                    return;
+                }
+                new UiDialog.Builder(activity)
+                        .setTitle(Translator.get(Keys.CleanLinksClearUrlsReset))
+                        .setMessage(Translator.get(Keys.CleanLinksClearUrlsStatusBuiltin))
+                        .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
+                            if (dismissed.get()) return;
+                            CleanLinksConfig.saveCustomClearUrlsJson("");
+                            refreshClearUrlsStatus.run();
+                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                                    Translator.get(Keys.CleanLinksClearUrlsStatusBuiltin));
+                        })
+                        .setNegativeButton(Translator.get(Keys.Cancel), null)
+                        .show();
             });
 
             LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);

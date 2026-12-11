@@ -5,6 +5,8 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -15,6 +17,7 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -39,6 +42,7 @@ final class ChatUxSheet {
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.ChatUxPack), 0.90f, 660);
+            sheet.enableKeyboardInsets();
             LinearLayout content = sheet.content;
             int pad = UiSheetComponents.dp(activity, 14);
 
@@ -195,6 +199,8 @@ final class ChatUxSheet {
         TextView logTv = new TextView(activity);
         logTv.setTextColor(p.textSecondary);
         logTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        logTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        logTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         if (events.isEmpty()) {
             logTv.setText(Translator.get(Keys.SpecialContactsEmpty));
         } else {
@@ -222,10 +228,16 @@ final class ChatUxSheet {
                 .setScrollableView(box)
                 .setNegativeButton(Translator.get(Keys.Done), null);
         if (!events.isEmpty()) {
-            b.setNeutralButton(Translator.get(Keys.SpecialContactsClearLog), () -> {
-                SpecialContactsStore.clearEvents();
-                Toast.makeText(activity, Translator.get(Keys.Done), Toast.LENGTH_SHORT).show();
-            });
+            b.setNeutralButton(Translator.get(Keys.SpecialContactsClearLog), () ->
+                    new UiDialog.Builder(activity)
+                            .setTitle(Translator.get(Keys.SpecialContactsClearLog))
+                            .setMessage(Translator.get(Keys.SpecialContactsBtn))
+                            .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
+                                SpecialContactsStore.clearEvents();
+                                Toast.makeText(activity, Translator.get(Keys.Done), Toast.LENGTH_SHORT).show();
+                            })
+                            .setNegativeButton(Translator.get(Keys.Cancel), null)
+                            .show());
         }
         dlgRef[0] = b.show();
     }
@@ -233,24 +245,44 @@ final class ChatUxSheet {
     private static void pickSpecialContact(
             Activity activity, UiBottomSheet sheet, UiDesign.Palette p, Typeface mediumTf, boolean rtl, TextView btnRef) {
         final Map<Long, String> picked = new LinkedHashMap<>();
+        SpecialContactsStore.State scState = SpecialContactsStore.load();
+        for (Long uid : scState.trackedUserIds) {
+            if (uid == null || uid <= 0L) continue;
+            SpecialContactsStore.Snapshot snap = scState.lastSnapshots.get(uid);
+            String snapName = snap != null ? snap.name : null;
+            picked.put(uid, UiChatPickerPage.resolveChatDisplayName(uid, snapName));
+        }
+
         UiChatPickerPage.SelectionAdapter adapter = new UiChatPickerPage.SelectionAdapter() {
             @Override public Map<Long, String> getSelectedSnapshot() { return new LinkedHashMap<>(picked); }
             @Override public boolean isSelected(long dialogId) { return picked.containsKey(dialogId); }
             @Override public void setSelected(long dialogId, String title, boolean selected) {
-                picked.clear();
-                if (selected && dialogId > 0L) picked.put(dialogId, title != null ? title : String.valueOf(dialogId));
+                if (dialogId <= 0L) {
+                    Toast.makeText(activity, Translator.get(Keys.AutoReplyPrivateOnly), Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (selected) {
+                    String clean = UiChatPickerPage.resolveChatDisplayName(dialogId, title);
+                    if (!SpecialContactsStore.isTracked(dialogId)) {
+                        String username = LocalDialogCatalog.resolvePeerUsername(dialogId);
+                        SpecialContactsStore.toggleTracked(dialogId, clean, username != null ? username : "");
+                    }
+                    picked.put(dialogId, clean);
+                    Toast.makeText(activity, Translator.get(Keys.SpecialContactsTrackedToast), Toast.LENGTH_SHORT).show();
+                } else {
+                    if (SpecialContactsStore.isTracked(dialogId)) {
+                        SpecialContactsStore.toggleTracked(dialogId, "", "");
+                    }
+                    picked.remove(dialogId);
+                    Toast.makeText(activity, Translator.get(Keys.SpecialContactsUntrackedToast), Toast.LENGTH_SHORT).show();
+                }
+                btnRef.setText(Translator.get(Keys.SpecialContactsBtn)
+                        + " (" + SpecialContactsStore.getTrackedCount() + ")");
             }
         };
         UiChatPickerPage.open(activity, sheet, p, mediumTf, rtl,
-                Translator.get(Keys.SpecialContactsTrack), adapter, () -> {
-                    if (picked.isEmpty()) return;
-                    Map.Entry<Long, String> entry = picked.entrySet().iterator().next();
-                    boolean tracked = SpecialContactsStore.toggleTracked(entry.getKey(), entry.getValue(), "");
-                    btnRef.setText(Translator.get(Keys.SpecialContactsBtn)
-                            + " (" + SpecialContactsStore.getTrackedCount() + ")");
-                    Toast.makeText(activity,
-                            Translator.get(tracked ? Keys.SpecialContactsTrackedToast : Keys.SpecialContactsUntrackedToast),
-                            Toast.LENGTH_SHORT).show();
-                });
+                Translator.get(Keys.SpecialContactsTrack), adapter, () ->
+                        btnRef.setText(Translator.get(Keys.SpecialContactsBtn)
+                                + " (" + SpecialContactsStore.getTrackedCount() + ")"));
     }
 }

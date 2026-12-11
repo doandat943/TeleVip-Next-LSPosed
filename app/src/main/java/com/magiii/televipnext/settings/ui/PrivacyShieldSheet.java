@@ -201,25 +201,51 @@ final class PrivacyShieldSheet {
             PrivacyShieldConfig.State state,
             TextView btn,
             Runnable persistAndRefresh) {
+        final boolean hadPin = state.duressPinHash != null && !state.duressPinHash.isEmpty();
         EditText et = UiDialog.createEditText(
                 activity,
                 Translator.get(Keys.PrivacyShieldDuressPinHint),
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        new UiDialog.Builder(activity)
+        Runnable confirmClear = () -> new UiDialog.Builder(activity)
+                .setTitle(Translator.get(Keys.ClearAction) + " \u2014 " + Translator.get(Keys.PrivacyShieldDuressPinBtn))
+                .setMessage(Translator.get(Keys.PrivacyShieldDuressPinHint))
+                .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
+                    state.duressPinHash = "";
+                    persistAndRefresh.run();
+                    btn.setText(Translator.get(Keys.PrivacyShieldDuressPinBtn));
+                    Toast.makeText(activity,
+                            Translator.get(Keys.PrivacyShieldDuressPinCleared),
+                            Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                .show();
+        UiDialog.Builder builder = new UiDialog.Builder(activity)
                 .setTitle(Translator.get(Keys.PrivacyShieldDuressPinBtn))
                 .setMessage(Translator.get(Keys.PrivacyShieldDuressPinHint))
                 .setView(et)
                 .setPositiveButton(Translator.get(Keys.Done), () -> {
                     String raw = et.getText() != null ? et.getText().toString().trim() : "";
+                    if (raw.isEmpty()) {
+                        if (hadPin) {
+                            confirmClear.run();
+                        } else {
+                            Toast.makeText(activity,
+                                    Translator.get(Keys.HiddenChatsPinLengthHint),
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                        return;
+                    }
                     state.duressPinHash = PrivacyShieldConfig.hashDuressPin(raw);
                     persistAndRefresh.run();
-                    boolean isSet = !state.duressPinHash.isEmpty();
-                    btn.setText(Translator.get(Keys.PrivacyShieldDuressPinBtn) + (isSet ? " ✓" : ""));
+                    btn.setText(Translator.get(Keys.PrivacyShieldDuressPinBtn) + " \u2713");
                     Toast.makeText(activity,
-                            Translator.get(isSet ? Keys.PrivacyShieldDuressPinSet : Keys.PrivacyShieldDuressPinCleared),
+                            Translator.get(Keys.PrivacyShieldDuressPinSet),
                             Toast.LENGTH_SHORT).show();
                 })
-                .setNegativeButton(Translator.get(Keys.Cancel), null)
-                .show();
+                .setNegativeButton(Translator.get(Keys.Cancel), null);
+        if (hadPin) {
+            builder.setNeutralButton(Translator.get(Keys.ClearAction), confirmClear);
+        }
+        builder.show();
     }
 }

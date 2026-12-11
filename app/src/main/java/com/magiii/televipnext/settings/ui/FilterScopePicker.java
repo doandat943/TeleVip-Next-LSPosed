@@ -2,17 +2,18 @@ package com.magiii.televipnext.settings.ui;
 
 import android.app.Activity;
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.FilterRule;
 import com.magiii.televipnext.language.Keys;
@@ -99,14 +100,16 @@ final class FilterScopePicker {
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
         this.summaryTv = new TextView(activity);
-        this.summaryTv.setTextColor(p.accentBlue);
+        this.summaryTv.setTextColor(p.tokens.accentText);
         this.summaryTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         this.summaryTv.setTypeface(mediumTf);
         this.summaryTv.setSingleLine(true);
         this.summaryTv.setEllipsize(TextUtils.TruncateAt.END);
         this.summaryTv.setMaxWidth(dp(activity, 180));
 
-        headerRow.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        titleLp.setMarginEnd(dp(activity, 8));
+        headerRow.addView(titleTv, titleLp);
         headerRow.addView(summaryTv, wrapWrap());
         this.root.addView(headerRow, matchWrap());
 
@@ -119,8 +122,9 @@ final class FilterScopePicker {
         WrapChipGroup categoryGroup = new WrapChipGroup(activity, 6f, 6f, rtl);
         for (int i = 0; i < CATEGORY_BITS.length; i++) {
             final int bit = CATEGORY_BITS[i];
-            TextView chip = UiChatPickerPage.buildToggleChip(activity, p, mediumTf, catLabels[i]);
+            TextView chip = MessageFilterSheet.makeChip(activity, p, mediumTf, catLabels[i]);
             chip.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 chatScopeMask ^= bit;
                 render();
                 if (this.onChanged != null) this.onChanged.run();
@@ -156,7 +160,7 @@ final class FilterScopePicker {
 
     private void render() {
         for (int i = 0; i < CATEGORY_BITS.length; i++) {
-            UiChatPickerPage.styleToggleChip(activity, p, categoryChips[i], (chatScopeMask & CATEGORY_BITS[i]) != 0);
+            MessageFilterSheet.styleChip(activity, p, categoryChips[i], (chatScopeMask & CATEGORY_BITS[i]) != 0);
         }
 
         chatsChipGroup.removeAllViews();
@@ -181,34 +185,40 @@ final class FilterScopePicker {
         chip.setOrientation(LinearLayout.HORIZONTAL);
         chip.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         chip.setGravity(Gravity.CENTER_VERTICAL);
-        chip.setPadding(dp(activity, 10), dp(activity, 5), dp(activity, 8), dp(activity, 5));
+        chip.setMinimumHeight(dp(activity, 40));
+        chip.setPaddingRelative(dp(activity, 12), dp(activity, 8), dp(activity, 10), dp(activity, 8));
 
-        int r = Color.red(p.accentBlue);
-        int g = Color.green(p.accentBlue);
-        int b = Color.blue(p.accentBlue);
+        int chipBgCol = ContrastGuard.withAlpha(p.accentBlue, p.light ? 24 : 40);
+        int chipStrokeCol = ContrastGuard.withAlpha(p.accentBlue, p.light ? 88 : 115);
+        int effBg = ContrastGuard.compositeOver(chipBgCol, p.cardFillTop);
+        int safeAccentFg = ContrastGuard.ensureContrast(
+                p.tokens.accentText, effBg, ContrastGuard.MIN_TEXT_CONTRAST);
+
         float radius = dp(activity, 16);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(radius);
-        bg.setColor(Color.argb(p.light ? 24 : 40, r, g, b));
-        bg.setStroke(dp(activity, 1), Color.argb(p.light ? 88 : 115, r, g, b));
+        bg.setColor(chipBgCol);
+        bg.setStroke(dp(activity, 1), chipStrokeCol);
         chip.setBackground(bg);
         chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
         UiDesign.attachPressScale(chip);
 
         TextView labelTv = new TextView(activity);
         labelTv.setText(truncate(title, 22));
-        labelTv.setTextColor(p.accentBlue);
+        labelTv.setTextColor(safeAccentFg);
         labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         labelTv.setTypeface(mediumTf);
         labelTv.setSingleLine(true);
+        labelTv.setEllipsize(TextUtils.TruncateAt.END);
+        labelTv.setMaxWidth(dp(activity, 200));
 
         TextView removeTv = new TextView(activity);
         removeTv.setText("\u00D7");
-        removeTv.setTextColor(Color.argb(p.light ? 190 : 210, r, g, b));
-        removeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        removeTv.setTextColor(safeAccentFg);
+        removeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
         removeTv.setTypeface(mediumTf);
         LinearLayout.LayoutParams xLp = wrapWrap();
-        xLp.setMarginStart(dp(activity, 5));
+        xLp.setMarginStart(dp(activity, 6));
 
         chip.addView(labelTv, wrapWrap());
         chip.addView(removeTv, xLp);
@@ -221,22 +231,28 @@ final class FilterScopePicker {
     }
 
     private View buildAddChatChip() {
+        int bgCol = ContrastGuard.withAlpha(p.accentBlue, p.light ? 12 : 22);
+        int strokeCol = ContrastGuard.withAlpha(p.accentBlue, p.light ? 105 : 130);
+        int effBg = ContrastGuard.compositeOver(bgCol, p.cardFillTop);
+        int safeAccentFg = ContrastGuard.ensureContrast(
+                p.tokens.accentText, effBg, ContrastGuard.MIN_TEXT_CONTRAST);
+
         TextView btn = new TextView(activity);
         btn.setText("+ " + Translator.get(Keys.FilterAddChats));
-        btn.setTextColor(p.accentBlue);
+        btn.setTextColor(safeAccentFg);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         btn.setTypeface(mediumTf);
+        btn.setGravity(Gravity.CENTER);
         btn.setSingleLine(true);
-        btn.setPadding(dp(activity, 12), dp(activity, 6), dp(activity, 12), dp(activity, 6));
+        btn.setEllipsize(TextUtils.TruncateAt.END);
+        btn.setMinimumHeight(dp(activity, 40));
+        btn.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8));
 
-        int r = Color.red(p.accentBlue);
-        int g = Color.green(p.accentBlue);
-        int b = Color.blue(p.accentBlue);
         float radius = dp(activity, 16);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(radius);
-        bg.setColor(Color.argb(p.light ? 10 : 20, r, g, b));
-        bg.setStroke(dp(activity, 1), Color.argb(p.light ? 105 : 130, r, g, b));
+        bg.setColor(bgCol);
+        bg.setStroke(dp(activity, 1), strokeCol);
         btn.setBackground(bg);
         btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
         UiDesign.attachPressScale(btn);
@@ -329,7 +345,7 @@ final class FilterScopePicker {
     }
 
     private static int dp(Context ctx, float dp) {
-        return CreditsSheet.dp(ctx, dp);
+        return UiSheetComponents.dp(ctx, dp);
     }
 
     private static LinearLayout.LayoutParams matchWrap() {

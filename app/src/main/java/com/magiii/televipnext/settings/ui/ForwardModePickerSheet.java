@@ -188,7 +188,7 @@ public final class ForwardModePickerSheet {
         titleTv.setText(title);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
         titleTv.setTypeface(mediumTf);
-        titleTv.setTextColor(isDefault ? p.accentBlue : p.textPrimary);
+        titleTv.setTextColor(isDefault ? p.tokens.accentText : p.textPrimary);
         titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         titleTv.setSingleLine(true);
@@ -203,7 +203,8 @@ public final class ForwardModePickerSheet {
             subTv.setTextColor(p.textSecondary);
             subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            subTv.setSingleLine(true);
+            subTv.setMaxLines(2);
+            subTv.setLineSpacing(UiSheetComponents.dp(activity, 1.5f), 1.0f);
             subTv.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

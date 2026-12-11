@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.HorizontalScrollView;
@@ -70,10 +71,7 @@ final class BottomBarTabsSheet {
             previewShell.setGravity(Gravity.CENTER);
             previewShell.setPadding(CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 12),
                     CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 12));
-            GradientDrawable shellBg = new GradientDrawable();
-            shellBg.setCornerRadius(CreditsSheet.dp(activity, 16));
-            shellBg.setColor(p.light ? Color.argb(22, 20, 40, 80) : Color.argb(54, 0, 0, 0));
-            previewShell.setBackground(shellBg);
+            previewShell.setBackground(UiDesign.createInsetSurfaceDrawable(p, CreditsSheet.dp(activity, 16)));
 
             LinearLayout barPill = new LinearLayout(activity);
             barPill.setOrientation(LinearLayout.HORIZONTAL);
@@ -81,13 +79,7 @@ final class BottomBarTabsSheet {
             barPill.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             barPill.setPadding(CreditsSheet.dp(activity, 6), CreditsSheet.dp(activity, 6),
                     CreditsSheet.dp(activity, 6), CreditsSheet.dp(activity, 6));
-            GradientDrawable pillBg = new GradientDrawable();
-            pillBg.setCornerRadius(CreditsSheet.dp(activity, 22));
-            pillBg.setColor(p.light ? Color.argb(235, 255, 255, 255) : Color.argb(235, 30, 34, 44));
-            pillBg.setStroke(Math.max(1, CreditsSheet.dp(activity, 0.8f)),
-                    Color.argb(p.light ? 30 : 48,
-                            Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue)));
-            barPill.setBackground(pillBg);
+            barPill.setBackground(UiDesign.createPillDrawable(p, CreditsSheet.dp(activity, 22)));
 
             previewShell.addView(barPill, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -145,7 +137,7 @@ final class BottomBarTabsSheet {
                 renderPreview(activity, p, mediumTf, barPill, hiddenBannerTv,
                         cfg, newsSupported, callsTabSupported);
                 boolean customized = cfg.isCustomized();
-                resetTv.setTextColor(customized ? p.accentBlue : p.textMuted);
+                resetTv.setTextColor(customized ? p.tokens.accentText : p.textMuted);
                 resetRow.setEnabled(customized);
                 resetRow.setClickable(customized);
                 resetRow.setAlpha(customized ? 1.0f : 0.55f);
@@ -363,7 +355,7 @@ final class BottomBarTabsSheet {
                 activeBg.setCornerRadius(CreditsSheet.dp(ctx, 16));
                 activeBg.setColor(p.accentSoft);
                 itemTv.setBackground(activeBg);
-                itemTv.setTextColor(p.accentBlue);
+                itemTv.setTextColor(p.tokens.accentText);
             } else {
                 itemTv.setTextColor(p.textPrimary);
             }
@@ -439,12 +431,14 @@ final class BottomBarTabsSheet {
 
         HorizontalScrollView scroll = new HorizontalScrollView(activity);
         scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setFillViewport(true);
         LinearLayout chipRow = new LinearLayout(activity);
         chipRow.setOrientation(LinearLayout.HORIZONTAL);
         chipRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        chipRow.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
 
         final TextView[] chipViews = new TextView[titles.length];
-        final GradientDrawable[] chipBgs = new GradientDrawable[titles.length];
+        final float chipR = CreditsSheet.dp(activity, 14);
 
         for (int i = 0; i < titles.length; i++) {
             final int val = values[i];
@@ -452,14 +446,13 @@ final class BottomBarTabsSheet {
             chip.setText(titles[i]);
             chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
             chip.setTypeface(mediumTf);
+            chip.setGravity(Gravity.CENTER);
             chip.setSingleLine(true);
-            chip.setPadding(CreditsSheet.dp(activity, 13), CreditsSheet.dp(activity, 7),
-                    CreditsSheet.dp(activity, 13), CreditsSheet.dp(activity, 7));
+            chip.setMinHeight(CreditsSheet.dp(activity, 40));
+            chip.setPadding(CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 9),
+                    CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 9));
 
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(CreditsSheet.dp(activity, 14));
-            chip.setBackground(bg);
-            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, CreditsSheet.dp(activity, 14)));
+            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipR));
             chip.setClipToOutline(true);
             UiDesign.attachPressScale(chip);
 
@@ -469,15 +462,16 @@ final class BottomBarTabsSheet {
             chipRow.addView(chip, cLp);
 
             chipViews[i] = chip;
-            chipBgs[i] = bg;
             chip.setOnClickListener(v -> {
                 if (getter.get() == val) return;
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 setter.set(val);
                 onUpdate.run();
             });
         }
 
-        scroll.addView(chipRow);
+        scroll.addView(chipRow, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         section.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         parent.addView(section, new LinearLayout.LayoutParams(
@@ -487,11 +481,17 @@ final class BottomBarTabsSheet {
             int cur = getter.get();
             for (int i = 0; i < chipViews.length; i++) {
                 boolean selected = (values[i] == cur);
-                chipViews[i].setTextColor(selected ? p.accentBlue : p.textSecondary);
-                chipBgs[i].setColor(selected ? p.accentSoft : p.divider);
-                chipBgs[i].setStroke(
-                        selected ? Math.max(1, CreditsSheet.dp(activity, 0.8f)) : 0,
-                        selected ? Color.argb(90, Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue)) : Color.TRANSPARENT);
+                chipViews[i].setTextColor(selected ? p.tokens.accentText : p.textSecondary);
+                if (selected) {
+                    GradientDrawable selBg = new GradientDrawable();
+                    selBg.setCornerRadius(chipR);
+                    selBg.setColor(p.accentSoft);
+                    selBg.setStroke(Math.max(1, CreditsSheet.dp(activity, 0.8f)),
+                            Color.argb(90, Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue)));
+                    chipViews[i].setBackground(selBg);
+                } else {
+                    chipViews[i].setBackground(UiDesign.createPillDrawable(p, chipR));
+                }
             }
         };
     }

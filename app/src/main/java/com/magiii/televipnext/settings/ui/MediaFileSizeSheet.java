@@ -77,15 +77,12 @@ final class MediaFileSizeSheet {
             previewBox.setOrientation(LinearLayout.VERTICAL);
             previewBox.setPadding(CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 12),
                     CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 12));
-            GradientDrawable previewBg = new GradientDrawable();
-            previewBg.setCornerRadius(CreditsSheet.dp(activity, 14));
-            previewBg.setColor(p.light ? Color.argb(26, 20, 40, 80) : Color.argb(60, 0, 0, 0));
-            previewBox.setBackground(previewBg);
+            previewBox.setBackground(UiDesign.createInsetSurfaceDrawable(p, CreditsSheet.dp(activity, 14)));
 
             LinearLayout badgeRow = new LinearLayout(activity);
             badgeRow.setOrientation(LinearLayout.HORIZONTAL);
             badgeRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-            badgeRow.setGravity(Gravity.CENTER_VERTICAL);
+            badgeRow.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
 
             TextView photoPill = createSamplePill(activity, mediumTf);
             TextView videoPill = createSamplePill(activity, mediumTf);
@@ -94,12 +91,14 @@ final class MediaFileSizeSheet {
             TextView stickerPill = createSamplePill(activity, mediumTf);
             HorizontalScrollView badgeScroll = new HorizontalScrollView(activity);
             badgeScroll.setHorizontalScrollBarEnabled(false);
+            badgeScroll.setFillViewport(true);
             badgeRow.addView(photoPill);
             badgeRow.addView(videoPill, pillMarginLp(activity));
             badgeRow.addView(gifPill, pillMarginLp(activity));
             badgeRow.addView(docPill, pillMarginLp(activity));
             badgeRow.addView(stickerPill, pillMarginLp(activity));
-            badgeScroll.addView(badgeRow);
+            badgeScroll.addView(badgeRow, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             previewBox.addView(badgeScroll);
 
             TextView inlineVoiceTv = createInlinePreviewText(activity, p, rtl);
@@ -145,7 +144,7 @@ final class MediaFileSizeSheet {
                     activity, p, mediumTf, Translator.get(Keys.MediaFileSizeTypes),
                     Color.rgb(42, 133, 255), UiDesign.ICON_MEDIA));
 
-            Runnable refreshAll = () -> {
+            Runnable renderUi = () -> {
                 MediaFileSizeConfig.Config cfg = MediaFileSizeConfig.load();
                 previewCard.setAlpha(cfg.enabled ? 1.0f : 0.55f);
                 typesCard.setAlpha(cfg.enabled ? 1.0f : 0.55f);
@@ -165,7 +164,9 @@ final class MediaFileSizeSheet {
                 inlineRoundTv.setText(formatInlinePreview(
                         Keys.MediaFileSizeRoundVideo, "00:12", "1.2 MB",
                         cfg.isKindEnabled(MediaFileSizeConfig.KIND_ROUND_VIDEO)));
-
+            };
+            Runnable refreshAll = () -> {
+                renderUi.run();
                 if (onChanged != null) onChanged.run();
             };
 
@@ -187,7 +188,7 @@ final class MediaFileSizeSheet {
             typesLp.topMargin = CreditsSheet.dp(activity, 12);
             content.addView(typesCard, typesLp);
 
-            refreshAll.run();
+            renderUi.run();
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
@@ -216,9 +217,9 @@ final class MediaFileSizeSheet {
     private static void updateSamplePill(
             TextView tv, UiDesign.Palette p, boolean active, String sizeText) {
         tv.setText(sizeText);
-        tv.setTextColor(active ? Color.WHITE : p.textMuted);
+        tv.setTextColor(active ? Color.WHITE : p.textSecondary);
         GradientDrawable bg = (GradientDrawable) tv.getBackground();
-        bg.setColor(active ? Color.argb(150, 0, 0, 0) : p.divider);
+        bg.setColor(active ? Color.argb(175, 0, 0, 0) : p.pillFillTop);
     }
 
     private static LinearLayout.LayoutParams pillMarginLp(Context ctx) {

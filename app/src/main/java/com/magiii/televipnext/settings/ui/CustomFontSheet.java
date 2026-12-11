@@ -13,12 +13,13 @@ import android.provider.OpenableColumns;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.ui.CustomFont;
 import com.magiii.televipnext.features.ui.CustomFontConfig;
 import com.magiii.televipnext.features.ui.CustomFontValidator;
@@ -33,6 +34,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Bottom sheet for importing, previewing, and managing Custom App Fonts ({@code .ttf} / {@code .otf})
@@ -49,10 +52,23 @@ final class CustomFontSheet {
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
             Handler mainHandler = new Handler(Looper.getMainLooper());
+            Runnable[] hideToastHolder = new Runnable[1];
+            AtomicBoolean dismissed = new AtomicBoolean(false);
+            AtomicInteger previewGen = new AtomicInteger(0);
 
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.CustomAppFont), 0.90f, 680)
                     .setFixedHeight(true);
+            TextView toastView = sheet.attachToastOverlay();
+            sheet.dialog.setOnDismissListener(d -> {
+                dismissed.set(true);
+                previewGen.incrementAndGet();
+                UiFilePicker.clearPendingCallback();
+                if (hideToastHolder[0] != null) {
+                    mainHandler.removeCallbacks(hideToastHolder[0]);
+                    hideToastHolder[0] = null;
+                }
+            });
             LinearLayout content = sheet.content;
 
             final CustomFontConfig.State state = CustomFontConfig.load(activity).copy();
@@ -61,13 +77,15 @@ final class CustomFontSheet {
             if (CustomFontConfig.consumeBootFallbackNotice(activity)) {
                 TextView warnTv = new TextView(activity);
                 warnTv.setText(Translator.get(Keys.CustomFontBootFallback));
-                warnTv.setTextColor(Color.rgb(229, 72, 77));
+                warnTv.setTextColor(p.tokens.dangerRed);
                 warnTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                warnTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                warnTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 warnTv.setPadding(CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 10),
                         CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 10));
                 GradientDrawable wbg = new GradientDrawable();
                 wbg.setCornerRadius(CreditsSheet.dp(activity, 12));
-                wbg.setColor(Color.argb(26, 229, 72, 77));
+                wbg.setColor(ContrastGuard.withAlpha(p.tokens.dangerRed, p.light ? 26 : 38));
                 warnTv.setBackground(wbg);
                 LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -91,7 +109,7 @@ final class CustomFontSheet {
 
             TextView prevHeader = new TextView(activity);
             prevHeader.setText(Translator.get(Keys.CustomFontPreviewTitle));
-            prevHeader.setTextColor(p.accentBlue);
+            prevHeader.setTextColor(p.tokens.accentText);
             prevHeader.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             prevHeader.setTypeface(mediumTf);
             prevHeader.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -131,7 +149,7 @@ final class CustomFontSheet {
                     boolean set = infos[i].isSet();
                     if (slotVals[i] != null) {
                         slotVals[i].setText(set ? infos[i].displayName : Translator.get(Keys.CustomFontSystemDefault));
-                        slotVals[i].setTextColor(set ? p.accentBlue : p.textSecondary);
+                        slotVals[i].setTextColor(set ? p.tokens.accentText : p.textSecondary);
                     }
                     if (slotClears[i] != null) {
                         slotClears[i].setVisibility(set ? View.VISIBLE : View.GONE);
@@ -142,30 +160,50 @@ final class CustomFontSheet {
                 }
                 slotsCard.setAlpha(state.enabled || !state.hasAnyFont() ? 1.0f : 0.72f);
 
-                // Refresh Live Preview Card directly from disk/loaded typefaces
-                CustomFont.runWithoutOverride(() -> {
-                    Typeface reg = null, bold = null, ital = null, mono = null;
-                    if (state.enabled && state.hasAnyFont()) {
-                        File rf = CustomFontConfig.resolveSlotFile(activity, state.regular);
-                        File bf = CustomFontConfig.resolveSlotFile(activity, state.bold);
-                        File itf = CustomFontConfig.resolveSlotFile(activity, state.italic);
-                        File mf = CustomFontConfig.resolveSlotFile(activity, state.mono);
-                        if (rf != null) reg = CustomFontValidator.buildTypefaceSafe(rf, null);
-                        if (bf != null) bold = CustomFontValidator.buildTypefaceSafe(bf, null);
-                        if (itf != null) ital = CustomFontValidator.buildTypefaceSafe(itf, null);
-                        if (mf != null) mono = CustomFontValidator.buildTypefaceSafe(mf, null);
+                // Refresh Live Preview Card off the main UI thread (guarded by generation counter)
+                final int gen = previewGen.incrementAndGet();
+                final CustomFontConfig.State snap = state.copy();
+                if (!snap.enabled || !snap.hasAnyFont()) {
+                    CustomFont.runWithoutOverride(() -> {
+                        prevReg.setTypeface(Typeface.DEFAULT);
+                        prevBold.setTypeface(Typeface.DEFAULT_BOLD);
+                        prevItalic.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.ITALIC));
+                        prevMono.setTypeface(Typeface.MONOSPACE);
+                    });
+                    return;
+                }
+                MessageStorage.getStorage().post(() -> {
+                    final Typeface[] loaded = new Typeface[4];
+                    CustomFont.runWithoutOverride(() -> {
+                        File rf = CustomFontConfig.resolveSlotFile(activity, snap.regular);
+                        File bf = CustomFontConfig.resolveSlotFile(activity, snap.bold);
+                        File itf = CustomFontConfig.resolveSlotFile(activity, snap.italic);
+                        File mf = CustomFontConfig.resolveSlotFile(activity, snap.mono);
+                        Typeface reg = rf != null ? CustomFontValidator.buildTypefaceSafe(rf, null) : null;
+                        Typeface bold = bf != null ? CustomFontValidator.buildTypefaceSafe(bf, null) : null;
+                        Typeface ital = itf != null ? CustomFontValidator.buildTypefaceSafe(itf, null) : null;
+                        Typeface mono = mf != null ? CustomFontValidator.buildTypefaceSafe(mf, null) : null;
                         if (bold == null && reg != null) {
-                            if (state.regular.variableFont && rf != null) {
+                            if (snap.regular.variableFont && rf != null) {
                                 bold = CustomFontValidator.buildTypefaceSafe(rf, "'wght' 600");
                             }
                             if (bold == null) bold = Typeface.create(reg, Typeface.BOLD);
                         }
                         if (ital == null && reg != null) ital = Typeface.create(reg, Typeface.ITALIC);
-                    }
-                    prevReg.setTypeface(reg != null ? reg : Typeface.DEFAULT);
-                    prevBold.setTypeface(bold != null ? bold : Typeface.DEFAULT_BOLD);
-                    prevItalic.setTypeface(ital != null ? ital : Typeface.create(Typeface.DEFAULT, Typeface.ITALIC));
-                    prevMono.setTypeface(mono != null ? mono : Typeface.MONOSPACE);
+                        loaded[0] = reg;
+                        loaded[1] = bold;
+                        loaded[2] = ital;
+                        loaded[3] = mono;
+                    });
+                    mainHandler.post(() -> {
+                        if (dismissed.get() || gen != previewGen.get() || activity.isFinishing()) return;
+                        CustomFont.runWithoutOverride(() -> {
+                            prevReg.setTypeface(loaded[0] != null ? loaded[0] : Typeface.DEFAULT);
+                            prevBold.setTypeface(loaded[1] != null ? loaded[1] : Typeface.DEFAULT_BOLD);
+                            prevItalic.setTypeface(loaded[2] != null ? loaded[2] : Typeface.create(Typeface.DEFAULT, Typeface.ITALIC));
+                            prevMono.setTypeface(loaded[3] != null ? loaded[3] : Typeface.MONOSPACE);
+                        });
+                    });
                 });
             };
 
@@ -181,6 +219,7 @@ final class CustomFontSheet {
             masterRow.setOrientation(LinearLayout.HORIZONTAL);
             masterRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             masterRow.setGravity(Gravity.CENTER_VERTICAL);
+            masterRow.setMinimumHeight(CreditsSheet.dp(activity, 50));
             masterRow.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12),
                     CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
             masterRow.setBackground(UiDesign.createRowRipple(p.ripple));
@@ -208,10 +247,12 @@ final class CustomFontSheet {
             }
             Runnable toggleMaster = () -> {
                 if (!state.enabled && !state.hasAnyFont()) {
-                    Toast.makeText(activity, Translator.get(Keys.CustomFontImportFirst), Toast.LENGTH_SHORT).show();
+                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                            Translator.get(Keys.CustomFontImportFirst));
                     return;
                 }
                 state.enabled = !state.enabled;
+                masterSw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 persistAndApply.run();
             };
             masterRow.setOnClickListener(v -> toggleMaster.run());
@@ -248,7 +289,7 @@ final class CustomFontSheet {
                 LinearLayout row = new LinearLayout(activity);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12),
+                row.setPaddingRelative(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12),
                         CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 12));
                 row.setBackground(UiDesign.createRowRipple(p.ripple));
 
@@ -274,10 +315,12 @@ final class CustomFontSheet {
 
                 TextView clearBtn = new TextView(activity);
                 clearBtn.setText("\u00D7");
-                clearBtn.setTextColor(Color.rgb(229, 72, 77));
+                clearBtn.setTextColor(p.tokens.dangerRed);
                 clearBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f);
-                clearBtn.setPadding(CreditsSheet.dp(activity, 10), CreditsSheet.dp(activity, 4),
-                        CreditsSheet.dp(activity, 10), CreditsSheet.dp(activity, 4));
+                clearBtn.setGravity(Gravity.CENTER);
+                clearBtn.setMinWidth(CreditsSheet.dp(activity, 40));
+                clearBtn.setMinHeight(CreditsSheet.dp(activity, 40));
+                clearBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, CreditsSheet.dp(activity, 10)));
                 clearBtn.setOnClickListener(v -> {
                     CustomFontConfig.SlotInfo slot = getSlot(state, idx);
                     deleteSlotFile(activity, slot);
@@ -291,24 +334,29 @@ final class CustomFontSheet {
 
                 TextView pickBtn = new TextView(activity);
                 pickBtn.setText(Translator.get(Keys.CustomFontImportBtn));
-                pickBtn.setTextColor(p.accentBlue);
+                pickBtn.setTextColor(p.tokens.accentText);
                 pickBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
                 pickBtn.setTypeface(mediumTf);
+                pickBtn.setGravity(Gravity.CENTER);
+                pickBtn.setMinHeight(CreditsSheet.dp(activity, 40));
+                float pickRadius = CreditsSheet.dp(activity, 9);
                 GradientDrawable pbg = new GradientDrawable();
-                pbg.setCornerRadius(CreditsSheet.dp(activity, 9));
+                pbg.setCornerRadius(pickRadius);
                 pbg.setColor(p.accentSoft);
                 pickBtn.setBackground(pbg);
-                pickBtn.setPadding(CreditsSheet.dp(activity, 10), CreditsSheet.dp(activity, 6),
-                        CreditsSheet.dp(activity, 10), CreditsSheet.dp(activity, 6));
+                pickBtn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, pickRadius));
+                pickBtn.setPadding(CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 8),
+                        CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 8));
                 UiDesign.attachPressScale(pickBtn);
 
                 View.OnClickListener pickListener = v -> UiFilePicker.openDocument(activity, "*/*", null, uri -> {
                     if (uri == null) return;
                     MessageStorage.getStorage().post(() -> importFontFromUri(
                             activity, uri, slotFileNames[idx], (ok, displayName, isVar) -> mainHandler.post(() -> {
-                                if (activity.isFinishing()) return;
+                                if (dismissed.get() || activity.isFinishing()) return;
                                 if (!ok) {
-                                    Toast.makeText(activity, Translator.get(Keys.CustomFontInvalidFile), Toast.LENGTH_LONG).show();
+                                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                                            Translator.get(Keys.CustomFontInvalidFile));
                                     return;
                                 }
                                 CustomFontConfig.SlotInfo slot = getSlot(state, idx);
@@ -317,7 +365,8 @@ final class CustomFontSheet {
                                 slot.variableFont = isVar;
                                 state.enabled = true;
                                 persistAndApply.run();
-                                Toast.makeText(activity, Translator.get(Keys.CustomFontAppliedToast), Toast.LENGTH_SHORT).show();
+                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                                        Translator.get(Keys.CustomFontAppliedToast));
                             })));
                 });
                 row.setOnClickListener(pickListener);
@@ -325,9 +374,12 @@ final class CustomFontSheet {
 
                 LinearLayout.LayoutParams slotTextLp = new LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                slotTextLp.rightMargin = CreditsSheet.dp(activity, 8);
+                slotTextLp.setMarginEnd(CreditsSheet.dp(activity, 8));
+                LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(
+                        CreditsSheet.dp(activity, 40), CreditsSheet.dp(activity, 40));
+                clearLp.setMarginEnd(CreditsSheet.dp(activity, 6));
                 row.addView(textCol, slotTextLp);
-                row.addView(clearBtn);
+                row.addView(clearBtn, clearLp);
                 row.addView(pickBtn);
                 slotsCard.addView(row, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -340,26 +392,38 @@ final class CustomFontSheet {
             TextView resetBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
                     Translator.get(Keys.CustomFontResetAll), UiSheetComponents.BUTTON_DANGER);
             resetBtn.setOnClickListener(v -> {
-                deleteSlotFile(activity, state.regular);
-                deleteSlotFile(activity, state.bold);
-                deleteSlotFile(activity, state.italic);
-                deleteSlotFile(activity, state.mono);
-                state.enabled = false;
-                state.regular = new CustomFontConfig.SlotInfo();
-                state.bold = new CustomFontConfig.SlotInfo();
-                state.italic = new CustomFontConfig.SlotInfo();
-                state.mono = new CustomFontConfig.SlotInfo();
-                persistAndApply.run();
+                if (!state.hasAnyFont()) return;
+                new UiDialog.Builder(activity)
+                        .setTitle(Translator.get(Keys.CustomFontResetAll))
+                        .setMessage(Translator.get(Keys.CustomAppFontHint))
+                        .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
+                            if (dismissed.get()) return;
+                            deleteSlotFile(activity, state.regular);
+                            deleteSlotFile(activity, state.bold);
+                            deleteSlotFile(activity, state.italic);
+                            deleteSlotFile(activity, state.mono);
+                            state.enabled = false;
+                            state.regular = new CustomFontConfig.SlotInfo();
+                            state.bold = new CustomFontConfig.SlotInfo();
+                            state.italic = new CustomFontConfig.SlotInfo();
+                            state.mono = new CustomFontConfig.SlotInfo();
+                            persistAndApply.run();
+                        })
+                        .setNegativeButton(Translator.get(Keys.Cancel), null)
+                        .show();
             });
 
             TextView restartBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
                     Translator.get(Keys.RestartApp), UiSheetComponents.BUTTON_PRIMARY);
+            restartBtn.setTextColor(p.tokens.onAccentText);
             restartBtn.setOnClickListener(v -> RestartTrampolineActivity.restartHost(activity));
 
-            LinearLayout.LayoutParams r1 = new LinearLayout.LayoutParams(0, CreditsSheet.dp(activity, 42), 1f);
-            r1.rightMargin = CreditsSheet.dp(activity, 8);
+            LinearLayout.LayoutParams r1 = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            r1.setMarginEnd(CreditsSheet.dp(activity, 8));
             footer.addView(resetBtn, r1);
-            footer.addView(restartBtn, new LinearLayout.LayoutParams(0, CreditsSheet.dp(activity, 42), 1f));
+            footer.addView(restartBtn, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             content.addView(footer, topMarginLp(activity, 12));
 
             refreshUi.run();

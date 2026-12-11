@@ -96,7 +96,7 @@ final class SupportedClientsSheet {
                 activity, p, mediumTf, title, badgeColor, UiDesign.ICON_DEVICES);
         TextView countPill = createPill(
                 activity, mediumTf, String.valueOf(clients.size()), 12f,
-                p.accentBlue, p.accentSoft, 0, 9, 3, 10);
+                p.tokens.accentText, p.accentSoft, 0, 9, 3, 10);
         View spacer = new View(activity);
         if (rtl) {
             headerRow.addView(countPill, 0, new LinearLayout.LayoutParams(
@@ -143,7 +143,7 @@ final class SupportedClientsSheet {
 
         TextView orb = new TextView(activity);
         orb.setText(CreditsSheet.extractInitial(name, pkg));
-        orb.setTextColor(p.usesSolidBadges ? Color.WHITE : avatarBg);
+        orb.setTextColor(CreditsSheet.monogramTextColor(p, avatarBg));
         orb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
         orb.setTypeface(boldTf);
         orb.setGravity(Gravity.CENTER);
@@ -172,7 +172,7 @@ final class SupportedClientsSheet {
                 ? createPill(activity, mediumTf, variant, 10.5f, p.textSecondary, p.nativeMutedPillBg, 0, 7, 1.5f, 7)
                 : null;
         ImageView checkBadge = active
-                ? createCheckCircleBadge(activity, p.accentBlue)
+                ? createCheckCircleBadge(activity, p)
                 : null;
 
         LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(
@@ -228,11 +228,11 @@ final class SupportedClientsSheet {
         String maxVer = client.getMaxTestedVersion();
         boolean hasMax = !maxVer.isEmpty();
         String verLabel = hasMax
-                ? String.format(Translator.get(Keys.SupportedClientsUpTo), maxVer)
+                ? Translator.get(Keys.SupportedClientsUpTo, maxVer)
                 : Translator.get(Keys.SupportedClientsAuto);
         TextView verPill = createPill(
                 activity, mediumTf, verLabel, 11.5f,
-                hasMax ? p.accentBlue : p.textSecondary,
+                hasMax ? p.tokens.accentText : p.textSecondary,
                 hasMax ? p.accentSoft : p.nativeMutedPillBg,
                 0, 9, 3.5f, 9);
 
@@ -259,20 +259,20 @@ final class SupportedClientsSheet {
                 cm.setPrimaryClip(ClipData.newPlainText("Client Package", pkg));
             }
             UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                    String.format(Translator.get(Keys.CopiedItem), pkg));
+                    Translator.get(Keys.CopiedItem, pkg));
         });
         return row;
     }
 
-    private static ImageView createCheckCircleBadge(Activity activity, int circleColor) {
+    private static ImageView createCheckCircleBadge(Activity activity, UiDesign.Palette p) {
         ImageView iv = new ImageView(activity);
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(circleColor);
+        bg.setColor(p.accentBlue);
         iv.setBackground(bg);
         int pad = CreditsSheet.dp(activity, 3);
         iv.setPadding(pad, pad, pad, pad);
-        iv.setImageDrawable(UiDesign.UiIcons.checkIcon(Color.WHITE));
+        iv.setImageDrawable(UiDesign.UiIcons.checkIcon(p.tokens.onAccentText));
         return iv;
     }
 
@@ -293,6 +293,7 @@ final class SupportedClientsSheet {
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp);
         tv.setTypeface(tf);
         tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
         tv.setPadding(CreditsSheet.dp(activity, padHDp), CreditsSheet.dp(activity, padVDp),
                 CreditsSheet.dp(activity, padHDp), CreditsSheet.dp(activity, padVDp));
         GradientDrawable bg = new GradientDrawable();

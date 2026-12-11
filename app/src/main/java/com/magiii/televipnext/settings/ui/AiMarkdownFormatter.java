@@ -1,6 +1,11 @@
 package com.magiii.televipnext.settings.ui;
 
+import android.content.Context;
+import android.content.Intent;
+import android.content.res.Resources;
 import android.graphics.Typeface;
+import android.net.Uri;
+import android.os.Build;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
@@ -15,9 +20,12 @@ import android.text.style.StyleSpan;
 import android.text.style.TypefaceSpan;
 import android.view.View;
 
+import com.magiii.televipnext.design.tokens.ContrastGuard;
+
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
@@ -35,7 +43,7 @@ public final class AiMarkdownFormatter {
 
     private static final Pattern CITATION_PATTERN = Pattern.compile("\\[#(\\d{1,10})]");
     private static final Pattern NUMBERED_LIST_PATTERN = Pattern.compile("^\\s*(\\d+)\\.\\s+(.*)$");
-    private static final Pattern BULLET_LIST_PATTERN = Pattern.compile("^\\s*[-*•]\\s+(.*)$");
+    private static final Pattern BULLET_LIST_PATTERN = Pattern.compile("^\\s*[-*\u2022]\\s+(.*)$");
     private static final Pattern HEADING_PATTERN = Pattern.compile("^(#{1,3})\\s+(.*)$");
 
     public enum BlockType {
@@ -308,6 +316,66 @@ public final class AiMarkdownFormatter {
         return true;
     }
 
+    /**
+     * Validates a Markdown link URL so only safe external/Telegram schemes ({@code http},
+     * {@code https}, {@code tg}) become clickable links (pure-Java, JVM testable).
+     */
+    public static String resolveSafeLinkUrl(String rawUrl) {
+        if (rawUrl == null) return null;
+        String trimmed = rawUrl.trim();
+        if (trimmed.isEmpty()) return null;
+        for (int i = 0; i < trimmed.length(); i++) {
+            char ch = trimmed.charAt(i);
+            if (ch <= 0x20 || ch == 0x7F) return null;
+        }
+        int colon = trimmed.indexOf(':');
+        if (colon <= 0) return null;
+        String scheme = trimmed.substring(0, colon).toLowerCase(Locale.US);
+        if ("http".equals(scheme) || "https".equals(scheme)) {
+            int prefixLen = scheme.length() + 3;
+            if (!trimmed.regionMatches(true, 0, scheme + "://", 0, prefixLen)) {
+                return null;
+            }
+            if (prefixLen >= trimmed.length()) return null;
+            char hostStart = trimmed.charAt(prefixLen);
+            if (hostStart == '/' || hostStart == '?' || hostStart == '#') return null;
+            return trimmed;
+        }
+        if ("tg".equals(scheme)) {
+            if (!trimmed.regionMatches(true, 0, "tg://", 0, 5) || trimmed.length() <= 5) {
+                return null;
+            }
+            return trimmed;
+        }
+        return null;
+    }
+
+    /**
+     * Derives the citation badge background from the active palette accent color (JVM testable).
+     */
+    static int resolveCitationBg(int accentColor, boolean light) {
+        return ContrastGuard.withAlpha(accentColor, light ? 34 : 52);
+    }
+
+    /**
+     * Converts a dp measurement to pixels with safe fallback density for host JVM tests.
+     */
+    static int dpToPx(float dp, float density) {
+        float safeDensity = (!Float.isNaN(density) && !Float.isInfinite(density) && density > 0f)
+                ? density : 1f;
+        return Math.max(0, Math.round(dp * safeDensity));
+    }
+
+    static float resolveDisplayDensity() {
+        try {
+            Resources res = Resources.getSystem();
+            if (res != null && res.getDisplayMetrics() != null && res.getDisplayMetrics().density > 0f) {
+                return res.getDisplayMetrics().density;
+            }
+        } catch (Throwable ignored) {}
+        return 1f;
+    }
+
     public static final class Segment {
         public final boolean isCode;
         public final List<Block> proseBlocks;
@@ -363,22 +431,45 @@ public final class AiMarkdownFormatter {
             String markdown,
             UiDesign.Palette palette,
             IntConsumer onCitationClick) {
+        return format(markdown, palette, onCitationClick, resolveDisplayDensity());
+    }
+
+    public static SpannableStringBuilder format(
+            String markdown,
+            UiDesign.Palette palette,
+            IntConsumer onCitationClick,
+            float density) {
         if (markdown == null || markdown.isEmpty()) return new SpannableStringBuilder();
-        return formatBlocks(parseBlocks(markdown), palette, onCitationClick);
+        return formatBlocks(parseBlocks(markdown), palette, onCitationClick, density);
     }
 
     public static SpannableStringBuilder formatBlocks(
             List<Block> blocks,
             UiDesign.Palette palette,
             IntConsumer onCitationClick) {
+        return formatBlocks(blocks, palette, onCitationClick, resolveDisplayDensity());
+    }
+
+    public static SpannableStringBuilder formatBlocks(
+            List<Block> blocks,
+            UiDesign.Palette palette,
+            IntConsumer onCitationClick,
+            float density) {
         SpannableStringBuilder sb = new SpannableStringBuilder();
         if (blocks == null || blocks.isEmpty()) return sb;
 
+        float safeDensity = (!Float.isNaN(density) && !Float.isInfinite(density) && density > 0f)
+                ? density : resolveDisplayDensity();
         boolean light = palette == null || palette.light;
-        int accent = palette != null ? palette.accentBlue : 0xFF1C80E8;
+        int accentBase = palette != null
+                ? (palette.tokens != null ? palette.tokens.accentBlue : palette.accentBlue)
+                : 0xFF1C80E8;
+        int accentText = palette != null
+                ? (palette.tokens != null ? palette.tokens.accentText : palette.accentBlue)
+                : 0xFF1C80E8;
         int muted = palette != null ? palette.textSecondary : (light ? 0xFF647080 : 0xFF94A3B8);
         int codeBg = light ? 0x1A0F172A : 0x2EFFFFFF;
-        int citationBg = light ? 0x221C80E8 : 0x33409CFF;
+        int citationBg = resolveCitationBg(accentBase, light);
 
         for (int bIdx = 0; bIdx < blocks.size(); bIdx++) {
             Block b = blocks.get(bIdx);
@@ -395,7 +486,7 @@ public final class AiMarkdownFormatter {
                 case HEADING_1:
                 case HEADING_2:
                 case HEADING_3: {
-                    appendInline(sb, b.text, accent, codeBg, citationBg, onCitationClick);
+                    appendInline(sb, b.text, accentText, codeBg, citationBg, null, onCitationClick);
                     int end = sb.length();
                     float scale = b.type == BlockType.HEADING_1 ? 1.24f
                             : (b.type == BlockType.HEADING_2 ? 1.14f : 1.06f);
@@ -418,36 +509,45 @@ public final class AiMarkdownFormatter {
                     sb.setSpan(new TypefaceSpan("monospace"), codeStart, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     sb.setSpan(new RelativeSizeSpan(0.90f), codeStart, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     sb.setSpan(new BackgroundColorSpan(codeBg), codeStart, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    sb.setSpan(new LeadingMarginSpan.Standard(16, 16), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    int codeIndent = dpToPx(8f, safeDensity);
+                    sb.setSpan(new LeadingMarginSpan.Standard(codeIndent, codeIndent),
+                            start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     break;
                 }
                 case QUOTE: {
-                    appendInline(sb, b.text, accent, codeBg, citationBg, onCitationClick);
+                    // Pass muted as baseTextColor so inline links and citations retain accentText contrast
+                    appendInline(sb, b.text, accentText, codeBg, citationBg, muted, onCitationClick);
                     int end = sb.length();
-                    sb.setSpan(new QuoteSpan(accent), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    sb.setSpan(new ForegroundColorSpan(muted), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    QuoteSpan quoteSpan = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                            ? new QuoteSpan(accentBase, dpToPx(3f, safeDensity), dpToPx(10f, safeDensity))
+                            : new QuoteSpan(accentBase);
+                    sb.setSpan(quoteSpan, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     sb.setSpan(new StyleSpan(Typeface.ITALIC), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     break;
                 }
                 case BULLET: {
-                    sb.append("• ");
-                    appendInline(sb, b.text, accent, codeBg, citationBg, onCitationClick);
+                    sb.append("\u2022 ");
+                    appendInline(sb, b.text, accentText, codeBg, citationBg, null, onCitationClick);
                     int end = sb.length();
-                    sb.setSpan(new LeadingMarginSpan.Standard(12, 34), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    sb.setSpan(new LeadingMarginSpan.Standard(
+                                    dpToPx(4f, safeDensity), dpToPx(16f, safeDensity)),
+                            start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     break;
                 }
                 case NUMBERED: {
                     int numStart = sb.length();
                     sb.append(b.meta).append(". ");
                     sb.setSpan(new StyleSpan(Typeface.BOLD), numStart, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    appendInline(sb, b.text, accent, codeBg, citationBg, onCitationClick);
+                    appendInline(sb, b.text, accentText, codeBg, citationBg, null, onCitationClick);
                     int end = sb.length();
-                    sb.setSpan(new LeadingMarginSpan.Standard(10, 38), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    sb.setSpan(new LeadingMarginSpan.Standard(
+                                    dpToPx(4f, safeDensity), dpToPx(20f, safeDensity)),
+                            start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     break;
                 }
                 case PARAGRAPH:
                 default:
-                    appendInline(sb, b.text, accent, codeBg, citationBg, onCitationClick);
+                    appendInline(sb, b.text, accentText, codeBg, citationBg, null, onCitationClick);
                     break;
             }
         }
@@ -457,9 +557,10 @@ public final class AiMarkdownFormatter {
     private static void appendInline(
             SpannableStringBuilder sb,
             String text,
-            int accent,
+            int accentText,
             int codeBg,
             int citationBg,
+            Integer baseTextColor,
             IntConsumer onCitationClick) {
         List<InlineSpanToken> tokens = parseInline(text);
         for (InlineSpanToken tok : tokens) {
@@ -467,18 +568,34 @@ public final class AiMarkdownFormatter {
             switch (tok.kind) {
                 case BOLD:
                     sb.append(tok.text);
+                    if (baseTextColor != null) {
+                        sb.setSpan(new ForegroundColorSpan(baseTextColor), s, sb.length(),
+                                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    }
                     sb.setSpan(new StyleSpan(Typeface.BOLD), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     break;
                 case ITALIC:
                     sb.append(tok.text);
+                    if (baseTextColor != null) {
+                        sb.setSpan(new ForegroundColorSpan(baseTextColor), s, sb.length(),
+                                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    }
                     sb.setSpan(new StyleSpan(Typeface.ITALIC), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     break;
                 case STRIKE:
                     sb.append(tok.text);
+                    if (baseTextColor != null) {
+                        sb.setSpan(new ForegroundColorSpan(baseTextColor), s, sb.length(),
+                                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    }
                     sb.setSpan(new StrikethroughSpan(), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     break;
                 case CODE:
                     sb.append(' ').append(tok.text).append(' ');
+                    if (baseTextColor != null) {
+                        sb.setSpan(new ForegroundColorSpan(baseTextColor), s, sb.length(),
+                                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    }
                     sb.setSpan(new TypefaceSpan("monospace"), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     sb.setSpan(new RelativeSizeSpan(0.90f), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     sb.setSpan(new BackgroundColorSpan(codeBg), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -502,22 +619,50 @@ public final class AiMarkdownFormatter {
 
                             @Override
                             public void updateDrawState(TextPaint ds) {
-                                ds.setColor(accent);
+                                ds.setColor(accentText);
                                 ds.setUnderlineText(false);
                             }
                         }, s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     } else {
-                        sb.setSpan(new ForegroundColorSpan(accent), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        sb.setSpan(new ForegroundColorSpan(accentText), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     }
                     break;
                 }
-                case LINK:
+                case LINK: {
                     sb.append(tok.text);
-                    sb.setSpan(new ForegroundColorSpan(accent), s, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    int e = sb.length();
+                    final String safeUrl = resolveSafeLinkUrl(tok.meta);
+                    if (safeUrl != null) {
+                        sb.setSpan(new ClickableSpan() {
+                            @Override
+                            public void onClick(View widget) {
+                                if (widget == null) return;
+                                try {
+                                    Context ctx = widget.getContext();
+                                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl));
+                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                    ctx.startActivity(intent);
+                                } catch (Throwable ignored) {}
+                            }
+
+                            @Override
+                            public void updateDrawState(TextPaint ds) {
+                                ds.setColor(accentText);
+                                ds.setUnderlineText(true);
+                            }
+                        }, s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    } else if (baseTextColor != null) {
+                        sb.setSpan(new ForegroundColorSpan(baseTextColor), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    }
                     break;
+                }
                 case PLAIN:
                 default:
                     sb.append(tok.text);
+                    if (baseTextColor != null) {
+                        sb.setSpan(new ForegroundColorSpan(baseTextColor), s, sb.length(),
+                                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    }
                     break;
             }
         }

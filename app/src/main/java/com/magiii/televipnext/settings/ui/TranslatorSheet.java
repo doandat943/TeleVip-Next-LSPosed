@@ -11,13 +11,17 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
@@ -31,6 +35,8 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -44,20 +50,36 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class TranslatorSheet {
 
-    private static final int ERROR_COLOR_LIGHT = 0xFFD93025;
-    private static final int ERROR_COLOR_DARK = 0xFFFF6B6B;
-    private static final int SUCCESS_COLOR_LIGHT = 0xFF15803D;
-    private static final int SUCCESS_COLOR_DARK = 0xFF4ADE80;
-
-    private static final String[] OPENAI_MODEL_PRESETS = new String[]{
-            "gpt-4o-mini", "deepseek-chat", "gemini-2.5-flash"
-    };
-
     private static final ExecutorService TEST_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "tv-translator-test");
         t.setDaemon(true);
         return t;
     });
+
+    /**
+     * Card container that dims and blocks interaction/focus when the master switch is OFF
+     * without blocking vertical scrolling on the parent {@link android.widget.ScrollView}.
+     */
+    private static final class GatedCardLayout extends LinearLayout {
+        private boolean interactionEnabled = true;
+
+        GatedCardLayout(Context ctx) {
+            super(ctx);
+        }
+
+        void setInteractionEnabled(boolean enabled) {
+            this.interactionEnabled = enabled;
+            setAlpha(enabled ? 1.0f : 0.48f);
+            setDescendantFocusability(enabled
+                    ? ViewGroup.FOCUS_AFTER_DESCENDANTS
+                    : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent ev) {
+            return !interactionEnabled || super.onInterceptTouchEvent(ev);
+        }
+    }
 
     private TranslatorSheet() {}
 
@@ -72,8 +94,8 @@ public final class TranslatorSheet {
         try {
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
-            int errorColor = p.light ? ERROR_COLOR_LIGHT : ERROR_COLOR_DARK;
-            int successColor = p.light ? SUCCESS_COLOR_LIGHT : SUCCESS_COLOR_DARK;
+            int errorColor = p.tokens.dangerRed;
+            int successColor = p.tokens.successGreen;
             Handler mainHandler = new Handler(Looper.getMainLooper());
             Runnable[] hideToastHolder = new Runnable[1];
             AtomicBoolean dismissed = new AtomicBoolean(false);
@@ -94,23 +116,47 @@ public final class TranslatorSheet {
                 if (dismissed.get() || msg == null || msg.trim().isEmpty()) return;
                 mainHandler.post(() -> {
                     if (dismissed.get()) return;
-                    if (hideToastHolder[0] != null) mainHandler.removeCallbacks(hideToastHolder[0]);
-                    toastView.setText(msg);
-                    GradientDrawable bg = new GradientDrawable();
-                    bg.setCornerRadius(dp(activity, 14));
-                    bg.setColor(isErr ? errorColor : (p.light ? 0xFF1E293B : 0xFF334155));
-                    toastView.setBackground(bg);
-                    toastView.setTextColor(Color.WHITE);
-                    toastView.setVisibility(View.VISIBLE);
-                    toastView.setAlpha(0f);
-                    toastView.animate().alpha(1f).setDuration(150).start();
-                    hideToastHolder[0] = () -> toastView.animate().alpha(0f).setDuration(180)
-                            .withEndAction(() -> toastView.setVisibility(View.GONE)).start();
-                    mainHandler.postDelayed(hideToastHolder[0], 2200);
+                    toastView.animate().cancel();
+                    if (hideToastHolder[0] != null) {
+                        mainHandler.removeCallbacks(hideToastHolder[0]);
+                        hideToastHolder[0] = null;
+                    }
+                    if (Boolean.TRUE.equals(isErr)) {
+                        GradientDrawable bg = new GradientDrawable();
+                        bg.setCornerRadius(dp(activity, 20));
+                        bg.setColor(errorColor);
+                        toastView.setBackground(bg);
+                        toastView.setTextColor(ContrastGuard.bestOnColor(errorColor));
+                        int slidePx = dp(activity, 12);
+                        toastView.setText(msg);
+                        toastView.setVisibility(View.VISIBLE);
+                        toastView.setAlpha(0f);
+                        toastView.setTranslationY(slidePx);
+                        toastView.animate()
+                                .alpha(1f)
+                                .translationY(0f)
+                                .setDuration(180)
+                                .start();
+                        Runnable hide = () -> {
+                            if (dismissed.get()) return;
+                            toastView.animate()
+                                    .alpha(0f)
+                                    .translationY(slidePx)
+                                    .setDuration(160)
+                                    .withEndAction(() -> toastView.setVisibility(View.GONE))
+                                    .start();
+                        };
+                        hideToastHolder[0] = hide;
+                        mainHandler.postDelayed(hide, 2200L);
+                    } else {
+                        toastView.setBackground(UiDesign.createFloatingToastDrawable(p, dp(activity, 20)));
+                        toastView.setTextColor(Color.WHITE);
+                        UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
+                    }
                 });
             };
 
-            // Mutable references for dynamic credential fields so Save & Live Test always read latest edits
+            // Mutable references for dynamic credential fields so Save, toggles & Live Test never lose unsaved edits
             final EditText[] deeplKeyEtRef = new EditText[1];
             final EditText[] deeplUrlEtRef = new EditText[1];
             final EditText[] openaiPromptEtRef = new EditText[1];
@@ -137,34 +183,43 @@ public final class TranslatorSheet {
                 }
             };
 
-            // 1. Master Toggle Card
-            LinearLayout toggleCard = createCard(activity, p);
+            // 1. Master Toggle Card (built once so PillSwitchView animates smoothly)
+            LinearLayout toggleCard = UiSheetComponents.createCard(activity, p);
             content.addView(toggleCard, matchWrap());
 
             // 2. Provider Picker Card
-            LinearLayout providerCard = createCard(activity, p);
+            GatedCardLayout providerCard = createGatedCard(activity, p);
             LinearLayout.LayoutParams cardGap = matchWrap();
             cardGap.topMargin = dp(activity, 12);
             content.addView(providerCard, cardGap);
 
             // 3. Dynamic Credentials Card (DeepL / OpenAI only)
-            LinearLayout credsCard = createCard(activity, p);
+            GatedCardLayout credsCard = createGatedCard(activity, p);
             LinearLayout.LayoutParams credsLp = matchWrap();
             credsLp.topMargin = dp(activity, 12);
             content.addView(credsCard, credsLp);
 
-            // 4. Options Card
-            LinearLayout optionsCard = createCard(activity, p);
+            // 4. Options Card (built once; toggles & language picker update in place)
+            GatedCardLayout optionsCard = createGatedCard(activity, p);
             LinearLayout.LayoutParams optLp = matchWrap();
             optLp.topMargin = dp(activity, 12);
             content.addView(optionsCard, optLp);
 
             // 5. Live Test Card
-            LinearLayout testCard = createCard(activity, p);
+            GatedCardLayout testCard = createGatedCard(activity, p);
             LinearLayout.LayoutParams testLp = matchWrap();
             testLp.topMargin = dp(activity, 12);
             content.addView(testCard, testLp);
 
+            java.util.function.Consumer<Boolean> applyMasterDimming = enabled -> {
+                boolean active = Boolean.TRUE.equals(enabled);
+                providerCard.setInteractionEnabled(active);
+                credsCard.setInteractionEnabled(active);
+                optionsCard.setInteractionEnabled(active);
+                testCard.setInteractionEnabled(active);
+            };
+
+            // Build Live Test Card
             testCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.TranslatorSectionTest),
                     Color.rgb(16, 185, 129), UiDesign.ICON_MESSAGES));
@@ -186,7 +241,7 @@ public final class TranslatorSheet {
             TextView testBtn = makePrimaryButton(activity, p, mediumTf, Translator.get(Keys.TranslatorTestBtn));
             LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(activity, 40));
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             if (rtl) {
                 btnLp.rightMargin = dp(activity, 8);
                 testInputRow.addView(testBtn, btnLp);
@@ -204,10 +259,7 @@ public final class TranslatorSheet {
             testResultTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             testResultTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             testResultTv.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
-            GradientDrawable resBg = new GradientDrawable();
-            resBg.setCornerRadius(dp(activity, 12));
-            resBg.setColor(p.light ? 0xFFF1F5F9 : 0xFF1A2230);
-            testResultTv.setBackground(resBg);
+            testResultTv.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(activity, 12)));
             testResultTv.setVisibility(View.GONE);
             LinearLayout.LayoutParams resLp = matchWrap();
             resLp.topMargin = dp(activity, 10);
@@ -262,25 +314,26 @@ public final class TranslatorSheet {
                 });
             });
 
-            // Dynamic Rebuild Controller
-            Runnable[] rebuildHolder = new Runnable[1];
-            rebuildHolder[0] = () -> {
-                State st = TranslatorConfig.getState();
+            // Build Master Toggle Card once (in-place switch animation + live dimming)
+            State initialState = TranslatorConfig.getState();
+            toggleCard.addView(buildSwitchRow(
+                    activity, p, mediumTf, rtl,
+                    Translator.get(Keys.TranslatorEnableTitle),
+                    Translator.get(Keys.TranslatorEnableDesc),
+                    initialState.enabled,
+                    next -> {
+                        flushCredentialEdits.run();
+                        State cur = TranslatorConfig.getMutableCopy();
+                        cur.enabled = next;
+                        TranslatorConfig.saveState(cur);
+                        applyMasterDimming.accept(next);
+                        notifyChanged.run();
+                    }));
 
-                // 1. Master Toggle
-                toggleCard.removeAllViews();
-                toggleCard.addView(buildSwitchRow(
-                        activity, p, mediumTf, rtl,
-                        Translator.get(Keys.TranslatorEnableTitle),
-                        Translator.get(Keys.TranslatorEnableDesc),
-                        st.enabled,
-                        next -> {
-                            State cur = TranslatorConfig.getMutableCopy();
-                            cur.enabled = next;
-                            TranslatorConfig.saveState(cur);
-                            notifyChanged.run();
-                            rebuildHolder[0].run();
-                        }));
+            // Dynamic Provider & Credentials Rebuild Controller (always flushes before rebuilding)
+            Runnable[] rebuildProviderAndCreds = new Runnable[1];
+            rebuildProviderAndCreds[0] = () -> {
+                State st = TranslatorConfig.getState();
 
                 // 2. Provider Picker
                 providerCard.removeAllViews();
@@ -301,7 +354,7 @@ public final class TranslatorSheet {
                                 cur.provider = prov;
                                 TranslatorConfig.saveState(cur);
                                 notifyChanged.run();
-                                rebuildHolder[0].run();
+                                rebuildProviderAndCreds[0].run();
                             }));
                 }
 
@@ -344,7 +397,7 @@ public final class TranslatorSheet {
                         showToast.accept(Translator.get(Keys.TranslatorConfigSaved), false);
                     });
                     LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 42));
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                     sLp.topMargin = dp(activity, 12);
                     body.addView(saveBtn, sLp);
 
@@ -375,10 +428,7 @@ public final class TranslatorSheet {
                     activeTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
                     activeTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                     activeTv.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
-                    GradientDrawable profBg = new GradientDrawable();
-                    profBg.setCornerRadius(dp(activity, 10));
-                    profBg.setColor(p.light ? 0xFFF1F5F9 : 0xFF1A2230);
-                    activeTv.setBackground(profBg);
+                    activeTv.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(activity, 10)));
                     body.addView(activeTv, fieldMarginLp(activity, 6));
 
                     TextView openAiBtn = makePrimaryButton(activity, p, mediumTf, Translator.get(Keys.TranslatorConfigureAi));
@@ -387,15 +437,15 @@ public final class TranslatorSheet {
                         flushCredentialEdits.run();
                         AiPlatformSheet.show(activity, p, () -> {
                             notifyChanged.run();
-                            rebuildHolder[0].run();
+                            rebuildProviderAndCreds[0].run();
                         });
                     });
                     LinearLayout.LayoutParams openLp = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 40));
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                     openLp.topMargin = dp(activity, 10);
                     body.addView(openAiBtn, openLp);
 
-                    // Conversation Context Window chips (0 / 3 / 5 / 10)
+                    // Conversation Context Window chips (0 / 3 / 5 / 10) updated in place
                     body.addView(makeFieldLabel(activity, p, mediumTf, rtl, Translator.get(Keys.TranslatorContextWindow)),
                             fieldMarginLp(activity, 14));
                     TextView ctxSub = new TextView(activity);
@@ -408,16 +458,25 @@ public final class TranslatorSheet {
 
                     FilterKeywordChips.WrapChipGroup ctxChips = new FilterKeywordChips.WrapChipGroup(activity, 6f, 6f, rtl);
                     int[] ctxOpts = new int[]{0, 3, 5, 10};
+                    final int[] activeCtx = new int[]{st.contextWindow};
+                    List<TextView> ctxChipViews = new ArrayList<>();
                     for (int n : ctxOpts) {
                         String lbl = n == 0 ? Translator.get(Keys.CopyAttrOff) : String.valueOf(n);
-                        TextView chip = makeSmallChip(activity, p, mediumTf, lbl, st.contextWindow == n);
+                        TextView chip = makeSmallChip(activity, p, mediumTf, lbl, activeCtx[0] == n);
+                        ctxChipViews.add(chip);
                         chip.setOnClickListener(v -> {
+                            if (activeCtx[0] != n) {
+                                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                            }
+                            activeCtx[0] = n;
                             flushCredentialEdits.run();
                             State cur = TranslatorConfig.getMutableCopy();
                             cur.contextWindow = n;
                             TranslatorConfig.saveState(cur);
+                            for (int k = 0; k < ctxOpts.length; k++) {
+                                styleSmallChip(activity, p, ctxChipViews.get(k), ctxOpts[k] == n);
+                            }
                             notifyChanged.run();
-                            rebuildHolder[0].run();
                         });
                         ctxChips.addView(chip);
                     }
@@ -428,7 +487,14 @@ public final class TranslatorSheet {
                     EditText promptEt = createStyledEditText(activity, p, rtl,
                             Translator.get(Keys.TranslatorPromptHint), false);
                     promptEt.setSingleLine(false);
+                    promptEt.setEllipsize(null);
+                    promptEt.setInputType(InputType.TYPE_CLASS_TEXT
+                            | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                            | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+                    promptEt.setMinLines(2);
                     promptEt.setMaxLines(3);
+                    promptEt.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
+                    promptEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                     promptEt.setText(st.openaiPrompt);
                     openaiPromptEtRef[0] = promptEt;
                     body.addView(promptEt, fieldMarginLp(activity, 6));
@@ -440,7 +506,7 @@ public final class TranslatorSheet {
                         showToast.accept(Translator.get(Keys.TranslatorConfigSaved), false);
                     });
                     LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 40));
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                     sLp.topMargin = dp(activity, 10);
                     body.addView(saveBtn, sLp);
 
@@ -449,165 +515,195 @@ public final class TranslatorSheet {
                     credsCard.setVisibility(View.GONE);
                 }
 
-                // 4. Options Card
-                optionsCard.removeAllViews();
-                optionsCard.addView(CreditsSheet.createSectionHeaderRow(
-                        activity, p, mediumTf, Translator.get(Keys.TranslatorSectionOptions),
-                        Color.rgb(139, 92, 246), UiDesign.ICON_SPARKLES));
-
-                optionsCard.addView(CreditsSheet.createDivider(activity, p));
-                optionsCard.addView(buildSwitchRow(
-                        activity, p, mediumTf, rtl,
-                        Translator.get(Keys.TranslatorUnlockChatTitle),
-                        Translator.get(Keys.TranslatorUnlockChatDesc),
-                        st.unlockChatTranslate,
-                        next -> {
-                            State cur = TranslatorConfig.getMutableCopy();
-                            cur.unlockChatTranslate = next;
-                            TranslatorConfig.saveState(cur);
-                            notifyChanged.run();
-                            rebuildHolder[0].run();
-                        }));
-
-                optionsCard.addView(CreditsSheet.createDivider(activity, p));
-                optionsCard.addView(buildSwitchRow(
-                        activity, p, mediumTf, rtl,
-                        Translator.get(Keys.TranslatorAutoFallbackTitle),
-                        Translator.get(Keys.TranslatorAutoFallbackDesc),
-                        st.autoFallback,
-                        next -> {
-                            State cur = TranslatorConfig.getMutableCopy();
-                            cur.autoFallback = next;
-                            TranslatorConfig.saveState(cur);
-                            notifyChanged.run();
-                            rebuildHolder[0].run();
-                        }));
-
-                optionsCard.addView(CreditsSheet.createDivider(activity, p));
-                optionsCard.addView(buildSwitchRow(
-                        activity, p, mediumTf, rtl,
-                        Translator.get(Keys.TranslatorBilingualMode),
-                        Translator.get(Keys.TranslatorBilingualModeDesc),
-                        st.bilingualMode,
-                        next -> {
-                            State cur = TranslatorConfig.getMutableCopy();
-                            cur.bilingualMode = next;
-                            TranslatorConfig.saveState(cur);
-                            notifyChanged.run();
-                            rebuildHolder[0].run();
-                        }));
-
-                optionsCard.addView(CreditsSheet.createDivider(activity, p));
-                optionsCard.addView(buildSwitchRow(
-                        activity, p, mediumTf, rtl,
-                        Translator.get(Keys.TranslatorAlwaysShow),
-                        Translator.get(Keys.TranslatorAlwaysShowDesc),
-                        st.alwaysShowTranslate,
-                        next -> {
-                            State cur = TranslatorConfig.getMutableCopy();
-                            cur.alwaysShowTranslate = next;
-                            TranslatorConfig.saveState(cur);
-                            notifyChanged.run();
-                            rebuildHolder[0].run();
-                        }));
-
-                optionsCard.addView(CreditsSheet.createDivider(activity, p));
-                optionsCard.addView(buildSwitchRow(
-                        activity, p, mediumTf, rtl,
-                        Translator.get(Keys.TranslatorBeforeSend),
-                        Translator.get(Keys.TranslatorBeforeSendDesc),
-                        st.translateBeforeSend,
-                        next -> {
-                            State cur = TranslatorConfig.getMutableCopy();
-                            cur.translateBeforeSend = next;
-                            TranslatorConfig.saveState(cur);
-                            notifyChanged.run();
-                            rebuildHolder[0].run();
-                        }));
-
-                if (st.translateBeforeSend) {
-                    optionsCard.addView(CreditsSheet.createDivider(activity, p));
-                    optionsCard.addView(buildSwitchRow(
-                            activity, p, mediumTf, rtl,
-                            Translator.get(Keys.TranslatorBeforeSendReview),
-                            Translator.get(Keys.TranslatorBeforeSendReviewDesc),
-                            st.translateBeforeSendReview,
-                            next -> {
-                                State cur = TranslatorConfig.getMutableCopy();
-                                cur.translateBeforeSendReview = next;
-                                TranslatorConfig.saveState(cur);
-                                notifyChanged.run();
-                                rebuildHolder[0].run();
-                            }));
-                }
-
-                // Target Language selector row + collapsible chip grid
-                optionsCard.addView(CreditsSheet.createDivider(activity, p));
-                LinearLayout langRow = new LinearLayout(activity);
-                langRow.setOrientation(LinearLayout.HORIZONTAL);
-                langRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-                langRow.setGravity(Gravity.CENTER_VERTICAL);
-                langRow.setMinimumHeight(dp(activity, 52));
-                langRow.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 10));
-                langRow.setBackground(UiDesign.createRowRipple(p.ripple));
-
-                TextView langTitle = new TextView(activity);
-                langTitle.setText(Translator.get(Keys.TranslatorTargetLangTitle));
-                langTitle.setTextColor(p.textPrimary);
-                langTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-                langTitle.setTypeface(mediumTf);
-                langTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-                langTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-
-                String curLangLabel = TranslatorConfig.getTargetLangLabel(
-                        st.targetLangOverride, Translator.get(Keys.TranslatorTargetLangAuto));
-                TextView langPill = makeSmallChip(activity, p, mediumTf, curLangLabel + (langExpanded[0] ? " \u25B4" : " \u25BE"), true);
-
-                LinearLayout.LayoutParams ltLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (rtl) {
-                    langRow.addView(langPill);
-                    ltLp.leftMargin = dp(activity, 10);
-                    langRow.addView(langTitle, ltLp);
-                } else {
-                    ltLp.rightMargin = dp(activity, 10);
-                    langRow.addView(langTitle, ltLp);
-                    langRow.addView(langPill);
-                }
-                langRow.setOnClickListener(v -> {
-                    langExpanded[0] = !langExpanded[0];
-                    rebuildHolder[0].run();
-                });
-                optionsCard.addView(langRow, matchWrap());
-
-                if (langExpanded[0]) {
-                    FilterKeywordChips.WrapChipGroup langGrid = new FilterKeywordChips.WrapChipGroup(activity, 7f, 7f, rtl);
-                    langGrid.setPadding(dp(activity, 14), dp(activity, 4), dp(activity, 14), dp(activity, 14));
-                    String autoText = Translator.get(Keys.TranslatorTargetLangAuto);
-                    for (String[] opt : TranslatorConfig.TARGET_LANG_OPTIONS) {
-                        String code = opt[0];
-                        String display = code.isEmpty() ? autoText : opt[1];
-                        boolean active = code.equalsIgnoreCase(st.targetLangOverride);
-                        TextView chip = makeSmallChip(activity, p, mediumTf, display, active);
-                        chip.setOnClickListener(v -> {
-                            State cur = TranslatorConfig.getMutableCopy();
-                            cur.targetLangOverride = code;
-                            TranslatorConfig.saveState(cur);
-                            langExpanded[0] = false;
-                            notifyChanged.run();
-                            rebuildHolder[0].run();
-                        });
-                        langGrid.addView(chip);
-                    }
-                    optionsCard.addView(langGrid, matchWrap());
-                }
+                applyMasterDimming.accept(st.enabled);
             };
 
-            rebuildHolder[0].run();
+            // 4. Build Options Card once (in-place switch animations + never wipes unsaved credentials)
+            optionsCard.addView(CreditsSheet.createSectionHeaderRow(
+                    activity, p, mediumTf, Translator.get(Keys.TranslatorSectionOptions),
+                    Color.rgb(139, 92, 246), UiDesign.ICON_SPARKLES));
+
+            optionsCard.addView(CreditsSheet.createDivider(activity, p));
+            optionsCard.addView(buildSwitchRow(
+                    activity, p, mediumTf, rtl,
+                    Translator.get(Keys.TranslatorUnlockChatTitle),
+                    Translator.get(Keys.TranslatorUnlockChatDesc),
+                    initialState.unlockChatTranslate,
+                    next -> {
+                        flushCredentialEdits.run();
+                        State cur = TranslatorConfig.getMutableCopy();
+                        cur.unlockChatTranslate = next;
+                        TranslatorConfig.saveState(cur);
+                        notifyChanged.run();
+                    }));
+
+            optionsCard.addView(CreditsSheet.createDivider(activity, p));
+            optionsCard.addView(buildSwitchRow(
+                    activity, p, mediumTf, rtl,
+                    Translator.get(Keys.TranslatorAutoFallbackTitle),
+                    Translator.get(Keys.TranslatorAutoFallbackDesc),
+                    initialState.autoFallback,
+                    next -> {
+                        flushCredentialEdits.run();
+                        State cur = TranslatorConfig.getMutableCopy();
+                        cur.autoFallback = next;
+                        TranslatorConfig.saveState(cur);
+                        notifyChanged.run();
+                    }));
+
+            optionsCard.addView(CreditsSheet.createDivider(activity, p));
+            optionsCard.addView(buildSwitchRow(
+                    activity, p, mediumTf, rtl,
+                    Translator.get(Keys.TranslatorBilingualMode),
+                    Translator.get(Keys.TranslatorBilingualModeDesc),
+                    initialState.bilingualMode,
+                    next -> {
+                        flushCredentialEdits.run();
+                        State cur = TranslatorConfig.getMutableCopy();
+                        cur.bilingualMode = next;
+                        TranslatorConfig.saveState(cur);
+                        notifyChanged.run();
+                    }));
+
+            optionsCard.addView(CreditsSheet.createDivider(activity, p));
+            optionsCard.addView(buildSwitchRow(
+                    activity, p, mediumTf, rtl,
+                    Translator.get(Keys.TranslatorAlwaysShow),
+                    Translator.get(Keys.TranslatorAlwaysShowDesc),
+                    initialState.alwaysShowTranslate,
+                    next -> {
+                        flushCredentialEdits.run();
+                        State cur = TranslatorConfig.getMutableCopy();
+                        cur.alwaysShowTranslate = next;
+                        TranslatorConfig.saveState(cur);
+                        notifyChanged.run();
+                    }));
+
+            View reviewDivider = CreditsSheet.createDivider(activity, p);
+            View reviewRow = buildSwitchRow(
+                    activity, p, mediumTf, rtl,
+                    Translator.get(Keys.TranslatorBeforeSendReview),
+                    Translator.get(Keys.TranslatorBeforeSendReviewDesc),
+                    initialState.translateBeforeSendReview,
+                    next -> {
+                        flushCredentialEdits.run();
+                        State cur = TranslatorConfig.getMutableCopy();
+                        cur.translateBeforeSendReview = next;
+                        TranslatorConfig.saveState(cur);
+                        notifyChanged.run();
+                    });
+            reviewDivider.setVisibility(initialState.translateBeforeSend ? View.VISIBLE : View.GONE);
+            reviewRow.setVisibility(initialState.translateBeforeSend ? View.VISIBLE : View.GONE);
+
+            optionsCard.addView(CreditsSheet.createDivider(activity, p));
+            optionsCard.addView(buildSwitchRow(
+                    activity, p, mediumTf, rtl,
+                    Translator.get(Keys.TranslatorBeforeSend),
+                    Translator.get(Keys.TranslatorBeforeSendDesc),
+                    initialState.translateBeforeSend,
+                    next -> {
+                        flushCredentialEdits.run();
+                        State cur = TranslatorConfig.getMutableCopy();
+                        cur.translateBeforeSend = next;
+                        TranslatorConfig.saveState(cur);
+                        reviewDivider.setVisibility(next ? View.VISIBLE : View.GONE);
+                        reviewRow.setVisibility(next ? View.VISIBLE : View.GONE);
+                        notifyChanged.run();
+                    }));
+            optionsCard.addView(reviewDivider);
+            optionsCard.addView(reviewRow);
+
+            // Target Language selector row + collapsible chip grid (updates in place, flushes creds)
+            optionsCard.addView(CreditsSheet.createDivider(activity, p));
+            LinearLayout langRow = new LinearLayout(activity);
+            langRow.setOrientation(LinearLayout.HORIZONTAL);
+            langRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            langRow.setGravity(Gravity.CENTER_VERTICAL);
+            langRow.setMinimumHeight(dp(activity, 52));
+            langRow.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 10));
+            langRow.setBackground(UiDesign.createRowRipple(p.ripple));
+
+            TextView langTitle = new TextView(activity);
+            langTitle.setText(Translator.get(Keys.TranslatorTargetLangTitle));
+            langTitle.setTextColor(p.textPrimary);
+            langTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+            langTitle.setTypeface(mediumTf);
+            langTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            langTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+
+            final String autoText = Translator.get(Keys.TranslatorTargetLangAuto);
+            final String[] selectedLangCode = new String[]{initialState.targetLangOverride};
+            TextView langPill = makeSmallChip(activity, p, mediumTf,
+                    TranslatorConfig.getTargetLangLabel(selectedLangCode[0], autoText) + " \u25BE", true);
+
+            LinearLayout.LayoutParams ltLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (rtl) {
+                langRow.addView(langPill);
+                ltLp.leftMargin = dp(activity, 10);
+                langRow.addView(langTitle, ltLp);
+            } else {
+                ltLp.rightMargin = dp(activity, 10);
+                langRow.addView(langTitle, ltLp);
+                langRow.addView(langPill);
+            }
+            optionsCard.addView(langRow, matchWrap());
+
+            FilterKeywordChips.WrapChipGroup langGrid = new FilterKeywordChips.WrapChipGroup(activity, 7f, 7f, rtl);
+            langGrid.setPadding(dp(activity, 14), dp(activity, 4), dp(activity, 14), dp(activity, 14));
+            langGrid.setVisibility(View.GONE);
+
+            Runnable syncLangPill = () -> {
+                String lbl = TranslatorConfig.getTargetLangLabel(selectedLangCode[0], autoText);
+                langPill.setText(lbl + (langExpanded[0] ? " \u25B4" : " \u25BE"));
+            };
+
+            List<TextView> langChipViews = new ArrayList<>();
+            for (String[] opt : TranslatorConfig.TARGET_LANG_OPTIONS) {
+                String code = opt[0];
+                String display = code.isEmpty() ? autoText : opt[1];
+                boolean active = code.equalsIgnoreCase(selectedLangCode[0]);
+                TextView chip = makeSmallChip(activity, p, mediumTf, display, active);
+                langChipViews.add(chip);
+                chip.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    flushCredentialEdits.run();
+                    selectedLangCode[0] = code;
+                    State cur = TranslatorConfig.getMutableCopy();
+                    cur.targetLangOverride = code;
+                    TranslatorConfig.saveState(cur);
+                    for (int k = 0; k < TranslatorConfig.TARGET_LANG_OPTIONS.length; k++) {
+                        String optCode = TranslatorConfig.TARGET_LANG_OPTIONS[k][0];
+                        styleSmallChip(activity, p, langChipViews.get(k), optCode.equalsIgnoreCase(code));
+                    }
+                    langExpanded[0] = false;
+                    langGrid.setVisibility(View.GONE);
+                    syncLangPill.run();
+                    notifyChanged.run();
+                });
+                langGrid.addView(chip);
+            }
+            optionsCard.addView(langGrid, matchWrap());
+
+            View.OnClickListener toggleLangGrid = v -> {
+                flushCredentialEdits.run();
+                langExpanded[0] = !langExpanded[0];
+                langGrid.setVisibility(langExpanded[0] ? View.VISIBLE : View.GONE);
+                syncLangPill.run();
+            };
+            langRow.setOnClickListener(toggleLangGrid);
+            langPill.setOnClickListener(toggleLangGrid);
+
+            rebuildProviderAndCreds[0].run();
 
             sheet.dialog.setOnDismissListener(d -> {
                 dismissed.set(true);
                 flushCredentialEdits.run();
-                if (hideToastHolder[0] != null) mainHandler.removeCallbacks(hideToastHolder[0]);
+                toastView.animate().cancel();
+                if (hideToastHolder[0] != null) {
+                    mainHandler.removeCallbacks(hideToastHolder[0]);
+                    hideToastHolder[0] = null;
+                }
+                mainHandler.removeCallbacksAndMessages(null);
             });
             sheet.present(p.light);
         } catch (Throwable t) {
@@ -631,8 +727,8 @@ public final class TranslatorSheet {
         }
     }
 
-    private static LinearLayout createCard(Activity activity, UiDesign.Palette p) {
-        LinearLayout card = new LinearLayout(activity);
+    private static GatedCardLayout createGatedCard(Activity activity, UiDesign.Palette p) {
+        GatedCardLayout card = new GatedCardLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(UiDesign.createCardDrawable(p, dp(activity, p.cardRadiusDp)));
         card.setClipToOutline(true);
@@ -655,7 +751,10 @@ public final class TranslatorSheet {
         row.setMinimumHeight(dp(activity, 56));
         row.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 10));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
-        row.setOnClickListener(v -> onSelect.run());
+        row.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            onSelect.run();
+        });
 
         // Clean circular radio indicator
         View radio = new View(activity);
@@ -677,7 +776,7 @@ public final class TranslatorSheet {
 
         TextView tTv = new TextView(activity);
         tTv.setText(title);
-        tTv.setTextColor(selected ? p.accentBlue : p.textPrimary);
+        tTv.setTextColor(selected ? p.tokens.accentText : p.textPrimary);
         tTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
         tTv.setTypeface(mediumTf);
         tTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -716,7 +815,7 @@ public final class TranslatorSheet {
             boolean rtl,
             String title,
             String subtitle,
-            boolean checked,
+            boolean initialChecked,
             java.util.function.Consumer<Boolean> onToggle) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -752,21 +851,34 @@ public final class TranslatorSheet {
             textCol.addView(sTv, sLp);
         }
 
-        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, checked, p);
-        View.OnClickListener click = v -> onToggle.accept(!checked);
+        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, initialChecked, p);
+        FrameLayout swHolder = new FrameLayout(activity);
+        swHolder.setMinimumWidth(dp(activity, 48));
+        swHolder.setMinimumHeight(dp(activity, 44));
+        swHolder.addView(sw, new FrameLayout.LayoutParams(
+                dp(activity, 48), dp(activity, 28), Gravity.CENTER));
+
+        View.OnClickListener click = v -> {
+            boolean next = !sw.isChecked();
+            sw.setChecked(next, true);
+            sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            onToggle.accept(next);
+        };
         row.setOnClickListener(click);
+        swHolder.setOnClickListener(click);
         sw.setOnClickListener(click);
 
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 28));
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         if (rtl) {
             swLp.rightMargin = dp(activity, 12);
-            row.addView(sw, swLp);
+            row.addView(swHolder, swLp);
             row.addView(textCol, tLp);
         } else {
             tLp.rightMargin = dp(activity, 12);
             row.addView(textCol, tLp);
-            row.addView(sw, swLp);
+            row.addView(swHolder, swLp);
         }
         return row;
     }
@@ -797,27 +909,28 @@ public final class TranslatorSheet {
                 : (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
         et.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         et.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        et.setMinimumHeight(dp(activity, 42));
         et.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(activity, 12));
-        bg.setColor(p.light ? 0xFFF1F5F9 : 0xFF1A2230);
-        bg.setStroke(Math.max(1, dp(activity, 1f)), p.divider);
-        et.setBackground(bg);
+        et.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(activity, 12)));
         return et;
     }
 
     private static TextView makePrimaryButton(Activity activity, UiDesign.Palette p, Typeface mediumTf, String text) {
+        float r = dp(activity, 12);
         TextView btn = new TextView(activity);
         btn.setText(text);
-        btn.setTextColor(Color.WHITE);
+        btn.setTextColor(p.tokens.onAccentText);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         btn.setTypeface(mediumTf);
         btn.setGravity(Gravity.CENTER);
-        btn.setPadding(dp(activity, 16), dp(activity, 8), dp(activity, 16), dp(activity, 8));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(activity, 12));
-        bg.setColor(p.accentBlue);
-        btn.setBackground(bg);
+        btn.setSingleLine(true);
+        btn.setEllipsize(TextUtils.TruncateAt.END);
+        btn.setMinimumHeight(dp(activity, 42));
+        btn.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 10));
+        btn.setBackground(UiDesign.createPrimaryButtonDrawable(p, r));
+        btn.setForeground(UiDesign.createPillRippleOverlay(
+                ContrastGuard.withAlpha(p.tokens.onAccentText, 46), r));
+        UiDesign.attachPressScale(btn);
         return btn;
     }
 
@@ -827,19 +940,31 @@ public final class TranslatorSheet {
         tv.setText(text);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         tv.setTypeface(mediumTf);
-        tv.setTextColor(active ? p.accentBlue : p.textSecondary);
-        tv.setPadding(dp(activity, 11), dp(activity, 6), dp(activity, 11), dp(activity, 6));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(activity, 10));
+        tv.setGravity(Gravity.CENTER);
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        tv.setMinimumHeight(dp(activity, 40));
+        tv.setMinimumWidth(dp(activity, 40));
+        tv.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8));
+        styleSmallChip(activity, p, tv, active);
+        tv.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(activity, 10)));
+        UiDesign.attachPressScale(tv);
+        return tv;
+    }
+
+    private static void styleSmallChip(Activity activity, UiDesign.Palette p, TextView tv, boolean active) {
+        float r = dp(activity, 10);
         if (active) {
+            tv.setTextColor(p.tokens.accentText);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(r);
             bg.setColor(p.accentSoft);
             bg.setStroke(Math.max(1, dp(activity, 1f)), p.accentBlue);
+            tv.setBackground(bg);
         } else {
-            bg.setColor(p.light ? 0xFFF1F5F9 : 0xFF1A2230);
-            bg.setStroke(Math.max(1, dp(activity, 0.8f)), p.divider);
+            tv.setTextColor(p.textSecondary);
+            tv.setBackground(UiDesign.createPillDrawable(p, r));
         }
-        tv.setBackground(bg);
-        return tv;
     }
 
     private static void hideKeyboard(UiBottomSheet sheet, Activity activity) {
@@ -863,6 +988,6 @@ public final class TranslatorSheet {
     }
 
     private static int dp(Context ctx, float v) {
-        return Math.round(v * ctx.getResources().getDisplayMetrics().density);
+        return UiSheetComponents.dp(ctx, v);
     }
 }

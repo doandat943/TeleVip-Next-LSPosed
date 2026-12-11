@@ -22,6 +22,7 @@ import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.DiagnosticLogBuffer;
@@ -36,7 +37,6 @@ import com.magiii.televipnext.virtuals.tgnet.TelegramChannelClient;
 
 import java.io.File;
 import java.lang.reflect.Constructor;
-import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -47,11 +47,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 final class BugReportSheet {
 
-    private static final int BUG_ACCENT_COLOR = Color.rgb(249, 115, 22);
-    private static final int DANGER_LIGHT = 0xFFD93025;
-    private static final int DANGER_DARK = 0xFFFF6B6B;
-    private static final int DANGER_BG_LIGHT = 0x1AD93025;
-    private static final int DANGER_BG_DARK = 0x26FF6B6B;
+    private static final int BUG_BADGE_COLOR = Color.rgb(249, 115, 22);
 
     private final Activity activity;
     private final UiBottomSheet sheet;
@@ -74,6 +70,7 @@ final class BugReportSheet {
 
     private TextView logsValueTv;
     private TextView previewToggleTv;
+    private ImageView previewChevronIv;
     private TextView previewBodyTv;
     private TextView sendBtnTv;
     private View clearLogsBtn;
@@ -176,11 +173,11 @@ final class BugReportSheet {
 
         ImageView icon = new ImageView(activity);
         icon.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
-                p, p.accentBlue, dp(8), UiDesign.ICON_TELEGRAM, Color.WHITE));
+                p, p.accentBlue, dp(8), UiDesign.ICON_TELEGRAM, p.tokens.onAccentText));
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(30), dp(30));
 
         TextView tv = new TextView(activity);
-        tv.setText(String.format(Locale.getDefault(), Translator.get(Keys.BugReportHint), displayHandle));
+        tv.setText(Translator.get(Keys.BugReportHint, displayHandle));
         tv.setTextColor(p.textPrimary);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         tv.setLineSpacing(dp(2.5f), 1.0f);
@@ -202,7 +199,7 @@ final class BugReportSheet {
 
     private View buildDiagnosticsCard() {
         LinearLayout card = CreditsSheet.createOptionsCard(
-                activity, p, mediumTf, BUG_ACCENT_COLOR, UiDesign.ICON_BUG, Keys.BugReportSectionDiagnostics);
+                activity, p, mediumTf, BUG_BADGE_COLOR, UiDesign.ICON_BUG, Keys.BugReportSectionDiagnostics);
 
         String modValue = snapshot.xposedBackend.isEmpty()
                 ? snapshot.moduleVersion
@@ -214,8 +211,7 @@ final class BugReportSheet {
             clientValue = clientValue + " (" + snapshot.clientCompatSummary + ")";
         }
         String mappingValue = snapshot.mappingSummary.isEmpty() ? "Direct" : snapshot.mappingSummary;
-        String featuresValue = String.format(
-                Locale.getDefault(), Translator.get(Keys.BugReportFeaturesCount), snapshot.activeFeatures.size());
+        String featuresValue = Translator.get(Keys.BugReportFeaturesCount, snapshot.activeFeatures.size());
 
         addInfoRow(card, Translator.get(Keys.BugReportModuleLabel), modValue);
         addInfoRow(card, Translator.get(Keys.BugReportClientLabel), clientValue);
@@ -228,19 +224,33 @@ final class BugReportSheet {
         card.addView(CreditsSheet.createDivider(activity, p));
         LinearLayout toggleRow = new LinearLayout(activity);
         toggleRow.setOrientation(LinearLayout.HORIZONTAL);
+        toggleRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         toggleRow.setGravity(Gravity.CENTER_VERTICAL);
         toggleRow.setPadding(dp(16), dp(11), dp(16), dp(11));
         toggleRow.setMinimumHeight(dp(44));
         toggleRow.setBackground(UiDesign.createRowRipple(p.ripple));
 
         previewToggleTv = new TextView(activity);
-        previewToggleTv.setTextColor(p.accentBlue);
+        previewToggleTv.setTextColor(p.tokens.accentText);
         previewToggleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         previewToggleTv.setTypeface(mediumTf);
         previewToggleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         previewToggleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        toggleRow.addView(previewToggleTv, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        previewChevronIv = new ImageView(activity);
+        previewChevronIv.setImageDrawable(UiDesign.UiIcons.chevronDown(p.tokens.accentText));
+        LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(14), dp(14));
+        LinearLayout.LayoutParams togTvLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (rtl) {
+            chevLp.rightMargin = dp(8);
+            toggleRow.addView(previewChevronIv, chevLp);
+            toggleRow.addView(previewToggleTv, togTvLp);
+        } else {
+            chevLp.leftMargin = dp(8);
+            toggleRow.addView(previewToggleTv, togTvLp);
+            toggleRow.addView(previewChevronIv, chevLp);
+        }
 
         toggleRow.setOnClickListener(v -> {
             previewExpanded = !previewExpanded;
@@ -253,12 +263,12 @@ final class BugReportSheet {
         previewBodyTv.setTextColor(p.textSecondary);
         previewBodyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
         previewBodyTv.setLineSpacing(dp(2f), 1.0f);
+        previewBodyTv.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        previewBodyTv.setTextDirection(View.TEXT_DIRECTION_LTR);
+        previewBodyTv.setGravity(Gravity.LEFT);
         previewBodyTv.setTextIsSelectable(true);
         previewBodyTv.setPadding(dp(12), dp(10), dp(12), dp(10));
-        GradientDrawable codeBg = new GradientDrawable();
-        codeBg.setColor(p.nativeMutedPillBg);
-        codeBg.setCornerRadius(dp(10));
-        previewBodyTv.setBackground(codeBg);
+        previewBodyTv.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(10)));
         previewBodyTv.setVisibility(View.GONE);
 
         LinearLayout.LayoutParams codeLp = matchWrap();
@@ -282,6 +292,8 @@ final class BugReportSheet {
         labelTv.setTextColor(p.textSecondary);
         labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         labelTv.setSingleLine(true);
+        labelTv.setEllipsize(TextUtils.TruncateAt.END);
+        labelTv.setMaxWidth(dp(150));
 
         TextView valueTv = new TextView(activity);
         valueTv.setText(value);
@@ -340,8 +352,8 @@ final class BugReportSheet {
 
         // Primary CTA: Send .txt report file directly to @televipnext_bot
         sendBtnTv = new TextView(activity);
-        sendBtnTv.setText(String.format(Locale.getDefault(), Translator.get(Keys.BugReportOpenBot), displayHandle));
-        sendBtnTv.setTextColor(Color.WHITE);
+        sendBtnTv.setText(Translator.get(Keys.BugReportOpenBot, displayHandle));
+        sendBtnTv.setTextColor(p.tokens.onAccentText);
         sendBtnTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
         sendBtnTv.setTypeface(mediumTf);
         sendBtnTv.setGravity(Gravity.CENTER);
@@ -349,7 +361,8 @@ final class BugReportSheet {
         sendBtnTv.setMinimumHeight(dp(48));
         float btnRadius = dp(14);
         sendBtnTv.setBackground(UiDesign.createPrimaryButtonDrawable(p, btnRadius));
-        sendBtnTv.setForeground(UiDesign.createPillRippleOverlay(Color.argb(46, 255, 255, 255), btnRadius));
+        sendBtnTv.setForeground(UiDesign.createPillRippleOverlay(
+                ContrastGuard.withAlpha(p.tokens.onAccentText, 46), btnRadius));
         sendBtnTv.setClipToOutline(true);
         sendBtnTv.setOnClickListener(v -> sendReportFileToBot());
         UiDesign.attachPressScale(sendBtnTv);
@@ -362,27 +375,29 @@ final class BugReportSheet {
         LinearLayout.LayoutParams secLp = matchWrap();
         secLp.topMargin = dp(10);
 
-        TextView copyBtn = createSecondaryPill(Translator.get(Keys.BugReportCopyFull), p.accentBlue, p.accentSoft);
+        TextView copyBtn = createSecondaryPill(Translator.get(Keys.BugReportCopyFull), p.tokens.accentText, p.accentSoft, false);
         copyBtn.setOnClickListener(v -> copyFullReport());
 
-        TextView saveBtn = createSecondaryPill(Translator.get(Keys.BugReportSaveFile), p.textPrimary, p.nativeMutedPillBg);
+        TextView saveBtn = createSecondaryPill(Translator.get(Keys.BugReportSaveFile), p.textPrimary, 0, true);
         final AtomicBoolean saving = new AtomicBoolean(false);
         saveBtn.setOnClickListener(v -> saveFullReportAsync(saving));
 
-        LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         leftLp.setMarginEnd(dp(8));
-        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         secRow.addView(copyBtn, leftLp);
         secRow.addView(saveBtn, rightLp);
         container.addView(secRow, secLp);
 
         // Tertiary action: Clear Recent Logs (only shown when logs exist)
-        int dangerFg = p.light ? DANGER_LIGHT : DANGER_DARK;
-        int dangerBg = p.light ? DANGER_BG_LIGHT : DANGER_BG_DARK;
-        TextView clearBtn = createSecondaryPill(Translator.get(Keys.BugReportClearLogs), dangerFg, dangerBg);
-        clearBtn.setOnClickListener(v -> clearRecentLogs());
+        int dangerFg = p.tokens.dangerRed;
+        int dangerBg = ContrastGuard.withAlpha(dangerFg, p.light ? 26 : 38);
+        TextView clearBtn = createSecondaryPill(Translator.get(Keys.BugReportClearLogs), dangerFg, dangerBg, false);
+        clearBtn.setOnClickListener(v -> confirmClearRecentLogs());
         LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         clearLp.topMargin = dp(10);
         clearLogsBtn = clearBtn;
         container.addView(clearBtn, clearLp);
@@ -390,21 +405,26 @@ final class BugReportSheet {
         return container;
     }
 
-    private TextView createSecondaryPill(String label, int textColor, int bgColor) {
+    private TextView createSecondaryPill(String label, int textColor, int bgColor, boolean usePalettePill) {
         TextView tv = new TextView(activity);
         tv.setText(label);
         tv.setTextColor(textColor);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         tv.setTypeface(mediumTf);
         tv.setGravity(Gravity.CENTER);
-        tv.setSingleLine(true);
+        tv.setMaxLines(2);
         tv.setEllipsize(TextUtils.TruncateAt.END);
-        tv.setPadding(dp(12), dp(8), dp(12), dp(8));
+        tv.setMinimumHeight(dp(42));
+        tv.setPadding(dp(12), dp(9), dp(12), dp(9));
         float r = dp(12);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(bgColor);
-        bg.setCornerRadius(r);
-        tv.setBackground(bg);
+        if (usePalettePill) {
+            tv.setBackground(UiDesign.createPillDrawable(p, r));
+        } else {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(bgColor);
+            bg.setCornerRadius(r);
+            tv.setBackground(bg);
+        }
         tv.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
         tv.setClipToOutline(true);
         UiDesign.attachPressScale(tv);
@@ -415,9 +435,8 @@ final class BugReportSheet {
         int logCount = snapshot.recentLogs.size();
         if (logsValueTv != null) {
             if (logCount > 0) {
-                logsValueTv.setText(String.format(
-                        Locale.getDefault(), Translator.get(Keys.BugReportLogsCount), logCount));
-                logsValueTv.setTextColor(BUG_ACCENT_COLOR);
+                logsValueTv.setText(Translator.get(Keys.BugReportLogsCount, logCount));
+                logsValueTv.setTextColor(p.tokens.warningOrange);
             } else {
                 logsValueTv.setText(Translator.get(Keys.BugReportLogsEmpty));
                 logsValueTv.setTextColor(p.textMuted);
@@ -426,6 +445,10 @@ final class BugReportSheet {
         if (previewToggleTv != null) {
             previewToggleTv.setText(Translator.get(
                     previewExpanded ? Keys.BugReportPreviewHide : Keys.BugReportPreviewShow));
+        }
+        if (previewChevronIv != null) {
+            previewChevronIv.animate().cancel();
+            previewChevronIv.animate().rotation(previewExpanded ? 180f : 0f).setDuration(160).start();
         }
         if (previewBodyTv != null) {
             if (previewExpanded) {
@@ -447,7 +470,7 @@ final class BugReportSheet {
         sendBtnTv.setAlpha(busy ? 0.72f : 1f);
         sendBtnTv.setText(busy
                 ? Translator.get(Keys.BugReportSending)
-                : String.format(Locale.getDefault(), Translator.get(Keys.BugReportOpenBot), displayHandle));
+                : Translator.get(Keys.BugReportOpenBot, displayHandle));
     }
 
     /**
@@ -498,8 +521,8 @@ final class BugReportSheet {
                                 account, botUserId, reportFile, "text/plain", caption);
                         if (sent) {
                             sending.set(false);
-                            showSystemToast(String.format(
-                                    Locale.getDefault(), Translator.get(Keys.BugReportOpeningBotToast), displayHandle));
+                            setSendingState(false);
+                            showSystemToast(Translator.get(Keys.BugReportOpeningBotToast, displayHandle));
                             openBotChat(botUserId);
                         } else {
                             fallbackShareOrOpenBot(fullReport, caption);
@@ -588,8 +611,7 @@ final class BugReportSheet {
                 }
 
                 if (exported != null && exported.displayPath != null) {
-                    showSystemToast(String.format(
-                            Locale.getDefault(), Translator.get(Keys.BugReportSavedFile), exported.displayPath));
+                    showSystemToast(Translator.get(Keys.BugReportSavedFile, exported.displayPath));
                 }
                 String url = DiagnosticReportBuilder.buildTelegramBotUrl(displayHandle);
                 CreditsSheet.openUrl(activity, url, sheet.dialog);
@@ -626,7 +648,7 @@ final class BugReportSheet {
                 if (target != null) {
                     UiBottomSheet.showToast(
                             toastView, mainHandler, hideToastHolder,
-                            String.format(Locale.getDefault(), Translator.get(Keys.BugReportSavedFile), target));
+                            Translator.get(Keys.BugReportSavedFile, target));
                 } else {
                     UiBottomSheet.showToast(
                             toastView, mainHandler, hideToastHolder,
@@ -634,6 +656,16 @@ final class BugReportSheet {
                 }
             });
         });
+    }
+
+    private void confirmClearRecentLogs() {
+        if (isInactive()) return;
+        new UiDialog.Builder(activity)
+                .setTitle(Translator.get(Keys.BugReportClearLogs))
+                .setMessage(Translator.get(Keys.BugReportIncludeLogsDesc))
+                .setPositiveButton(Translator.get(Keys.ClearAction), this::clearRecentLogs)
+                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                .show();
     }
 
     private void clearRecentLogs() {

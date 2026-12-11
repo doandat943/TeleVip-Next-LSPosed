@@ -6,9 +6,11 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
@@ -18,6 +20,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -62,10 +65,11 @@ final class ContributorsSheet {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             final int[] activeFilter = {-1};
+            final boolean[] shareBarAnimated = {false};
             renderBody(
                     activity, p, mediumTf, boldTf, bodyContainer,
                     ContributorsRepository.getCached(), contributorMeta, specialThanks,
-                    ContributorsRepository.isLoading(), activeFilter,
+                    ContributorsRepository.isLoading(), activeFilter, shareBarAnimated,
                     sheet.dialog);
 
             listenerHolder[0] = (contributors, loading) -> {
@@ -73,7 +77,7 @@ final class ContributorsSheet {
                     renderBody(
                             activity, p, mediumTf, boldTf, bodyContainer,
                             contributors, contributorMeta, specialThanks, loading, activeFilter,
-                            sheet.dialog);
+                            shareBarAnimated, sheet.dialog);
                 }
             };
             ContributorsRepository.addListener(listenerHolder[0]);
@@ -94,6 +98,7 @@ final class ContributorsSheet {
             List<JSONObject> specialThanks,
             boolean loading,
             int[] activeFilter,
+            boolean[] shareBarAnimated,
             Dialog dialog) {
         bodyContainer.removeAllViews();
 
@@ -101,18 +106,23 @@ final class ContributorsSheet {
             activeFilter[0] = -1;
         }
 
+        final boolean rtl = Translator.isRtl();
         int totalCount = ghContributors.size() + specialThanks.size();
         if (!ghContributors.isEmpty() && !specialThanks.isEmpty() && totalCount >= 6) {
             HorizontalScrollView filterScroll = new HorizontalScrollView(activity);
             filterScroll.setHorizontalScrollBarEnabled(false);
+            filterScroll.setFillViewport(true);
             LinearLayout filterRow = new LinearLayout(activity);
             filterRow.setOrientation(LinearLayout.HORIZONTAL);
+            filterRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            filterRow.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
 
             String[] labels = new String[]{
-                    String.valueOf(totalCount),
+                    Translator.get(Keys.DeletedFilterAll) + " (" + totalCount + ")",
                     Translator.get(Keys.CreditsContributors),
                     Translator.get(Keys.CreditsSpecialThanks)
             };
+            float chipR = CreditsSheet.dp(activity, 14);
             for (int i = 0; i < labels.length; i++) {
                 final int target = i - 1;
                 boolean selected = target == activeFilter[0];
@@ -120,27 +130,39 @@ final class ContributorsSheet {
                 chip.setText(labels[i]);
                 chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
                 chip.setTypeface(mediumTf);
+                chip.setGravity(Gravity.CENTER);
                 chip.setSingleLine(true);
-                chip.setPadding(CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 6),
-                        CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 6));
-                chip.setTextColor(selected ? p.accentBlue : p.textSecondary);
-                GradientDrawable bg = new GradientDrawable();
-                bg.setCornerRadius(CreditsSheet.dp(activity, 14));
-                bg.setColor(selected ? p.accentSoft : p.divider);
-                chip.setBackground(bg);
+                chip.setMinHeight(CreditsSheet.dp(activity, 40));
+                chip.setPadding(CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 9),
+                        CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 9));
+                chip.setTextColor(selected ? p.tokens.accentText : p.textSecondary);
+                if (selected) {
+                    GradientDrawable bg = new GradientDrawable();
+                    bg.setCornerRadius(chipR);
+                    bg.setColor(p.accentSoft);
+                    chip.setBackground(bg);
+                } else {
+                    chip.setBackground(UiDesign.createPillDrawable(p, chipR));
+                }
+                chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipR));
+                UiDesign.attachPressScale(chip);
                 chip.setOnClickListener(v -> {
-                    activeFilter[0] = target;
-                    renderBody(
-                            activity, p, mediumTf, boldTf, bodyContainer,
-                            ghContributors, contributorMeta, specialThanks, loading, activeFilter,
-                            dialog);
+                    if (activeFilter[0] != target) {
+                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                        activeFilter[0] = target;
+                        renderBody(
+                                activity, p, mediumTf, boldTf, bodyContainer,
+                                ghContributors, contributorMeta, specialThanks, loading, activeFilter,
+                                shareBarAnimated, dialog);
+                    }
                 });
                 LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 if (i > 0) chipLp.setMarginStart(CreditsSheet.dp(activity, 8));
                 filterRow.addView(chip, chipLp);
             }
-            filterScroll.addView(filterRow);
+            filterScroll.addView(filterRow, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             LinearLayout.LayoutParams fsLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             fsLp.bottomMargin = CreditsSheet.dp(activity, 12);
@@ -149,7 +171,6 @@ final class ContributorsSheet {
 
         boolean addedCard = false;
         if (activeFilter[0] == -1 || activeFilter[0] == 0) {
-            final boolean rtl = Translator.isRtl();
             LinearLayout ghCard = new LinearLayout(activity);
             ghCard.setOrientation(LinearLayout.VERTICAL);
             ghCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
@@ -163,7 +184,7 @@ final class ContributorsSheet {
             if (!ghContributors.isEmpty()) {
                 TextView countPill = new TextView(activity);
                 countPill.setText(String.valueOf(ghContributors.size()));
-                countPill.setTextColor(p.accentBlue);
+                countPill.setTextColor(p.tokens.accentText);
                 countPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
                 countPill.setTypeface(mediumTf);
                 countPill.setSingleLine(true);
@@ -185,7 +206,9 @@ final class ContributorsSheet {
                 }
                 ghCard.addView(headerRow);
 
-                ghCard.addView(buildContributionShareBar(activity, p, ghContributors, rtl));
+                boolean shouldAnimateBar = !shareBarAnimated[0];
+                shareBarAnimated[0] = true;
+                ghCard.addView(buildContributionShareBar(activity, p, ghContributors, rtl, shouldAnimateBar));
                 ghCard.addView(CreditsSheet.createDivider(activity, p));
                 ghCard.addView(buildContributorsBentoGrid(
                         activity, p, mediumTf, boldTf, ghContributors, contributorMeta, dialog));
@@ -249,7 +272,8 @@ final class ContributorsSheet {
             Activity activity,
             UiDesign.Palette p,
             List<ContributorsRepository.Contributor> contributors,
-            boolean rtl) {
+            boolean rtl,
+            boolean animate) {
         List<ContributorsRepository.ShareSegment> segments =
                 ContributorsRepository.computeShareSegments(contributors, 6, 0.03f);
 
@@ -288,14 +312,26 @@ final class ContributorsSheet {
                 CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
         bar.setLayoutParams(barLp);
 
-        bar.post(() -> {
-            if (bar.getWidth() > 0) {
-                bar.setPivotX(rtl ? bar.getWidth() : 0f);
-                bar.setScaleX(0.15f);
-                bar.animate().scaleX(1f).setDuration(260).setInterpolator(new DecelerateInterpolator(2f)).start();
-            }
-        });
+        if (animate && areAnimationsEnabled(activity)) {
+            bar.post(() -> {
+                if (bar.getWidth() > 0) {
+                    bar.setPivotX(rtl ? bar.getWidth() : 0f);
+                    bar.setScaleX(0.15f);
+                    bar.animate().scaleX(1f).setDuration(260).setInterpolator(new DecelerateInterpolator(2f)).start();
+                }
+            });
+        }
         return bar;
+    }
+
+    private static boolean areAnimationsEnabled(Activity activity) {
+        try {
+            return Settings.Global.getFloat(
+                    activity.getContentResolver(),
+                    Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f;
+        } catch (Throwable ignored) {
+            return true;
+        }
     }
 
     private static View buildContributorsBentoGrid(
@@ -369,7 +405,9 @@ final class ContributorsSheet {
         final boolean rtl = Translator.isRtl();
         int avatarColor = CreditsSheet.resolveAutoAvatarColor(contributor.login, p.accentBlue);
         int rank = index + 1;
-        int rankAccent = resolveRankAccent(rank, p.light, p.accentBlue);
+        int rankAccent = resolveRankAccent(rank, p.light, p.tokens.accentText);
+        int baseSurface = ContrastGuard.compositeOver(p.cardFillTop, p.baseBg);
+        rankAccent = ContrastGuard.ensureContrast(rankAccent, baseSurface, ContrastGuard.MIN_TEXT_CONTRAST);
         int rankSoft = Color.argb(p.light ? 34 : 46,
                 Color.red(rankAccent), Color.green(rankAccent), Color.blue(rankAccent));
 
@@ -391,7 +429,7 @@ final class ContributorsSheet {
 
         TextView orb = new TextView(activity);
         orb.setText(CreditsSheet.extractInitial(contributor.login, ""));
-        orb.setTextColor(p.usesSolidBadges ? Color.WHITE : avatarColor);
+        orb.setTextColor(CreditsSheet.monogramTextColor(p, avatarColor));
         orb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
         orb.setTypeface(boldTf);
         orb.setGravity(Gravity.CENTER);
@@ -449,7 +487,7 @@ final class ContributorsSheet {
         if (!TextUtils.isEmpty(roleLabel)) {
             TextView roleTv = new TextView(activity);
             roleTv.setText(roleLabel);
-            roleTv.setTextColor(p.accentBlue);
+            roleTv.setTextColor(p.tokens.accentText);
             roleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             roleTv.setTypeface(mediumTf);
             roleTv.setSingleLine(true);

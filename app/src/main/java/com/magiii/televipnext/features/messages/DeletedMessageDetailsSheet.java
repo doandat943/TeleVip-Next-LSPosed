@@ -20,9 +20,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.magiii.televipnext.vault.VaultDatabase;
-import com.magiii.televipnext.vault.VaultMediaStore;
-import com.magiii.televipnext.vault.VaultModels;
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiMessage;
@@ -34,7 +32,12 @@ import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.settings.ui.AiResponseSheet;
 import com.magiii.televipnext.settings.ui.UiBottomSheet;
 import com.magiii.televipnext.settings.ui.UiDesign;
+import com.magiii.televipnext.settings.ui.UiDialog;
+import com.magiii.televipnext.settings.ui.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.vault.VaultDatabase;
+import com.magiii.televipnext.vault.VaultMediaStore;
+import com.magiii.televipnext.vault.VaultModels;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
 
@@ -47,14 +50,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * In-chat modal bottom sheet displaying complete deletion metadata (chat, sender, ID, sent time,
  * exact deletion time, elapsed delta, media tag, inline saved image/audio preview, and full archived
- * text) with 1-tap Jump, Copy, Open/Save Media, and Delete Locally actions.
+ * text) with 1-tap Jump, Copy, Open/Save Media, and confirmed Delete Locally actions.
  */
 public final class DeletedMessageDetailsSheet {
 
-    private static final int DANGER_LIGHT = 0xFFD93025;
-    private static final int DANGER_DARK = 0xFFFF6B6B;
-    private static final int DANGER_BG_LIGHT = 0x1AD93025;
-    private static final int DANGER_BG_DARK = 0x26FF6B6B;
     private static final int MAX_PREVIEW_DIM_PX = 720;
 
     private DeletedMessageDetailsSheet() {}
@@ -169,12 +168,13 @@ public final class DeletedMessageDetailsSheet {
                     ? entry.dialogTitle
                     : (entry.dialogId != 0L ? ("ID " + entry.dialogId) : null);
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.DeletedMessageInfo), subtitle, 0.88f, 660);
+                    activity, p, mediumTf, Translator.get(Keys.DeletedMessageInfo), subtitle, 0.88f, 660)
+                    .setFixedHeight(true);
             TextView toastView = sheet.attachToastOverlay();
             LinearLayout content = sheet.content;
 
             // 1. Metadata Card
-            LinearLayout metaCard = createCard(activity, p);
+            LinearLayout metaCard = UiSheetComponents.createCard(activity, p);
             boolean hasRow = false;
 
             if (!entry.dialogTitle.isEmpty() || entry.dialogId != 0L) {
@@ -205,38 +205,44 @@ public final class DeletedMessageDetailsSheet {
             }
 
             if (entry.deletedAtMs > 0L) {
-                int badgeColor = DeletedMessagesConfig.resolveActiveBadgeColor();
+                int rawBadgeColor = DeletedMessagesConfig.resolveActiveBadgeColor();
+                int safeBadgeColor = ContrastGuard.ensureContrast(
+                        rawBadgeColor, p.cardFillTop, ContrastGuard.MIN_TEXT_CONTRAST);
                 addMetaRow(activity, metaCard, p, mediumTf, rtl, Translator.get(Keys.DeletedAtLabel),
-                        fullFmt.format(new Date(entry.deletedAtMs)), badgeColor, hasRow);
+                        fullFmt.format(new Date(entry.deletedAtMs)), safeBadgeColor, hasRow);
                 hasRow = true;
 
                 String delta = DeletedMessagesConfig.formatDeletionDelta(entry.sentAtSec, entry.deletedAtMs);
                 if (!delta.isEmpty()) {
                     addMetaRow(activity, metaCard, p, mediumTf, rtl, Translator.get(Keys.DeletedAfterLabel),
-                            delta, badgeColor, hasRow);
+                            delta, safeBadgeColor, hasRow);
                 }
             }
 
             if (!entry.mediaSummary.isEmpty()) {
+                int safeAccent = ContrastGuard.ensureContrast(
+                        p.tokens.accentText, p.cardFillTop, ContrastGuard.MIN_TEXT_CONTRAST);
                 addMetaRow(activity, metaCard, p, mediumTf, rtl, Translator.get(Keys.DeletedMediaLabel),
-                        entry.mediaSummary, p.accentBlue, hasRow);
+                        entry.mediaSummary, safeAccent, hasRow);
             }
 
-            content.addView(metaCard, matchWrap());
+            content.addView(metaCard, UiSheetComponents.matchWrap());
 
             // 2. Saved Media Preview / Audio Player Card (when locally backed up in Vault)
             if (VaultMediaStore.hasSavedFile(entry.mediaPath)) {
                 LinearLayout mediaCard = buildSavedMediaCard(
                         activity, p, mediumTf, rtl, entry.mediaPath,
                         mainHandler, dismissed, toastView, hideToast, activePlayer, progressTicker);
-                LinearLayout.LayoutParams mcLp = matchWrap();
-                mcLp.topMargin = dp(activity, 12);
-                content.addView(mediaCard, mcLp);
+                content.addView(mediaCard, UiSheetComponents.topMarginLp(activity, 12));
             }
 
             // 3. Message Text Card
-            LinearLayout textCard = createCard(activity, p);
-            textCard.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 14));
+            LinearLayout textCard = UiSheetComponents.createCard(activity, p);
+            textCard.setPadding(
+                    UiSheetComponents.dp(activity, 16),
+                    UiSheetComponents.dp(activity, 14),
+                    UiSheetComponents.dp(activity, 16),
+                    UiSheetComponents.dp(activity, 14));
 
             TextView msgTv = new TextView(activity);
             if (!entry.messageText.isEmpty()) {
@@ -251,27 +257,35 @@ public final class DeletedMessageDetailsSheet {
                 msgTv.setTextColor(p.textSecondary);
             }
             msgTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-            msgTv.setLineSpacing(dp(activity, 2.5f), 1f);
+            msgTv.setLineSpacing(UiSheetComponents.dp(activity, 2.5f), 1f);
             msgTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             msgTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            textCard.addView(msgTv, matchWrap());
+            textCard.addView(msgTv, UiSheetComponents.matchWrap());
+            content.addView(textCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            LinearLayout.LayoutParams textCardLp = matchWrap();
-            textCardLp.topMargin = dp(activity, 12);
-            content.addView(textCard, textCardLp);
-
-            // 4. Action Buttons (Jump + Copy + Delete Locally)
+            // 4. Action Buttons (Jump + Copy + Confirmed Delete Locally)
             final String copyPayload = !entry.messageText.isEmpty() ? entry.messageText : entry.mediaSummary;
             boolean hasJump = (onJump != null);
             boolean hasCopy = !copyPayload.isEmpty();
 
-            int dangerFg = p.light ? DANGER_LIGHT : DANGER_DARK;
-            int dangerBg = p.light ? DANGER_BG_LIGHT : DANGER_BG_DARK;
+            int dangerBg = ContrastGuard.withAlpha(p.tokens.dangerRed, p.light ? 26 : 38);
+            int dangerFg = ContrastGuard.ensureContrast(
+                    p.tokens.dangerRed,
+                    ContrastGuard.compositeOver(dangerBg, p.baseBg),
+                    ContrastGuard.MIN_TEXT_CONTRAST);
+            int accentPillFg = ContrastGuard.ensureContrast(
+                    p.tokens.accentText,
+                    ContrastGuard.compositeOver(p.accentSoft, p.baseBg),
+                    ContrastGuard.MIN_TEXT_CONTRAST);
+            int jumpPillFg = ContrastGuard.ensureContrast(
+                    p.tokens.successGreen,
+                    ContrastGuard.compositeOver(p.nativeChipOnBg, p.baseBg),
+                    ContrastGuard.MIN_TEXT_CONTRAST);
 
             TextView jumpBtn = null;
             if (hasJump) {
                 jumpBtn = createActionPill(activity, p, mediumTf, Translator.get(Keys.DeletedJumpToMessage),
-                        p.nativeChipOnText, p.nativeChipOnBg);
+                        jumpPillFg, p.nativeChipOnBg);
                 jumpBtn.setOnClickListener(v -> {
                     sheet.dismiss();
                     onJump.run();
@@ -281,59 +295,69 @@ public final class DeletedMessageDetailsSheet {
             TextView copyBtn = null;
             if (hasCopy) {
                 copyBtn = createActionPill(activity, p, mediumTf, Translator.get(Keys.CopyAction),
-                        p.accentBlue, p.accentSoft);
+                        accentPillFg, p.accentSoft);
                 copyBtn.setOnClickListener(v -> {
                     copyToClipboard(activity, copyPayload);
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToast, Translator.get(Keys.FilterCopiedToClipboard));
+                    UiBottomSheet.showToast(
+                            toastView, mainHandler, hideToast, Translator.get(Keys.FilterCopiedToClipboard));
                 });
             }
 
             TextView deleteBtn = createActionPill(activity, p, mediumTf, Translator.get(Keys.DeleteLocally),
                     dangerFg, dangerBg);
             deleteBtn.setOnClickListener(v -> {
-                MessageStorage.deleteLocalMessage(
-                        MessagesStorage.getInstance(entry.account),
-                        entry.dialogId,
-                        channelId,
-                        entry.msgId,
-                        () -> {
-                            if (onDeleted != null) onDeleted.run();
-                        });
-                sheet.dismiss();
+                String chatLabel = !entry.dialogTitle.isEmpty() ? entry.dialogTitle : ("ID " + entry.dialogId);
+                String confirmMsg = chatLabel + " \u00B7 #" + entry.msgId;
+                new UiDialog.Builder(activity)
+                        .setTitle(Translator.get(Keys.DeleteLocally))
+                        .setMessage(confirmMsg)
+                        .setPositiveButton(Translator.get(Keys.DeleteLocally), () -> {
+                            MessageStorage.deleteLocalMessage(
+                                    MessagesStorage.getInstance(entry.account),
+                                    entry.dialogId,
+                                    channelId,
+                                    entry.msgId,
+                                    () -> {
+                                        if (onDeleted != null) onDeleted.run();
+                                    });
+                            sheet.dismiss();
+                        })
+                        .setNegativeButton(Translator.get(Keys.Cancel), null)
+                        .show();
             });
 
             if (hasJump && hasCopy) {
                 LinearLayout topActions = new LinearLayout(activity);
                 topActions.setOrientation(LinearLayout.HORIZONTAL);
                 topActions.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-                LinearLayout.LayoutParams topLp = matchWrap();
-                topLp.topMargin = dp(activity, 14);
 
-                LinearLayout.LayoutParams jLp = new LinearLayout.LayoutParams(0, dp(activity, 44), 1f);
-                jLp.setMarginEnd(dp(activity, 8));
+                LinearLayout.LayoutParams jLp = new LinearLayout.LayoutParams(
+                        0, UiSheetComponents.dp(activity, 44), 1f);
+                jLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
                 topActions.addView(jumpBtn, jLp);
-                topActions.addView(copyBtn, new LinearLayout.LayoutParams(0, dp(activity, 44), 1f));
-                content.addView(topActions, topLp);
+                topActions.addView(copyBtn, new LinearLayout.LayoutParams(
+                        0, UiSheetComponents.dp(activity, 44), 1f));
+                content.addView(topActions, UiSheetComponents.topMarginLp(activity, 14));
 
                 LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 44));
-                delLp.topMargin = dp(activity, 8);
+                        ViewGroup.LayoutParams.MATCH_PARENT, UiSheetComponents.dp(activity, 44));
+                delLp.topMargin = UiSheetComponents.dp(activity, 8);
                 content.addView(deleteBtn, delLp);
             } else {
                 LinearLayout actionsRow = new LinearLayout(activity);
                 actionsRow.setOrientation(LinearLayout.HORIZONTAL);
                 actionsRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-                LinearLayout.LayoutParams actionsLp = matchWrap();
-                actionsLp.topMargin = dp(activity, 14);
 
                 TextView primaryBtn = hasJump ? jumpBtn : copyBtn;
                 if (primaryBtn != null) {
-                    LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(0, dp(activity, 44), 1f);
-                    pLp.setMarginEnd(dp(activity, 8));
+                    LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
+                            0, UiSheetComponents.dp(activity, 44), 1f);
+                    pLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
                     actionsRow.addView(primaryBtn, pLp);
                 }
-                actionsRow.addView(deleteBtn, new LinearLayout.LayoutParams(0, dp(activity, 44), 1f));
-                content.addView(actionsRow, actionsLp);
+                actionsRow.addView(deleteBtn, new LinearLayout.LayoutParams(
+                        0, UiSheetComponents.dp(activity, 44), 1f));
+                content.addView(actionsRow, UiSheetComponents.topMarginLp(activity, 14));
             }
 
             // 5. Vault AI Actions (Translate & Summarize deleted message text, FR-070)
@@ -341,14 +365,12 @@ public final class DeletedMessageDetailsSheet {
                 LinearLayout aiRow = new LinearLayout(activity);
                 aiRow.setOrientation(LinearLayout.HORIZONTAL);
                 aiRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-                LinearLayout.LayoutParams aiLp = matchWrap();
-                aiLp.topMargin = dp(activity, 8);
 
                 String lang = Locale.getDefault().getDisplayLanguage(Locale.ENGLISH);
                 String wrapped = AiActionRegistry.wrapUntrustedData(entry.messageText);
 
                 TextView trBtn = createActionPill(activity, p, mediumTf,
-                        Translator.get(Keys.AiVaultTranslate), p.accentBlue, p.accentSoft);
+                        Translator.get(Keys.AiVaultTranslate), accentPillFg, p.accentSoft);
                 trBtn.setOnClickListener(v -> AiResponseSheet.show(activity, AiResponseSheet.LaunchSpec.builder()
                         .title(Translator.get(Keys.AiVaultTranslate))
                         .subtitle(entry.dialogTitle)
@@ -360,7 +382,7 @@ public final class DeletedMessageDetailsSheet {
                         .build()));
 
                 TextView sumBtn = createActionPill(activity, p, mediumTf,
-                        Translator.get(Keys.AiVaultSummarize), p.accentBlue, p.accentSoft);
+                        Translator.get(Keys.AiVaultSummarize), accentPillFg, p.accentSoft);
                 sumBtn.setOnClickListener(v -> AiResponseSheet.show(activity, AiResponseSheet.LaunchSpec.builder()
                         .title(Translator.get(Keys.AiVaultSummarize))
                         .subtitle(entry.dialogTitle)
@@ -371,11 +393,13 @@ public final class DeletedMessageDetailsSheet {
                         .dialogId(entry.dialogId)
                         .build()));
 
-                LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(0, dp(activity, 42), 1f);
-                b1Lp.setMarginEnd(dp(activity, 8));
+                LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(
+                        0, UiSheetComponents.dp(activity, 42), 1f);
+                b1Lp.setMarginEnd(UiSheetComponents.dp(activity, 8));
                 aiRow.addView(trBtn, b1Lp);
-                aiRow.addView(sumBtn, new LinearLayout.LayoutParams(0, dp(activity, 42), 1f));
-                content.addView(aiRow, aiLp);
+                aiRow.addView(sumBtn, new LinearLayout.LayoutParams(
+                        0, UiSheetComponents.dp(activity, 42), 1f));
+                content.addView(aiRow, UiSheetComponents.topMarginLp(activity, 8));
             }
 
             sheet.dialog.setOnDismissListener(d -> {
@@ -409,23 +433,33 @@ public final class DeletedMessageDetailsSheet {
             final MediaPlayer[] activePlayer,
             final Runnable[] progressTicker) {
         final File mediaFile = new File(mediaPath);
-        LinearLayout card = createCard(activity, p);
-        card.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 12));
+        LinearLayout card = UiSheetComponents.createCard(activity, p);
+        card.setClipToPadding(false);
+        card.setPadding(
+                UiSheetComponents.dp(activity, 14),
+                UiSheetComponents.dp(activity, 12),
+                UiSheetComponents.dp(activity, 14),
+                UiSheetComponents.dp(activity, 12));
+
+        final int cardAccentPillFg = ContrastGuard.ensureContrast(
+                p.tokens.accentText,
+                ContrastGuard.compositeOver(p.accentSoft, p.cardFillTop),
+                ContrastGuard.MIN_TEXT_CONTRAST);
 
         // Inline sampled image preview
         if (VaultMediaStore.isImageFile(mediaPath)) {
             final ImageView iv = new ImageView(activity);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
             iv.setAdjustViewBounds(true);
-            iv.setMaxHeight(dp(activity, 240));
+            iv.setMaxHeight(UiSheetComponents.dp(activity, 240));
             GradientDrawable imgBg = new GradientDrawable();
             imgBg.setColor(p.nativeMutedPillBg);
-            imgBg.setCornerRadius(dp(activity, 12));
+            imgBg.setCornerRadius(UiSheetComponents.dp(activity, 12));
             iv.setBackground(imgBg);
             iv.setClipToOutline(true);
             iv.setVisibility(View.GONE);
-            LinearLayout.LayoutParams imgLp = matchWrap();
-            imgLp.bottomMargin = dp(activity, 10);
+            LinearLayout.LayoutParams imgLp = UiSheetComponents.matchWrap();
+            imgLp.bottomMargin = UiSheetComponents.dp(activity, 10);
             card.addView(iv, imgLp);
 
             MessageStorage.getStorage().post(() -> {
@@ -441,24 +475,33 @@ public final class DeletedMessageDetailsSheet {
                 });
             });
         } else if (VaultMediaStore.isAudioFile(mediaPath)) {
-            // Inline MediaPlayer audio / voice note player
+            // Inline async MediaPlayer audio / voice note player
             LinearLayout audioRow = new LinearLayout(activity);
             audioRow.setOrientation(LinearLayout.HORIZONTAL);
             audioRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             audioRow.setGravity(Gravity.CENTER_VERTICAL);
-            audioRow.setPadding(dp(activity, 10), dp(activity, 8), dp(activity, 12), dp(activity, 8));
+            audioRow.setPaddingRelative(
+                    UiSheetComponents.dp(activity, 10),
+                    UiSheetComponents.dp(activity, 8),
+                    UiSheetComponents.dp(activity, 12),
+                    UiSheetComponents.dp(activity, 8));
             GradientDrawable audioBg = new GradientDrawable();
             audioBg.setColor(p.nativeMutedPillBg);
-            audioBg.setCornerRadius(dp(activity, 12));
+            audioBg.setCornerRadius(UiSheetComponents.dp(activity, 12));
             audioRow.setBackground(audioBg);
 
             final String playLabel = "\u25B6  " + Translator.get(Keys.DeletedMediaPlay);
             final String pauseLabel = "\u23F8  " + Translator.get(Keys.DeletedMediaPause);
 
-            final TextView playBtn = createActionPill(activity, p, mediumTf, playLabel, p.accentBlue, p.accentSoft);
+            final TextView playBtn = createActionPill(
+                    activity, p, mediumTf, playLabel, cardAccentPillFg, p.accentSoft);
             playBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-            playBtn.setMinimumHeight(dp(activity, 34));
-            playBtn.setPadding(dp(activity, 14), dp(activity, 6), dp(activity, 14), dp(activity, 6));
+            playBtn.setMinimumHeight(UiSheetComponents.dp(activity, 40));
+            playBtn.setPadding(
+                    UiSheetComponents.dp(activity, 14),
+                    UiSheetComponents.dp(activity, 8),
+                    UiSheetComponents.dp(activity, 14),
+                    UiSheetComponents.dp(activity, 8));
 
             final TextView timeTv = new TextView(activity);
             timeTv.setText("0:00");
@@ -469,10 +512,13 @@ public final class DeletedMessageDetailsSheet {
             timeTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
             LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(activity, 34));
-            pbLp.setMarginEnd(dp(activity, 10));
+                    ViewGroup.LayoutParams.WRAP_CONTENT, UiSheetComponents.dp(activity, 40));
+            pbLp.setMarginEnd(UiSheetComponents.dp(activity, 10));
             audioRow.addView(playBtn, pbLp);
             audioRow.addView(timeTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            final AtomicBoolean playerPreparing = new AtomicBoolean(false);
+            final AtomicBoolean playerPrepared = new AtomicBoolean(false);
 
             final Runnable stopTick = () -> {
                 if (progressTicker[0] != null) {
@@ -497,45 +543,98 @@ public final class DeletedMessageDetailsSheet {
             };
 
             playBtn.setOnClickListener(v -> {
+                if (playerPreparing.get()) return;
                 try {
                     MediaPlayer mp = activePlayer[0];
-                    if (mp != null && mp.isPlaying()) {
-                        mp.pause();
-                        stopTick.run();
-                        playBtn.setText(playLabel);
+                    if (mp != null && playerPrepared.get()) {
+                        if (mp.isPlaying()) {
+                            mp.pause();
+                            stopTick.run();
+                            playBtn.setText(playLabel);
+                        } else {
+                            mp.start();
+                            playBtn.setText(pauseLabel);
+                            stopTick.run();
+                            progressTicker[0] = tick;
+                            mainHandler.post(tick);
+                        }
                         return;
                     }
-                    if (mp == null) {
-                        mp = new MediaPlayer();
-                        mp.setDataSource(mediaPath);
-                        mp.prepare();
-                        final MediaPlayer created = mp;
-                        created.setOnCompletionListener(done -> {
+                    releasePlayerSafe(activePlayer);
+                    playerPrepared.set(false);
+                    playerPreparing.set(true);
+                    playBtn.setEnabled(false);
+                    playBtn.setAlpha(0.65f);
+
+                    final MediaPlayer created = new MediaPlayer();
+                    created.setDataSource(mediaPath);
+                    created.setOnPreparedListener(ready -> {
+                        playerPreparing.set(false);
+                        if (dismissed.get() || activity.isFinishing() || activePlayer[0] != created) {
+                            releaseSinglePlayer(created);
+                            return;
+                        }
+                        playerPrepared.set(true);
+                        playBtn.setEnabled(true);
+                        playBtn.setAlpha(1f);
+                        try {
+                            ready.start();
+                            playBtn.setText(pauseLabel);
                             stopTick.run();
-                            if (!dismissed.get()) {
-                                playBtn.setText(playLabel);
-                                int dur = 0;
-                                try { dur = Math.max(0, done.getDuration()); } catch (Throwable ignored) {}
-                                timeTv.setText("0:00 / " + formatAudioMs(dur));
-                            }
-                        });
-                        activePlayer[0] = created;
-                    }
-                    mp.start();
-                    playBtn.setText(pauseLabel);
-                    stopTick.run();
-                    progressTicker[0] = tick;
-                    mainHandler.post(tick);
+                            progressTicker[0] = tick;
+                            mainHandler.post(tick);
+                        } catch (Throwable t) {
+                            Logger.e(t);
+                            playerPrepared.set(false);
+                            releasePlayerSafe(activePlayer);
+                            playBtn.setText(playLabel);
+                            UiBottomSheet.showToast(
+                                    toastView, mainHandler, hideToast, Translator.get(Keys.MsgMenuActionFailed));
+                        }
+                    });
+                    created.setOnCompletionListener(done -> {
+                        stopTick.run();
+                        if (!dismissed.get() && !activity.isFinishing()) {
+                            playBtn.setText(playLabel);
+                            int dur = 0;
+                            try { dur = Math.max(0, done.getDuration()); } catch (Throwable ignored) {}
+                            timeTv.setText("0:00 / " + formatAudioMs(dur));
+                        }
+                    });
+                    created.setOnErrorListener((errMp, what, extra) -> {
+                        playerPreparing.set(false);
+                        playerPrepared.set(false);
+                        stopTick.run();
+                        if (activePlayer[0] == created) {
+                            activePlayer[0] = null;
+                        }
+                        releaseSinglePlayer(created);
+                        if (!dismissed.get() && !activity.isFinishing()) {
+                            playBtn.setEnabled(true);
+                            playBtn.setAlpha(1f);
+                            playBtn.setText(playLabel);
+                            UiBottomSheet.showToast(
+                                    toastView, mainHandler, hideToast, Translator.get(Keys.MsgMenuActionFailed));
+                        }
+                        return true;
+                    });
+                    activePlayer[0] = created;
+                    created.prepareAsync();
                 } catch (Throwable t) {
                     Logger.e(t);
+                    playerPreparing.set(false);
+                    playerPrepared.set(false);
+                    playBtn.setEnabled(true);
+                    playBtn.setAlpha(1f);
                     releasePlayerSafe(activePlayer);
                     playBtn.setText(playLabel);
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToast, Translator.get(Keys.DeletedExportFailed));
+                    UiBottomSheet.showToast(
+                            toastView, mainHandler, hideToast, Translator.get(Keys.MsgMenuActionFailed));
                 }
             });
 
-            LinearLayout.LayoutParams arLp = matchWrap();
-            arLp.bottomMargin = dp(activity, 10);
+            LinearLayout.LayoutParams arLp = UiSheetComponents.matchWrap();
+            arLp.bottomMargin = UiSheetComponents.dp(activity, 10);
             card.addView(audioRow, arLp);
         }
 
@@ -550,12 +649,13 @@ public final class DeletedMessageDetailsSheet {
 
         TextView savedBadge = new TextView(activity);
         savedBadge.setText(Translator.get(Keys.DeletedMediaSaved));
-        savedBadge.setTextColor(p.accentBlue);
+        savedBadge.setTextColor(ContrastGuard.ensureContrast(
+                p.tokens.accentText, p.cardFillTop, ContrastGuard.MIN_TEXT_CONTRAST));
         savedBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         savedBadge.setTypeface(mediumTf);
         savedBadge.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         savedBadge.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        infoCol.addView(savedBadge, matchWrap());
+        infoCol.addView(savedBadge, UiSheetComponents.matchWrap());
 
         String ext = VaultMediaStore.extractSafeExtension(mediaFile.getName());
         String extDisplay = ext.isEmpty() ? "" : (ext.substring(1).toUpperCase(Locale.US) + " \u00B7 ");
@@ -565,40 +665,57 @@ public final class DeletedMessageDetailsSheet {
         sizeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         sizeTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         sizeTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        infoCol.addView(sizeTv, matchWrap());
+        infoCol.addView(sizeTv, UiSheetComponents.matchWrap());
 
         LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        icLp.setMarginEnd(dp(activity, 10));
+        icLp.setMarginEnd(UiSheetComponents.dp(activity, 10));
         bar.addView(infoCol, icLp);
 
+        final AtomicBoolean exportInFlight = new AtomicBoolean(false);
         TextView openBtn = createActionPill(activity, p, mediumTf,
-                Translator.get(Keys.DeletedOpenMedia), p.accentBlue, p.accentSoft);
+                Translator.get(Keys.DeletedOpenMedia), cardAccentPillFg, p.accentSoft);
         openBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        openBtn.setPadding(dp(activity, 14), dp(activity, 6), dp(activity, 14), dp(activity, 6));
-        openBtn.setOnClickListener(v -> MessageStorage.getStorage().post(() -> {
-            final VaultMediaStore.ExportResult res = VaultMediaStore.exportToDownloads(activity, mediaFile);
-            mainHandler.post(() -> {
-                if (dismissed.get() || activity.isFinishing()) return;
-                if (res == null) {
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToast, Translator.get(Keys.DeletedExportFailed));
-                    return;
-                }
-                if (res.contentUri != null) {
-                    try {
-                        Intent viewIntent = new Intent(Intent.ACTION_VIEW);
-                        viewIntent.setDataAndType(res.contentUri, res.mimeType);
-                        viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                        activity.startActivity(viewIntent);
+        openBtn.setMinimumHeight(UiSheetComponents.dp(activity, 40));
+        openBtn.setPadding(
+                UiSheetComponents.dp(activity, 14),
+                UiSheetComponents.dp(activity, 8),
+                UiSheetComponents.dp(activity, 14),
+                UiSheetComponents.dp(activity, 8));
+        openBtn.setOnClickListener(v -> {
+            if (!exportInFlight.compareAndSet(false, true)) return;
+            openBtn.setEnabled(false);
+            openBtn.setAlpha(0.55f);
+            MessageStorage.getStorage().post(() -> {
+                final VaultMediaStore.ExportResult res = VaultMediaStore.exportToDownloads(activity, mediaFile);
+                mainHandler.post(() -> {
+                    exportInFlight.set(false);
+                    if (dismissed.get() || activity.isFinishing()) return;
+                    openBtn.setEnabled(true);
+                    openBtn.setAlpha(1f);
+                    if (res == null) {
+                        UiBottomSheet.showToast(
+                                toastView, mainHandler, hideToast, Translator.get(Keys.DeletedExportFailed));
                         return;
-                    } catch (Throwable ignored) {}
-                }
-                UiBottomSheet.showToast(toastView, mainHandler, hideToast,
-                        String.format(Locale.getDefault(), Translator.get(Keys.DeletedMediaSavedTo), res.displayTarget));
+                    }
+                    if (res.contentUri != null) {
+                        try {
+                            Intent viewIntent = new Intent(Intent.ACTION_VIEW);
+                            viewIntent.setDataAndType(res.contentUri, res.mimeType);
+                            viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                            activity.startActivity(viewIntent);
+                            return;
+                        } catch (Throwable ignored) {}
+                    }
+                    UiBottomSheet.showToast(toastView, mainHandler, hideToast,
+                            String.format(Locale.getDefault(),
+                                    Translator.get(Keys.DeletedMediaSavedTo), res.displayTarget));
+                });
             });
-        }));
-        bar.addView(openBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(activity, 36)));
+        });
+        bar.addView(openBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, UiSheetComponents.dp(activity, 40)));
 
-        card.addView(bar, matchWrap());
+        card.addView(bar, UiSheetComponents.matchWrap());
         return card;
     }
 
@@ -606,6 +723,11 @@ public final class DeletedMessageDetailsSheet {
         if (holder == null || holder[0] == null) return;
         MediaPlayer mp = holder[0];
         holder[0] = null;
+        releaseSinglePlayer(mp);
+    }
+
+    private static void releaseSinglePlayer(MediaPlayer mp) {
+        if (mp == null) return;
         try {
             if (mp.isPlaying()) mp.stop();
         } catch (Throwable ignored) {}
@@ -638,13 +760,17 @@ public final class DeletedMessageDetailsSheet {
             int valueColorOverride,
             boolean addDivider) {
         if (addDivider) {
-            card.addView(createDivider(activity, p));
+            card.addView(UiSheetComponents.createDivider(activity, p));
         }
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(activity, 16), dp(activity, 11), dp(activity, 16), dp(activity, 11));
+        row.setPadding(
+                UiSheetComponents.dp(activity, 16),
+                UiSheetComponents.dp(activity, 11),
+                UiSheetComponents.dp(activity, 16),
+                UiSheetComponents.dp(activity, 11));
 
         TextView labelTv = new TextView(activity);
         labelTv.setText(label);
@@ -652,9 +778,8 @@ public final class DeletedMessageDetailsSheet {
         labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         labelTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         labelTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lLp.setMarginEnd(dp(activity, 12));
+        LinearLayout.LayoutParams lLp = UiSheetComponents.wrapWrap();
+        lLp.setMarginEnd(UiSheetComponents.dp(activity, 12));
         row.addView(labelTv, lLp);
 
         TextView valTv = new TextView(activity);
@@ -668,7 +793,7 @@ public final class DeletedMessageDetailsSheet {
         valTv.setEllipsize(TextUtils.TruncateAt.END);
         row.addView(valTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        card.addView(row, matchWrap());
+        card.addView(row, UiSheetComponents.matchWrap());
     }
 
     private static TextView createActionPill(
@@ -686,34 +811,15 @@ public final class DeletedMessageDetailsSheet {
         btn.setGravity(Gravity.CENTER);
         btn.setSingleLine(true);
         btn.setEllipsize(TextUtils.TruncateAt.END);
-        btn.setPadding(dp(activity, 14), 0, dp(activity, 14), 0);
+        btn.setMinimumHeight(UiSheetComponents.dp(activity, 40));
+        btn.setPadding(UiSheetComponents.dp(activity, 14), 0, UiSheetComponents.dp(activity, 14), 0);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(bgColor);
-        bg.setCornerRadius(dp(activity, 14));
+        bg.setCornerRadius(UiSheetComponents.dp(activity, 14));
         btn.setBackground(bg);
-        btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(activity, 14)));
+        btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, UiSheetComponents.dp(activity, 14)));
         UiDesign.attachPressScale(btn);
         return btn;
-    }
-
-    private static View createDivider(Activity activity, UiDesign.Palette p) {
-        View div = new View(activity);
-        div.setBackgroundColor(p.divider);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(activity, 0.75f)));
-        lp.leftMargin = dp(activity, 16);
-        lp.rightMargin = dp(activity, 16);
-        div.setLayoutParams(lp);
-        return div;
-    }
-
-    private static LinearLayout createCard(Activity activity, UiDesign.Palette p) {
-        LinearLayout card = new LinearLayout(activity);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiDesign.createCardDrawable(p, dp(activity, p.cardRadiusDp)));
-        card.setClipToOutline(true);
-        card.setClipToPadding(false);
-        return card;
     }
 
     private static void copyToClipboard(Context ctx, String text) {
@@ -723,13 +829,5 @@ public final class DeletedMessageDetailsSheet {
                 cm.setPrimaryClip(ClipData.newPlainText("Deleted Message", text));
             }
         } catch (Throwable ignored) {}
-    }
-
-    private static LinearLayout.LayoutParams matchWrap() {
-        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    }
-
-    private static int dp(Context ctx, float v) {
-        return Math.round(v * ctx.getResources().getDisplayMetrics().density);
     }
 }

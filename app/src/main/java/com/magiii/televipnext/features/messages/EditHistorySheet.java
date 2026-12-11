@@ -26,21 +26,25 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.StrikethroughSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.settings.ui.UiBottomSheet;
 import com.magiii.televipnext.settings.ui.UiDesign;
+import com.magiii.televipnext.settings.ui.UiSheetComponents;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -90,7 +94,10 @@ public final class EditHistorySheet {
 
         DiffColors(UiDesign.Palette p) {
             copyBg = p.accentSoft;
-            copyText = p.accentBlue;
+            copyText = ContrastGuard.ensureContrast(
+                    p.tokens.accentText,
+                    ContrastGuard.compositeOver(p.accentSoft, p.cardFillTop),
+                    ContrastGuard.MIN_TEXT_CONTRAST);
             if (p.light) {
                 delBg = Color.argb(24, 220, 38, 38);
                 delText = Color.rgb(148, 60, 60);
@@ -117,9 +124,11 @@ public final class EditHistorySheet {
             int msgId,
             List<VersionEntry> chronologicalEntries,
             final Runnable onJump) {
-        if (activity == null || chronologicalEntries == null || chronologicalEntries.isEmpty()) return;
+        if (activity == null || activity.isFinishing()
+                || chronologicalEntries == null || chronologicalEntries.isEmpty()) return;
 
         final boolean light = Theme.isLight();
+        final boolean rtl = Translator.isRtl();
         final UiDesign.Palette p = UiDesign.Palette.of(light);
         final DiffColors dc = new DiffColors(p);
         final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -129,6 +138,8 @@ public final class EditHistorySheet {
         final boolean[] showUnchangedDiff = new boolean[]{true};
         final Handler mainHandler = new Handler(Looper.getMainLooper());
         final Runnable[] hideToastHolder = new Runnable[1];
+        final Runnable[] pendingRerender = new Runnable[1];
+        final AtomicBoolean dismissed = new AtomicBoolean(false);
 
         String headerTitle = !TextUtils.isEmpty(title) ? title : Translator.get(Keys.EditsHistory);
         int total = chronologicalEntries.size();
@@ -144,6 +155,11 @@ public final class EditHistorySheet {
         UiBottomSheet bottomSheet = UiBottomSheet.create(
                 activity, p, mediumTf, headerTitle, subStr, 0.84f, 700);
         bottomSheet.dialog.setOnDismissListener(d -> {
+            dismissed.set(true);
+            if (pendingRerender[0] != null) {
+                mainHandler.removeCallbacks(pendingRerender[0]);
+                pendingRerender[0] = null;
+            }
             if (hideToastHolder[0] != null) {
                 mainHandler.removeCallbacks(hideToastHolder[0]);
                 hideToastHolder[0] = null;
@@ -164,26 +180,27 @@ public final class EditHistorySheet {
             final LinearLayout changesStack = tabs.pages[1];
 
             renderCardsStack(
-                    activity, bottomSheet, historyStack, p, dc, mediumTf, boldTf,
+                    activity, bottomSheet, historyStack, p, dc, mediumTf, boldTf, rtl,
                     chronologicalEntries, false, showUnchangedDiff,
-                    onJump, mainHandler, toastView, hideToastHolder, null);
+                    onJump, mainHandler, dismissed, toastView, hideToastHolder, pendingRerender, null);
 
             final Runnable renderChanges = new Runnable() {
                 @Override
                 public void run() {
+                    if (dismissed.get() || activity.isFinishing()) return;
                     renderCardsStack(
-                            activity, bottomSheet, changesStack, p, dc, mediumTf, boldTf,
+                            activity, bottomSheet, changesStack, p, dc, mediumTf, boldTf, rtl,
                             chronologicalEntries, true, showUnchangedDiff,
-                            onJump, mainHandler, toastView, hideToastHolder, this);
+                            onJump, mainHandler, dismissed, toastView, hideToastHolder, pendingRerender, this);
                 }
             };
             renderChanges.run();
             tabs.setOnTabChangedListener(index -> tabState[0] = index);
         } else {
             renderCardsStack(
-                    activity, bottomSheet, bottomSheet.content, p, dc, mediumTf, boldTf,
+                    activity, bottomSheet, bottomSheet.content, p, dc, mediumTf, boldTf, rtl,
                     chronologicalEntries, false, showUnchangedDiff,
-                    onJump, mainHandler, toastView, hideToastHolder, null);
+                    onJump, mainHandler, dismissed, toastView, hideToastHolder, pendingRerender, null);
         }
 
         bottomSheet.present(light);
@@ -197,22 +214,28 @@ public final class EditHistorySheet {
             final DiffColors dc,
             final Typeface mediumTf,
             final Typeface boldTf,
+            final boolean rtl,
             final List<VersionEntry> chronologicalEntries,
             final boolean isChangesTab,
             final boolean[] showUnchangedDiff,
             final Runnable onJump,
             final Handler mainHandler,
+            final AtomicBoolean dismissed,
             final TextView toastView,
             final Runnable[] hideToastHolder,
+            final Runnable[] pendingRerender,
             final Runnable rerenderCards) {
 
         stack.removeAllViews();
         final int total = chronologicalEntries.size();
+        final int accentTitleColor = ContrastGuard.ensureContrast(
+                p.tokens.accentText, p.cardFillTop, ContrastGuard.MIN_TEXT_CONTRAST);
 
         // Card 0 (Changes tab only): "Show unchanged lines" switch card
         if (isChangesTab) {
             LinearLayout filterCard = new LinearLayout(activity);
             filterCard.setOrientation(LinearLayout.HORIZONTAL);
+            filterCard.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             filterCard.setGravity(Gravity.CENTER_VERTICAL);
             filterCard.setBackground(UiDesign.createCardDrawable(p, dp(activity, p.cardRadiusDp)));
             filterCard.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(activity, p.cardRadiusDp)));
@@ -239,26 +262,41 @@ public final class EditHistorySheet {
             ft.setTextColor(p.textPrimary);
             ft.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
             ft.setTypeface(mediumTf);
-            ft.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+            ft.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            ft.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             textCol.addView(ft);
 
             TextView fs = new TextView(activity);
             fs.setText(Translator.get(Keys.HideContextLines));
             fs.setTextColor(p.textMuted);
             fs.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            fs.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+            fs.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            fs.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             textCol.addView(fs);
 
             final UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, showUnchangedDiff[0], p);
-            LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(activity, 46), dp(activity, 26));
+            LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 28));
             swLp.setMarginStart(dp(activity, 10));
             filterCard.addView(sw, swLp);
 
-            filterCard.setOnClickListener(v -> {
+            Runnable toggleFilter = () -> {
                 showUnchangedDiff[0] = !showUnchangedDiff[0];
                 sw.setChecked(showUnchangedDiff[0], true);
-                mainHandler.postDelayed(rerenderCards, 120);
-            });
+                sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                if (pendingRerender[0] != null) {
+                    mainHandler.removeCallbacks(pendingRerender[0]);
+                }
+                Runnable scheduled = () -> {
+                    pendingRerender[0] = null;
+                    if (!dismissed.get() && !activity.isFinishing() && rerenderCards != null) {
+                        rerenderCards.run();
+                    }
+                };
+                pendingRerender[0] = scheduled;
+                mainHandler.postDelayed(scheduled, 200L);
+            };
+            filterCard.setOnClickListener(v -> toggleFilter.run());
+            sw.setOnClickListener(v -> toggleFilter.run());
         }
 
         // Card 1: Current Version Card
@@ -276,6 +314,7 @@ public final class EditHistorySheet {
 
         LinearLayout ccHeader = new LinearLayout(activity);
         ccHeader.setOrientation(LinearLayout.HORIZONTAL);
+        ccHeader.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         ccHeader.setGravity(Gravity.CENTER_VERTICAL);
         ccHeader.setPadding(dp(activity, 16), dp(activity, 13), dp(activity, 16), dp(activity, 10));
         currentCard.addView(ccHeader, new LinearLayout.LayoutParams(
@@ -289,19 +328,22 @@ public final class EditHistorySheet {
 
         LinearLayout titleWrap = new LinearLayout(activity);
         titleWrap.setOrientation(LinearLayout.HORIZONTAL);
+        titleWrap.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         titleWrap.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams twLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         twLp.setMarginEnd(dp(activity, 8));
 
         TextView ccTitle = new TextView(activity);
         ccTitle.setText(Translator.get(Keys.CurrentVersion));
-        ccTitle.setTextColor(p.accentBlue);
+        ccTitle.setTextColor(accentTitleColor);
         ccTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
         ccTitle.setTypeface(boldTf);
         ccTitle.setSingleLine(true);
         ccTitle.setEllipsize(TextUtils.TruncateAt.END);
+        ccTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        ccTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams cctLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         cctLp.setMarginEnd(dp(activity, 8));
         titleWrap.addView(ccTitle, cctLp);
 
@@ -311,6 +353,7 @@ public final class EditHistorySheet {
         latestPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
         latestPill.setTypeface(boldTf);
         latestPill.setSingleLine(true);
+        latestPill.setEllipsize(TextUtils.TruncateAt.END);
         latestPill.setPadding(dp(activity, 8), dp(activity, 2), dp(activity, 8), dp(activity, 2));
         latestPill.setBackground(createSolidPillBg(dc.copyBg, dp(activity, 12)));
         titleWrap.addView(latestPill, new LinearLayout.LayoutParams(
@@ -318,7 +361,7 @@ public final class EditHistorySheet {
         ccHeader.addView(titleWrap, twLp);
 
         final String copyLabel = Translator.get(Keys.CopyAction);
-        View ccCopy = buildCopyPillButton(activity, dc, p.ripple, copyLabel, copyGlyph(dc.copyText), v -> {
+        View ccCopy = buildCopyPillButton(activity, dc, p.ripple, rtl, copyLabel, copyGlyph(dc.copyText), v -> {
             copyToClipboard(activity, currentEntry.text);
             UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
                     Translator.get(Keys.CopiedCurrent));
@@ -338,8 +381,10 @@ public final class EditHistorySheet {
             dateTv.setText(currentEntry.formattedDate);
             dateTv.setTextColor(p.textMuted);
             dateTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            dateTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            dateTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             dLp.bottomMargin = dp(activity, 6);
             ccBody.addView(dateTv, dLp);
         }
@@ -348,6 +393,8 @@ public final class EditHistorySheet {
         currentTextTv.setTextColor(p.textPrimary);
         currentTextTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         currentTextTv.setLineSpacing(dp(activity, 2), 1.32f);
+        currentTextTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        currentTextTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         currentTextTv.setTextIsSelectable(true);
         if (isChangesTab && prevToCurrent != null) {
             CharSequence diff = buildLineWordDiff(prevToCurrent.text, currentEntry.text, dc, p, showUnchangedDiff[0]);
@@ -360,19 +407,21 @@ public final class EditHistorySheet {
         } else {
             currentTextTv.setText(currentEntry.text);
         }
-        ccBody.addView(currentTextTv);
+        ccBody.addView(currentTextTv, UiSheetComponents.matchWrap());
 
         // Card 2: Previous Edits Card (when >= 2 versions exist)
         if (total >= 2) {
             LinearLayout prevCard = new LinearLayout(activity);
             prevCard.setOrientation(LinearLayout.VERTICAL);
             prevCard.setBackground(UiDesign.createCardDrawable(p, dp(activity, p.cardRadiusDp)));
+            prevCard.setClipToOutline(true);
             LinearLayout.LayoutParams pcLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             stack.addView(prevCard, pcLp);
 
             LinearLayout pcHeader = new LinearLayout(activity);
             pcHeader.setOrientation(LinearLayout.HORIZONTAL);
+            pcHeader.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             pcHeader.setGravity(Gravity.CENTER_VERTICAL);
             pcHeader.setPadding(dp(activity, 16), dp(activity, 13), dp(activity, 16), dp(activity, 10));
             prevCard.addView(pcHeader, new LinearLayout.LayoutParams(
@@ -381,18 +430,24 @@ public final class EditHistorySheet {
             View pcBadge = new View(activity);
             pcBadge.setBackground(createBadgeDrawable(activity, p, Color.parseColor("#7C4DFF"), historyGlyph()));
             LinearLayout.LayoutParams pcbLp = new LinearLayout.LayoutParams(dp(activity, 28), dp(activity, 28));
-            pcbLp.rightMargin = dp(activity, 10);
+            pcbLp.setMarginEnd(dp(activity, 10));
             pcHeader.addView(pcBadge, pcbLp);
 
             TextView pcTitle = new TextView(activity);
             pcTitle.setText(Translator.get(Keys.PreviousEdits));
-            pcTitle.setTextColor(p.accentBlue);
+            pcTitle.setTextColor(accentTitleColor);
             pcTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
             pcTitle.setTypeface(boldTf);
-            pcHeader.addView(pcTitle, new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            pcTitle.setSingleLine(true);
+            pcTitle.setEllipsize(TextUtils.TruncateAt.END);
+            pcTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            pcTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams pctLp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            pctLp.setMarginEnd(dp(activity, 8));
+            pcHeader.addView(pcTitle, pctLp);
 
-            View copyAllBtn = buildCopyPillButton(activity, dc, p.ripple,
+            View copyAllBtn = buildCopyPillButton(activity, dc, p.ripple, rtl,
                     Translator.get(Keys.CopyAllAction),
                     copyCheckGlyph(dc.copyText), v -> {
                 StringBuilder all = new StringBuilder();
@@ -402,7 +457,7 @@ public final class EditHistorySheet {
                     String lbl = formatVersionLabel(e, r);
                     all.append("[").append(lbl);
                     if (!TextUtils.isEmpty(e.formattedDate)) {
-                        all.append(" · ").append(e.formattedDate);
+                        all.append(" \u00B7 ").append(e.formattedDate);
                     }
                     all.append("]\n").append(e.text);
                 }
@@ -428,6 +483,7 @@ public final class EditHistorySheet {
 
                 LinearLayout metaRow = new LinearLayout(activity);
                 metaRow.setOrientation(LinearLayout.HORIZONTAL);
+                metaRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
                 metaRow.setGravity(Gravity.CENTER_VERTICAL);
                 LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -436,20 +492,25 @@ public final class EditHistorySheet {
 
                 LinearLayout labelCol = new LinearLayout(activity);
                 labelCol.setOrientation(LinearLayout.HORIZONTAL);
+                labelCol.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
                 labelCol.setGravity(Gravity.CENTER_VERTICAL);
-                metaRow.addView(labelCol, new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                LinearLayout.LayoutParams lcLp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                lcLp.setMarginEnd(dp(activity, 8));
+                metaRow.addView(labelCol, lcLp);
 
                 TextView lblTv = new TextView(activity);
                 lblTv.setText(rowLabel);
                 lblTv.setTextColor(p.textPrimary);
                 lblTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
                 lblTv.setTypeface(boldTf);
+                lblTv.setSingleLine(true);
+                lblTv.setEllipsize(TextUtils.TruncateAt.END);
                 labelCol.addView(lblTv);
 
                 if (!TextUtils.isEmpty(entry.formattedDate)) {
                     TextView tsTv = new TextView(activity);
-                    tsTv.setText("  ·  " + entry.formattedDate);
+                    tsTv.setText("  \u00B7  " + entry.formattedDate);
                     tsTv.setTextColor(p.textMuted);
                     tsTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
                     tsTv.setSingleLine(true);
@@ -457,7 +518,7 @@ public final class EditHistorySheet {
                     labelCol.addView(tsTv);
                 }
 
-                View rowCopy = buildCopyPillButton(activity, dc, p.ripple, copyLabel, copyGlyph(dc.copyText), v -> {
+                View rowCopy = buildCopyPillButton(activity, dc, p.ripple, rtl, copyLabel, copyGlyph(dc.copyText), v -> {
                     copyToClipboard(activity, entry.text);
                     UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
                             String.format(Translator.get(Keys.CopiedItem), rowLabel));
@@ -468,6 +529,8 @@ public final class EditHistorySheet {
                 bodyTv.setTextColor(p.textPrimary);
                 bodyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
                 bodyTv.setLineSpacing(dp(activity, 2), 1.32f);
+                bodyTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+                bodyTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 bodyTv.setTextIsSelectable(true);
                 if (isChangesTab && prevEntry != null) {
                     CharSequence diff = buildLineWordDiff(prevEntry.text, entry.text, dc, p, showUnchangedDiff[0]);
@@ -480,14 +543,18 @@ public final class EditHistorySheet {
                 } else {
                     bodyTv.setText(entry.text);
                 }
-                row.addView(bodyTv);
+                row.addView(bodyTv, UiSheetComponents.matchWrap());
             }
         }
 
         if (onJump != null) {
+            int jumpFg = ContrastGuard.ensureContrast(
+                    p.tokens.successGreen,
+                    ContrastGuard.compositeOver(p.nativeChipOnBg, p.baseBg),
+                    ContrastGuard.MIN_TEXT_CONTRAST);
             TextView jumpBtn = new TextView(activity);
             jumpBtn.setText(Translator.get(Keys.DeletedJumpToMessage));
-            jumpBtn.setTextColor(p.nativeChipOnText);
+            jumpBtn.setTextColor(jumpFg);
             jumpBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
             jumpBtn.setTypeface(mediumTf);
             jumpBtn.setGravity(Gravity.CENTER);
@@ -511,6 +578,8 @@ public final class EditHistorySheet {
         noteTv.setTextColor(p.textMuted);
         noteTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         noteTv.setLineSpacing(0f, 1.35f);
+        noteTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        noteTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         noteLp.setMargins(dp(activity, 8), dp(activity, 12), dp(activity, 8), 0);
@@ -524,20 +593,30 @@ public final class EditHistorySheet {
     }
 
     private static View buildCopyPillButton(
-            Context ctx, DiffColors dc, int rippleColor, String text, Drawable icon, View.OnClickListener onClick) {
+            Context ctx,
+            DiffColors dc,
+            int rippleColor,
+            boolean rtl,
+            String text,
+            Drawable icon,
+            View.OnClickListener onClick) {
         LinearLayout pill = new LinearLayout(ctx);
         pill.setOrientation(LinearLayout.HORIZONTAL);
-        pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setPadding(dp(ctx, 10), dp(ctx, 4), dp(ctx, 10), dp(ctx, 4));
-        pill.setBackground(createSolidPillBg(dc.copyBg, dp(ctx, 8)));
-        pill.setForeground(UiDesign.createPillRippleOverlay(rippleColor, dp(ctx, 8)));
+        pill.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        pill.setGravity(Gravity.CENTER);
+        pill.setMinimumHeight(dp(ctx, 40));
+        pill.setPadding(dp(ctx, 12), dp(ctx, 8), dp(ctx, 12), dp(ctx, 8));
+        float r = dp(ctx, 10);
+        pill.setBackground(createSolidPillBg(dc.copyBg, r));
+        pill.setForeground(UiDesign.createPillRippleOverlay(rippleColor, r));
+        UiDesign.attachPressScale(pill);
         pill.setOnClickListener(onClick);
 
         if (icon != null) {
             ImageView iv = new ImageView(ctx);
             iv.setImageDrawable(icon);
-            LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(dp(ctx, 12), dp(ctx, 12));
-            iLp.rightMargin = dp(ctx, 4);
+            LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(dp(ctx, 13), dp(ctx, 13));
+            iLp.setMarginEnd(dp(ctx, 5));
             pill.addView(iv, iLp);
         }
 
@@ -546,6 +625,8 @@ public final class EditHistorySheet {
         tv.setTextColor(dc.copyText);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
         pill.addView(tv);
         return pill;
     }
@@ -554,7 +635,10 @@ public final class EditHistorySheet {
         View d = new View(ctx);
         d.setBackgroundColor(color);
         int h = Math.max(1, Math.round(ctx.getResources().getDisplayMetrics().density * 0.7f));
-        parent.addView(d, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h);
+        lp.leftMargin = dp(ctx, 16);
+        lp.rightMargin = dp(ctx, 16);
+        parent.addView(d, lp);
     }
 
     private static void copyToClipboard(Context ctx, String text) {
@@ -775,11 +859,19 @@ public final class EditHistorySheet {
     private static Drawable createBadgeDrawable(Context ctx, UiDesign.Palette p, int bgColor, VectorGlyph glyph) {
         boolean solid = p != null && p.usesSolidBadges;
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(solid
-                ? bgColor
-                : Color.argb(28, Color.red(bgColor), Color.green(bgColor), Color.blue(bgColor)));
+        final int fgColor;
+        if (solid) {
+            bg.setColor(bgColor);
+            fgColor = ContrastGuard.bestOnColor(bgColor);
+        } else {
+            int tintBg = ContrastGuard.withAlpha(bgColor, (p != null && p.light) ? 30 : 44);
+            bg.setColor(tintBg);
+            int cardBase = p != null ? p.cardFillTop : 0xFFFFFFFF;
+            int effBg = ContrastGuard.compositeOver(tintBg, cardBase);
+            fgColor = ContrastGuard.ensureContrast(bgColor, effBg, ContrastGuard.MIN_TEXT_CONTRAST);
+        }
         bg.setCornerRadius(dp(ctx, 8));
-        Drawable fg = new VectorDrawable24(solid ? Color.WHITE : bgColor, glyph);
+        Drawable fg = new VectorDrawable24(fgColor, glyph);
         return new LayerDrawable(new Drawable[]{bg, fg});
     }
 

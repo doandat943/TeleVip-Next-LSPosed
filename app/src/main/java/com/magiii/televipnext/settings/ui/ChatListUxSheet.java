@@ -39,6 +39,7 @@ final class ChatListUxSheet {
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.ChatListUx), 0.90f, 660);
+            sheet.enableKeyboardInsets();
             LinearLayout content = sheet.content;
             int pad = UiSheetComponents.dp(activity, 14);
 
@@ -246,35 +247,56 @@ final class ChatListUxSheet {
     private static void showPickAndRenamePeer(
             Activity activity, UiBottomSheet sheet, UiDesign.Palette p, Typeface mediumTf, boolean rtl, TextView btnRef) {
         final Map<Long, String> picked = new LinkedHashMap<>();
+        final long[] tappedId = {0L};
+        final String[] tappedTitle = {""};
+        final boolean[] handled = {false};
         UiChatPickerPage.SelectionAdapter adapter = new UiChatPickerPage.SelectionAdapter() {
             @Override public Map<Long, String> getSelectedSnapshot() { return new LinkedHashMap<>(picked); }
             @Override public boolean isSelected(long dialogId) { return picked.containsKey(dialogId); }
             @Override public void setSelected(long dialogId, String title, boolean selected) {
+                if (handled[0]) return;
                 picked.clear();
-                if (selected) picked.put(dialogId, title != null ? title : String.valueOf(dialogId));
+                if (selected && dialogId != 0L) {
+                    String clean = (title != null && !title.trim().isEmpty())
+                            ? title.trim() : UiChatPickerPage.resolveChatDisplayName(dialogId, null);
+                    picked.put(dialogId, clean);
+                    tappedId[0] = dialogId;
+                    tappedTitle[0] = clean;
+                }
             }
         };
         UiChatPickerPage.open(activity, sheet, p, mediumTf, rtl,
                 Translator.get(Keys.ChatListUxRenameLocalBtn), adapter, () -> {
-                    if (picked.isEmpty()) return;
-                    Map.Entry<Long, String> entry = picked.entrySet().iterator().next();
-                    long did = entry.getKey();
-                    String existing = LocalPeerAliasStore.getAlias(did);
-                    EditText et = UiDialog.createEditText(activity, Translator.get(Keys.ChatListUxRenameLocalHint),
-                            InputType.TYPE_CLASS_TEXT);
-                    if (existing != null) et.setText(existing);
-                    new UiDialog.Builder(activity)
-                            .setTitle(entry.getValue())
-                            .setView(et)
-                            .setPositiveButton(Translator.get(Keys.Done), () -> {
-                                String nick = et.getText() != null ? et.getText().toString() : "";
-                                LocalPeerAliasStore.setAlias(did, nick);
-                                btnRef.setText(Translator.get(Keys.ChatListUxRenameLocalBtn)
-                                        + " (" + LocalPeerAliasStore.getAllSnapshot().size() + ")");
-                                Toast.makeText(activity, Translator.get(Keys.Done), Toast.LENGTH_SHORT).show();
-                            })
-                            .setNegativeButton(Translator.get(Keys.Cancel), null)
-                            .show();
+                    if (handled[0] || tappedId[0] == 0L) return;
+                    handled[0] = true;
+                    final long did = tappedId[0];
+                    final String peerTitle = tappedTitle[0];
+                    Runnable openRenameDialog = () -> {
+                        if (activity.isFinishing()) return;
+                        String existing = LocalPeerAliasStore.getAlias(did);
+                        EditText et = UiDialog.createEditText(activity, Translator.get(Keys.ChatListUxRenameLocalHint),
+                                InputType.TYPE_CLASS_TEXT);
+                        if (existing != null) et.setText(existing);
+                        new UiDialog.Builder(activity)
+                                .setTitle(peerTitle)
+                                .setView(et)
+                                .setPositiveButton(Translator.get(Keys.Done), () -> {
+                                    String nick = et.getText() != null ? et.getText().toString() : "";
+                                    LocalPeerAliasStore.setAlias(did, nick);
+                                    btnRef.setText(Translator.get(Keys.ChatListUxRenameLocalBtn)
+                                            + " (" + LocalPeerAliasStore.getAllSnapshot().size() + ")");
+                                    Toast.makeText(activity, Translator.get(Keys.Done), Toast.LENGTH_SHORT).show();
+                                })
+                                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                                .show();
+                    };
+                    if (!sheet.popPageThen(openRenameDialog)) {
+                        sheet.content.postDelayed(() -> {
+                            if (!activity.isFinishing() && sheet.dialog.isShowing()) {
+                                sheet.popPageThen(openRenameDialog);
+                            }
+                        }, 280L);
+                    }
                 });
     }
 }

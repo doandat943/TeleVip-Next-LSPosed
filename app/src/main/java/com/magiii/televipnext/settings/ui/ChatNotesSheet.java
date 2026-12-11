@@ -28,6 +28,7 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.messages.MessageStorage;
+import com.magiii.televipnext.settings.ui.FilterKeywordChips.WrapChipGroup;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.vault.VaultDatabase;
 import com.magiii.televipnext.vault.VaultModels.ChatNote;
@@ -40,6 +41,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Centralized manager bottom sheet for all Private Notes across chats:
@@ -98,20 +100,23 @@ final class ChatNotesSheet {
             bLp.topMargin = CreditsSheet.dp(activity, 10);
 
             final boolean[] pinnedOnly = {false};
-            TextView allChip = createChip(activity, mediumTf, Translator.get(Keys.ChatNotesFilterAll));
-            TextView pinChip = createChip(activity, mediumTf, Translator.get(Keys.ChatNotesFilterPinned));
-            TextView addBtn = createChip(activity, mediumTf, "+ " + Translator.get(Keys.ChatNotesAdd));
+            TextView allChip = createChip(activity, p, mediumTf, Translator.get(Keys.ChatNotesFilterAll));
+            TextView pinChip = createChip(activity, p, mediumTf, Translator.get(Keys.ChatNotesFilterPinned));
+            TextView addBtn = createChip(activity, p, mediumTf, "+ " + Translator.get(Keys.ChatNotesAdd));
             GradientDrawable addBg = new GradientDrawable();
-            addBg.setCornerRadius(CreditsSheet.dp(activity, 10));
+            addBg.setCornerRadius(UiSheetComponents.dp(activity, 10));
             addBg.setColor(p.accentBlue);
             addBtn.setBackground(addBg);
-            addBtn.setTextColor(Color.WHITE);
+            addBtn.setTextColor(p.tokens.onAccentText);
+            addBtn.setForeground(UiDesign.createPillRippleOverlay(
+                    Color.argb(46, 255, 255, 255), UiSheetComponents.dp(activity, 10)));
 
             LinearLayout.LayoutParams c1 = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            c1.rightMargin = CreditsSheet.dp(activity, 8);
+            c1.setMarginEnd(UiSheetComponents.dp(activity, 8));
             LinearLayout.LayoutParams c2 = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            c2.setMarginEnd(UiSheetComponents.dp(activity, 8));
             View spacer = new View(activity);
             bar.addView(allChip, c1);
             bar.addView(pinChip, c2);
@@ -124,9 +129,11 @@ final class ChatNotesSheet {
             listContainer.setOrientation(LinearLayout.VERTICAL);
             LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lLp.topMargin = CreditsSheet.dp(activity, 12);
+            lLp.topMargin = UiSheetComponents.dp(activity, 12);
             content.addView(listContainer, lLp);
 
+            final AtomicInteger queryGen = new AtomicInteger(0);
+            final Runnable[] pendingSearch = new Runnable[1];
             final Runnable[] reloadRef = new Runnable[1];
             Runnable updateChipStyles = () -> {
                 styleFilterChip(activity, p, allChip, !pinnedOnly[0]);
@@ -134,6 +141,7 @@ final class ChatNotesSheet {
             };
 
             reloadRef[0] = () -> {
+                final int gen = queryGen.incrementAndGet();
                 String q = searchEt.getText() != null ? searchEt.getText().toString().trim() : "";
                 boolean onlyPin = pinnedOnly[0];
                 MessageStorage.getStorage().post(() -> {
@@ -142,8 +150,8 @@ final class ChatNotesSheet {
                             ? db.listNotes(account, onlyPin, q, HiddenChatsSession.getConcealedDialogs(account))
                             : Collections.emptyList();
                     mainHandler.post(() -> {
-                        if (activity.isFinishing()) return;
-                        renderNotesList(activity, sheet, p, mediumTf, rtl, listContainer, notes, () -> {
+                        if (activity.isFinishing() || gen != queryGen.get()) return;
+                        renderNotesList(activity, sheet, p, mediumTf, rtl, mainHandler, listContainer, notes, () -> {
                             reloadRef[0].run();
                             if (onChanged != null) onChanged.run();
                         });
@@ -152,11 +160,13 @@ final class ChatNotesSheet {
             };
 
             allChip.setOnClickListener(v -> {
+                if (pendingSearch[0] != null) mainHandler.removeCallbacks(pendingSearch[0]);
                 pinnedOnly[0] = false;
                 updateChipStyles.run();
                 reloadRef[0].run();
             });
             pinChip.setOnClickListener(v -> {
+                if (pendingSearch[0] != null) mainHandler.removeCallbacks(pendingSearch[0]);
                 pinnedOnly[0] = true;
                 updateChipStyles.run();
                 reloadRef[0].run();
@@ -164,19 +174,49 @@ final class ChatNotesSheet {
 
             addBtn.setOnClickListener(v -> {
                 final Map<Long, String> picked = new LinkedHashMap<>();
+                final long[] tappedId = {0L};
+                final String[] tappedTitle = {""};
+                final boolean[] handled = {false};
+                UiChatPickerPage.SelectionAdapter adapter = new UiChatPickerPage.SelectionAdapter() {
+                    @Override public Map<Long, String> getSelectedSnapshot() { return new LinkedHashMap<>(picked); }
+                    @Override public boolean isSelected(long dialogId) { return picked.containsKey(dialogId); }
+                    @Override public void setSelected(long dialogId, String title, boolean selected) {
+                        if (handled[0]) return;
+                        picked.clear();
+                        if (selected && dialogId != 0L) {
+                            String clean = (title != null && !title.trim().isEmpty())
+                                    ? title.trim() : UiChatPickerPage.resolveChatDisplayName(dialogId, null);
+                            picked.put(dialogId, clean);
+                            tappedId[0] = dialogId;
+                            tappedTitle[0] = clean;
+                        }
+                    }
+                };
                 UiChatPickerPage.open(
                         activity, sheet, p, mediumTf, rtl,
                         Translator.get(Keys.ChatNotesAdd),
-                        UiChatPickerPage.forMap(picked),
+                        adapter,
                         () -> {
-                            if (picked.isEmpty()) return;
-                            Map.Entry<Long, String> first = picked.entrySet().iterator().next();
-                            ChatNoteEditorSheet.show(activity, account, first.getKey(), first.getValue(), () -> {
-                                ChatNotesHooks.refreshAllBanners();
-                                ChatNotesProfileHook.refreshVisibleProfiles();
-                                reloadRef[0].run();
-                                if (onChanged != null) onChanged.run();
-                            });
+                            if (handled[0] || tappedId[0] == 0L) return;
+                            handled[0] = true;
+                            final long did = tappedId[0];
+                            final String chatTitle = tappedTitle[0];
+                            Runnable openEditor = () -> {
+                                if (activity.isFinishing()) return;
+                                ChatNoteEditorSheet.show(activity, account, did, chatTitle, () -> {
+                                    ChatNotesHooks.refreshAllBanners();
+                                    ChatNotesProfileHook.refreshVisibleProfiles();
+                                    reloadRef[0].run();
+                                    if (onChanged != null) onChanged.run();
+                                });
+                            };
+                            if (!sheet.popPageThen(openEditor)) {
+                                sheet.content.postDelayed(() -> {
+                                    if (!activity.isFinishing() && sheet.dialog.isShowing()) {
+                                        sheet.popPageThen(openEditor);
+                                    }
+                                }, 280L);
+                            }
                         });
             });
 
@@ -184,7 +224,16 @@ final class ChatNotesSheet {
                 @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
                 @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
                 @Override public void afterTextChanged(Editable s) {
-                    reloadRef[0].run();
+                    if (pendingSearch[0] != null) mainHandler.removeCallbacks(pendingSearch[0]);
+                    pendingSearch[0] = () -> reloadRef[0].run();
+                    mainHandler.postDelayed(pendingSearch[0], 150L);
+                }
+            });
+
+            sheet.dialog.setOnDismissListener(d -> {
+                if (pendingSearch[0] != null) {
+                    mainHandler.removeCallbacks(pendingSearch[0]);
+                    pendingSearch[0] = null;
                 }
             });
 
@@ -202,6 +251,7 @@ final class ChatNotesSheet {
             UiDesign.Palette p,
             Typeface mediumTf,
             boolean rtl,
+            Handler mainHandler,
             LinearLayout container,
             List<ChatNote> notes,
             Runnable onMutated) {
@@ -212,27 +262,27 @@ final class ChatNotesSheet {
             emptyTv.setTextColor(p.textSecondary);
             emptyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
             emptyTv.setGravity(Gravity.CENTER);
-            emptyTv.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 28),
-                    CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 28));
+            emptyTv.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 28),
+                    UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 28));
             container.addView(emptyTv, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             return;
         }
 
         SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault());
-        Handler mainHandler = new Handler(Looper.getMainLooper());
 
         for (int i = 0; i < notes.size(); i++) {
             final ChatNote note = notes.get(i);
             LinearLayout card = new LinearLayout(activity);
             card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+            card.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
+            card.setForeground(UiDesign.createRowRipple(p.ripple));
             card.setClipToOutline(true);
-            card.setPadding(CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 12),
-                    CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 10));
+            card.setPadding(UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 12),
+                    UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 10));
 
-            String headerTitle = (!note.dialogTitle.isEmpty() ? note.dialogTitle : ("Chat " + note.dialogId));
-            if (note.pinned) headerTitle = "\uD83D\uDCCC " + headerTitle;
+            final String displayTitle = (!note.dialogTitle.isEmpty() ? note.dialogTitle : ("Chat " + note.dialogId));
+            String headerTitle = note.pinned ? ("\uD83D\uDCCC " + displayTitle) : displayTitle;
 
             TextView titleTv = new TextView(activity);
             titleTv.setText(headerTitle);
@@ -255,7 +305,7 @@ final class ChatNotesSheet {
             bodyTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            bodyLp.topMargin = CreditsSheet.dp(activity, 4);
+            bodyLp.topMargin = UiSheetComponents.dp(activity, 4);
             card.addView(bodyTv, bodyLp);
 
             TextView dateTv = new TextView(activity);
@@ -266,30 +316,24 @@ final class ChatNotesSheet {
             dateTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams dateLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            dateLp.topMargin = CreditsSheet.dp(activity, 6);
+            dateLp.topMargin = UiSheetComponents.dp(activity, 6);
             card.addView(dateTv, dateLp);
 
-            LinearLayout footer = new LinearLayout(activity);
-            footer.setOrientation(LinearLayout.HORIZONTAL);
-            footer.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+            WrapChipGroup footer = new WrapChipGroup(activity, 6f, 4f, rtl);
             LinearLayout.LayoutParams footLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            footLp.topMargin = CreditsSheet.dp(activity, 4);
+            footLp.topMargin = UiSheetComponents.dp(activity, 6);
 
-            TextView openAction = createMiniTextAction(activity, mediumTf, Translator.get(Keys.ChatNoteOpenChat), p.accentBlue);
-            openAction.setBackground(UiDesign.createPillRippleOverlay(p.ripple, CreditsSheet.dp(activity, 8)));
-            openAction.setPadding(CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 6),
-                    CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 6));
+            TextView openAction = createMiniTextAction(
+                    activity, p, mediumTf, Translator.get(Keys.ChatNoteOpenChat), p.tokens.accentText);
             openAction.setOnClickListener(v -> {
                 sheet.dismiss();
                 ChatNotesHooks.openChat(activity, note.dialogId);
             });
             footer.addView(openAction);
 
-            TextView editAction = createMiniTextAction(activity, mediumTf, Translator.get(Keys.ChatNoteEdit), p.accentBlue);
-            editAction.setBackground(UiDesign.createPillRippleOverlay(p.ripple, CreditsSheet.dp(activity, 8)));
-            editAction.setPadding(CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 6),
-                    CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 6));
+            TextView editAction = createMiniTextAction(
+                    activity, p, mediumTf, Translator.get(Keys.ChatNoteEdit), p.tokens.accentText);
             editAction.setOnClickListener(v -> ChatNoteEditorSheet.show(
                     activity, note.account, note.dialogId, note.dialogTitle, () -> {
                         ChatNotesHooks.refreshAllBanners();
@@ -298,10 +342,8 @@ final class ChatNotesSheet {
                     }));
             footer.addView(editAction);
 
-            TextView copyAction = createMiniTextAction(activity, mediumTf, Translator.get(Keys.SafeLinkPreviewCopy), p.textSecondary);
-            copyAction.setBackground(UiDesign.createPillRippleOverlay(p.ripple, CreditsSheet.dp(activity, 8)));
-            copyAction.setPadding(CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 6),
-                    CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 6));
+            TextView copyAction = createMiniTextAction(
+                    activity, p, mediumTf, Translator.get(Keys.SafeLinkPreviewCopy), p.textSecondary);
             copyAction.setOnClickListener(v -> {
                 try {
                     ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -311,19 +353,23 @@ final class ChatNotesSheet {
             });
             footer.addView(copyAction);
 
-            TextView delAction = createMiniTextAction(activity, mediumTf, Translator.get(Keys.ChatNoteDelete), Color.rgb(229, 72, 77));
-            delAction.setBackground(UiDesign.createPillRippleOverlay(p.ripple, CreditsSheet.dp(activity, 8)));
-            delAction.setPadding(CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 6),
-                    CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 6));
-            delAction.setOnClickListener(v -> MessageStorage.getStorage().post(() -> {
-                VaultDatabase db = VaultDatabase.getInstance();
-                if (db != null) db.deleteNoteSync(note.account, note.dialogId);
-                mainHandler.post(() -> {
-                    ChatNotesHooks.refreshAllBanners();
-                    ChatNotesProfileHook.refreshVisibleProfiles();
-                    onMutated.run();
-                });
-            }));
+            TextView delAction = createMiniTextAction(
+                    activity, p, mediumTf, Translator.get(Keys.ChatNoteDelete), p.tokens.dangerRed);
+            delAction.setOnClickListener(v -> new UiDialog.Builder(activity)
+                    .setTitle(Translator.get(Keys.ChatNoteDelete))
+                    .setMessage(displayTitle)
+                    .setPositiveButton(Translator.get(Keys.ChatNoteDelete), () ->
+                            MessageStorage.getStorage().post(() -> {
+                                VaultDatabase db = VaultDatabase.getInstance();
+                                if (db != null) db.deleteNoteSync(note.account, note.dialogId);
+                                mainHandler.post(() -> {
+                                    ChatNotesHooks.refreshAllBanners();
+                                    ChatNotesProfileHook.refreshVisibleProfiles();
+                                    onMutated.run();
+                                });
+                            }))
+                    .setNegativeButton(Translator.get(Keys.Cancel), null)
+                    .show());
             footer.addView(delAction);
 
             card.addView(footer, footLp);
@@ -336,38 +382,51 @@ final class ChatNotesSheet {
 
             LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i > 0) cardLp.topMargin = CreditsSheet.dp(activity, 10);
+            if (i > 0) cardLp.topMargin = UiSheetComponents.dp(activity, 10);
             container.addView(card, cardLp);
         }
     }
 
-    private static TextView createChip(Activity act, Typeface tf, String text) {
+    private static TextView createChip(Activity act, UiDesign.Palette p, Typeface tf, String text) {
         TextView tv = new TextView(act);
         tv.setText(text);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         tv.setTypeface(tf);
-        tv.setPadding(CreditsSheet.dp(act, 12), CreditsSheet.dp(act, 7),
-                CreditsSheet.dp(act, 12), CreditsSheet.dp(act, 7));
+        tv.setGravity(Gravity.CENTER);
+        tv.setMaxLines(1);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        tv.setMinimumHeight(UiSheetComponents.dp(act, 40));
+        tv.setPadding(UiSheetComponents.dp(act, 12), UiSheetComponents.dp(act, 8),
+                UiSheetComponents.dp(act, 12), UiSheetComponents.dp(act, 8));
+        tv.setForeground(UiDesign.createPillRippleOverlay(p.ripple, UiSheetComponents.dp(act, 10)));
+        tv.setClipToOutline(true);
         UiDesign.attachPressScale(tv);
         return tv;
     }
 
     private static void styleFilterChip(Activity act, UiDesign.Palette p, TextView chip, boolean active) {
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(CreditsSheet.dp(act, 10));
+        bg.setCornerRadius(UiSheetComponents.dp(act, 10));
         bg.setColor(active ? p.accentBlue : p.accentSoft);
         chip.setBackground(bg);
-        chip.setTextColor(active ? Color.WHITE : p.textPrimary);
+        chip.setTextColor(active ? p.tokens.onAccentText : p.textPrimary);
     }
 
-    private static TextView createMiniTextAction(Activity act, Typeface tf, String text, int color) {
+    private static TextView createMiniTextAction(
+            Activity act, UiDesign.Palette p, Typeface tf, String text, int color) {
         TextView tv = new TextView(act);
         tv.setText(text);
         tv.setTextColor(color);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         tv.setTypeface(tf);
-        tv.setPadding(CreditsSheet.dp(act, 8), CreditsSheet.dp(act, 4),
-                CreditsSheet.dp(act, 4), CreditsSheet.dp(act, 4));
+        tv.setGravity(Gravity.CENTER);
+        tv.setMaxLines(1);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        tv.setMinimumHeight(UiSheetComponents.dp(act, 40));
+        tv.setPadding(UiSheetComponents.dp(act, 10), UiSheetComponents.dp(act, 8),
+                UiSheetComponents.dp(act, 10), UiSheetComponents.dp(act, 8));
+        tv.setBackground(UiDesign.createPillRippleOverlay(p.ripple, UiSheetComponents.dp(act, 8)));
+        UiDesign.attachPressScale(tv);
         return tv;
     }
 }

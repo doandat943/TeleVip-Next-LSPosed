@@ -24,11 +24,11 @@ import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.filters.FilterListImporter;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.FilterRule;
@@ -44,33 +44,28 @@ import com.magiii.televipnext.features.filters.MessageSnapshotExtractor;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.settings.ui.FilterKeywordChips.KeywordTagEditor;
 import com.magiii.televipnext.settings.ui.FilterKeywordChips.WrapChipGroup;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.tgnet.TelegramChannelClient;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Unified configuration bottom sheet for Message Filters, providing three entry points:
  * {@link #show} (Global Settings), {@link #showForChat} (in-chat manager), and
  * {@link #showForMessage} (direct message-context rule composer with keyword suggestions
- * and 1-tap Shadow Ban). All rule creation/editing shares one unified composer form.
+ * and 1-tap Shadow Ban). Rule editing is delegated to {@link MessageFilterRuleEditorPage}.
  */
 public final class MessageFilterSheet {
-
-    private static final int ERROR_COLOR_LIGHT = 0xFFD93025;
-    private static final int ERROR_COLOR_DARK = 0xFFFF6B6B;
-    private static final int DANGER_BG_LIGHT = 0x1AD93025;
-    private static final int DANGER_BG_DARK = 0x29FF6B6B;
-    private static final int SUCCESS_COLOR_LIGHT = 0xFF188038;
-    private static final int SUCCESS_COLOR_DARK = 0xFF4ADE80;
-    private static final int WARN_COLOR_LIGHT = 0xFFB45309;
-    private static final int WARN_COLOR_DARK = 0xFFFBBF24;
 
     @FunctionalInterface
     private interface BoolGetter {
@@ -111,8 +106,8 @@ public final class MessageFilterSheet {
             UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
-            int errorColor = p.light ? ERROR_COLOR_LIGHT : ERROR_COLOR_DARK;
-            int successColor = p.light ? SUCCESS_COLOR_LIGHT : SUCCESS_COLOR_DARK;
+            int errorColor = p.tokens.dangerRed;
+            int successColor = p.tokens.successGreen;
             Handler mainHandler = new Handler(Looper.getMainLooper());
             Runnable[] hideToastHolder = new Runnable[1];
             EditText[] activeInputHolder = new EditText[1];
@@ -123,13 +118,14 @@ public final class MessageFilterSheet {
                     : (dialogId != 0L ? MessageSnapshotExtractor.resolveLocalPeerTitle(dialogId) : null);
 
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.FilterQuickTitle), resolvedTitle, 0.88f, 680).setFixedHeight(true);
+                    activity, p, mediumTf, Translator.get(Keys.FilterQuickTitle), resolvedTitle, 0.88f, 680)
+                    .setFixedHeight(true);
             sheet.enableKeyboardInsets();
             TextView toastView = sheet.attachToastOverlay();
             LinearLayout content = sheet.content;
 
             final Runnable autoDismiss = sheet::dismiss;
-            populateRuleEditorContent(
+            MessageFilterRuleEditorPage.populateRuleEditorContent(
                     activity, sheet, content, p, mediumTf, rtl, errorColor, successColor,
                     dialogId, resolvedTitle, null, null, snapshot,
                     activeInputHolder, toastView, mainHandler, hideToastHolder,
@@ -141,7 +137,7 @@ public final class MessageFilterSheet {
             boolean showSenderBan = normSender > 0L && !snapshot.outgoing;
             boolean showForwardBan = normForward > 0L && normForward != normSender;
             if (showSenderBan || showForwardBan) {
-                LinearLayout banCard = createCard(activity, p);
+                LinearLayout banCard = UiSheetComponents.createCard(activity, p);
                 if (showSenderBan) {
                     String sName = !TextUtils.isEmpty(snapshot.senderName)
                             ? snapshot.senderName
@@ -152,7 +148,7 @@ public final class MessageFilterSheet {
                             toastView, mainHandler, hideToastHolder, onChanged));
                 }
                 if (showSenderBan && showForwardBan) {
-                    banCard.addView(CreditsSheet.createDivider(activity, p));
+                    banCard.addView(UiSheetComponents.createDivider(activity, p));
                 }
                 if (showForwardBan) {
                     String fName = !TextUtils.isEmpty(snapshot.forwardSourceName)
@@ -163,21 +159,19 @@ public final class MessageFilterSheet {
                             activity, p, mediumTf, rtl, normForward, fUn, fName, true,
                             toastView, mainHandler, hideToastHolder, onChanged));
                 }
-                LinearLayout.LayoutParams banLp = matchWrap();
-                banLp.topMargin = dp(activity, 10);
-                content.addView(banCard, banLp);
+                content.addView(banCard, UiSheetComponents.topMarginLp(activity, 10));
             }
 
             // Shortcut to Full Filter Manager
-            LinearLayout openAllCard = createCard(activity, p);
+            LinearLayout openAllCard = UiSheetComponents.createCard(activity, p);
             LinearLayout openAllRow = new LinearLayout(activity);
             openAllRow.setOrientation(LinearLayout.HORIZONTAL);
             openAllRow.setGravity(Gravity.CENTER);
-            openAllRow.setMinimumHeight(dp(activity, 46));
+            openAllRow.setMinimumHeight(UiSheetComponents.dp(activity, 46));
             openAllRow.setBackground(UiDesign.createRowRipple(p.ripple));
             TextView openAllTv = new TextView(activity);
             openAllTv.setText(Translator.get(Keys.FilterQuickOpenAll));
-            openAllTv.setTextColor(p.accentBlue);
+            openAllTv.setTextColor(p.tokens.accentText);
             openAllTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
             openAllTv.setTypeface(mediumTf);
             openAllRow.addView(openAllTv);
@@ -186,10 +180,8 @@ public final class MessageFilterSheet {
                 sheet.dismiss();
                 mainHandler.postDelayed(() -> showForChat(activity, dialogId, resolvedTitle, onChanged), 180);
             });
-            openAllCard.addView(openAllRow, matchWrap());
-            LinearLayout.LayoutParams openLp = matchWrap();
-            openLp.topMargin = dp(activity, 10);
-            content.addView(openAllCard, openLp);
+            openAllCard.addView(openAllRow, UiSheetComponents.matchWrap());
+            content.addView(openAllCard, UiSheetComponents.topMarginLp(activity, 10));
 
             sheet.dialog.setOnDismissListener(d -> {
                 mainHandler.removeCallbacks(autoDismiss);
@@ -223,12 +215,14 @@ public final class MessageFilterSheet {
                     : (chatDialogId != 0L ? MessageSnapshotExtractor.resolveLocalPeerTitle(chatDialogId) : null);
             final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             final boolean rtl = Translator.isRtl();
-            final int errorColor = p.light ? ERROR_COLOR_LIGHT : ERROR_COLOR_DARK;
-            final int successColor = p.light ? SUCCESS_COLOR_LIGHT : SUCCESS_COLOR_DARK;
-            final int warnColor = p.light ? WARN_COLOR_LIGHT : WARN_COLOR_DARK;
+            final int errorColor = p.tokens.dangerRed;
+            final int successColor = p.tokens.successGreen;
+            final int warnColor = p.tokens.warningOrange;
             final Handler mainHandler = new Handler(Looper.getMainLooper());
             final Runnable[] hideToastHolder = new Runnable[1];
+            final Runnable[] deferredRenderHolder = new Runnable[1];
             final AtomicBoolean dismissed = new AtomicBoolean(false);
+            final AtomicBoolean fileImportBusy = new AtomicBoolean(false);
             final TelegramChannelClient.Handle[] activeResolve = new TelegramChannelClient.Handle[1];
 
             String subtitle = chatDialogId != 0L
@@ -241,100 +235,120 @@ public final class MessageFilterSheet {
 
             final Runnable[] renderAllHolder = new Runnable[1];
             final Runnable notifyChanged = () -> {
+                if (deferredRenderHolder[0] != null) {
+                    mainHandler.removeCallbacks(deferredRenderHolder[0]);
+                    deferredRenderHolder[0] = null;
+                }
                 if (renderAllHolder[0] != null) renderAllHolder[0].run();
                 if (onChanged != null) onChanged.run();
+            };
+
+            final Runnable notifyRuleSwitchToggled = () -> {
+                if (onChanged != null) onChanged.run();
+                if (deferredRenderHolder[0] != null) {
+                    mainHandler.removeCallbacks(deferredRenderHolder[0]);
+                }
+                Runnable deferred = () -> {
+                    deferredRenderHolder[0] = null;
+                    if (!dismissed.get() && !activity.isFinishing() && renderAllHolder[0] != null) {
+                        renderAllHolder[0].run();
+                    }
+                };
+                deferredRenderHolder[0] = deferred;
+                mainHandler.postDelayed(deferred, 210L);
             };
 
             // =================================================================
             // 1. Pinned Master Toggle Card (with session hit count + Re-hide pill)
             // =================================================================
-            LinearLayout masterCard = createCard(activity, p);
-            LinearLayout masterRow = new LinearLayout(activity);
-            masterRow.setOrientation(LinearLayout.HORIZONTAL);
-            masterRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-            masterRow.setGravity(Gravity.CENTER_VERTICAL);
-            masterRow.setMinimumHeight(dp(activity, 50));
-            masterRow.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 10));
-            masterRow.setBackground(UiDesign.createRowRipple(p.ripple));
-
-            TextView masterTitle = new TextView(activity);
-            masterTitle.setText(Translator.get(Keys.MessageFilters));
-            masterTitle.setTextColor(p.textPrimary);
-            masterTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-            masterTitle.setTypeface(mediumTf);
-            masterTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            masterTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-
-            UiDesign.PillSwitchView masterSwitch = new UiDesign.PillSwitchView(
-                    activity, MessageFilterConfig.isEnabled(), p);
-            LinearLayout.LayoutParams mTitleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            LinearLayout.LayoutParams mSwLp = new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 28));
-            if (rtl) {
-                mSwLp.rightMargin = dp(activity, 12);
-                masterRow.addView(masterSwitch, mSwLp);
-                masterRow.addView(masterTitle, mTitleLp);
-            } else {
-                mTitleLp.rightMargin = dp(activity, 12);
-                masterRow.addView(masterTitle, mTitleLp);
-                masterRow.addView(masterSwitch, mSwLp);
-            }
-            masterRow.setOnClickListener(v -> {
-                boolean next = !MessageFilterConfig.isEnabled();
-                MessageFilterConfig.setEnabled(next);
-                if (next) MessageFilterHooks.init();
-                masterSwitch.setChecked(next, true);
-                notifyChanged.run();
-            });
-            masterCard.addView(masterRow, matchWrap());
+            LinearLayout masterCard = UiSheetComponents.createCard(activity, p);
+            UiDesign.PillSwitchView masterSwitch = UiSheetComponents.addToggleRow(
+                    activity, p, mediumTf, rtl, masterCard,
+                    Translator.get(Keys.MessageFilters), null,
+                    MessageFilterConfig::isEnabled,
+                    next -> {
+                        MessageFilterConfig.setEnabled(next);
+                        if (next) MessageFilterHooks.init();
+                    },
+                    notifyChanged,
+                    false);
 
             LinearLayout statsRow = new LinearLayout(activity);
             statsRow.setOrientation(LinearLayout.HORIZONTAL);
             statsRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             statsRow.setGravity(Gravity.CENTER_VERTICAL);
-            statsRow.setPadding(dp(activity, 16), 0, dp(activity, 16), dp(activity, 12));
+            statsRow.setPadding(
+                    UiSheetComponents.dp(activity, 16),
+                    0,
+                    UiSheetComponents.dp(activity, 16),
+                    UiSheetComponents.dp(activity, 12));
 
             TextView descTv = new TextView(activity);
             descTv.setText(Translator.get(Keys.MessageFilters + "Desc"));
             descTv.setTextColor(p.textSecondary);
             descTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            descTv.setLineSpacing(dp(activity, 1.5f), 1f);
+            descTv.setLineSpacing(UiSheetComponents.dp(activity, 1.5f), 1f);
             descTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             descTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             statsRow.addView(descTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
             TextView hitsPill = new TextView(activity);
-            hitsPill.setTextColor(p.accentBlue);
+            int hitsFg = ContrastGuard.ensureContrast(
+                    p.tokens.accentText,
+                    ContrastGuard.compositeOver(p.accentSoft, p.cardFillTop),
+                    ContrastGuard.MIN_TEXT_CONTRAST);
+            hitsPill.setTextColor(hitsFg);
             hitsPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
             hitsPill.setTypeface(mediumTf);
-            hitsPill.setPadding(dp(activity, 8), dp(activity, 3), dp(activity, 8), dp(activity, 3));
+            hitsPill.setSingleLine(true);
+            hitsPill.setEllipsize(TextUtils.TruncateAt.END);
+            hitsPill.setPadding(
+                    UiSheetComponents.dp(activity, 8),
+                    UiSheetComponents.dp(activity, 4),
+                    UiSheetComponents.dp(activity, 8),
+                    UiSheetComponents.dp(activity, 4));
             GradientDrawable hitsBg = new GradientDrawable();
             hitsBg.setColor(p.accentSoft);
-            hitsBg.setCornerRadius(dp(activity, 9));
+            hitsBg.setCornerRadius(UiSheetComponents.dp(activity, 9));
             hitsPill.setBackground(hitsBg);
-            LinearLayout.LayoutParams hitsLp = wrapWrap();
-            hitsLp.setMarginStart(dp(activity, 8));
+            LinearLayout.LayoutParams hitsLp = UiSheetComponents.wrapWrap();
+            hitsLp.setMarginStart(UiSheetComponents.dp(activity, 8));
             statsRow.addView(hitsPill, hitsLp);
 
             TextView rehideBtn = new TextView(activity);
             rehideBtn.setText(Translator.get(Keys.FilterRehideAll));
             rehideBtn.setTextColor(p.textPrimary);
-            rehideBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            rehideBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             rehideBtn.setTypeface(mediumTf);
-            rehideBtn.setPadding(dp(activity, 9), dp(activity, 4), dp(activity, 9), dp(activity, 4));
-            rehideBtn.setBackground(UiDesign.createPillDrawable(p, dp(activity, 9)));
-            rehideBtn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(activity, 9)));
+            rehideBtn.setGravity(Gravity.CENTER);
+            rehideBtn.setSingleLine(true);
+            rehideBtn.setEllipsize(TextUtils.TruncateAt.END);
+            rehideBtn.setMinimumHeight(UiSheetComponents.dp(activity, 40));
+            rehideBtn.setPadding(
+                    UiSheetComponents.dp(activity, 12),
+                    UiSheetComponents.dp(activity, 8),
+                    UiSheetComponents.dp(activity, 12),
+                    UiSheetComponents.dp(activity, 8));
+            float rehideRadius = UiSheetComponents.dp(activity, 10);
+            rehideBtn.setBackground(UiDesign.createPillDrawable(p, rehideRadius));
+            rehideBtn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, rehideRadius));
             UiDesign.attachPressScale(rehideBtn);
             rehideBtn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 MessageFilterHooks.clearRevealedMessages();
                 notifyChanged.run();
             });
-            LinearLayout.LayoutParams rehideLp = wrapWrap();
-            rehideLp.setMarginStart(dp(activity, 6));
+            LinearLayout.LayoutParams rehideLp = UiSheetComponents.wrapWrap();
+            rehideLp.setMarginStart(UiSheetComponents.dp(activity, 6));
             statsRow.addView(rehideBtn, rehideLp);
 
-            masterCard.addView(statsRow, matchWrap());
-            LinearLayout.LayoutParams masterPinLp = matchWrap();
-            masterPinLp.setMargins(dp(activity, 14), 0, dp(activity, 14), dp(activity, 10));
+            masterCard.addView(statsRow, UiSheetComponents.matchWrap());
+            LinearLayout.LayoutParams masterPinLp = UiSheetComponents.matchWrap();
+            masterPinLp.setMargins(
+                    UiSheetComponents.dp(activity, 14),
+                    0,
+                    UiSheetComponents.dp(activity, 14),
+                    UiSheetComponents.dp(activity, 10));
             sheet.addPinnedHeader(masterCard, masterPinLp);
 
             // =================================================================
@@ -354,133 +368,80 @@ public final class MessageFilterSheet {
             // =================================================================
             // 3. Chat-Context Whitelist Banner (when opened from a Chat)
             // =================================================================
+            final LinearLayout[] chatBannerHolder = new LinearLayout[1];
             final UiDesign.PillSwitchView[] chatWhitelistSwitchHolder = new UiDesign.PillSwitchView[1];
             if (chatDialogId != 0L) {
-                LinearLayout chatBanner = createCard(activity, p);
-                LinearLayout chatRow = new LinearLayout(activity);
-                chatRow.setOrientation(LinearLayout.HORIZONTAL);
-                chatRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-                chatRow.setGravity(Gravity.CENTER_VERTICAL);
-                chatRow.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 10));
-                chatRow.setBackground(UiDesign.createRowRipple(p.ripple));
-
-                LinearLayout cTextCol = new LinearLayout(activity);
-                cTextCol.setOrientation(LinearLayout.VERTICAL);
-                cTextCol.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-
-                TextView cTitle = new TextView(activity);
-                cTitle.setText(Translator.get(Keys.FilterChatWhitelist));
-                cTitle.setTextColor(p.textPrimary);
-                cTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-                cTitle.setTypeface(mediumTf);
-                cTitle.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-                cTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-
-                TextView cSub = new TextView(activity);
-                cSub.setText(Translator.get(Keys.FilterChatWhitelistDesc));
-                cSub.setTextColor(p.textSecondary);
-                cSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-                cSub.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-                cSub.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                cTextCol.addView(cTitle);
-                cTextCol.addView(cSub);
-
-                UiDesign.PillSwitchView cwSwitch = new UiDesign.PillSwitchView(
-                        activity, MessageFilterConfig.getState().isChatWhitelisted(chatDialogId), p);
-                chatWhitelistSwitchHolder[0] = cwSwitch;
-
-                LinearLayout.LayoutParams ctLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                LinearLayout.LayoutParams cwLp = new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 28));
-                if (rtl) {
-                    cwLp.rightMargin = dp(activity, 12);
-                    chatRow.addView(cwSwitch, cwLp);
-                    chatRow.addView(cTextCol, ctLp);
-                } else {
-                    ctLp.rightMargin = dp(activity, 12);
-                    chatRow.addView(cTextCol, ctLp);
-                    chatRow.addView(cwSwitch, cwLp);
-                }
-                chatRow.setOnClickListener(v -> {
-                    boolean next = !MessageFilterConfig.getState().isChatWhitelisted(chatDialogId);
-                    MessageFilterConfig.setChatWhitelisted(chatDialogId, chatTitle, next);
-                    cwSwitch.setChecked(next, true);
-                    notifyChanged.run();
-                });
-                chatBanner.addView(chatRow, matchWrap());
-                LinearLayout.LayoutParams bannerLp = matchWrap();
-                bannerLp.bottomMargin = dp(activity, 10);
+                LinearLayout chatBanner = UiSheetComponents.createCard(activity, p);
+                chatBannerHolder[0] = chatBanner;
+                chatWhitelistSwitchHolder[0] = UiSheetComponents.addToggleRow(
+                        activity, p, mediumTf, rtl, chatBanner,
+                        Translator.get(Keys.FilterChatWhitelist),
+                        Translator.get(Keys.FilterChatWhitelistDesc),
+                        () -> MessageFilterConfig.getState().isChatWhitelisted(chatDialogId),
+                        next -> MessageFilterConfig.setChatWhitelisted(chatDialogId, chatTitle, next),
+                        notifyChanged,
+                        false);
+                LinearLayout.LayoutParams bannerLp = UiSheetComponents.matchWrap();
+                bannerLp.bottomMargin = UiSheetComponents.dp(activity, 10);
                 rulesTab.addView(chatBanner, bannerLp);
             }
 
-            float btnRadius = dp(activity, p.usesFloatingChrome ? 12f : 9f);
-
             // Sub-page Rule Editor launcher
-            final RuleEditorOpener openRuleEditor = (existingRule, templatePack) -> openRuleEditorPage(
-                    activity, sheet, p, mediumTf, rtl, errorColor, successColor,
-                    chatDialogId, chatTitle, existingRule, templatePack,
-                    toastView, mainHandler, hideToastHolder, notifyChanged);
+            final RuleEditorOpener openRuleEditor = (existingRule, templatePack) ->
+                    MessageFilterRuleEditorPage.openRuleEditorPage(
+                            activity, sheet, p, mediumTf, rtl, errorColor, successColor,
+                            chatDialogId, chatTitle, existingRule, templatePack,
+                            toastView, mainHandler, hideToastHolder, notifyChanged);
 
             // =================================================================
             // TAB 0: RULES (List-first: [+ Add Rule] [Test] + Collapsible Test + Rules List)
             // =================================================================
             LinearLayout topActionsRow = new LinearLayout(activity);
             topActionsRow.setOrientation(LinearLayout.HORIZONTAL);
-            topActionsRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            topActionsRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             topActionsRow.setGravity(Gravity.CENTER_VERTICAL);
 
-            TextView addRuleBtn = new TextView(activity);
-            addRuleBtn.setText("+ " + Translator.get(Keys.FilterAddRuleBtn));
-            addRuleBtn.setTextColor(Color.WHITE);
-            addRuleBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-            addRuleBtn.setTypeface(mediumTf);
-            addRuleBtn.setGravity(Gravity.CENTER);
-            addRuleBtn.setBackground(UiDesign.createPrimaryButtonDrawable(p, btnRadius));
-            addRuleBtn.setForeground(UiDesign.createPillRippleOverlay(Color.argb(46, 255, 255, 255), btnRadius));
-            UiDesign.attachPressScale(addRuleBtn);
+            TextView addRuleBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf,
+                    "+ " + Translator.get(Keys.FilterAddRuleBtn),
+                    UiSheetComponents.BUTTON_PRIMARY);
+            addRuleBtn.setTextColor(p.tokens.onAccentText);
             addRuleBtn.setOnClickListener(v -> openRuleEditor.open(null, null));
 
-            TextView testToggleBtn = new TextView(activity);
-            testToggleBtn.setText(Translator.get(Keys.FilterTestToggle));
-            testToggleBtn.setTextColor(p.textPrimary);
-            testToggleBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-            testToggleBtn.setTypeface(mediumTf);
-            testToggleBtn.setGravity(Gravity.CENTER);
-            testToggleBtn.setPadding(dp(activity, 16), 0, dp(activity, 16), 0);
-            testToggleBtn.setBackground(UiDesign.createPillDrawable(p, btnRadius));
-            testToggleBtn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, btnRadius));
-            UiDesign.attachPressScale(testToggleBtn);
+            TextView testToggleBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf,
+                    Translator.get(Keys.FilterTestToggle),
+                    UiSheetComponents.BUTTON_SECONDARY);
 
-            int topBtnH = dp(activity, 42);
-            LinearLayout.LayoutParams addBtnLp = new LinearLayout.LayoutParams(0, topBtnH, 1f);
-            LinearLayout.LayoutParams testBtnLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, topBtnH);
-            if (rtl) {
-                testBtnLp.rightMargin = dp(activity, 8);
-                topActionsRow.addView(testToggleBtn, testBtnLp);
-                topActionsRow.addView(addRuleBtn, addBtnLp);
-            } else {
-                addBtnLp.rightMargin = dp(activity, 8);
-                topActionsRow.addView(addRuleBtn, addBtnLp);
-                topActionsRow.addView(testToggleBtn, testBtnLp);
-            }
-            rulesTab.addView(topActionsRow, matchWrap());
+            LinearLayout.LayoutParams addBtnLp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            addBtnLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
+            LinearLayout.LayoutParams testBtnLp = UiSheetComponents.wrapWrap();
+            topActionsRow.addView(addRuleBtn, addBtnLp);
+            topActionsRow.addView(testToggleBtn, testBtnLp);
+            rulesTab.addView(topActionsRow, UiSheetComponents.matchWrap());
 
             // Collapsible Live Test Sandbox Card (hidden by default to keep tab clean)
-            LinearLayout sandboxCard = createCard(activity, p);
+            LinearLayout sandboxCard = UiSheetComponents.createCard(activity, p);
             sandboxCard.setVisibility(View.GONE);
             sandboxCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.FilterTestTitle),
                     Color.rgb(16, 185, 129), UiDesign.ICON_SPARKLES));
-            sandboxCard.addView(CreditsSheet.createDivider(activity, p));
+            sandboxCard.addView(UiSheetComponents.createDivider(activity, p));
 
             LinearLayout sandboxBody = new LinearLayout(activity);
             sandboxBody.setOrientation(LinearLayout.VERTICAL);
-            sandboxBody.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 12));
+            sandboxBody.setPadding(
+                    UiSheetComponents.dp(activity, 14),
+                    UiSheetComponents.dp(activity, 10),
+                    UiSheetComponents.dp(activity, 14),
+                    UiSheetComponents.dp(activity, 12));
 
             EditText testEt = buildInputField(activity, p, rtl, Translator.get(Keys.FilterTestHint));
             testEt.setSingleLine(false);
             testEt.setMaxLines(3);
             LinearLayout testPill = wrapInputWithClear(activity, p, rtl, testEt);
-            sandboxBody.addView(testPill, matchWrap());
+            sandboxBody.addView(testPill, UiSheetComponents.matchWrap());
 
             TextView verdictTv = new TextView(activity);
             verdictTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
@@ -488,9 +449,7 @@ public final class MessageFilterSheet {
             verdictTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             verdictTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             verdictTv.setVisibility(View.GONE);
-            LinearLayout.LayoutParams vLp = matchWrap();
-            vLp.topMargin = dp(activity, 8);
-            sandboxBody.addView(verdictTv, vLp);
+            sandboxBody.addView(verdictTv, UiSheetComponents.topMarginLp(activity, 8));
 
             Runnable runSandboxTest = () -> {
                 String sample = testEt.getText() != null ? testEt.getText().toString() : "";
@@ -512,7 +471,6 @@ public final class MessageFilterSheet {
                     snap.urls = urls;
                     res = MessageFilterEngine.evaluate(testState, snap);
                 } else {
-                    // Global sandbox: probe Channel -> Group -> Private, then any rule-specific target chats
                     res = MatchResult.NOT_MATCHED;
                     long[] probeIds = {-1001L, -1001L, 1001L};
                     boolean[] probeBroadcast = {true, false, false};
@@ -526,7 +484,7 @@ public final class MessageFilterSheet {
                         res = MessageFilterEngine.evaluate(testState, snap);
                     }
                     if (!res.isMatched() && testState.rules != null) {
-                        java.util.Set<Long> probedTargets = new java.util.LinkedHashSet<>();
+                        Set<Long> probedTargets = new LinkedHashSet<>();
                         for (FilterRule r : testState.rules) {
                             if (r == null || !r.enabled) continue;
                             for (MessageFilterConfig.ChatRef chat : r.getIncludedChats()) {
@@ -549,7 +507,8 @@ public final class MessageFilterSheet {
                 verdictTv.setVisibility(View.VISIBLE);
                 if (res.isMatched()) {
                     String ms = String.format(Locale.US, "%.2f", res.elapsedMicros / 1000.0);
-                    String reason = !TextUtils.isEmpty(res.reason) ? res.reason : Translator.get(Keys.FilterBannerLabel);
+                    String reason = !TextUtils.isEmpty(res.reason)
+                            ? res.reason : Translator.get(Keys.FilterBannerLabel);
                     verdictTv.setTextColor(errorColor);
                     verdictTv.setText(String.format(Locale.getDefault(),
                             Translator.get(Keys.FilterTestMatched), reason, ms));
@@ -563,92 +522,84 @@ public final class MessageFilterSheet {
             testToggleBtn.setOnClickListener(v -> {
                 boolean show = sandboxCard.getVisibility() != View.VISIBLE;
                 sandboxCard.setVisibility(show ? View.VISIBLE : View.GONE);
-                testToggleBtn.setTextColor(show ? p.accentBlue : p.textPrimary);
+                testToggleBtn.setTextColor(show ? p.tokens.accentText : p.textPrimary);
                 if (!show) hideKeyboard(activity, testEt);
             });
 
-            sandboxCard.addView(sandboxBody, matchWrap());
-            LinearLayout.LayoutParams sbCardLp = matchWrap();
-            sbCardLp.topMargin = dp(activity, 10);
-            rulesTab.addView(sandboxCard, sbCardLp);
+            sandboxCard.addView(sandboxBody, UiSheetComponents.matchWrap());
+            rulesTab.addView(sandboxCard, UiSheetComponents.topMarginLp(activity, 10));
 
-            // Dynamic Rules List Container (immediately visible right under action row!)
+            // Dynamic Rules List Container
             LinearLayout rulesListContainer = new LinearLayout(activity);
             rulesListContainer.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout.LayoutParams rlLp = matchWrap();
-            rlLp.topMargin = dp(activity, 12);
-            rulesTab.addView(rulesListContainer, rlLp);
+            rulesTab.addView(rulesListContainer, UiSheetComponents.topMarginLp(activity, 12));
 
             // =================================================================
             // TAB 1: SHADOW BAN & BLOCKED USERS
             // =================================================================
-            LinearLayout blockedCard = createCard(activity, p);
-            UiDesign.PillSwitchView hideBlockedSwitch = addToggleRow(
-                    activity, p, mediumTf, rtl, blockedCard,
+            LinearLayout blockedCard = UiSheetComponents.createCard(activity, p);
+            UiDesign.PillSwitchView hideBlockedSwitch = addStateToggleRow(
+                    activity, p, rtl, blockedCard,
                     Translator.get(Keys.FilterHideBlockedTitle),
                     Translator.get(Keys.FilterHideBlockedDesc),
                     s -> s.hideBlockedUsers,
                     (s, val) -> s.hideBlockedUsers = val,
-                    notifyChanged);
-            blockedCard.addView(CreditsSheet.createDivider(activity, p));
-            UiDesign.PillSwitchView swForward = addToggleRow(
-                    activity, p, mediumTf, rtl, blockedCard,
+                    notifyChanged,
+                    false);
+            UiDesign.PillSwitchView swForward = addStateToggleRow(
+                    activity, p, rtl, blockedCard,
                     Translator.get(Keys.FilterOptFilterForward),
                     Translator.get(Keys.FilterOptFilterForwardDesc),
                     s -> s.filterForwardSource,
                     (s, val) -> s.filterForwardSource = val,
-                    notifyChanged);
-            shadowTab.addView(blockedCard, matchWrap());
+                    notifyChanged,
+                    true);
+            shadowTab.addView(blockedCard, UiSheetComponents.matchWrap());
 
-            LinearLayout banCard = createCard(activity, p);
+            LinearLayout banCard = UiSheetComponents.createCard(activity, p);
             banCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.FilterTabShadowBan),
                     Color.rgb(229, 72, 77), UiDesign.ICON_GHOST));
-            banCard.addView(CreditsSheet.createDivider(activity, p));
+            banCard.addView(UiSheetComponents.createDivider(activity, p));
 
             LinearLayout banComposer = new LinearLayout(activity);
             banComposer.setOrientation(LinearLayout.VERTICAL);
-            banComposer.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 12));
+            banComposer.setPadding(
+                    UiSheetComponents.dp(activity, 14),
+                    UiSheetComponents.dp(activity, 12),
+                    UiSheetComponents.dp(activity, 14),
+                    UiSheetComponents.dp(activity, 12));
 
             EditText banInputEt = buildInputField(activity, p, rtl, Translator.get(Keys.FilterShadowBanHint));
             LinearLayout banInputPill = wrapInputWithClear(activity, p, rtl, banInputEt);
 
-            TextView banAddBtn = new TextView(activity);
-            banAddBtn.setText(Translator.get(Keys.FilterShadowBanAdd));
-            banAddBtn.setTextColor(Color.WHITE);
-            banAddBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-            banAddBtn.setTypeface(mediumTf);
-            banAddBtn.setGravity(Gravity.CENTER);
-            banAddBtn.setPadding(dp(activity, 18), 0, dp(activity, 18), 0);
-            banAddBtn.setBackground(UiDesign.createPrimaryButtonDrawable(p, btnRadius));
-            banAddBtn.setForeground(UiDesign.createPillRippleOverlay(Color.argb(46, 255, 255, 255), btnRadius));
-            UiDesign.attachPressScale(banAddBtn);
+            TextView banAddBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf, Translator.get(Keys.FilterShadowBanAdd), UiSheetComponents.BUTTON_PRIMARY);
+            banAddBtn.setTextColor(p.tokens.onAccentText);
+            banAddBtn.setMinimumHeight(UiSheetComponents.dp(activity, 44));
+            banAddBtn.setPadding(
+                    UiSheetComponents.dp(activity, 18),
+                    UiSheetComponents.dp(activity, 10),
+                    UiSheetComponents.dp(activity, 18),
+                    UiSheetComponents.dp(activity, 10));
 
             LinearLayout banRow = new LinearLayout(activity);
             banRow.setOrientation(LinearLayout.HORIZONTAL);
-            banRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            banRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             banRow.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams biLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            LinearLayout.LayoutParams baLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(activity, 44));
-            if (rtl) {
-                baLp.rightMargin = dp(activity, 8);
-                banRow.addView(banAddBtn, baLp);
-                banRow.addView(banInputPill, biLp);
-            } else {
-                biLp.rightMargin = dp(activity, 8);
-                banRow.addView(banInputPill, biLp);
-                banRow.addView(banAddBtn, baLp);
-            }
-            banComposer.addView(banRow, matchWrap());
+            LinearLayout.LayoutParams biLp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            biLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
+            banRow.addView(banInputPill, biLp);
+            banRow.addView(banAddBtn, UiSheetComponents.wrapWrap());
+            banComposer.addView(banRow, UiSheetComponents.matchWrap());
 
             TextView banStatusTv = new TextView(activity);
             banStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             banStatusTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             banStatusTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             banStatusTv.setVisibility(View.GONE);
-            LinearLayout.LayoutParams bsLp = matchWrap();
-            bsLp.topMargin = dp(activity, 6);
-            banComposer.addView(banStatusTv, bsLp);
+            banComposer.addView(banStatusTv, UiSheetComponents.topMarginLp(activity, 6));
 
             Runnable submitBan = () -> {
                 String raw = banInputEt.getText() != null ? banInputEt.getText().toString().trim() : "";
@@ -699,15 +650,15 @@ public final class MessageFilterSheet {
                     return;
                 }
 
-                banStatusTv.setTextColor(p.accentBlue);
+                banStatusTv.setTextColor(p.tokens.accentText);
                 banStatusTv.setText(Translator.get(Keys.FilterShadowBanResolving));
                 banStatusTv.setVisibility(View.VISIBLE);
                 banAddBtn.setEnabled(false);
                 if (activeResolve[0] != null) activeResolve[0].cancel();
                 activeResolve[0] = TelegramChannelClient.resolveChannel(normUn, false, info -> {
                     activeResolve[0] = null;
-                    if (dismissed.get()) return;
-                    banAddBtn.setEnabled(true);
+                    if (dismissed.get() || activity.isFinishing()) return;
+                    banAddBtn.setEnabled(MessageFilterConfig.isEnabled());
                     if (info != null && info.channelId > 0L) {
                         if (!MessageFilterConfig.isEnabled()) {
                             MessageFilterConfig.setEnabled(true);
@@ -736,23 +687,20 @@ public final class MessageFilterSheet {
                 return false;
             });
 
-            banCard.addView(banComposer, matchWrap());
+            banCard.addView(banComposer, UiSheetComponents.matchWrap());
             LinearLayout banListContainer = new LinearLayout(activity);
             banListContainer.setOrientation(LinearLayout.VERTICAL);
-            banCard.addView(banListContainer, matchWrap());
-
-            LinearLayout.LayoutParams banCardLp = matchWrap();
-            banCardLp.topMargin = dp(activity, 12);
-            shadowTab.addView(banCard, banCardLp);
+            banCard.addView(banListContainer, UiSheetComponents.matchWrap());
+            shadowTab.addView(banCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // =================================================================
             // TAB 2: OPTIONS, WHITELISTED CHATS & IMPORT/EXPORT
             // =================================================================
-            LinearLayout displayCard = createCard(activity, p);
+            LinearLayout displayCard = UiSheetComponents.createCard(activity, p);
             displayCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.FilterDisplayModeTitle),
                     Color.rgb(175, 82, 222), UiDesign.ICON_UI));
-            displayCard.addView(CreditsSheet.createDivider(activity, p));
+            displayCard.addView(UiSheetComponents.createDivider(activity, p));
 
             final int[] displayModeVals = {
                     MessageFilterConfig.MODE_HIDE,
@@ -767,7 +715,11 @@ public final class MessageFilterSheet {
             LinearLayout dmWrap = new LinearLayout(activity);
             dmWrap.setOrientation(LinearLayout.HORIZONTAL);
             dmWrap.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-            dmWrap.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 12));
+            dmWrap.setPadding(
+                    UiSheetComponents.dp(activity, 14),
+                    UiSheetComponents.dp(activity, 12),
+                    UiSheetComponents.dp(activity, 14),
+                    UiSheetComponents.dp(activity, 12));
             final TextView[] dmChips = new TextView[displayModeVals.length];
             for (int i = 0; i < displayModeVals.length; i++) {
                 final int mode = displayModeVals[i];
@@ -776,71 +728,83 @@ public final class MessageFilterSheet {
                 ch.setOnClickListener(v -> {
                     State s = MessageFilterConfig.getMutableCopy();
                     if (s.displayMode == mode) return;
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                     s.displayMode = mode;
                     MessageFilterConfig.saveState(s);
                     notifyChanged.run();
                 });
-                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (i > 0) dlp.setMarginStart(dp(activity, 8));
+                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (i > 0) dlp.setMarginStart(UiSheetComponents.dp(activity, 8));
                 dmWrap.addView(ch, dlp);
                 dmChips[i] = ch;
             }
-            displayCard.addView(dmWrap, matchWrap());
-            optionsTab.addView(displayCard, matchWrap());
+            displayCard.addView(dmWrap, UiSheetComponents.matchWrap());
+            optionsTab.addView(displayCard, UiSheetComponents.matchWrap());
 
-            LinearLayout behaviorCard = createCard(activity, p);
-            UiDesign.PillSwitchView swMaskList = addToggleRow(activity, p, mediumTf, rtl, behaviorCard,
+            LinearLayout behaviorCard = UiSheetComponents.createCard(activity, p);
+            UiDesign.PillSwitchView swMaskList = addStateToggleRow(
+                    activity, p, rtl, behaviorCard,
                     Translator.get(Keys.FilterOptMaskChatList), null,
-                    s -> s.maskChatListPreview, (s, val) -> s.maskChatListPreview = val, notifyChanged);
-            behaviorCard.addView(CreditsSheet.createDivider(activity, p));
-            UiDesign.PillSwitchView swBlockMedia = addToggleRow(activity, p, mediumTf, rtl, behaviorCard,
+                    s -> s.maskChatListPreview, (s, val) -> s.maskChatListPreview = val,
+                    notifyChanged, false);
+            UiDesign.PillSwitchView swBlockMedia = addStateToggleRow(
+                    activity, p, rtl, behaviorCard,
                     Translator.get(Keys.FilterOptBlockMedia), null,
-                    s -> s.blockMediaAutoDownload, (s, val) -> s.blockMediaAutoDownload = val, notifyChanged);
-            behaviorCard.addView(CreditsSheet.createDivider(activity, p));
-            UiDesign.PillSwitchView swNotif = addToggleRow(activity, p, mediumTf, rtl, behaviorCard,
+                    s -> s.blockMediaAutoDownload, (s, val) -> s.blockMediaAutoDownload = val,
+                    notifyChanged, true);
+            UiDesign.PillSwitchView swNotif = addStateToggleRow(
+                    activity, p, rtl, behaviorCard,
                     Translator.get(Keys.FilterOptSuppressNotif), null,
-                    s -> s.suppressNotifications, (s, val) -> s.suppressNotifications = val, notifyChanged);
-            behaviorCard.addView(CreditsSheet.createDivider(activity, p));
-            UiDesign.PillSwitchView swOwn = addToggleRow(activity, p, mediumTf, rtl, behaviorCard,
+                    s -> s.suppressNotifications, (s, val) -> s.suppressNotifications = val,
+                    notifyChanged, true);
+            UiDesign.PillSwitchView swOwn = addStateToggleRow(
+                    activity, p, rtl, behaviorCard,
                     Translator.get(Keys.FilterOptNeverOwn), null,
-                    s -> s.neverFilterOwnMessages, (s, val) -> s.neverFilterOwnMessages = val, notifyChanged);
-            behaviorCard.addView(CreditsSheet.createDivider(activity, p));
-            UiDesign.PillSwitchView swQuoteMask = addToggleRow(activity, p, mediumTf, rtl, behaviorCard,
-                    Translator.get(Keys.FilterOptQuoteMask), Translator.get(Keys.FilterOptQuoteMaskDesc),
-                    s -> s.quoteMaskEnabled, (s, val) -> s.quoteMaskEnabled = val, notifyChanged);
-            behaviorCard.addView(CreditsSheet.createDivider(activity, p));
-            UiDesign.PillSwitchView swBlockReact = addToggleRow(activity, p, mediumTf, rtl, behaviorCard,
-                    Translator.get(Keys.FilterOptBlockReactions), Translator.get(Keys.FilterOptBlockReactionsDesc),
-                    s -> s.blockShadowBannedReactions, (s, val) -> s.blockShadowBannedReactions = val, notifyChanged);
-            behaviorCard.addView(CreditsSheet.createDivider(activity, p));
-            UiDesign.PillSwitchView swPublicSearch = addToggleRow(activity, p, mediumTf, rtl, behaviorCard,
-                    Translator.get(Keys.FilterOptPublicSearch), Translator.get(Keys.FilterOptPublicSearchDesc),
-                    s -> s.filterPublicSearchChannels, (s, val) -> s.filterPublicSearchChannels = val, notifyChanged);
+                    s -> s.neverFilterOwnMessages, (s, val) -> s.neverFilterOwnMessages = val,
+                    notifyChanged, true);
+            UiDesign.PillSwitchView swQuoteMask = addStateToggleRow(
+                    activity, p, rtl, behaviorCard,
+                    Translator.get(Keys.FilterOptQuoteMask),
+                    Translator.get(Keys.FilterOptQuoteMaskDesc),
+                    s -> s.quoteMaskEnabled, (s, val) -> s.quoteMaskEnabled = val,
+                    notifyChanged, true);
+            UiDesign.PillSwitchView swBlockReact = addStateToggleRow(
+                    activity, p, rtl, behaviorCard,
+                    Translator.get(Keys.FilterOptBlockReactions),
+                    Translator.get(Keys.FilterOptBlockReactionsDesc),
+                    s -> s.blockShadowBannedReactions, (s, val) -> s.blockShadowBannedReactions = val,
+                    notifyChanged, true);
+            UiDesign.PillSwitchView swPublicSearch = addStateToggleRow(
+                    activity, p, rtl, behaviorCard,
+                    Translator.get(Keys.FilterOptPublicSearch),
+                    Translator.get(Keys.FilterOptPublicSearchDesc),
+                    s -> s.filterPublicSearchChannels, (s, val) -> s.filterPublicSearchChannels = val,
+                    notifyChanged, true);
+            optionsTab.addView(behaviorCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            LinearLayout.LayoutParams behLp = matchWrap();
-            behLp.topMargin = dp(activity, 12);
-            optionsTab.addView(behaviorCard, behLp);
-
-            LinearLayout whitelistChatsCard = createCard(activity, p);
+            LinearLayout whitelistChatsCard = UiSheetComponents.createCard(activity, p);
             whitelistChatsCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.FilterWhitelistedChatsTitle),
                     Color.rgb(16, 185, 129), UiDesign.ICON_MESSAGES));
             LinearLayout whitelistChatsList = new LinearLayout(activity);
             whitelistChatsList.setOrientation(LinearLayout.VERTICAL);
-            whitelistChatsCard.addView(whitelistChatsList, matchWrap());
-            LinearLayout.LayoutParams wcLp = matchWrap();
-            wcLp.topMargin = dp(activity, 12);
-            optionsTab.addView(whitelistChatsCard, wcLp);
+            whitelistChatsCard.addView(whitelistChatsList, UiSheetComponents.matchWrap());
+            optionsTab.addView(whitelistChatsCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            LinearLayout ioCard = createCard(activity, p);
+            LinearLayout ioCard = UiSheetComponents.createCard(activity, p);
             ioCard.addView(CreditsSheet.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.FilterImportExportTitle),
                     Color.rgb(14, 165, 233), UiDesign.ICON_CONNECTIONS));
-            ioCard.addView(CreditsSheet.createDivider(activity, p));
+            ioCard.addView(UiSheetComponents.createDivider(activity, p));
 
             LinearLayout ioBody = new LinearLayout(activity);
             ioBody.setOrientation(LinearLayout.VERTICAL);
-            ioBody.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 12));
+            ioBody.setPadding(
+                    UiSheetComponents.dp(activity, 14),
+                    UiSheetComponents.dp(activity, 12),
+                    UiSheetComponents.dp(activity, 14),
+                    UiSheetComponents.dp(activity, 12));
 
             LinearLayout ioBtnRow = new LinearLayout(activity);
             ioBtnRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -869,17 +833,20 @@ public final class MessageFilterSheet {
             });
 
             expJsonBtn.setOnClickListener(v -> {
-                copyClipboard(activity, "TeleVip Next Filters JSON", MessageFilterConfig.exportJson(MessageFilterConfig.getState()));
+                copyClipboard(activity, "TeleVip Next Filters JSON",
+                        MessageFilterConfig.exportJson(MessageFilterConfig.getState()));
                 UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
                         Translator.get(Keys.FilterCopiedToClipboard));
             });
 
-            LinearLayout.LayoutParams ioBtnLp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            LinearLayout.LayoutParams ioBtnLp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            ioBtnLp2.setMarginStart(dp(activity, 8));
+            LinearLayout.LayoutParams ioBtnLp1 = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams ioBtnLp2 = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            ioBtnLp2.setMarginStart(UiSheetComponents.dp(activity, 8));
             ioBtnRow.addView(impClipBtn, ioBtnLp1);
             ioBtnRow.addView(expJsonBtn, ioBtnLp2);
-            ioBody.addView(ioBtnRow, matchWrap());
+            ioBody.addView(ioBtnRow, UiSheetComponents.matchWrap());
 
             // Row 2: Import Local File (.txt / .json) + Sync Remote Filter URL (FR-063)
             LinearLayout ioBtnRow2 = new LinearLayout(activity);
@@ -888,32 +855,53 @@ public final class MessageFilterSheet {
             TextView impFileBtn = makeActionPill(activity, p, mediumTf, Translator.get(Keys.FilterImportFile), false);
             TextView impUrlBtn = makeActionPill(activity, p, mediumTf, Translator.get(Keys.FilterSyncUrl), false);
 
-            impFileBtn.setOnClickListener(v -> UiFilePicker.openDocument(activity, "*/*", null, uri -> {
-                if (uri == null) return;
-                try (java.io.InputStream is = activity.getContentResolver().openInputStream(uri)) {
-                    if (is == null) return;
-                    byte[] buf = new byte[FilterListImporter.MAX_REMOTE_BYTES];
-                    java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
-                    int n;
-                    while ((n = is.read(buf)) > 0 && baos.size() < FilterListImporter.MAX_REMOTE_BYTES) {
-                        baos.write(buf, 0, Math.min(n, FilterListImporter.MAX_REMOTE_BYTES - baos.size()));
-                    }
-                    String text = baos.toString("UTF-8");
-                    ImportResult res = FilterListImporter.importFromTextOrJson(text, "File");
-                    if (res.totalAdded() > 0 && !MessageFilterConfig.isEnabled()) {
-                        MessageFilterConfig.setEnabled(true);
-                        MessageFilterHooks.init();
-                    }
-                    notifyChanged.run();
-                    String msg = res.totalAdded() > 0
-                            ? String.format(Locale.getDefault(), Translator.get(Keys.FilterImportResult), res.totalAdded())
-                            : Translator.get(Keys.FilterImportNone);
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
-                } catch (Throwable t) {
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                            Translator.get(Keys.FilterImportNone));
-                }
-            }));
+            impFileBtn.setOnClickListener(v -> {
+                if (fileImportBusy.get()) return;
+                UiFilePicker.openDocument(activity, "*/*", null, uri -> {
+                    if (uri == null || !fileImportBusy.compareAndSet(false, true)) return;
+                    impFileBtn.setEnabled(false);
+                    impFileBtn.setAlpha(0.55f);
+                    Thread worker = new Thread(() -> {
+                        ImportResult res = null;
+                        try (InputStream is = activity.getContentResolver().openInputStream(uri)) {
+                            if (is != null) {
+                                byte[] buf = new byte[Math.min(8192, FilterListImporter.MAX_REMOTE_BYTES)];
+                                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                                int n;
+                                while ((n = is.read(buf)) > 0 && baos.size() < FilterListImporter.MAX_REMOTE_BYTES) {
+                                    baos.write(buf, 0, Math.min(n, FilterListImporter.MAX_REMOTE_BYTES - baos.size()));
+                                }
+                                String text = new String(baos.toByteArray(), StandardCharsets.UTF_8);
+                                res = FilterListImporter.importFromTextOrJson(text, "File");
+                            }
+                        } catch (Throwable t) {
+                            Logger.e(t);
+                        }
+                        final ImportResult finalRes = res;
+                        mainHandler.post(() -> {
+                            fileImportBusy.set(false);
+                            if (dismissed.get() || activity.isFinishing()) return;
+                            impFileBtn.setEnabled(MessageFilterConfig.isEnabled());
+                            impFileBtn.setAlpha(1f);
+                            if (finalRes != null && finalRes.totalAdded() > 0) {
+                                if (!MessageFilterConfig.isEnabled()) {
+                                    MessageFilterConfig.setEnabled(true);
+                                    MessageFilterHooks.init();
+                                }
+                                notifyChanged.run();
+                                String msg = String.format(Locale.getDefault(),
+                                        Translator.get(Keys.FilterImportResult), finalRes.totalAdded());
+                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
+                            } else {
+                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                                        Translator.get(Keys.FilterImportNone));
+                            }
+                        });
+                    }, "tv-filter-file-import");
+                    worker.setDaemon(true);
+                    worker.start();
+                });
+            });
 
             impUrlBtn.setOnClickListener(v -> {
                 EditText urlEt = UiDialog.createEditText(activity, "https://example.com/anti-ad.txt",
@@ -924,37 +912,42 @@ public final class MessageFilterSheet {
                         .setPositiveButton(Translator.get(Keys.Done), () -> {
                             String url = urlEt.getText().toString().trim();
                             FilterListImporter.fetchAndImportUrl(url, res -> {
+                                if (dismissed.get() || activity.isFinishing()) return;
                                 if (res.totalAdded() > 0 && !MessageFilterConfig.isEnabled()) {
                                     MessageFilterConfig.setEnabled(true);
                                     MessageFilterHooks.init();
                                 }
                                 notifyChanged.run();
                                 String msg = res.totalAdded() > 0
-                                        ? String.format(Locale.getDefault(), Translator.get(Keys.FilterImportResult), res.totalAdded())
+                                        ? String.format(Locale.getDefault(),
+                                        Translator.get(Keys.FilterImportResult), res.totalAdded())
                                         : Translator.get(Keys.FilterImportNone);
                                 UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
-                            }, err -> UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, err));
+                            }, err -> {
+                                if (dismissed.get() || activity.isFinishing()) return;
+                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, err);
+                            });
                         })
                         .setNegativeButton(Translator.get(Keys.Cancel), null)
                         .show();
             });
 
-            LinearLayout.LayoutParams io2Lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            LinearLayout.LayoutParams io2Lp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            io2Lp2.setMarginStart(dp(activity, 8));
+            LinearLayout.LayoutParams io2Lp1 = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams io2Lp2 = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            io2Lp2.setMarginStart(UiSheetComponents.dp(activity, 8));
             ioBtnRow2.addView(impFileBtn, io2Lp1);
             ioBtnRow2.addView(impUrlBtn, io2Lp2);
-            LinearLayout.LayoutParams row2Wrap = matchWrap();
-            row2Wrap.topMargin = dp(activity, 8);
-            ioBody.addView(ioBtnRow2, row2Wrap);
+            ioBody.addView(ioBtnRow2, UiSheetComponents.topMarginLp(activity, 8));
 
-            ioCard.addView(ioBody, matchWrap());
+            ioCard.addView(ioBody, UiSheetComponents.matchWrap());
 
-            ioCard.addView(CreditsSheet.createDivider(activity, p));
+            ioCard.addView(UiSheetComponents.createDivider(activity, p));
             LinearLayout clearAllRow = new LinearLayout(activity);
             clearAllRow.setOrientation(LinearLayout.HORIZONTAL);
             clearAllRow.setGravity(Gravity.CENTER);
-            clearAllRow.setMinimumHeight(dp(activity, 46));
+            clearAllRow.setMinimumHeight(UiSheetComponents.dp(activity, 48));
             clearAllRow.setBackground(UiDesign.createRowRipple(p.ripple));
             TextView clearAllTv = new TextView(activity);
             clearAllTv.setText(Translator.get(Keys.FilterClearAll));
@@ -973,11 +966,8 @@ public final class MessageFilterSheet {
                     })
                     .setNegativeButton(Translator.get(Keys.Cancel), null)
                     .show());
-            ioCard.addView(clearAllRow, matchWrap());
-
-            LinearLayout.LayoutParams ioLp = matchWrap();
-            ioLp.topMargin = dp(activity, 12);
-            optionsTab.addView(ioCard, ioLp);
+            ioCard.addView(clearAllRow, UiSheetComponents.matchWrap());
+            optionsTab.addView(ioCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // =================================================================
             // MASTER RE-RENDER CALLBACK
@@ -992,7 +982,8 @@ public final class MessageFilterSheet {
                 int hits = MessageFilterEngine.getSessionHitCount();
                 if (hits > 0) {
                     hitsPill.setVisibility(View.VISIBLE);
-                    hitsPill.setText(String.format(Locale.getDefault(), Translator.get(Keys.FilterSessionHits), hits));
+                    hitsPill.setText(String.format(Locale.getDefault(),
+                            Translator.get(Keys.FilterSessionHits), hits));
                 } else {
                     hitsPill.setVisibility(View.GONE);
                 }
@@ -1012,7 +1003,7 @@ public final class MessageFilterSheet {
                 swBlockReact.setChecked(st.blockShadowBannedReactions, false);
                 swPublicSearch.setChecked(st.filterPublicSearchChannels, false);
 
-                // Rebuild Rules List (clean empty state with Quick Templates, or clean scannable rule cards)
+                // Rebuild Rules List
                 rulesListContainer.removeAllViews();
                 List<FilterRule> chatRules = new ArrayList<>();
                 List<FilterRule> globalRules = new ArrayList<>();
@@ -1027,16 +1018,20 @@ public final class MessageFilterSheet {
                 }
 
                 if (chatRules.isEmpty() && globalRules.isEmpty()) {
-                    LinearLayout emptyCard = createCard(activity, p);
-                    emptyCard.setPadding(dp(activity, 16), dp(activity, 18), dp(activity, 16), dp(activity, 16));
+                    LinearLayout emptyCard = UiSheetComponents.createCard(activity, p);
+                    emptyCard.setPadding(
+                            UiSheetComponents.dp(activity, 16),
+                            UiSheetComponents.dp(activity, 18),
+                            UiSheetComponents.dp(activity, 16),
+                            UiSheetComponents.dp(activity, 16));
 
                     TextView emptyTv = new TextView(activity);
                     emptyTv.setText(Translator.get(Keys.FilterNoRules));
                     emptyTv.setTextColor(p.textSecondary);
                     emptyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-                    emptyTv.setLineSpacing(dp(activity, 2), 1f);
+                    emptyTv.setLineSpacing(UiSheetComponents.dp(activity, 2), 1f);
                     emptyTv.setGravity(Gravity.CENTER);
-                    emptyCard.addView(emptyTv, matchWrap());
+                    emptyCard.addView(emptyTv, UiSheetComponents.matchWrap());
 
                     TextView tplLabel = new TextView(activity);
                     tplLabel.setText(Translator.get(Keys.FilterPresetsTitle));
@@ -1045,9 +1040,9 @@ public final class MessageFilterSheet {
                     tplLabel.setTypeface(mediumTf);
                     tplLabel.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
                     tplLabel.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                    LinearLayout.LayoutParams tlLp = matchWrap();
-                    tlLp.topMargin = dp(activity, 14);
-                    tlLp.bottomMargin = dp(activity, 8);
+                    LinearLayout.LayoutParams tlLp = UiSheetComponents.matchWrap();
+                    tlLp.topMargin = UiSheetComponents.dp(activity, 14);
+                    tlLp.bottomMargin = UiSheetComponents.dp(activity, 8);
                     emptyCard.addView(tplLabel, tlLp);
 
                     WrapChipGroup tplGroup = new WrapChipGroup(activity, 7f, 7f, rtl);
@@ -1057,26 +1052,27 @@ public final class MessageFilterSheet {
                         tChip.setOnClickListener(v -> openRuleEditor.open(null, pack));
                         tplGroup.addView(tChip);
                     }
-                    emptyCard.addView(tplGroup, matchWrap());
-                    rulesListContainer.addView(emptyCard, matchWrap());
+                    emptyCard.addView(tplGroup, UiSheetComponents.matchWrap());
+                    rulesListContainer.addView(emptyCard, UiSheetComponents.matchWrap());
                 } else {
                     if (chatDialogId != 0L && !chatRules.isEmpty()) {
-                        LinearLayout chatCard = createCard(activity, p);
+                        LinearLayout chatCard = UiSheetComponents.createCard(activity, p);
                         chatCard.addView(CreditsSheet.createSectionHeaderRow(
                                 activity, p, mediumTf,
                                 Translator.get(Keys.FilterSectionChatRules) + " (" + chatRules.size() + ")",
                                 Color.rgb(59, 130, 246), UiDesign.ICON_MESSAGES));
                         for (FilterRule r : chatRules) {
-                            chatCard.addView(CreditsSheet.createDivider(activity, p));
+                            chatCard.addView(UiSheetComponents.createDivider(activity, p));
                             chatCard.addView(buildRuleRow(
-                                    activity, p, mediumTf, rtl, errorColor, warnColor, successColor, r, chatDialogId, chatTitle,
-                                    false, () -> openRuleEditor.open(r, null), notifyChanged));
+                                    activity, p, mediumTf, rtl, errorColor, warnColor, successColor,
+                                    r, chatDialogId, chatTitle, false,
+                                    () -> openRuleEditor.open(r, null), notifyChanged, notifyRuleSwitchToggled));
                         }
-                        rulesListContainer.addView(chatCard, matchWrap());
+                        rulesListContainer.addView(chatCard, UiSheetComponents.matchWrap());
                     }
 
                     if (!globalRules.isEmpty()) {
-                        LinearLayout gCard = createCard(activity, p);
+                        LinearLayout gCard = UiSheetComponents.createCard(activity, p);
                         String rulesHdrKey = chatDialogId != 0L
                                 ? Keys.FilterSectionGlobalRules
                                 : Keys.FilterTabRules;
@@ -1085,15 +1081,18 @@ public final class MessageFilterSheet {
                                 Translator.get(rulesHdrKey) + " (" + globalRules.size() + ")",
                                 Color.rgb(139, 92, 246), UiDesign.ICON_MESSAGES));
                         for (FilterRule r : globalRules) {
-                            gCard.addView(CreditsSheet.createDivider(activity, p));
+                            gCard.addView(UiSheetComponents.createDivider(activity, p));
                             boolean allowPerChatMute = chatDialogId != 0L
                                     && r.hasCategoryScope() && !r.includesChat(chatDialogId);
                             gCard.addView(buildRuleRow(
-                                    activity, p, mediumTf, rtl, errorColor, warnColor, successColor, r, chatDialogId, chatTitle,
-                                    allowPerChatMute, () -> openRuleEditor.open(r, null), notifyChanged));
+                                    activity, p, mediumTf, rtl, errorColor, warnColor, successColor,
+                                    r, chatDialogId, chatTitle, allowPerChatMute,
+                                    () -> openRuleEditor.open(r, null), notifyChanged, notifyRuleSwitchToggled));
                         }
-                        LinearLayout.LayoutParams gcLp = matchWrap();
-                        if (rulesListContainer.getChildCount() > 0) gcLp.topMargin = dp(activity, 12);
+                        LinearLayout.LayoutParams gcLp = UiSheetComponents.matchWrap();
+                        if (rulesListContainer.getChildCount() > 0) {
+                            gcLp.topMargin = UiSheetComponents.dp(activity, 12);
+                        }
                         rulesListContainer.addView(gCard, gcLp);
                     }
                 }
@@ -1101,27 +1100,38 @@ public final class MessageFilterSheet {
                 // Rebuild Shadow Ban List
                 banListContainer.removeAllViews();
                 if (st.shadowBans.isEmpty()) {
-                    banListContainer.addView(CreditsSheet.createDivider(activity, p));
+                    banListContainer.addView(UiSheetComponents.createDivider(activity, p));
                     TextView emptyBan = new TextView(activity);
                     emptyBan.setText(Translator.get(Keys.FilterShadowBanEmpty));
                     emptyBan.setTextColor(p.textSecondary);
                     emptyBan.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
                     emptyBan.setGravity(Gravity.CENTER);
-                    emptyBan.setPadding(dp(activity, 16), dp(activity, 16), dp(activity, 16), dp(activity, 16));
-                    banListContainer.addView(emptyBan, matchWrap());
+                    emptyBan.setPadding(
+                            UiSheetComponents.dp(activity, 16),
+                            UiSheetComponents.dp(activity, 16),
+                            UiSheetComponents.dp(activity, 16),
+                            UiSheetComponents.dp(activity, 16));
+                    banListContainer.addView(emptyBan, UiSheetComponents.matchWrap());
                 } else {
                     for (ShadowBanEntry b : st.shadowBans) {
-                        banListContainer.addView(CreditsSheet.createDivider(activity, p));
+                        banListContainer.addView(UiSheetComponents.createDivider(activity, p));
+                        final long banPeerId = b.peerId;
+                        final String banLabel = b.getDisplayLabel();
                         banListContainer.addView(buildRemovableItemRow(
                                 activity, p, rtl,
-                                b.getDisplayLabel(),
-                                "ID " + b.peerId,
-                                () -> {
-                                    MessageFilterConfig.removeShadowBan(b.peerId);
-                                    notifyChanged.run();
-                                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                            Translator.get(Keys.FilterShadowBanRemoved));
-                                }));
+                                banLabel,
+                                "ID " + banPeerId,
+                                () -> new UiDialog.Builder(activity)
+                                        .setTitle(Translator.get(Keys.FilterTabShadowBan))
+                                        .setMessage(banLabel + " (ID " + banPeerId + ")")
+                                        .setPositiveButton(Translator.get(Keys.AiDeleteAction), () -> {
+                                            MessageFilterConfig.removeShadowBan(banPeerId);
+                                            notifyChanged.run();
+                                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                                                    Translator.get(Keys.FilterShadowBanRemoved));
+                                        })
+                                        .setNegativeButton(Translator.get(Keys.Cancel), null)
+                                        .show()));
                     }
                 }
 
@@ -1133,7 +1143,7 @@ public final class MessageFilterSheet {
                     whitelistChatsCard.setVisibility(View.VISIBLE);
                     for (MessageFilterConfig.ChatRef chat : st.whitelistedChats) {
                         if (chat == null || chat.id == 0L) continue;
-                        long did = chat.id;
+                        final long did = chat.id;
                         String title = chat.title;
                         if (TextUtils.isEmpty(title)) {
                             title = MessageSnapshotExtractor.resolveLocalPeerTitle(did);
@@ -1141,14 +1151,41 @@ public final class MessageFilterSheet {
                         if (TextUtils.isEmpty(title)) {
                             title = "Chat " + did;
                         }
-                        whitelistChatsList.addView(CreditsSheet.createDivider(activity, p));
+                        final String finalTitle = title;
+                        whitelistChatsList.addView(UiSheetComponents.createDivider(activity, p));
                         whitelistChatsList.addView(buildRemovableItemRow(
-                                activity, p, rtl, title, "ID " + did,
-                                () -> {
-                                    MessageFilterConfig.setChatWhitelisted(did, null, false);
-                                    notifyChanged.run();
-                                }));
+                                activity, p, rtl, finalTitle, "ID " + did,
+                                () -> new UiDialog.Builder(activity)
+                                        .setTitle(Translator.get(Keys.FilterWhitelistedChatsTitle))
+                                        .setMessage(finalTitle + " (ID " + did + ")")
+                                        .setPositiveButton(Translator.get(Keys.AiDeleteAction), () -> {
+                                            MessageFilterConfig.setChatWhitelisted(did, null, false);
+                                            notifyChanged.run();
+                                        })
+                                        .setNegativeButton(Translator.get(Keys.Cancel), null)
+                                        .show()));
                     }
+                }
+
+                // Apply master-OFF dimming & interactive disable across all 3 tabs
+                boolean masterOn = st.enabled;
+                applyMasterEnabledState(topActionsRow, masterOn);
+                applyMasterEnabledState(sandboxCard, masterOn);
+                applyMasterEnabledState(rulesListContainer, masterOn);
+                if (chatBannerHolder[0] != null) {
+                    applyMasterEnabledState(chatBannerHolder[0], masterOn);
+                }
+                applyMasterEnabledState(blockedCard, masterOn);
+                applyMasterEnabledState(banCard, masterOn);
+                if (activeResolve[0] != null) {
+                    banAddBtn.setEnabled(false);
+                }
+                applyMasterEnabledState(displayCard, masterOn);
+                applyMasterEnabledState(behaviorCard, masterOn);
+                applyMasterEnabledState(whitelistChatsCard, masterOn);
+                applyMasterEnabledState(ioCard, masterOn);
+                if (fileImportBusy.get()) {
+                    impFileBtn.setEnabled(false);
                 }
 
                 runSandboxTest.run();
@@ -1156,11 +1193,16 @@ public final class MessageFilterSheet {
 
             sheet.dialog.setOnDismissListener(d -> {
                 dismissed.set(true);
+                UiFilePicker.clearPendingCallback();
                 View focused = sheet.dialog.getCurrentFocus();
                 hideKeyboard(activity, focused != null ? focused : testEt);
                 if (activeResolve[0] != null) {
                     activeResolve[0].cancel();
                     activeResolve[0] = null;
+                }
+                if (deferredRenderHolder[0] != null) {
+                    mainHandler.removeCallbacks(deferredRenderHolder[0]);
+                    deferredRenderHolder[0] = null;
                 }
                 if (hideToastHolder[0] != null) {
                     mainHandler.removeCallbacks(hideToastHolder[0]);
@@ -1175,618 +1217,20 @@ public final class MessageFilterSheet {
         }
     }
 
-    // =========================================================================
-    // Unified Rule Editor Form (shared by Add/Edit Sub-Page & Message Context)
-    // =========================================================================
-
-    private static void openRuleEditorPage(
-            Activity activity,
-            UiBottomSheet sheet,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            boolean rtl,
-            int errorColor,
-            int successColor,
-            long chatDialogId,
-            String chatTitle,
-            FilterRule existingRule,
-            PresetPack initialTemplate,
-            TextView toastView,
-            Handler mainHandler,
-            Runnable[] hideToastHolder,
-            Runnable onChanged) {
-        final boolean isEditing = existingRule != null;
-        final EditText[] activeInputHolder = new EditText[1];
-        LinearLayout page = sheet.pushPage(
-                Translator.get(isEditing ? Keys.FilterEditTitle : Keys.FilterAddTitle),
-                () -> hideKeyboard(activity, activeInputHolder[0]));
-        if (page == null) return;
-
-        populateRuleEditorContent(
-                activity, sheet, page, p, mediumTf, rtl, errorColor, successColor,
-                chatDialogId, chatTitle, existingRule, initialTemplate, null,
-                activeInputHolder, toastView, mainHandler, hideToastHolder,
-                onChanged, sheet::popPage);
+    private static void applyMasterEnabledState(View container, boolean enabled) {
+        if (container == null) return;
+        container.setAlpha(enabled ? 1f : 0.45f);
+        setSubtreeEnabled(container, enabled);
     }
 
-    private static void populateRuleEditorContent(
-            Activity activity,
-            UiBottomSheet sheet,
-            LinearLayout page,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            boolean rtl,
-            int errorColor,
-            int successColor,
-            long chatDialogId,
-            String chatTitle,
-            FilterRule existingRule,
-            PresetPack initialTemplate,
-            MessageSnapshot sourceSnapshot,
-            EditText[] activeInputHolder,
-            TextView toastView,
-            Handler mainHandler,
-            Runnable[] hideToastHolder,
-            Runnable onChanged,
-            Runnable onAfterSave) {
-        final boolean isEditing = existingRule != null;
-
-        // ---------------------------------------------------------------------
-        // Card 0 (optional — only when opened from a specific message): Message Preview
-        // ---------------------------------------------------------------------
-        if (sourceSnapshot != null) {
-            String preview = sourceSnapshot.combinedPreviewText();
-            if (preview.length() > 160) {
-                preview = preview.substring(0, 159) + "\u2026";
-            }
-            if (!TextUtils.isEmpty(preview) || !TextUtils.isEmpty(sourceSnapshot.senderName)) {
-                LinearLayout previewCard = createCard(activity, p);
-                previewCard.setPadding(dp(activity, 14), dp(activity, 11), dp(activity, 14), dp(activity, 11));
-
-                StringBuilder meta = new StringBuilder();
-                if (!TextUtils.isEmpty(sourceSnapshot.senderName)) {
-                    meta.append(sourceSnapshot.senderName);
-                } else if (sourceSnapshot.senderId != 0L) {
-                    meta.append("ID ").append(MessageFilterConfig.normalizePeerId(sourceSnapshot.senderId));
-                }
-                if (sourceSnapshot.forwarded && !TextUtils.isEmpty(sourceSnapshot.forwardSourceName)) {
-                    if (meta.length() > 0) meta.append("  \u2192  ");
-                    meta.append(sourceSnapshot.forwardSourceName);
-                }
-                if (meta.length() > 0) {
-                    TextView metaTv = new TextView(activity);
-                    metaTv.setText(meta.toString());
-                    metaTv.setTextColor(p.accentBlue);
-                    metaTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-                    metaTv.setTypeface(mediumTf);
-                    metaTv.setSingleLine(true);
-                    metaTv.setEllipsize(TextUtils.TruncateAt.END);
-                    metaTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-                    metaTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                    previewCard.addView(metaTv);
-                }
-                if (!TextUtils.isEmpty(preview)) {
-                    TextView snippetTv = new TextView(activity);
-                    snippetTv.setText(preview);
-                    snippetTv.setTextColor(p.textSecondary);
-                    snippetTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-                    snippetTv.setMaxLines(3);
-                    snippetTv.setEllipsize(TextUtils.TruncateAt.END);
-                    snippetTv.setLineSpacing(dp(activity, 2), 1f);
-                    snippetTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-                    snippetTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                    LinearLayout.LayoutParams sLp = matchWrap();
-                    if (meta.length() > 0) sLp.topMargin = dp(activity, 4);
-                    previewCard.addView(snippetTv, sLp);
-                }
-                page.addView(previewCard, matchWrap());
+    private static void setSubtreeEnabled(View view, boolean enabled) {
+        view.setEnabled(enabled);
+        if (view instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) view;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                setSubtreeEnabled(vg.getChildAt(i), enabled);
             }
         }
-
-        // Initial form state (unified across Global Settings, In-Chat, and Message Context)
-        int initialScopeMask = chatDialogId != 0L
-                ? MessageFilterConfig.SCOPE_NONE
-                : MessageFilterConfig.SCOPE_DEFAULT;
-        java.util.Map<Long, String> initialTargetChats = new java.util.LinkedHashMap<>();
-        if (chatDialogId != 0L) {
-            initialTargetChats.put(
-                    chatDialogId,
-                    FilterScopePicker.resolveChatDisplayName(chatDialogId, chatTitle));
-        }
-        final boolean[] caseSensitive = {false};
-        final int[] typeMask = {MessageFilterConfig.TYPE_MASK_ANY};
-        String initialBlockPattern = "";
-        String initialWhitePattern = "";
-        String initialLabel = "";
-
-        if (existingRule != null) {
-            initialScopeMask = existingRule.getEffectiveChatScopeMask();
-            initialTargetChats.clear();
-            for (MessageFilterConfig.ChatRef c : existingRule.getIncludedChats()) {
-                initialTargetChats.put(
-                        c.id,
-                        FilterScopePicker.resolveChatDisplayName(c.id, c.title));
-            }
-            caseSensitive[0] = existingRule.caseSensitive;
-            typeMask[0] = existingRule.getEffectiveTypeMask();
-            initialBlockPattern = existingRule.getEffectiveBlockPattern();
-            initialWhitePattern = existingRule.getEffectiveWhitelistPattern();
-            initialLabel = existingRule.label != null ? existingRule.label : "";
-        } else if (initialTemplate != null && initialTemplate.rules != null && !initialTemplate.rules.isEmpty()) {
-            FilterRule tpl = initialTemplate.rules.get(0);
-            if (chatDialogId == 0L) {
-                initialScopeMask = tpl.getEffectiveChatScopeMask();
-            }
-            caseSensitive[0] = tpl.caseSensitive;
-            typeMask[0] = tpl.getEffectiveTypeMask();
-            initialBlockPattern = tpl.getEffectiveBlockPattern();
-            initialWhitePattern = tpl.getEffectiveWhitelistPattern();
-            initialLabel = templateDisplayLabel(initialTemplate);
-        }
-
-        // ---------------------------------------------------------------------
-        // Card 1: Unified Apply to (Channels / Groups / Private + Specific Chats Picker)
-        // ---------------------------------------------------------------------
-        final TextView[] editorErrorHolder = new TextView[1];
-        FilterScopePicker scopePicker = new FilterScopePicker(
-                activity, sheet, p, mediumTf, rtl, initialScopeMask, initialTargetChats,
-                () -> hideKeyboard(activity, activeInputHolder[0]),
-                () -> {
-                    if (editorErrorHolder[0] != null) editorErrorHolder[0].setVisibility(View.GONE);
-                });
-        LinearLayout scopeCard = createCard(activity, p);
-        scopeCard.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 14));
-        scopeCard.addView(scopePicker.root, matchWrap());
-        LinearLayout.LayoutParams scopeCardLp = matchWrap();
-        if (page.getChildCount() > 0) scopeCardLp.topMargin = dp(activity, 10);
-        page.addView(scopeCard, scopeCardLp);
-
-        // ---------------------------------------------------------------------
-        // Card 2: Keywords (Dual-Color Tag Editor + Message Suggestions or Presets)
-        // ---------------------------------------------------------------------
-        LinearLayout kwCard = createCard(activity, p);
-        kwCard.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 14));
-
-        LinearLayout kwHeaderRow = new LinearLayout(activity);
-        kwHeaderRow.setOrientation(LinearLayout.HORIZONTAL);
-        kwHeaderRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        kwHeaderRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView kwTitle = makeFieldLabel(activity, p, mediumTf, rtl, Translator.get(Keys.FilterKeywordsTitle));
-        TextView kwCountTv = new TextView(activity);
-        kwCountTv.setTextColor(p.textMuted);
-        kwCountTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        kwCountTv.setTypeface(mediumTf);
-        kwHeaderRow.addView(kwTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        kwHeaderRow.addView(kwCountTv, wrapWrap());
-        kwCard.addView(kwHeaderRow, matchWrap());
-
-        TextView editorErrorTv = new TextView(activity);
-        editorErrorHolder[0] = editorErrorTv;
-        editorErrorTv.setTextColor(errorColor);
-        editorErrorTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        editorErrorTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        editorErrorTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        editorErrorTv.setVisibility(View.GONE);
-
-        final List<String> suggestions = sourceSnapshot != null
-                ? MessageFilterEngine.extractSuggestedTokens(sourceSnapshot)
-                : java.util.Collections.emptyList();
-        final List<TextView> suggestionChips = new ArrayList<>();
-        final LinearLayout[] sugSectionHolder = new LinearLayout[1];
-        final KeywordTagEditor[] tagEditorHolder = new KeywordTagEditor[1];
-
-        Runnable syncKeywordCount = () -> {
-            if (tagEditorHolder[0] == null) return;
-            int blkCnt = tagEditorHolder[0].getBlockCountIncludingPending();
-            int whtCnt = tagEditorHolder[0].getWhitelistCount();
-            if (blkCnt > 0 || whtCnt > 0) {
-                SpannableStringBuilder sb = new SpannableStringBuilder();
-                if (blkCnt > 0) {
-                    appendColoredSegment(sb, String.format(Locale.getDefault(),
-                            Translator.get(Keys.FilterRuleBlockCount), blkCnt), errorColor, p.textMuted);
-                }
-                if (whtCnt > 0) {
-                    appendColoredSegment(sb, String.format(Locale.getDefault(),
-                            Translator.get(Keys.FilterRuleWhitelistCount), whtCnt), successColor, p.textMuted);
-                }
-                kwCountTv.setText(sb);
-                kwCountTv.setVisibility(View.VISIBLE);
-            } else {
-                kwCountTv.setVisibility(View.GONE);
-            }
-            if (!suggestionChips.isEmpty()) {
-                int visibleCount = 0;
-                for (int i = 0; i < suggestionChips.size() && i < suggestions.size(); i++) {
-                    String tok = suggestions.get(i);
-                    boolean picked = tagEditorHolder[0].hasBlockToken(tok)
-                            || tagEditorHolder[0].hasWhitelistToken(tok);
-                    suggestionChips.get(i).setVisibility(picked ? View.GONE : View.VISIBLE);
-                    if (!picked) visibleCount++;
-                }
-                if (sugSectionHolder[0] != null) {
-                    sugSectionHolder[0].setVisibility(visibleCount > 0 ? View.VISIBLE : View.GONE);
-                }
-            }
-            editorErrorTv.setVisibility(View.GONE);
-        };
-
-        KeywordTagEditor tagEditor = new KeywordTagEditor(
-                activity, p, mediumTf, rtl, syncKeywordCount,
-                () -> UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                        Translator.get(Keys.FilterHoldPlusHint)));
-        tagEditorHolder[0] = tagEditor;
-        activeInputHolder[0] = tagEditor.inputEt;
-        if (!initialBlockPattern.isEmpty() || !initialWhitePattern.isEmpty()) {
-            tagEditor.setPatterns(initialBlockPattern, initialWhitePattern);
-        }
-
-        LinearLayout.LayoutParams teLp = matchWrap();
-        teLp.topMargin = dp(activity, 8);
-        kwCard.addView(tagEditor.root, teLp);
-
-        LinearLayout.LayoutParams eeLp = matchWrap();
-        eeLp.topMargin = dp(activity, 6);
-        kwCard.addView(editorErrorTv, eeLp);
-
-        // Quick Templates (normal add) OR Auto-Extracted Suggestions (message context)
-        final EditText labelEt = buildInputField(activity, p, rtl, Translator.get(Keys.FilterLabelHint));
-        if (!initialLabel.isEmpty()) {
-            labelEt.setText(initialLabel);
-        }
-
-        boolean hasNonDefaultAdvanced = typeMask[0] != MessageFilterConfig.TYPE_MASK_ANY
-                || caseSensitive[0]
-                || !initialLabel.isEmpty();
-        final boolean[] advExpanded = {hasNonDefaultAdvanced};
-
-        final Runnable[] syncEditorUiHolder = new Runnable[1];
-        if (sourceSnapshot != null && !suggestions.isEmpty()) {
-            LinearLayout sugSection = new LinearLayout(activity);
-            sugSection.setOrientation(LinearLayout.VERTICAL);
-            sugSectionHolder[0] = sugSection;
-
-            TextView sugTitle = makeFieldLabel(activity, p, mediumTf, rtl, Translator.get(Keys.FilterQuickSuggestions));
-            LinearLayout.LayoutParams stLp = matchWrap();
-            stLp.bottomMargin = dp(activity, 6);
-            sugSection.addView(sugTitle, stLp);
-
-            WrapChipGroup sugGroup = new WrapChipGroup(activity, 6f, 6f, rtl);
-            for (String tok : suggestions) {
-                TextView chip = makeChip(activity, p, mediumTf, tok);
-                chip.setMaxWidth(dp(activity, 180));
-                chip.setEllipsize(TextUtils.TruncateAt.END);
-                styleChip(activity, p, chip, false);
-                chip.setOnClickListener(v -> tagEditor.toggleBlockToken(tok));
-                chip.setOnLongClickListener(v -> {
-                    v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                    tagEditor.toggleWhitelistToken(tok);
-                    return true;
-                });
-                suggestionChips.add(chip);
-                sugGroup.addView(chip);
-            }
-            sugSection.addView(sugGroup, matchWrap());
-
-            LinearLayout.LayoutParams secLp = matchWrap();
-            secLp.topMargin = dp(activity, 10);
-            kwCard.addView(sugSection, secLp);
-        } else if (sourceSnapshot == null && !isEditing) {
-            TextView tplHdr = makeFieldLabel(activity, p, mediumTf, rtl, Translator.get(Keys.FilterPresetsTitle));
-            LinearLayout.LayoutParams thLp = matchWrap();
-            thLp.topMargin = dp(activity, 12);
-            thLp.bottomMargin = dp(activity, 6);
-            kwCard.addView(tplHdr, thLp);
-
-            HorizontalScrollView tplScroll = new HorizontalScrollView(activity);
-            tplScroll.setHorizontalScrollBarEnabled(false);
-            LinearLayout tplRow = new LinearLayout(activity);
-            tplRow.setOrientation(LinearLayout.HORIZONTAL);
-            tplRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-
-            List<PresetPack> packs = MessageFilterConfig.getBuiltinPresets();
-            for (int i = 0; i < packs.size(); i++) {
-                PresetPack pack = packs.get(i);
-                TextView tChip = makeChip(activity, p, mediumTf, templateDisplayLabel(pack));
-                tChip.setOnClickListener(v -> {
-                    if (pack.rules == null || pack.rules.isEmpty()) return;
-                    FilterRule tpl = pack.rules.get(0);
-                    caseSensitive[0] = tpl.caseSensitive;
-                    typeMask[0] = tpl.getEffectiveTypeMask();
-                    if (typeMask[0] != MessageFilterConfig.TYPE_MASK_ANY) {
-                        advExpanded[0] = true;
-                    }
-                    tagEditor.setPatterns(tpl.getEffectiveBlockPattern(), tpl.getEffectiveWhitelistPattern());
-                    labelEt.setText(templateDisplayLabel(pack));
-                    if (syncEditorUiHolder[0] != null) syncEditorUiHolder[0].run();
-                });
-                tplRow.addView(tChip, i == 0 ? wrapWrap() : startMarginLp(activity, 6));
-            }
-            tplScroll.addView(tplRow);
-            kwCard.addView(tplScroll, matchWrap());
-        }
-
-        LinearLayout.LayoutParams kwCardLp = matchWrap();
-        if (page.getChildCount() > 0) kwCardLp.topMargin = dp(activity, 10);
-        page.addView(kwCard, kwCardLp);
-
-        // ---------------------------------------------------------------------
-        // Card 3: Collapsible Advanced Options (Message Types, Case-sensitive, Optional Label)
-        // ---------------------------------------------------------------------
-        LinearLayout advCard = createCard(activity, p);
-
-        LinearLayout advHeader = new LinearLayout(activity);
-        advHeader.setOrientation(LinearLayout.HORIZONTAL);
-        advHeader.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        advHeader.setGravity(Gravity.CENTER_VERTICAL);
-        advHeader.setMinimumHeight(dp(activity, 48));
-        advHeader.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 10));
-        advHeader.setBackground(UiDesign.createRowRipple(p.ripple));
-
-        TextView advTitleTv = new TextView(activity);
-        advTitleTv.setText(Translator.get(Keys.FilterAdvancedTitle));
-        advTitleTv.setTextColor(p.textPrimary);
-        advTitleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        advTitleTv.setTypeface(mediumTf);
-        advTitleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        advTitleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-
-        TextView advSummaryTv = new TextView(activity);
-        advSummaryTv.setTextColor(p.textMuted);
-        advSummaryTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        advSummaryTv.setSingleLine(true);
-        advSummaryTv.setEllipsize(TextUtils.TruncateAt.END);
-        advSummaryTv.setMaxWidth(dp(activity, 145));
-
-        ImageView advChevron = new ImageView(activity);
-        advChevron.setImageDrawable(UiDesign.UiIcons.chevronDown(p.textSecondary));
-        advChevron.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-
-        LinearLayout.LayoutParams atLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams asLp = wrapWrap();
-        LinearLayout.LayoutParams acLp = new LinearLayout.LayoutParams(dp(activity, 16), dp(activity, 16));
-        if (rtl) {
-            acLp.rightMargin = dp(activity, 6);
-            asLp.rightMargin = dp(activity, 10);
-            advHeader.addView(advChevron, acLp);
-            advHeader.addView(advSummaryTv, asLp);
-            advHeader.addView(advTitleTv, atLp);
-        } else {
-            atLp.rightMargin = dp(activity, 10);
-            asLp.rightMargin = dp(activity, 6);
-            advHeader.addView(advTitleTv, atLp);
-            advHeader.addView(advSummaryTv, asLp);
-            advHeader.addView(advChevron, acLp);
-        }
-        advCard.addView(advHeader, matchWrap());
-
-        LinearLayout advBody = new LinearLayout(activity);
-        advBody.setOrientation(LinearLayout.VERTICAL);
-
-        // 3a. Multi-select Message Types
-        advBody.addView(CreditsSheet.createDivider(activity, p));
-        LinearLayout typeBox = new LinearLayout(activity);
-        typeBox.setOrientation(LinearLayout.VERTICAL);
-        typeBox.setPadding(dp(activity, 14), dp(activity, 11), dp(activity, 14), dp(activity, 12));
-
-        LinearLayout typeHdrRow = new LinearLayout(activity);
-        typeHdrRow.setOrientation(LinearLayout.HORIZONTAL);
-        typeHdrRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        typeHdrRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView typeTitleTv = makeFieldLabel(activity, p, mediumTf, rtl, Translator.get(Keys.FilterTypeConditionTitle));
-        TextView typeStatusTv = new TextView(activity);
-        typeStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        typeStatusTv.setTypeface(mediumTf);
-        typeStatusTv.setOnClickListener(v -> {
-            if (typeMask[0] != MessageFilterConfig.TYPE_MASK_ANY) {
-                typeMask[0] = MessageFilterConfig.TYPE_MASK_ANY;
-                if (syncEditorUiHolder[0] != null) syncEditorUiHolder[0].run();
-            }
-        });
-        typeHdrRow.addView(typeTitleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        typeHdrRow.addView(typeStatusTv, wrapWrap());
-        typeBox.addView(typeHdrRow, matchWrap());
-
-        TextView typeDescTv = makeFieldHint(activity, p, rtl, Translator.get(Keys.FilterTypeConditionDesc));
-        LinearLayout.LayoutParams tdLp = matchWrap();
-        tdLp.topMargin = dp(activity, 2);
-        typeBox.addView(typeDescTv, tdLp);
-
-        final int[] typeBits = {
-                MessageFilterConfig.TYPE_BIT_LINK,
-                MessageFilterConfig.TYPE_BIT_BUTTON,
-                MessageFilterConfig.TYPE_BIT_MEDIA,
-                MessageFilterConfig.TYPE_BIT_FORWARDED,
-                MessageFilterConfig.TYPE_BIT_STICKER,
-                MessageFilterConfig.TYPE_BIT_BOT
-        };
-        final String[] typeLabels = {
-                Translator.get(Keys.FilterTypeLink),
-                Translator.get(Keys.FilterTypeButton),
-                Translator.get(Keys.FilterTypeMedia),
-                Translator.get(Keys.FilterTypeForwarded),
-                Translator.get(Keys.FilterTypeSticker),
-                Translator.get(Keys.FilterTypeBot)
-        };
-        WrapChipGroup typeGroup = new WrapChipGroup(activity, 6f, 6f, rtl);
-        final TextView[] typeChips = new TextView[typeBits.length];
-        for (int i = 0; i < typeBits.length; i++) {
-            final int bit = typeBits[i];
-            typeChips[i] = makeChip(activity, p, mediumTf, typeLabels[i]);
-            typeChips[i].setOnClickListener(v -> {
-                typeMask[0] ^= bit;
-                if (syncEditorUiHolder[0] != null) syncEditorUiHolder[0].run();
-            });
-            typeGroup.addView(typeChips[i]);
-        }
-        LinearLayout.LayoutParams tgLp = matchWrap();
-        tgLp.topMargin = dp(activity, 8);
-        typeBox.addView(typeGroup, tgLp);
-        advBody.addView(typeBox, matchWrap());
-
-        // 3b. Case-sensitive toggle row
-        advBody.addView(CreditsSheet.createDivider(activity, p));
-        LinearLayout caseRow = new LinearLayout(activity);
-        caseRow.setOrientation(LinearLayout.HORIZONTAL);
-        caseRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        caseRow.setGravity(Gravity.CENTER_VERTICAL);
-        caseRow.setMinimumHeight(dp(activity, 48));
-        caseRow.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 10));
-        caseRow.setBackground(UiDesign.createRowRipple(p.ripple));
-
-        TextView caseTv = new TextView(activity);
-        caseTv.setText(Translator.get(Keys.FilterCaseSensitiveTitle));
-        caseTv.setTextColor(p.textPrimary);
-        caseTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        caseTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        caseTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-
-        UiDesign.PillSwitchView caseSw = new UiDesign.PillSwitchView(activity, caseSensitive[0], p);
-        LinearLayout.LayoutParams ctLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams csSwLp = new LinearLayout.LayoutParams(dp(activity, 46), dp(activity, 27));
-        if (rtl) {
-            csSwLp.rightMargin = dp(activity, 12);
-            caseRow.addView(caseSw, csSwLp);
-            caseRow.addView(caseTv, ctLp);
-        } else {
-            ctLp.rightMargin = dp(activity, 12);
-            caseRow.addView(caseTv, ctLp);
-            caseRow.addView(caseSw, csSwLp);
-        }
-        caseRow.setOnClickListener(v -> {
-            caseSensitive[0] = !caseSensitive[0];
-            caseSw.setChecked(caseSensitive[0], true);
-            if (syncEditorUiHolder[0] != null) syncEditorUiHolder[0].run();
-        });
-        advBody.addView(caseRow, matchWrap());
-
-        // 3d. Optional label input
-        advBody.addView(CreditsSheet.createDivider(activity, p));
-        LinearLayout lblBox = new LinearLayout(activity);
-        lblBox.setOrientation(LinearLayout.VERTICAL);
-        lblBox.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 12));
-        lblBox.addView(wrapInputWithClear(activity, p, rtl, labelEt), matchWrap());
-        advBody.addView(lblBox, matchWrap());
-
-        advCard.addView(advBody, matchWrap());
-        advHeader.setOnClickListener(v -> {
-            advExpanded[0] = !advExpanded[0];
-            if (syncEditorUiHolder[0] != null) syncEditorUiHolder[0].run();
-        });
-
-        LinearLayout.LayoutParams advCardLp = matchWrap();
-        advCardLp.topMargin = dp(activity, 10);
-        page.addView(advCard, advCardLp);
-
-        // ---------------------------------------------------------------------
-        // Primary Save Button (+ Delete button when editing)
-        // ---------------------------------------------------------------------
-        float btnRadius = dp(activity, p.usesFloatingChrome ? 13f : 10f);
-        TextView saveBtn = new TextView(activity);
-        saveBtn.setText(Translator.get(Keys.FilterSaveRule));
-        saveBtn.setTextColor(Color.WHITE);
-        saveBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        saveBtn.setTypeface(mediumTf);
-        saveBtn.setGravity(Gravity.CENTER);
-        saveBtn.setBackground(UiDesign.createPrimaryButtonDrawable(p, btnRadius));
-        saveBtn.setForeground(UiDesign.createPillRippleOverlay(Color.argb(46, 255, 255, 255), btnRadius));
-        UiDesign.attachPressScale(saveBtn);
-        saveBtn.setOnClickListener(v -> {
-            if (!scopePicker.hasAnyTarget()) {
-                editorErrorTv.setText(Translator.get(Keys.FilterScopeEmpty));
-                editorErrorTv.setVisibility(View.VISIBLE);
-                return;
-            }
-            String blockPattern = tagEditor.getBlockPatternIncludingPending();
-            String whitePattern = tagEditor.getWhitelistPattern();
-            String rawLbl = labelEt.getText() != null ? labelEt.getText().toString().trim() : "";
-            if (blockPattern.isEmpty() && whitePattern.isEmpty() && typeMask[0] == MessageFilterConfig.TYPE_MASK_ANY) {
-                editorErrorTv.setText(Translator.get(Keys.FilterEmptyPattern));
-                editorErrorTv.setVisibility(View.VISIBLE);
-                return;
-            }
-            FilterRule rule = isEditing ? existingRule.copy() : new FilterRule(blockPattern);
-            rule.pattern = blockPattern;
-            rule.whitelistPattern = whitePattern;
-            rule.label = rawLbl.isEmpty() ? null : rawLbl;
-            rule.caseSensitive = caseSensitive[0];
-            rule.typeMask = typeMask[0] & MessageFilterConfig.TYPE_MASK_ALL_KNOWN;
-            rule.enabled = true;
-            scopePicker.applyToRule(rule);
-            if (!MessageFilterConfig.isEnabled()) {
-                MessageFilterConfig.setEnabled(true);
-                MessageFilterHooks.init();
-            }
-            boolean saved = MessageFilterConfig.addOrUpdateRule(rule);
-            if (!saved) {
-                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                        Translator.get(Keys.FilterRuleDuplicate));
-                return;
-            }
-            saveBtn.setEnabled(false);
-            hideKeyboard(activity, tagEditor.inputEt);
-            if (onChanged != null) onChanged.run();
-            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                    Translator.get(Keys.FilterRuleSaved));
-            if (onAfterSave != null) onAfterSave.run();
-        });
-
-        LinearLayout.LayoutParams saveLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 44));
-        saveLp.topMargin = dp(activity, 14);
-        page.addView(saveBtn, saveLp);
-
-        if (isEditing) {
-            TextView delRuleBtn = new TextView(activity);
-            delRuleBtn.setText(Translator.get(Keys.FilterDeleteRule));
-            delRuleBtn.setTextColor(errorColor);
-            delRuleBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-            delRuleBtn.setTypeface(mediumTf);
-            delRuleBtn.setGravity(Gravity.CENTER);
-            delRuleBtn.setBackground(UiDesign.createPillDrawable(p, btnRadius));
-            delRuleBtn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, btnRadius));
-            UiDesign.attachPressScale(delRuleBtn);
-            delRuleBtn.setOnClickListener(v -> {
-                hideKeyboard(activity, tagEditor.inputEt);
-                MessageFilterConfig.removeRule(existingRule.id);
-                if (onChanged != null) onChanged.run();
-                if (onAfterSave != null) onAfterSave.run();
-            });
-            LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 42));
-            delLp.topMargin = dp(activity, 8);
-            page.addView(delRuleBtn, delLp);
-        }
-
-        // Sync editor UI state
-        syncEditorUiHolder[0] = () -> {
-            int selectedTypeCount = 0;
-            for (int i = 0; i < typeBits.length; i++) {
-                boolean on = (typeMask[0] & typeBits[i]) != 0;
-                if (on) selectedTypeCount++;
-                styleChip(activity, p, typeChips[i], on);
-            }
-            if (selectedTypeCount == 0) {
-                typeStatusTv.setVisibility(View.GONE);
-            } else {
-                typeStatusTv.setText(String.format(Locale.getDefault(),
-                        Translator.get(Keys.FilterTypesSelected), selectedTypeCount));
-                typeStatusTv.setTextColor(p.accentBlue);
-                typeStatusTv.setVisibility(View.VISIBLE);
-            }
-            caseSw.setChecked(caseSensitive[0], false);
-
-            advBody.setVisibility(advExpanded[0] ? View.VISIBLE : View.GONE);
-            advChevron.setRotation(advExpanded[0] ? 180f : 0f);
-
-            StringBuilder sum = new StringBuilder();
-            if (typeMask[0] != MessageFilterConfig.TYPE_MASK_ANY) appendMeta(sum, formatTypeMaskShort(typeMask[0]));
-            if (caseSensitive[0]) appendMeta(sum, Translator.get(Keys.FilterModeCase));
-            advSummaryTv.setText(sum.length() > 0 ? sum.toString() : Translator.get(Keys.FilterAdvancedDefault));
-            syncKeywordCount.run();
-        };
-
-        syncEditorUiHolder[0].run();
     }
 
     private static View buildQuickShadowBanRow(
@@ -1804,10 +1248,14 @@ public final class MessageFilterSheet {
             Runnable onChanged) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(activity, 52));
-        row.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 10));
+        row.setMinimumHeight(UiSheetComponents.dp(activity, 52));
+        row.setPadding(
+                UiSheetComponents.dp(activity, 14),
+                UiSheetComponents.dp(activity, 10),
+                UiSheetComponents.dp(activity, 14),
+                UiSheetComponents.dp(activity, 10));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         LinearLayout textCol = new LinearLayout(activity);
@@ -1834,10 +1282,26 @@ public final class MessageFilterSheet {
         TextView badgeTv = new TextView(activity);
         badgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         badgeTv.setTypeface(mediumTf);
-        badgeTv.setPadding(dp(activity, 11), dp(activity, 5), dp(activity, 11), dp(activity, 5));
+        badgeTv.setSingleLine(true);
+        badgeTv.setEllipsize(TextUtils.TruncateAt.END);
+        badgeTv.setPadding(
+                UiSheetComponents.dp(activity, 11),
+                UiSheetComponents.dp(activity, 5),
+                UiSheetComponents.dp(activity, 11),
+                UiSheetComponents.dp(activity, 5));
         GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setCornerRadius(dp(activity, 11));
+        badgeBg.setCornerRadius(UiSheetComponents.dp(activity, 11));
         badgeTv.setBackground(badgeBg);
+
+        final int dangerBg = ContrastGuard.withAlpha(p.tokens.dangerRed, p.light ? 26 : 38);
+        final int dangerBadgeFg = ContrastGuard.ensureContrast(
+                p.tokens.dangerRed,
+                ContrastGuard.compositeOver(dangerBg, p.cardFillTop),
+                ContrastGuard.MIN_TEXT_CONTRAST);
+        final int accentBadgeFg = ContrastGuard.ensureContrast(
+                p.tokens.accentText,
+                ContrastGuard.compositeOver(p.accentSoft, p.cardFillTop),
+                ContrastGuard.MIN_TEXT_CONTRAST);
 
         Runnable syncBanUi = () -> {
             State st = MessageFilterConfig.getState();
@@ -1847,11 +1311,10 @@ public final class MessageFilterSheet {
             } else {
                 titleTv.setText(Translator.get(banned ? Keys.FilterUnbanSender : Keys.FilterShadowBanSender));
             }
-            int dangerText = p.light ? ERROR_COLOR_LIGHT : ERROR_COLOR_DARK;
-            titleTv.setTextColor(banned ? p.textPrimary : dangerText);
+            titleTv.setTextColor(banned ? p.textPrimary : p.tokens.dangerRed);
             badgeTv.setText(banned ? Translator.get(Keys.FilterReasonShadowBan) : Translator.get(Keys.FilterShadowBanAdd));
-            badgeTv.setTextColor(banned ? p.accentBlue : dangerText);
-            badgeBg.setColor(banned ? p.accentSoft : (p.light ? DANGER_BG_LIGHT : DANGER_BG_DARK));
+            badgeTv.setTextColor(banned ? accentBadgeFg : dangerBadgeFg);
+            badgeBg.setColor(banned ? p.accentSoft : dangerBg);
         };
         syncBanUi.run();
 
@@ -1875,16 +1338,9 @@ public final class MessageFilterSheet {
         });
 
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams bLp = wrapWrap();
-        if (rtl) {
-            bLp.rightMargin = dp(activity, 10);
-            row.addView(badgeTv, bLp);
-            row.addView(textCol, tLp);
-        } else {
-            tLp.rightMargin = dp(activity, 10);
-            row.addView(textCol, tLp);
-            row.addView(badgeTv, bLp);
-        }
+        tLp.setMarginEnd(UiSheetComponents.dp(activity, 10));
+        row.addView(textCol, tLp);
+        row.addView(badgeTv, UiSheetComponents.wrapWrap());
         return row;
     }
 
@@ -1905,18 +1361,23 @@ public final class MessageFilterSheet {
             String contextChatTitle,
             boolean allowPerChatMute,
             Runnable onEdit,
-            Runnable onChanged) {
+            Runnable onHardChanged,
+            Runnable onSwitchToggled) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(activity, 56));
-        row.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, allowPerChatMute ? 14 : 10), dp(activity, 10));
+        row.setMinimumHeight(UiSheetComponents.dp(activity, 56));
+        row.setPaddingRelative(
+                UiSheetComponents.dp(activity, 14),
+                UiSheetComponents.dp(activity, 10),
+                UiSheetComponents.dp(activity, allowPerChatMute ? 14 : 6),
+                UiSheetComponents.dp(activity, 10));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
         row.setOnClickListener(v -> onEdit.run());
 
-        boolean mutedInChat = allowPerChatMute && rule.excludesChat(contextDialogId);
-        boolean dimmed = !rule.enabled || mutedInChat;
+        final boolean[] ruleEnabledState = {rule.enabled};
+        final boolean[] mutedInChatState = {allowPerChatMute && rule.excludesChat(contextDialogId)};
 
         LinearLayout textCol = new LinearLayout(activity);
         textCol.setOrientation(LinearLayout.VERTICAL);
@@ -1924,7 +1385,6 @@ public final class MessageFilterSheet {
 
         TextView titleTv = new TextView(activity);
         titleTv.setText(rule.getDisplayLabel());
-        titleTv.setTextColor(dimmed ? p.textMuted : p.textPrimary);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
         titleTv.setTypeface(mediumTf);
         titleTv.setSingleLine(true);
@@ -1933,101 +1393,113 @@ public final class MessageFilterSheet {
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         textCol.addView(titleTv);
 
-        // Color-coded natural-language summary line (red Block count + green Whitelist count + types)
-        SpannableStringBuilder meta = new SpannableStringBuilder();
-        int blkCount = MessageFilterConfig.parseKeywordTokens(rule.getEffectiveBlockPattern()).size();
-        int whtCount = MessageFilterConfig.parseKeywordTokens(rule.getEffectiveWhitelistPattern()).size();
-        int effTypeMask = rule.getEffectiveTypeMask();
-        int mutedMetaColor = dimmed ? p.textMuted : p.textSecondary;
+        TextView subTv = new TextView(activity);
+        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        subTv.setSingleLine(true);
+        subTv.setEllipsize(TextUtils.TruncateAt.END);
+        subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        textCol.addView(subTv);
 
-        if (blkCount > 0) {
-            appendColoredSegment(meta,
-                    String.format(Locale.getDefault(), Translator.get(Keys.FilterRuleBlockCount), blkCount),
-                    dimmed ? p.textMuted : errorColor, mutedMetaColor);
-        }
-        if (whtCount > 0) {
-            appendColoredSegment(meta,
-                    String.format(Locale.getDefault(), Translator.get(Keys.FilterRuleWhitelistCount), whtCount),
-                    dimmed ? p.textMuted : successColor, mutedMetaColor);
-        }
-        if (effTypeMask != MessageFilterConfig.TYPE_MASK_ANY) {
-            appendColoredSegment(meta, formatTypeMaskShort(effTypeMask), mutedMetaColor, mutedMetaColor);
-        }
-        if (rule.caseSensitive) {
-            appendColoredSegment(meta, Translator.get(Keys.FilterModeCase), mutedMetaColor, mutedMetaColor);
-        }
-        String scopeSum = FilterScopePicker.formatScopeSummary(rule);
-        if (!scopeSum.isEmpty()) {
-            appendColoredSegment(meta, scopeSum, mutedMetaColor, mutedMetaColor);
-        }
-        if (mutedInChat) {
-            appendColoredSegment(meta, Translator.get(Keys.FilterExcludedInChat), warnColor, mutedMetaColor);
-        }
+        final int blkCount = MessageFilterConfig.parseKeywordTokens(rule.getEffectiveBlockPattern()).size();
+        final int whtCount = MessageFilterConfig.parseKeywordTokens(rule.getEffectiveWhitelistPattern()).size();
+        final int effTypeMask = rule.getEffectiveTypeMask();
+        final String scopeSum = FilterScopePicker.formatScopeSummary(rule);
 
-        if (meta.length() > 0) {
-            TextView subTv = new TextView(activity);
-            subTv.setText(meta);
-            subTv.setTextColor(mutedMetaColor);
-            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            subTv.setSingleLine(true);
-            subTv.setEllipsize(TextUtils.TruncateAt.END);
-            subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            textCol.addView(subTv);
-        }
+        Runnable syncRowVisuals = () -> {
+            boolean dimmed = !ruleEnabledState[0] || mutedInChatState[0];
+            titleTv.setTextColor(dimmed ? p.textMuted : p.textPrimary);
+            int mutedMetaColor = dimmed ? p.textMuted : p.textSecondary;
 
-        boolean switchChecked = allowPerChatMute ? (rule.enabled && !mutedInChat) : rule.enabled;
-        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, switchChecked, p);
+            SpannableStringBuilder meta = new SpannableStringBuilder();
+            if (blkCount > 0) {
+                appendColoredSegment(meta,
+                        String.format(Locale.getDefault(), Translator.get(Keys.FilterRuleBlockCount), blkCount),
+                        dimmed ? p.textMuted : errorColor, mutedMetaColor);
+            }
+            if (whtCount > 0) {
+                appendColoredSegment(meta,
+                        String.format(Locale.getDefault(), Translator.get(Keys.FilterRuleWhitelistCount), whtCount),
+                        dimmed ? p.textMuted : successColor, mutedMetaColor);
+            }
+            if (effTypeMask != MessageFilterConfig.TYPE_MASK_ANY) {
+                appendColoredSegment(meta, formatTypeMaskShort(effTypeMask), mutedMetaColor, mutedMetaColor);
+            }
+            if (rule.caseSensitive) {
+                appendColoredSegment(meta, Translator.get(Keys.FilterModeCase), mutedMetaColor, mutedMetaColor);
+            }
+            if (!scopeSum.isEmpty()) {
+                appendColoredSegment(meta, scopeSum, mutedMetaColor, mutedMetaColor);
+            }
+            if (mutedInChatState[0]) {
+                appendColoredSegment(meta, Translator.get(Keys.FilterExcludedInChat), warnColor, mutedMetaColor);
+            }
+            if (meta.length() > 0) {
+                subTv.setText(meta);
+                subTv.setTextColor(mutedMetaColor);
+                subTv.setVisibility(View.VISIBLE);
+            } else {
+                subTv.setVisibility(View.GONE);
+            }
+        };
+        syncRowVisuals.run();
+
+        boolean initialSwitchChecked = allowPerChatMute
+                ? (ruleEnabledState[0] && !mutedInChatState[0])
+                : ruleEnabledState[0];
+        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, initialSwitchChecked, p);
         sw.setOnClickListener(v -> {
+            boolean nextChecked;
             if (allowPerChatMute) {
-                if (!rule.enabled) {
+                if (!ruleEnabledState[0]) {
+                    ruleEnabledState[0] = true;
+                    mutedInChatState[0] = false;
                     MessageFilterConfig.setRuleEnabled(rule.id, true);
                     MessageFilterConfig.setRuleExcludedInChat(rule.id, contextDialogId, contextChatTitle, false);
                 } else {
-                    MessageFilterConfig.setRuleExcludedInChat(rule.id, contextDialogId, contextChatTitle, !mutedInChat);
+                    mutedInChatState[0] = !mutedInChatState[0];
+                    MessageFilterConfig.setRuleExcludedInChat(
+                            rule.id, contextDialogId, contextChatTitle, mutedInChatState[0]);
                 }
+                nextChecked = ruleEnabledState[0] && !mutedInChatState[0];
             } else {
-                MessageFilterConfig.setRuleEnabled(rule.id, !rule.enabled);
+                ruleEnabledState[0] = !ruleEnabledState[0];
+                MessageFilterConfig.setRuleEnabled(rule.id, ruleEnabledState[0]);
+                nextChecked = ruleEnabledState[0];
             }
-            onChanged.run();
+            sw.setChecked(nextChecked, true);
+            sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            syncRowVisuals.run();
+            onSwitchToggled.run();
         });
 
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 26));
+        tLp.setMarginEnd(UiSheetComponents.dp(activity, 10));
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                UiSheetComponents.dp(activity, 48), UiSheetComponents.dp(activity, 28));
+        row.addView(textCol, tLp);
+        row.addView(sw, swLp);
 
-        if (allowPerChatMute) {
-            if (rtl) {
-                swLp.rightMargin = dp(activity, 10);
-                row.addView(sw, swLp);
-                row.addView(textCol, tLp);
-            } else {
-                tLp.rightMargin = dp(activity, 10);
-                row.addView(textCol, tLp);
-                row.addView(sw, swLp);
-            }
-        } else {
+        if (!allowPerChatMute) {
+            swLp.setMarginEnd(UiSheetComponents.dp(activity, 12));
             ImageView delBtn = new ImageView(activity);
             delBtn.setImageDrawable(UiDesign.UiIcons.closeIcon(p.textSecondary));
-            delBtn.setScaleType(ImageView.ScaleType.CENTER);
-            delBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(activity, 15)));
-            delBtn.setOnClickListener(v -> {
-                MessageFilterConfig.removeRule(rule.id);
-                onChanged.run();
-            });
-            LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(dp(activity, 30), dp(activity, 30));
-            if (rtl) {
-                delLp.rightMargin = dp(activity, 6);
-                swLp.rightMargin = dp(activity, 10);
-                row.addView(delBtn, delLp);
-                row.addView(sw, swLp);
-                row.addView(textCol, tLp);
-            } else {
-                tLp.rightMargin = dp(activity, 10);
-                swLp.rightMargin = dp(activity, 6);
-                row.addView(textCol, tLp);
-                row.addView(sw, swLp);
-                row.addView(delBtn, delLp);
-            }
+            delBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            int iconPad = UiSheetComponents.dp(activity, 11);
+            delBtn.setPadding(iconPad, iconPad, iconPad, iconPad);
+            delBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, UiSheetComponents.dp(activity, 20)));
+            delBtn.setOnClickListener(v -> new UiDialog.Builder(activity)
+                    .setTitle(Translator.get(Keys.FilterDeleteRule))
+                    .setMessage(rule.getDisplayLabel())
+                    .setPositiveButton(Translator.get(Keys.FilterDeleteRule), () -> {
+                        MessageFilterConfig.removeRule(rule.id);
+                        onHardChanged.run();
+                    })
+                    .setNegativeButton(Translator.get(Keys.Cancel), null)
+                    .show());
+            LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(
+                    UiSheetComponents.dp(activity, 40), UiSheetComponents.dp(activity, 40));
+            row.addView(delBtn, delLp);
         }
         return row;
     }
@@ -2041,10 +1513,14 @@ public final class MessageFilterSheet {
             Runnable onRemove) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(activity, 48));
-        row.setPadding(dp(activity, 14), dp(activity, 8), dp(activity, 10), dp(activity, 8));
+        row.setMinimumHeight(UiSheetComponents.dp(activity, 50));
+        row.setPaddingRelative(
+                UiSheetComponents.dp(activity, 14),
+                UiSheetComponents.dp(activity, 8),
+                UiSheetComponents.dp(activity, 6),
+                UiSheetComponents.dp(activity, 8));
 
         LinearLayout col = new LinearLayout(activity);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -2066,6 +1542,7 @@ public final class MessageFilterSheet {
             sTv.setTextColor(p.textSecondary);
             sTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             sTv.setSingleLine(true);
+            sTv.setEllipsize(TextUtils.TruncateAt.END);
             sTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             sTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             col.addView(sTv);
@@ -2073,99 +1550,49 @@ public final class MessageFilterSheet {
 
         ImageView remBtn = new ImageView(activity);
         remBtn.setImageDrawable(UiDesign.UiIcons.closeIcon(p.textSecondary));
-        remBtn.setScaleType(ImageView.ScaleType.CENTER);
-        remBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(activity, 15)));
+        remBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int iconPad = UiSheetComponents.dp(activity, 11);
+        remBtn.setPadding(iconPad, iconPad, iconPad, iconPad);
+        remBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, UiSheetComponents.dp(activity, 20)));
         remBtn.setOnClickListener(v -> onRemove.run());
 
         LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(dp(activity, 30), dp(activity, 30));
-        if (rtl) {
-            bLp.rightMargin = dp(activity, 10);
-            row.addView(remBtn, bLp);
-            row.addView(col, cLp);
-        } else {
-            cLp.rightMargin = dp(activity, 10);
-            row.addView(col, cLp);
-            row.addView(remBtn, bLp);
-        }
+        cLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
+        LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
+                UiSheetComponents.dp(activity, 40), UiSheetComponents.dp(activity, 40));
+        row.addView(col, cLp);
+        row.addView(remBtn, bLp);
         return row;
     }
 
-    private static UiDesign.PillSwitchView addToggleRow(
+    private static UiDesign.PillSwitchView addStateToggleRow(
             Activity activity,
             UiDesign.Palette p,
-            Typeface mediumTf,
             boolean rtl,
-            LinearLayout parent,
+            LinearLayout card,
             String title,
             String subtitle,
             BoolGetter getter,
             BoolSetter setter,
-            Runnable onChanged) {
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(activity, 48));
-        row.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 10));
-        row.setBackground(UiDesign.createRowRipple(p.ripple));
-
-        LinearLayout col = new LinearLayout(activity);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-
-        TextView tTv = new TextView(activity);
-        tTv.setText(title);
-        tTv.setTextColor(p.textPrimary);
-        tTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        tTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-        tTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        col.addView(tTv);
-
-        if (!TextUtils.isEmpty(subtitle)) {
-            TextView sTv = new TextView(activity);
-            sTv.setText(subtitle);
-            sTv.setTextColor(p.textSecondary);
-            sTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            sTv.setLineSpacing(dp(activity, 1.5f), 1f);
-            sTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            sTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            col.addView(sTv);
-        }
-
-        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(
-                activity, getter.get(MessageFilterConfig.getState()), p);
-
-        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(activity, 46), dp(activity, 27));
-        if (rtl) {
-            swLp.rightMargin = dp(activity, 12);
-            row.addView(sw, swLp);
-            row.addView(col, cLp);
-        } else {
-            cLp.rightMargin = dp(activity, 12);
-            row.addView(col, cLp);
-            row.addView(sw, swLp);
-        }
-
-        row.setOnClickListener(v -> {
-            State s = MessageFilterConfig.getMutableCopy();
-            boolean next = !getter.get(s);
-            setter.set(s, next);
-            MessageFilterConfig.saveState(s);
-            sw.setChecked(next, true);
-            onChanged.run();
-        });
-
-        parent.addView(row, matchWrap());
-        return sw;
+            Runnable onChanged,
+            boolean withDivider) {
+        return UiSheetComponents.addToggleRow(
+                activity, p, null, rtl, card, title, subtitle,
+                () -> getter.get(MessageFilterConfig.getState()),
+                next -> {
+                    State s = MessageFilterConfig.getMutableCopy();
+                    setter.set(s, next);
+                    MessageFilterConfig.saveState(s);
+                },
+                onChanged,
+                withDivider);
     }
 
     // -------------------------------------------------------------------------
-    // UI & IO helpers
+    // Shared package-private UI & IO helpers (used by MessageFilterRuleEditorPage)
     // -------------------------------------------------------------------------
 
-    private static TextView makeFieldLabel(Context ctx, UiDesign.Palette p, Typeface tf, boolean rtl, String text) {
+    static TextView makeFieldLabel(Context ctx, UiDesign.Palette p, Typeface tf, boolean rtl, String text) {
         TextView tv = new TextView(ctx);
         tv.setText(text);
         tv.setTextColor(p.textSecondary);
@@ -2176,18 +1603,18 @@ public final class MessageFilterSheet {
         return tv;
     }
 
-    private static TextView makeFieldHint(Context ctx, UiDesign.Palette p, boolean rtl, String text) {
+    static TextView makeFieldHint(Context ctx, UiDesign.Palette p, boolean rtl, String text) {
         TextView tv = new TextView(ctx);
         tv.setText(text);
         tv.setTextColor(p.textMuted);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        tv.setLineSpacing(dp(ctx, 1.5f), 1f);
+        tv.setLineSpacing(UiSheetComponents.dp(ctx, 1.5f), 1f);
         tv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         return tv;
     }
 
-    private static EditText buildInputField(Context ctx, UiDesign.Palette p, boolean rtl, String hint) {
+    static EditText buildInputField(Context ctx, UiDesign.Palette p, boolean rtl, String hint) {
         EditText et = new EditText(ctx);
         et.setBackground(null);
         et.setHint(hint);
@@ -2199,88 +1626,101 @@ public final class MessageFilterSheet {
         et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         et.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         et.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        et.setPadding(dp(ctx, 2), dp(ctx, 8), dp(ctx, 2), dp(ctx, 8));
+        et.setPadding(
+                UiSheetComponents.dp(ctx, 2),
+                UiSheetComponents.dp(ctx, 8),
+                UiSheetComponents.dp(ctx, 2),
+                UiSheetComponents.dp(ctx, 8));
         return et;
     }
 
-    private static LinearLayout wrapInputWithClear(Context ctx, UiDesign.Palette p, boolean rtl, EditText et) {
+    static LinearLayout wrapInputWithClear(Context ctx, UiDesign.Palette p, boolean rtl, EditText et) {
         LinearLayout pill = new LinearLayout(ctx);
         pill.setOrientation(LinearLayout.HORIZONTAL);
-        pill.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        pill.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setMinimumHeight(dp(ctx, 44));
-        pill.setPadding(dp(ctx, 12), dp(ctx, 2), dp(ctx, 8), dp(ctx, 2));
+        pill.setMinimumHeight(UiSheetComponents.dp(ctx, 44));
+        pill.setPaddingRelative(
+                UiSheetComponents.dp(ctx, 12),
+                UiSheetComponents.dp(ctx, 2),
+                UiSheetComponents.dp(ctx, 4),
+                UiSheetComponents.dp(ctx, 2));
         pill.setBackground(UiDesign.createInsetSurfaceDrawable(
-                p, dp(ctx, p.usesFloatingChrome ? 14f : 10f)));
+                p, UiSheetComponents.dp(ctx, p.usesFloatingChrome ? 14f : 10f)));
 
         ImageView clear = new ImageView(ctx);
         clear.setImageDrawable(UiDesign.UiIcons.closeIcon(p.textSecondary));
-        clear.setScaleType(ImageView.ScaleType.CENTER);
-        clear.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(ctx, 14)));
+        clear.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int clearPad = UiSheetComponents.dp(ctx, 12);
+        clear.setPadding(clearPad, clearPad, clearPad, clearPad);
+        clear.setBackground(UiDesign.createPillRippleOverlay(p.ripple, UiSheetComponents.dp(ctx, 20)));
         clear.setVisibility(et.getText() != null && et.getText().length() > 0 ? View.VISIBLE : View.GONE);
         clear.setOnClickListener(v -> et.setText(""));
         et.addTextChangedListener(new SimpleTextWatcher(() ->
                 clear.setVisibility(et.getText() != null && et.getText().length() > 0 ? View.VISIBLE : View.GONE)));
 
         LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(dp(ctx, 28), dp(ctx, 28));
-        if (rtl) {
-            clLp.rightMargin = dp(ctx, 6);
-            pill.addView(clear, clLp);
-            pill.addView(et, etLp);
-        } else {
-            etLp.rightMargin = dp(ctx, 6);
-            pill.addView(et, etLp);
-            pill.addView(clear, clLp);
-        }
+        etLp.setMarginEnd(UiSheetComponents.dp(ctx, 4));
+        LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(
+                UiSheetComponents.dp(ctx, 40), UiSheetComponents.dp(ctx, 40));
+        pill.addView(et, etLp);
+        pill.addView(clear, clLp);
         return pill;
     }
 
-    private static TextView makeChip(Context ctx, UiDesign.Palette p, Typeface tf, String text) {
+    static TextView makeChip(Context ctx, UiDesign.Palette p, Typeface tf, String text) {
         TextView chip = new TextView(ctx);
         chip.setText(text);
         chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         chip.setTypeface(tf);
+        chip.setGravity(Gravity.CENTER);
         chip.setSingleLine(true);
         chip.setEllipsize(TextUtils.TruncateAt.END);
-        chip.setPadding(dp(ctx, 11), dp(ctx, 6), dp(ctx, 11), dp(ctx, 6));
-        chip.setBackground(new GradientDrawable());
-        chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(ctx, 13)));
+        chip.setMinimumHeight(UiSheetComponents.dp(ctx, 40));
+        chip.setPadding(
+                UiSheetComponents.dp(ctx, 12),
+                UiSheetComponents.dp(ctx, 8),
+                UiSheetComponents.dp(ctx, 12),
+                UiSheetComponents.dp(ctx, 8));
+        chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, UiSheetComponents.dp(ctx, 13)));
         chip.setClipToOutline(true);
         UiDesign.attachPressScale(chip);
         styleChip(ctx, p, chip, false);
         return chip;
     }
 
-    private static TextView makeActionPill(Context ctx, UiDesign.Palette p, Typeface tf, String text, boolean primary) {
-        float r = dp(ctx, p.usesFloatingChrome ? 12f : 9f);
-        TextView tv = new TextView(ctx);
-        tv.setText(text);
-        tv.setTextColor(primary ? Color.WHITE : p.textPrimary);
+    static TextView makeActionPill(Context ctx, UiDesign.Palette p, Typeface tf, String text, boolean primary) {
+        TextView tv = UiSheetComponents.createActionButton(
+                ctx, p, tf, text, primary ? UiSheetComponents.BUTTON_PRIMARY : UiSheetComponents.BUTTON_SECONDARY);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        tv.setTypeface(tf);
-        tv.setSingleLine(true);
-        tv.setEllipsize(TextUtils.TruncateAt.END);
-        tv.setGravity(Gravity.CENTER);
-        tv.setPadding(dp(ctx, 14), dp(ctx, 9), dp(ctx, 14), dp(ctx, 9));
-        tv.setBackground(primary ? UiDesign.createPrimaryButtonDrawable(p, r) : UiDesign.createPillDrawable(p, r));
-        tv.setForeground(UiDesign.createPillRippleOverlay(
-                primary ? Color.argb(46, 255, 255, 255) : p.ripple, r));
-        UiDesign.attachPressScale(tv);
+        if (primary) {
+            tv.setTextColor(p.tokens.onAccentText);
+        }
         return tv;
     }
 
-    private static void styleChip(Context ctx, UiDesign.Palette p, TextView chip, boolean selected) {
-        GradientDrawable bg = (GradientDrawable) chip.getBackground();
-        bg.setCornerRadius(dp(ctx, 13));
-        bg.setColor(selected ? p.accentSoft : p.divider);
-        bg.setStroke(
-                selected ? Math.max(1, dp(ctx, 0.8f)) : 0,
-                selected ? Color.argb(95, Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue)) : Color.TRANSPARENT);
-        chip.setTextColor(selected ? p.accentBlue : p.textSecondary);
+    static void styleChip(Context ctx, UiDesign.Palette p, TextView chip, boolean selected) {
+        float radius = UiSheetComponents.dp(ctx, 13);
+        if (selected) {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(radius);
+            bg.setColor(p.accentSoft);
+            bg.setStroke(
+                    Math.max(1, UiSheetComponents.dp(ctx, 0.8f)),
+                    ContrastGuard.withAlpha(p.accentBlue, 95));
+            chip.setBackground(bg);
+            int selFg = ContrastGuard.ensureContrast(
+                    p.tokens.accentText,
+                    ContrastGuard.compositeOver(p.accentSoft, p.cardFillTop),
+                    ContrastGuard.MIN_TEXT_CONTRAST);
+            chip.setTextColor(selFg);
+        } else {
+            chip.setBackground(UiDesign.createPillDrawable(p, radius));
+            chip.setTextColor(p.textPrimary);
+        }
     }
 
-    private static String templateDisplayLabel(PresetPack pack) {
+    static String templateDisplayLabel(PresetPack pack) {
         if (pack == null) return "";
         if (!TextUtils.isEmpty(pack.labelKey)) {
             String t = Translator.get(pack.labelKey);
@@ -2289,13 +1729,13 @@ public final class MessageFilterSheet {
         return pack.label != null ? pack.label : "";
     }
 
-    private static void appendMeta(StringBuilder sb, String part) {
+    static void appendMeta(StringBuilder sb, String part) {
         if (TextUtils.isEmpty(part)) return;
         if (sb.length() > 0) sb.append(" \u00B7 ");
         sb.append(part);
     }
 
-    private static void appendColoredSegment(
+    static void appendColoredSegment(
             SpannableStringBuilder sb, String text, int textColor, int sepColor) {
         if (TextUtils.isEmpty(text)) return;
         if (sb.length() > 0) {
@@ -2308,7 +1748,7 @@ public final class MessageFilterSheet {
         sb.setSpan(new ForegroundColorSpan(textColor), start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
-    private static String formatTypeMaskShort(int typeMask) {
+    static String formatTypeMaskShort(int typeMask) {
         int m = typeMask & MessageFilterConfig.TYPE_MASK_ALL_KNOWN;
         if (m == 0) return "";
         int[] bits = {
@@ -2366,37 +1806,17 @@ public final class MessageFilterSheet {
         } catch (Throwable ignored) {}
     }
 
-    private static void hideKeyboard(Context ctx, View v) {
+    static void hideKeyboard(Context ctx, View v) {
         try {
             InputMethodManager imm = (InputMethodManager) ctx.getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null && v != null) imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
         } catch (Throwable ignored) {}
     }
 
-    private static LinearLayout createCard(Context ctx, UiDesign.Palette p) {
-        LinearLayout card = new LinearLayout(ctx);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiDesign.createCardDrawable(p, dp(ctx, p.cardRadiusDp)));
-        card.setClipToOutline(true);
-        return card;
-    }
-
-    private static LinearLayout.LayoutParams matchWrap() {
-        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    }
-
-    private static LinearLayout.LayoutParams wrapWrap() {
-        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    }
-
-    private static LinearLayout.LayoutParams startMarginLp(Context ctx, float dpVal) {
-        LinearLayout.LayoutParams lp = wrapWrap();
-        lp.setMarginStart(dp(ctx, dpVal));
+    static LinearLayout.LayoutParams startMarginLp(Context ctx, float dpVal) {
+        LinearLayout.LayoutParams lp = UiSheetComponents.wrapWrap();
+        lp.setMarginStart(UiSheetComponents.dp(ctx, dpVal));
         return lp;
-    }
-
-    private static int dp(Context ctx, float v) {
-        return CreditsSheet.dp(ctx, v);
     }
 
     private static final class SimpleTextWatcher implements TextWatcher {

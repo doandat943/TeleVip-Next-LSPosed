@@ -1,7 +1,6 @@
 package com.magiii.televipnext.settings.ui;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
@@ -20,6 +19,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -35,20 +35,6 @@ import java.util.Locale;
  */
 public final class FilterKeywordChips {
 
-    static final int BLOCK_FG_LIGHT = 0xFFD93025;
-    static final int BLOCK_FG_DARK = 0xFFFF6B6B;
-    static final int BLOCK_BG_LIGHT = 0x1AD93025;
-    static final int BLOCK_BG_DARK = 0x26FF6B6B;
-    static final int BLOCK_STROKE_LIGHT = 0x55D93025;
-    static final int BLOCK_STROKE_DARK = 0x66FF6B6B;
-
-    static final int WHITE_FG_LIGHT = 0xFF188038;
-    static final int WHITE_FG_DARK = 0xFF4ADE80;
-    static final int WHITE_BG_LIGHT = 0x1A188038;
-    static final int WHITE_BG_DARK = 0x244ADE80;
-    static final int WHITE_STROKE_LIGHT = 0x55188038;
-    static final int WHITE_STROKE_DARK = 0x664ADE80;
-
     private FilterKeywordChips() {}
 
     /**
@@ -61,8 +47,8 @@ public final class FilterKeywordChips {
 
         public WrapChipGroup(Context ctx, float hGapDp, float vGapDp, boolean rtl) {
             super(ctx);
-            this.hGap = CreditsSheet.dp(ctx, hGapDp);
-            this.vGap = CreditsSheet.dp(ctx, vGapDp);
+            this.hGap = UiSheetComponents.dp(ctx, hGapDp);
+            this.vGap = UiSheetComponents.dp(ctx, vGapDp);
             this.rtl = rtl;
         }
 
@@ -216,15 +202,15 @@ public final class FilterKeywordChips {
             // Input row: [ Type a word or phrase... ] [ + ]
             LinearLayout inputRow = new LinearLayout(ctx);
             inputRow.setOrientation(LinearLayout.HORIZONTAL);
-            inputRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            inputRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             inputRow.setGravity(Gravity.CENTER_VERTICAL);
 
             LinearLayout inputPill = new LinearLayout(ctx);
             inputPill.setOrientation(LinearLayout.HORIZONTAL);
-            inputPill.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            inputPill.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             inputPill.setGravity(Gravity.CENTER_VERTICAL);
             inputPill.setMinimumHeight(dp(44));
-            inputPill.setPadding(dp(12), dp(2), dp(8), dp(2));
+            inputPill.setPaddingRelative(dp(12), dp(2), dp(4), dp(2));
             inputPill.setBackground(UiDesign.createInsetSurfaceDrawable(
                     p, dp(p.usesFloatingChrome ? 14f : 10f)));
 
@@ -243,32 +229,30 @@ public final class FilterKeywordChips {
 
             clearBtn = new ImageView(ctx);
             clearBtn.setImageDrawable(UiDesign.UiIcons.closeIcon(p.textSecondary));
-            clearBtn.setScaleType(ImageView.ScaleType.CENTER);
-            clearBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(14)));
+            clearBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            int clearPad = dp(12);
+            clearBtn.setPadding(clearPad, clearPad, clearPad, clearPad);
+            clearBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(20)));
             clearBtn.setVisibility(View.GONE);
             clearBtn.setOnClickListener(v -> inputEt.setText(""));
 
             LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            LinearLayout.LayoutParams clrLp = new LinearLayout.LayoutParams(dp(28), dp(28));
-            if (rtl) {
-                clrLp.rightMargin = dp(4);
-                inputPill.addView(clearBtn, clrLp);
-                inputPill.addView(inputEt, etLp);
-            } else {
-                etLp.rightMargin = dp(4);
-                inputPill.addView(inputEt, etLp);
-                inputPill.addView(clearBtn, clrLp);
-            }
+            etLp.setMarginEnd(dp(4));
+            LinearLayout.LayoutParams clrLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+            inputPill.addView(inputEt, etLp);
+            inputPill.addView(clearBtn, clrLp);
 
             float addRadius = dp(p.usesFloatingChrome ? 13f : 10f);
+            int onAccent = p.tokens.onAccentText;
             TextView addBtn = new TextView(ctx);
             addBtn.setText("+");
-            addBtn.setTextColor(Color.WHITE);
+            addBtn.setTextColor(onAccent);
             addBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f);
             addBtn.setTypeface(mediumTf);
             addBtn.setGravity(Gravity.CENTER);
             addBtn.setBackground(UiDesign.createPrimaryButtonDrawable(p, addRadius));
-            addBtn.setForeground(UiDesign.createPillRippleOverlay(Color.argb(46, 255, 255, 255), addRadius));
+            addBtn.setForeground(UiDesign.createPillRippleOverlay(
+                    ContrastGuard.withAlpha(onAccent, 46), addRadius));
             UiDesign.attachPressScale(addBtn);
             addBtn.setOnClickListener(v -> commitPendingInput(false));
             addBtn.setOnLongClickListener(v -> {
@@ -284,16 +268,10 @@ public final class FilterKeywordChips {
             });
 
             LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            pillLp.setMarginEnd(dp(8));
             LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(dp(44), dp(44));
-            if (rtl) {
-                addLp.rightMargin = dp(8);
-                inputRow.addView(addBtn, addLp);
-                inputRow.addView(inputPill, pillLp);
-            } else {
-                pillLp.rightMargin = dp(8);
-                inputRow.addView(inputPill, pillLp);
-                inputRow.addView(addBtn, addLp);
-            }
+            inputRow.addView(inputPill, pillLp);
+            inputRow.addView(addBtn, addLp);
             root.addView(inputRow, matchWrap());
 
             // Always-visible compact shortcut hint directly under input row
@@ -335,7 +313,8 @@ public final class FilterKeywordChips {
             blockSection.setVisibility(View.GONE);
 
             blockHeaderTv = new TextView(ctx);
-            blockHeaderTv.setTextColor(p.light ? BLOCK_FG_LIGHT : BLOCK_FG_DARK);
+            blockHeaderTv.setTextColor(ContrastGuard.ensureContrast(
+                    p.tokens.dangerRed, p.cardFillTop, ContrastGuard.MIN_TEXT_CONTRAST));
             blockHeaderTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
             blockHeaderTv.setTypeface(mediumTf);
             blockHeaderTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -357,7 +336,8 @@ public final class FilterKeywordChips {
             whiteSection.setVisibility(View.GONE);
 
             whiteHeaderTv = new TextView(ctx);
-            whiteHeaderTv.setTextColor(p.light ? WHITE_FG_LIGHT : WHITE_FG_DARK);
+            whiteHeaderTv.setTextColor(ContrastGuard.ensureContrast(
+                    p.tokens.successGreen, p.cardFillTop, ContrastGuard.MIN_TEXT_CONTRAST));
             whiteHeaderTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
             whiteHeaderTv.setTypeface(mediumTf);
             whiteHeaderTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -547,27 +527,24 @@ public final class FilterKeywordChips {
                 boolean whitelist,
                 Runnable onRemove,
                 Runnable onFlipList) {
-            int fg = whitelist
-                    ? (p.light ? WHITE_FG_LIGHT : WHITE_FG_DARK)
-                    : (p.light ? BLOCK_FG_LIGHT : BLOCK_FG_DARK);
-            int bgCol = whitelist
-                    ? (p.light ? WHITE_BG_LIGHT : WHITE_BG_DARK)
-                    : (p.light ? BLOCK_BG_LIGHT : BLOCK_BG_DARK);
-            int strokeCol = whitelist
-                    ? (p.light ? WHITE_STROKE_LIGHT : WHITE_STROKE_DARK)
-                    : (p.light ? BLOCK_STROKE_LIGHT : BLOCK_STROKE_DARK);
+            int baseColor = whitelist ? p.tokens.successGreen : p.tokens.dangerRed;
+            int bgCol = ContrastGuard.withAlpha(baseColor, p.light ? 26 : 38);
+            int strokeCol = ContrastGuard.withAlpha(baseColor, p.light ? 85 : 102);
+            int effBg = ContrastGuard.compositeOver(bgCol, p.cardFillTop);
+            int fg = ContrastGuard.ensureContrast(baseColor, effBg, ContrastGuard.MIN_TEXT_CONTRAST);
 
             LinearLayout chip = new LinearLayout(ctx);
             chip.setOrientation(LinearLayout.HORIZONTAL);
-            chip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            chip.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             chip.setGravity(Gravity.CENTER_VERTICAL);
-            chip.setPadding(dp(10), dp(5), dp(7), dp(5));
+            chip.setMinimumHeight(dp(40));
+            chip.setPaddingRelative(dp(12), dp(8), dp(8), dp(8));
             GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(14));
+            bg.setCornerRadius(dp(16));
             bg.setColor(bgCol);
             bg.setStroke(Math.max(1, dp(0.85f)), strokeCol);
             chip.setBackground(bg);
-            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(14)));
+            chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(16)));
             chip.setClipToOutline(true);
             UiDesign.attachPressScale(chip);
 
@@ -586,15 +563,10 @@ public final class FilterKeywordChips {
             closeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
             closeTv.setTypeface(mediumTf);
             closeTv.setGravity(Gravity.CENTER);
-            closeTv.setPadding(dp(4), 0, dp(2), 0);
+            closeTv.setPaddingRelative(dp(6), 0, dp(2), 0);
 
-            if (rtl) {
-                chip.addView(closeTv);
-                chip.addView(tv);
-            } else {
-                chip.addView(tv);
-                chip.addView(closeTv);
-            }
+            chip.addView(tv);
+            chip.addView(closeTv);
             chip.setOnClickListener(v -> onRemove.run());
             chip.setOnLongClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
@@ -624,7 +596,7 @@ public final class FilterKeywordChips {
         }
 
         private int dp(float v) {
-            return CreditsSheet.dp(ctx, v);
+            return UiSheetComponents.dp(ctx, v);
         }
 
         private static LinearLayout.LayoutParams matchWrap() {

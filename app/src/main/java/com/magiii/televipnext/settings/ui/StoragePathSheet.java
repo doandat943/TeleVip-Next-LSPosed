@@ -11,6 +11,7 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -75,16 +76,47 @@ final class StoragePathSheet {
             final Runnable[] refreshChips = new Runnable[1];
             final Runnable[] refreshPreview = new Runnable[1];
             final LinearLayout[] customPathBoxHolder = new LinearLayout[1];
+            final LinearLayout[] modeBSubGroupHolder = new LinearLayout[1];
+            final Runnable[] pendingBaseSave = new Runnable[1];
+            final boolean[] baseDirty = {false};
+
+            Runnable syncDimming = () -> {
+                float alpha = state.enabled ? 1.0f : 0.55f;
+                modeACard.setAlpha(alpha);
+                modeBCard.setAlpha(alpha);
+                if (modeBSubGroupHolder[0] != null) {
+                    modeBSubGroupHolder[0].setAlpha(state.enabled ? (state.smartSaveEnabled ? 1.0f : 0.55f) : 1.0f);
+                }
+            };
+
+            Runnable flushBaseSave = () -> {
+                if (pendingBaseSave[0] != null) {
+                    mainHandler.removeCallbacks(pendingBaseSave[0]);
+                    pendingBaseSave[0] = null;
+                }
+                if (!baseDirty[0]) return;
+                baseDirty[0] = false;
+                final StoragePathConfig.State snapshot = state.copy();
+                MessageStorage.getStorage().post(() -> {
+                    StoragePathConfig.save(snapshot);
+                    mainHandler.post(() -> {
+                        if (onChanged != null) onChanged.run();
+                    });
+                });
+            };
 
             Runnable persistAndRefresh = () -> {
+                if (pendingBaseSave[0] != null) {
+                    mainHandler.removeCallbacks(pendingBaseSave[0]);
+                    pendingBaseSave[0] = null;
+                }
+                baseDirty[0] = false;
                 StoragePathConfig.save(state);
                 if (state.enabled) {
                     StoragePathHooks.init();
                 }
                 StoragePathHooks.applyLiveMediaPathsRefresh(activity);
-                float alpha = state.enabled ? 1.0f : 0.55f;
-                modeACard.setAlpha(alpha);
-                modeBCard.setAlpha(alpha);
+                syncDimming.run();
                 if (refreshChips[0] != null) refreshChips[0].run();
                 if (customPathBoxHolder[0] != null) {
                     customPathBoxHolder[0].setVisibility(
@@ -132,7 +164,7 @@ final class StoragePathSheet {
             LinearLayout chipRow = new LinearLayout(activity);
             chipRow.setOrientation(LinearLayout.HORIZONTAL);
             final TextView[] chips = new TextView[modeIds.size()];
-            float chipRadius = UiSheetComponents.dp(activity, p.usesFloatingChrome ? 11f : 9f);
+            final float chipRadius = UiSheetComponents.dp(activity, p.usesFloatingChrome ? 11f : 9f);
             for (int i = 0; i < modeIds.size(); i++) {
                 final int modeVal = modeIds.get(i);
                 TextView chip = new TextView(activity);
@@ -142,18 +174,21 @@ final class StoragePathSheet {
                 chip.setGravity(Gravity.CENTER);
                 chip.setSingleLine(true);
                 chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                chip.setMinimumHeight(CreditsSheet.dp(activity, 36));
-                chip.setPadding(CreditsSheet.dp(activity, 6), CreditsSheet.dp(activity, 8),
-                        CreditsSheet.dp(activity, 6), CreditsSheet.dp(activity, 8));
+                chip.setMinimumHeight(UiSheetComponents.dp(activity, 40));
+                chip.setPadding(UiSheetComponents.dp(activity, 6), UiSheetComponents.dp(activity, 9),
+                        UiSheetComponents.dp(activity, 6), UiSheetComponents.dp(activity, 9));
                 chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipRadius));
                 UiDesign.attachPressScale(chip);
                 chip.setOnClickListener(v -> {
+                    if (state.mediaMode != modeVal) {
+                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    }
                     state.mediaMode = modeVal;
                     persistAndRefresh.run();
                 });
                 chips[i] = chip;
                 LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (i > 0) clp.setMarginStart(CreditsSheet.dp(activity, 6));
+                if (i > 0) clp.setMarginStart(UiSheetComponents.dp(activity, 6));
                 chipRow.addView(chip, clp);
             }
             modeABox.addView(chipRow, matchWrap());
@@ -204,27 +239,29 @@ final class StoragePathSheet {
                 String raw = customPathEt.getText() != null ? customPathEt.getText().toString().trim() : "";
                 String norm = SmartSavePathBuilder.normalizeCustomPath(raw);
                 if (norm.isEmpty()) {
-                    probeStatusTv.setTextColor(Color.rgb(229, 72, 77));
+                    probeStatusTv.setTextColor(p.tokens.dangerRed);
                     probeStatusTv.setText(Translator.get(Keys.StorageProbeDenied));
                     probeStatusTv.setVisibility(View.VISIBLE);
                     return;
                 }
                 state.customMediaPath = norm;
-                StoragePathConfig.save(state);
+                final StoragePathConfig.State snap = state.copy();
                 MessageStorage.getStorage().post(() -> {
+                    StoragePathConfig.save(snap);
                     boolean ok = StoragePathHooks.probeWritableDirectory(new File(norm));
                     mainHandler.post(() -> {
                         if (activity.isFinishing()) return;
                         probeStatusTv.setVisibility(View.VISIBLE);
                         if (ok) {
-                            probeStatusTv.setTextColor(Color.rgb(42, 168, 92));
+                            probeStatusTv.setTextColor(p.tokens.successGreen);
                             probeStatusTv.setText(Translator.get(Keys.StorageProbeWritable));
                             StoragePathHooks.applyLiveMediaPathsRefresh(activity);
                         } else {
-                            probeStatusTv.setTextColor(Color.rgb(229, 72, 77));
+                            probeStatusTv.setTextColor(p.tokens.dangerRed);
                             probeStatusTv.setText(Translator.get(Keys.StorageProbeDenied));
                         }
                         if (refreshPreview[0] != null) refreshPreview[0].run();
+                        if (onChanged != null) onChanged.run();
                     });
                 });
             });
@@ -246,12 +283,16 @@ final class StoragePathSheet {
                     () -> state.smartSaveEnabled, v -> state.smartSaveEnabled = v,
                     persistAndRefresh, true);
 
+            LinearLayout modeBSubGroup = new LinearLayout(activity);
+            modeBSubGroup.setOrientation(LinearLayout.VERTICAL);
+            modeBSubGroupHolder[0] = modeBSubGroup;
+
             // Base folder input
-            modeBCard.addView(CreditsSheet.createDivider(activity, p));
+            modeBSubGroup.addView(CreditsSheet.createDivider(activity, p));
             LinearLayout baseBox = new LinearLayout(activity);
             baseBox.setOrientation(LinearLayout.VERTICAL);
-            baseBox.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12),
-                    CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
+            baseBox.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12),
+                    UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
 
             TextView baseLbl = new TextView(activity);
             baseLbl.setText(Translator.get(Keys.StorageBaseFolder));
@@ -262,42 +303,35 @@ final class StoragePathSheet {
             baseLbl.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             baseBox.addView(baseLbl);
 
-            EditText baseEt = new EditText(activity);
-            baseEt.setHint(StoragePathConfig.DEFAULT_BASE_FOLDER);
+            EditText baseEt = UiSheetComponents.createInput(activity, p, rtl, StoragePathConfig.DEFAULT_BASE_FOLDER);
             baseEt.setText(state.saveBaseFolder);
-            baseEt.setSingleLine(true);
-            baseEt.setTextColor(p.textPrimary);
-            baseEt.setHintTextColor(p.textSecondary);
-            baseEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-            baseEt.setPadding(CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 9),
-                    CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 9));
-            baseEt.setBackground(UiDesign.createPillDrawable(p, CreditsSheet.dp(activity, 10)));
             LinearLayout.LayoutParams beLp = matchWrap();
-            beLp.topMargin = CreditsSheet.dp(activity, 8);
+            beLp.topMargin = UiSheetComponents.dp(activity, 8);
             baseBox.addView(baseEt, beLp);
-            modeBCard.addView(baseBox, matchWrap());
+            modeBSubGroup.addView(baseBox, matchWrap());
 
-            addToggleRow(activity, p, rtl, modeBCard,
+            addToggleRow(activity, p, rtl, modeBSubGroup,
                     Keys.StorageOrganizeByChat, Keys.StorageOrganizeByChatDesc,
                     () -> state.organizeByChat, v -> state.organizeByChat = v,
                     persistAndRefresh, true);
 
-            addToggleRow(activity, p, rtl, modeBCard,
+            addToggleRow(activity, p, rtl, modeBSubGroup,
                     Keys.StorageSaveAllDownloads, Keys.StorageSaveAllDownloadsDesc,
                     () -> state.saveAllToDownloads, v -> state.saveAllToDownloads = v,
                     persistAndRefresh, true);
 
             // Live Smart Save Path Preview
-            modeBCard.addView(CreditsSheet.createDivider(activity, p));
+            modeBSubGroup.addView(CreditsSheet.createDivider(activity, p));
             TextView smartPreviewTv = new TextView(activity);
-            smartPreviewTv.setTextColor(p.accentBlue);
+            smartPreviewTv.setTextColor(p.tokens.accentText);
             smartPreviewTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             smartPreviewTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             smartPreviewTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            smartPreviewTv.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 10),
-                    CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
-            modeBCard.addView(smartPreviewTv, matchWrap());
+            smartPreviewTv.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 10),
+                    UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
+            modeBSubGroup.addView(smartPreviewTv, matchWrap());
 
+            modeBCard.addView(modeBSubGroup, matchWrap());
             content.addView(modeBCard, topMarginLp(activity, 12));
 
             baseEt.addTextChangedListener(new TextWatcher() {
@@ -306,19 +340,24 @@ final class StoragePathSheet {
                 @Override public void afterTextChanged(Editable s) {
                     state.saveBaseFolder = SmartSavePathBuilder.sanitizeFolderSegment(
                             s != null ? s.toString() : "", StoragePathConfig.DEFAULT_BASE_FOLDER);
-                    StoragePathConfig.save(state);
+                    baseDirty[0] = true;
                     if (refreshPreview[0] != null) refreshPreview[0].run();
+                    if (pendingBaseSave[0] != null) mainHandler.removeCallbacks(pendingBaseSave[0]);
+                    pendingBaseSave[0] = flushBaseSave;
+                    mainHandler.postDelayed(pendingBaseSave[0], 350L);
                 }
             });
+
+            sheet.dialog.setOnDismissListener(d -> flushBaseSave.run());
 
             refreshChips[0] = () -> {
                 for (int i = 0; i < modeIds.size(); i++) {
                     boolean active = (modeIds.get(i) == state.mediaMode);
                     GradientDrawable bg = new GradientDrawable();
-                    bg.setCornerRadius(CreditsSheet.dp(activity, 9));
+                    bg.setCornerRadius(chipRadius);
                     bg.setColor(active ? p.accentBlue : p.accentSoft);
                     chips[i].setBackground(bg);
-                    chips[i].setTextColor(active ? Color.WHITE : p.textPrimary);
+                    chips[i].setTextColor(active ? p.tokens.onAccentText : p.textPrimary);
                 }
             };
 
@@ -336,9 +375,7 @@ final class StoragePathSheet {
                 smartPreviewTv.setText(picDir + "/\n" + docDir + "/");
             };
 
-            float initAlpha = state.enabled ? 1.0f : 0.55f;
-            modeACard.setAlpha(initAlpha);
-            modeBCard.setAlpha(initAlpha);
+            syncDimming.run();
             customPathBox.setVisibility(
                     state.mediaMode == StoragePathConfig.MEDIA_MODE_CUSTOM ? View.VISIBLE : View.GONE);
             refreshChips[0].run();

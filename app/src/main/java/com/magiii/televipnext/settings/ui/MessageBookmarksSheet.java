@@ -6,6 +6,7 @@ import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -14,6 +15,8 @@ import com.magiii.televipnext.features.messages.MessageBookmarksStore;
 import com.magiii.televipnext.features.messages.MessageBookmarksStore.BookmarkEntry;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 
 import java.text.SimpleDateFormat;
@@ -34,50 +37,66 @@ public final class MessageBookmarksSheet {
     private MessageBookmarksSheet() {}
 
     public static void show(Context context, int account, long currentDialogId, JumpCallback onJump) {
-        Activity activity = context instanceof Activity ? (Activity) context : null;
+        show(context, account, currentDialogId, onJump, null);
+    }
+
+    public static void show(
+            Context context,
+            int account,
+            long currentDialogId,
+            JumpCallback onJump,
+            Runnable onMutated) {
+        Activity activity = context instanceof Activity ? (Activity) context : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
 
-        UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        try {
+            UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
+            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            boolean rtl = Translator.isRtl();
 
-        UiBottomSheet sheet = UiBottomSheet.create(
-                activity, p, mediumTf,
-                Translator.get(Keys.BookmarksTitle),
-                null, 0.84f, 660).setFixedHeight(true);
+            UiBottomSheet sheet = UiBottomSheet.create(
+                    activity, p, mediumTf,
+                    Translator.get(Keys.BookmarksTitle),
+                    null, 0.84f, 660).setFixedHeight(true);
 
-        SimpleDateFormat sdf = new SimpleDateFormat("dd/MM HH:mm", Locale.getDefault());
+            SimpleDateFormat sdf = new SimpleDateFormat("dd/MM HH:mm", Locale.getDefault());
 
-        if (currentDialogId != 0L) {
-            String[] tabs = {Translator.get(Keys.BookmarksThisChat), Translator.get(Keys.BookmarksAllChats)};
-            UiBottomSheet.TabController tc = sheet.setupTabs(tabs, 0);
-            final Runnable[] refreshBoth = new Runnable[1];
-            refreshBoth[0] = () -> {
-                renderList(activity, p, mediumTf, sheet, tc.pages[0],
-                        MessageBookmarksStore.getForChat(account, currentDialogId), sdf, onJump, refreshBoth[0]);
-                renderList(activity, p, mediumTf, sheet, tc.pages[1],
-                        MessageBookmarksStore.getForAccount(account), sdf, onJump, refreshBoth[0]);
-            };
-            refreshBoth[0].run();
-        } else {
-            final Runnable[] refresh = new Runnable[1];
-            refresh[0] = () -> renderList(activity, p, mediumTf, sheet, sheet.content,
-                    MessageBookmarksStore.getForAccount(account), sdf, onJump, refresh[0]);
-            refresh[0].run();
+            if (currentDialogId != 0L) {
+                String[] tabs = {Translator.get(Keys.BookmarksThisChat), Translator.get(Keys.BookmarksAllChats)};
+                UiBottomSheet.TabController tc = sheet.setupTabs(tabs, 0);
+                final Runnable[] refreshBoth = new Runnable[1];
+                refreshBoth[0] = () -> {
+                    renderList(activity, p, mediumTf, rtl, sheet, tc.pages[0],
+                            MessageBookmarksStore.getForChat(account, currentDialogId), sdf, onJump, refreshBoth[0], onMutated);
+                    renderList(activity, p, mediumTf, rtl, sheet, tc.pages[1],
+                            MessageBookmarksStore.getForAccount(account), sdf, onJump, refreshBoth[0], onMutated);
+                };
+                refreshBoth[0].run();
+            } else {
+                final Runnable[] refresh = new Runnable[1];
+                refresh[0] = () -> renderList(activity, p, mediumTf, rtl, sheet, sheet.content,
+                        MessageBookmarksStore.getForAccount(account), sdf, onJump, refresh[0], onMutated);
+                refresh[0].run();
+            }
+
+            sheet.present(p.light);
+        } catch (Throwable t) {
+            Logger.e(t);
         }
-
-        sheet.present(p.light);
     }
 
     private static void renderList(
             Activity activity,
             UiDesign.Palette p,
             Typeface mediumTf,
+            boolean rtl,
             UiBottomSheet sheet,
             LinearLayout host,
             List<BookmarkEntry> entries,
             SimpleDateFormat sdf,
             JumpCallback onJump,
-            Runnable refresh) {
+            Runnable refresh,
+            Runnable onMutated) {
         host.removeAllViews();
         if (entries == null || entries.isEmpty()) {
             LinearLayout emptyCard = UiSheetComponents.createCard(activity, p);
@@ -102,43 +121,63 @@ public final class MessageBookmarksSheet {
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             int padH = UiSheetComponents.dp(activity, 14);
-            int padV = UiSheetComponents.dp(activity, 11);
+            int padV = UiSheetComponents.dp(activity, 10);
             row.setPadding(padH, padV, padH, padV);
-            row.setBackground(UiDesign.createPillRippleOverlay(p.ripple, 0f));
+            row.setBackground(UiDesign.createRowRipple(p.ripple));
 
             LinearLayout textCol = new LinearLayout(activity);
             textCol.setOrientation(LinearLayout.VERTICAL);
 
+            final String snippetLabel = !TextUtils.isEmpty(e.snippet) ? e.snippet : ("#" + e.messageId);
             TextView snippetTv = new TextView(activity);
-            snippetTv.setText(!TextUtils.isEmpty(e.snippet) ? e.snippet : ("#" + e.messageId));
+            snippetTv.setText(snippetLabel);
             snippetTv.setTextColor(p.textPrimary);
             snippetTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
             snippetTv.setTypeface(mediumTf);
             snippetTv.setMaxLines(2);
             snippetTv.setEllipsize(TextUtils.TruncateAt.END);
-            textCol.addView(snippetTv);
+            snippetTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            snippetTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            textCol.addView(snippetTv, UiSheetComponents.matchWrap());
 
-            String meta = (!TextUtils.isEmpty(e.chatTitle) ? e.chatTitle + " · " : "")
+            String meta = (!TextUtils.isEmpty(e.chatTitle) ? e.chatTitle + " \u00B7 " : "")
                     + "#" + e.messageId
-                    + (e.savedAtMs > 0L ? " · " + sdf.format(new Date(e.savedAtMs)) : "");
+                    + (e.savedAtMs > 0L ? " \u00B7 " + sdf.format(new Date(e.savedAtMs)) : "");
             TextView metaTv = new TextView(activity);
             metaTv.setText(meta);
             metaTv.setTextColor(p.textSecondary);
             metaTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            textCol.addView(metaTv);
+            metaTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            metaTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            textCol.addView(metaTv, UiSheetComponents.matchWrap());
 
-            row.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            textLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
+            row.addView(textCol, textLp);
 
             TextView delBtn = new TextView(activity);
-            delBtn.setText("×");
+            delBtn.setText("\u00D7");
             delBtn.setTextColor(p.textMuted);
             delBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f);
-            delBtn.setPadding(UiSheetComponents.dp(activity, 10), UiSheetComponents.dp(activity, 4),
-                    UiSheetComponents.dp(activity, 4), UiSheetComponents.dp(activity, 4));
-            delBtn.setOnClickListener(v -> {
-                MessageBookmarksStore.remove(e.account, e.dialogId, e.messageId);
-                if (refresh != null) refresh.run();
-            });
+            delBtn.setGravity(Gravity.CENTER);
+            int delSz = UiSheetComponents.dp(activity, 40);
+            delBtn.setMinimumWidth(delSz);
+            delBtn.setMinimumHeight(delSz);
+            int delPad = UiSheetComponents.dp(activity, 8);
+            delBtn.setPadding(delPad, delPad, delPad, delPad);
+            delBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, delSz / 2f));
+            UiDesign.attachPressScale(delBtn);
+            delBtn.setOnClickListener(v -> new UiDialog.Builder(activity)
+                    .setTitle(Translator.get(Keys.MsgMenuRemoveBookmark))
+                    .setMessage(snippetLabel)
+                    .setPositiveButton(Translator.get(Keys.MsgMenuRemoveBookmark), () -> {
+                        MessageBookmarksStore.remove(e.account, e.dialogId, e.messageId);
+                        if (refresh != null) refresh.run();
+                        if (onMutated != null) onMutated.run();
+                    })
+                    .setNegativeButton(Translator.get(Keys.Cancel), null)
+                    .show());
             row.addView(delBtn);
 
             row.setOnClickListener(v -> {

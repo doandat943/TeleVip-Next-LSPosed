@@ -98,12 +98,13 @@ final class AutoForwardSheet {
                     LinearLayout row = new LinearLayout(activity);
                     row.setOrientation(LinearLayout.VERTICAL);
                     row.setPadding(pad, UiSheetComponents.dp(activity, 10), pad, UiSheetComponents.dp(activity, 10));
-                    row.setBackground(UiDesign.createRowRipple(p.ripple));
 
                     String src = !rule.sourceTitle.isEmpty() ? rule.sourceTitle : String.valueOf(rule.sourceDialogId);
                     String dst = !rule.targetTitle.isEmpty() ? rule.targetTitle : String.valueOf(rule.targetDialogId);
+                    String ruleArrow = rtl ? "  \u2190  " : "  \u2192  ";
+                    String rulePairLabel = src + ruleArrow + dst;
                     TextView title = new TextView(activity);
-                    title.setText(src + "  →  " + dst);
+                    title.setText(rulePairLabel);
                     title.setTextColor(p.textPrimary);
                     title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
                     title.setTypeface(mediumTf);
@@ -141,13 +142,17 @@ final class AutoForwardSheet {
 
                     TextView delBtn = UiSheetComponents.createActionButton(
                             activity, p, mediumTf, Translator.get(Keys.AutoForwardDeleteRule), UiSheetComponents.BUTTON_DANGER);
-                    delBtn.setOnClickListener(v -> {
-                        if (idx >= 0 && idx < state.rules.size()) {
-                            state.rules.remove(idx);
-                            persist.run();
-                            rebuildRef[0].run();
-                        }
-                    });
+                    delBtn.setOnClickListener(v -> new UiDialog.Builder(activity)
+                            .setTitle(Translator.get(Keys.AutoForwardDeleteRule))
+                            .setMessage(rulePairLabel)
+                            .setPositiveButton(Translator.get(Keys.AutoForwardDeleteRule), () -> {
+                                if (state.rules.remove(rule) || (idx >= 0 && idx < state.rules.size() && state.rules.remove(idx) != null)) {
+                                    persist.run();
+                                    rebuildRef[0].run();
+                                }
+                            })
+                            .setNegativeButton(Translator.get(Keys.Cancel), null)
+                            .show());
 
                     LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                     lp1.setMarginEnd(UiSheetComponents.dp(activity, 8));
@@ -248,6 +253,11 @@ final class AutoForwardSheet {
                 if (idx >= 0) state.rules.set(idx, draft);
             } else if (state.rules.size() < AutoForwardConfig.MAX_RULES) {
                 state.rules.add(draft);
+            } else {
+                Toast.makeText(activity,
+                        Translator.get(Keys.AutoForwardRulesSection) + " (" + state.rules.size() + "/" + AutoForwardConfig.MAX_RULES + ")",
+                        Toast.LENGTH_SHORT).show();
+                return;
             }
             if (onSaved != null) onSaved.run();
             parentSheet.popPage();
@@ -268,6 +278,9 @@ final class AutoForwardSheet {
             String title,
             SingleChatCallback cb) {
         final Map<Long, String> chosen = new LinkedHashMap<>();
+        final long[] tappedId = {0L};
+        final String[] tappedTitle = {""};
+        final boolean[] handled = {false};
         UiChatPickerPage.SelectionAdapter adapter = new UiChatPickerPage.SelectionAdapter() {
             @Override
             public Map<Long, String> getSelectedSnapshot() {
@@ -279,16 +292,31 @@ final class AutoForwardSheet {
             }
             @Override
             public void setSelected(long dialogId, String chatTitle, boolean selected) {
+                if (handled[0]) return;
                 chosen.clear();
-                if (selected) {
-                    chosen.put(dialogId, chatTitle != null && !chatTitle.isEmpty() ? chatTitle : String.valueOf(dialogId));
+                if (selected && dialogId != 0L) {
+                    String clean = chatTitle != null && !chatTitle.trim().isEmpty()
+                            ? chatTitle.trim() : UiChatPickerPage.resolveChatDisplayName(dialogId, null);
+                    chosen.put(dialogId, clean);
+                    tappedId[0] = dialogId;
+                    tappedTitle[0] = clean;
                 }
             }
         };
         UiChatPickerPage.open(activity, parentSheet, p, mediumTf, rtl, title, adapter, () -> {
-            if (!chosen.isEmpty() && cb != null) {
-                Map.Entry<Long, String> first = chosen.entrySet().iterator().next();
-                cb.onPicked(first.getKey(), first.getValue());
+            if (handled[0] || tappedId[0] == 0L) return;
+            handled[0] = true;
+            final long did = tappedId[0];
+            final String chatTitle = tappedTitle[0];
+            Runnable deliver = () -> {
+                if (cb != null) cb.onPicked(did, chatTitle);
+            };
+            if (!parentSheet.popPageThen(deliver)) {
+                parentSheet.content.postDelayed(() -> {
+                    if (!activity.isFinishing() && parentSheet.dialog.isShowing()) {
+                        parentSheet.popPageThen(deliver);
+                    }
+                }, 280L);
             }
         });
     }
