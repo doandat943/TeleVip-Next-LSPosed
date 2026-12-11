@@ -5,14 +5,11 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -526,12 +523,34 @@ final class AiProtocolCodec {
         JsonObject out = new JsonObject();
         for (Map.Entry<String, JsonElement> e : src.entrySet()) {
             String k = e.getKey();
-            if ("$schema".equals(k) || "additionalProperties".equals(k) || "title".equals(k)) continue;
+            if ("$schema".equals(k)
+                    || "$defs".equals(k)
+                    || "definitions".equals(k)
+                    || "additionalProperties".equals(k)
+                    || "title".equals(k)) {
+                continue;
+            }
             JsonElement v = e.getValue();
             if (v != null && v.isJsonObject()) {
                 out.add(k, sanitizeGeminiSchema(v.getAsJsonObject()));
+            } else if (v != null && v.isJsonArray()) {
+                out.add(k, sanitizeGeminiSchemaArray(v.getAsJsonArray()));
             } else {
                 out.add(k, v);
+            }
+        }
+        return out;
+    }
+
+    private static JsonArray sanitizeGeminiSchemaArray(JsonArray src) {
+        JsonArray out = new JsonArray();
+        for (JsonElement item : src) {
+            if (item != null && item.isJsonObject()) {
+                out.add(sanitizeGeminiSchema(item.getAsJsonObject()));
+            } else if (item != null && item.isJsonArray()) {
+                out.add(sanitizeGeminiSchemaArray(item.getAsJsonArray()));
+            } else {
+                out.add(item);
             }
         }
         return out;

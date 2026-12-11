@@ -3,7 +3,12 @@ package com.magiii.televipnext.features.ai.media;
 import org.junit.Test;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
+import okhttp3.RequestBody;
+import okio.Buffer;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -42,5 +47,38 @@ public class AiSttEngineTest {
 
         String openAiResp = "{\"text\":\"Hello from Whisper\"}";
         assertEquals("Hello from Whisper", AiSttEngine.parseOpenAiTranscriptionResponse(openAiResp));
+    }
+
+    @Test
+    public void parseGeminiTranscriptionResponse_stripsThoughtParts() {
+        String resp = "{\"candidates\":[{\"content\":{\"parts\":["
+                + "{\"thought\":true,\"text\":\"Internal reasoning about audio\"},"
+                + "{\"text\":\"Actual spoken transcript\"}"
+                + "]}}]}";
+        assertEquals("Actual spoken transcript", AiSttEngine.parseGeminiTranscriptionResponse(resp));
+    }
+
+    @Test
+    public void streamingGeminiAudioRequestBody_matchesInMemoryJsonExactly() throws Exception {
+        // Test >24KB (multiple streaming chunks) with a non-multiple-of-3 length (50,002 bytes)
+        byte[] payload = new byte[50_002];
+        for (int i = 0; i < payload.length; i++) {
+            payload[i] = (byte) ((i * 31 + 7) & 0xFF);
+        }
+        File tmpFile = Files.createTempFile("televip_stt_stream_", ".ogg").toFile();
+        try {
+            try (FileOutputStream fos = new FileOutputStream(tmpFile)) {
+                fos.write(payload);
+            }
+            RequestBody body = AiSttEngine.createStreamingGeminiAudioRequestBody("audio/ogg", tmpFile, null);
+            Buffer buf = new Buffer();
+            body.writeTo(buf);
+            String streamedJson = buf.readUtf8();
+            String expectedJson = AiSttEngine.buildGeminiAudioRequestJson("audio/ogg", payload);
+            assertEquals(expectedJson, streamedJson);
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            tmpFile.delete();
+        }
     }
 }

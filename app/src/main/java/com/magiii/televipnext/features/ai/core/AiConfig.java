@@ -15,8 +15,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Single source of truth for TeleVip AI Platform configuration (Schema v2):
@@ -403,13 +401,17 @@ public final class AiConfig {
         if (!cur.recentModels.isEmpty() && ref.equals(cur.recentModels.get(0))) {
             return;
         }
-        State next = cur.copy();
-        next.recentModels.removeIf(r -> r != null && ref.equals(r));
-        next.recentModels.add(0, ref.copy());
-        while (next.recentModels.size() > MAX_RECENT_MODELS) {
-            next.recentModels.remove(next.recentModels.size() - 1);
-        }
-        saveState(next);
+        STORE.update(next -> {
+            if (!next.hasModelRef(ref)) return;
+            if (!next.recentModels.isEmpty() && ref.equals(next.recentModels.get(0))) {
+                return;
+            }
+            next.recentModels.removeIf(r -> r != null && ref.equals(r));
+            next.recentModels.add(0, ref.copy());
+            while (next.recentModels.size() > MAX_RECENT_MODELS) {
+                next.recentModels.remove(next.recentModels.size() - 1);
+            }
+        });
     }
 
     public static void saveState(State newState) {

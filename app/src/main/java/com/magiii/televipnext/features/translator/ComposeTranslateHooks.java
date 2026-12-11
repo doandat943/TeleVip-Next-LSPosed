@@ -9,7 +9,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
 import android.util.TypedValue;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -43,6 +42,8 @@ import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.SettingsIconResolver;
+import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
+import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -91,7 +92,13 @@ public final class ComposeTranslateHooks {
     private static final Map<Long, WeakReference<Object>> ACTIVE_CHAT_FRAGMENTS = new ConcurrentHashMap<>();
     private static final Set<Object> BYPASS_PARAMS = Collections.newSetFromMap(new IdentityHashMap<>());
     /** Anti-double-translate guard (dialogId -> last translated text inserted into composer). */
-    private static final Map<Long, String> LAST_TRANSLATED_DRAFT = new ConcurrentHashMap<>();
+    private static final Map<Long, String> LAST_TRANSLATED_DRAFT = Collections.synchronizedMap(
+            new LinkedHashMap<Long, String>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<Long, String> eldest) {
+                    return size() > 64;
+                }
+            });
 
     private static final Object CFG_LOCK = new Object();
     private static volatile Map<Long, ChatOutgoingConfig> outgoingConfigs;
@@ -217,9 +224,14 @@ public final class ComposeTranslateHooks {
                     ChatActivity chat = new ChatActivity(param.thisObject);
                     long dialogId = chat.getDialogId();
                     if (dialogId == 0L) return;
+                    pruneDeadChatFragments();
                     ACTIVE_CHAT_FRAGMENTS.put(dialogId, new WeakReference<>(param.thisObject));
 
                     if (!isActive()) return;
+                    int account = chat.getCurrentAccount();
+                    if (TranslatorHooks.preparePrivacySafeState(account, dialogId, TranslatorConfig.getMutableCopy()) == null) {
+                        return;
+                    }
 
                     ActionBarMenuItem headerItem = chat.getHeaderItem();
                     if (headerItem.getActionBarMenuItem() != null) {
@@ -259,15 +271,18 @@ public final class ComposeTranslateHooks {
                     if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) return;
                     int id = (Integer) param.args[0];
                     if (id != ID_TRANSLATE_DRAFT) return;
+                    if (!isActive()) return;
                     param.setResult(null);
 
                     Object chatFrag = resolveOuterChatActivity(param.thisObject);
                     if (chatFrag == null) return;
                     ChatActivity chat = new ChatActivity(chatFrag);
+                    int account = chat.getCurrentAccount();
                     long dialogId = chat.getDialogId();
                     if (dialogId != 0L) {
+                        pruneDeadChatFragments();
                         ACTIVE_CHAT_FRAGMENTS.put(dialogId, new WeakReference<>(chatFrag));
-                        showOutgoingTranslateSheet(chatFrag, dialogId);
+                        showOutgoingTranslateSheet(chatFrag, account, dialogId);
                     }
                 } catch (Throwable t) {
                     Logger.e(t);
@@ -315,12 +330,14 @@ public final class ComposeTranslateHooks {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 try {
-                    if (!isActive() || param.args == null || param.args.length == 0) return;
+                    if (param.args == null || param.args.length == 0) return;
                     Object paramsObj = param.args[0];
                     if (paramsObj == null) return;
+                    // Always drain BYPASS_PARAMS before checking isActive() so mid-flight toggle-OFF never leaks entries
                     synchronized (BYPASS_PARAMS) {
                         if (BYPASS_PARAMS.remove(paramsObj)) return;
                     }
+                    if (!isActive()) return;
 
                     long peer = readMappedLong(paramsObj, "SendMessageParams", "peer", 0L);
                     if (peer == 0L) return;
@@ -349,21 +366,29 @@ public final class ComposeTranslateHooks {
                         return;
                     }
 
+                    int resolvedAcc = MessagesStorage.resolveAccountFromController(param.thisObject);
+                    final int account = resolvedAcc >= 0 ? resolvedAcc : UserConfig.getSelectedAccount();
                     final String targetLang = resolveEffectiveOutgoingLang(peer);
-                    final State snapshotState = TranslatorConfig.getMutableCopy();
+                    final State rawState = TranslatorConfig.getMutableCopy();
                     // Force requested outgoing language rather than incoming targetLangOverride
-                    snapshotState.targetLangOverride = targetLang;
+                    rawState.targetLangOverride = targetLang;
+                    final State effectiveState = TranslatorHooks.preparePrivacySafeState(account, peer, rawState);
+                    if (effectiveState == null) {
+                        // Privacy guard blocks cloud translation on Secret/Hidden chats — do not leak to cloud
+                        return;
+                    }
+
                     final Object helperInstance = param.thisObject;
-                    final boolean reviewFirst = snapshotState.translateBeforeSendReview;
+                    final boolean reviewFirst = effectiveState.translateBeforeSendReview;
 
                     param.setResult(null);
 
                     EXECUTOR.execute(() -> {
                         try {
-                            TranslationResponse res = TranslatorEngine.translateSingle(snapshotState, text, targetLang);
+                            TranslationResponse res = TranslatorEngine.translateSingle(effectiveState, text, targetLang);
                             String translated = res.texts != null && !res.texts.isEmpty() ? res.texts.get(0) : "";
                             if (translated == null || translated.trim().isEmpty()) {
-                                dispatchOriginal(helperInstance, paramsObj);
+                                showShortToast("Translation returned empty text; message not sent");
                                 return;
                             }
                             if (reviewFirst) {
@@ -371,8 +396,7 @@ public final class ComposeTranslateHooks {
                                     EditText editText = findComposerEditText(peer);
                                     if (editText != null) {
                                         LAST_TRANSLATED_DRAFT.put(peer, translated);
-                                        editText.setText(translated);
-                                        editText.setSelection(translated.length());
+                                        setComposerTextClamped(editText, translated);
                                         showShortToast(String.format(
                                                 Locale.getDefault(),
                                                 Translator.get(Keys.TranslatorBeforeSendToast),
@@ -389,7 +413,7 @@ public final class ComposeTranslateHooks {
                             }
                         } catch (Throwable err) {
                             Logger.e(err);
-                            dispatchOriginal(helperInstance, paramsObj);
+                            showShortToast(err.getMessage() != null ? err.getMessage() : "Translate failed; message not sent");
                         }
                     });
                 } catch (Throwable t) {
@@ -419,7 +443,7 @@ public final class ComposeTranslateHooks {
     // 3. In-Chat Translate Draft & Outgoing Language Sheet
     // -------------------------------------------------------------------------
 
-    private static void showOutgoingTranslateSheet(Object chatFrag, long dialogId) {
+    private static void showOutgoingTranslateSheet(Object chatFrag, int account, long dialogId) {
         Activity activity = Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
         try {
@@ -452,20 +476,24 @@ public final class ComposeTranslateHooks {
                             showShortToast(Translator.get(Keys.TranslatorBeforeSendEmpty));
                             return;
                         }
+                        State rawSt = TranslatorConfig.getMutableCopy();
+                        rawSt.targetLangOverride = langRef[0];
+                        final State safeSt = TranslatorHooks.preparePrivacySafeState(account, dialogId, rawSt);
+                        if (safeSt == null) {
+                            showShortToast(Translator.get(Keys.AiCatchupPrivacyBlocked));
+                            return;
+                        }
                         final EditText targetEt = et;
                         final String targetLang = langRef[0];
                         sheet.dismiss();
-                        State st = TranslatorConfig.getMutableCopy();
-                        st.targetLangOverride = targetLang;
                         EXECUTOR.execute(() -> {
                             try {
-                                TranslationResponse res = TranslatorEngine.translateSingle(st, draft, targetLang);
+                                TranslationResponse res = TranslatorEngine.translateSingle(safeSt, draft, targetLang);
                                 String translated = res.texts != null && !res.texts.isEmpty() ? res.texts.get(0) : "";
                                 if (translated != null && !translated.trim().isEmpty()) {
                                     MAIN.post(() -> {
                                         LAST_TRANSLATED_DRAFT.put(dialogId, translated);
-                                        targetEt.setText(translated);
-                                        targetEt.setSelection(translated.length());
+                                        setComposerTextClamped(targetEt, translated);
                                         showShortToast(String.format(
                                                 Locale.getDefault(),
                                                 Translator.get(Keys.TranslatorBeforeSendToast),
@@ -515,7 +543,7 @@ public final class ComposeTranslateHooks {
                     chip.setText(label);
                     chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
                     chip.setTypeface(selected ? mediumTf : Typeface.DEFAULT);
-                    chip.setTextColor(selected ? Color.WHITE : p.textPrimary);
+                    chip.setTextColor(selected ? p.tokens.onAccentText : p.textPrimary);
                     chip.setSingleLine(true);
                     chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     chip.setPadding(UiSheetComponents.dp(activity, 11), UiSheetComponents.dp(activity, 6),
@@ -551,6 +579,24 @@ public final class ComposeTranslateHooks {
     // -------------------------------------------------------------------------
     // Composer EditText lookup (R8-proof DFS over ChatActivity#chatActivityEnterView)
     // -------------------------------------------------------------------------
+
+    private static void setComposerTextClamped(EditText editText, String text) {
+        if (editText == null || text == null) return;
+        editText.setText(text);
+        Editable cur = editText.getText();
+        int actualLen = cur != null ? cur.length() : 0;
+        editText.setSelection(Math.min(text.length(), actualLen));
+    }
+
+    private static void pruneDeadChatFragments() {
+        if (ACTIVE_CHAT_FRAGMENTS.size() <= 16) return;
+        for (Map.Entry<Long, WeakReference<Object>> e : ACTIVE_CHAT_FRAGMENTS.entrySet()) {
+            WeakReference<Object> ref = e.getValue();
+            if (ref == null || ref.get() == null) {
+                ACTIVE_CHAT_FRAGMENTS.remove(e.getKey(), ref);
+            }
+        }
+    }
 
     public static EditText findComposerEditText(long dialogId) {
         WeakReference<Object> ref = ACTIVE_CHAT_FRAGMENTS.get(dialogId);

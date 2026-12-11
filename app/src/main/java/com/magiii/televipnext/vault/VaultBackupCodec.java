@@ -1,11 +1,9 @@
 package com.magiii.televipnext.vault;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.stream.JsonWriter;
 import com.magiii.televipnext.vault.VaultModels.AccountState;
 import com.magiii.televipnext.vault.VaultModels.ChatNote;
 import com.magiii.televipnext.vault.VaultModels.ChatRefItem;
@@ -14,6 +12,7 @@ import com.magiii.televipnext.vault.VaultModels.EditedRecord;
 import com.magiii.televipnext.vault.VaultModels.ShadowBanItem;
 
 import java.io.BufferedInputStream;
+import java.io.BufferedWriter;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -21,6 +20,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.StringWriter;
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -55,12 +57,27 @@ public final class VaultBackupCodec {
     public static final String ZIP_MEDIA_PREFIX = "media/";
 
     public static final int MAX_JSON_BYTES = 16 * 1024 * 1024;
+    public static final int MAX_UNLIMITED_JSON_BYTES = 128 * 1024 * 1024;
     public static final int MAX_EXPORT_RAW_BYTES = 64 * 1024;
     public static final int MAX_ZIP_ENTRIES = 5000;
     public static final int MAX_CHAT_NOTE_LENGTH = 8192;
     private static final int COPY_BUF_BYTES = 16 * 1024;
 
-    private static final Gson PRETTY_GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+    private static int effectiveMaxZipEntries(boolean unlimitedStorage) {
+        return unlimitedStorage ? Integer.MAX_VALUE : MAX_ZIP_ENTRIES;
+    }
+
+    private static int effectiveMaxJsonBytes(boolean unlimitedStorage) {
+        return unlimitedStorage ? MAX_UNLIMITED_JSON_BYTES : MAX_JSON_BYTES;
+    }
+
+    private static long effectiveMaxFileBytes(boolean unlimitedStorage) {
+        return unlimitedStorage ? VaultMediaStore.UNLIMITED_BYTES : VaultMediaStore.MAX_FILE_BYTES;
+    }
+
+    private static long effectiveMaxTotalMediaBytes(boolean unlimitedStorage) {
+        return unlimitedStorage ? VaultMediaStore.UNLIMITED_BYTES : VaultMediaStore.MAX_TOTAL_MEDIA_BYTES;
+    }
 
     public static final class ExportResult {
         public final int deletedCount;
@@ -208,6 +225,117 @@ public final class VaultBackupCodec {
         }
     }
 
+    /**
+     * Callback used by {@link #importFromStreamWithCommit} to persist database rows and account state
+     * BEFORE staged media files are finalized into the live Vault media directory.
+     */
+    @FunctionalInterface
+    public interface ImportCommitter {
+        boolean commit(ImportBundle bundle) throws Exception;
+    }
+
+    private static final class PlannedMediaMove {
+        final int entryIndex;
+        final String stagedKey;
+        final File stagedFile;
+        final File finalDst;
+
+        PlannedMediaMove(int entryIndex, String stagedKey, File stagedFile, File finalDst) {
+            this.entryIndex = entryIndex;
+            this.stagedKey = stagedKey;
+            this.stagedFile = stagedFile;
+            this.finalDst = finalDst;
+        }
+    }
+
+    /**
+     * Two-phase staged import handle. Holds validated entries with planned final media paths while
+     * keeping physical files isolated in {@code .vault_import_*} until {@link #finalizeAndReturnBundle()}
+     * is invoked after the SQLite transaction commits. Closing without finalizing rolls back cleanly
+     * without touching the live media directory.
+     */
+    public static final class StagedImport implements AutoCloseable {
+        public final ImportBundle bundle;
+        private final File stagingDir;
+        private final List<PlannedMediaMove> plannedMoves;
+        private boolean finalized;
+        private boolean closed;
+
+        StagedImport(ImportBundle bundle, File stagingDir, List<PlannedMediaMove> plannedMoves) {
+            this.bundle = bundle != null ? bundle : ImportBundle.invalid();
+            this.stagingDir = stagingDir;
+            this.plannedMoves = plannedMoves != null ? plannedMoves : Collections.emptyList();
+        }
+
+        static StagedImport invalid(File stagingDir) {
+            if (stagingDir != null) deleteDirRecursively(stagingDir);
+            return new StagedImport(ImportBundle.invalid(), null, Collections.emptyList());
+        }
+
+        public boolean isValid() {
+            return bundle.validFormat;
+        }
+
+        public ImportBundle finalizeAndReturnBundle() {
+            if (!bundle.validFormat) {
+                close();
+                return ImportBundle.invalid();
+            }
+            if (finalized) return bundle;
+            finalized = true;
+            try {
+                if (plannedMoves.isEmpty()) {
+                    return bundle;
+                }
+                List<DeletedEntry> updatedDeleted = new ArrayList<>(bundle.deletedEntries);
+                Map<String, File> committedSourceByStagedPath = new HashMap<>();
+                int committedCount = 0;
+                for (PlannedMediaMove move : plannedMoves) {
+                    File priorCommitted = committedSourceByStagedPath.get(move.stagedKey);
+                    File srcFile = move.stagedFile.isFile() ? move.stagedFile : priorCommitted;
+                    boolean placed = false;
+                    if (srcFile != null && srcFile.isFile()) {
+                        if (priorCommitted == null && srcFile.equals(move.stagedFile)) {
+                            placed = moveAtomically(move.stagedFile, move.finalDst);
+                            if (placed) {
+                                committedSourceByStagedPath.put(move.stagedKey, move.finalDst);
+                            }
+                        } else if (move.finalDst.equals(priorCommitted)) {
+                            placed = true;
+                        } else {
+                            placed = copyFileAtomically(srcFile, move.finalDst);
+                        }
+                    }
+                    if (placed) {
+                        committedCount++;
+                    } else if (move.entryIndex >= 0 && move.entryIndex < updatedDeleted.size()) {
+                        updatedDeleted.set(move.entryIndex, updatedDeleted.get(move.entryIndex).withMediaPath(""));
+                    }
+                }
+                return new ImportBundle(
+                        true,
+                        updatedDeleted,
+                        bundle.editedRecords,
+                        committedCount,
+                        bundle.ownerUserId,
+                        bundle.ownerLabel,
+                        bundle.accountState,
+                        bundle.chatNotes);
+            } finally {
+                close();
+            }
+        }
+
+        @Override
+        public void close() {
+            if (closed) return;
+            closed = true;
+            if (stagingDir != null) {
+                deleteDirRecursively(stagingDir);
+            }
+        }
+    }
+
     private VaultBackupCodec() {}
 
     // =========================================================================
@@ -249,98 +377,129 @@ public final class VaultBackupCodec {
             long ownerUserId,
             String ownerLabel,
             List<ChatNote> chatNotes) {
-        JsonObject root = new JsonObject();
-        root.addProperty("format", FORMAT_ID);
-        root.addProperty("version", SCHEMA_VERSION);
-        root.addProperty("exported_at", System.currentTimeMillis());
+        StringWriter sw = new StringWriter();
+        try {
+            writeManifestJson(
+                    sw,
+                    deletedEntries,
+                    editedRecords,
+                    includeMediaRefs,
+                    accountState,
+                    ownerUserId,
+                    ownerLabel,
+                    chatNotes,
+                    VaultMediaStore.getEffectiveMaxFileBytes());
+            sw.write('\n');
+        } catch (IOException ignored) {}
+        return sw.toString();
+    }
+
+    private static void writeManifestJson(
+            Writer out,
+            List<DeletedEntry> deletedEntries,
+            List<EditedRecord> editedRecords,
+            boolean includeMediaRefs,
+            AccountState accountState,
+            long ownerUserId,
+            String ownerLabel,
+            List<ChatNote> chatNotes,
+            long maxMediaFileBytes) throws IOException {
+        JsonWriter jw = new JsonWriter(out);
+        jw.setIndent("  ");
+        jw.setHtmlSafe(false);
+        jw.beginObject();
+        jw.name("format").value(FORMAT_ID);
+        jw.name("version").value(SCHEMA_VERSION);
+        jw.name("exported_at").value(System.currentTimeMillis());
         if (ownerUserId > 0L) {
-            root.addProperty("owner_user_id", ownerUserId);
+            jw.name("owner_user_id").value(ownerUserId);
         }
         String cleanOwner = ownerLabel != null ? ownerLabel.trim() : "";
         if (!cleanOwner.isEmpty()) {
-            root.addProperty("owner_label", cleanOwner);
+            jw.name("owner_label").value(cleanOwner);
         }
 
-        JsonObject modules = new JsonObject();
+        jw.name("modules").beginObject();
 
-        JsonArray delArr = new JsonArray();
+        jw.name("deleted_messages").beginArray();
         if (deletedEntries != null) {
             for (DeletedEntry e : deletedEntries) {
                 if (e == null || e.msgId <= 0) continue;
-                JsonObject obj = new JsonObject();
-                obj.addProperty("account", e.account);
-                obj.addProperty("dialog_id", e.dialogId);
-                obj.addProperty("msg_id", e.msgId);
-                obj.addProperty("sender_id", e.senderId);
-                obj.addProperty("sender_name", e.senderName);
-                obj.addProperty("dialog_title", e.dialogTitle);
-                obj.addProperty("message_text", e.messageText);
-                obj.addProperty("media_summary", e.mediaSummary);
-                obj.addProperty("sent_at", e.sentAtSec);
-                obj.addProperty("deleted_at", e.deletedAtMs);
-                obj.addProperty("is_channel", e.isChannel);
+                jw.beginObject();
+                jw.name("account").value(e.account);
+                jw.name("dialog_id").value(e.dialogId);
+                jw.name("msg_id").value(e.msgId);
+                jw.name("sender_id").value(e.senderId);
+                jw.name("sender_name").value(e.senderName);
+                jw.name("dialog_title").value(e.dialogTitle);
+                jw.name("message_text").value(e.messageText);
+                jw.name("media_summary").value(e.mediaSummary);
+                jw.name("sent_at").value(e.sentAtSec);
+                jw.name("deleted_at").value(e.deletedAtMs);
+                jw.name("is_channel").value(e.isChannel);
                 if (e.rawData != null && e.rawData.length > 0 && e.rawData.length <= MAX_EXPORT_RAW_BYTES) {
-                    obj.addProperty("raw_b64", Base64.getEncoder().encodeToString(e.rawData));
+                    jw.name("raw_b64").value(Base64.getEncoder().encodeToString(e.rawData));
                 }
                 if (includeMediaRefs && !e.mediaPath.isEmpty()) {
                     File mf = new File(e.mediaPath);
-                    long maxFile = VaultMediaStore.getEffectiveMaxFileBytes();
-                    if (mf.isFile() && mf.length() > 0L && mf.length() <= maxFile) {
+                    if (mf.isFile() && mf.length() > 0L && mf.length() <= maxMediaFileBytes) {
                         String safeName = VaultMediaStore.sanitizeMediaBasename(mf.getName());
                         if (safeName != null) {
-                            obj.addProperty("media_file", safeName);
+                            jw.name("media_file").value(safeName);
                         }
                     }
                 }
-                delArr.add(obj);
+                jw.endObject();
             }
         }
-        modules.add("deleted_messages", delArr);
+        jw.endArray();
 
-        JsonArray editArr = new JsonArray();
+        jw.name("edited_messages").beginArray();
         if (editedRecords != null) {
             for (EditedRecord r : editedRecords) {
                 if (r == null || r.dialogId == 0L || r.msgId <= 0 || r.oldText.isEmpty()) continue;
-                JsonObject obj = new JsonObject();
-                obj.addProperty("account", r.account);
-                obj.addProperty("dialog_id", r.dialogId);
-                obj.addProperty("msg_id", r.msgId);
-                obj.addProperty("version", Math.max(1, r.version));
-                obj.addProperty("sender_id", r.senderId);
-                obj.addProperty("sender_name", r.senderName);
-                obj.addProperty("dialog_title", r.dialogTitle);
-                obj.addProperty("old_text", r.oldText);
-                obj.addProperty("current_text", r.currentText);
-                obj.addProperty("edited_at", r.editedAtMs);
-                obj.addProperty("is_channel", r.isChannel);
-                editArr.add(obj);
+                jw.beginObject();
+                jw.name("account").value(r.account);
+                jw.name("dialog_id").value(r.dialogId);
+                jw.name("msg_id").value(r.msgId);
+                jw.name("version").value(Math.max(1, r.version));
+                jw.name("sender_id").value(r.senderId);
+                jw.name("sender_name").value(r.senderName);
+                jw.name("dialog_title").value(r.dialogTitle);
+                jw.name("old_text").value(r.oldText);
+                jw.name("current_text").value(r.currentText);
+                jw.name("edited_at").value(r.editedAtMs);
+                jw.name("is_channel").value(r.isChannel);
+                jw.endObject();
             }
         }
-        modules.add("edited_messages", editArr);
+        jw.endArray();
 
         AccountState cleanState = sanitizeAccountState(accountState);
         if (!cleanState.isEmpty()) {
-            modules.add("account_state", serializeAccountState(cleanState));
+            jw.name("account_state");
+            writeAccountState(jw, cleanState);
         }
 
         List<ChatNote> cleanNotes = sanitizeChatNotes(chatNotes);
         if (!cleanNotes.isEmpty()) {
-            JsonArray notesArr = new JsonArray();
+            jw.name("chat_notes").beginArray();
             for (ChatNote n : cleanNotes) {
-                JsonObject obj = new JsonObject();
-                obj.addProperty("dialog_id", n.dialogId);
-                obj.addProperty("dialog_title", n.dialogTitle);
-                obj.addProperty("note_text", n.noteText);
-                obj.addProperty("pinned", n.pinned);
-                obj.addProperty("created_at", n.createdAtMs);
-                obj.addProperty("updated_at", n.updatedAtMs);
-                notesArr.add(obj);
+                jw.beginObject();
+                jw.name("dialog_id").value(n.dialogId);
+                jw.name("dialog_title").value(n.dialogTitle);
+                jw.name("note_text").value(n.noteText);
+                jw.name("pinned").value(n.pinned);
+                jw.name("created_at").value(n.createdAtMs);
+                jw.name("updated_at").value(n.updatedAtMs);
+                jw.endObject();
             }
-            modules.add("chat_notes", notesArr);
+            jw.endArray();
         }
 
-        root.add("modules", modules);
-        return PRETTY_GSON.toJson(root) + "\n";
+        jw.endObject();
+        jw.endObject();
+        jw.flush();
     }
 
     /**
@@ -379,6 +538,21 @@ public final class VaultBackupCodec {
             long ownerUserId,
             String ownerLabel,
             List<ChatNote> chatNotes) throws IOException {
+        return exportToZip(out, deletedEntries, editedRecords, includeMedia,
+                accountState, ownerUserId, ownerLabel, chatNotes,
+                VaultMediaStore.isUnlimitedStorageEnabled());
+    }
+
+    public static ExportResult exportToZip(
+            OutputStream out,
+            List<DeletedEntry> deletedEntries,
+            List<EditedRecord> editedRecords,
+            boolean includeMedia,
+            AccountState accountState,
+            long ownerUserId,
+            String ownerLabel,
+            List<ChatNote> chatNotes,
+            boolean unlimitedStorage) throws IOException {
         if (out == null) throw new IOException("Output stream is null");
 
         List<DeletedEntry> safeDel = new ArrayList<>();
@@ -396,15 +570,21 @@ public final class VaultBackupCodec {
         AccountState safeState = sanitizeAccountState(accountState);
         List<ChatNote> safeNotes = sanitizeChatNotes(chatNotes);
 
-        String manifestJson = serializeToJson(
-                safeDel, safeEdit, includeMedia, safeState, ownerUserId, ownerLabel, safeNotes);
-        byte[] manifestBytes = manifestJson.getBytes(StandardCharsets.UTF_8);
+        long maxFile = effectiveMaxFileBytes(unlimitedStorage);
+        long maxTotal = effectiveMaxTotalMediaBytes(unlimitedStorage);
+        int maxEntries = effectiveMaxZipEntries(unlimitedStorage);
 
         int packedMedia = 0;
         try (ZipOutputStream zos = new ZipOutputStream(out)) {
             ZipEntry manifestEntry = new ZipEntry(ZIP_MANIFEST_ENTRY);
             zos.putNextEntry(manifestEntry);
-            zos.write(manifestBytes);
+            // Stream manifest JSON directly into the ZIP entry to avoid DOM + String + byte[] heap spikes
+            BufferedWriter bw = new BufferedWriter(
+                    new OutputStreamWriter(zos, StandardCharsets.UTF_8), COPY_BUF_BYTES);
+            writeManifestJson(
+                    bw, safeDel, safeEdit, includeMedia, safeState, ownerUserId, ownerLabel, safeNotes, maxFile);
+            bw.write('\n');
+            bw.flush();
             zos.closeEntry();
 
             if (includeMedia) {
@@ -412,9 +592,6 @@ public final class VaultBackupCodec {
                 long totalPackedBytes = 0L;
                 byte[] buf = new byte[COPY_BUF_BYTES];
 
-                long maxFile = VaultMediaStore.getEffectiveMaxFileBytes();
-                long maxTotal = VaultMediaStore.getEffectiveMaxTotalMediaBytes();
-                int maxEntries = VaultMediaStore.isUnlimitedStorageEnabled() ? Integer.MAX_VALUE : MAX_ZIP_ENTRIES;
                 for (DeletedEntry e : safeDel) {
                     if (packedMedia + 1 >= maxEntries) break;
                     if (e == null || e.mediaPath.isEmpty()) continue;
@@ -455,12 +632,20 @@ public final class VaultBackupCodec {
      * allowing UI layers to validate format and warn on Telegram account mismatch before importing.
      */
     public static BackupSummary inspectFromStream(InputStream in) throws IOException {
+        return inspectFromStream(in, VaultMediaStore.isUnlimitedStorageEnabled());
+    }
+
+    public static BackupSummary inspectFromStream(InputStream in, boolean unlimitedStorage) throws IOException {
         if (in == null) return BackupSummary.invalid(false);
         BufferedInputStream bis = new BufferedInputStream(in, 8192);
         bis.mark(8);
         byte[] header = new byte[4];
         int read = readFully(bis, header);
         bis.reset();
+
+        int maxEntries = effectiveMaxZipEntries(unlimitedStorage);
+        int maxJsonBytes = effectiveMaxJsonBytes(unlimitedStorage);
+        long maxSkipBytes = effectiveMaxFileBytes(unlimitedStorage);
 
         String manifestJson = null;
         if (read >= 4
@@ -473,21 +658,21 @@ public final class VaultBackupCodec {
                 ZipEntry entry;
                 while ((entry = zis.getNextEntry()) != null) {
                     entryCount++;
-                    if (entryCount > MAX_ZIP_ENTRIES) {
+                    if (entryCount > maxEntries) {
                         return BackupSummary.invalid(false);
                     }
                     if (!entry.isDirectory()
                             && isSafeZipEntryPath(entry.getName())
                             && ZIP_MANIFEST_ENTRY.equals(entry.getName())) {
-                        manifestJson = readUtf8StreamBounded(zis, MAX_JSON_BYTES);
+                        manifestJson = readUtf8StreamBounded(zis, maxJsonBytes);
                         if (manifestJson == null) {
-                            // Exceeded MAX_JSON_BYTES: abort immediately without closeEntry() draining the stream
+                            // Exceeded maxJsonBytes: abort immediately without closeEntry() draining the stream
                             return BackupSummary.invalid(false);
                         }
                         break;
                     }
-                    // Bound skip budget so a malformed/zip-bomb entry before vault.json cannot stall forever
-                    if (!skipEntryBounded(zis, VaultMediaStore.MAX_FILE_BYTES)) {
+                    // Honor effective per-file budget so Unlimited exports with >15 MB entries before vault.json pass
+                    if (!skipEntryBounded(zis, maxSkipBytes)) {
                         return BackupSummary.invalid(false);
                     }
                     zis.closeEntry();
@@ -496,7 +681,7 @@ public final class VaultBackupCodec {
                 return BackupSummary.invalid(false);
             }
         } else {
-            manifestJson = readUtf8StreamBounded(bis, MAX_JSON_BYTES);
+            manifestJson = readUtf8StreamBounded(bis, maxJsonBytes);
         }
 
         if (manifestJson == null || manifestJson.trim().isEmpty()) {
@@ -548,7 +733,76 @@ public final class VaultBackupCodec {
             InputStream in,
             int targetAccount,
             File mediaDir) throws IOException {
-        if (in == null) return ImportBundle.invalid();
+        return importFromStream(in, targetAccount, mediaDir, VaultMediaStore.isUnlimitedStorageEnabled());
+    }
+
+    public static ImportBundle importFromStream(
+            InputStream in,
+            int targetAccount,
+            File mediaDir,
+            boolean unlimitedStorage) throws IOException {
+        try (StagedImport staged = stageFromStream(in, targetAccount, mediaDir, unlimitedStorage)) {
+            if (!staged.isValid()) return ImportBundle.invalid();
+            return staged.finalizeAndReturnBundle();
+        }
+    }
+
+    /**
+     * Two-phase atomic import: stages and validates media in an isolated temp directory, invokes
+     * {@code committer} to commit DB rows FIRST, and ONLY moves staged media into {@code mediaDir}
+     * if {@code committer.commit(bundle)} returns {@code true}. If DB commit fails or throws,
+     * {@code mediaDir} is never mutated and staging files are deleted.
+     */
+    public static ImportBundle importFromStreamWithCommit(
+            InputStream in,
+            int targetAccount,
+            File mediaDir,
+            ImportCommitter committer) throws IOException {
+        return importFromStreamWithCommit(
+                in, targetAccount, mediaDir, VaultMediaStore.isUnlimitedStorageEnabled(), committer);
+    }
+
+    public static ImportBundle importFromStreamWithCommit(
+            InputStream in,
+            int targetAccount,
+            File mediaDir,
+            boolean unlimitedStorage,
+            ImportCommitter committer) throws IOException {
+        try (StagedImport staged = stageFromStream(in, targetAccount, mediaDir, unlimitedStorage)) {
+            if (!staged.isValid()) return ImportBundle.invalid();
+            if (committer != null) {
+                boolean committed;
+                try {
+                    committed = committer.commit(staged.bundle);
+                } catch (Exception e) {
+                    throw new IOException("Vault DB commit failed before media finalization", e);
+                }
+                if (!committed) {
+                    return ImportBundle.invalid();
+                }
+            }
+            return staged.finalizeAndReturnBundle();
+        }
+    }
+
+    /**
+     * Stages a Vault backup stream without mutating {@code mediaDir}. Callers should commit DB state
+     * from {@code staged.bundle} and then call {@link StagedImport#finalizeAndReturnBundle()} inside
+     * a try-with-resources block.
+     */
+    public static StagedImport stageFromStream(
+            InputStream in,
+            int targetAccount,
+            File mediaDir) throws IOException {
+        return stageFromStream(in, targetAccount, mediaDir, VaultMediaStore.isUnlimitedStorageEnabled());
+    }
+
+    public static StagedImport stageFromStream(
+            InputStream in,
+            int targetAccount,
+            File mediaDir,
+            boolean unlimitedStorage) throws IOException {
+        if (in == null) return StagedImport.invalid(null);
         BufferedInputStream bis = new BufferedInputStream(in, 8192);
         bis.mark(8);
         byte[] header = new byte[4];
@@ -560,20 +814,25 @@ public final class VaultBackupCodec {
                 && (header[1] & 0xFF) == 0x4B
                 && (header[2] & 0xFF) == 0x03
                 && (header[3] & 0xFF) == 0x04) {
-            return importFromZipStream(bis, targetAccount, mediaDir);
+            return stageFromZipStream(bis, targetAccount, mediaDir, unlimitedStorage);
         }
 
-        String json = readUtf8StreamBounded(bis, MAX_JSON_BYTES);
+        String json = readUtf8StreamBounded(bis, effectiveMaxJsonBytes(unlimitedStorage));
         if (json == null || json.trim().isEmpty()) {
-            return ImportBundle.invalid();
+            return StagedImport.invalid(null);
         }
-        return parseFromJson(json, targetAccount, Collections.emptyMap());
+        ImportBundle parsed = parseFromJson(json, targetAccount, Collections.emptyMap());
+        if (!parsed.validFormat) {
+            return StagedImport.invalid(null);
+        }
+        return new StagedImport(parsed, null, Collections.emptyList());
     }
 
-    private static ImportBundle importFromZipStream(
+    private static StagedImport stageFromZipStream(
             InputStream in,
             int targetAccount,
-            File mediaDir) throws IOException {
+            File mediaDir,
+            boolean unlimitedStorage) {
         String manifestJson = null;
         Map<String, File> stagedMedia = new HashMap<>();
         File stagingDir = null;
@@ -582,157 +841,144 @@ public final class VaultBackupCodec {
                 //noinspection ResultOfMethodCallIgnored
                 mediaDir.mkdirs();
             }
-            stagingDir = new File(mediaDir, ".vault_import_" + System.nanoTime());
+            stagingDir = new File(mediaDir, VaultMediaStore.IMPORT_STAGING_PREFIX + System.nanoTime());
             if (!stagingDir.mkdirs()) {
                 stagingDir = null;
             }
+            // Sweep any orphaned .vault_import_* dirs left behind by prior crashed imports
+            VaultMediaStore.cleanupStaleImportDirs(mediaDir, stagingDir);
         }
+
         int entryCount = 0;
+        int maxEntries = effectiveMaxZipEntries(unlimitedStorage);
+        int maxJsonBytes = effectiveMaxJsonBytes(unlimitedStorage);
+        long maxFile = effectiveMaxFileBytes(unlimitedStorage);
+        long maxTotal = effectiveMaxTotalMediaBytes(unlimitedStorage);
+        long stagedBytes = 0L;
 
-        try {
-            int maxEntries = VaultMediaStore.isUnlimitedStorageEnabled() ? Integer.MAX_VALUE : MAX_ZIP_ENTRIES;
-            long maxFile = VaultMediaStore.getEffectiveMaxFileBytes();
-            long maxTotal = VaultMediaStore.getEffectiveMaxTotalMediaBytes();
-            try (ZipInputStream zis = new ZipInputStream(in)) {
-                ZipEntry entry;
-                while ((entry = zis.getNextEntry()) != null) {
-                    entryCount++;
-                    if (entryCount > maxEntries) {
-                        return ImportBundle.invalid();
-                    }
-                    if (entry.isDirectory()) {
-                        zis.closeEntry();
-                        continue;
-                    }
-                    String name = entry.getName();
-                    if (!isSafeZipEntryPath(name)) {
-                        return ImportBundle.invalid();
-                    }
-                    if (ZIP_MANIFEST_ENTRY.equals(name)) {
-                        manifestJson = readUtf8StreamBounded(zis, MAX_JSON_BYTES);
-                        if (manifestJson == null) {
-                            // Abort without closeEntry() so an oversized manifest is never drained
-                            return ImportBundle.invalid();
-                        }
-                    } else if (stagingDir != null && name.startsWith(ZIP_MEDIA_PREFIX)) {
-                        String baseName = name.substring(ZIP_MEDIA_PREFIX.length());
-                        String safeName = VaultMediaStore.sanitizeMediaBasename(baseName);
-                        if (safeName != null && !stagedMedia.containsKey(safeName)) {
-                            File staged = VaultMediaStore.restoreStreamToDir(
-                                    stagingDir, safeName, zis,
-                                    maxFile,
-                                    maxTotal);
-                            if (staged == null) {
-                                // Cap exceeded or invalid media entry: abort without draining zip-bomb stream
-                                return ImportBundle.invalid();
-                            }
-                            stagedMedia.put(safeName, staged);
-                        } else if (!skipEntryBounded(zis, maxFile)) {
-                            return ImportBundle.invalid();
-                        }
-                    } else if (!skipEntryBounded(zis, maxFile)) {
-                        return ImportBundle.invalid();
-                    }
+        try (ZipInputStream zis = new ZipInputStream(in)) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                entryCount++;
+                if (entryCount > maxEntries) {
+                    return StagedImport.invalid(stagingDir);
+                }
+                if (entry.isDirectory()) {
                     zis.closeEntry();
-                }
-            } catch (Throwable t) {
-                return ImportBundle.invalid();
-            }
-
-            if (manifestJson == null || manifestJson.trim().isEmpty()) {
-                return ImportBundle.invalid();
-            }
-
-            // First validate manifest against staged files so invalid zips never mutate mediaDir
-            ImportBundle parsed = parseFromJson(manifestJson, targetAccount, stagedMedia);
-            if (!parsed.validFormat) {
-                return ImportBundle.invalid();
-            }
-
-            if (mediaDir == null || stagedMedia.isEmpty()) {
-                return new ImportBundle(
-                        true,
-                        parsed.deletedEntries,
-                        parsed.editedRecords,
-                        0,
-                        parsed.ownerUserId,
-                        parsed.ownerLabel,
-                        parsed.accountState,
-                        parsed.chatNotes);
-            }
-
-            // Atomically commit only referenced media files into mediaDir, namespaced strictly to
-            // targetAccount (so importing Account 0's backup into Account 1 never overwrites or shares
-            // Account 0's physical files on disk).
-            Map<String, File> committedSourceByStagedPath = new HashMap<>();
-            List<DeletedEntry> committedDeleted = new ArrayList<>(parsed.deletedEntries.size());
-            long currentMediaBytes = VaultMediaStore.computeDirBytes(mediaDir);
-            int committedCount = 0;
-
-            for (DeletedEntry e : parsed.deletedEntries) {
-                if (e.mediaPath.isEmpty()) {
-                    committedDeleted.add(e);
                     continue;
                 }
-                File stagedFile = new File(e.mediaPath);
-                File priorCommitted = committedSourceByStagedPath.get(e.mediaPath);
-                File srcFile = stagedFile.isFile() ? stagedFile : priorCommitted;
-                if (srcFile == null || !srcFile.isFile()) {
-                    committedDeleted.add(e.withMediaPath(""));
-                    continue;
+                String name = entry.getName();
+                if (!isSafeZipEntryPath(name)) {
+                    return StagedImport.invalid(stagingDir);
                 }
-
-                String targetName = buildTargetMediaBasename(
-                        targetAccount, e.dialogId, e.msgId, srcFile.getName());
-                if (targetName == null) {
-                    committedDeleted.add(e.withMediaPath(""));
-                    continue;
-                }
-                File finalDst = new File(mediaDir, targetName);
-                long existingDstBytes = finalDst.isFile() ? finalDst.length() : 0L;
-                long incomingBytes = srcFile.length();
-                long maxTotalCommit = VaultMediaStore.getEffectiveMaxTotalMediaBytes();
-                if (maxTotalCommit < Long.MAX_VALUE
-                        && currentMediaBytes - existingDstBytes + incomingBytes > maxTotalCommit) {
-                    committedDeleted.add(e.withMediaPath(""));
-                    continue;
-                }
-
-                boolean placed;
-                if (priorCommitted == null && srcFile == stagedFile) {
-                    placed = moveAtomically(stagedFile, finalDst);
-                    if (placed) {
-                        committedSourceByStagedPath.put(e.mediaPath, finalDst);
+                if (ZIP_MANIFEST_ENTRY.equals(name)) {
+                    manifestJson = readUtf8StreamBounded(zis, maxJsonBytes);
+                    if (manifestJson == null) {
+                        // Abort without closeEntry() so an oversized manifest is never drained
+                        return StagedImport.invalid(stagingDir);
                     }
-                } else if (finalDst.equals(priorCommitted)) {
-                    placed = true;
-                } else {
-                    placed = copyFileAtomically(srcFile, finalDst);
+                } else if (stagingDir != null && name.startsWith(ZIP_MEDIA_PREFIX)) {
+                    String baseName = name.substring(ZIP_MEDIA_PREFIX.length());
+                    String safeName = VaultMediaStore.sanitizeMediaBasename(baseName);
+                    if (safeName != null && !stagedMedia.containsKey(safeName)) {
+                        long remainingBudget = (maxTotal == Long.MAX_VALUE)
+                                ? Long.MAX_VALUE
+                                : (maxTotal - stagedBytes);
+                        File staged = VaultMediaStore.restoreStreamToDirWithBudget(
+                                stagingDir, safeName, zis, maxFile, remainingBudget);
+                        if (staged == null) {
+                            // Cap exceeded or invalid media entry: abort without draining zip-bomb stream
+                            return StagedImport.invalid(stagingDir);
+                        }
+                        stagedBytes += staged.length();
+                        stagedMedia.put(safeName, staged);
+                    } else if (!skipEntryBounded(zis, maxFile)) {
+                        return StagedImport.invalid(stagingDir);
+                    }
+                } else if (!skipEntryBounded(zis, maxFile)) {
+                    return StagedImport.invalid(stagingDir);
                 }
-
-                if (placed) {
-                    currentMediaBytes = currentMediaBytes - existingDstBytes + incomingBytes;
-                    committedCount++;
-                    committedDeleted.add(e.withMediaPath(finalDst.getAbsolutePath()));
-                } else {
-                    committedDeleted.add(e.withMediaPath(""));
-                }
+                zis.closeEntry();
             }
+        } catch (Throwable t) {
+            return StagedImport.invalid(stagingDir);
+        }
 
-            return new ImportBundle(
+        if (manifestJson == null || manifestJson.trim().isEmpty()) {
+            return StagedImport.invalid(stagingDir);
+        }
+
+        // First validate manifest against staged files so invalid zips never mutate mediaDir
+        ImportBundle parsed = parseFromJson(manifestJson, targetAccount, stagedMedia);
+        if (!parsed.validFormat) {
+            return StagedImport.invalid(stagingDir);
+        }
+
+        if (mediaDir == null || stagedMedia.isEmpty()) {
+            if (stagingDir != null) deleteDirRecursively(stagingDir);
+            ImportBundle noMedia = new ImportBundle(
                     true,
-                    committedDeleted,
+                    parsed.deletedEntries,
                     parsed.editedRecords,
-                    committedCount,
+                    0,
                     parsed.ownerUserId,
                     parsed.ownerLabel,
                     parsed.accountState,
                     parsed.chatNotes);
-        } finally {
-            if (stagingDir != null) {
-                deleteDirRecursively(stagingDir);
-            }
+            return new StagedImport(noMedia, null, Collections.emptyList());
         }
+
+        // Plan final media paths namespaced strictly to targetAccount without touching mediaDir yet
+        List<DeletedEntry> plannedDeleted = new ArrayList<>(parsed.deletedEntries.size());
+        List<PlannedMediaMove> plannedMoves = new ArrayList<>();
+        Set<File> accountedExistingDsts = new HashSet<>();
+        long currentMediaBytes = VaultMediaStore.computeDirBytes(mediaDir);
+        int plannedCount = 0;
+
+        for (DeletedEntry e : parsed.deletedEntries) {
+            if (e.mediaPath.isEmpty()) {
+                plannedDeleted.add(e);
+                continue;
+            }
+            File stagedFile = new File(e.mediaPath);
+            if (!stagedFile.isFile()) {
+                plannedDeleted.add(e.withMediaPath(""));
+                continue;
+            }
+
+            String targetName = buildTargetMediaBasename(
+                    targetAccount, e.dialogId, e.msgId, stagedFile.getName());
+            if (targetName == null) {
+                plannedDeleted.add(e.withMediaPath(""));
+                continue;
+            }
+            File finalDst = new File(mediaDir, targetName);
+            long existingDstBytes = (finalDst.isFile() && accountedExistingDsts.add(finalDst))
+                    ? finalDst.length() : 0L;
+            long incomingBytes = stagedFile.length();
+            if (maxTotal < Long.MAX_VALUE
+                    && currentMediaBytes - existingDstBytes + incomingBytes > maxTotal) {
+                plannedDeleted.add(e.withMediaPath(""));
+                continue;
+            }
+
+            currentMediaBytes = currentMediaBytes - existingDstBytes + incomingBytes;
+            int idx = plannedDeleted.size();
+            plannedDeleted.add(e.withMediaPath(finalDst.getAbsolutePath()));
+            plannedMoves.add(new PlannedMediaMove(idx, e.mediaPath, stagedFile, finalDst));
+            plannedCount++;
+        }
+
+        ImportBundle plannedBundle = new ImportBundle(
+                true,
+                plannedDeleted,
+                parsed.editedRecords,
+                plannedCount,
+                parsed.ownerUserId,
+                parsed.ownerLabel,
+                parsed.accountState,
+                parsed.chatNotes);
+        return new StagedImport(plannedBundle, stagingDir, plannedMoves);
     }
 
     /**
@@ -946,53 +1192,76 @@ public final class VaultBackupCodec {
                 cleanAllIdx,
                 cleanExcluded,
                 cleanBans,
-                new ArrayList<>(cleanWhitelist.values()));
+                new ArrayList<>(cleanWhitelist.values()),
+                sanitizeJsonBlob(state.messageBookmarksJson),
+                sanitizeJsonBlob(state.specialContactsJson),
+                sanitizeJsonBlob(state.localPeerAliasesJson),
+                sanitizeJsonBlob(state.localHiddenMessagesJson));
     }
 
-    private static JsonObject serializeAccountState(AccountState state) {
-        JsonObject obj = new JsonObject();
+    private static String sanitizeJsonBlob(String raw) {
+        if (raw == null) return "";
+        String t = raw.trim();
+        if (t.isEmpty()) return "";
+        return (t.startsWith("{") || t.startsWith("[")) ? t : "";
+    }
+
+    private static void writeAccountState(JsonWriter jw, AccountState state) throws IOException {
+        jw.beginObject();
         if (!state.localPinnedDialogs.isEmpty()) {
-            JsonArray arr = new JsonArray();
+            jw.name("local_pinned_dialogs").beginArray();
             for (Long id : state.localPinnedDialogs) {
-                arr.add(id);
+                jw.value(id.longValue());
             }
-            obj.add("local_pinned_dialogs", arr);
+            jw.endArray();
         }
         if (state.localAllChatsIndex > 0) {
-            obj.addProperty("local_all_chats_index", state.localAllChatsIndex);
+            jw.name("local_all_chats_index").value(state.localAllChatsIndex);
         }
         if (!state.deletedExcludedChats.isEmpty()) {
-            JsonArray arr = new JsonArray();
+            jw.name("deleted_excluded_chats").beginArray();
             for (Map.Entry<Long, String> e : state.deletedExcludedChats.entrySet()) {
-                JsonObject item = new JsonObject();
-                item.addProperty("dialog_id", e.getKey());
-                item.addProperty("title", e.getValue());
-                arr.add(item);
+                jw.beginObject();
+                jw.name("dialog_id").value(e.getKey().longValue());
+                jw.name("title").value(e.getValue());
+                jw.endObject();
             }
-            obj.add("deleted_excluded_chats", arr);
+            jw.endArray();
         }
         if (!state.filterShadowBans.isEmpty()) {
-            JsonArray arr = new JsonArray();
+            jw.name("filter_shadow_bans").beginArray();
             for (ShadowBanItem b : state.filterShadowBans) {
-                JsonObject item = new JsonObject();
-                item.addProperty("peer_id", b.peerId);
-                if (!b.username.isEmpty()) item.addProperty("username", b.username);
-                if (!b.displayName.isEmpty()) item.addProperty("display_name", b.displayName);
-                arr.add(item);
+                jw.beginObject();
+                jw.name("peer_id").value(b.peerId);
+                if (!b.username.isEmpty()) jw.name("username").value(b.username);
+                if (!b.displayName.isEmpty()) jw.name("display_name").value(b.displayName);
+                jw.endObject();
             }
-            obj.add("filter_shadow_bans", arr);
+            jw.endArray();
         }
         if (!state.filterWhitelistedChats.isEmpty()) {
-            JsonArray arr = new JsonArray();
+            jw.name("filter_whitelisted_chats").beginArray();
             for (ChatRefItem c : state.filterWhitelistedChats) {
-                JsonObject item = new JsonObject();
-                item.addProperty("dialog_id", c.dialogId);
-                if (!c.title.isEmpty()) item.addProperty("title", c.title);
-                arr.add(item);
+                jw.beginObject();
+                jw.name("dialog_id").value(c.dialogId);
+                if (!c.title.isEmpty()) jw.name("title").value(c.title);
+                jw.endObject();
             }
-            obj.add("filter_whitelisted_chats", arr);
+            jw.endArray();
         }
-        return obj;
+        if (!state.messageBookmarksJson.isEmpty()) {
+            jw.name("message_bookmarks_json").value(state.messageBookmarksJson);
+        }
+        if (!state.specialContactsJson.isEmpty()) {
+            jw.name("special_contacts_json").value(state.specialContactsJson);
+        }
+        if (!state.localPeerAliasesJson.isEmpty()) {
+            jw.name("local_peer_aliases_json").value(state.localPeerAliasesJson);
+        }
+        if (!state.localHiddenMessagesJson.isEmpty()) {
+            jw.name("local_hidden_messages_json").value(state.localHiddenMessagesJson);
+        }
+        jw.endObject();
     }
 
     private static AccountState parseAccountState(JsonElement el) {
@@ -1054,7 +1323,14 @@ public final class VaultBackupCodec {
             }
         }
 
-        return sanitizeAccountState(new AccountState(pins, allIdx, excluded, bans, whitelist));
+        String messageBookmarksJson = getString(obj, "message_bookmarks_json", "");
+        String specialContactsJson = getString(obj, "special_contacts_json", "");
+        String localPeerAliasesJson = getString(obj, "local_peer_aliases_json", "");
+        String localHiddenMessagesJson = getString(obj, "local_hidden_messages_json", "");
+
+        return sanitizeAccountState(new AccountState(
+                pins, allIdx, excluded, bans, whitelist,
+                messageBookmarksJson, specialContactsJson, localPeerAliasesJson, localHiddenMessagesJson));
     }
 
     /**

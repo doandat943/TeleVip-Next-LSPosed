@@ -7,10 +7,9 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
-import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ghost.GhostPeerResolver;
-import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.translator.TranslationEntityCodec.DecodedText;
 import com.magiii.televipnext.features.translator.TranslationEntityCodec.EncodedText;
 import com.magiii.televipnext.features.translator.TranslationEntityCodec.EntitySpan;
@@ -34,7 +33,6 @@ import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -106,11 +104,11 @@ public final class TranslatorHooks {
                 }
             });
 
-    /** Per-dialog sliding buffer of recent plain-text messages (msgId -> text) for AI context. */
-    private static final Map<Long, LinkedHashMap<Integer, String>> DIALOG_CONTEXT_RING =
-            Collections.synchronizedMap(new LinkedHashMap<Long, LinkedHashMap<Integer, String>>(32, 0.75f, true) {
+    /** Per-(account:dialogId) sliding buffer of recent plain-text messages (msgId -> text) for AI context. */
+    private static final Map<String, LinkedHashMap<Integer, String>> DIALOG_CONTEXT_RING =
+            Collections.synchronizedMap(new LinkedHashMap<String, LinkedHashMap<Integer, String>>(32, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(Map.Entry<Long, LinkedHashMap<Integer, String>> eldest) {
+                protected boolean removeEldestEntry(Map.Entry<String, LinkedHashMap<Integer, String>> eldest) {
                     return size() > MAX_CONTEXT_DIALOGS;
                 }
             });
@@ -191,7 +189,8 @@ public final class TranslatorHooks {
             BaseMethodHook.MethodHookParam param, Object req, Object delegate) {
         final String reqToLang = readMappedString(req, "TL_messages_translateText", "to_lang");
         final State snapshotState = TranslatorConfig.getMutableCopy();
-        final int account = UserConfig.getSelectedAccount();
+        int resolvedAcc = MessagesStorage.resolveAccountFromController(param.thisObject);
+        final int account = resolvedAcc >= 0 ? resolvedAcc : UserConfig.getSelectedAccount();
 
         // 1. Direct text array (TranslateAlert2, Polls, Bio, Selected Text)
         Object textFieldVal = readMappedObject(req, "TL_messages_translateText", "text");
@@ -210,9 +209,11 @@ public final class TranslatorHooks {
                     directItems.add(new CachedMessage(s != null ? s : "", spans));
                 }
             }
+            Object peerObj = readMappedObject(req, "TL_messages_translateText", "peer");
+            final long directDid = peerObj != null ? extractInputPeerDialogId(peerObj) : 0L;
             param.setResult(null);
             EXECUTOR.execute(() -> runPlainTranslationBatch(
-                    account, 0L, null, directItems, false, snapshotState, reqToLang, delegate));
+                    account, directDid, null, directItems, false, snapshotState, reqToLang, delegate));
             return;
         }
 
@@ -233,7 +234,7 @@ public final class TranslatorHooks {
             if (!(idEl instanceof Number)) return;
             int mid = ((Number) idEl).intValue();
             msgIds.add(mid);
-            CachedMessage cached = MESSAGE_CACHE.get(msgCacheKey(dialogId, mid));
+            CachedMessage cached = MESSAGE_CACHE.get(msgCacheKey(account, dialogId, mid));
             initialItems.add(cached);
             if (cached == null) {
                 missingIds.add(mid);
@@ -268,8 +269,13 @@ public final class TranslatorHooks {
             String reqToLang,
             Object delegate) {
         try {
-            // Privacy guard: never leak Secret Chat or Hidden Chat content to external cloud AI endpoints
-            State effectiveState = applyPrivacyGuardForTranslation(account, dialogId, snapshotState);
+            // Privacy guard (fail-closed): NEVER send Secret Chat or Hidden Chat content to cloud endpoints
+            State effectiveState = preparePrivacySafeState(account, dialogId, snapshotState);
+            if (effectiveState == null) {
+                Logger.w("TranslatorHooks: cloud translation blocked by privacy guard dialogId=" + dialogId);
+                new RequestDelegate(delegate).run(null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
+                return;
+            }
 
             List<EncodedText> encodedList = new ArrayList<>(items.size());
             List<String> markedTexts = new ArrayList<>(items.size());
@@ -283,14 +289,14 @@ public final class TranslatorHooks {
             if (isChatBatch
                     && TranslatorConfig.PROVIDER_OPENAI.equals(effectiveState.provider)
                     && effectiveState.contextWindow > 0
-                    && !isPrivacyRestrictedDialog(account, dialogId)) {
+                    && !AiPrivacyGuard.isDialogBlocked(account, dialogId)) {
                 int minId = Integer.MAX_VALUE;
                 if (msgIds != null) {
                     for (int mid : msgIds) {
                         if (mid > 0 && mid < minId) minId = mid;
                     }
                 }
-                contextLines = collectRecentContext(dialogId, minId, effectiveState.contextWindow);
+                contextLines = collectRecentContext(account, dialogId, minId, effectiveState.contextWindow);
             }
 
             TranslationResponse res = TranslatorEngine.translateBatch(
@@ -324,34 +330,31 @@ public final class TranslatorHooks {
         }
     }
 
-    private static State applyPrivacyGuardForTranslation(int account, long dialogId, State st) {
-        if (dialogId == 0L || !TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
+    /**
+     * Enforces {@link AiPrivacyGuard} for translation requests (fail-closed):
+     * <ul>
+     *     <li>If the dialog is NOT privacy-restricted, returns {@code st} unchanged.</li>
+     *     <li>If the dialog IS privacy-restricted (Secret / Hidden chat), allows ONLY a local
+     *         (LAN / localhost) AI endpoint and strips {@code autoFallback} so it can never fall
+     *         back to cloud Google/Yandex/Bing.</li>
+     *     <li>For ALL cloud providers (Google, Bing, Yandex, DeepL, cloud OpenAI/Gemini/Anthropic),
+     *         returns {@code null} (blocked) regardless of {@code st.autoFallback}.</li>
+     * </ul>
+     */
+    static State preparePrivacySafeState(int account, long dialogId, State st) {
+        if (st == null) return null;
+        if (!AiPrivacyGuard.isDialogBlocked(account, dialogId)) {
             return st;
         }
-        if (!isPrivacyRestrictedDialog(account, dialogId)) {
-            return st;
+        if (TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
+            AiResolvedModel active = TranslatorEngine.resolveTranslationAiModel(st);
+            if (active != null && active.isLocalEndpoint()) {
+                State localOnly = st.copy();
+                localOnly.autoFallback = false;
+                return localOnly;
+            }
         }
-        AiResolvedModel active = TranslatorEngine.resolveTranslationAiModel(st);
-        if (active != null && active.isLocalEndpoint()) {
-            // Local LAN/Ollama endpoints stay on device/LAN -> allowed
-            return st;
-        }
-        // Switch silently to non-LLM fallback if autoFallback is enabled, otherwise keep privacy guard
-        if (st.autoFallback) {
-            State safe = st.copy();
-            safe.provider = TranslatorConfig.PROVIDER_GOOGLE;
-            return safe;
-        }
-        return st;
-    }
-
-    private static boolean isPrivacyRestrictedDialog(int account, long dialogId) {
-        if (dialogId == 0L) return false;
-        AiConfig.State ai = AiConfig.getState();
-        if (ai.blockSecretChats && GhostPeerResolver.isEncryptedDialog(dialogId)) {
-            return true;
-        }
-        return ai.blockHiddenChats && HiddenChatsConfig.isHidden(account, dialogId);
+        return null;
     }
 
     // -------------------------------------------------------------------------
@@ -468,12 +471,14 @@ public final class TranslatorHooks {
             int msgId = readMappedInt(tlMsg, "TLRPC$Message", "id");
             if (dialogId == 0L || msgId == 0) return;
 
-            cacheTlMessage(dialogId, msgId, tlMsg);
+            int account = MappedReflect.getInt(rawMsgObj, "MessageObject", "currentAccount", -1);
+            if (account < 0) account = UserConfig.getSelectedAccount();
+            cacheTlMessage(account, dialogId, msgId, tlMsg);
         } catch (Throwable ignored) {}
     }
 
-    private static CachedMessage cacheTlMessage(long dialogId, int msgId, Object tlMsg) {
-        String key = msgCacheKey(dialogId, msgId);
+    private static CachedMessage cacheTlMessage(int account, long dialogId, int msgId, Object tlMsg) {
+        String key = msgCacheKey(account, dialogId, msgId);
         String text = readMappedString(tlMsg, "TLRPC$Message", "message");
         if (text == null) text = readStringField(tlMsg, "message");
         String safeText = text != null ? text : "";
@@ -483,8 +488,10 @@ public final class TranslatorHooks {
         CachedMessage entry = new CachedMessage(safeText, spans);
         MESSAGE_CACHE.put(key, entry);
 
-        if (!safeText.trim().isEmpty() && !GhostPeerResolver.isEncryptedDialog(dialogId)) {
-            recordDialogContext(dialogId, msgId, safeText);
+        if (!safeText.trim().isEmpty()
+                && !GhostPeerResolver.isEncryptedDialog(dialogId)
+                && !AiPrivacyGuard.isDialogBlocked(account, dialogId)) {
+            recordDialogContext(account, dialogId, msgId, safeText);
         }
 
         Object richMsg = readMappedObject(tlMsg, "TLRPC$Message", "rich_message");
@@ -496,9 +503,10 @@ public final class TranslatorHooks {
         return entry;
     }
 
-    private static void recordDialogContext(long dialogId, int msgId, String text) {
+    private static void recordDialogContext(int account, long dialogId, int msgId, String text) {
+        String ringKey = account + ":" + dialogId;
         synchronized (DIALOG_CONTEXT_RING) {
-            LinkedHashMap<Integer, String> ring = DIALOG_CONTEXT_RING.get(dialogId);
+            LinkedHashMap<Integer, String> ring = DIALOG_CONTEXT_RING.get(ringKey);
             if (ring == null) {
                 ring = new LinkedHashMap<Integer, String>(24, 0.75f, false) {
                     @Override
@@ -506,17 +514,18 @@ public final class TranslatorHooks {
                         return size() > MAX_CONTEXT_PER_DIALOG;
                     }
                 };
-                DIALOG_CONTEXT_RING.put(dialogId, ring);
+                DIALOG_CONTEXT_RING.put(ringKey, ring);
             }
             ring.put(msgId, text);
         }
     }
 
-    private static List<String> collectRecentContext(long dialogId, int beforeMsgId, int limit) {
+    private static List<String> collectRecentContext(int account, long dialogId, int beforeMsgId, int limit) {
         if (dialogId == 0L || limit <= 0) return Collections.emptyList();
+        String ringKey = account + ":" + dialogId;
         List<Map.Entry<Integer, String>> older = new ArrayList<>();
         synchronized (DIALOG_CONTEXT_RING) {
-            LinkedHashMap<Integer, String> ring = DIALOG_CONTEXT_RING.get(dialogId);
+            LinkedHashMap<Integer, String> ring = DIALOG_CONTEXT_RING.get(ringKey);
             if (ring == null || ring.isEmpty()) return Collections.emptyList();
             for (Map.Entry<Integer, String> e : ring.entrySet()) {
                 if (e.getKey() < beforeMsgId && e.getValue() != null && !e.getValue().trim().isEmpty()) {
@@ -540,7 +549,8 @@ public final class TranslatorHooks {
 
     private static Map<Integer, CachedMessage> loadMessagesFromStorage(
             int account, long dialogId, List<Integer> missingIds) {
-        Map<Integer, CachedMessage> out = new HashMap<>();
+        final Object outLock = new Object();
+        final Map<Integer, CachedMessage> out = new HashMap<>();
         if (dialogId == 0L || missingIds == null || missingIds.isEmpty()) return out;
         try {
             MessagesStorage ms = MessagesStorage.getInstance(account);
@@ -553,7 +563,9 @@ public final class TranslatorHooks {
                     String joined = TextUtils.join(",", missingIds);
                     String[] tables = new String[]{"messages_v2", "messages_topics"};
                     for (String table : tables) {
-                        if (out.size() >= missingIds.size()) break;
+                        synchronized (outLock) {
+                            if (out.size() >= missingIds.size()) break;
+                        }
                         SQLiteCursor cursor = null;
                         try {
                             String sql = "SELECT data, mid FROM " + table
@@ -562,7 +574,9 @@ public final class TranslatorHooks {
                             if (cursor == null) continue;
                             while (cursor.next()) {
                                 int mid = cursor.intValue(1);
-                                if (out.containsKey(mid)) continue;
+                                synchronized (outLock) {
+                                    if (out.containsKey(mid)) continue;
+                                }
                                 NativeByteBuffer data = cursor.byteBufferValue(0);
                                 if (data == null || data.nativeByteBuffer == null) continue;
                                 try {
@@ -571,8 +585,10 @@ public final class TranslatorHooks {
                                     TLRPC.Message msg = TLRPC.Message.TLdeserialize(data, ctor, false);
                                     Object tlMsg = msg != null ? msg.get_Message() : null;
                                     if (tlMsg != null) {
-                                        CachedMessage cached = cacheTlMessage(dialogId, mid, tlMsg);
-                                        out.put(mid, cached);
+                                        CachedMessage cached = cacheTlMessage(account, dialogId, mid, tlMsg);
+                                        synchronized (outLock) {
+                                            out.put(mid, cached);
+                                        }
                                     }
                                 } catch (Throwable ignored) {
                                 } finally {
@@ -595,12 +611,16 @@ public final class TranslatorHooks {
                 sq.postRunnable(task);
                 latch.await(SQLITE_FALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS);
             }
-        } catch (Throwable ignored) {}
-        return out;
+        } catch (Throwable t) {
+            Logger.w("TranslatorHooks: storage fallback failed: " + t.getMessage());
+        }
+        synchronized (outLock) {
+            return new HashMap<>(out);
+        }
     }
 
-    private static String msgCacheKey(long dialogId, int msgId) {
-        return dialogId + ":" + msgId;
+    private static String msgCacheKey(int account, long dialogId, int msgId) {
+        return account + ":" + dialogId + ":" + msgId;
     }
 
     // -------------------------------------------------------------------------
@@ -619,7 +639,8 @@ public final class TranslatorHooks {
 
         final String reqToLang = readMappedString(req, "TL_messages_translateRichMessage", "to_lang");
         final State snapshotState = TranslatorConfig.getMutableCopy();
-        final int account = UserConfig.getSelectedAccount();
+        int resolvedAcc = MessagesStorage.resolveAccountFromController(param.thisObject);
+        final int account = resolvedAcc >= 0 ? resolvedAcc : UserConfig.getSelectedAccount();
 
         // 1. Direct inputRichMessage array
         Object textFieldVal = readMappedObject(req, "TL_messages_translateRichMessage", "text");
@@ -631,8 +652,10 @@ public final class TranslatorHooks {
             }
             RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(direct, richMessageCls);
             if (batch == null) return;
+            Object peerObj = readMappedObject(req, "TL_messages_translateRichMessage", "peer");
+            final long directDid = peerObj != null ? extractInputPeerDialogId(peerObj) : 0L;
             param.setResult(null);
-            EXECUTOR.execute(() -> executeRichBatch(batch, translatedRichCls, snapshotState, reqToLang, delegate));
+            EXECUTOR.execute(() -> executeRichBatch(account, directDid, batch, translatedRichCls, snapshotState, reqToLang, delegate));
             return;
         }
 
@@ -653,7 +676,7 @@ public final class TranslatorHooks {
             if (!(idEl instanceof Number)) return;
             int mid = ((Number) idEl).intValue();
             msgIds.add(mid);
-            Object cached = MESSAGE_RICH_CACHE.get(msgCacheKey(dialogId, mid));
+            Object cached = MESSAGE_RICH_CACHE.get(msgCacheKey(account, dialogId, mid));
             initialRich.add(cached);
             if (cached == null) missingIds.add(mid);
         }
@@ -662,7 +685,7 @@ public final class TranslatorHooks {
             RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(initialRich, richMessageCls);
             if (batch == null) return;
             param.setResult(null);
-            EXECUTOR.execute(() -> executeRichBatch(batch, translatedRichCls, snapshotState, reqToLang, delegate));
+            EXECUTOR.execute(() -> executeRichBatch(account, dialogId, batch, translatedRichCls, snapshotState, reqToLang, delegate));
             return;
         }
 
@@ -673,7 +696,7 @@ public final class TranslatorHooks {
                 loadMessagesFromStorage(account, dialogId, missingIds);
                 for (int i = 0; i < msgIds.size(); i++) {
                     if (initialRich.get(i) == null) {
-                        Object loaded = MESSAGE_RICH_CACHE.get(msgCacheKey(dialogId, msgIds.get(i)));
+                        Object loaded = MESSAGE_RICH_CACHE.get(msgCacheKey(account, dialogId, msgIds.get(i)));
                         if (loaded == null) {
                             new RequestDelegate(delegate).run(null, buildTlError(500, "RICH_CACHE_MISS"));
                             return;
@@ -686,7 +709,7 @@ public final class TranslatorHooks {
                     new RequestDelegate(delegate).run(null, buildTlError(500, "RICH_PREPARE_FAILED"));
                     return;
                 }
-                executeRichBatch(batch, translatedRichCls, snapshotState, reqToLang, delegate);
+                executeRichBatch(account, dialogId, batch, translatedRichCls, snapshotState, reqToLang, delegate);
             } catch (Throwable err) {
                 Logger.e(err);
                 new RequestDelegate(delegate).run(null, buildTlError(500,
@@ -696,15 +719,23 @@ public final class TranslatorHooks {
     }
 
     private static void executeRichBatch(
+            int account,
+            long dialogId,
             RichMessageTranslator.PreparedBatch batch,
             Class<?> translatedRichCls,
             State snapshotState,
             String reqToLang,
             Object delegate) {
         try {
+            State effectiveState = preparePrivacySafeState(account, dialogId, snapshotState);
+            if (effectiveState == null) {
+                Logger.w("TranslatorHooks: rich cloud translation blocked by privacy guard dialogId=" + dialogId);
+                new RequestDelegate(delegate).run(null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
+                return;
+            }
             if (batch.hasTranslatableTexts()) {
                 TranslationResponse res = TranslatorEngine.translateBatch(
-                        snapshotState, batch.coreTexts, reqToLang);
+                        effectiveState, batch.coreTexts, reqToLang);
                 batch.applyTranslations(res.texts);
             }
             Object tlResponse = batch.buildResponse(translatedRichCls);
@@ -745,7 +776,7 @@ public final class TranslatorHooks {
         if (span == null || span.templateEntity == null) return null;
         try {
             Object template = span.templateEntity;
-            Object copy = allocateInstanceSafe(template.getClass());
+            Object copy = ReflectHelper.allocateInstance(template.getClass());
             if (copy == null) return null;
             for (Class<?> c = template.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
                 for (Field f : c.getDeclaredFields()) {
@@ -769,11 +800,11 @@ public final class TranslatorHooks {
             Class<?> tweCls = ClassLoad.getClass(ClassNames.TL_TEXT_WITH_ENTITIES, Utils.classLoader, false);
             if (respCls == null || tweCls == null) return null;
 
-            Object respObj = allocateInstanceSafe(respCls);
+            Object respObj = ReflectHelper.allocateInstance(respCls);
             if (respObj == null) return null;
             ArrayList<Object> resultList = new ArrayList<>(payloads.size());
             for (DecodedText payload : payloads) {
-                Object twe = allocateInstanceSafe(tweCls);
+                Object twe = ReflectHelper.allocateInstance(tweCls);
                 if (twe == null) continue;
                 writeMappedField(twe, "TL_textWithEntities", "text",
                         payload.plainText != null ? payload.plainText : "");
@@ -799,38 +830,11 @@ public final class TranslatorHooks {
         try {
             Class<?> errCls = ClassLoad.getClass(ClassNames.TL_ERROR, Utils.classLoader, false);
             if (errCls == null) return null;
-            Object err = allocateInstanceSafe(errCls);
+            Object err = ReflectHelper.allocateInstance(errCls);
             if (err == null) return null;
             writeMappedInt(err, "TL_error", "code", code);
             writeMappedField(err, "TL_error", "text", message != null ? message : "TRANSLATE_ERROR");
             return err;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private static Object allocateInstanceSafe(Class<?> cls) {
-        if (cls == null) return null;
-        try {
-            Constructor<?> c = cls.getDeclaredConstructor();
-            c.setAccessible(true);
-            return c.newInstance();
-        } catch (Throwable ignored) {}
-        for (Class<?> sup = cls.getSuperclass(); sup != null; sup = sup.getSuperclass()) {
-            try {
-                Constructor<?> superCtor = sup.getDeclaredConstructor();
-                superCtor.setAccessible(true);
-                Object inst = XposedCompat.newInstanceSpecial(superCtor, cls);
-                if (inst != null) return inst;
-            } catch (Throwable ignored) {}
-        }
-        try {
-            Class<?> unsafeCls = Class.forName("sun.misc.Unsafe");
-            Field f = unsafeCls.getDeclaredField("theUnsafe");
-            f.setAccessible(true);
-            Object unsafe = f.get(null);
-            Method alloc = unsafeCls.getMethod("allocateInstance", Class.class);
-            return alloc.invoke(unsafe, cls);
         } catch (Throwable ignored) {
             return null;
         }
@@ -902,43 +906,5 @@ public final class TranslatorHooks {
     private static String readStringField(Object obj, String fieldName) {
         Object v = readObjectField(obj, fieldName);
         return v instanceof String ? (String) v : null;
-    }
-
-    private static long readLongField(Object obj, String fieldName, long def) {
-        if (obj == null || fieldName == null) return def;
-        try {
-            Field f = ReflectHelper.findFieldIfExists(obj.getClass(), fieldName);
-            if (f == null) return def;
-            f.setAccessible(true);
-            return f.getLong(obj);
-        } catch (Throwable ignored) {
-            return def;
-        }
-    }
-
-    private static boolean setFieldValue(Object obj, String fieldName, Object value) {
-        if (obj == null || fieldName == null) return false;
-        try {
-            Field f = ReflectHelper.findFieldIfExists(obj.getClass(), fieldName);
-            if (f == null) return false;
-            f.setAccessible(true);
-            f.set(obj, value);
-            return true;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    private static boolean setIntFieldValue(Object obj, String fieldName, int value) {
-        if (obj == null || fieldName == null) return false;
-        try {
-            Field f = ReflectHelper.findFieldIfExists(obj.getClass(), fieldName);
-            if (f == null) return false;
-            f.setAccessible(true);
-            f.setInt(obj, value);
-            return true;
-        } catch (Throwable ignored) {
-            return false;
-        }
     }
 }

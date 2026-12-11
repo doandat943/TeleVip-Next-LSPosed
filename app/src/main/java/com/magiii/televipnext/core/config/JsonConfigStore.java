@@ -1,14 +1,10 @@
 package com.magiii.televipnext.core.config;
 
-import android.content.Context;
-import android.content.SharedPreferences;
-
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.logging.Logger;
 
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -91,35 +87,6 @@ public final class JsonConfigStore<T> {
         };
     }
 
-    /** Storage adapter backed by a dedicated {@link SharedPreferences} file. */
-    public static StorageAdapter dedicatedPrefsStorage(final String prefsName, final String jsonKey) {
-        return new StorageAdapter() {
-            @Override
-            public String readJson() {
-                SharedPreferences sp = resolvePrefs(prefsName);
-                return sp != null ? sp.getString(jsonKey, null) : null;
-            }
-
-            @Override
-            public void writeJson(String json) {
-                SharedPreferences sp = resolvePrefs(prefsName);
-                if (sp != null) {
-                    sp.edit().putString(jsonKey, json).apply();
-                }
-            }
-        };
-    }
-
-    private static SharedPreferences resolvePrefs(String prefsName) {
-        try {
-            Context ctx = ApplicationLoaderHook.peekApplicationContext();
-            if (ctx == null) ctx = ApplicationLoaderHook.getApplicationContext();
-            return ctx != null ? ctx.getSharedPreferences(prefsName, Context.MODE_PRIVATE) : null;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
     /** In-memory storage adapter for deterministic pure-JVM unit tests. */
     public static final class InMemoryStorage implements StorageAdapter {
         private volatile String json;
@@ -161,7 +128,35 @@ public final class JsonConfigStore<T> {
         return cloneState(get());
     }
 
-    public synchronized boolean save(T state) {
+    public boolean save(T state) {
+        boolean saved;
+        synchronized (this) {
+            saved = saveLocked(state);
+        }
+        if (saved) {
+            notifyListeners();
+        }
+        return saved;
+    }
+
+    public T update(Consumer<T> mutator) {
+        boolean saved;
+        T result;
+        synchronized (this) {
+            T copy = getCopy();
+            if (mutator != null) {
+                mutator.accept(copy);
+            }
+            saved = saveLocked(copy);
+            result = get();
+        }
+        if (saved) {
+            notifyListeners();
+        }
+        return result;
+    }
+
+    private boolean saveLocked(T state) {
         T working = state != null ? cloneState(state) : createDefault();
         if (normalizer != null) {
             normalizer.accept(working);
@@ -179,21 +174,11 @@ public final class JsonConfigStore<T> {
             }
             cachedState = working;
             version.incrementAndGet();
-            notifyListeners();
             return true;
         } catch (Throwable t) {
             Logger.e(t);
             return false;
         }
-    }
-
-    public synchronized T update(Consumer<T> mutator) {
-        T copy = getCopy();
-        if (mutator != null) {
-            mutator.accept(copy);
-        }
-        save(copy);
-        return get();
     }
 
     public T parseFromJson(String json) {

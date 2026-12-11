@@ -2,13 +2,7 @@ package com.magiii.televipnext.utils;
 
 import android.app.Activity;
 
-import com.google.gson.Gson;
-import com.magiii.televipnext.logging.Logger;
-
-import java.io.File;
-import java.io.FileOutputStream;
 import java.lang.ref.WeakReference;
-import java.nio.charset.StandardCharsets;
 
 public class Utils {
     public static String pkgName = null;
@@ -28,43 +22,12 @@ public class Utils {
     }
 
     public static String getFieldAsString(Object value) {
-
         if (value == null) {
             return null;
         }
-
         if (value instanceof CharSequence) {
             return value.toString();
         }
-
         return String.valueOf(value);
     }
-
-    public static void objectToJson(Object object) {
-        try {
-            Activity act = Utils.getCurrentActivity();
-            if (act == null || object == null) return;
-
-            Gson gson = new Gson();
-
-            String json = gson.toJson(object);
-
-            File dir = new File(act.getFilesDir(), "backup");
-            if (!dir.exists()) {
-                dir.mkdirs();
-            }
-
-            File file = new File(
-                    dir,
-                    object.getClass().getSimpleName() + "_" + System.currentTimeMillis() + ".json"
-            );
-
-            try (FileOutputStream fos = new FileOutputStream(file)) {
-                fos.write(json.getBytes(StandardCharsets.UTF_8));
-            }
-        } catch (Throwable throwable) {
-            Logger.e(throwable);
-        }
-    }
-
 }

@@ -250,7 +250,34 @@ public class ConfigItemNativeOverrideTest {
     public void nagramXfMarksOnlyLocalPremiumAsNative() {
         assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXF, Keys.LocalPremiumStatus));
         assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXF, Keys.CustomDefaultFolder));
-        assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXF, Keys.TelegramPremium));
+        assertNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXF, Keys.UnlimitedPinnedChats));
+    }
+
+    @Test
+    public void intBackedTextItemLiquidGlassDisablesCleanlyInMutualExclusion() {
+        NativeFeatureTarget nativeGlassTarget = NativeFeatureTarget.fragment("com.example.GlassSettings").build();
+        final int[] glassMode = {2};
+        ConfigItem liquidGlassItem = new ConfigItem(ConfigItem.TEXT, Keys.LiquidGlass) {
+            @Override
+            public int getIntValue() {
+                return glassMode[0];
+            }
+
+            @Override
+            public void setIntValue(int value) {
+                glassMode[0] = value;
+            }
+        }.setNativeTarget(nativeGlassTarget);
+
+        assertTrue(NativeMutualExclusionEngine.isItemActive(liquidGlassItem));
+        assertEquals(2, liquidGlassItem.getIntValue());
+
+        ConfigManager.setAllowNativeClientFeatures(false);
+        Set<String> disabled = ConfigManager.reconcileMutualExclusion(
+                Collections.singletonList(liquidGlassItem), t -> Boolean.TRUE);
+        assertTrue(disabled.contains(Keys.LiquidGlass));
+        assertEquals(0, liquidGlassItem.getIntValue());
+        assertFalse(NativeMutualExclusionEngine.isItemActive(liquidGlassItem));
     }
 
     @Test

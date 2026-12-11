@@ -43,8 +43,11 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -68,6 +71,8 @@ public final class AiVoiceSttHooks {
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final AtomicInteger SYNTHETIC_REQ_ID = new AtomicInteger(940_000);
+    private static final Set<Object> HANDLED_REQUESTS =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "tv-ai-stt");
         t.setDaemon(true);
@@ -122,16 +127,19 @@ public final class AiVoiceSttHooks {
                     boolean isVoid = (param.method instanceof Method)
                             && ((Method) param.method).getReturnType() == void.class;
                     param.setResult(isVoid ? null : SYNTHETIC_REQ_ID.incrementAndGet());
-                    handleNativeTranscribeRequest(req, delegate);
+                    if (HANDLED_REQUESTS.add(req)) {
+                        int account = MessagesStorage.resolveAccountFromController(param.thisObject);
+                        if (account < 0) account = UserConfig.getSelectedAccount();
+                        handleNativeTranscribeRequest(req, delegate, account);
+                    }
                 }
             });
         }
     }
 
-    private static void handleNativeTranscribeRequest(Object req, Object delegate) {
+    private static void handleNativeTranscribeRequest(Object req, Object delegate, int account) {
         final Object peer = readMappedObject(req, "TL_messages_transcribeAudio", "peer");
         final int msgId = readMappedInt(req, "TL_messages_transcribeAudio", "msg_id");
-        final int account = UserConfig.getSelectedAccount();
         final long dialogId = NativeTelegramAiHooks.extractInputPeerDialogId(peer);
 
         EXECUTOR.execute(() -> {
@@ -283,7 +291,7 @@ public final class AiVoiceSttHooks {
                         rawMsgObj = lastMenuMsgObjRef.get();
                     }
                     if (dialogId == 0L) dialogId = lastMenuDialogId;
-                    if (account == 0 && lastMenuAccount != 0) account = lastMenuAccount;
+                    if (account < 0) account = lastMenuAccount;
                     if (rawMsgObj == null) return;
 
                     runVoiceTranscriptionFlow(chatFrag, rawMsgObj, account, dialogId);
@@ -299,6 +307,8 @@ public final class AiVoiceSttHooks {
         Activity act = Utils.getCurrentActivity();
         if (act == null || act.isFinishing()) return;
 
+        final WeakReference<Activity> actRef = new WeakReference<>(act);
+        final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
         Toast.makeText(act, Translator.get(Keys.AiVoiceTranscribingToast), Toast.LENGTH_SHORT).show();
         EXECUTOR.execute(() -> {
             try {
@@ -308,16 +318,26 @@ public final class AiVoiceSttHooks {
 
                 File mediaFile = resolveMediaFile(account, rawTlMsg);
                 if (mediaFile == null || !mediaFile.isFile() || mediaFile.length() <= 0L) {
-                    MAIN.post(() -> Toast.makeText(
-                            act, Translator.get(Keys.AiVoiceNotDownloaded), Toast.LENGTH_SHORT).show());
+                    MAIN.post(() -> {
+                        Activity a = actRef.get();
+                        if (a != null && !a.isFinishing()) {
+                            Toast.makeText(a, Translator.get(Keys.AiVoiceNotDownloaded), Toast.LENGTH_SHORT).show();
+                        }
+                    });
                     return;
                 }
 
-                AiSttEngine.SttResult res = AiSttEngine.transcribeFile(mediaFile, act.getCacheDir(), true);
+                Activity curAct = actRef.get();
+                File cacheDir = curAct != null ? curAct.getCacheDir() : mediaFile.getParentFile();
+                AiSttEngine.SttResult res = AiSttEngine.transcribeFile(mediaFile, cacheDir, true);
 
                 if (TextUtils.isEmpty(res.transcript)) {
-                    MAIN.post(() -> Toast.makeText(
-                            act, Translator.get(Keys.AiVoiceEmptyResult), Toast.LENGTH_SHORT).show());
+                    MAIN.post(() -> {
+                        Activity a = actRef.get();
+                        if (a != null && !a.isFinishing()) {
+                            Toast.makeText(a, Translator.get(Keys.AiVoiceEmptyResult), Toast.LENGTH_SHORT).show();
+                        }
+                    });
                     return;
                 }
 
@@ -337,6 +357,9 @@ public final class AiVoiceSttHooks {
 
                 String wrappedTranscript = AiActionRegistry.wrapUntrustedData(res.transcript);
                 MAIN.post(() -> {
+                    Activity a = actRef.get();
+                    if (a == null || a.isFinishing()) return;
+                    Object frag = chatRef.get();
                     AiResponseSheet.LaunchSpec spec = AiResponseSheet.LaunchSpec.builder()
                             .title(Translator.get(Keys.AiVoiceTranscriptTitle))
                             .subtitle(res.model + " · " + String.format(Locale.US, "%.1fs", res.latencyMs / 1000.0))
@@ -351,16 +374,21 @@ public final class AiVoiceSttHooks {
                                     Arrays.asList(optSummary, optTranslate),
                                     null,
                                     opt -> "Voice message transcript:\n" + wrappedTranscript)
-                            .onInsertToComposer(text -> AiMessageMenuHooks.insertIntoComposer(chatFrag, dialogId, text))
+                            .onInsertToComposer(text -> AiMessageMenuHooks.insertIntoComposer(frag, dialogId, text))
                             .build();
-                    AiResponseSheet.show(act, spec);
+                    AiResponseSheet.show(a, spec);
                 });
             } catch (Throwable t) {
                 Logger.e(t);
                 String err = t.getMessage() != null ? t.getMessage() : "Error";
-                MAIN.post(() -> Toast.makeText(act,
-                        String.format(Locale.US, Translator.get(Keys.AiErrorPrefix), err),
-                        Toast.LENGTH_LONG).show());
+                MAIN.post(() -> {
+                    Activity a = actRef.get();
+                    if (a != null && !a.isFinishing()) {
+                        Toast.makeText(a,
+                                String.format(Locale.US, Translator.get(Keys.AiErrorPrefix), err),
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
             }
         });
     }
@@ -400,10 +428,18 @@ public final class AiVoiceSttHooks {
                 for (Object a : (List<?>) attrs) {
                     if (a == null) continue;
                     if (videoAttrCls != null && videoAttrCls.isInstance(a)) {
-                        if (readBooleanAny(a, "round_message")) return true;
+                        if (MappedReflect.getBoolean(a, "TLRPC$DocumentAttribute", "round_message")
+                                || MappedReflect.getBoolean(a, "TLRPC$TL_documentAttributeVideo", "round_message")
+                                || readBooleanAny(a, "round_message")) {
+                            return true;
+                        }
                     }
                     if (audioAttrCls != null && audioAttrCls.isInstance(a)) {
-                        if (readBooleanAny(a, "voice")) return true;
+                        if (MappedReflect.getBoolean(a, "TLRPC$DocumentAttribute", "voice")
+                                || MappedReflect.getBoolean(a, "TLRPC$TL_documentAttributeAudio", "voice")
+                                || readBooleanAny(a, "voice")) {
+                            return true;
+                        }
                     }
                 }
             }

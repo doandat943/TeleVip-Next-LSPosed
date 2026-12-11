@@ -2,6 +2,9 @@ package com.magiii.televipnext.core.config;
 
 import org.junit.Test;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
@@ -111,5 +114,39 @@ public class JsonConfigStoreTest {
         SampleState state = store.get();
         assertFalse(state.enabled);
         assertEquals(10, state.limit);
+    }
+
+    @Test(timeout = 3000L)
+    public void listenersInvokedOutsideStoreLockPreventingDeadlock() throws Exception {
+        JsonConfigStore.InMemoryStorage mem = new JsonConfigStore.InMemoryStorage();
+        JsonConfigStore<SampleState> store = JsonConfigStore
+                .builder(SampleState.class, mem, SampleState::new)
+                .copy(SampleState::copy)
+                .build();
+
+        final AtomicBoolean heldMonitorInListener = new AtomicBoolean(false);
+        final CountDownLatch listenerRan = new CountDownLatch(1);
+        store.addListener(() -> {
+            heldMonitorInListener.set(Thread.holdsLock(store));
+            // Also verify another thread can read store.get() while listener is running
+            CountDownLatch readerDone = new CountDownLatch(1);
+            Thread reader = new Thread(() -> {
+                store.get();
+                readerDone.countDown();
+            });
+            reader.start();
+            try {
+                assertTrue("Reader thread blocked by store lock during listener callback",
+                        readerDone.await(2, TimeUnit.SECONDS));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            listenerRan.countDown();
+        });
+
+        store.update(s -> s.enabled = true);
+        assertTrue(listenerRan.await(2, TimeUnit.SECONDS));
+        assertFalse("Listener must NOT be invoked while holding store monitor",
+                heldMonitorInListener.get());
     }
 }

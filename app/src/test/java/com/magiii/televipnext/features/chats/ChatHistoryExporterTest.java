@@ -65,6 +65,14 @@ public class ChatHistoryExporterTest {
         assertEquals(-100123456L, json.get("dialog_id").getAsLong());
         assertEquals(2, json.get("message_count").getAsInt());
         assertEquals(2, json.getAsJsonArray("messages").size());
+
+        // Streamed ZIP entries match pure-Java buildHtml & buildJson outputs byte-for-byte
+        assertEquals(
+                ChatHistoryExporter.buildHtml("Test <Group>", -100123456L, messages, TimeZone.getTimeZone("UTC")),
+                html);
+        assertEquals(
+                ChatHistoryExporter.buildJson("Test <Group>", -100123456L, messages, 1767226000000L),
+                entries.get("messages.json"));
     }
 
     @Test

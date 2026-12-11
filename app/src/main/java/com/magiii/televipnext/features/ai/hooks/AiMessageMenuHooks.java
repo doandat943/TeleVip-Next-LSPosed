@@ -4,9 +4,7 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -55,6 +53,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Hooks {@code ChatActivity#fillMessageMenu} and {@code processSelectedOption} with option ID
@@ -66,6 +66,11 @@ public final class AiMessageMenuHooks {
     public static final int OPTION_AI_ACTIONS = 8353904;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "tv-ai-msg-prep");
+        t.setDaemon(true);
+        return t;
+    });
     private static volatile boolean initialized = false;
 
     /**
@@ -223,7 +228,7 @@ public final class AiMessageMenuHooks {
                             rawMsgObj = lastMenuMsgObjRef.get();
                         }
                         if (dialogId == 0L) dialogId = lastMenuDialogId;
-                        if (account == 0 && lastMenuAccount != 0) account = lastMenuAccount;
+                        if (account < 0) account = lastMenuAccount;
 
                         String text = rawMsgObj != null
                                 ? extractMessageText(new MessageObject(rawMsgObj))
@@ -424,7 +429,9 @@ public final class AiMessageMenuHooks {
             AiAction chosen,
             List<AiAction> switchableList) {
 
-        new Thread(() -> {
+        final WeakReference<Activity> actRef = new WeakReference<>(activity);
+        final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
+        EXECUTOR.execute(() -> {
             String recentCtx = "";
             if (includeRecentContext && recentContextProvider != null && dialogId != 0L) {
                 try {
@@ -470,6 +477,9 @@ public final class AiMessageMenuHooks {
                     : AiMessage.user(rendered.userPrompt);
 
             MAIN.post(() -> {
+                Activity a = actRef.get();
+                if (a == null || a.isFinishing()) return;
+                Object frag = chatRef.get();
                 AiResponseSheet.LaunchSpec.Builder sb = AiResponseSheet.LaunchSpec.builder()
                         .title(AiActionRegistry.getDisplayTitle(chosen))
                         .taskSlot(chosen.resolveTaskSlot())
@@ -494,20 +504,21 @@ public final class AiMessageMenuHooks {
                             return AiActionRegistry.renderAction(matched, vars, true).userPrompt;
                         })
                         .onCitationClick(msgId -> {
-                            if (chatFrag != null) {
-                                new ChatActivity(chatFrag).scrollToMessageId(msgId, 0, true, 0, true, 0);
+                            Object cf = chatRef.get();
+                            if (cf != null) {
+                                new ChatActivity(cf).scrollToMessageId(msgId, 0, true, 0, true, 0);
                             }
                         })
-                        .onInsertToComposer(result -> insertIntoComposer(chatFrag, dialogId, result))
+                        .onInsertToComposer(result -> insertIntoComposer(frag, dialogId, result))
                         .onInsertAsQuote(result -> {
                             String quoteLine = messageText.isEmpty() ? ""
                                     : ("> " + (messageText.length() > 80 ? messageText.substring(0, 80) + "…" : messageText) + "\n\n");
-                            insertIntoComposer(chatFrag, dialogId, quoteLine + result);
+                            insertIntoComposer(frag, dialogId, quoteLine + result);
                         })
                         .build();
-                AiResponseSheet.show(activity, spec);
+                AiResponseSheet.show(a, spec);
             });
-        }, "tv-ai-msg-prep").start();
+        });
     }
 
     public static void insertIntoComposer(Object chatFrag, long dialogId, String text) {
@@ -528,7 +539,8 @@ public final class AiMessageMenuHooks {
                 }
                 if (et != null) {
                     et.setText(text);
-                    et.setSelection(text.length());
+                    int actualLen = et.getText() != null ? et.getText().length() : 0;
+                    et.setSelection(Math.min(text.length(), actualLen));
                     et.requestFocus();
                 } else {
                     Context ctx = Utils.getCurrentActivity();

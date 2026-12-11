@@ -2,6 +2,7 @@ package com.magiii.televipnext.core.config;
 
 import com.google.gson.Gson;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
+import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.language.Keys;
 
@@ -380,5 +381,79 @@ public class SettingsBackupCodecTest {
         assertTrue(parsed.validFormat);
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.MarkReadOnReaction));
         assertEquals(Boolean.TRUE, parsed.flatSettings.get(Keys.ShowOutgoingReadTime));
+    }
+
+    @Test
+    public void exportsNewlyAllowlistedKeysStripsDuressPinAndPreservesInQuickSetupPreset() {
+        PrivacyShieldConfig.State ps = new PrivacyShieldConfig.State();
+        ps.enabled = true;
+        ps.disableAnalytics = true;
+        ps.duressPinHash = "deadbeef_secret_hash_1234";
+        ps.pausedAccountMask = 0x05;
+
+        Map<String, Object> src = new LinkedHashMap<>();
+        src.put(Keys.PrivacyShield, true);
+        src.put(Keys.PrivacyShieldData, GSON.toJson(ps));
+        src.put(Keys.AutoForward, true);
+        src.put(Keys.AutoForwardData, "{\"enabled\":true}");
+        src.put(Keys.ClearUrlsCustomRules, "{\"rules\":[\"utm_test\"]}");
+        src.put(Keys.TranslatorOutgoingData, "{\"enabled\":true}");
+        src.put(Keys.PauseTeleVipHooks, false);
+        src.put(Keys.MessageContextMenu, true);
+        src.put(Keys.KeywordHighlight, true);
+        src.put(Keys.AutoReply, true);
+
+        // 1. Default sanitized export strips duressPinHash & pausedAccountMask while exporting all new keys
+        SettingsBackupCodec.ExportOutcome safe = SettingsBackupCodec.exportToJson(src, "2.0.0", false);
+        assertFalse(safe.json.contains("deadbeef_secret_hash_1234"));
+        SettingsBackupCodec.ParseResult parsedSafe = SettingsBackupCodec.parseFromJson(safe.json);
+        assertTrue(parsedSafe.validFormat);
+        assertEquals(Boolean.TRUE, parsedSafe.flatSettings.get(Keys.AutoForward));
+        assertEquals("{\"enabled\":true}", parsedSafe.flatSettings.get(Keys.AutoForwardData));
+        assertEquals("{\"rules\":[\"utm_test\"]}", parsedSafe.flatSettings.get(Keys.ClearUrlsCustomRules));
+        assertEquals("{\"enabled\":true}", parsedSafe.flatSettings.get(Keys.TranslatorOutgoingData));
+        assertEquals(Boolean.FALSE, parsedSafe.flatSettings.get(Keys.PauseTeleVipHooks));
+        assertEquals(Boolean.TRUE, parsedSafe.flatSettings.get(Keys.MessageContextMenu));
+        assertEquals(Boolean.TRUE, parsedSafe.flatSettings.get(Keys.KeywordHighlight));
+        assertEquals(Boolean.TRUE, parsedSafe.flatSettings.get(Keys.AutoReply));
+
+        PrivacyShieldConfig.State exportedSafePs = GSON.fromJson(
+                (String) parsedSafe.flatSettings.get(Keys.PrivacyShieldData),
+                PrivacyShieldConfig.State.class);
+        assertEquals("", exportedSafePs.duressPinHash);
+        assertEquals(0, exportedSafePs.pausedAccountMask);
+
+        // 2. Merge apply plan preserves device's existing duressPinHash & pausedAccountMask
+        SettingsBackupCodec.ApplyPlan mergePlan = SettingsBackupCodec.buildApplyPlan(parsedSafe, src, false);
+        PrivacyShieldConfig.State mergedPs = GSON.fromJson(
+                (String) mergePlan.valuesToWrite.get(Keys.PrivacyShieldData),
+                PrivacyShieldConfig.State.class);
+        assertEquals("deadbeef_secret_hash_1234", mergedPs.duressPinHash);
+        assertEquals(0x05, mergedPs.pausedAccountMask);
+
+        // 3. Export with includeApiKeys = true retains duressPinHash & pausedAccountMask
+        SettingsBackupCodec.ExportOutcome withSecrets = SettingsBackupCodec.exportToJson(src, "2.0.0", true);
+        assertTrue(withSecrets.json.contains("deadbeef_secret_hash_1234"));
+
+        // 4. All new keys are covered by factory reset
+        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.AutoForward));
+        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.AutoForwardData));
+        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.ClearUrlsCustomRules));
+        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.TranslatorOutgoingData));
+        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.PauseTeleVipHooks));
+        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.MessageContextMenu));
+        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.KeywordHighlight));
+        assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.AutoReply));
+
+        // 5. Privacy Fortress Quick Setup preset preserves existing duressPinHash & pausedAccountMask
+        Map<String, Object> presetVals = QuickSetupPresets.buildPresetValues(
+                QuickSetupPresets.Preset.PRIVACY_FORTRESS, src);
+        PrivacyShieldConfig.State fortressPs = GSON.fromJson(
+                (String) presetVals.get(Keys.PrivacyShieldData),
+                PrivacyShieldConfig.State.class);
+        assertTrue(fortressPs.enabled);
+        assertTrue(fortressPs.suppressScreenshotNotice);
+        assertEquals("deadbeef_secret_hash_1234", fortressPs.duressPinHash);
+        assertEquals(0x05, fortressPs.pausedAccountMask);
     }
 }

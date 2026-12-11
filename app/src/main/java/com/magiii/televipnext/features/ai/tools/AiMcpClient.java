@@ -2,7 +2,6 @@ package com.magiii.televipnext.features.ai.tools;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -24,8 +23,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
+import okhttp3.Call;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -61,9 +62,13 @@ public final class AiMcpClient {
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)
             .writeTimeout(12, TimeUnit.SECONDS)
+            .dns(AiWebSearchClient.SAFE_DNS)
             .followRedirects(false)
             .followSslRedirects(false)
             .build();
+
+    /** Cached MCP Streamable HTTP session IDs keyed by connector id + endpoint URL. */
+    private static final ConcurrentHashMap<String, String> MCP_SESSIONS = new ConcurrentHashMap<>();
 
     public static final class BoundTool {
         public final AiToolConnector connector;
@@ -144,20 +149,28 @@ public final class AiMcpClient {
             defs.add(bt.definition);
             byWire.put(bt.definition.name, bt);
         }
-        return AiHttpClient.streamWithTools(request, defs, (toolName, argsJson) -> {
-            BoundTool bt = byWire.get(toolName);
-            if (bt == null && !catalog.isEmpty()) {
-                bt = catalog.get(0);
+        return AiHttpClient.streamWithTools(request, defs, new AiHttpClient.ToolExecutor() {
+            @Override
+            public String execute(String toolName, String argsJson) throws Exception {
+                return execute(toolName, argsJson, null);
             }
-            if (bt == null) {
-                throw new IOException("Unknown tool: " + toolName);
+
+            @Override
+            public String execute(String toolName, String argsJson, AiCallHandle handle) throws Exception {
+                BoundTool bt = byWire.get(toolName);
+                if (bt == null && !catalog.isEmpty()) {
+                    bt = catalog.get(0);
+                }
+                if (bt == null) {
+                    throw new IOException("Unknown tool: " + toolName);
+                }
+                JsonObject argsObj = parseJsonObjectSafe(argsJson);
+                String rawOutput = executeBoundTool(bt, argsObj, handle);
+                if (rawOutput.length() > MAX_TOOL_OUTPUT_CHARS) {
+                    rawOutput = rawOutput.substring(0, MAX_TOOL_OUTPUT_CHARS) + "\n...[truncated]";
+                }
+                return AiActionRegistry.wrapUntrustedData(rawOutput);
             }
-            JsonObject argsObj = parseJsonObjectSafe(argsJson);
-            String rawOutput = executeBoundTool(bt, argsObj);
-            if (rawOutput.length() > MAX_TOOL_OUTPUT_CHARS) {
-                rawOutput = rawOutput.substring(0, MAX_TOOL_OUTPUT_CHARS) + "\n...[truncated]";
-            }
-            return AiActionRegistry.wrapUntrustedData(rawOutput);
         }, listener);
     }
 
@@ -169,7 +182,8 @@ public final class AiMcpClient {
         if (connector == null || connector.endpointUrl == null || connector.endpointUrl.trim().isEmpty()) {
             throw new IOException("Connector endpoint URL is empty");
         }
-        AiWebSearchClient.validateEndpointWithDns(connector.endpointUrl);
+        String syntaxErr = AiWebSearchClient.validateEndpointUrlSyntax(connector.endpointUrl);
+        if (syntaxErr != null) throw new IOException(syntaxErr);
 
         if (!connector.isMcp()) {
             String name = !connector.defaultToolName.isEmpty() ? connector.defaultToolName : "web_search";
@@ -181,9 +195,13 @@ public final class AiMcpClient {
             return single;
         }
 
-        String sessionId = null;
+        String sessionKey = buildSessionKey(connector);
+        String sessionId = MCP_SESSIONS.get(sessionKey);
         try {
-            McpHttpResult listRes = postJsonRpc(connector, buildToolsListRequestJson(1), null);
+            McpHttpResult listRes = postJsonRpc(connector, buildToolsListRequestJson(1), sessionId, null);
+            if (listRes.sessionId != null && !listRes.sessionId.isEmpty()) {
+                MCP_SESSIONS.put(sessionKey, listRes.sessionId);
+            }
             List<AiToolConnector.ToolSpec> parsed = parseToolsListResponse(listRes.jsonPayload);
             if (!parsed.isEmpty()) return parsed;
             sessionId = listRes.sessionId;
@@ -191,9 +209,12 @@ public final class AiMcpClient {
             // Some strict MCP servers require initialize handshake first
         }
 
-        McpHttpResult initRes = postJsonRpc(connector, buildInitializeRequestJson(1), sessionId);
-        String activeSession = initRes.sessionId != null ? initRes.sessionId : sessionId;
-        McpHttpResult listRes = postJsonRpc(connector, buildToolsListRequestJson(2), activeSession);
+        McpHttpResult initRes = postJsonRpc(connector, buildInitializeRequestJson(1), sessionId, null);
+        String activeSession = initRes.sessionId != null && !initRes.sessionId.isEmpty() ? initRes.sessionId : sessionId;
+        if (activeSession != null && !activeSession.isEmpty()) {
+            MCP_SESSIONS.put(sessionKey, activeSession);
+        }
+        McpHttpResult listRes = postJsonRpc(connector, buildToolsListRequestJson(2), activeSession, null);
         return parseToolsListResponse(listRes.jsonPayload);
     }
 
@@ -201,12 +222,48 @@ public final class AiMcpClient {
      * Executes a single bound tool invocation against either a Remote MCP HTTP server or a REST Search endpoint.
      */
     public static String executeBoundTool(BoundTool bound, JsonObject arguments) throws IOException {
+        return executeBoundTool(bound, arguments, null);
+    }
+
+    public static String executeBoundTool(
+            BoundTool bound, JsonObject arguments, AiCallHandle handle) throws IOException {
         AiToolConnector conn = bound.connector;
-        AiWebSearchClient.validateEndpointWithDns(conn.endpointUrl);
+        String syntaxErr = AiWebSearchClient.validateEndpointUrlSyntax(conn.endpointUrl);
+        if (syntaxErr != null) throw new IOException(syntaxErr);
 
         if (conn.isMcp()) {
             String payload = buildToolsCallRequestJson(3, bound.remoteToolName, arguments);
-            McpHttpResult res = postJsonRpc(conn, payload, null);
+            String sessionKey = buildSessionKey(conn);
+            String cachedSession = MCP_SESSIONS.get(sessionKey);
+            if (cachedSession != null && !cachedSession.isEmpty()) {
+                try {
+                    McpHttpResult res = postJsonRpc(conn, payload, cachedSession, handle);
+                    if (res.sessionId != null && !res.sessionId.isEmpty()) {
+                        MCP_SESSIONS.put(sessionKey, res.sessionId);
+                    }
+                    return parseToolsCallResponse(res.jsonPayload);
+                } catch (IOException cachedErr) {
+                    if (handle != null && handle.isCancelled()) throw cachedErr;
+                    MCP_SESSIONS.remove(sessionKey);
+                }
+            }
+
+            // Perform MCP 2025-03-26 Streamable HTTP initialize handshake to obtain Mcp-Session-Id
+            String activeSession = null;
+            try {
+                McpHttpResult initRes = postJsonRpc(conn, buildInitializeRequestJson(1), null, handle);
+                if (initRes.sessionId != null && !initRes.sessionId.isEmpty()) {
+                    activeSession = initRes.sessionId;
+                    MCP_SESSIONS.put(sessionKey, activeSession);
+                }
+            } catch (IOException initErr) {
+                if (handle != null && handle.isCancelled()) throw initErr;
+                // Stateless MCP proxies may not implement initialize; fall through to direct tools/call
+            }
+            McpHttpResult res = postJsonRpc(conn, payload, activeSession, handle);
+            if (res.sessionId != null && !res.sessionId.isEmpty()) {
+                MCP_SESSIONS.put(sessionKey, res.sessionId);
+            }
             return parseToolsCallResponse(res.jsonPayload);
         }
 
@@ -230,7 +287,9 @@ public final class AiMcpClient {
                 .post(RequestBody.create(GSON.toJson(body), JSON_MEDIA));
         applyConnectorAuthAndHeaders(rb, conn);
 
-        try (Response resp = MCP_HTTP.newCall(rb.build()).execute()) {
+        Call call = MCP_HTTP.newCall(rb.build());
+        if (handle != null) handle.attachCall(call);
+        try (Response resp = call.execute()) {
             if (resp.isRedirect()) throw new IOException("Tool redirects are blocked for security");
             if (!resp.isSuccessful()) throw new IOException("Tool HTTP " + resp.code());
             String raw = readBoundedBody(resp.body());
@@ -293,17 +352,48 @@ public final class AiMcpClient {
         if (!isSse) return trimmed;
 
         String lastJson = "";
-        String[] lines = trimmed.replace("\r\n", "\n").split("\n");
+        StringBuilder eventBuf = new StringBuilder();
+        String[] lines = trimmed.replace("\r\n", "\n").split("\n", -1);
         for (String line : lines) {
             String t = line.trim();
+            if (t.isEmpty()) {
+                lastJson = pickValidJsonEvent(eventBuf, lastJson);
+                continue;
+            }
             if (t.startsWith("data:")) {
                 String data = t.substring(5).trim();
+                if (data.isEmpty() || "[DONE]".equals(data)) continue;
+                if (eventBuf.length() > 0) eventBuf.append('\n');
+                eventBuf.append(data);
+                // If this single line is already a complete JSON object, flush immediately
                 if (data.startsWith("{") && data.endsWith("}")) {
-                    lastJson = data;
+                    String candidate = eventBuf.toString().trim();
+                    if (isValidJsonObject(candidate)) {
+                        lastJson = candidate;
+                        eventBuf.setLength(0);
+                    }
                 }
             }
         }
+        lastJson = pickValidJsonEvent(eventBuf, lastJson);
         return lastJson;
+    }
+
+    private static String pickValidJsonEvent(StringBuilder eventBuf, String currentLast) {
+        if (eventBuf.length() == 0) return currentLast;
+        String candidate = eventBuf.toString().trim();
+        eventBuf.setLength(0);
+        return isValidJsonObject(candidate) ? candidate : currentLast;
+    }
+
+    private static boolean isValidJsonObject(String candidate) {
+        if (candidate == null || !candidate.startsWith("{") || !candidate.endsWith("}")) return false;
+        try {
+            JsonElement el = JsonParser.parseString(candidate);
+            return el != null && el.isJsonObject();
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     public static List<AiToolConnector.ToolSpec> parseToolsListResponse(String json) throws IOException {
@@ -390,8 +480,14 @@ public final class AiMcpClient {
         }
     }
 
+    private static String buildSessionKey(AiToolConnector conn) {
+        String id = conn.id != null ? conn.id : "";
+        String url = conn.endpointUrl != null ? conn.endpointUrl.trim() : "";
+        return id + "|" + url;
+    }
+
     private static McpHttpResult postJsonRpc(
-            AiToolConnector conn, String jsonBody, String sessionId) throws IOException {
+            AiToolConnector conn, String jsonBody, String sessionId, AiCallHandle handle) throws IOException {
         Request.Builder rb = new Request.Builder()
                 .url(conn.endpointUrl.trim())
                 .header("Accept", "application/json, text/event-stream")
@@ -401,7 +497,9 @@ public final class AiMcpClient {
         }
         applyConnectorAuthAndHeaders(rb, conn);
 
-        try (Response resp = MCP_HTTP.newCall(rb.build()).execute()) {
+        Call call = MCP_HTTP.newCall(rb.build());
+        if (handle != null) handle.attachCall(call);
+        try (Response resp = call.execute()) {
             if (resp.isRedirect()) throw new IOException("MCP redirects are blocked for security");
             String raw = readBoundedBody(resp.body());
             if (!resp.isSuccessful()) {
@@ -419,19 +517,7 @@ public final class AiMcpClient {
         if (conn.apiKey != null && !conn.apiKey.trim().isEmpty()) {
             rb.header("Authorization", "Bearer " + conn.apiKey.trim());
         }
-        if (conn.extraHeadersJson != null && !conn.extraHeadersJson.trim().isEmpty()) {
-            try {
-                JsonElement el = JsonParser.parseString(conn.extraHeadersJson);
-                if (el.isJsonObject()) {
-                    for (Map.Entry<String, JsonElement> e : el.getAsJsonObject().entrySet()) {
-                        if (e.getKey() != null && !e.getKey().trim().isEmpty()
-                                && e.getValue() != null && e.getValue().isJsonPrimitive()) {
-                            rb.header(e.getKey().trim(), e.getValue().getAsString());
-                        }
-                    }
-                }
-            } catch (Throwable ignored) {}
-        }
+        AiHttpClient.applyExtraHeaders(rb, conn.extraHeadersJson);
     }
 
     private static String readBoundedBody(ResponseBody body) throws IOException {

@@ -204,7 +204,7 @@ public class ConfigItem {
     }
 
     public void run() {
-        if (isNativeBuiltIn()) return;
+        if (isNativeBuiltIn() || ConfigManager.isTeleVipPaused()) return;
         if (runnable != null) runnable.run();
     }
 

@@ -1,13 +1,10 @@
 package com.magiii.televipnext.logging;
 
-import android.content.ContentResolver;
-import android.content.ContentValues;
 import android.content.Context;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
-import android.provider.MediaStore;
 import android.util.DisplayMetrics;
 
 import com.magiii.televipnext.clients.ClientManager;
@@ -41,13 +38,13 @@ import com.magiii.televipnext.obfuscate.struct.ResolverRegistry;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.custom.DesignConfig;
+import com.magiii.televipnext.utils.DownloadsFileWriter;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -519,41 +516,16 @@ public final class DiagnosticReportBuilder {
         String fileName = "TeleVipNext_BugReport_"
                 + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".txt";
         byte[] bytes = reportText.getBytes(StandardCharsets.UTF_8);
-
-        try {
-            ContentValues cv = new ContentValues();
-            cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
-            cv.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
-            cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-            ContentResolver cr = ctx.getContentResolver();
-            Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
-            if (uri != null) {
-                boolean wrote = false;
-                try (OutputStream os = cr.openOutputStream(uri)) {
-                    if (os != null) {
-                        os.write(bytes);
-                        os.flush();
-                        wrote = true;
-                        return new ExportedReport(uri, "Downloads/" + fileName);
-                    }
-                } finally {
-                    if (!wrote) {
-                        try { cr.delete(uri, null, null); } catch (Throwable ignored) {}
-                    }
-                }
-            }
-        } catch (Throwable ignored) {}
-
-        try {
-            File outFile = new File(MessageStorage.getStorageFile(), fileName);
-            try (FileOutputStream fos = new FileOutputStream(outFile)) {
-                fos.write(bytes);
-                fos.flush();
-            }
-            return new ExportedReport(null, outFile.getName());
-        } catch (Throwable ignored) {
-            return null;
-        }
+        DownloadsFileWriter.WriteResult<Void> res = DownloadsFileWriter.writeBytes(
+                ctx,
+                fileName,
+                "text/plain",
+                Environment.DIRECTORY_DOWNLOADS,
+                MessageStorage.getStorageFile(),
+                "",
+                bytes);
+        if (res == null) return null;
+        return new ExportedReport(res.uri, res.displayPath);
     }
 
     public static String exportReportToDownloads(Context ctx, String reportText) {

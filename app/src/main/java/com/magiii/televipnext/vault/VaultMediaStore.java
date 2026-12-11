@@ -1,28 +1,24 @@
 package com.magiii.televipnext.vault;
 
-import android.content.ContentResolver;
-import android.content.ContentValues;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
-import android.os.Build;
-import android.os.Environment;
-import android.provider.MediaStore;
 
 import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.storage.SmartSavePathBuilder;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.utils.DownloadsFileWriter;
 import com.magiii.televipnext.virtuals.messenger.FileLoader;
-import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.lang.reflect.Field;
 import java.util.Collection;
 import java.util.Locale;
 
@@ -36,6 +32,7 @@ public final class VaultMediaStore {
     public static final long MAX_FILE_BYTES = 15L * 1024L * 1024L;
     public static final long MAX_TOTAL_MEDIA_BYTES = 200L * 1024L * 1024L;
     public static final long UNLIMITED_BYTES = Long.MAX_VALUE;
+    public static final String IMPORT_STAGING_PREFIX = ".vault_import_";
     private static final int COPY_BUF_BYTES = 16 * 1024;
 
     public static boolean isUnlimitedStorageEnabled() {
@@ -86,23 +83,22 @@ public final class VaultMediaStore {
             return backupFileToDir(
                     getMediaDir(), account, dialogId, msgId, src,
                     getEffectiveMaxFileBytes(), getEffectiveMaxTotalMediaBytes());
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            logWarn("VaultMediaStore.backupMediaForMessage failed", t);
             return "";
         }
     }
 
     private static File resolveLocalMediaFile(int account, Object rawTlMsg) {
         try {
-            Field apField = ReflectHelper.findFieldIfExists(rawTlMsg.getClass(), "attachPath");
-            if (apField != null && apField.getType() == String.class) {
-                apField.setAccessible(true);
-                Object val = apField.get(rawTlMsg);
-                if (val instanceof String && !((String) val).isEmpty()) {
-                    File f = new File((String) val);
-                    if (f.isFile() && f.length() > 0L) return f;
-                }
+            String attachPath = MappedReflect.getString(rawTlMsg, "TLRPC$Message", "attachPath");
+            if (attachPath != null && !attachPath.isEmpty()) {
+                File f = new File(attachPath);
+                if (f.isFile() && f.length() > 0L) return f;
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            logWarn("VaultMediaStore.resolveLocalMediaFile attachPath lookup failed", t);
+        }
 
         try {
             FileLoader fl = FileLoader.getInstance(account);
@@ -112,7 +108,9 @@ public final class VaultMediaStore {
                     return f;
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            logWarn("VaultMediaStore.resolveLocalMediaFile FileLoader lookup failed", t);
+        }
         return null;
     }
 
@@ -157,7 +155,8 @@ public final class VaultMediaStore {
                 out.write(buf, 0, n);
             }
             out.flush();
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            logWarn("VaultMediaStore.backupFileToDir copy failed for " + baseName, t);
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
             return "";
@@ -204,6 +203,38 @@ public final class VaultMediaStore {
             effectiveCap = (maxFileBytes <= 0L) ? availableForFile : Math.min(maxFileBytes, availableForFile);
         }
 
+        return restoreStreamWithCap(mediaDir, safeName, dst, in, effectiveCap);
+    }
+
+    /**
+     * Restores a single media stream into {@code mediaDir} using a caller-tracked remaining total
+     * byte budget, avoiding repeated {@code O(N)} directory scans when staging large backups.
+     * Pass {@link #UNLIMITED_BYTES} ({@code Long.MAX_VALUE}) for no total cap.
+     */
+    public static File restoreStreamToDirWithBudget(
+            File mediaDir,
+            String rawFileName,
+            InputStream in,
+            long maxFileBytes,
+            long remainingTotalBytes) {
+        if (mediaDir == null || in == null) return null;
+        String safeName = sanitizeMediaBasename(rawFileName);
+        if (safeName == null) return null;
+        if (!mediaDir.exists() && !mediaDir.mkdirs()) return null;
+
+        long effectiveCap;
+        if (remainingTotalBytes == Long.MAX_VALUE) {
+            effectiveCap = (maxFileBytes <= 0L) ? Long.MAX_VALUE : maxFileBytes;
+        } else {
+            if (remainingTotalBytes <= 0L) return null;
+            effectiveCap = (maxFileBytes <= 0L) ? remainingTotalBytes : Math.min(maxFileBytes, remainingTotalBytes);
+        }
+
+        return restoreStreamWithCap(mediaDir, safeName, new File(mediaDir, safeName), in, effectiveCap);
+    }
+
+    private static File restoreStreamWithCap(
+            File mediaDir, String safeName, File dst, InputStream in, long effectiveCap) {
         File tmp = new File(mediaDir, safeName + ".restore.tmp");
         long written = 0L;
         try (OutputStream out = new FileOutputStream(tmp)) {
@@ -219,7 +250,8 @@ public final class VaultMediaStore {
                 out.write(buf, 0, n);
             }
             out.flush();
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            logWarn("VaultMediaStore.restoreStreamWithCap failed for " + safeName, t);
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
             return null;
@@ -409,11 +441,67 @@ public final class VaultMediaStore {
             File[] files = dir.listFiles();
             if (files == null) return;
             for (File f : files) {
-                if (f != null && f.isFile()) {
+                if (f == null) continue;
+                if (f.isFile()) {
                     //noinspection ResultOfMethodCallIgnored
                     f.delete();
+                } else if (f.isDirectory() && f.getName().startsWith(IMPORT_STAGING_PREFIX)) {
+                    deleteDirRecursively(f);
                 }
             }
+        } catch (Throwable t) {
+            logWarn("VaultMediaStore.clearAllMediaFiles failed", t);
+        }
+    }
+
+    /**
+     * Removes any orphaned {@code .vault_import_*} staging directories inside {@code mediaDir}
+     * left behind by interrupted/crashed imports.
+     */
+    public static int cleanupStaleImportDirs(File mediaDir) {
+        return cleanupStaleImportDirs(mediaDir, null);
+    }
+
+    public static int cleanupStaleImportDirs(File mediaDir, File excludeDir) {
+        if (mediaDir == null || !mediaDir.isDirectory()) return 0;
+        int removed = 0;
+        try {
+            File[] children = mediaDir.listFiles();
+            if (children == null) return 0;
+            for (File child : children) {
+                if (child == null || !child.isDirectory()) continue;
+                if (!child.getName().startsWith(IMPORT_STAGING_PREFIX)) continue;
+                if (excludeDir != null && child.equals(excludeDir)) continue;
+                deleteDirRecursively(child);
+                if (!child.exists()) removed++;
+            }
+        } catch (Throwable t) {
+            logWarn("VaultMediaStore.cleanupStaleImportDirs failed", t);
+        }
+        return removed;
+    }
+
+    private static void deleteDirRecursively(File dir) {
+        if (dir == null || !dir.exists()) return;
+        File[] children = dir.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                if (child == null) continue;
+                if (child.isDirectory()) {
+                    deleteDirRecursively(child);
+                } else {
+                    //noinspection ResultOfMethodCallIgnored
+                    child.delete();
+                }
+            }
+        }
+        //noinspection ResultOfMethodCallIgnored
+        dir.delete();
+    }
+
+    private static void logWarn(String msg, Throwable t) {
+        try {
+            Logger.w(msg + (t != null && t.getMessage() != null ? ": " + t.getMessage() : ""));
         } catch (Throwable ignored) {}
     }
 
@@ -447,60 +535,13 @@ public final class VaultMediaStore {
         if (ctx == null || src == null || !src.isFile() || src.length() <= 0L) return null;
         String mime = guessMimeType(src.getName());
         String displayName = "TeleVipNext_" + src.getName();
-        try {
-            String relPath = SmartSavePathBuilder.buildVaultExportRelativePath(StoragePathConfig.load());
-            ContentValues cv = new ContentValues();
-            cv.put(MediaStore.Downloads.DISPLAY_NAME, displayName);
-            cv.put(MediaStore.Downloads.MIME_TYPE, mime);
-            cv.put(MediaStore.Downloads.RELATIVE_PATH, relPath);
-            cv.put(MediaStore.Downloads.IS_PENDING, 1);
-            ContentResolver cr = ctx.getContentResolver();
-            Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
-            if (uri != null) {
-                boolean wrote = false;
-                try (InputStream in = new FileInputStream(src);
-                     OutputStream out = cr.openOutputStream(uri)) {
-                    if (out != null) {
-                        byte[] buf = new byte[COPY_BUF_BYTES];
-                        int n;
-                        while ((n = in.read(buf)) != -1) {
-                            out.write(buf, 0, n);
-                        }
-                        out.flush();
-                        wrote = true;
-                        ContentValues done = new ContentValues();
-                        done.put(MediaStore.Downloads.IS_PENDING, 0);
-                        try { cr.update(uri, done, null, null); } catch (Throwable ignored) {}
-                        return new ExportResult(uri, relPath + "/" + displayName, mime);
-                    }
-                } finally {
-                    if (!wrote) {
-                        try { cr.delete(uri, null, null); } catch (Throwable ignored) {}
-                    }
-                }
-            }
-        } catch (Throwable ignored) {}
-        try {
-            File baseDir = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-            if (baseDir == null) baseDir = ctx.getExternalFilesDir(null);
-            if (baseDir == null) return null;
-            if (!baseDir.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                baseDir.mkdirs();
-            }
-            File outFile = new File(baseDir, displayName);
-            try (InputStream in = new FileInputStream(src);
-                 OutputStream out = new FileOutputStream(outFile)) {
-                byte[] buf = new byte[COPY_BUF_BYTES];
-                int n;
-                while ((n = in.read(buf)) != -1) {
-                    out.write(buf, 0, n);
-                }
-                out.flush();
-            }
-            return new ExportResult(null, "Downloads/" + outFile.getName(), mime);
-        } catch (Throwable ignored) {
+        String relPath = SmartSavePathBuilder.buildVaultExportRelativePath(StoragePathConfig.load());
+        DownloadsFileWriter.WriteResult<Void> res = DownloadsFileWriter.writeFile(
+                ctx, displayName, mime, relPath, src);
+        if (res == null) {
+            logWarn("VaultMediaStore.exportToDownloads failed for " + displayName, null);
             return null;
         }
+        return new ExportResult(res.uri, res.displayPath, mime);
     }
 }

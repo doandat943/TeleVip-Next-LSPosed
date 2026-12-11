@@ -1,19 +1,14 @@
 package com.magiii.televipnext.features.ai.core;
 
 import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.magiii.televipnext.BuildConfig;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -21,7 +16,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -93,8 +87,8 @@ public final class AiHttpClient {
     /** Pairs of {@code baseUrl|model} known to reject optional params (temperature / reasoning / stream_options). */
     private static final Set<String> OPTIONAL_PARAM_REJECTED = ConcurrentHashMap.newKeySet();
 
-    private static volatile int activeSemaphoreLimit = 4;
-    private static volatile Semaphore batchSemaphore = new Semaphore(4);
+    private static final Object BATCH_LOCK = new Object();
+    private static int activeBatchInFlight = 0;
 
     public static final class HttpStatusException extends IOException {
         public final int statusCode;
@@ -151,8 +145,13 @@ public final class AiHttpClient {
     }
 
     /** Callback invoked by {@link #streamWithTools} to execute a single tool call requested by the model. */
+    @FunctionalInterface
     public interface ToolExecutor {
         String execute(String toolName, String argumentsJson) throws Exception;
+
+        default String execute(String toolName, String argumentsJson, AiCallHandle handle) throws Exception {
+            return execute(toolName, argumentsJson);
+        }
     }
 
     public static final int MAX_TOOL_ROUNDS = 4;
@@ -168,27 +167,32 @@ public final class AiHttpClient {
      * ideal for parallel whole-chat translation bursts.
      */
     public static AiResponse executeConcurrentlyLimited(AiRequest request) throws IOException {
-        int limit = AiConfig.getState().maxConcurrency;
-        if (limit < 1) limit = 1;
-        if (limit != activeSemaphoreLimit) {
-            synchronized (AiHttpClient.class) {
-                if (limit != activeSemaphoreLimit) {
-                    activeSemaphoreLimit = limit;
-                    batchSemaphore = new Semaphore(limit);
+        boolean acquired = false;
+        synchronized (BATCH_LOCK) {
+            while (true) {
+                int limit = Math.max(1, AiConfig.getState().maxConcurrency);
+                if (activeBatchInFlight < limit) {
+                    activeBatchInFlight++;
+                    acquired = true;
+                    break;
+                }
+                try {
+                    BATCH_LOCK.wait(250L);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("AI request interrupted", ie);
                 }
             }
         }
-        Semaphore sem = batchSemaphore;
-        boolean acquired = false;
         try {
-            sem.acquire();
-            acquired = true;
             return execute(request, null);
-        } catch (InterruptedException ie) {
-            Thread.currentThread().interrupt();
-            throw new IOException("AI request interrupted", ie);
         } finally {
-            if (acquired) sem.release();
+            if (acquired) {
+                synchronized (BATCH_LOCK) {
+                    activeBatchInFlight = Math.max(0, activeBatchInFlight - 1);
+                    BATCH_LOCK.notifyAll();
+                }
+            }
         }
     }
 
@@ -259,7 +263,9 @@ public final class AiHttpClient {
                     continue;
                 }
                 if (hse.statusCode == 429 && attempt == keyPool.size() - 1) {
-                    sleepQuietly(1200L);
+                    if (!sleepCancellable(1200L, handle)) {
+                        throw new IOException("Cancelled");
+                    }
                     return executeSingleNonStreaming(
                             resolved, proto, apiKey, request, includeOptional, handle, startNs);
                 }
@@ -393,101 +399,23 @@ public final class AiHttpClient {
         STREAM_EXECUTOR.execute(() -> {
             long startNs = System.nanoTime();
             try {
-                AiResolvedModel resolved = resolveEffectiveModel(request);
-                AiProtocol proto = resolved.resolveProtocol();
-                List<String> keyPool = resolveKeyAttempts(resolved.provider);
-                String apiKey = keyPool.get(nextKeyStartIndex(resolved.provider, keyPool.size()));
-                String pairKey = optionalParamPairKey(resolved);
-                boolean includeOptional = !OPTIONAL_PARAM_REJECTED.contains(pairKey);
-
-                JsonObject workingBody = buildRequestBody(resolved, proto, request, false, includeOptional);
-                attachToolsToRequestBody(workingBody, proto, tools);
-
-                String endpointUrl = buildCompletionEndpointUrl(
-                        resolved.getBaseUrl(), proto, resolved.getModelId(), false);
-
-                int stepSeq = 0;
-                for (int round = 0; round < MAX_TOOL_ROUNDS; round++) {
-                    if (handle.isCancelled()) return;
-                    String rawResp;
-                    try {
-                        rawResp = executeRawJsonPost(endpointUrl, workingBody, proto, apiKey,
-                                resolved.getExtraHeadersJson(), handle, resolved);
-                    } catch (HttpStatusException hse) {
-                        if (hse.statusCode == 400 && round == 0 && AiProtocolCodec.isToolsUnsupportedError(hse.responseBody)) {
-                            // Graceful fallback for models that don't accept native tools[] schema
-                            runSinglePrefetchFallback(request, tools.get(0), executor, handle, listener, startNs);
+                AiResolvedModel primary = resolveEffectiveModel(request);
+                AtomicBoolean emittedAny = new AtomicBoolean(false);
+                try {
+                    runToolLoopWithModel(primary, request, tools, executor, handle, listener, emittedAny, startNs, false);
+                    return;
+                } catch (IOException primaryErr) {
+                    if (request.allowFallback
+                            && !handle.isCancelled()
+                            && !emittedAny.get()
+                            && shouldFailoverToFallbackModel(primaryErr)) {
+                        AiResolvedModel fallback = AiConfig.resolveFallbackModel(primary);
+                        if (fallback != null) {
+                            runToolLoopWithModel(fallback, request, tools, executor, handle, listener, emittedAny, startNs, true);
                             return;
                         }
-                        if (hse.statusCode == 400 && includeOptional
-                                && shouldRetryWithoutOptionalParams(hse.responseBody)) {
-                            OPTIONAL_PARAM_REJECTED.add(pairKey);
-                            includeOptional = false;
-                            workingBody = buildRequestBody(resolved, proto, request, false, false);
-                            attachToolsToRequestBody(workingBody, proto, tools);
-                            rawResp = executeRawJsonPost(endpointUrl, workingBody, proto, apiKey,
-                                    resolved.getExtraHeadersJson(), handle, resolved);
-                        } else {
-                            throw hse;
-                        }
                     }
-
-                    List<AiToolCall> calls = parseToolCallsFromResponse(rawResp, proto);
-                    if (calls.isEmpty()) {
-                        long elapsed = Math.max(0L, (System.nanoTime() - startNs) / 1_000_000L);
-                        AiResponse finalResp = parseNonStreamingResponse(
-                                rawResp, proto, resolved, elapsed);
-                        if (!handle.isCancelled() && listener != null) {
-                            if (!finalResp.thinking.isEmpty()) listener.onThinking(finalResp.thinking);
-                            if (!finalResp.text.isEmpty()) listener.onDelta(finalResp.text);
-                            listener.onComplete(finalResp);
-                        }
-                        return;
-                    }
-
-                    List<String> toolOutputs = new ArrayList<>(calls.size());
-                    for (AiToolCall tc : calls) {
-                        if (handle.isCancelled()) return;
-                        String stepId = "step_" + (++stepSeq);
-                        String argSummary = summarizeToolArgs(tc.argumentsJson);
-                        if (listener != null) {
-                            listener.onToolStep(new AiToolStepEvent(
-                                    stepId, tc.name, argSummary, AiToolStepEvent.Status.RUNNING, ""));
-                        }
-                        String outText;
-                        try {
-                            outText = executor.execute(tc.name, tc.argumentsJson);
-                            if (outText == null) outText = "";
-                            if (listener != null && !handle.isCancelled()) {
-                                listener.onToolStep(new AiToolStepEvent(
-                                        stepId, tc.name, argSummary, AiToolStepEvent.Status.DONE, outText));
-                            }
-                        } catch (Throwable toolErr) {
-                            String errMsg = toolErr.getMessage() != null ? toolErr.getMessage() : "Tool execution failed";
-                            outText = "Tool error: " + errMsg;
-                            if (listener != null && !handle.isCancelled()) {
-                                listener.onToolStep(new AiToolStepEvent(
-                                        stepId, tc.name, argSummary, AiToolStepEvent.Status.ERROR, errMsg));
-                            }
-                        }
-                        toolOutputs.add(outText);
-                    }
-
-                    appendToolExchangeToBody(workingBody, rawResp, proto, calls, toolOutputs);
-                }
-
-                // Max tool rounds reached -> final synthesis without tools
-                if (handle.isCancelled()) return;
-                workingBody.remove("tools");
-                String finalRaw = executeRawJsonPost(endpointUrl, workingBody, proto, apiKey,
-                        resolved.getExtraHeadersJson(), handle, resolved);
-                long elapsed = Math.max(0L, (System.nanoTime() - startNs) / 1_000_000L);
-                AiResponse finalResp = parseNonStreamingResponse(
-                        finalRaw, proto, resolved, elapsed);
-                if (!handle.isCancelled() && listener != null) {
-                    if (!finalResp.thinking.isEmpty()) listener.onThinking(finalResp.thinking);
-                    if (!finalResp.text.isEmpty()) listener.onDelta(finalResp.text);
-                    listener.onComplete(finalResp);
+                    throw primaryErr;
                 }
             } catch (Throwable err) {
                 if (!handle.isCancelled() && listener != null) {
@@ -496,6 +424,177 @@ public final class AiHttpClient {
             }
         });
         return handle;
+    }
+
+    private static void runToolLoopWithModel(
+            AiResolvedModel resolved,
+            AiRequest request,
+            List<AiToolDefinition> tools,
+            ToolExecutor executor,
+            AiCallHandle handle,
+            AiStreamListener listener,
+            AtomicBoolean emittedAny,
+            long startNs,
+            boolean usedFallback) throws IOException {
+        AiProtocol proto = resolved.resolveProtocol();
+        List<String> keyPool = resolveKeyAttempts(resolved.provider);
+        int keyStartIdx = nextKeyStartIndex(resolved.provider, keyPool.size());
+        String pairKey = optionalParamPairKey(resolved);
+        boolean includeOptional = !OPTIONAL_PARAM_REJECTED.contains(pairKey);
+
+        JsonObject workingBody = buildRequestBody(resolved, proto, request, false, includeOptional);
+        attachToolsToRequestBody(workingBody, proto, tools);
+
+        String endpointUrl = buildCompletionEndpointUrl(
+                resolved.getBaseUrl(), proto, resolved.getModelId(), false);
+
+        int stepSeq = 0;
+        for (int round = 0; round < MAX_TOOL_ROUNDS; round++) {
+            if (handle.isCancelled()) return;
+            String rawResp;
+            try {
+                rawResp = executeRawJsonPostWithKeyRotation(
+                        endpointUrl, workingBody, proto, keyPool, keyStartIdx,
+                        resolved.getExtraHeadersJson(), handle, resolved);
+            } catch (HttpStatusException hse) {
+                if (hse.statusCode == 400 && round == 0 && AiProtocolCodec.isToolsUnsupportedError(hse.responseBody)) {
+                    emittedAny.set(true);
+                    runSinglePrefetchFallback(request, tools.get(0), executor, handle, listener, startNs);
+                    return;
+                }
+                if (hse.statusCode == 400 && includeOptional
+                        && shouldRetryWithoutOptionalParams(hse.responseBody)) {
+                    OPTIONAL_PARAM_REJECTED.add(pairKey);
+                    includeOptional = false;
+                    if (round == 0) {
+                        workingBody = buildRequestBody(resolved, proto, request, false, false);
+                        attachToolsToRequestBody(workingBody, proto, tools);
+                    } else {
+                        stripOptionalParamsFromBody(workingBody, proto);
+                    }
+                    rawResp = executeRawJsonPostWithKeyRotation(
+                            endpointUrl, workingBody, proto, keyPool, keyStartIdx,
+                            resolved.getExtraHeadersJson(), handle, resolved);
+                } else {
+                    throw hse;
+                }
+            }
+
+            List<AiToolCall> calls = parseToolCallsFromResponse(rawResp, proto);
+            if (calls.isEmpty()) {
+                long elapsed = Math.max(0L, (System.nanoTime() - startNs) / 1_000_000L);
+                AiResponse finalResp = parseNonStreamingResponse(rawResp, proto, resolved, elapsed);
+                if (usedFallback) finalResp = finalResp.withUsedFallback(true);
+                if (!handle.isCancelled() && listener != null) {
+                    emittedAny.set(true);
+                    if (!finalResp.thinking.isEmpty()) listener.onThinking(finalResp.thinking);
+                    if (!finalResp.text.isEmpty()) listener.onDelta(finalResp.text);
+                    listener.onComplete(finalResp);
+                }
+                return;
+            }
+
+            List<String> toolOutputs = new ArrayList<>(calls.size());
+            for (AiToolCall tc : calls) {
+                if (handle.isCancelled()) return;
+                emittedAny.set(true);
+                String stepId = "step_" + (++stepSeq);
+                String argSummary = summarizeToolArgs(tc.argumentsJson);
+                if (listener != null) {
+                    listener.onToolStep(new AiToolStepEvent(
+                            stepId, tc.name, argSummary, AiToolStepEvent.Status.RUNNING, ""));
+                }
+                String outText;
+                try {
+                    outText = executor.execute(tc.name, tc.argumentsJson, handle);
+                    if (outText == null) outText = "";
+                    if (listener != null && !handle.isCancelled()) {
+                        listener.onToolStep(new AiToolStepEvent(
+                                stepId, tc.name, argSummary, AiToolStepEvent.Status.DONE, outText));
+                    }
+                } catch (Throwable toolErr) {
+                    if (handle.isCancelled()) return;
+                    String errMsg = toolErr.getMessage() != null ? toolErr.getMessage() : "Tool execution failed";
+                    outText = "Tool error: " + errMsg;
+                    if (listener != null && !handle.isCancelled()) {
+                        listener.onToolStep(new AiToolStepEvent(
+                                stepId, tc.name, argSummary, AiToolStepEvent.Status.ERROR, errMsg));
+                    }
+                }
+                toolOutputs.add(outText);
+            }
+
+            appendToolExchangeToBody(workingBody, rawResp, proto, calls, toolOutputs);
+        }
+
+        // Max tool rounds reached -> final synthesis without tools
+        if (handle.isCancelled()) return;
+        workingBody.remove("tools");
+        String finalRaw = executeRawJsonPostWithKeyRotation(
+                endpointUrl, workingBody, proto, keyPool, keyStartIdx,
+                resolved.getExtraHeadersJson(), handle, resolved);
+        long elapsed = Math.max(0L, (System.nanoTime() - startNs) / 1_000_000L);
+        AiResponse finalResp = parseNonStreamingResponse(finalRaw, proto, resolved, elapsed);
+        if (usedFallback) finalResp = finalResp.withUsedFallback(true);
+        if (!handle.isCancelled() && listener != null) {
+            emittedAny.set(true);
+            if (!finalResp.thinking.isEmpty()) listener.onThinking(finalResp.thinking);
+            if (!finalResp.text.isEmpty()) listener.onDelta(finalResp.text);
+            listener.onComplete(finalResp);
+        }
+    }
+
+    private static String executeRawJsonPostWithKeyRotation(
+            String url,
+            JsonObject payload,
+            AiProtocol proto,
+            List<String> keyPool,
+            int startIdx,
+            String extraHeadersJson,
+            AiCallHandle handle,
+            AiResolvedModel resolved) throws IOException {
+        IOException lastErr = null;
+        for (int attempt = 0; attempt < keyPool.size(); attempt++) {
+            if (handle != null && handle.isCancelled()) {
+                throw new IOException("Cancelled");
+            }
+            String apiKey = keyPool.get((startIdx + attempt) % keyPool.size());
+            try {
+                return executeRawJsonPost(url, payload, proto, apiKey, extraHeadersJson, handle, resolved);
+            } catch (HttpStatusException hse) {
+                lastErr = hse;
+                if (isKeyFailoverStatus(hse.statusCode) && attempt + 1 < keyPool.size()) {
+                    continue;
+                }
+                if (hse.statusCode == 429 && attempt == keyPool.size() - 1) {
+                    if (!sleepCancellable(1200L, handle)) {
+                        throw new IOException("Cancelled");
+                    }
+                    return executeRawJsonPost(url, payload, proto, apiKey, extraHeadersJson, handle, resolved);
+                }
+                throw hse;
+            }
+        }
+        throw (lastErr != null ? lastErr : new IOException("AI tool request failed"));
+    }
+
+    private static void stripOptionalParamsFromBody(JsonObject body, AiProtocol proto) {
+        if (body == null) return;
+        body.remove("temperature");
+        body.remove("reasoning");
+        body.remove("thinking");
+        body.remove("max_output_tokens");
+        body.remove("stream_options");
+        if (proto == AiProtocol.GEMINI_NATIVE && body.has("generationConfig")
+                && body.get("generationConfig").isJsonObject()) {
+            JsonObject gc = body.getAsJsonObject("generationConfig");
+            gc.remove("temperature");
+            gc.remove("thinkingConfig");
+            gc.remove("maxOutputTokens");
+            if (gc.size() == 0) {
+                body.remove("generationConfig");
+            }
+        }
     }
 
     private static void runSinglePrefetchFallback(
@@ -519,7 +618,8 @@ public final class AiHttpClient {
                             stepId, firstTool.name, summary, AiToolStepEvent.Status.RUNNING, ""));
                 }
                 try {
-                    String out = executor.execute(firstTool.name, GSON.toJson(args));
+                    String out = executor.execute(firstTool.name, GSON.toJson(args), handle);
+                    if (handle.isCancelled()) return;
                     if (listener != null && !handle.isCancelled()) {
                         listener.onToolStep(new AiToolStepEvent(
                                 stepId, firstTool.name, summary, AiToolStepEvent.Status.DONE, out));
@@ -633,24 +733,34 @@ public final class AiHttpClient {
         provider.normalize();
         AiProtocol proto = provider.resolveProtocol();
         List<String> keys = resolveKeyAttempts(provider);
-        String apiKey = keys.get(0);
+        int startIdx = nextKeyStartIndex(provider, keys.size());
         String url = buildModelsEndpointUrl(provider.baseUrl, proto);
 
-        Request.Builder rb = new Request.Builder()
-                .url(url)
-                .header("User-Agent", USER_AGENT)
-                .get();
-        applyAuthHeaders(rb, proto, apiKey);
-        applyExtraHeaders(rb, provider.extraHeadersJson);
+        IOException lastErr = null;
+        for (int attempt = 0; attempt < keys.size(); attempt++) {
+            String apiKey = keys.get((startIdx + attempt) % keys.size());
+            Request.Builder rb = new Request.Builder()
+                    .url(url)
+                    .header("User-Agent", USER_AGENT)
+                    .get();
+            applyAuthHeaders(rb, proto, apiKey);
+            applyExtraHeaders(rb, provider.extraHeadersJson);
 
-        try (Response resp = QUICK_HTTP.newCall(rb.build()).execute()) {
-            String body = resp.body() != null ? resp.body().string() : "";
-            if (!resp.isSuccessful()) {
-                throw new HttpStatusException(
-                        resp.code(), AiProtocolCodec.formatHttpError(resp.code(), body), body, provider.id, "");
+            try (Response resp = QUICK_HTTP.newCall(rb.build()).execute()) {
+                String body = resp.body() != null ? resp.body().string() : "";
+                if (!resp.isSuccessful()) {
+                    HttpStatusException hse = new HttpStatusException(
+                            resp.code(), AiProtocolCodec.formatHttpError(resp.code(), body), body, provider.id, "");
+                    lastErr = hse;
+                    if (isKeyFailoverStatus(hse.statusCode) && attempt + 1 < keys.size()) {
+                        continue;
+                    }
+                    throw hse;
+                }
+                return AiProtocolCodec.parseModelEntriesResponse(body, proto, includeAudioModels);
             }
-            return AiProtocolCodec.parseModelEntriesResponse(body, proto, includeAudioModels);
         }
+        throw (lastErr != null ? lastErr : new IOException("Failed to fetch models"));
     }
 
     /**
@@ -842,6 +952,9 @@ public final class AiHttpClient {
                                 singleObj, proto, contentAcc, thinkingAcc, doneTextFallback,
                                 doneThinkingFallback, usage, completedResponseObj, handle, listener);
                     } else {
+                        if (dataBuf.length() > 512 * 1024) {
+                            dataBuf.setLength(0);
+                        }
                         if (dataBuf.length() > 0) dataBuf.append('\n');
                         dataBuf.append(data);
                         JsonObject joinedObj = AiSseParser.parseSseJsonObject(dataBuf.toString());
@@ -850,6 +963,15 @@ public final class AiHttpClient {
                             completedResponseObj = AiSseParser.handleStreamEvent(
                                     joinedObj, proto, contentAcc, thinkingAcc, doneTextFallback,
                                     doneThinkingFallback, usage, completedResponseObj, handle, listener);
+                        } else if (data.startsWith("{")) {
+                            // If prior dataBuf was malformed garbage, recover cleanly on a standalone JSON event
+                            JsonObject standalone = AiSseParser.parseSseJsonObject(data);
+                            if (standalone != null) {
+                                dataBuf.setLength(0);
+                                completedResponseObj = AiSseParser.handleStreamEvent(
+                                        standalone, proto, contentAcc, thinkingAcc, doneTextFallback,
+                                        doneThinkingFallback, usage, completedResponseObj, handle, listener);
+                            }
                         }
                     }
                     continue;
@@ -1099,11 +1221,18 @@ public final class AiHttpClient {
     }
 
 
-    private static void sleepQuietly(long ms) {
-        try {
-            Thread.sleep(ms);
-        } catch (InterruptedException ie) {
-            Thread.currentThread().interrupt();
+    private static boolean sleepCancellable(long totalMs, AiCallHandle handle) {
+        long deadline = System.nanoTime() + totalMs * 1_000_000L;
+        while (true) {
+            if (handle != null && handle.isCancelled()) return false;
+            long remainingMs = (deadline - System.nanoTime()) / 1_000_000L;
+            if (remainingMs <= 0L) return true;
+            try {
+                Thread.sleep(Math.min(100L, remainingMs));
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
         }
     }
 }

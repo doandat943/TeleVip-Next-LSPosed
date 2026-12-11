@@ -7,7 +7,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
+import com.magiii.televipnext.features.ai.core.AiCallHandle;
 import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiHttpClient;
 import com.magiii.televipnext.features.ai.core.AiToolConnector;
 import com.magiii.televipnext.settings.ui.AiResponseSheet;
 
@@ -16,6 +18,7 @@ import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -23,6 +26,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
+import okhttp3.Call;
+import okhttp3.Dns;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -49,10 +54,42 @@ public final class AiWebSearchClient {
     private static final MediaType JSON_MEDIA = MediaType.get("application/json; charset=utf-8");
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
+    /**
+     * OkHttp {@link Dns} resolver that validates every resolved {@link InetAddress} directly at
+     * connection time, eliminating DNS-rebinding TOCTOU SSRF windows.
+     */
+    public static final Dns SAFE_DNS = hostname -> {
+        if (hostname == null || hostname.trim().isEmpty()) {
+            throw new UnknownHostException("Empty hostname");
+        }
+        String lower = hostname.trim().toLowerCase(Locale.US);
+        if (lower.startsWith("[") && lower.endsWith("]")) {
+            lower = lower.substring(1, lower.length() - 1);
+        }
+        if ("localhost".equals(lower)
+                || lower.endsWith(".localhost")
+                || lower.endsWith(".local")
+                || lower.endsWith(".internal")
+                || "metadata.google.internal".equals(lower)) {
+            throw new UnknownHostException("Local/internal hostnames are blocked for security");
+        }
+        List<InetAddress> addrs = Dns.SYSTEM.lookup(hostname);
+        if (addrs == null || addrs.isEmpty()) {
+            throw new UnknownHostException("Unable to resolve host: " + hostname);
+        }
+        for (InetAddress addr : addrs) {
+            if (isBlockedInetAddress(addr)) {
+                throw new UnknownHostException("Resolved IP is in a blocked private/internal range");
+            }
+        }
+        return addrs;
+    };
+
     private static final OkHttpClient SEARCH_HTTP = new OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(10, TimeUnit.SECONDS)
+            .dns(SAFE_DNS)
             .followRedirects(false)
             .followSslRedirects(false)
             .build();
@@ -307,12 +344,17 @@ public final class AiWebSearchClient {
     }
 
     public static List<SearchSnippet> executeSearch(String query) throws IOException {
+        return executeSearch(query, null);
+    }
+
+    public static List<SearchSnippet> executeSearch(String query, AiCallHandle handle) throws IOException {
         AiToolConnector conn = resolvePrimaryConnector();
         if (conn == null) {
             throw new IOException("No enabled Web Search / MCP tool connector");
         }
         String url = conn.endpointUrl != null ? conn.endpointUrl.trim() : "";
-        validateEndpointWithDns(url);
+        String syntaxErr = validateEndpointUrlSyntax(url);
+        if (syntaxErr != null) throw new IOException(syntaxErr);
 
         String trimmedQuery = query != null ? query.trim() : "";
         if (trimmedQuery.length() > 300) {
@@ -330,8 +372,11 @@ public final class AiWebSearchClient {
         if (conn.apiKey != null && !conn.apiKey.trim().isEmpty()) {
             rb.header("Authorization", "Bearer " + conn.apiKey.trim());
         }
+        AiHttpClient.applyExtraHeaders(rb, conn.extraHeadersJson);
 
-        try (Response resp = SEARCH_HTTP.newCall(rb.build()).execute()) {
+        Call call = SEARCH_HTTP.newCall(rb.build());
+        if (handle != null) handle.attachCall(call);
+        try (Response resp = call.execute()) {
             if (resp.isRedirect()) {
                 throw new IOException("Web search redirects are blocked for security");
             }

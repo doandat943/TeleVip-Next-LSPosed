@@ -5,6 +5,7 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import android.os.Looper;
 
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.messages.MessageStorage;
@@ -38,6 +39,8 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     private static final String TABLE_EDITED = "edited_messages";
     private static final String TABLE_CHAT_NOTES = "chat_notes";
     private static final int MAX_CACHE_ENTRIES = 8192;
+    private static final int MAX_SQL_BIND_ARGS = 500;
+    private static final Object EDIT_WRITE_LOCK = new Object();
 
     private static volatile VaultDatabase instance;
     private static volatile boolean cacheWarmed = false;
@@ -159,7 +162,8 @@ public final class VaultDatabase extends SQLiteOpenHelper {
                 putTimestampCache(c.getInt(0), c.getLong(1), c.getInt(2), c.getLong(3), c.getInt(4) != 0);
             }
             return true;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            logWarn("VaultDatabase.loadRecentTimestampsIntoCache failed", t);
             return false;
         } finally {
             closeQuietly(c);
@@ -174,7 +178,8 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             while (c.moveToNext()) {
                 EDITED_KEYS_CACHE.add(cacheKey(c.getInt(0), c.getLong(1), c.getInt(2)));
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            logWarn("VaultDatabase.loadEditedKeysIntoCache failed", t);
         } finally {
             closeQuietly(c);
         }
@@ -193,10 +198,26 @@ public final class VaultDatabase extends SQLiteOpenHelper {
                 }
             }
             notesCacheWarmed = true;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            logWarn("VaultDatabase.loadChatNotesIntoCache failed", t);
         } finally {
             closeQuietly(c);
         }
+    }
+
+    private static boolean isMainThread() {
+        try {
+            Looper main = Looper.getMainLooper();
+            return main != null && Looper.myLooper() == main;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void logWarn(String msg, Throwable t) {
+        try {
+            Logger.w(msg + (t != null && t.getMessage() != null ? ": " + t.getMessage() : ""));
+        } catch (Throwable ignored) {}
     }
 
     private static String noteCacheKey(int account, long dialogId) {
@@ -209,9 +230,13 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         ChatNote cached = NOTES_CACHE.get(key);
         if (cached != null) return cached;
         if (notesCacheWarmed) return null;
+        warmCacheAsync();
+        if (isMainThread()) {
+            // Never open SQLite synchronously on the UI thread during cold start
+            return null;
+        }
         VaultDatabase db = getInstance();
         if (db == null) return null;
-        warmCacheAsync();
         ChatNote loaded = db.getNoteSync(account, dialogId);
         if (loaded != null && !loaded.noteText.isEmpty()) {
             NOTES_CACHE.put(key, loaded);
@@ -229,6 +254,10 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         if (EDITED_KEYS_CACHE.contains(key)) return true;
         if (cacheWarmed) return false;
         warmCacheAsync();
+        if (isMainThread()) {
+            // Never open SQLite synchronously on the UI thread during cold start
+            return false;
+        }
         boolean exists = hasEditHistory(account, dialogId, msgId);
         if (exists) EDITED_KEYS_CACHE.add(key);
         return exists;
@@ -251,6 +280,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         if (msgId <= 0 || deletedAtMs <= 0L) return;
         if (DELETED_AT_CACHE.size() > MAX_CACHE_ENTRIES * 2) {
             DELETED_AT_CACHE.clear();
+            cacheWarmed = false;
         }
         if (dialogId != 0L) {
             DELETED_AT_CACHE.putIfAbsent(cacheKey(account, dialogId, msgId), deletedAtMs);
@@ -279,10 +309,10 @@ public final class VaultDatabase extends SQLiteOpenHelper {
 
     public void saveDeletedEntrySync(DeletedEntry entry) {
         if (entry == null || entry.msgId <= 0) return;
-        putTimestampCache(entry.account, entry.dialogId, entry.msgId, entry.deletedAtMs, entry.isChannel);
         try {
             SQLiteDatabase db = getWritableDatabase();
             upsertDeletedEntry(db, entry);
+            putTimestampCache(entry.account, entry.dialogId, entry.msgId, entry.deletedAtMs, entry.isChannel);
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -290,28 +320,38 @@ public final class VaultDatabase extends SQLiteOpenHelper {
 
     public int saveDeletedEntriesBatchSync(List<DeletedEntry> entries) {
         if (entries == null || entries.isEmpty()) return 0;
-        int saved = 0;
+        List<DeletedEntry> applied = new ArrayList<>(entries.size());
         SQLiteDatabase db = null;
         boolean inTx = false;
+        boolean committed = false;
         try {
             db = getWritableDatabase();
             db.beginTransaction();
             inTx = true;
             for (DeletedEntry entry : entries) {
                 if (entry == null || entry.msgId <= 0) continue;
-                putTimestampCache(entry.account, entry.dialogId, entry.msgId, entry.deletedAtMs, entry.isChannel);
                 upsertDeletedEntry(db, entry);
-                saved++;
+                applied.add(entry);
             }
             db.setTransactionSuccessful();
+            committed = true;
         } catch (Throwable t) {
             Logger.e(t);
         } finally {
             if (inTx && db != null) {
-                try { db.endTransaction(); } catch (Throwable ignored) {}
+                try {
+                    db.endTransaction();
+                } catch (Throwable t) {
+                    committed = false;
+                    Logger.e(t);
+                }
             }
         }
-        return saved;
+        if (!committed) return 0;
+        for (DeletedEntry entry : applied) {
+            putTimestampCache(entry.account, entry.dialogId, entry.msgId, entry.deletedAtMs, entry.isChannel);
+        }
+        return applied.size();
     }
 
     private static void upsertDeletedEntry(SQLiteDatabase db, DeletedEntry entry) {
@@ -663,72 +703,99 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         String safeDialog = dialogTitle != null ? dialogTitle : "";
         long ts = editedAtMs > 0L ? editedAtMs : System.currentTimeMillis();
 
-        Cursor c = null;
-        try {
-            SQLiteDatabase db = getWritableDatabase();
-            int latestVersion = 0;
-            String latestOld = null;
-            String latestCurr = null;
-            c = db.rawQuery("SELECT version, old_text, current_text FROM " + TABLE_EDITED
-                            + " WHERE account = ? AND dialog_id = ? AND msg_id = ?"
-                            + " ORDER BY version DESC LIMIT 1",
-                    new String[]{String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)});
-            if (c.moveToFirst()) {
-                latestVersion = c.getInt(0);
-                latestOld = c.getString(1);
-                latestCurr = c.getString(2);
-            }
-            closeQuietly(c);
-            c = null;
+        synchronized (EDIT_WRITE_LOCK) {
+            SQLiteDatabase db = null;
+            boolean inTx = false;
+            boolean committed = false;
+            boolean shouldCacheKey = false;
+            Cursor c = null;
+            try {
+                db = getWritableDatabase();
+                db.beginTransaction();
+                inTx = true;
 
-            if (latestVersion > 0 && oldText.equals(latestOld)) {
-                boolean sameCurr = safeCurr.equals(latestCurr != null ? latestCurr : "");
-                if (sameCurr || safeCurr.isEmpty()) {
-                    // Duplicate observation from another hook; only enrich missing metadata if any
-                    ContentValues patch = new ContentValues();
-                    if (!safeSender.isEmpty()) patch.put("sender_name", safeSender);
-                    if (!safeDialog.isEmpty()) patch.put("dialog_title", safeDialog);
-                    if (senderId != 0L) patch.put("sender_id", senderId);
-                    if (patch.size() > 0) {
+                int latestVersion = 0;
+                String latestOld = null;
+                String latestCurr = null;
+                c = db.rawQuery("SELECT version, old_text, current_text FROM " + TABLE_EDITED
+                                + " WHERE account = ? AND dialog_id = ? AND msg_id = ?"
+                                + " ORDER BY version DESC LIMIT 1",
+                        new String[]{String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)});
+                if (c.moveToFirst()) {
+                    latestVersion = c.getInt(0);
+                    latestOld = c.getString(1);
+                    latestCurr = c.getString(2);
+                }
+                closeQuietly(c);
+                c = null;
+
+                if (latestVersion > 0 && oldText.equals(latestOld)) {
+                    boolean sameCurr = safeCurr.equals(latestCurr != null ? latestCurr : "");
+                    if (sameCurr || safeCurr.isEmpty()) {
+                        // Duplicate observation from another hook; only enrich missing metadata if any
+                        ContentValues patch = new ContentValues();
+                        if (!safeSender.isEmpty()) patch.put("sender_name", safeSender);
+                        if (!safeDialog.isEmpty()) patch.put("dialog_title", safeDialog);
+                        if (senderId != 0L) patch.put("sender_id", senderId);
+                        if (patch.size() > 0) {
+                            db.update(TABLE_EDITED, patch,
+                                    "account = ? AND dialog_id = ? AND msg_id = ? AND version = ?",
+                                    new String[]{String.valueOf(account), String.valueOf(dialogId),
+                                            String.valueOf(msgId), String.valueOf(latestVersion)});
+                        }
+                        db.setTransactionSuccessful();
+                        committed = true;
+                        shouldCacheKey = true;
+                    } else if (latestCurr == null || latestCurr.isEmpty()) {
+                        ContentValues patch = new ContentValues();
+                        patch.put("current_text", safeCurr);
+                        if (!safeSender.isEmpty()) patch.put("sender_name", safeSender);
+                        if (!safeDialog.isEmpty()) patch.put("dialog_title", safeDialog);
+                        if (senderId != 0L) patch.put("sender_id", senderId);
                         db.update(TABLE_EDITED, patch,
                                 "account = ? AND dialog_id = ? AND msg_id = ? AND version = ?",
                                 new String[]{String.valueOf(account), String.valueOf(dialogId),
                                         String.valueOf(msgId), String.valueOf(latestVersion)});
+                        db.setTransactionSuccessful();
+                        committed = true;
+                        shouldCacheKey = true;
                     }
-                    return;
                 }
-                if (latestCurr == null || latestCurr.isEmpty()) {
-                    ContentValues patch = new ContentValues();
-                    patch.put("current_text", safeCurr);
-                    if (!safeSender.isEmpty()) patch.put("sender_name", safeSender);
-                    if (!safeDialog.isEmpty()) patch.put("dialog_title", safeDialog);
-                    if (senderId != 0L) patch.put("sender_id", senderId);
-                    db.update(TABLE_EDITED, patch,
-                            "account = ? AND dialog_id = ? AND msg_id = ? AND version = ?",
-                            new String[]{String.valueOf(account), String.valueOf(dialogId),
-                                    String.valueOf(msgId), String.valueOf(latestVersion)});
-                    return;
+
+                if (!committed) {
+                    ContentValues cv = new ContentValues();
+                    cv.put("account", account);
+                    cv.put("dialog_id", dialogId);
+                    cv.put("msg_id", msgId);
+                    cv.put("version", latestVersion + 1);
+                    cv.put("sender_id", senderId);
+                    cv.put("sender_name", safeSender);
+                    cv.put("dialog_title", safeDialog);
+                    cv.put("old_text", oldText);
+                    cv.put("current_text", safeCurr);
+                    cv.put("edited_at", ts);
+                    cv.put("is_channel", isChannel ? 1 : 0);
+                    db.insertWithOnConflict(TABLE_EDITED, null, cv, SQLiteDatabase.CONFLICT_IGNORE);
+                    db.setTransactionSuccessful();
+                    committed = true;
+                    shouldCacheKey = true;
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            } finally {
+                closeQuietly(c);
+                if (inTx && db != null) {
+                    try {
+                        db.endTransaction();
+                    } catch (Throwable t) {
+                        committed = false;
+                        Logger.e(t);
+                    }
                 }
             }
-
-            ContentValues cv = new ContentValues();
-            cv.put("account", account);
-            cv.put("dialog_id", dialogId);
-            cv.put("msg_id", msgId);
-            cv.put("version", latestVersion + 1);
-            cv.put("sender_id", senderId);
-            cv.put("sender_name", safeSender);
-            cv.put("dialog_title", safeDialog);
-            cv.put("old_text", oldText);
-            cv.put("current_text", safeCurr);
-            cv.put("edited_at", ts);
-            cv.put("is_channel", isChannel ? 1 : 0);
-            db.insertWithOnConflict(TABLE_EDITED, null, cv, SQLiteDatabase.CONFLICT_REPLACE);
-            EDITED_KEYS_CACHE.add(cacheKey(account, dialogId, msgId));
-        } catch (Throwable t) {
-            Logger.e(t);
-        } finally {
-            closeQuietly(c);
+            if (committed && shouldCacheKey) {
+                EDITED_KEYS_CACHE.add(cacheKey(account, dialogId, msgId));
+            }
         }
     }
 
@@ -739,37 +806,53 @@ public final class VaultDatabase extends SQLiteOpenHelper {
      */
     public void saveImportedEditRecordSync(EditedRecord rec) {
         if (rec == null || rec.dialogId == 0L || rec.msgId <= 0 || rec.oldText.isEmpty()) return;
-        try {
-            SQLiteDatabase db = getWritableDatabase();
-            upsertImportedEditRecord(db, rec);
-        } catch (Throwable t) {
-            Logger.e(t);
+        synchronized (EDIT_WRITE_LOCK) {
+            try {
+                SQLiteDatabase db = getWritableDatabase();
+                upsertImportedEditRecord(db, rec);
+                EDITED_KEYS_CACHE.add(cacheKey(rec.account, rec.dialogId, rec.msgId));
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
         }
     }
 
     public int saveImportedEditRecordsBatchSync(List<EditedRecord> records) {
         if (records == null || records.isEmpty()) return 0;
-        int saved = 0;
-        SQLiteDatabase db = null;
-        boolean inTx = false;
-        try {
-            db = getWritableDatabase();
-            db.beginTransaction();
-            inTx = true;
-            for (EditedRecord rec : records) {
-                if (rec == null || rec.dialogId == 0L || rec.msgId <= 0 || rec.oldText.isEmpty()) continue;
-                upsertImportedEditRecord(db, rec);
-                saved++;
+        synchronized (EDIT_WRITE_LOCK) {
+            List<String> keysToCache = new ArrayList<>(records.size());
+            int saved = 0;
+            SQLiteDatabase db = null;
+            boolean inTx = false;
+            boolean committed = false;
+            try {
+                db = getWritableDatabase();
+                db.beginTransaction();
+                inTx = true;
+                for (EditedRecord rec : records) {
+                    if (rec == null || rec.dialogId == 0L || rec.msgId <= 0 || rec.oldText.isEmpty()) continue;
+                    upsertImportedEditRecord(db, rec);
+                    keysToCache.add(cacheKey(rec.account, rec.dialogId, rec.msgId));
+                    saved++;
+                }
+                db.setTransactionSuccessful();
+                committed = true;
+            } catch (Throwable t) {
+                Logger.e(t);
+            } finally {
+                if (inTx && db != null) {
+                    try {
+                        db.endTransaction();
+                    } catch (Throwable t) {
+                        committed = false;
+                        Logger.e(t);
+                    }
+                }
             }
-            db.setTransactionSuccessful();
-        } catch (Throwable t) {
-            Logger.e(t);
-        } finally {
-            if (inTx && db != null) {
-                try { db.endTransaction(); } catch (Throwable ignored) {}
-            }
+            if (!committed) return 0;
+            EDITED_KEYS_CACHE.addAll(keysToCache);
+            return saved;
         }
-        return saved;
     }
 
     private static void upsertImportedEditRecord(SQLiteDatabase db, EditedRecord rec) {
@@ -805,7 +888,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
                                     new String[]{String.valueOf(rec.account), String.valueOf(rec.dialogId),
                                             String.valueOf(rec.msgId), String.valueOf(v)});
                         }
-                        EDITED_KEYS_CACHE.add(cacheKey(rec.account, rec.dialogId, rec.msgId));
                         return;
                     }
                 }
@@ -828,7 +910,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         cv.put("edited_at", rec.editedAtMs > 0L ? rec.editedAtMs : System.currentTimeMillis());
         cv.put("is_channel", rec.isChannel ? 1 : 0);
         db.insertWithOnConflict(TABLE_EDITED, null, cv, SQLiteDatabase.CONFLICT_IGNORE);
-        EDITED_KEYS_CACHE.add(cacheKey(rec.account, rec.dialogId, rec.msgId));
     }
 
     public boolean hasEditHistory(int account, long dialogId, int msgId) {
@@ -1102,10 +1183,10 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         long updated = note.updatedAtMs > 0L ? note.updatedAtMs : now;
         ChatNote clean = new ChatNote(
                 note.account, note.dialogId, note.dialogTitle, trimmed, note.pinned, created, updated);
-        NOTES_CACHE.put(noteCacheKey(clean.account, clean.dialogId), clean);
         try {
             SQLiteDatabase db = getWritableDatabase();
             upsertChatNote(db, clean);
+            NOTES_CACHE.put(noteCacheKey(clean.account, clean.dialogId), clean);
             return true;
         } catch (Throwable t) {
             Logger.e(t);
@@ -1115,9 +1196,10 @@ public final class VaultDatabase extends SQLiteOpenHelper {
 
     public int saveImportedNotesBatchSync(List<ChatNote> notes) {
         if (notes == null || notes.isEmpty()) return 0;
-        int saved = 0;
+        List<ChatNote> applied = new ArrayList<>(notes.size());
         SQLiteDatabase db = null;
         boolean inTx = false;
+        boolean committed = false;
         try {
             db = getWritableDatabase();
             db.beginTransaction();
@@ -1132,18 +1214,27 @@ public final class VaultDatabase extends SQLiteOpenHelper {
                     continue;
                 }
                 upsertChatNote(db, incoming);
-                NOTES_CACHE.put(noteCacheKey(incoming.account, incoming.dialogId), incoming);
-                saved++;
+                applied.add(incoming);
             }
             db.setTransactionSuccessful();
+            committed = true;
         } catch (Throwable t) {
             Logger.e(t);
         } finally {
             if (inTx && db != null) {
-                try { db.endTransaction(); } catch (Throwable ignored) {}
+                try {
+                    db.endTransaction();
+                } catch (Throwable t) {
+                    committed = false;
+                    Logger.e(t);
+                }
             }
         }
-        return saved;
+        if (!committed) return 0;
+        for (ChatNote note : applied) {
+            NOTES_CACHE.put(noteCacheKey(note.account, note.dialogId), note);
+        }
+        return applied.size();
     }
 
     private static ChatNote queryChatNoteInternal(SQLiteDatabase db, int account, long dialogId) {
@@ -1343,13 +1434,19 @@ public final class VaultDatabase extends SQLiteOpenHelper {
 
     private static void appendExcludedDialogsClause(StringBuilder sql, List<String> args, Set<Long> excludedDialogIds) {
         if (excludedDialogIds == null || excludedDialogIds.isEmpty()) return;
+        boolean useBindParams = excludedDialogIds.size() <= MAX_SQL_BIND_ARGS;
         sql.append(" AND dialog_id NOT IN (");
         boolean first = true;
         for (Long id : excludedDialogIds) {
             if (id == null) continue;
             if (!first) sql.append(',');
-            sql.append('?');
-            args.add(String.valueOf(id));
+            if (useBindParams) {
+                sql.append('?');
+                args.add(String.valueOf(id));
+            } else {
+                // Inline primitive long literals when exceeding SQLite's bind-variable budget
+                sql.append(id.longValue());
+            }
             first = false;
         }
         if (first) {

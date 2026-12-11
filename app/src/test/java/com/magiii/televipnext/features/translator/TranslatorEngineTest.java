@@ -1,5 +1,12 @@
 package com.magiii.televipnext.features.translator;
 
+import com.magiii.televipnext.features.ai.core.AiConfig;
+import com.magiii.televipnext.features.ai.core.AiModelEntry;
+import com.magiii.televipnext.features.ai.core.AiModelRef;
+import com.magiii.televipnext.features.ai.core.AiProtocol;
+import com.magiii.televipnext.features.ai.core.AiProvider;
+import com.magiii.televipnext.features.ai.core.AiTaskSlot;
+import com.magiii.televipnext.features.ghost.GhostPeerResolver;
 import com.magiii.televipnext.features.translator.TranslatorConfig.State;
 
 import org.junit.After;
@@ -11,6 +18,8 @@ import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class TranslatorEngineTest {
@@ -25,6 +34,7 @@ public class TranslatorEngineTest {
     public void tearDown() {
         TranslatorEngine.clearCache();
         TranslatorConfig.resetForTests(null);
+        AiConfig.resetForTests(null);
     }
 
     @Test
@@ -202,5 +212,67 @@ public class TranslatorEngineTest {
         List<String> parsed = TranslatorEngine.parseOpenAIBatchArray(
                 "<think>translating carefully...</think>\n```json\n[\"Chào\", \"Khỏe không\"]\n```", 2);
         assertEquals(Arrays.asList("Chào", "Khỏe không"), parsed);
+    }
+
+    @Test
+    public void preparePrivacySafeState_failsClosedForCloudAndAllowsLocalWithoutFallback() {
+        long secretDialogId = GhostPeerResolver.makeEncryptedDialogId(42);
+        long normalDialogId = 123456L;
+
+        // Configure AI platform with a cloud provider and a local Ollama provider
+        AiConfig.State aiState = new AiConfig.State();
+        aiState.blockSecretChats = true;
+
+        AiProvider cloud = AiProvider.createBlank("prov_cloud", AiProtocol.OPENAI_RESPONSES);
+        cloud.name = "Cloud";
+        cloud.baseUrl = "https://api.openai.com/v1";
+        cloud.apiKeys = "sk-test";
+        cloud.enabled = true;
+        cloud.upsertModel(AiModelEntry.create("gpt-4o-mini"));
+
+        AiProvider local = AiProvider.createBlank("prov_local", AiProtocol.OPENAI_RESPONSES);
+        local.name = "Local Ollama";
+        local.baseUrl = "http://127.0.0.1:11434/v1";
+        local.enabled = true;
+        local.upsertModel(AiModelEntry.create("qwen2.5:7b"));
+
+        aiState.providers.add(cloud);
+        aiState.providers.add(local);
+        aiState.taskRoutes.put(AiTaskSlot.FAST_TRANSLATE.id, AiModelRef.of("prov_cloud", "gpt-4o-mini"));
+        AiConfig.resetForTests(aiState);
+
+        // 1. Secret chat + Google/DeepL/Cloud OpenAI MUST return null regardless of autoFallback
+        State google = new State();
+        google.provider = TranslatorConfig.PROVIDER_GOOGLE;
+        google.autoFallback = true;
+        assertNull(TranslatorHooks.preparePrivacySafeState(0, secretDialogId, google));
+
+        State cloudAiNoFallback = new State();
+        cloudAiNoFallback.provider = TranslatorConfig.PROVIDER_OPENAI;
+        cloudAiNoFallback.autoFallback = false;
+        assertNull("Cloud AI with autoFallback=false MUST fail closed on Secret chat",
+                TranslatorHooks.preparePrivacySafeState(0, secretDialogId, cloudAiNoFallback));
+
+        State cloudAiWithFallback = new State();
+        cloudAiWithFallback.provider = TranslatorConfig.PROVIDER_OPENAI;
+        cloudAiWithFallback.autoFallback = true;
+        assertNull("Cloud AI with autoFallback=true MUST NOT fall back to cloud Google on Secret chat",
+                TranslatorHooks.preparePrivacySafeState(0, secretDialogId, cloudAiWithFallback));
+
+        // 2. Normal chat passes through unchanged
+        assertEquals(cloudAiWithFallback,
+                TranslatorHooks.preparePrivacySafeState(0, normalDialogId, cloudAiWithFallback));
+
+        // 3. Secret chat + Local LLM endpoint is allowed ONLY with autoFallback forced to false
+        aiState.taskRoutes.put(AiTaskSlot.FAST_TRANSLATE.id, AiModelRef.of("prov_local", "qwen2.5:7b"));
+        AiConfig.resetForTests(aiState);
+
+        State localReq = new State();
+        localReq.provider = TranslatorConfig.PROVIDER_OPENAI;
+        localReq.autoFallback = true;
+        State safeLocal = TranslatorHooks.preparePrivacySafeState(0, secretDialogId, localReq);
+        assertNotNull(safeLocal);
+        assertEquals(TranslatorConfig.PROVIDER_OPENAI, safeLocal.provider);
+        assertFalse("Local LLM on Secret chat must disable cloud autoFallback", safeLocal.autoFallback);
     }
 }

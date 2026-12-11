@@ -11,11 +11,11 @@ import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiProvider;
 import com.magiii.televipnext.features.ai.core.AiToolConnector;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
+import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.language.Keys;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -93,6 +93,7 @@ public final class SettingsBackupCodec {
         allow(Keys.HidePhone + "Int", ValueType.INT, CAT_PRIVACY);
         allow(Keys.CleanTrackingLinks, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.CleanTrackingLinksData, ValueType.STRING, CAT_PRIVACY);
+        allow(Keys.ClearUrlsCustomRules, ValueType.STRING, CAT_PRIVACY);
         allow(Keys.PrivacyShield, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.PrivacyShieldData, ValueType.STRING, CAT_PRIVACY);
         allow(Keys.BypassPlayStoreRestrictions, ValueType.BOOLEAN, CAT_PRIVACY);
@@ -128,9 +129,14 @@ public final class SettingsBackupCodec {
         allow(Keys.ConfirmSendCall, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.AutoSplitLongMessages, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.AutoSplitLongMessagesData, ValueType.STRING, CAT_MESSAGES);
+        allow(Keys.MessageContextMenu, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.MessageMenuData, ValueType.STRING, CAT_MESSAGES);
+        allow(Keys.KeywordHighlight, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.KeywordHighlightData, ValueType.STRING, CAT_MESSAGES);
+        allow(Keys.AutoReply, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.AutoReplyData, ValueType.STRING, CAT_MESSAGES);
+        allow(Keys.AutoForward, ValueType.BOOLEAN, CAT_MESSAGES);
+        allow(Keys.AutoForwardData, ValueType.STRING, CAT_MESSAGES);
         allow(Keys.NotificationGuard, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.NotificationGuardData, ValueType.STRING, CAT_MESSAGES);
         allow(Keys.ChatUxPack, ValueType.BOOLEAN, CAT_MESSAGES);
@@ -241,8 +247,10 @@ public final class SettingsBackupCodec {
         allow(Keys.FixStuckMentions, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.FixTLError, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.DisableAppLogging, ValueType.BOOLEAN, CAT_OTHER);
+        allow(Keys.PauseTeleVipHooks, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.AutoUpdateCheck, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.AllowNativeClientFeatures, ValueType.BOOLEAN, CAT_OTHER);
+        allow(Keys.TranslatorOutgoingData, ValueType.STRING, CAT_TRANSLATOR);
         allow(Keys.AiActionsData, ValueType.STRING, CAT_TRANSLATOR);
     }
 
@@ -431,7 +439,14 @@ public final class SettingsBackupCodec {
                 settingsObj.addProperty(spec.key, ((Number) raw).intValue());
                 flatCount++;
             } else if (spec.type == ValueType.STRING && raw instanceof String) {
-                settingsObj.addProperty(spec.key, (String) raw);
+                String value = (String) raw;
+                if (Keys.PrivacyShieldData.equals(spec.key) && !includeApiKeys) {
+                    PrivacyShieldConfig.State ps = PrivacyShieldConfig.deserialize(value);
+                    ps.duressPinHash = "";
+                    ps.pausedAccountMask = 0;
+                    value = PrivacyShieldConfig.serialize(ps);
+                }
+                settingsObj.addProperty(spec.key, value);
                 flatCount++;
             }
         }
@@ -649,7 +664,23 @@ public final class SettingsBackupCodec {
 
         int applied = 0;
         for (Map.Entry<String, Object> e : parsed.flatSettings.entrySet()) {
-            writes.put(e.getKey(), e.getValue());
+            Object value = e.getValue();
+            if (!resetFirst && Keys.PrivacyShieldData.equals(e.getKey()) && value instanceof String) {
+                Object existingRaw = cur.get(Keys.PrivacyShieldData);
+                if (existingRaw instanceof String && !((String) existingRaw).trim().isEmpty()) {
+                    PrivacyShieldConfig.State curPs = PrivacyShieldConfig.deserialize((String) existingRaw);
+                    PrivacyShieldConfig.State incPs = PrivacyShieldConfig.deserialize((String) value);
+                    if ((incPs.duressPinHash == null || incPs.duressPinHash.isEmpty())
+                            && curPs.duressPinHash != null && !curPs.duressPinHash.isEmpty()) {
+                        incPs.duressPinHash = curPs.duressPinHash;
+                    }
+                    if ((incPs.pausedAccountMask & 0x0F) == 0 && (curPs.pausedAccountMask & 0x0F) != 0) {
+                        incPs.pausedAccountMask = curPs.pausedAccountMask;
+                    }
+                    value = PrivacyShieldConfig.serialize(incPs);
+                }
+            }
+            writes.put(e.getKey(), value);
             removals.remove(e.getKey());
             applied++;
         }
@@ -740,10 +771,6 @@ public final class SettingsBackupCodec {
         }
 
         return new ApplyPlan(writes, removals, applied);
-    }
-
-    public static Set<String> getAllowlistedFlatKeys() {
-        return Collections.unmodifiableSet(ALLOWLIST.keySet());
     }
 
     // =========================================================================

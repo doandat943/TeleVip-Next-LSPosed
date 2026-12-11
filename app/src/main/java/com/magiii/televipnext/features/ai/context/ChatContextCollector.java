@@ -92,11 +92,13 @@ public final class ChatContextCollector {
         int budget = maxChars > 500 ? maxChars : DEFAULT_MAX_CHARS;
 
         List<String> lines = new ArrayList<>(chronologicalEntries.size());
+        List<ChatEntry> validEntries = new ArrayList<>(chronologicalEntries.size());
         for (ChatEntry e : chronologicalEntries) {
             if (e == null) continue;
             String cleaned = sanitizeSingleMessage(e.text);
             if (cleaned.isEmpty()) continue;
             lines.add("[#" + e.msgId + "] " + e.sender + ": " + cleaned);
+            validEntries.add(e);
         }
         if (lines.isEmpty()) {
             return new CollectedBatch(Collections.emptyList(), false, "");
@@ -122,8 +124,8 @@ public final class ChatContextCollector {
         }
 
         List<ChatEntry> kept = truncated
-                ? chronologicalEntries.subList(Math.min(startIdx, chronologicalEntries.size()), chronologicalEntries.size())
-                : chronologicalEntries;
+                ? validEntries.subList(startIdx, validEntries.size())
+                : validEntries;
         return new CollectedBatch(new ArrayList<>(kept), truncated, sb.toString());
     }
 
@@ -222,7 +224,8 @@ public final class ChatContextCollector {
     }
 
     private static List<ChatEntry> queryMessages(int account, long dialogId, String whereOrderLimit) {
-        List<ChatEntry> entries = new ArrayList<>();
+        final Object entriesLock = new Object();
+        final List<ChatEntry> entries = new ArrayList<>();
         Map<Long, String> senderCache = new HashMap<>();
         MessagesController mc = null;
         try {
@@ -233,7 +236,9 @@ public final class ChatContextCollector {
         runOnStorageQueue(account, db -> {
             String[] tables = new String[]{"messages_v2", "messages_topics"};
             for (String table : tables) {
-                if (!entries.isEmpty()) break;
+                synchronized (entriesLock) {
+                    if (!entries.isEmpty()) break;
+                }
                 SQLiteCursor cursor = null;
                 try {
                     String sql = "SELECT data, mid, date FROM " + table + " " + whereOrderLimit + ";";
@@ -252,7 +257,9 @@ public final class ChatContextCollector {
                             String text = msg.getMessage();
                             if (text == null || text.trim().isEmpty()) continue;
                             String sender = resolveSenderName(controller, senderCache, msg, dialogId);
-                            entries.add(new ChatEntry(mid, sender, text, dateSec));
+                            synchronized (entriesLock) {
+                                entries.add(new ChatEntry(mid, sender, text, dateSec));
+                            }
                         } catch (Throwable ignored) {
                         } finally {
                             try { data.reuse(); } catch (Throwable ignored) {}
@@ -265,9 +272,14 @@ public final class ChatContextCollector {
             }
         });
 
+        // Snapshot safely under lock so a storageQueue timeout never causes ConcurrentModificationException
+        List<ChatEntry> snapshot;
+        synchronized (entriesLock) {
+            snapshot = new ArrayList<>(entries);
+        }
         // Reverse from DESC query order to chronological (oldest -> newest)
-        Collections.reverse(entries);
-        return entries;
+        Collections.reverse(snapshot);
+        return snapshot;
     }
 
     private interface DbWork {

@@ -9,9 +9,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
-import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -52,6 +50,8 @@ import java.util.Collections;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Chat &amp; Unread Catch-up Summarizer hooks:
@@ -70,6 +70,11 @@ public final class AiChatCatchupHooks {
     public static final int ID_AI_CATCHUP = -115;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "tv-ai-catchup");
+        t.setDaemon(true);
+        return t;
+    });
     private static final Set<Class<?>> HOOKED_LISTENERS = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private static volatile WeakReference<Object> lastActiveChatFragRef;
     private static volatile boolean initialized = false;
@@ -217,10 +222,17 @@ public final class AiChatCatchupHooks {
         }
 
         // Probe unread count asynchronously then show the Catch-up configuration sheet
-        new Thread(() -> {
+        final WeakReference<Activity> actRef = new WeakReference<>(activity);
+        final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
+        EXECUTOR.execute(() -> {
             ChatContextCollector.UnreadInfo unread = ChatContextCollector.queryUnreadInfo(account, dialogId);
-            MAIN.post(() -> showCatchupConfigSheet(activity, chatFrag, account, dialogId, unread, preferUnread));
-        }, "tv-ai-unread-probe").start();
+            MAIN.post(() -> {
+                Activity a = actRef.get();
+                if (a != null && !a.isFinishing()) {
+                    showCatchupConfigSheet(a, chatRef.get(), account, dialogId, unread, preferUnread);
+                }
+            });
+        });
     }
 
     private static void showCatchupConfigSheet(
@@ -350,7 +362,9 @@ public final class AiChatCatchupHooks {
             int range,
             String style,
             String focusQuestion) {
-        new Thread(() -> {
+        final WeakReference<Activity> actRef = new WeakReference<>(activity);
+        final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
+        EXECUTOR.execute(() -> {
             ChatContextCollector.CollectedBatch batch = (range == 0)
                     ? ChatContextCollector.collectUnreadMessages(
                             account, dialogId, 300, ChatContextCollector.DEFAULT_MAX_CHARS)
@@ -358,8 +372,12 @@ public final class AiChatCatchupHooks {
                             account, dialogId, range, ChatContextCollector.DEFAULT_MAX_CHARS);
 
             if (batch.entries.isEmpty() || TextUtils.isEmpty(batch.formattedTranscript)) {
-                MAIN.post(() -> Toast.makeText(
-                        activity, Translator.get(Keys.AiCatchupNoMessages), Toast.LENGTH_SHORT).show());
+                MAIN.post(() -> {
+                    Activity a = actRef.get();
+                    if (a != null && !a.isFinishing()) {
+                        Toast.makeText(a, Translator.get(Keys.AiCatchupNoMessages), Toast.LENGTH_SHORT).show();
+                    }
+                });
                 return;
             }
 
@@ -372,6 +390,9 @@ public final class AiChatCatchupHooks {
                     batch.entries.size(), estKTokens);
 
             MAIN.post(() -> {
+                Activity a = actRef.get();
+                if (a == null || a.isFinishing()) return;
+                Object frag = chatRef.get();
                 AiResponseSheet.LaunchSpec spec = AiResponseSheet.LaunchSpec.builder()
                         .title(Translator.get(Keys.AiCatchupTitle))
                         .subtitle(subtitle)
@@ -382,15 +403,16 @@ public final class AiChatCatchupHooks {
                         .addMessage(AiMessage.user(usr))
                         .dialogId(dialogId)
                         .onCitationClick(msgId -> {
-                            if (chatFrag != null) {
-                                new ChatActivity(chatFrag).scrollToMessageId(msgId, 0, true, 0, true, 0);
+                            Object cf = chatRef.get();
+                            if (cf != null) {
+                                new ChatActivity(cf).scrollToMessageId(msgId, 0, true, 0, true, 0);
                             }
                         })
-                        .onInsertToComposer(result -> AiMessageMenuHooks.insertIntoComposer(chatFrag, dialogId, result))
+                        .onInsertToComposer(result -> AiMessageMenuHooks.insertIntoComposer(frag, dialogId, result))
                         .build();
-                AiResponseSheet.show(activity, spec);
+                AiResponseSheet.show(a, spec);
             });
-        }, "tv-ai-catchup").start();
+        });
     }
 
     private static Object resolveEnclosingChatActivity(Object listener) {

@@ -2,6 +2,7 @@ package com.magiii.televipnext.core.config;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
+import android.os.Looper;
 
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.logging.Logger;
@@ -15,10 +16,10 @@ public class ConfigPreferences {
 
     public static final String PREFS_NAME = "TeleVipNext";
 
-    private static SharedPreferences sharedPreferences;
+    private static volatile SharedPreferences sharedPreferences;
 
 
-    public static void init(){
+    public static void init() {
         sharedPreferences = ApplicationLoaderHook.getApplicationContext().getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE);
     }
 
@@ -27,91 +28,101 @@ public class ConfigPreferences {
     }
 
     public static boolean contains(String key) {
-        return sharedPreferences != null && key != null && sharedPreferences.contains(key);
+        SharedPreferences sp = sharedPreferences;
+        return sp != null && key != null && sp.contains(key);
     }
 
     public static boolean getBoolean(String key) {
-        if (sharedPreferences == null) return false;
+        SharedPreferences sp = sharedPreferences;
+        if (sp == null) return false;
         try {
-            return sharedPreferences.getBoolean(key, false);
+            return sp.getBoolean(key, false);
         } catch (ClassCastException e) {
-            sharedPreferences.edit().remove(key).apply();
+            sp.edit().remove(key).apply();
             return false;
         }
     }
 
     public static void putBoolean(String key, boolean b) {
-        if (sharedPreferences == null) return;
+        SharedPreferences sp = sharedPreferences;
+        if (sp == null) return;
         try {
-            sharedPreferences.edit().putBoolean(key, b).apply();
+            sp.edit().putBoolean(key, b).apply();
         } catch (ClassCastException e) {
-            sharedPreferences.edit().remove(key).apply();
+            sp.edit().remove(key).apply();
         }
     }
+
     public static int getInt(String key) {
-        if (sharedPreferences == null) return 0;
+        SharedPreferences sp = sharedPreferences;
+        if (sp == null) return 0;
         try {
-            return sharedPreferences.getInt(key, 0);
+            return sp.getInt(key, 0);
         } catch (ClassCastException e) {
-            sharedPreferences.edit().remove(key).apply();
+            sp.edit().remove(key).apply();
             return 0;
         }
     }
 
     public static void putInt(String key, int var) {
-        if (sharedPreferences == null) return;
+        SharedPreferences sp = sharedPreferences;
+        if (sp == null) return;
         try {
-            sharedPreferences.edit().putInt(key, var).apply();
+            sp.edit().putInt(key, var).apply();
         } catch (ClassCastException e) {
-            sharedPreferences.edit().remove(key).apply();
+            sp.edit().remove(key).apply();
         }
     }
 
     public static long getLong(String key) {
-        if (sharedPreferences == null) return 0L;
+        SharedPreferences sp = sharedPreferences;
+        if (sp == null) return 0L;
         try {
-            return sharedPreferences.getLong(key, 0L);
+            return sp.getLong(key, 0L);
         } catch (ClassCastException e) {
-            sharedPreferences.edit().remove(key).apply();
+            sp.edit().remove(key).apply();
             return 0L;
         }
     }
 
     public static void putLong(String key, long val) {
-        if (sharedPreferences == null) return;
+        SharedPreferences sp = sharedPreferences;
+        if (sp == null) return;
         try {
-            sharedPreferences.edit().putLong(key, val).apply();
+            sp.edit().putLong(key, val).apply();
         } catch (ClassCastException e) {
-            sharedPreferences.edit().remove(key).apply();
+            sp.edit().remove(key).apply();
         }
     }
 
     public static String getString(String key) {
-        if (sharedPreferences == null) return null;
+        SharedPreferences sp = sharedPreferences;
+        if (sp == null) return null;
         try {
-            return sharedPreferences.getString(key, null);
+            return sp.getString(key, null);
         } catch (ClassCastException e) {
-
-            sharedPreferences.edit().remove(key).apply();
+            sp.edit().remove(key).apply();
             return null;
         }
     }
 
     public static void putString(String key, String v) {
-        if (sharedPreferences == null) return;
+        SharedPreferences sp = sharedPreferences;
+        if (sp == null) return;
         try {
-            sharedPreferences.edit().putString(key, v).apply();
+            sp.edit().putString(key, v).apply();
         } catch (ClassCastException e) {
-            sharedPreferences.edit().remove(key).apply();
+            sp.edit().remove(key).apply();
         }
     }
 
-    public static void remove(String key){
-        if (sharedPreferences == null) return;
+    public static void remove(String key) {
+        SharedPreferences sp = sharedPreferences;
+        if (sp == null) return;
         try {
             if (key == null) return;
-            sharedPreferences.edit().remove(key).apply();
-        } catch (Throwable t){
+            sp.edit().remove(key).apply();
+        } catch (Throwable t) {
             Logger.e(t);
         }
     }
@@ -120,9 +131,10 @@ public class ConfigPreferences {
      * Returns an immutable point-in-time snapshot of all entries stored in {@code TeleVipNext} prefs.
      */
     public static Map<String, Object> getAllSnapshot() {
-        if (sharedPreferences == null) return Collections.emptyMap();
+        SharedPreferences sp = sharedPreferences;
+        if (sp == null) return Collections.emptyMap();
         try {
-            Map<String, ?> all = sharedPreferences.getAll();
+            Map<String, ?> all = sp.getAll();
             if (all == null || all.isEmpty()) return Collections.emptyMap();
             return new LinkedHashMap<>(all);
         } catch (Throwable t) {
@@ -134,11 +146,13 @@ public class ConfigPreferences {
     /**
      * Atomically removes {@code keysToRemove} and writes typed {@code values} ({@link Boolean},
      * {@link Integer}, or {@link String}) in a single {@link SharedPreferences.Editor} transaction.
+     * Uses non-blocking {@code apply()} on the main/UI thread and synchronous {@code commit()} off-main.
      */
     public static boolean applyBatch(Map<String, Object> values, Set<String> keysToRemove) {
-        if (sharedPreferences == null) return false;
+        SharedPreferences sp = sharedPreferences;
+        if (sp == null) return false;
         try {
-            SharedPreferences.Editor editor = sharedPreferences.edit();
+            SharedPreferences.Editor editor = sp.edit();
             if (keysToRemove != null) {
                 for (String key : keysToRemove) {
                     if (key != null) editor.remove(key);
@@ -158,9 +172,22 @@ public class ConfigPreferences {
                     }
                 }
             }
+            if (isOnMainThread()) {
+                editor.apply();
+                return true;
+            }
             return editor.commit();
         } catch (Throwable t) {
             Logger.e(t);
+            return false;
+        }
+    }
+
+    private static boolean isOnMainThread() {
+        try {
+            Looper main = Looper.getMainLooper();
+            return main != null && Looper.myLooper() == main;
+        } catch (Throwable ignored) {
             return false;
         }
     }

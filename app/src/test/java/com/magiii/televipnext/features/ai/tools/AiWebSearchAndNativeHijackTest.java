@@ -11,6 +11,7 @@ import com.magiii.televipnext.features.ai.hooks.NativeTelegramAiHooks;
 
 import org.junit.Test;
 
+import java.net.UnknownHostException;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -174,5 +175,43 @@ public class AiWebSearchAndNativeHijackTest {
         assertEquals(2, gemBody.getAsJsonArray("contents").size());
         assertTrue(gemBody.getAsJsonArray("contents").get(1).getAsJsonObject()
                 .getAsJsonArray("parts").get(0).getAsJsonObject().has("functionResponse"));
+    }
+
+    @Test
+    public void mcpMultiLineSseSafeDnsAndGeminiArraySchemaSanitizationWork() throws Exception {
+        // Multi-line SSE data payload reassembled cleanly
+        String multiLineSse = "event: message\n"
+                + "data: {\"jsonrpc\":\"2.0\",\"id\":1,\n"
+                + "data: \"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Multiline OK\"}]}}\n\n";
+        String extracted = AiMcpClient.extractJsonPayloadFromHttpBody(multiLineSse, "text/event-stream");
+        assertEquals("Multiline OK", AiMcpClient.parseToolsCallResponse(extracted));
+
+        // SAFE_DNS rejects loopback/private resolutions (anti-DNS-rebinding TOCTOU)
+        boolean blocked = false;
+        try {
+            AiWebSearchClient.SAFE_DNS.lookup("127.0.0.1");
+        } catch (UnknownHostException expected) {
+            blocked = true;
+        }
+        assertTrue("SAFE_DNS must reject loopback IP", blocked);
+
+        // Gemini schema sanitization strips $defs and recurses into JsonArray (anyOf/items)
+        AiToolDefinition nestedDef = new AiToolDefinition(
+                "complex_tool",
+                "Complex schema",
+                "{\"type\":\"object\",\"$defs\":{\"x\":{\"type\":\"string\"}},"
+                        + "\"properties\":{\"items\":{\"anyOf\":[{\"type\":\"string\",\"additionalProperties\":false,\"$schema\":\"draft7\"}]}}}");
+        JsonObject gemBody = new JsonObject();
+        gemBody.add("contents", new JsonArray());
+        AiHttpClient.attachToolsToRequestBody(gemBody, AiProtocol.GEMINI_NATIVE, Collections.singletonList(nestedDef));
+        JsonObject params = gemBody.getAsJsonArray("tools").get(0).getAsJsonObject()
+                .getAsJsonArray("functionDeclarations").get(0).getAsJsonObject()
+                .getAsJsonObject("parameters");
+        assertFalse(params.has("$defs"));
+        JsonObject nestedBranch = params.getAsJsonObject("properties")
+                .getAsJsonObject("items")
+                .getAsJsonArray("anyOf").get(0).getAsJsonObject();
+        assertFalse(nestedBranch.has("additionalProperties"));
+        assertFalse(nestedBranch.has("$schema"));
     }
 }

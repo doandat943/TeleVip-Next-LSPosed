@@ -21,10 +21,8 @@ import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.io.File;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.List;
@@ -126,6 +124,7 @@ public final class AiComposerCopilotHooks {
     private static void handleOutgoingVoiceDictation(File audioFile, int account, long dialogId) {
         showShortToast(Translator.get(Keys.AiVoiceDictatingToast));
         EXECUTOR.execute(() -> {
+            boolean succeeded = false;
             try {
                 Activity act = Utils.getCurrentActivity();
                 File cacheDir = act != null ? act.getCacheDir() : audioFile.getParentFile();
@@ -133,6 +132,7 @@ public final class AiComposerCopilotHooks {
                 if (res != null && !TextUtils.isEmpty(res.transcript)) {
                     AiMessageMenuHooks.insertIntoComposer(null, dialogId, res.transcript);
                     showShortToast(Translator.get(Keys.AiVoiceDictatedReady));
+                    succeeded = true;
                 } else {
                     showShortToast(Translator.get(Keys.AiVoiceEmptyResult));
                 }
@@ -141,18 +141,23 @@ public final class AiComposerCopilotHooks {
                 showShortToast(String.format(Locale.US, Translator.get(Keys.AiErrorPrefix),
                         t.getMessage() != null ? t.getMessage() : "Error"));
             } finally {
-                // Safely delete the discarded voice draft if inside app cache
-                try {
-                    Activity act = Utils.getCurrentActivity();
-                    if (act != null && act.getCacheDir() != null) {
-                        String cacheCanon = act.getCacheDir().getCanonicalPath();
-                        String fileCanon = audioFile.getCanonicalPath();
-                        if (fileCanon.startsWith(cacheCanon)) {
-                            //noinspection ResultOfMethodCallIgnored
-                            audioFile.delete();
+                // ONLY delete the temporary voice cache file after successful transcription!
+                // On error or empty transcript, keep the audio intact so the user never loses a recording.
+                if (succeeded) {
+                    try {
+                        Activity act = Utils.getCurrentActivity();
+                        if (act != null && act.getCacheDir() != null) {
+                            String cacheCanon = act.getCacheDir().getCanonicalPath();
+                            String cachePrefix = cacheCanon.endsWith(File.separator)
+                                    ? cacheCanon : (cacheCanon + File.separator);
+                            String fileCanon = audioFile.getCanonicalPath();
+                            if (fileCanon.startsWith(cachePrefix)) {
+                                //noinspection ResultOfMethodCallIgnored
+                                audioFile.delete();
+                            }
                         }
-                    }
-                } catch (Throwable ignored) {}
+                    } catch (Throwable ignored) {}
+                }
             }
         });
     }

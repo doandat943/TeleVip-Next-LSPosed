@@ -1,14 +1,20 @@
 package com.magiii.televipnext.core.config;
 
+import android.content.Context;
+
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.ghost.HidePhone;
+import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.ui.AlwaysShowDownloads;
 import com.magiii.televipnext.features.ui.AlwaysShowProxy;
+import com.magiii.televipnext.features.ui.CustomFont;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.HideNewChatButton;
 import com.magiii.televipnext.features.ui.LiquidGlass;
+import com.magiii.televipnext.features.ui.PeerBadges;
 import com.magiii.televipnext.features.ui.TelegramAtmosphereHook;
 import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.utils.Utils;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -70,6 +76,13 @@ public final class CoreFeatureCatalog {
                     .build());
 
             reg.register(FeatureSpec.builder(
+                            Keys.CustomMessageTimeFormat, FeatureSpec.Tab.CHATS, Keys.MessagesSettings,
+                            FeatureSpec.ControlKind.SHEET)
+                    .backup(Keys.MessageTimeFormatData, FeatureSpec.BackupType.STRING, SettingsBackupCodec.CAT_MESSAGES)
+                    .liveUiRefresher(MessageTimeModifier::refreshAllVisibleDeletedCells)
+                    .build());
+
+            reg.register(FeatureSpec.builder(
                             Keys.DesignStudioTitle, FeatureSpec.Tab.APPEARANCE, Keys.DesignStudioTitle,
                             FeatureSpec.ControlKind.SHEET)
                     .backup(Keys.DesignEngineData, FeatureSpec.BackupType.STRING, SettingsBackupCodec.CAT_APPEARANCE)
@@ -83,6 +96,23 @@ public final class CoreFeatureCatalog {
                     .liveUiRefresher(() -> {
                         if (LiquidGlass.isSupported()) LiquidGlass.refreshAll();
                     })
+                    .build());
+
+            reg.register(FeatureSpec.builder(
+                            Keys.CustomAppFont, FeatureSpec.Tab.APPEARANCE, Keys.DisplayFormattingSettings,
+                            FeatureSpec.ControlKind.SHEET)
+                    .backup(FeatureSpec.BackupType.BOOLEAN, SettingsBackupCodec.CAT_APPEARANCE)
+                    .liveUiRefresher(() -> {
+                        Context ctx = Utils.getCurrentActivity();
+                        if (ctx != null) CustomFont.reloadLiveAndSweep(ctx);
+                    })
+                    .build());
+
+            reg.register(FeatureSpec.builder(
+                            Keys.PeerBadges, FeatureSpec.Tab.APPEARANCE, Keys.DisplayFormattingSettings,
+                            FeatureSpec.ControlKind.SHEET)
+                    .backup(FeatureSpec.BackupType.BOOLEAN, SettingsBackupCodec.CAT_APPEARANCE)
+                    .liveUiRefresher(PeerBadges::refreshLiveViews)
                     .build());
 
             reg.register(FeatureSpec.builder(

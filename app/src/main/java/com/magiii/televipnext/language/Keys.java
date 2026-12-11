@@ -10,7 +10,6 @@ public class Keys {
     public static final String HideSeen = "HideSeen";
     public static final String HideStoryView = "HideStoryView";
     public static final String HideTyping = "HideTyping";
-    public static final String TelegramPremium = "TelegramPremium";
     public static final String PremiumSettings = "PremiumSettings";
     public static final String LocalPremiumStatus = "LocalPremiumStatus";
     public static final String CustomDefaultFolder = "CustomDefaultFolder";
@@ -1783,8 +1782,6 @@ public class Keys {
     public static final String ChatListUxStyledSearchDesc = "ChatListUxStyledSearchDesc";
     public static final String ChatListUxPreviewButtons = "ChatListUxPreviewButtons";
     public static final String ChatListUxPreviewButtonsDesc = "ChatListUxPreviewButtonsDesc";
-    public static final String ChatListUxPreviewOpen = "ChatListUxPreviewOpen";
-    public static final String ChatListUxPreviewClose = "ChatListUxPreviewClose";
     public static final String ChatListUxLaunchFolderBtn = "ChatListUxLaunchFolderBtn";
     public static final String ChatListUxLaunchFolderAll = "ChatListUxLaunchFolderAll";
     public static final String ChatListUxTypeFoldersBtn = "ChatListUxTypeFoldersBtn";
@@ -1796,7 +1793,6 @@ public class Keys {
     public static final String BottomTabsSideMenuDesc = "BottomTabsSideMenuDesc";
     public static final String SideMenuTitle = "SideMenuTitle";
     public static final String SideMenuSavedMessages = "SideMenuSavedMessages";
-    public static final String SideMenuArchivedChats = "SideMenuArchivedChats";
 
     // Chat & Composer UX Wave 2 (Reactions, Stickers, Declutter, Forward, RTL/LTR, Crop, Special Contacts)
     public static final String ChatUxReactionsStickersSection = "ChatUxReactionsStickersSection";
@@ -1826,11 +1822,9 @@ public class Keys {
     public static final String ChatUxTextDirControl = "ChatUxTextDirControl";
     public static final String ChatUxCropCaptionGuard = "ChatUxCropCaptionGuard";
     public static final String ChatUxCropCaptionGuardDesc = "ChatUxCropCaptionGuardDesc";
-    public static final String ChatUxCropRetryToast = "ChatUxCropRetryToast";
     public static final String SpecialContactsData = "SpecialContactsData";
     public static final String SpecialContactsBtn = "SpecialContactsBtn";
     public static final String SpecialContactsTrack = "SpecialContactsTrack";
-    public static final String SpecialContactsUntrack = "SpecialContactsUntrack";
     public static final String SpecialContactsTrackedToast = "SpecialContactsTrackedToast";
     public static final String SpecialContactsUntrackedToast = "SpecialContactsUntrackedToast";
     public static final String SpecialContactsEmpty = "SpecialContactsEmpty";

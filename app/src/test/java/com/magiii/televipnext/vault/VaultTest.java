@@ -359,6 +359,107 @@ public class VaultTest {
         }
     }
 
+    @Test
+    public void accountStateRoundTripsExtendedJsonFields() throws Exception {
+        AccountState state = new AccountState(
+                Collections.singletonList(-100111L),
+                -1,
+                Collections.emptyMap(),
+                Collections.emptyList(),
+                Collections.emptyList(),
+                "{\"items\":[{\"dialogId\":10,\"msgId\":20}]}",
+                "{\"tracked\":[{\"id\":99,\"name\":\"VIP\"}]}",
+                "{\"aliases\":{\"99\":\"Boss\"}}",
+                "{\"hidden\":{\"10\":[21,22]}}");
+
+        ByteArrayOutputStream zipOut = new ByteArrayOutputStream();
+        VaultBackupCodec.ExportResult exp = VaultBackupCodec.exportToZip(
+                zipOut, Collections.emptyList(), Collections.emptyList(), false, state, 42L, "Tester");
+        // 1 pin + 4 extended JSON stores = 5
+        assertEquals(5, exp.accountStateCount);
+
+        byte[] zipBytes = zipOut.toByteArray();
+        VaultBackupCodec.BackupSummary summary = VaultBackupCodec.inspectFromStream(new ByteArrayInputStream(zipBytes));
+        assertTrue(summary.validFormat);
+        assertEquals(5, summary.accountStateCount);
+
+        VaultBackupCodec.ImportBundle imported = VaultBackupCodec.importFromStream(
+                new ByteArrayInputStream(zipBytes), 0, null);
+        assertTrue(imported.validFormat);
+        assertEquals("{\"items\":[{\"dialogId\":10,\"msgId\":20}]}", imported.accountState.messageBookmarksJson);
+        assertEquals("{\"tracked\":[{\"id\":99,\"name\":\"VIP\"}]}", imported.accountState.specialContactsJson);
+        assertEquals("{\"aliases\":{\"99\":\"Boss\"}}", imported.accountState.localPeerAliasesJson);
+        assertEquals("{\"hidden\":{\"10\":[21,22]}}", imported.accountState.localHiddenMessagesJson);
+    }
+
+    @Test
+    public void twoPhaseStagedImportCommitsDbBeforeMediaAndCleansStaleStagingDirs() throws Exception {
+        File tmpRoot = Files.createTempDirectory("televip_vault_twophase_test").toFile();
+        File srcDir = new File(tmpRoot, "src");
+        File mediaDir = new File(tmpRoot, "media");
+        assertTrue(srcDir.mkdirs());
+        assertTrue(mediaDir.mkdirs());
+
+        try {
+            // Plant an orphaned .vault_import_* directory from a simulated previous crash
+            File staleDir = new File(mediaDir, ".vault_import_stale_999");
+            assertTrue(staleDir.mkdirs());
+            File staleFile = new File(staleDir, "orphan.jpg");
+            try (FileOutputStream fos = new FileOutputStream(staleFile)) {
+                fos.write("orphan".getBytes(StandardCharsets.UTF_8));
+            }
+
+            File srcMedia = new File(srcDir, "acc0_-1002_88.jpg");
+            byte[] mediaBytes = "PHASE_COMMIT_MEDIA".getBytes(StandardCharsets.UTF_8);
+            try (FileOutputStream fos = new FileOutputStream(srcMedia)) {
+                fos.write(mediaBytes);
+            }
+
+            DeletedEntry entry = new DeletedEntry(
+                    0, -1002L, 88, 7L, "Bob", "Room",
+                    "hello", "[Photo]", 1_700_000_000L, 1_700_000_200_000L,
+                    true, null, srcMedia.getAbsolutePath());
+
+            ByteArrayOutputStream zipOut = new ByteArrayOutputStream();
+            VaultBackupCodec.exportToZip(
+                    zipOut, Collections.singletonList(entry), Collections.emptyList(),
+                    true, null, 0L, null, null, true);
+            byte[] zipBytes = zipOut.toByteArray();
+
+            // 1. If DB commit returns false, live mediaDir MUST NOT be mutated and stale staging dir is swept
+            VaultBackupCodec.ImportBundle failedCommit = VaultBackupCodec.importFromStreamWithCommit(
+                    new ByteArrayInputStream(zipBytes), 0, mediaDir, true, bundle -> {
+                        assertEquals(1, bundle.deletedEntries.size());
+                        File plannedTarget = new File(bundle.deletedEntries.get(0).mediaPath);
+                        assertFalse("Live media file must not exist before DB commit succeeds", plannedTarget.exists());
+                        return false;
+                    });
+            assertFalse(failedCommit.validFormat);
+            assertFalse("Stale .vault_import_* dir must be cleaned", staleDir.exists());
+            assertEquals(0, mediaDir.listFiles().length);
+
+            // 2. When DB commit returns true, media is finalized AFTER commit into exact planned path
+            VaultBackupCodec.ImportBundle committed = VaultBackupCodec.importFromStreamWithCommit(
+                    new ByteArrayInputStream(zipBytes), 0, mediaDir, true, bundle -> {
+                        File plannedTarget = new File(bundle.deletedEntries.get(0).mediaPath);
+                        assertFalse("Media must be finalized only after commit returns true", plannedTarget.exists());
+                        return true;
+                    });
+            assertTrue(committed.validFormat);
+            assertEquals(1, committed.mediaRestoredCount);
+            File finalFile = new File(committed.deletedEntries.get(0).mediaPath);
+            assertTrue(finalFile.isFile());
+            assertArrayEquals(mediaBytes, Files.readAllBytes(finalFile.toPath()));
+
+            // 3. No leftover .vault_import_* staging dirs remain
+            for (File child : mediaDir.listFiles()) {
+                assertFalse(child.getName().startsWith(VaultMediaStore.IMPORT_STAGING_PREFIX));
+            }
+        } finally {
+            deleteRecursively(tmpRoot);
+        }
+    }
+
     private static void deleteRecursively(File f) {
         if (f == null || !f.exists()) return;
         File[] children = f.listFiles();

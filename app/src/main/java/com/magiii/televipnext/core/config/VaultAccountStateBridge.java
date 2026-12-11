@@ -1,29 +1,35 @@
 package com.magiii.televipnext.core.config;
 
+import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.features.chats.SpecialContactsStore;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
+import com.magiii.televipnext.features.messages.LocalHiddenMessagesStore;
+import com.magiii.televipnext.features.messages.MessageBookmarksStore;
 import com.magiii.televipnext.features.other.LocalFolderOrder;
 import com.magiii.televipnext.features.other.LocalPinnedChats;
+import com.magiii.televipnext.features.ui.LocalPeerAliasStore;
+import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.vault.VaultModels;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
-import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Runtime bridge connecting the pure {@code vault} package with account-scoped personal state
  * ({@link LocalPinnedChats}, {@link LocalFolderOrder}, {@link DeletedMessagesConfig} exclusions,
- * and {@link MessageFilterConfig} shadow-bans/whitelisted chats) as well as Telegram account owner
- * metadata. Keeping this bridge outside {@code com.magiii.televipnext.vault} preserves strict
- * package layering and zero feature imports in {@code vault}.
+ * {@link MessageFilterConfig} shadow-bans/whitelisted chats, {@link MessageBookmarksStore},
+ * {@link SpecialContactsStore}, {@link LocalPeerAliasStore}, and {@link LocalHiddenMessagesStore})
+ * as well as Telegram account owner metadata. Keeping this bridge outside
+ * {@code com.magiii.televipnext.vault} preserves strict package layering and zero feature imports
+ * in {@code vault}.
  */
 public final class VaultAccountStateBridge {
 
@@ -124,13 +130,75 @@ public final class VaultAccountStateBridge {
             }
         }
 
-        return new VaultModels.AccountState(pins, allIdx > 0 ? allIdx : -1, excluded, bans, whitelist);
+        // Keys.MessageBookmarksData (scoped to this account)
+        String bookmarksJson = "";
+        try {
+            List<MessageBookmarksStore.BookmarkEntry> accBookmarks = MessageBookmarksStore.getForAccount(account);
+            if (!accBookmarks.isEmpty()) {
+                MessageBookmarksStore.State bmState = new MessageBookmarksStore.State();
+                bmState.entries.addAll(accBookmarks);
+                bookmarksJson = MessageBookmarksStore.serialize(bmState);
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+
+        // Keys.SpecialContactsData
+        String specialContactsJson = "";
+        try {
+            SpecialContactsStore.State scState = SpecialContactsStore.load();
+            if (scState != null && (!scState.trackedUserIds.isEmpty() || !scState.events.isEmpty())) {
+                specialContactsJson = SpecialContactsStore.serialize(scState);
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+
+        // Keys.LocalPeerAliasesData
+        String peerAliasesJson = "";
+        try {
+            Map<Long, String> aliases = LocalPeerAliasStore.getAllSnapshot();
+            if (!aliases.isEmpty()) {
+                LocalPeerAliasStore.State aliasState = new LocalPeerAliasStore.State();
+                aliasState.aliases.putAll(aliases);
+                peerAliasesJson = LocalPeerAliasStore.serialize(aliasState);
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+
+        // Keys.LocalHiddenMessagesData (scoped to this account)
+        String hiddenMessagesJson = "";
+        try {
+            String rawHidden = ConfigPreferences.isInitialized()
+                    ? ConfigPreferences.getString(Keys.LocalHiddenMessagesData)
+                    : null;
+            if (rawHidden != null && !rawHidden.trim().isEmpty()) {
+                LocalHiddenMessagesStore.State allHidden = LocalHiddenMessagesStore.deserialize(rawHidden);
+                LocalHiddenMessagesStore.State scopedHidden = new LocalHiddenMessagesStore.State();
+                String accPrefix = account + ":";
+                for (String key : allHidden.keys) {
+                    if (key != null && key.startsWith(accPrefix)) {
+                        scopedHidden.keys.add(key);
+                    }
+                }
+                if (!scopedHidden.keys.isEmpty()) {
+                    hiddenMessagesJson = LocalHiddenMessagesStore.serialize(scopedHidden);
+                }
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+
+        return new VaultModels.AccountState(
+                pins, allIdx > 0 ? allIdx : -1, excluded, bans, whitelist,
+                bookmarksJson, specialContactsJson, peerAliasesJson, hiddenMessagesJson);
     }
 
     /**
      * Applies an imported {@link VaultModels.AccountState} into {@code targetAccount}, automatically
-     * remapping per-account local pins and folder order onto {@code targetAccount}'s slot and merging
-     * per-chat/per-user lists without clobbering existing entries.
+     * remapping per-account local pins, folder order, bookmarks, and hidden messages onto
+     * {@code targetAccount}'s slot and merging per-chat/per-user lists without clobbering existing entries.
      */
     public static ApplyOutcome applyForAccount(int targetAccount, VaultModels.AccountState state) {
         if (state == null || state.isEmpty()) {
@@ -212,6 +280,97 @@ public final class VaultAccountStateBridge {
 
             if (filterChanged) {
                 MessageFilterConfig.saveState(filterCopy);
+            }
+        }
+
+        // Merge Message Bookmarks (remapped onto targetAccount)
+        if (!state.messageBookmarksJson.isEmpty()) {
+            try {
+                MessageBookmarksStore.State incoming = MessageBookmarksStore.deserialize(state.messageBookmarksJson);
+                if (!incoming.entries.isEmpty()) {
+                    MessageBookmarksStore.State existing = MessageBookmarksStore.load();
+                    Set<String> existingKeys = new LinkedHashSet<>();
+                    for (MessageBookmarksStore.BookmarkEntry e : existing.entries) {
+                        existingKeys.add(e.account + ":" + e.dialogId + ":" + e.messageId);
+                    }
+                    boolean changed = false;
+                    for (MessageBookmarksStore.BookmarkEntry e : incoming.entries) {
+                        String key = targetAccount + ":" + e.dialogId + ":" + e.messageId;
+                        if (existingKeys.add(key)) {
+                            existing.entries.add(new MessageBookmarksStore.BookmarkEntry(
+                                    targetAccount, e.dialogId, e.messageId,
+                                    e.chatTitle, e.senderName, e.snippet, e.savedAtMs));
+                            applied++;
+                            changed = true;
+                        }
+                    }
+                    while (existing.entries.size() > MessageBookmarksStore.MAX_BOOKMARKS) {
+                        existing.entries.remove(existing.entries.size() - 1);
+                    }
+                    if (changed) {
+                        MessageBookmarksStore.save(existing);
+                    }
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+
+        // Merge Special Contacts (tracked users + initial snapshots)
+        if (!state.specialContactsJson.isEmpty()) {
+            try {
+                SpecialContactsStore.State incoming = SpecialContactsStore.deserialize(state.specialContactsJson);
+                for (Long uid : incoming.trackedUserIds) {
+                    if (uid == null || uid <= 0L || SpecialContactsStore.isTracked(uid)) continue;
+                    SpecialContactsStore.Snapshot snap = incoming.lastSnapshots.get(uid);
+                    String name = snap != null ? snap.name : "";
+                    String username = snap != null ? snap.username : "";
+                    if (SpecialContactsStore.toggleTracked(uid, name, username)) {
+                        applied++;
+                    }
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+
+        // Merge Local Peer Aliases
+        if (!state.localPeerAliasesJson.isEmpty()) {
+            try {
+                LocalPeerAliasStore.State incoming = LocalPeerAliasStore.deserialize(state.localPeerAliasesJson);
+                for (Map.Entry<Long, String> e : incoming.aliases.entrySet()) {
+                    if (e.getKey() != null && e.getKey() != 0L
+                            && e.getValue() != null && !e.getValue().trim().isEmpty()) {
+                        if (LocalPeerAliasStore.setAlias(e.getKey(), e.getValue())) {
+                            applied++;
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+
+        // Merge Local Hidden Messages (remapped onto targetAccount)
+        if (!state.localHiddenMessagesJson.isEmpty()) {
+            try {
+                LocalHiddenMessagesStore.State incoming =
+                        LocalHiddenMessagesStore.deserialize(state.localHiddenMessagesJson);
+                for (String key : incoming.keys) {
+                    if (key == null || key.isEmpty()) continue;
+                    String[] parts = key.split(":");
+                    if (parts.length != 3) continue;
+                    try {
+                        long did = Long.parseLong(parts[1]);
+                        int mid = Integer.parseInt(parts[2]);
+                        if (did != 0L && mid > 0 && !LocalHiddenMessagesStore.isHidden(targetAccount, did, mid)) {
+                            LocalHiddenMessagesStore.hide(targetAccount, did, mid);
+                            applied++;
+                        }
+                    } catch (NumberFormatException ignored) {}
+                }
+            } catch (Throwable t) {
+                Logger.e(t);
             }
         }
 

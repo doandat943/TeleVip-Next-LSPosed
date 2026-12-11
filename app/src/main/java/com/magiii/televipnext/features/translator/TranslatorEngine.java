@@ -18,6 +18,7 @@ import com.magiii.televipnext.features.translator.TranslatorConfig.State;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -78,6 +79,7 @@ public final class TranslatorEngine {
                     return size() > MAX_CACHE_ENTRIES;
                 }
             });
+    private static final Object CACHE_VER_LOCK = new Object();
     private static volatile int cacheConfigVersion = -1;
 
     private static final class BingSession {
@@ -167,8 +169,12 @@ public final class TranslatorEngine {
 
         int curVer = TranslatorConfig.getVersion() * 31 + AiConfig.getVersion();
         if (cacheConfigVersion != curVer) {
-            TRANSLATION_CACHE.clear();
-            cacheConfigVersion = curVer;
+            synchronized (CACHE_VER_LOCK) {
+                if (cacheConfigVersion != curVer) {
+                    TRANSLATION_CACHE.clear();
+                    cacheConfigVersion = curVer;
+                }
+            }
         }
 
         String rawTarget = !st.targetLangOverride.isEmpty()
@@ -357,7 +363,26 @@ public final class TranslatorEngine {
         for (String line : contextLines) {
             if (line != null) sb.append(line).append('\n');
         }
-        return Integer.toHexString(sb.toString().hashCode());
+        return hashContextHex(sb.toString());
+    }
+
+    private static String hashContextHex(String input) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(input.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(16);
+            for (int i = 0; i < 8 && i < digest.length; i++) {
+                hex.append(String.format(Locale.US, "%02x", digest[i] & 0xFF));
+            }
+            return hex.toString();
+        } catch (Throwable ignored) {
+            long h = 0xcbf29ce484222325L;
+            for (int i = 0; i < input.length(); i++) {
+                h ^= input.charAt(i);
+                h *= 0x100000001b3L;
+            }
+            return Long.toHexString(h);
+        }
     }
 
     private static String cacheKey(String provider, String targetLang, String ctxKey, String text) {
@@ -506,28 +531,28 @@ public final class TranslatorEngine {
     // -------------------------------------------------------------------------
 
     private static List<String> translateBing(List<String> texts, String toLang) throws Exception {
-        BingSession session = acquireBingSession(false);
+        BingSession session = acquireBingSession(null);
         List<String> out = new ArrayList<>(texts.size());
         for (String t : texts) {
             try {
                 out.add(callBingSingle(session, t, toLang));
             } catch (Exception firstErr) {
-                // Token may have expired early; refresh once and retry
-                session = acquireBingSession(true);
+                // Token may have expired early; coalesce refresh under lock and retry once
+                session = acquireBingSession(session);
                 out.add(callBingSingle(session, t, toLang));
             }
         }
         return out;
     }
 
-    private static BingSession acquireBingSession(boolean forceRefresh) throws Exception {
+    private static BingSession acquireBingSession(BingSession failedSession) throws Exception {
         BingSession cur = bingSession;
-        if (!forceRefresh && cur != null && !cur.isExpired()) {
+        if (cur != null && cur != failedSession && !cur.isExpired()) {
             return cur;
         }
         synchronized (BING_LOCK) {
             cur = bingSession;
-            if (!forceRefresh && cur != null && !cur.isExpired()) {
+            if (cur != null && cur != failedSession && !cur.isExpired()) {
                 return cur;
             }
             Request req = new Request.Builder()

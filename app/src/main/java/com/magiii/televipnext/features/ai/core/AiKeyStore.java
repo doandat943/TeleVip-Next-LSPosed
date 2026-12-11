@@ -4,6 +4,8 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
+import com.magiii.televipnext.logging.Logger;
+
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 
@@ -15,7 +17,8 @@ import javax.crypto.spec.GCMParameterSpec;
 /**
  * Encrypts AI API keys at rest using AndroidKeyStore AES-256-GCM ({@code enc:v1:<iv>:<ct>}),
  * falling back gracefully to plaintext on JVM unit tests or restricted host environments
- * where AndroidKeyStore is unavailable.
+ * where AndroidKeyStore is unavailable. Transient KeyStore errors never latch a permanent
+ * broken state, preventing silent API key loss on subsequent saves.
  */
 public final class AiKeyStore {
 
@@ -25,14 +28,11 @@ public final class AiKeyStore {
     private static final String PREFIX = "enc:v1:";
     private static final int GCM_TAG_BITS = 128;
 
-    private static volatile boolean keyStoreBroken = false;
-
     private AiKeyStore() {}
 
     public static String protect(String plaintext) {
         if (plaintext == null || plaintext.isEmpty()) return "";
         if (plaintext.startsWith(PREFIX)) return plaintext;
-        if (keyStoreBroken) return plaintext;
         try {
             SecretKey key = getOrCreateKey();
             if (key == null) return plaintext;
@@ -43,8 +43,8 @@ public final class AiKeyStore {
             String ivB64 = Base64.encodeToString(iv, Base64.NO_WRAP);
             String ctB64 = Base64.encodeToString(ct, Base64.NO_WRAP);
             return PREFIX + ivB64 + ":" + ctB64;
-        } catch (Throwable ignored) {
-            keyStoreBroken = true;
+        } catch (Throwable t) {
+            logWarn("AiKeyStore: protect fell back to plaintext (" + t.getClass().getSimpleName() + ")");
             return plaintext;
         }
     }
@@ -52,7 +52,6 @@ public final class AiKeyStore {
     public static String unprotect(String stored) {
         if (stored == null || stored.isEmpty()) return "";
         if (!stored.startsWith(PREFIX)) return stored;
-        if (keyStoreBroken) return "";
         try {
             String rest = stored.substring(PREFIX.length());
             int colon = rest.indexOf(':');
@@ -65,9 +64,16 @@ public final class AiKeyStore {
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
             byte[] pt = cipher.doFinal(ct);
             return new String(pt, StandardCharsets.UTF_8);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            logWarn("AiKeyStore: unprotect failed (" + t.getClass().getSimpleName() + ")");
             return "";
         }
+    }
+
+    private static void logWarn(String msg) {
+        try {
+            Logger.w(msg);
+        } catch (Throwable ignored) {}
     }
 
     public static boolean isProtected(String value) {

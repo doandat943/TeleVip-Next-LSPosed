@@ -298,6 +298,10 @@ public final class VaultModels {
         public final Map<Long, String> deletedExcludedChats;
         public final List<ShadowBanItem> filterShadowBans;
         public final List<ChatRefItem> filterWhitelistedChats;
+        public final String messageBookmarksJson;
+        public final String specialContactsJson;
+        public final String localPeerAliasesJson;
+        public final String localHiddenMessagesJson;
 
         public AccountState(
                 List<Long> localPinnedDialogs,
@@ -305,6 +309,20 @@ public final class VaultModels {
                 Map<Long, String> deletedExcludedChats,
                 List<ShadowBanItem> filterShadowBans,
                 List<ChatRefItem> filterWhitelistedChats) {
+            this(localPinnedDialogs, localAllChatsIndex, deletedExcludedChats,
+                    filterShadowBans, filterWhitelistedChats, "", "", "", "");
+        }
+
+        public AccountState(
+                List<Long> localPinnedDialogs,
+                int localAllChatsIndex,
+                Map<Long, String> deletedExcludedChats,
+                List<ShadowBanItem> filterShadowBans,
+                List<ChatRefItem> filterWhitelistedChats,
+                String messageBookmarksJson,
+                String specialContactsJson,
+                String localPeerAliasesJson,
+                String localHiddenMessagesJson) {
             this.localPinnedDialogs = localPinnedDialogs != null
                     ? Collections.unmodifiableList(new ArrayList<>(localPinnedDialogs))
                     : Collections.emptyList();
@@ -318,6 +336,10 @@ public final class VaultModels {
             this.filterWhitelistedChats = filterWhitelistedChats != null
                     ? Collections.unmodifiableList(new ArrayList<>(filterWhitelistedChats))
                     : Collections.emptyList();
+            this.messageBookmarksJson = safe(messageBookmarksJson);
+            this.specialContactsJson = safe(specialContactsJson);
+            this.localPeerAliasesJson = safe(localPeerAliasesJson);
+            this.localHiddenMessagesJson = safe(localHiddenMessagesJson);
         }
 
         public static AccountState empty() {
@@ -333,7 +355,11 @@ public final class VaultModels {
                     + (localAllChatsIndex > 0 ? 1 : 0)
                     + deletedExcludedChats.size()
                     + filterShadowBans.size()
-                    + filterWhitelistedChats.size();
+                    + filterWhitelistedChats.size()
+                    + (!messageBookmarksJson.isEmpty() ? 1 : 0)
+                    + (!specialContactsJson.isEmpty() ? 1 : 0)
+                    + (!localPeerAliasesJson.isEmpty() ? 1 : 0)
+                    + (!localHiddenMessagesJson.isEmpty() ? 1 : 0);
         }
     }
 

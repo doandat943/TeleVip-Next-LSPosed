@@ -19,6 +19,10 @@ public final class ReflectHelper {
     private static final ConcurrentHashMap<String, Optional<Field>> FIELD_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Optional<Method>> METHOD_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Optional<Constructor<?>>> CTOR_CACHE = new ConcurrentHashMap<>();
+    private static final Object UNSAFE_LOCK = new Object();
+    private static volatile boolean unsafeInitAttempted = false;
+    private static volatile Object unsafeInstance = null;
+    private static volatile Method unsafeAllocateInstance = null;
 
     private static final Map<Class<?>, Class<?>> PRIMITIVE_TO_WRAPPER = new HashMap<>();
     private static final Map<Class<?>, Class<?>> WRAPPER_TO_PRIMITIVE = new HashMap<>();
@@ -271,6 +275,60 @@ public final class ReflectHelper {
             Object[] safeArgs = args != null ? args : EMPTY_ARGS;
             return findConstructorBestMatch(clazz, getParameterTypes(safeArgs));
         } catch (NoSuchMethodError ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * Allocates an instance of {@code cls} even when R8 has stripped its no-arg constructor:
+     * tries the declared no-arg constructor, then superclass no-arg constructors via
+     * {@link XposedCompat#newInstanceSpecial}, and finally {@code sun.misc.Unsafe.allocateInstance}.
+     */
+    public static Object allocateInstance(Class<?> cls) {
+        if (cls == null) return null;
+        try {
+            Constructor<?> c = cls.getDeclaredConstructor();
+            c.setAccessible(true);
+            return c.newInstance();
+        } catch (Throwable ignored) {}
+        for (Class<?> sup = cls.getSuperclass(); sup != null; sup = sup.getSuperclass()) {
+            try {
+                Constructor<?> superCtor = sup.getDeclaredConstructor();
+                superCtor.setAccessible(true);
+                Object inst = XposedCompat.newInstanceSpecial(superCtor, cls);
+                if (inst != null) return inst;
+            } catch (Throwable ignored) {}
+        }
+        return allocateViaUnsafe(cls);
+    }
+
+    private static Object allocateViaUnsafe(Class<?> cls) {
+        if (!unsafeInitAttempted) {
+            synchronized (UNSAFE_LOCK) {
+                if (!unsafeInitAttempted) {
+                    try {
+                        Class<?> unsafeCls = Class.forName("sun.misc.Unsafe");
+                        Field f = unsafeCls.getDeclaredField("theUnsafe");
+                        f.setAccessible(true);
+                        Object inst = f.get(null);
+                        Method alloc = unsafeCls.getMethod("allocateInstance", Class.class);
+                        unsafeInstance = inst;
+                        unsafeAllocateInstance = alloc;
+                    } catch (Throwable ignored) {
+                        unsafeInstance = null;
+                        unsafeAllocateInstance = null;
+                    } finally {
+                        unsafeInitAttempted = true;
+                    }
+                }
+            }
+        }
+        Object inst = unsafeInstance;
+        Method alloc = unsafeAllocateInstance;
+        if (inst == null || alloc == null) return null;
+        try {
+            return alloc.invoke(inst, cls);
+        } catch (Throwable ignored) {
             return null;
         }
     }

@@ -51,4 +51,25 @@ public class ChatContextCollectorTest {
         assertTrue(usr.contains("<msg_data_"));
         assertTrue(usr.contains("[#10] Alice: hello"));
     }
+
+    @Test
+    public void formatTranscript_keepsEntriesAlignedWhenEmptyMessagesSkipped() {
+        List<ChatContextCollector.ChatEntry> entries = new ArrayList<>();
+        for (int i = 1; i <= 15; i++) {
+            entries.add(new ChatContextCollector.ChatEntry(i * 2 - 1, "Empty", "   ", i * 10));
+            entries.add(new ChatContextCollector.ChatEntry(
+                    i * 2, "User" + i,
+                    "Long valid payload number " + i + " with extra filler characters to exceed budget cleanly",
+                    i * 10 + 1));
+        }
+        ChatContextCollector.CollectedBatch batch = ChatContextCollector.formatTranscript(entries, 550);
+        assertTrue(batch.truncatedByBudget);
+        assertFalse(batch.entries.isEmpty());
+        for (ChatContextCollector.ChatEntry kept : batch.entries) {
+            assertFalse("Kept entries must never include skipped empty messages", kept.text.trim().isEmpty());
+            assertTrue("Formatted transcript must include kept msgId #" + kept.msgId,
+                    batch.formattedTranscript.contains("[#" + kept.msgId + "]"));
+        }
+        assertEquals(30, batch.entries.get(batch.entries.size() - 1).msgId);
+    }
 }

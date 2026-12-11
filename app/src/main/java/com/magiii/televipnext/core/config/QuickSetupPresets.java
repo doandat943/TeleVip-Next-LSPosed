@@ -4,12 +4,13 @@ import com.magiii.televipnext.features.privacy.CleanLinksConfig;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.language.Keys;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
  * Pure-Java one-tap Quick Setup Preset generator (Quiet &amp; Clean / Privacy Fortress).
- * Never touches personal account-scoped Vault state, Hidden Chats, or API credentials.
+ * Never touches personal account-scoped Vault state, Hidden Chats, Duress PIN, or API credentials.
  */
 public final class QuickSetupPresets {
 
@@ -21,8 +22,16 @@ public final class QuickSetupPresets {
     private QuickSetupPresets() {}
 
     public static Map<String, Object> buildPresetValues(Preset preset) {
+        Map<String, Object> current = ConfigPreferences.isInitialized()
+                ? ConfigPreferences.getAllSnapshot()
+                : Collections.emptyMap();
+        return buildPresetValues(preset, current);
+    }
+
+    public static Map<String, Object> buildPresetValues(Preset preset, Map<String, Object> currentPrefs) {
         Map<String, Object> values = new LinkedHashMap<>();
         if (preset == null) return values;
+        Map<String, Object> existing = currentPrefs != null ? currentPrefs : Collections.emptyMap();
 
         if (preset == Preset.QUIET_AND_CLEAN) {
             values.put(Keys.HideSponsoredAds, true);
@@ -32,7 +41,7 @@ public final class QuickSetupPresets {
             values.put(Keys.HideStoriesChatList, true);
             values.put(Keys.DisableAppLogging, true);
 
-            CleanLinksConfig.State links = new CleanLinksConfig.State();
+            CleanLinksConfig.State links = loadExistingCleanLinks(existing);
             links.enabled = true;
             links.cleanIncomingOpen = true;
             links.cleanOutgoingSend = true;
@@ -54,7 +63,8 @@ public final class QuickSetupPresets {
         values.put(Keys.HideTypingMedia, true);
         values.put(Keys.HideStoryView, true);
 
-        PrivacyShieldConfig.State shield = new PrivacyShieldConfig.State();
+        // Preserve existing Privacy Shield state (especially duressPinHash & pausedAccountMask)
+        PrivacyShieldConfig.State shield = loadExistingPrivacyShield(existing);
         shield.enabled = true;
         shield.disableAnalytics = true;
         shield.disableCallDebugUpload = true;
@@ -64,7 +74,7 @@ public final class QuickSetupPresets {
         values.put(Keys.PrivacyShield, true);
         values.put(Keys.PrivacyShieldData, PrivacyShieldConfig.serialize(shield));
 
-        CleanLinksConfig.State links = new CleanLinksConfig.State();
+        CleanLinksConfig.State links = loadExistingCleanLinks(existing);
         links.enabled = true;
         links.cleanIncomingOpen = true;
         links.cleanOutgoingSend = true;
@@ -75,5 +85,21 @@ public final class QuickSetupPresets {
         values.put(Keys.CleanTrackingLinksData, CleanLinksConfig.serialize(links));
 
         return values;
+    }
+
+    private static PrivacyShieldConfig.State loadExistingPrivacyShield(Map<String, Object> existing) {
+        Object raw = existing.get(Keys.PrivacyShieldData);
+        if (raw instanceof String && !((String) raw).trim().isEmpty()) {
+            return PrivacyShieldConfig.deserialize((String) raw);
+        }
+        return new PrivacyShieldConfig.State();
+    }
+
+    private static CleanLinksConfig.State loadExistingCleanLinks(Map<String, Object> existing) {
+        Object raw = existing.get(Keys.CleanTrackingLinksData);
+        if (raw instanceof String && !((String) raw).trim().isEmpty()) {
+            return CleanLinksConfig.parse((String) raw);
+        }
+        return new CleanLinksConfig.State();
     }
 }

@@ -23,15 +23,17 @@ import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.tgnet.NativeByteBuffer;
 import com.magiii.televipnext.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
+import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
-import com.magiii.televipnext.xposed.XposedCompat;
 
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Locale;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -51,6 +53,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class NativeTelegramAiHooks {
 
     private static final AtomicInteger SYNTHETIC_REQ_ID = new AtomicInteger(920_000);
+    private static final Set<Object> HANDLED_REQUESTS =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "tv-native-ai");
         t.setDaemon(true);
@@ -86,13 +90,19 @@ public final class NativeTelegramAiHooks {
 
                         boolean isVoid = (param.method instanceof Method)
                                 && ((Method) param.method).getReturnType() == void.class;
+                        int account = MessagesStorage.resolveAccountFromController(param.thisObject);
+                        if (account < 0) account = UserConfig.getSelectedAccount();
                         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_SUMMARIZE_TEXT, "TL_messages_summarizeText")) {
                             param.setResult(isVoid ? null : SYNTHETIC_REQ_ID.incrementAndGet());
-                            handleSummarizeText(req, delegate);
+                            if (HANDLED_REQUESTS.add(req)) {
+                                handleSummarizeText(req, delegate, account);
+                            }
                         } else if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_COMPOSE_MESSAGE_WITH_AI,
                                 "TL_messages_composeMessageWithAI")) {
                             param.setResult(isVoid ? null : SYNTHETIC_REQ_ID.incrementAndGet());
-                            handleComposeWithAi(req, delegate);
+                            if (HANDLED_REQUESTS.add(req)) {
+                                handleComposeWithAi(req, delegate, account);
+                            }
                         }
                     }
                 });
@@ -222,12 +232,11 @@ public final class NativeTelegramAiHooks {
     // RPC Handlers
     // =========================================================================
 
-    private static void handleSummarizeText(Object req, Object delegate) {
+    private static void handleSummarizeText(Object req, Object delegate, int account) {
         final Object peer = readMappedObject(req, "TL_messages_summarizeText", "peer");
         final int msgId = readMappedInt(req, "TL_messages_summarizeText", "id");
         final String toLang = readMappedString(req, "TL_messages_summarizeText", "to_lang");
         final String tone = readMappedString(req, "TL_messages_summarizeText", "tone");
-        final int account = UserConfig.getSelectedAccount();
         final long dialogId = extractInputPeerDialogId(peer);
 
         EXECUTOR.execute(() -> {
@@ -263,7 +272,7 @@ public final class NativeTelegramAiHooks {
         });
     }
 
-    private static void handleComposeWithAi(Object req, Object delegate) {
+    private static void handleComposeWithAi(Object req, Object delegate, int account) {
         final Object textObj = readMappedObject(req, "TL_messages_composeMessageWithAI", "text");
         final String sourceText = textObj != null
                 ? readMappedString(textObj, "TL_textWithEntities", "text") : "";
@@ -272,9 +281,15 @@ public final class NativeTelegramAiHooks {
         final String toLang = readMappedString(req, "TL_messages_composeMessageWithAI", "translate_to_lang");
         final Object rawTone = readMappedObject(req, "TL_messages_composeMessageWithAI", "tone");
         final String tone = extractToneDescriptor(rawTone);
+        final long activeDialogId = resolveActiveChatDialogId();
 
         EXECUTOR.execute(() -> {
             try {
+                if (activeDialogId != 0L && AiPrivacyGuard.isDialogBlocked(account, activeDialogId)) {
+                    Logger.w("NativeTelegramAiHooks: composeMessageWithAI blocked by AI privacy guard dialogId=" + activeDialogId);
+                    invokeDelegate(delegate, null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
+                    return;
+                }
                 if (sourceText == null || sourceText.trim().isEmpty()) {
                     Logger.w("NativeTelegramAiHooks: composeMessageWithAI empty source text");
                     invokeDelegate(delegate, null, buildTlError(400, "TELEVIP_AI_EMPTY_TEXT"));
@@ -298,6 +313,16 @@ public final class NativeTelegramAiHooks {
                 invokeDelegate(delegate, null, buildTlError(500, formatNativeAiError(t)));
             }
         });
+    }
+
+    private static long resolveActiveChatDialogId() {
+        try {
+            Object chatFrag = AiChatCatchupHooks.getLastActiveChatFragment();
+            if (chatFrag != null) {
+                return new ChatActivity(chatFrag).getDialogId();
+            }
+        } catch (Throwable ignored) {}
+        return 0L;
     }
 
     private static String loadSingleMessageText(int account, long dialogId, int msgId) {
@@ -441,31 +466,7 @@ public final class NativeTelegramAiHooks {
     }
 
     public static Object allocateInstanceSafe(Class<?> cls) {
-        if (cls == null) return null;
-        try {
-            Constructor<?> c = cls.getDeclaredConstructor();
-            c.setAccessible(true);
-            return c.newInstance();
-        } catch (Throwable ignored) {}
-        Class<?> sup = cls.getSuperclass();
-        if (sup != null) {
-            try {
-                Constructor<?> superCtor = sup.getDeclaredConstructor();
-                superCtor.setAccessible(true);
-                Object inst = XposedCompat.newInstanceSpecial(superCtor, cls);
-                if (inst != null) return inst;
-            } catch (Throwable ignored) {}
-        }
-        try {
-            Class<?> unsafeCls = Class.forName("sun.misc.Unsafe");
-            Field f = unsafeCls.getDeclaredField("theUnsafe");
-            f.setAccessible(true);
-            Object unsafe = f.get(null);
-            Method alloc = unsafeCls.getMethod("allocateInstance", Class.class);
-            return alloc.invoke(unsafe, cls);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return ReflectHelper.allocateInstance(cls);
     }
 
     public static long extractInputPeerDialogId(Object inputPeer) {

@@ -29,6 +29,7 @@ import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiMessage;
 import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
+import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ai.media.AiImagePreprocessor;
 import com.magiii.televipnext.language.Keys;
@@ -41,14 +42,18 @@ import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.SettingsIconResolver;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.virtuals.ui.PhotoViewer;
 import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.io.File;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Vision &amp; OCR integration across both chat message menus and full-screen {@code PhotoViewer}:
@@ -65,6 +70,11 @@ public final class AiPhotoViewerHooks {
 
     private static final String AI_BUTTON_TAG = "televipnext_ai_vision_btn";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "tv-ai-vision");
+        t.setDaemon(true);
+        return t;
+    });
     private static volatile boolean initialized = false;
 
     private AiPhotoViewerHooks() {}
@@ -132,18 +142,27 @@ public final class AiPhotoViewerHooks {
 
         int account = UserConfig.getSelectedAccount();
         Object rawMsgObj = findCurrentMessageObject(rawPhotoViewer);
-        File imageFile = rawMsgObj != null
-                ? AiImagePreprocessor.resolveImageFileForMessage(rawMsgObj, account)
-                : findCurrentLocalImagePath(rawPhotoViewer);
+        String fallbackPath = rawMsgObj == null ? findCurrentLocalImagePathString(rawPhotoViewer) : null;
 
         long dialogId = 0L;
         if (rawMsgObj != null) {
             try {
                 dialogId = new MessageObject(rawMsgObj).getDialogId();
+            } catch (Throwable t) {
+                Logger.w("AiPhotoViewerHooks: failed to read dialogId from MessageObject: " + t.getMessage());
+            }
+        }
+        if (dialogId == 0L) {
+            try {
+                Object activeChat = AiChatCatchupHooks.getLastActiveChatFragment();
+                if (activeChat != null) {
+                    dialogId = new ChatActivity(activeChat).getDialogId();
+                }
             } catch (Throwable ignored) {}
         }
 
-        if (imageFile == null || AiPrivacyGuard.isDialogBlocked(account, dialogId)) {
+        boolean hasCandidateImage = rawMsgObj != null || fallbackPath != null;
+        if (!hasCandidateImage || isPhotoViewerPrivacyBlocked(account, dialogId)) {
             if (existing != null) existing.setVisibility(View.GONE);
             return;
         }
@@ -184,7 +203,8 @@ public final class AiPhotoViewerHooks {
             }
         }
 
-        final File targetFile = imageFile;
+        final Object targetMsgObj = rawMsgObj;
+        final String targetFallbackPath = fallbackPath;
         final long targetDid = dialogId;
         final int targetAcc = account;
         final String caption = rawMsgObj != null
@@ -192,20 +212,52 @@ public final class AiPhotoViewerHooks {
 
         aiItem.setOnClickListener(v -> {
             dismissPhotoViewerPopup(rawPhotoViewer);
-            launchPhotoVisionSheet(targetFile, targetAcc, targetDid, caption);
+            launchPhotoVisionSheet(targetMsgObj, targetFallbackPath, targetAcc, targetDid, caption);
         });
     }
 
-    private static void launchPhotoVisionSheet(File imageFile, int account, long dialogId, String caption) {
+    /**
+     * Enforces {@link AiPrivacyGuard} cleanly for PhotoViewer, failing CLOSED for cloud vision
+     * models when {@code dialogId == 0L} (unresolvable chat context) while Secret/Hidden chat
+     * privacy guards are enabled.
+     */
+    static boolean isPhotoViewerPrivacyBlocked(int account, long dialogId) {
+        if (dialogId != 0L) {
+            return AiPrivacyGuard.isDialogBlocked(account, dialogId);
+        }
+        AiConfig.State st = AiConfig.getState();
+        if (!st.blockSecretChats && !st.blockHiddenChats) {
+            return false;
+        }
+        AiResolvedModel visionModel = st.resolveModel(AiTaskSlot.VISION_OCR);
+        return visionModel == null || visionModel.provider == null || !visionModel.provider.isLocalEndpoint();
+    }
+
+    private static void launchPhotoVisionSheet(
+            Object rawMsgObj, String fallbackPath, int account, long dialogId, String caption) {
         Activity act = Utils.getCurrentActivity();
         if (act == null || act.isFinishing()) return;
+        if (isPhotoViewerPrivacyBlocked(account, dialogId)) {
+            Toast.makeText(act, Translator.get(Keys.AiCatchupPrivacyBlocked), Toast.LENGTH_SHORT).show();
+            return;
+        }
         Toast.makeText(act, Translator.get(Keys.AiVisionPreparing), Toast.LENGTH_SHORT).show();
 
-        new Thread(() -> {
-            AiMessageMenuHooks.ImagePayload payload = AiImagePreprocessor.encodeFileToBase64Jpeg(imageFile);
+        final WeakReference<Activity> actRef = new WeakReference<>(act);
+        EXECUTOR.execute(() -> {
+            File imageFile = rawMsgObj != null
+                    ? AiImagePreprocessor.resolveImageFileForMessage(rawMsgObj, account)
+                    : (fallbackPath != null ? new File(fallbackPath) : null);
+            AiMessageMenuHooks.ImagePayload payload = (imageFile != null && imageFile.isFile() && imageFile.length() > 0L)
+                    ? AiImagePreprocessor.encodeFileToBase64Jpeg(imageFile)
+                    : null;
             if (payload == null || payload.base64 == null || payload.base64.isEmpty()) {
-                MAIN.post(() -> Toast.makeText(
-                        act, Translator.get(Keys.AiVisionReadFailed), Toast.LENGTH_SHORT).show());
+                MAIN.post(() -> {
+                    Activity a = actRef.get();
+                    if (a != null && !a.isFinishing()) {
+                        Toast.makeText(a, Translator.get(Keys.AiVisionReadFailed), Toast.LENGTH_SHORT).show();
+                    }
+                });
                 return;
             }
 
@@ -237,6 +289,8 @@ public final class AiPhotoViewerHooks {
             String captionNote = (caption != null && !caption.isEmpty()) ? ("\nCaption: " + caption) : "";
 
             MAIN.post(() -> {
+                Activity a = actRef.get();
+                if (a == null || a.isFinishing()) return;
                 AiResponseSheet.LaunchSpec spec = AiResponseSheet.LaunchSpec.builder()
                         .title(Translator.get(Keys.AiVisionOcrAction))
                         .taskSlot(AiTaskSlot.VISION_OCR)
@@ -258,9 +312,9 @@ public final class AiPhotoViewerHooks {
                             return "Extract all visible text from this image." + captionNote;
                         })
                         .build();
-                AiResponseSheet.show(act, spec);
+                AiResponseSheet.show(a, spec);
             });
-        }, "tv-ai-vision").start();
+        });
     }
 
     private static final String AI_LABEL_TAG = "televipnext_ai_vision_label";
@@ -449,11 +503,13 @@ public final class AiPhotoViewerHooks {
                     }
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            Logger.w("AiPhotoViewerHooks: findCurrentMessageObject failed: " + t.getMessage());
+        }
         return null;
     }
 
-    private static File findCurrentLocalImagePath(Object rawPhotoViewer) {
+    private static String findCurrentLocalImagePathString(Object rawPhotoViewer) {
         try {
             for (Field f : rawPhotoViewer.getClass().getDeclaredFields()) {
                 if (f.getType() == String.class) {
@@ -462,8 +518,7 @@ public final class AiPhotoViewerHooks {
                     if (v instanceof String) {
                         String s = (String) v;
                         if (s.startsWith("/") && AiImagePreprocessor.isSupportedImagePath(s)) {
-                            File file = new File(s);
-                            if (file.isFile() && file.length() > 0L) return file;
+                            return s;
                         }
                     }
                 }

@@ -2,11 +2,15 @@ package com.magiii.televipnext;
 
 import android.app.Activity;
 import android.app.Application;
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.os.Bundle;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
@@ -14,6 +18,8 @@ import com.magiii.televipnext.features.other.DisableAppLogging;
 import com.magiii.televipnext.features.ui.CustomFont;
 import com.magiii.televipnext.features.ui.LiquidGlass;
 import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.updater.UpdateManager;
 import com.magiii.televipnext.utils.Utils;
 
@@ -42,9 +48,13 @@ public final class HookEntry {
             protected void afterMethod(MethodHookParam param) {
                 if (param.thisObject instanceof Application) {
                     Application app = (Application) param.thisObject;
-                    DisableAppLogging.initEarly(app);
-                    CustomFont.initEarly(app);
-                    HiddenChatsSession.initLifecycle(app);
+                    if (!isPausedEarly(app)) {
+                        DisableAppLogging.initEarly(app);
+                        CustomFont.initEarly(app);
+                        HiddenChatsSession.initLifecycle(app);
+                    } else {
+                        Logger.w("TeleVip Next: Safe Mode (PauseTeleVipHooks) is ON — skipping early hooks");
+                    }
                     UpdateManager.init(app);
                 }
             }
@@ -72,11 +82,23 @@ public final class HookEntry {
                 if (launchCls != null && launchCls.isInstance(act)) {
                     Utils.setCurrentActivity(act);
                     if (isStart) {
-                        LiquidGlass.onLaunchActivityResumed(act);
+                        if (!ConfigManager.isTeleVipPaused()) {
+                            LiquidGlass.onLaunchActivityResumed(act);
+                        }
                         UpdateManager.onTelegramResumed(act);
                     }
                 }
             }
         });
+    }
+
+    private static boolean isPausedEarly(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(ConfigPreferences.PREFS_NAME, Context.MODE_PRIVATE);
+            return sp != null && sp.getBoolean(Keys.PauseTeleVipHooks, false);
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 }

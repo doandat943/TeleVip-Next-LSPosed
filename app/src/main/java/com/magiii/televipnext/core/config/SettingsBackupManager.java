@@ -1,12 +1,6 @@
 package com.magiii.televipnext.core.config;
 
-import android.content.ContentResolver;
-import android.content.ContentValues;
 import android.content.Context;
-import android.net.Uri;
-import android.os.Build;
-import android.os.Environment;
-import android.provider.MediaStore;
 
 import com.magiii.televipnext.BuildConfig;
 import com.magiii.televipnext.design.custom.DesignConfig;
@@ -17,40 +11,27 @@ import com.magiii.televipnext.features.chats.AutoReplyConfig;
 import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.features.chats.NotificationGuardConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
-import com.magiii.televipnext.features.filters.MessageFilterHooks;
-import com.magiii.televipnext.features.ghost.HidePhone;
+import com.magiii.televipnext.features.media.PlaybackConfig;
 import com.magiii.televipnext.features.messages.AutoSplitConfig;
-import com.magiii.televipnext.features.messages.AutoSplitHooks;
-import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
-import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
 import com.magiii.televipnext.features.messages.KeywordHighlightConfig;
+import com.magiii.televipnext.features.messages.MessageBookmarksStore;
 import com.magiii.televipnext.features.messages.MessageMenuConfig;
 import com.magiii.televipnext.features.messages.MessageTimeConfig;
-import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
-import com.magiii.televipnext.features.privacy.CleanLinksHooks;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
-import com.magiii.televipnext.features.privacy.PrivacyShieldHooks;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
-import com.magiii.televipnext.features.storage.StoragePathHooks;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
-import com.magiii.televipnext.features.media.PlaybackConfig;
-import com.magiii.televipnext.features.ui.AlwaysShowDownloads;
 import com.magiii.televipnext.features.ui.ChatListUxConfig;
-import com.magiii.televipnext.features.ui.LocalPeerAliasStore;
-import com.magiii.televipnext.features.ui.AlwaysShowProxy;
-import com.magiii.televipnext.features.ui.HideBottomBarTabs;
-import com.magiii.televipnext.features.ui.HideNewChatButton;
+import com.magiii.televipnext.features.ui.CustomFontConfig;
 import com.magiii.televipnext.features.ui.LiquidGlass;
-import com.magiii.televipnext.features.ui.PeerBadges;
+import com.magiii.televipnext.features.ui.LocalPeerAliasStore;
 import com.magiii.televipnext.features.ui.PeerBadgesConfig;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.utils.DownloadsFileWriter;
+import com.magiii.televipnext.utils.Utils;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
@@ -100,11 +81,12 @@ public final class SettingsBackupManager {
 
     /**
      * Applies one of the built-in one-tap {@link QuickSetupPresets.Preset} bundles cleanly without
-     * touching personal Vault or Hidden Chats data.
+     * touching personal Vault, Hidden Chats, or existing Duress PIN state.
      */
     public static int applyQuickPreset(QuickSetupPresets.Preset preset) {
         if (preset == null || !ConfigPreferences.isInitialized()) return 0;
-        Map<String, Object> values = QuickSetupPresets.buildPresetValues(preset);
+        Map<String, Object> current = ConfigPreferences.getAllSnapshot();
+        Map<String, Object> values = QuickSetupPresets.buildPresetValues(preset, current);
         if (values.isEmpty()) return 0;
         boolean written = ConfigPreferences.applyBatch(values, null);
         if (!written) return 0;
@@ -120,13 +102,18 @@ public final class SettingsBackupManager {
         if (!ConfigPreferences.isInitialized()) return false;
         boolean written = ConfigPreferences.applyBatch(null, SettingsBackupCodec.getAllSettingsResetKeys());
         if (!written) return false;
+        safeRun(() -> {
+            Context ctx = Utils.getCurrentActivity();
+            if (ctx != null) {
+                CustomFontConfig.save(ctx, new CustomFontConfig.State());
+            }
+        });
         reloadAllInMemoryConfigs();
         return true;
     }
 
     /**
-     * Writes UTF-8 JSON to the user's {@code Downloads/} folder via {@link MediaStore.Downloads},
-     * falling back to app-private external downloads storage if MediaStore insertion fails.
+     * Writes UTF-8 JSON to the user's {@code Downloads/} folder via {@link DownloadsFileWriter}.
      *
      * @return user-facing saved target label (e.g. {@code "Downloads/TeleVipNext_Settings_....json"}), or {@code null} on failure.
      */
@@ -136,55 +123,9 @@ public final class SettingsBackupManager {
 
     public static String writeTextToDownloads(Context ctx, String fileName, String content, String mimeType) {
         if (ctx == null || fileName == null || content == null) return null;
-        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
-        String resolvedMime = (mimeType != null && !mimeType.isEmpty()) ? mimeType : "application/octet-stream";
-
-        try {
-            ContentValues cv = new ContentValues();
-            cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
-            cv.put(MediaStore.Downloads.MIME_TYPE, resolvedMime);
-            cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-            cv.put(MediaStore.Downloads.IS_PENDING, 1);
-            ContentResolver cr = ctx.getContentResolver();
-            Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
-            if (uri != null) {
-                boolean wrote = false;
-                try (OutputStream os = cr.openOutputStream(uri)) {
-                    if (os != null) {
-                        os.write(bytes);
-                        os.flush();
-                        wrote = true;
-                        ContentValues done = new ContentValues();
-                        done.put(MediaStore.Downloads.IS_PENDING, 0);
-                        try { cr.update(uri, done, null, null); } catch (Throwable ignored) {}
-                        return "Downloads/" + fileName;
-                    }
-                } finally {
-                    if (!wrote) {
-                        try { cr.delete(uri, null, null); } catch (Throwable ignored) {}
-                    }
-                }
-            }
-        } catch (Throwable ignored) {}
-
-        try {
-            File baseDir = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-            if (baseDir == null) baseDir = ctx.getExternalFilesDir(null);
-            if (baseDir == null) return null;
-            if (!baseDir.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                baseDir.mkdirs();
-            }
-            File outFile = new File(baseDir, fileName);
-            try (FileOutputStream fos = new FileOutputStream(outFile)) {
-                fos.write(bytes);
-                fos.flush();
-            }
-            return "Downloads/" + outFile.getName();
-        } catch (Throwable t) {
-            Logger.e(t);
-            return null;
-        }
+        DownloadsFileWriter.WriteResult<Void> res = DownloadsFileWriter.writeBytes(
+                ctx, fileName, mimeType, content.getBytes(StandardCharsets.UTF_8));
+        return res != null ? res.displayPath : null;
     }
 
     private static void reloadAllInMemoryConfigs() {
@@ -197,6 +138,7 @@ public final class SettingsBackupManager {
         safeRun(PlaybackConfig::invalidateCache);
         safeRun(ChatListUxConfig::invalidateCache);
         safeRun(LocalPeerAliasStore::invalidateCache);
+        safeRun(MessageBookmarksStore::invalidateCache);
         safeRun(MessageMenuConfig::invalidateCache);
         safeRun(KeywordHighlightConfig::invalidateCache);
         safeRun(AutoReplyConfig::invalidateCache);
@@ -204,56 +146,20 @@ public final class SettingsBackupManager {
         safeRun(NotificationGuardConfig::invalidateCache);
         safeRun(ChatUxConfig::invalidateCache);
         safeRun(MessageTimeConfig::invalidateCache);
-        safeRun(MessageTimeModifier::refreshAllVisibleDeletedCells);
+        safeRun(PeerBadgesConfig::invalidateCache);
         safeRun(MessageFilterConfig::reloadFromPrefs);
         safeRun(AiConfig::reloadFromPrefs);
         safeRun(AiActionRegistry::reloadFromPrefs);
         safeRun(TranslatorConfig::reloadFromPrefs);
         safeRun(Translator::reloadFromPrefs);
+
+        // Rebuilds ConfigItems & invokes FeatureHookBootstrapper.readFeature() (which honors Safe Mode)
         safeRun(ConfigManager::load);
-        safeRun(LiquidGlass::reloadFromPrefs);
-        safeRun(HidePhone::refreshAll);
-        safeRun(AlwaysShowProxy::refreshAll);
-        safeRun(AlwaysShowDownloads::refreshAll);
-        safeRun(HideNewChatButton::refreshAll);
-        safeRun(() -> {
-            if (HideBottomBarTabs.isSupported()) {
-                HideBottomBarTabs.refreshAll();
-            }
-        });
-        safeRun(MessageFilterHooks::refreshVisibleViews);
-        safeRun(() -> {
-            PeerBadgesConfig.invalidateCache();
-            if (PeerBadgesConfig.isEnabled()) {
-                PeerBadges.init();
-            }
-            PeerBadges.refreshLiveViews();
-        });
-        safeRun(() -> {
-            if (ConfirmSendingConfig.isEnabled()) {
-                ConfirmSendingHooks.init();
-            }
-        });
-        safeRun(() -> {
-            if (AutoSplitConfig.isEnabled()) {
-                AutoSplitHooks.init();
-            }
-        });
-        safeRun(() -> {
-            if (CleanLinksConfig.isEnabled()) {
-                CleanLinksHooks.init();
-            }
-        });
-        safeRun(() -> {
-            if (PrivacyShieldConfig.isEnabled()) {
-                PrivacyShieldHooks.init();
-            }
-        });
-        safeRun(() -> {
-            if (StoragePathConfig.isEnabled()) {
-                StoragePathHooks.init();
-            }
-        });
+
+        if (!ConfigManager.isTeleVipPaused()) {
+            safeRun(LiquidGlass::reloadFromPrefs);
+            safeRun(FeatureHookBootstrapper::refreshAllLiveUi);
+        }
     }
 
     private static void safeRun(Runnable r) {
