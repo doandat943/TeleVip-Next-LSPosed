@@ -77,7 +77,7 @@ public final class HiddenChatsHooks {
     private static final int SEARCH_BUTTON_TAG = -47;
     private static final int TAG_ACTION_MODE_HIDE_INJECTED = 0x54564843;
     private static final int TAG_TRIGGER_ATTACHED = 0x54564854;
-    private static final String MASKED_CHANNEL_ID = "televip_hidden_masked";
+    private static final String MASKED_CHANNEL_ID = "televipnext_hidden_masked";
     private static final int MASKED_NOTIF_ID = 94387;
 
     private static final Object INIT_LOCK = new Object();

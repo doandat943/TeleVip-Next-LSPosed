@@ -128,7 +128,7 @@ public final class SettingsBackupManager {
      * Writes UTF-8 JSON to the user's {@code Downloads/} folder via {@link MediaStore.Downloads},
      * falling back to app-private external downloads storage if MediaStore insertion fails.
      *
-     * @return user-facing saved target label (e.g. {@code "Downloads/TeleVip_Settings_....json"}), or {@code null} on failure.
+     * @return user-facing saved target label (e.g. {@code "Downloads/TeleVipNext_Settings_....json"}), or {@code null} on failure.
      */
     public static String writeJsonToDownloads(Context ctx, String fileName, String json) {
         return writeTextToDownloads(ctx, fileName, json, "application/json");

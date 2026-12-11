@@ -437,7 +437,7 @@ public final class CreditsSheet {
                     + (!TextUtils.isEmpty(pkg) ? " (" + pkg + ")" : "");
             ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("TeleVip Info", copyText));
+                cm.setPrimaryClip(ClipData.newPlainText("TeleVip Next Info", copyText));
             }
             UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, Translator.get(Keys.CreditsCopiedInfo));
         });

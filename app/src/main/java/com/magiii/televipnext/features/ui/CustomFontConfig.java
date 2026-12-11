@@ -16,11 +16,11 @@ import java.io.File;
  */
 public final class CustomFontConfig {
 
-    private static final String PREFS_NAME = "TeleVip_CustomFont";
+    private static final String PREFS_NAME = "TeleVipNext_CustomFont";
     private static final String KEY_STATE_JSON = "state_json";
     private static final String KEY_BOOT_IN_PROGRESS = "boot_in_progress";
     private static final String KEY_BOOT_FALLBACK_NOTICE = "boot_fallback_notice";
-    private static final String FONTS_DIR_NAME = "televip_fonts";
+    private static final String FONTS_DIR_NAME = "televipnext_fonts";
 
     private static final Gson GSON = new Gson();
     private static volatile State cached;

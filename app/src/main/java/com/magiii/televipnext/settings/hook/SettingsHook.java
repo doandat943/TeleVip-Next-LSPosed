@@ -46,7 +46,7 @@ public class SettingsHook {
 
     static final int MAX_BUILTIN_VIEW_TYPE = 1000;
     private static final int TELEVIP_ITEM_ID = 8353847;
-    private static final String TAG_BANNER_VIEW = "televip_settings_banner";
+    private static final String TAG_BANNER_VIEW = "televipnext_settings_banner";
     private static final int TAG_BANNER_ACTIVE = 0x5456_5301;
     private static final int TAG_SAVED_PADDING = 0x5456_5302;
     private static final int TAG_SAVED_MIN_HEIGHT = 0x5456_5303;

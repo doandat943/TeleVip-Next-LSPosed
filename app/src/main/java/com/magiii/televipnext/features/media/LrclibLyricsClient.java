@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.magiii.televipnext.BuildConfig;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -83,7 +84,7 @@ public final class LrclibLyricsClient {
             conn.setConnectTimeout(TIMEOUT_MS);
             conn.setReadTimeout(TIMEOUT_MS);
             conn.setInstanceFollowRedirects(false);
-            conn.setRequestProperty("User-Agent", "TeleVipNext/2.0 (lrclib on-demand lookup)");
+            conn.setRequestProperty("User-Agent", "TeleVip-Next/" + BuildConfig.VERSION_NAME + " (lrclib on-demand lookup)");
             conn.setRequestProperty("Accept", "application/json");
             try {
                 if (conn.getResponseCode() != 200) return null;

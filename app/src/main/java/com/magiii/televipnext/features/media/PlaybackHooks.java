@@ -56,7 +56,7 @@ public final class PlaybackHooks {
     private static volatile WeakReference<Object> lastAudioMsgObjRef;
 
     private static final ExecutorService LYRICS_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "TeleVip-Lyrics");
+        Thread t = new Thread(r, "TeleVipNext-Lyrics");
         t.setDaemon(true);
         return t;
     });

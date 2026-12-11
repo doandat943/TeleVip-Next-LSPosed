@@ -304,13 +304,13 @@ public class SettingsBackupCodecTest {
 
     @Test
     public void rejectsVaultBackupsUnsupportedVersionsAndMalformedInput() {
-        String vaultJson = "{\"format\":\"televip_vault\",\"version\":1,\"modules\":{}}";
+        String vaultJson = "{\"format\":\"televipnext_vault\",\"version\":1,\"modules\":{}}";
         SettingsBackupCodec.ParseResult vaultRes = SettingsBackupCodec.parseFromJson(vaultJson);
         assertFalse(vaultRes.validFormat);
         assertTrue(vaultRes.isVaultBackup);
         assertFalse(vaultRes.unsupportedVersion);
 
-        String futureJson = "{\"format\":\"televip_settings\",\"version\":99,\"settings\":{}}";
+        String futureJson = "{\"format\":\"televipnext_settings\",\"version\":99,\"settings\":{}}";
         SettingsBackupCodec.ParseResult futureRes = SettingsBackupCodec.parseFromJson(futureJson);
         assertFalse(futureRes.validFormat);
         assertFalse(futureRes.isVaultBackup);
@@ -323,7 +323,7 @@ public class SettingsBackupCodecTest {
         assertFalse(SettingsBackupCodec.parseFromJson("{\"format\":\"other\",\"version\":1}").validFormat);
 
         // UTF-8 BOM handled cleanly + wrong value types skipped gracefully without failing parse
-        String withBom = "\uFEFF{\"format\":\"televip_settings\",\"version\":1,"
+        String withBom = "\uFEFF{\"format\":\"televipnext_settings\",\"version\":1,"
                 + "\"settings\":{\"HideTypingText\":true,\"ProxyScraperMaxCount\":\"not_an_int\",\"UnknownKey\":123}}";
         SettingsBackupCodec.ParseResult bomRes = SettingsBackupCodec.parseFromJson(withBom);
         assertTrue(bomRes.validFormat);
@@ -351,7 +351,7 @@ public class SettingsBackupCodecTest {
         curPrefs.put(Keys.MessageFiltersData, GSON.toJson(curFilters));
 
         SettingsBackupCodec.ParseResult incoming = SettingsBackupCodec.parseFromJson(
-                "{\"format\":\"televip_settings\",\"version\":1,\"settings\":{\"HideTyping\":true}}");
+                "{\"format\":\"televipnext_settings\",\"version\":1,\"settings\":{\"HideTyping\":true}}");
         assertTrue(incoming.validFormat);
 
         SettingsBackupCodec.ApplyPlan plan = SettingsBackupCodec.buildApplyPlan(incoming, curPrefs, true);

@@ -151,7 +151,7 @@ public final class ChatContextCollector {
         } else {
             styleDirective = "Group the conversation by topic using crisp Markdown bullet points, highlighting key conclusions, deadlines, and action items.";
         }
-        return "You are TeleVip Chat Catch-up, an expert Telegram conversation summarizer. "
+        return "You are TeleVip Next Chat Catch-up, an expert Telegram conversation summarizer. "
                 + "Write your entire response in " + lang + ". "
                 + styleDirective + " "
                 + "ALWAYS cite source messages inline using their exact ID tag like [#12345] so the user can tap to jump directly to that message. "

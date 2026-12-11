@@ -243,7 +243,7 @@ public class BugReportDiagnosticsTest {
     public void writeTempReportFileCreatesTxtFileAndPrunesOldReports() throws Exception {
         File dir = tmp.newFolder();
         for (int i = 0; i < 6; i++) {
-            File old = new File(dir, "TeleVip_BugReport_2026010" + (i + 1) + "_000000.txt");
+            File old = new File(dir, "TeleVipNext_BugReport_2026010" + (i + 1) + "_000000.txt");
             assertTrue(old.createNewFile());
             assertTrue(old.setLastModified(1700000000000L + i * 10_000L));
         }
@@ -252,7 +252,7 @@ public class BugReportDiagnosticsTest {
         assertTrue(latest != null && latest.isFile());
         assertTrue(latest.getName().endsWith(".txt"));
 
-        File[] remaining = dir.listFiles((d, name) -> name.startsWith("TeleVip_BugReport_") && name.endsWith(".txt"));
+        File[] remaining = dir.listFiles((d, name) -> name.startsWith("TeleVipNext_BugReport_") && name.endsWith(".txt"));
         assertTrue(remaining != null && remaining.length == 5);
     }
 }

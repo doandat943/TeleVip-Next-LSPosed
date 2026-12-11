@@ -1344,7 +1344,7 @@ public final class VaultSheet {
                     }
 
                     VaultAccountStateBridge.OwnerInfo owner = VaultAccountStateBridge.resolveOwnerInfo(account);
-                    String fileName = "TeleVip_Vault_"
+                    String fileName = "TeleVipNext_Vault_"
                             + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".zip";
                     ExportWriteOutcome outcome = writeVaultZipToDownloads(
                             activity, fileName, deletedList, editedList, incMedia,

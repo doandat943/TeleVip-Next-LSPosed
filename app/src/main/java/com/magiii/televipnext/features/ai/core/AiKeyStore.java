@@ -20,7 +20,7 @@ import javax.crypto.spec.GCMParameterSpec;
 public final class AiKeyStore {
 
     private static final String KEYSTORE_PROVIDER = "AndroidKeyStore";
-    private static final String KEY_ALIAS = "televip_ai_keys_v1";
+    private static final String KEY_ALIAS = "televipnext_ai_keys";
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
     private static final String PREFIX = "enc:v1:";
     private static final int GCM_TAG_BITS = 128;

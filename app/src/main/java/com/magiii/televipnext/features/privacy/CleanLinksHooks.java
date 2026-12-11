@@ -74,7 +74,7 @@ public final class CleanLinksHooks {
     private static final Map<String, Long> APPROVED_URLS = new ConcurrentHashMap<>();
 
     private static final ExecutorService RESOLVE_EXECUTOR = Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "TeleVip-LinkPreview");
+        Thread t = new Thread(r, "TeleVipNext-LinkPreview");
         t.setDaemon(true);
         return t;
     });

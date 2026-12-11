@@ -270,7 +270,7 @@ public final class SettingsBackupSheet {
                     try {
                         SettingsBackupCodec.ExportOutcome outcome =
                                 SettingsBackupManager.exportCurrentSettings(incKeys);
-                        String fileName = "TeleVip_Settings_"
+                        String fileName = "TeleVipNext_Settings_"
                                 + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".json";
                         String savedTarget = SettingsBackupManager.writeJsonToDownloads(
                                 activity, fileName, outcome.json);
@@ -930,7 +930,7 @@ public final class SettingsBackupSheet {
         try {
             ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null) {
-                ClipData clip = ClipData.newPlainText("TeleVip Settings", text);
+                ClipData clip = ClipData.newPlainText("TeleVip Next Settings", text);
                 if (sensitive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     PersistableBundle extras = new PersistableBundle();
                     extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);

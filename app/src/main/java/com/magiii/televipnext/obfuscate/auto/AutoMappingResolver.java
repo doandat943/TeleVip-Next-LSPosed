@@ -16,7 +16,7 @@ import java.util.Map;
 
 public class AutoMappingResolver {
 
-    private static final String PREFS_NAME = "TeleVip_AutoMap";
+    private static final String PREFS_NAME = "TeleVipNext_AutoMap";
     private static final String KEY_VERSION_CODE = "versionCode";
     private static final String KEY_SCHEMA_VER = "schemaVersion";
     private static final String KEY_MAPPING_JSON = "mappingJson";

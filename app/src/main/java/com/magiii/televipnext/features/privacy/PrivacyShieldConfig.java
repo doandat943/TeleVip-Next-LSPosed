@@ -17,7 +17,7 @@ import java.security.MessageDigest;
  */
 public final class PrivacyShieldConfig {
 
-    private static final String DURESS_SALT = "televip_duress_v2:";
+    private static final String DURESS_SALT = "televipnext_duress:";
 
     public static final class State {
         public boolean enabled = false;

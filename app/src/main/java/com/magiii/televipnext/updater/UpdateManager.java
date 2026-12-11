@@ -398,7 +398,7 @@ public final class UpdateManager {
                 try {
                     Uri contentUri = FileProvider.getUriForFile(activity, readyApkAuthority, readyApkFile);
                     intent.setDataAndType(contentUri, "application/vnd.android.package-archive");
-                    intent.setClipData(ClipData.newRawUri("televip_update", contentUri));
+                    intent.setClipData(ClipData.newRawUri("televipnext_update", contentUri));
                     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 } catch (Throwable t) {
                     Logger.e(t);
@@ -800,7 +800,7 @@ public final class UpdateManager {
                     continue;
                 }
                 for (File root : candidateRoots) {
-                    File updateDir = new File(root, "televip_updates");
+                    File updateDir = new File(root, "televipnext_updates");
                     File probe = new File(updateDir, ".probe.apk");
                     try {
                         Uri uri = FileProvider.getUriForFile(appCtx, provider.authority, probe);
@@ -820,7 +820,7 @@ public final class UpdateManager {
     private static File resolveUpdateDir(Context appCtx) {
         if (cachedUpdateDir != null) return cachedUpdateDir;
         File cache = appCtx.getCacheDir();
-        return new File(cache != null ? cache : appCtx.getFilesDir(), "televip_updates");
+        return new File(cache != null ? cache : appCtx.getFilesDir(), "televipnext_updates");
     }
 
     private static boolean checkPendingRestart(Context context) {

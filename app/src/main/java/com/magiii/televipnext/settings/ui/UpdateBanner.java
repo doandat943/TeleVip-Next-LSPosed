@@ -32,7 +32,7 @@ import java.util.WeakHashMap;
  */
 public final class UpdateBanner {
 
-    private static final String BANNER_TAG = "televip_update_banner";
+    private static final String BANNER_TAG = "televipnext_update_banner";
     private static final WeakHashMap<View, String> BANNER_KEYS = new WeakHashMap<>();
 
     private UpdateBanner() {}

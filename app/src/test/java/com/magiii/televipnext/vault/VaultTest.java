@@ -294,14 +294,14 @@ public class VaultTest {
         assertEquals("VIP Group", imported.accountState.filterWhitelistedChats.get(0).title);
 
         // Inspecting a Settings Config JSON flags isSettingsBackup cleanly
-        String settingsJson = "{\"format\":\"televip_settings\",\"version\":1,\"settings\":{}}";
+        String settingsJson = "{\"format\":\"televipnext_settings\",\"version\":1,\"settings\":{}}";
         VaultBackupCodec.BackupSummary wrong = VaultBackupCodec.inspectFromStream(
                 new ByteArrayInputStream(settingsJson.getBytes(StandardCharsets.UTF_8)));
         assertFalse(wrong.validFormat);
         assertTrue(wrong.isSettingsBackup);
 
         // Unsupported future schema version rejected cleanly
-        String futureVault = "{\"format\":\"televip_vault\",\"version\":99,\"modules\":{}}";
+        String futureVault = "{\"format\":\"televipnext_vault\",\"version\":99,\"modules\":{}}";
         assertFalse(VaultBackupCodec.parseFromJson(futureVault, 0, null).validFormat);
         assertFalse(VaultBackupCodec.inspectFromStream(
                 new ByteArrayInputStream(futureVault.getBytes(StandardCharsets.UTF_8))).validFormat);

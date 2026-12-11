@@ -56,7 +56,7 @@ public class MessageStorage {
         File dir = new File(
                 ApplicationLoaderHook.getApplicationContext()
                         .getFilesDir().getParentFile(),
-                "TeleVip"
+                "TeleVipNext"
         );
         if (!dir.exists() && !dir.mkdir()) {
             Logger.w("Cannot create " + dir.getAbsolutePath());
@@ -65,7 +65,7 @@ public class MessageStorage {
     }
 
     public static Looper makeLooper(String str) {
-        HandlerThread handlerThread = new HandlerThread("TeleVip - " + str, Process.THREAD_PRIORITY_DISPLAY);
+        HandlerThread handlerThread = new HandlerThread("TeleVipNext - " + str, Process.THREAD_PRIORITY_DISPLAY);
         handlerThread.start();
         return handlerThread.getLooper();
     }

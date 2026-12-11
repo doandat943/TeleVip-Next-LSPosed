@@ -535,7 +535,7 @@ public final class AiMessageMenuHooks {
                     if (ctx != null) {
                         ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
                         if (cm != null) {
-                            cm.setPrimaryClip(ClipData.newPlainText("TeleVip AI", text));
+                            cm.setPrimaryClip(ClipData.newPlainText("TeleVip Next AI", text));
                         }
                         Toast.makeText(ctx, Translator.get(Keys.AiCopied), Toast.LENGTH_SHORT).show();
                     }

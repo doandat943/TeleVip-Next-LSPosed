@@ -1360,7 +1360,7 @@ public final class AiResponseSheet {
             try {
                 ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
                 if (cm != null) {
-                    cm.setPrimaryClip(ClipData.newPlainText("TeleVip AI", text));
+                    cm.setPrimaryClip(ClipData.newPlainText("TeleVip Next AI", text));
                     showToast(Translator.get(Keys.AiCopied));
                 }
             } catch (Throwable t) {

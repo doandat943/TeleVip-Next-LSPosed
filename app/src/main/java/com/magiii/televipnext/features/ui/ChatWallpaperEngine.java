@@ -53,7 +53,7 @@ import java.lang.reflect.Modifier;
  */
 public final class ChatWallpaperEngine {
 
-    private static final String CUSTOM_WALLPAPER_FILE = "televip_chat_wallpaper.webp";
+    private static final String CUSTOM_WALLPAPER_FILE = "televipnext_chat_wallpaper.webp";
     private static final int MAX_CUSTOM_PHOTO_EDGE = 1440;
     private static final int RENDER_WIDTH = 540;
     private static final int RENDER_HEIGHT = 960;

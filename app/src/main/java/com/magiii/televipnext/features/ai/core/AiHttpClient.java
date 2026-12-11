@@ -7,6 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.magiii.televipnext.BuildConfig;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -54,7 +55,7 @@ public final class AiHttpClient {
 
     private static final MediaType JSON_MEDIA = MediaType.get("application/json; charset=utf-8");
     private static final String ANTHROPIC_VERSION = "2023-06-01";
-    private static final String USER_AGENT = "TeleVipNext-AI/2.0";
+    private static final String USER_AGENT = "TeleVip-Next/" + BuildConfig.VERSION_NAME;
 
     private static final Gson GSON = AiProtocolCodec.GSON;
 

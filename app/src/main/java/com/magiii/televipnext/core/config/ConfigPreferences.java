@@ -13,7 +13,7 @@ import java.util.Set;
 
 public class ConfigPreferences {
 
-    public static final String PREFS_NAME = "TeleVip_v2";
+    public static final String PREFS_NAME = "TeleVipNext";
 
     private static SharedPreferences sharedPreferences;
 
@@ -117,7 +117,7 @@ public class ConfigPreferences {
     }
 
     /**
-     * Returns an immutable point-in-time snapshot of all entries stored in {@code TeleVip_v2} prefs.
+     * Returns an immutable point-in-time snapshot of all entries stored in {@code TeleVipNext} prefs.
      */
     public static Map<String, Object> getAllSnapshot() {
         if (sharedPreferences == null) return Collections.emptyMap();

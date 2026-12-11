@@ -3,6 +3,8 @@ package com.magiii.televipnext.features.filters;
 import android.os.Handler;
 import android.os.Looper;
 
+import com.magiii.televipnext.BuildConfig;
+
 import com.magiii.televipnext.features.filters.MessageFilterConfig.FilterRule;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.ImportResult;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.State;
@@ -129,7 +131,7 @@ public final class FilterListImporter {
             try {
                 Request req = new Request.Builder()
                         .url(rawUrl.trim())
-                        .header("User-Agent", "TeleVipNext/2.0")
+                        .header("User-Agent", "TeleVip-Next/" + BuildConfig.VERSION_NAME)
                         .build();
                 try (Response resp = HTTP.newCall(req).execute()) {
                     if (!resp.isSuccessful()) {

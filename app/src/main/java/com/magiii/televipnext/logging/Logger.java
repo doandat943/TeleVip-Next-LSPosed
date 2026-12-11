@@ -14,7 +14,7 @@ import com.magiii.televipnext.xposed.XposedCompat;
 
 public class Logger {
 
-    private static final String TAG = "TeleVip";
+    private static final String TAG = "TeleVipNext";
 
     public static void w(String text) {
         DiagnosticLogBuffer.recordDefault("W", text, null);
@@ -60,7 +60,7 @@ public class Logger {
             log.append("Model: ").append(Build.MODEL).append("\n");
 
             for (StackTraceElement element : throwable.getStackTrace()) {
-                log.append("[TeleVip] at ").append(element.toString()).append("\n");
+                log.append("[TeleVipNext] at ").append(element.toString()).append("\n");
             }
 
             XposedCompat.log(Log.ERROR, TAG, log.toString(), throwable);

@@ -25,7 +25,7 @@ public class CustomThemeCodecTest {
         spec.badgeImageWebpBase64 = Base64.getEncoder().encodeToString(new byte[]{1, 2, 3, 4, 5, 6, 7, 8});
 
         String json = CustomThemeCodec.exportToJson(spec, true);
-        assertTrue(json.contains("\"format\": \"televip_theme\""));
+        assertTrue(json.contains("\"format\": \"televipnext_theme\""));
         assertTrue(json.contains("\"version\": 1"));
 
         CustomThemeCodec.ParseResult parsed = CustomThemeCodec.parseFromJson("\uFEFF" + json);
@@ -48,12 +48,12 @@ public class CustomThemeCodecTest {
         assertFalse(CustomThemeCodec.parseFromJson("{\"format\":\"other\",\"version\":1,\"theme\":{}}").valid);
 
         CustomThemeCodec.ParseResult future = CustomThemeCodec.parseFromJson(
-                "{\"format\":\"televip_theme\",\"version\":99,\"theme\":{}}");
+                "{\"format\":\"televipnext_theme\",\"version\":99,\"theme\":{}}");
         assertFalse(future.valid);
         assertTrue(future.unsupportedVersion);
 
         // Invalid Base64 attachment is stripped cleanly without failing theme import
-        String badB64 = "{\"format\":\"televip_theme\",\"version\":1,\"theme\":"
+        String badB64 = "{\"format\":\"televipnext_theme\",\"version\":1,\"theme\":"
                 + "{\"name\":\"Safe\",\"badgeImageWebpBase64\":\"!!!not-base64!!!\"}}";
         CustomThemeCodec.ParseResult res = CustomThemeCodec.parseFromJson(badB64);
         assertTrue(res.valid);
@@ -61,7 +61,7 @@ public class CustomThemeCodecTest {
 
         CustomThemeSpec named = new CustomThemeSpec();
         named.name = "Vietnam / Non La!";
-        assertEquals("TeleVip_Vietnam_Non_La.tvtheme.json",
+        assertEquals("TeleVipNext_Vietnam_Non_La.tvtheme.json",
                 CustomThemeCodec.buildExportFileName(named));
     }
 }

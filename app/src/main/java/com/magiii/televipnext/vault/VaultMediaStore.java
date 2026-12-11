@@ -446,7 +446,7 @@ public final class VaultMediaStore {
     public static ExportResult exportToDownloads(Context ctx, File src) {
         if (ctx == null || src == null || !src.isFile() || src.length() <= 0L) return null;
         String mime = guessMimeType(src.getName());
-        String displayName = "TeleVip_" + src.getName();
+        String displayName = "TeleVipNext_" + src.getName();
         try {
             String relPath = SmartSavePathBuilder.buildVaultExportRelativePath(StoragePathConfig.load());
             ContentValues cv = new ContentValues();

@@ -11,16 +11,16 @@ import java.io.File;
 /**
  * Centralized storage layout for the TeleVip Next Vault:
  * <ul>
- *     <li>{@code TeleVip/vault/} — root vault directory</li>
- *     <li>{@code TeleVip/vault/televip_vault_v2.db} — unified WAL SQLite database (v2 clean schema)</li>
- *     <li>{@code TeleVip/vault/media/} — bounded local media backup store</li>
+ *     <li>{@code TeleVipNext/vault/} — root vault directory</li>
+ *     <li>{@code TeleVipNext/vault/televipnext_vault.db} — unified WAL SQLite database</li>
+ *     <li>{@code TeleVipNext/vault/media/} — bounded local media backup store</li>
  * </ul>
  */
 public final class VaultPaths {
 
-    public static final String ROOT_DIR_NAME = "TeleVip";
+    public static final String ROOT_DIR_NAME = "TeleVipNext";
     public static final String VAULT_DIR_NAME = "vault";
-    public static final String DB_FILE_NAME = "televip_vault_v2.db";
+    public static final String DB_FILE_NAME = "televipnext_vault.db";
     public static final String MEDIA_DIR_NAME = "media";
 
     private VaultPaths() {}
@@ -60,7 +60,7 @@ public final class VaultPaths {
     }
 
     /**
-     * Returns the on-disk footprint of {@code televip_vault_v2.db} (including WAL/SHM sidecar files when present).
+     * Returns the on-disk footprint of {@code televipnext_vault.db} (including WAL/SHM sidecar files when present).
      */
     public static long getDatabaseFootprintBytes() {
         File db = getDatabaseFile();

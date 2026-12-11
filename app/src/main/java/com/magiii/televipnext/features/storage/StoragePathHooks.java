@@ -256,8 +256,8 @@ public final class StoragePathHooks {
             }
             if (!dir.isDirectory() || !dir.canWrite()) return false;
             long nonce = System.nanoTime();
-            File tmp = new File(dir, ".televip_probe_" + nonce + ".tmp");
-            File dst = new File(dir, ".televip_probe_" + nonce + ".ok");
+            File tmp = new File(dir, ".televipnext_probe_" + nonce + ".tmp");
+            File dst = new File(dir, ".televipnext_probe_" + nonce + ".ok");
             try (FileOutputStream fos = new FileOutputStream(tmp)) {
                 fos.write(1);
                 fos.flush();

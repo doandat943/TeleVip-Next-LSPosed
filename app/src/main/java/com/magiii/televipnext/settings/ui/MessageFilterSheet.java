@@ -869,7 +869,7 @@ public final class MessageFilterSheet {
             });
 
             expJsonBtn.setOnClickListener(v -> {
-                copyClipboard(activity, "TeleVip Filters JSON", MessageFilterConfig.exportJson(MessageFilterConfig.getState()));
+                copyClipboard(activity, "TeleVip Next Filters JSON", MessageFilterConfig.exportJson(MessageFilterConfig.getState()));
                 UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
                         Translator.get(Keys.FilterCopiedToClipboard));
             });

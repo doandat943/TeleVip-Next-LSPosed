@@ -71,7 +71,7 @@ public class ChatHistoryExporterTest {
     public void sanitizesArchiveFileNamesCleanly() {
         assertEquals("My_Group_2026", ChatHistoryExporter.sanitizeFileSegment("My Group / 2026!!"));
         String zipName = ChatHistoryExporter.buildArchiveFileName("Dev Chat", -100999L, 1767225600000L);
-        assertTrue(zipName.startsWith("TeleVip_Dev_Chat_"));
+        assertTrue(zipName.startsWith("TeleVipNext_Dev_Chat_"));
         assertTrue(zipName.endsWith(".zip"));
     }
 }

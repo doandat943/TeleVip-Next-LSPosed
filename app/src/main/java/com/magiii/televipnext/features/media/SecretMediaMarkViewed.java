@@ -44,7 +44,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class SecretMediaMarkViewed {
 
     private static final int OPTION_MARK_SECRET_VIEWED = 8353902;
-    private static final String PREFS_NAME = "TeleVip_SecretMediaState";
+    private static final String PREFS_NAME = "TeleVipNext_SecretMediaState";
     private static final String KEY_TRACKED = "tracked_keys";
     private static final String KEY_MARKED = "marked_keys";
     private static final int MAX_PERSISTED_KEYS = 500;

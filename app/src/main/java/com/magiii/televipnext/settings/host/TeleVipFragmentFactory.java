@@ -26,8 +26,8 @@ import dalvik.system.InMemoryDexClassLoader;
  */
 public final class TeleVipFragmentFactory {
 
-    private static final String HOST_CLASS_NAME = "televip.HostFragment";
-    private static final String HOST_CLASS_DESC = "Ltelevip/HostFragment;";
+    private static final String HOST_CLASS_NAME = "televipnext.HostFragment";
+    private static final String HOST_CLASS_DESC = "Ltelevipnext/HostFragment;";
 
     private static volatile Class<?> cachedHostClass;
     private static volatile String cachedKey;

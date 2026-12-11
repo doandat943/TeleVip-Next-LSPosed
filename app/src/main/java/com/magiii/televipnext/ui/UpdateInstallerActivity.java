@@ -81,7 +81,7 @@ public class UpdateInstallerActivity extends Activity {
 
     private static final String STATE_PENDING_APK_PATH = "state_pending_apk_path";
     private static final String STATE_WAITING_UNKNOWN_PERM = "state_waiting_unknown_perm";
-    private static final String PREFS_UPDATER_STATE = "televip_updater_state";
+    private static final String PREFS_UPDATER_STATE = "TeleVipNext_UpdaterState";
     private static final String KEY_PENDING_APK_PATH = "pending_apk_path";
     private static final String KEY_PENDING_APK_TS = "pending_apk_ts";
     private static final String ACTION_INSTALL_SESSION_STATUS =
@@ -588,7 +588,7 @@ public class UpdateInstallerActivity extends Activity {
             Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", apkFile);
             Intent install = new Intent(Intent.ACTION_VIEW);
             install.setDataAndType(uri, "application/vnd.android.package-archive");
-            install.setClipData(ClipData.newRawUri("televip_update", uri));
+            install.setClipData(ClipData.newRawUri("televipnext_update", uri));
             install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             install.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true);
             install.putExtra(Intent.EXTRA_RETURN_RESULT, true);
@@ -597,7 +597,7 @@ public class UpdateInstallerActivity extends Activity {
             } catch (Throwable firstErr) {
                 Intent fallback = new Intent(Intent.ACTION_VIEW);
                 fallback.setDataAndType(uri, "application/vnd.android.package-archive");
-                fallback.setClipData(ClipData.newRawUri("televip_update", uri));
+                fallback.setClipData(ClipData.newRawUri("televipnext_update", uri));
                 fallback.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(fallback);
                 finishSilently();

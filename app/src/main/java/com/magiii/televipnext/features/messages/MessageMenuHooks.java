@@ -581,7 +581,7 @@ public final class MessageMenuHooks {
             }
             if (jpegBytes == null || jpegBytes.length == 0) return false;
 
-            String name = "TeleVip_Cover_" + System.currentTimeMillis() + ".jpg";
+            String name = "TeleVipNext_Cover_" + System.currentTimeMillis() + ".jpg";
             android.content.ContentValues cv = new android.content.ContentValues();
             cv.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name);
             cv.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
@@ -850,7 +850,7 @@ public final class MessageMenuHooks {
         try {
             ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("TeleVip", text));
+                cm.setPrimaryClip(ClipData.newPlainText("TeleVip Next", text));
             }
         } catch (Throwable ignored) {}
     }

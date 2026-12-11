@@ -41,7 +41,7 @@ import java.util.Set;
  */
 public final class SettingsBackupCodec {
 
-    public static final String FORMAT_ID = "televip_settings";
+    public static final String FORMAT_ID = "televipnext_settings";
     public static final int SCHEMA_VERSION = 1;
     public static final int MAX_JSON_BYTES = 2 * 1024 * 1024;
 
@@ -525,7 +525,7 @@ public final class SettingsBackupCodec {
         }
 
         String format = getString(root, "format", "");
-        if ("televip_vault".equals(format)) {
+        if ("televipnext_vault".equals(format)) {
             return ParseResult.invalid(true, false);
         }
         if (!FORMAT_ID.equals(format)) {

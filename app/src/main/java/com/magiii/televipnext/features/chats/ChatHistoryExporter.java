@@ -67,7 +67,7 @@ import java.util.zip.ZipOutputStream;
 public final class ChatHistoryExporter {
 
     public static final int ID_CHAT_MENU_EXPORT_CHAT = -113;
-    public static final String FORMAT_ID = "televip_chat_export";
+    public static final String FORMAT_ID = "televipnext_chat_export";
     public static final int MAX_LOCAL_EXPORT_MESSAGES = 50_000;
 
     private static final Gson PRETTY_GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
@@ -384,7 +384,7 @@ public final class ChatHistoryExporter {
         if (safeTitle.isEmpty()) safeTitle = "chat_" + Math.abs(dialogId);
         SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMdd_HHmm", Locale.US);
         sdf.setTimeZone(MessageTimeConfig.resolveTimeZone());
-        return "TeleVip_" + safeTitle + "_" + sdf.format(new Date(nowMs)) + ".zip";
+        return "TeleVipNext_" + safeTitle + "_" + sdf.format(new Date(nowMs)) + ".zip";
     }
 
     public static String sanitizeFileSegment(String raw) {
@@ -441,7 +441,7 @@ public final class ChatHistoryExporter {
         StringBuilder sb = new StringBuilder(Math.max(2048, count * 220));
         sb.append("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">")
                 .append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
-                .append("<title>").append(safeTitle).append(" - TeleVip Export</title>")
+                .append("<title>").append(safeTitle).append(" - TeleVip Next Export</title>")
                 .append("<style>")
                 .append(":root{color-scheme:light dark;--bg:#f2f4f8;--card:#fff;--out:#dcf4ff;--in:#fff;--fg:#111827;--muted:#6b7280;--accent:#2a85ff;--del:#dc2626}")
                 .append("@media(prefers-color-scheme:dark){:root{--bg:#0e131b;--card:#171f2b;--out:#1d3a5c;--in:#1b2432;--fg:#f3f4f6;--muted:#9ca3af;--accent:#5ab0ff;--del:#f87171}}")

@@ -167,7 +167,7 @@ public final class TranslatorConfig {
             case PROVIDER_DEEPL:
                 return "DeepL / DeepLX";
             case PROVIDER_OPENAI:
-                return "TeleVip AI Core";
+                return "TeleVip Next AI Core";
             case PROVIDER_GOOGLE:
             default:
                 return "Google Translate";

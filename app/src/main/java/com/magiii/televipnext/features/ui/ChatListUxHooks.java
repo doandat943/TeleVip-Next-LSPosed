@@ -61,7 +61,7 @@ public final class ChatListUxHooks {
 
     private static final int TAG_TITLE_LONG_PRESS = 0x5456544C;
     private static final int TAG_EDGE_SWIPE_GUARD = 0x5456534D;
-    private static final String PREF_CONTACTS_PROMPT_SEEN = "televip_contacts_prompt_seen";
+    private static final String PREF_CONTACTS_PROMPT_SEEN = "televipnext_contacts_prompt_seen";
 
     private static volatile boolean initialized = false;
     private static volatile boolean launchFolderApplied = false;

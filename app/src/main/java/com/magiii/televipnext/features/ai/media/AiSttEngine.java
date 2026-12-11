@@ -11,6 +11,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.magiii.televipnext.BuildConfig;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiHttpClient;
 import com.magiii.televipnext.features.ai.core.AiProtocol;
@@ -279,7 +280,7 @@ public final class AiSttEngine {
 
             Request.Builder rb = new Request.Builder()
                     .url(url)
-                    .header("User-Agent", "TeleVipNext-AI/2.0")
+                    .header("User-Agent", "TeleVip-Next/" + BuildConfig.VERSION_NAME)
                     .post(body);
             if (key != null && !key.isEmpty()) {
                 rb.header("Authorization", "Bearer " + key);
@@ -315,7 +316,7 @@ public final class AiSttEngine {
             String key = keys.get(i);
             Request.Builder rb = new Request.Builder()
                     .url(url)
-                    .header("User-Agent", "TeleVipNext-AI/2.0")
+                    .header("User-Agent", "TeleVip-Next/" + BuildConfig.VERSION_NAME)
                     .post(RequestBody.create(jsonBody, JSON_MEDIA));
             if (key != null && !key.isEmpty()) {
                 rb.header("x-goog-api-key", key);

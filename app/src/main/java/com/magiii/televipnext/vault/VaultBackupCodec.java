@@ -42,14 +42,14 @@ import java.util.zip.ZipOutputStream;
  * Supports:
  * <ul>
  *     <li><b>Unified {@code .zip} bundle</b>: {@code vault.json} + optional {@code media/<file>} entries</li>
- *     <li><b>Standalone {@code .json}</b>: portable schema ({@code format = "televip_vault", version = 1})</li>
+ *     <li><b>Standalone {@code .json}</b>: portable schema ({@code format = "televipnext_vault", version = 1})</li>
  * </ul>
  * Uses Gson + {@code java.util.zip} with zero Android stub dependencies so the entire codec is
  * strictly verified by JVM unit tests.
  */
 public final class VaultBackupCodec {
 
-    public static final String FORMAT_ID = "televip_vault";
+    public static final String FORMAT_ID = "televipnext_vault";
     public static final int SCHEMA_VERSION = 1;
     public static final String ZIP_MANIFEST_ENTRY = "vault.json";
     public static final String ZIP_MEDIA_PREFIX = "media/";
@@ -515,7 +515,7 @@ public final class VaultBackupCodec {
         }
 
         String format = getString(root, "format", "");
-        if ("televip_settings".equals(format)) {
+        if ("televipnext_settings".equals(format)) {
             return BackupSummary.invalid(true);
         }
         if (!FORMAT_ID.equals(format)) {
@@ -736,7 +736,7 @@ public final class VaultBackupCodec {
     }
 
     /**
-     * Parses a canonical {@code televip_vault} JSON payload.
+     * Parses a canonical {@code televipnext_vault} JSON payload.
      */
     public static ImportBundle parseFromJson(
             String json,

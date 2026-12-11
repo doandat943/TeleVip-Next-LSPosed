@@ -1250,7 +1250,7 @@ public final class AiPlatformSheet {
                 String json = AiActionRegistry.exportCustomActionsJson();
                 ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
                 if (cm != null) {
-                    cm.setPrimaryClip(ClipData.newPlainText("TeleVip AI Actions", json));
+                    cm.setPrimaryClip(ClipData.newPlainText("TeleVip Next AI Actions", json));
                     showToast.accept(Translator.get(Keys.AiActionsExported), false);
                 }
             } catch (Throwable t) {

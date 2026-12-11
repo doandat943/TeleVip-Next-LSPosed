@@ -319,7 +319,7 @@ public final class AiActionRegistry {
 
     public static String exportActionsToJson(List<AiAction> actions) {
         JsonObject root = new JsonObject();
-        root.addProperty("format", "televip_ai_actions");
+        root.addProperty("format", "televipnext_ai_actions");
         root.addProperty("version", 1);
         JsonArray arr = new JsonArray();
         if (actions != null) {
@@ -491,7 +491,7 @@ public final class AiActionRegistry {
     // =========================================================================
 
     public static AiRequest buildMetaGeneratorRequest(String userIdea) {
-        String sys = "You design reusable AI Action templates for TeleVip (a Telegram AI assistant). "
+        String sys = "You design reusable AI Action templates for TeleVip Next (a Telegram AI assistant). "
                 + "Return ONLY a valid JSON object (no markdown fences, no commentary) with these exact keys:\n"
                 + "{\"title\": string, \"description\": string, \"scope\": \"message\"|\"media\"|\"all\", "
                 + "\"taskSlotId\": \"default_chat\"|\"fast_translate\"|\"deep_summary\"|\"vision_ocr\", "
@@ -500,7 +500,7 @@ public final class AiActionRegistry {
         return AiRequest.builder()
                 .taskSlot(AiTaskSlot.DEFAULT_CHAT)
                 .systemPrompt(sys)
-                .userText("Create a TeleVip AI Action for this idea: " + (userIdea != null ? userIdea.trim() : ""))
+                .userText("Create a TeleVip Next AI Action for this idea: " + (userIdea != null ? userIdea.trim() : ""))
                 .quickTimeout(true)
                 .build();
     }

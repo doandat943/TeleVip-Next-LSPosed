@@ -53,7 +53,7 @@ public final class ReleaseNotesTranslator {
                 TimeUnit.SECONDS,
                 new LinkedBlockingQueue<>(),
                 r -> {
-                    Thread t = new Thread(r, "TeleVip-ChangelogTranslator");
+                    Thread t = new Thread(r, "TeleVipNext-ChangelogTranslator");
                     t.setDaemon(true);
                     return t;
                 });

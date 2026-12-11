@@ -26,13 +26,13 @@ import javax.crypto.spec.PBEKeySpec;
 /**
  * Device-local security configuration store for Hidden Chats Vault (FR-087).
  * <p>
- * Stored in its own private {@link SharedPreferences} file ({@code TeleVip_HiddenChats}) and
+ * Stored in its own private {@link SharedPreferences} file ({@code TeleVipNext_HiddenChats}) and
  * <b>strictly excluded</b> from {@code SettingsBackupCodec} so PIN hashes, salts, decoy credentials,
  * and hidden dialog IDs never leave the device in Settings backups.
  */
 public final class HiddenChatsConfig {
 
-    private static final String PREFS_NAME = "TeleVip_HiddenChats";
+    private static final String PREFS_NAME = "TeleVipNext_HiddenChats";
     private static final String KEY_STATE_JSON = "vault_state_json";
 
     public static final int MIN_PIN_LENGTH = 4;

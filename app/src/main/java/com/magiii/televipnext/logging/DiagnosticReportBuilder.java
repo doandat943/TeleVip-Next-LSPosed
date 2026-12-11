@@ -458,7 +458,7 @@ public final class DiagnosticReportBuilder {
 
     /**
      * Writes the full diagnostic report to a timestamped {@code .txt} file inside the host app's
-     * external cache ({@code Android/data/<pkg>/cache/televip_reports/}) so Telegram's
+     * external cache ({@code Android/data/<pkg>/cache/televipnext_reports/}) so Telegram's
      * {@code SendMessagesHelper} allows attaching it without triggering internal-storage security
      * blocks. Keeps at most the 5 newest report files.
      */
@@ -468,7 +468,7 @@ public final class DiagnosticReportBuilder {
             if (ctx != null) {
                 File extCache = ctx.getExternalCacheDir();
                 if (extCache != null) {
-                    baseDir = new File(extCache, "televip_reports");
+                    baseDir = new File(extCache, "televipnext_reports");
                 }
             }
         } catch (Throwable ignored) {}
@@ -483,7 +483,7 @@ public final class DiagnosticReportBuilder {
         if (dir == null || reportText == null || reportText.isEmpty()) return null;
         try {
             if (!dir.exists() && !dir.mkdirs()) return null;
-            String fileName = "TeleVip_BugReport_"
+            String fileName = "TeleVipNext_BugReport_"
                     + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".txt";
             File outFile = new File(dir, fileName);
             try (FileOutputStream fos = new FileOutputStream(outFile)) {
@@ -499,7 +499,7 @@ public final class DiagnosticReportBuilder {
 
     private static void pruneOldReports(File dir) {
         try {
-            File[] files = dir.listFiles((d, name) -> name != null && name.startsWith("TeleVip_BugReport_") && name.endsWith(".txt"));
+            File[] files = dir.listFiles((d, name) -> name != null && name.startsWith("TeleVipNext_BugReport_") && name.endsWith(".txt"));
             if (files == null || files.length <= MAX_CACHED_REPORTS) return;
             Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
             for (int i = MAX_CACHED_REPORTS; i < files.length; i++) {
@@ -516,7 +516,7 @@ public final class DiagnosticReportBuilder {
      */
     public static ExportedReport exportReportToDownloadsWithUri(Context ctx, String reportText) {
         if (ctx == null || reportText == null || reportText.isEmpty()) return null;
-        String fileName = "TeleVip_BugReport_"
+        String fileName = "TeleVipNext_BugReport_"
                 + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".txt";
         byte[] bytes = reportText.getBytes(StandardCharsets.UTF_8);
 

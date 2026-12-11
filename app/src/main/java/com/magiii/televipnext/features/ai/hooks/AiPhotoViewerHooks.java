@@ -63,7 +63,7 @@ import java.util.Locale;
  */
 public final class AiPhotoViewerHooks {
 
-    private static final String AI_BUTTON_TAG = "televip_ai_vision_btn";
+    private static final String AI_BUTTON_TAG = "televipnext_ai_vision_btn";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static volatile boolean initialized = false;
 
@@ -263,7 +263,7 @@ public final class AiPhotoViewerHooks {
         }, "tv-ai-vision").start();
     }
 
-    private static final String AI_LABEL_TAG = "televip_ai_vision_label";
+    private static final String AI_LABEL_TAG = "televipnext_ai_vision_label";
 
     private static View buildNativeMenuSubItem(Context ctx, View templateRow) {
         TextView sampleTv = findFirstTextView(templateRow);

@@ -181,7 +181,7 @@ public final class TranslatorSheet {
 
             EditText testEt = createStyledEditText(activity, p, rtl,
                     Translator.get(Keys.TranslatorTestHint), false);
-            testEt.setText("TeleVip Next 2.5.0 is awesome!");
+            testEt.setText("TeleVip Next is awesome!");
 
             TextView testBtn = makePrimaryButton(activity, p, mediumTf, Translator.get(Keys.TranslatorTestBtn));
             LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -220,7 +220,7 @@ public final class TranslatorSheet {
                 flushCredentialEdits.run();
                 String sample = testEt.getText().toString().trim();
                 if (sample.isEmpty()) {
-                    sample = "TeleVip Next 2.5.0 is awesome!";
+                    sample = "TeleVip Next is awesome!";
                     testEt.setText(sample);
                 }
                 final String query = sample;

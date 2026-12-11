@@ -605,7 +605,7 @@ final class BugReportSheet {
 
     private void copyFullReport() {
         String full = DiagnosticReportBuilder.buildFullReport(snapshot, includeFeatures, includeLogs);
-        copyToClipboard("TeleVip Diagnostic Report", full);
+        copyToClipboard("TeleVip Next Diagnostic Report", full);
         UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, Translator.get(Keys.BugReportCopiedFull));
     }
 

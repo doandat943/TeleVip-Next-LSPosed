@@ -71,7 +71,7 @@ public class MinimalDexBuilderTest {
     @Test
     public void buildsValidDexWithStandardBaseFragmentNames() throws Exception {
         byte[] dex = MinimalDexBuilder.buildHostFragmentDex(new MinimalDexBuilder.HostFragmentSpec(
-                "Ltelevip/HostFragment;",
+                "Ltelevipnext/HostFragment;",
                 "Lorg/telegram/ui/ActionBar/BaseFragment;",
                 "Lorg/telegram/ui/ActionBar/ActionBar;",
                 "createView",
@@ -86,10 +86,10 @@ public class MinimalDexBuilderTest {
         verifyHeaderAndChecksums(dex);
 
         DexScanner scanner = scanDexBytes(dex);
-        assertEquals("Lorg/telegram/ui/ActionBar/BaseFragment;", scanner.getSuperClass("Ltelevip/HostFragment;"));
+        assertEquals("Lorg/telegram/ui/ActionBar/BaseFragment;", scanner.getSuperClass("Ltelevipnext/HostFragment;"));
 
         Map<String, String> fields = new HashMap<>();
-        for (DexScanner.FieldInfo f : scanner.getFields("Ltelevip/HostFragment;")) {
+        for (DexScanner.FieldInfo f : scanner.getFields("Ltelevipnext/HostFragment;")) {
             fields.put(f.name, f.typeDesc);
         }
         assertEquals("Ljava/util/function/Function;", fields.get(MinimalDexBuilder.FIELD_CREATE_VIEW_FN));
@@ -99,7 +99,7 @@ public class MinimalDexBuilderTest {
         assertEquals("Ljava/lang/Runnable;", fields.get(MinimalDexBuilder.FIELD_ON_DESTROY_FN));
 
         Map<String, DexScanner.MethodInfo> methods = new HashMap<>();
-        for (DexScanner.MethodInfo m : scanner.getMethods("Ltelevip/HostFragment;")) {
+        for (DexScanner.MethodInfo m : scanner.getMethods("Ltelevipnext/HostFragment;")) {
             methods.put(m.name, m);
         }
         assertNotNull(methods.get("<init>"));
@@ -117,7 +117,7 @@ public class MinimalDexBuilderTest {
         assertArrayEquals(new String[]{"Z"}, methods.get("onBackPressed").paramDescs);
         assertEquals("Z", methods.get("onBackPressed").returnDesc);
         List<DexScanner.MethodRef> onBackCalls = scanner.getCalledMethodsInMethod(
-                "Ltelevip/HostFragment;", "onBackPressed", new String[]{"Z"}, "Ljava/util/function/IntPredicate;");
+                "Ltelevipnext/HostFragment;", "onBackPressed", new String[]{"Z"}, "Ljava/util/function/IntPredicate;");
         assertEquals(1, onBackCalls.size());
         assertEquals("test", onBackCalls.get(0).name);
         assertArrayEquals(new String[]{"I"}, onBackCalls.get(0).paramDescs);
@@ -134,7 +134,7 @@ public class MinimalDexBuilderTest {
     @Test
     public void buildsValidDexWithObfuscatedAndUnicodeSuperclassNames() throws Exception {
         byte[] dex = MinimalDexBuilder.buildHostFragmentDex(new MinimalDexBuilder.HostFragmentSpec(
-                "Ltelevip/HostFragment;",
+                "Ltelevipnext/HostFragment;",
                 "Lorg/telegram/ui/ActionBar/\u092e;", // Cherrygram non-ASCII class name
                 null,
                 "v0",
@@ -149,8 +149,8 @@ public class MinimalDexBuilderTest {
         verifyHeaderAndChecksums(dex);
 
         DexScanner scanner = scanDexBytes(dex);
-        assertEquals("Lorg/telegram/ui/ActionBar/\u092e;", scanner.getSuperClass("Ltelevip/HostFragment;"));
-        List<DexScanner.MethodInfo> ms = scanner.getMethods("Ltelevip/HostFragment;");
+        assertEquals("Lorg/telegram/ui/ActionBar/\u092e;", scanner.getSuperClass("Ltelevipnext/HostFragment;"));
+        List<DexScanner.MethodInfo> ms = scanner.getMethods("Ltelevipnext/HostFragment;");
         assertEquals(5, ms.size()); // <init>, v0, t1, s1, z0
     }
 }

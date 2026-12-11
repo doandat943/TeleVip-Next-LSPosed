@@ -102,7 +102,7 @@ public final class PeerBadges {
     private static final float BADGE_RING_STROKE_DP = 1.5f;
     private static final float MIN_VISIBLE_ALPHA = 0.02f;
     private static final long THEME_CACHE_TTL_MS = 250L;
-    private static final String EXTRA_ORIG_DIALOG_ID = "televip_peerbadge_orig_dialog_id";
+    private static final String EXTRA_ORIG_DIALOG_ID = "televipnext_peerbadge_orig_dialog_id";
 
     private static volatile boolean initialized = false;
     private static final ThreadLocal<Integer> STORY_DRAW_DEPTH = new ThreadLocal<>();

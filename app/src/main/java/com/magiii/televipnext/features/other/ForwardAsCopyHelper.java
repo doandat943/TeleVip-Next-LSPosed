@@ -69,7 +69,7 @@ public class ForwardAsCopyHelper {
     }
     private static final ScheduledExecutorService DOWNLOAD_POLL_EXECUTOR =
             Executors.newSingleThreadScheduledExecutor(r -> {
-                Thread t = new Thread(r, "TeleVip-ForwardDownload");
+                Thread t = new Thread(r, "TeleVipNext-ForwardDownload");
                 t.setDaemon(true);
                 return t;
             });

@@ -40,7 +40,7 @@ public class TeleVip {
             return true;
         } catch (Throwable e) {
             DiagnosticLogBuffer.recordBreadcrumbDefault("StartupFail", name + " -> " + e.getClass().getSimpleName());
-            Logger.w("TeleVip startup step failed: " + name);
+            Logger.w("TeleVip Next startup step failed: " + name);
             Logger.e(e);
             return false;
         }

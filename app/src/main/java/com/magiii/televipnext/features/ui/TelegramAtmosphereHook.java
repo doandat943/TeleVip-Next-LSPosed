@@ -62,12 +62,12 @@ import java.util.WeakHashMap;
  */
 public final class TelegramAtmosphereHook {
 
-    private static final String TAG_HEADER_OVERLAY = "televip_tg_atmosphere_header";
-    private static final String TAG_DIALOGS_PARTICLES = "televip_tg_atmosphere_dialogs_particles";
-    private static final String TAG_TITLE_HAT_OVERLAY = "televip_tg_atmosphere_title_hat";
-    private static final String TAG_CHAT_WALLPAPER_MOOD = "televip_tg_wallpaper_mood";
-    private static final String TAG_CHAT_BG_OVERLAY = "televip_tg_atmosphere_chat_bg";
-    private static final String TAG_DRAWER_OVERLAY = "televip_tg_atmosphere_drawer";
+    private static final String TAG_HEADER_OVERLAY = "televipnext_tg_atmosphere_header";
+    private static final String TAG_DIALOGS_PARTICLES = "televipnext_tg_atmosphere_dialogs_particles";
+    private static final String TAG_TITLE_HAT_OVERLAY = "televipnext_tg_atmosphere_title_hat";
+    private static final String TAG_CHAT_WALLPAPER_MOOD = "televipnext_tg_wallpaper_mood";
+    private static final String TAG_CHAT_BG_OVERLAY = "televipnext_tg_atmosphere_chat_bg";
+    private static final String TAG_DRAWER_OVERLAY = "televipnext_tg_atmosphere_drawer";
 
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static final Map<Object, WeakReference<ViewGroup>> ACTIVE_DIALOGS =
