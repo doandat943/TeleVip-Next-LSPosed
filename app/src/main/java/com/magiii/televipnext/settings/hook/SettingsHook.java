@@ -17,11 +17,10 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.controller.SettingsController;
-import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
+import com.magiii.televipnext.design.ui.TeleVipSettingsBannerView;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.adapters.DrawerLayoutAdapter;
 import com.magiii.televipnext.virtuals.SettingsIconResolver;
 import com.magiii.televipnext.virtuals.messenger.LocaleController;
@@ -33,9 +32,12 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.magiii.televipnext.xposed.XposedCompat;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -44,7 +46,16 @@ public class SettingsHook {
 
     static final int MAX_BUILTIN_VIEW_TYPE = 1000;
     private static final int TELEVIP_ITEM_ID = 8353847;
-    private static final String TAG_CHRISTMAS_TRAIL = "televip_xmas_trail";
+    private static final String TAG_BANNER_VIEW = "televip_settings_banner";
+    private static final int TAG_BANNER_ACTIVE = 0x5456_5301;
+    private static final int TAG_SAVED_PADDING = 0x5456_5302;
+    private static final int TAG_SAVED_MIN_HEIGHT = 0x5456_5303;
+    private static final int TAG_SAVED_HEIGHT = 0x5456_5304;
+    private static final int TAG_SAVED_CHILD_VIS = 0x5456_5305;
+
+    private static final Set<Class<?>> HOOKED_CELL_CLASSES =
+            Collections.synchronizedSet(new HashSet<>());
+    private static volatile Method setMeasuredDimensionMethod;
 
     private Constructor<?> itemConstructor;
 
@@ -71,7 +82,7 @@ public class SettingsHook {
                                     iconView.setImageDrawable(ghostDrawable);
                                 }
                             }
-                            syncFestiveEntryDecor(param.args[0], isTeleVip);
+                            syncTeleVipEntryBanner(param.args[0], isTeleVip);
                         }
                     }
                 };
@@ -559,65 +570,179 @@ public class SettingsHook {
         } catch (Throwable ignored) {}
     }
 
-    private static void syncFestiveEntryDecor(Object cellObj, boolean isTeleVipRow) {
+    private static void syncTeleVipEntryBanner(Object cellObj, boolean isTeleVipRow) {
         if (!(cellObj instanceof ViewGroup)) return;
         try {
             ViewGroup cell = (ViewGroup) cellObj;
-            View existing = cell.findViewWithTag(TAG_CHRISTMAS_TRAIL);
-            AtmospherePack pack = AtmosphereEngine.resolveActivePack();
-            boolean show = isTeleVipRow && pack.isActive();
-            if (!show) {
+            boolean wasActive = Boolean.TRUE.equals(cell.getTag(TAG_BANNER_ACTIVE));
+
+            if (!isTeleVipRow) {
+                if (!wasActive) return;
+                cell.setTag(TAG_BANNER_ACTIVE, Boolean.FALSE);
+                View existing = cell.findViewWithTag(TAG_BANNER_VIEW);
                 if (existing != null) {
                     existing.setVisibility(View.GONE);
                 }
+                for (int i = 0; i < cell.getChildCount(); i++) {
+                    View child = cell.getChildAt(i);
+                    if (child == existing) continue;
+                    Object savedVis = child.getTag(TAG_SAVED_CHILD_VIS);
+                    int vis = (savedVis instanceof Integer) ? (Integer) savedVis : View.VISIBLE;
+                    child.setVisibility(vis);
+                }
+                Object savedPad = cell.getTag(TAG_SAVED_PADDING);
+                if (savedPad instanceof int[] && ((int[]) savedPad).length == 4) {
+                    int[] pads = (int[]) savedPad;
+                    cell.setPadding(pads[0], pads[1], pads[2], pads[3]);
+                }
+                Object savedMinH = cell.getTag(TAG_SAVED_MIN_HEIGHT);
+                if (savedMinH instanceof Integer) {
+                    cell.setMinimumHeight((Integer) savedMinH);
+                }
+                Object savedH = cell.getTag(TAG_SAVED_HEIGHT);
+                ViewGroup.LayoutParams lp = cell.getLayoutParams();
+                if (lp != null && savedH instanceof Integer && (Integer) savedH != Integer.MIN_VALUE) {
+                    if (lp.height != (Integer) savedH) {
+                        lp.height = (Integer) savedH;
+                        cell.setLayoutParams(lp);
+                    }
+                }
+                cell.requestLayout();
                 return;
             }
-            if (existing != null) {
-                if (existing instanceof AtmosphereArtwork.SettingsTrailBadgeView) {
-                    AtmosphereArtwork.SettingsTrailBadgeView badge =
-                            (AtmosphereArtwork.SettingsTrailBadgeView) existing;
-                    badge.setPack(pack);
-                    badge.setLightTheme(Theme.isLight());
-                }
-                existing.setVisibility(View.VISIBLE);
-                existing.bringToFront();
-                existing.invalidate();
-                return;
-            }
-            float d = cell.getResources().getDisplayMetrics().density;
-            int w = Math.round(96f * d);
-            int h = Math.round(32f * d);
-            int endMargin = Math.round(16f * d);
-            boolean rtl = LocaleController.isRTL();
 
-            AtmosphereArtwork.SettingsTrailBadgeView trail =
-                    new AtmosphereArtwork.SettingsTrailBadgeView(cell.getContext(), pack, Theme.isLight());
-            trail.setTag(TAG_CHRISTMAS_TRAIL);
+            ensureSettingCellLayoutHooks(cell.getClass());
+            int bannerH = Math.round(
+                    TeleVipSettingsBannerView.BANNER_HEIGHT_DP * cell.getResources().getDisplayMetrics().density);
 
-            if (cell instanceof LinearLayout) {
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, h);
-                lp.gravity = Gravity.CENTER_VERTICAL;
-                lp.setMarginStart(Math.round(8f * d));
-                lp.setMarginEnd(endMargin);
-                if (rtl && cell.getLayoutDirection() != View.LAYOUT_DIRECTION_RTL) {
-                    lp.leftMargin = endMargin;
-                    lp.rightMargin = Math.round(8f * d);
-                    cell.addView(trail, 0, lp);
-                } else {
-                    cell.addView(trail, lp);
+            View existing = cell.findViewWithTag(TAG_BANNER_VIEW);
+            if (!wasActive) {
+                cell.setTag(TAG_SAVED_PADDING, new int[]{
+                        cell.getPaddingLeft(), cell.getPaddingTop(),
+                        cell.getPaddingRight(), cell.getPaddingBottom()
+                });
+                cell.setTag(TAG_SAVED_MIN_HEIGHT, cell.getMinimumHeight());
+                ViewGroup.LayoutParams curLp = cell.getLayoutParams();
+                cell.setTag(TAG_SAVED_HEIGHT, curLp != null ? curLp.height : Integer.MIN_VALUE);
+
+                for (int i = 0; i < cell.getChildCount(); i++) {
+                    View child = cell.getChildAt(i);
+                    if (child == existing) continue;
+                    child.setTag(TAG_SAVED_CHILD_VIS, child.getVisibility());
+                    child.setVisibility(View.GONE);
                 }
-            } else if (cell instanceof FrameLayout) {
-                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                        w, h, (rtl ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL);
-                if (rtl) lp.leftMargin = endMargin;
-                else lp.rightMargin = endMargin;
-                cell.addView(trail, lp);
+                cell.setTag(TAG_BANNER_ACTIVE, Boolean.TRUE);
             } else {
-                ViewGroup.MarginLayoutParams lp = new ViewGroup.MarginLayoutParams(w, h);
-                if (rtl) lp.leftMargin = endMargin;
-                else lp.rightMargin = endMargin;
-                cell.addView(trail, lp);
+                for (int i = 0; i < cell.getChildCount(); i++) {
+                    View child = cell.getChildAt(i);
+                    if (child != existing && child.getVisibility() != View.GONE) {
+                        child.setVisibility(View.GONE);
+                    }
+                }
             }
+
+            cell.setPadding(0, 0, 0, 0);
+            cell.setMinimumHeight(bannerH);
+            ViewGroup.LayoutParams lp = cell.getLayoutParams();
+            if (lp != null && lp.height != bannerH) {
+                lp.height = bannerH;
+                cell.setLayoutParams(lp);
+            }
+
+            TeleVipSettingsBannerView banner;
+            if (existing instanceof TeleVipSettingsBannerView) {
+                banner = (TeleVipSettingsBannerView) existing;
+            } else {
+                banner = new TeleVipSettingsBannerView(cell.getContext());
+                banner.setTag(TAG_BANNER_VIEW);
+                ViewGroup.LayoutParams bLp;
+                if (cell instanceof LinearLayout) {
+                    bLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bannerH);
+                } else if (cell instanceof FrameLayout) {
+                    bLp = new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, bannerH, Gravity.FILL);
+                } else {
+                    bLp = new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bannerH);
+                }
+                cell.addView(banner, bLp);
+            }
+            banner.setVisibility(View.VISIBLE);
+            banner.refreshFromConfig();
+            banner.bringToFront();
+            cell.requestLayout();
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void ensureSettingCellLayoutHooks(Class<?> cellCls) {
+        if (cellCls == null || XposedCompat.getBackend() == null) return;
+        if (cellCls == LinearLayout.class || cellCls == FrameLayout.class || cellCls == ViewGroup.class) return;
+        if (!HOOKED_CELL_CLASSES.add(cellCls)) return;
+
+        try {
+            Method onMeasure = ReflectHelper.findMethodExactIfExists(cellCls, "onMeasure", int.class, int.class);
+            if (onMeasure != null) {
+                XposedCompat.hookMethod(onMeasure, new BaseMethodHook() {
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        if (!(param.thisObject instanceof ViewGroup)) return;
+                        ViewGroup cell = (ViewGroup) param.thisObject;
+                        if (!Boolean.TRUE.equals(cell.getTag(TAG_BANNER_ACTIVE))) return;
+                        View banner = cell.findViewWithTag(TAG_BANNER_VIEW);
+                        if (banner == null || banner.getVisibility() != View.VISIBLE) return;
+
+                        int w = cell.getMeasuredWidth();
+                        if (w <= 0 && param.args != null && param.args.length >= 1 && param.args[0] instanceof Integer) {
+                            w = View.MeasureSpec.getSize((Integer) param.args[0]);
+                        }
+                        if (w <= 0) return;
+                        int targetH = Math.round(
+                                TeleVipSettingsBannerView.BANNER_HEIGHT_DP
+                                        * cell.getResources().getDisplayMetrics().density);
+                        banner.measure(
+                                View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                                View.MeasureSpec.makeMeasureSpec(targetH, View.MeasureSpec.EXACTLY));
+                        setMeasuredDimensionSafe(cell, w, targetH);
+                    }
+                });
+            }
+
+            Method onLayout = ReflectHelper.findMethodExactIfExists(
+                    cellCls, "onLayout", boolean.class, int.class, int.class, int.class, int.class);
+            if (onLayout != null) {
+                XposedCompat.hookMethod(onLayout, new BaseMethodHook() {
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        if (!(param.thisObject instanceof ViewGroup)) return;
+                        ViewGroup cell = (ViewGroup) param.thisObject;
+                        if (!Boolean.TRUE.equals(cell.getTag(TAG_BANNER_ACTIVE))) return;
+                        View banner = cell.findViewWithTag(TAG_BANNER_VIEW);
+                        if (banner == null || banner.getVisibility() != View.VISIBLE) return;
+                        if (param.args != null && param.args.length >= 5) {
+                            int l = (Integer) param.args[1];
+                            int t = (Integer) param.args[2];
+                            int r = (Integer) param.args[3];
+                            int b = (Integer) param.args[4];
+                            banner.layout(0, 0, Math.max(0, r - l), Math.max(0, b - t));
+                        }
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void setMeasuredDimensionSafe(View view, int width, int height) {
+        try {
+            Method m = setMeasuredDimensionMethod;
+            if (m == null) {
+                m = View.class.getDeclaredMethod("setMeasuredDimension", int.class, int.class);
+                m.setAccessible(true);
+                setMeasuredDimensionMethod = m;
+            }
+            m.invoke(view, width, height);
         } catch (Throwable ignored) {}
     }
 

@@ -23,9 +23,13 @@ public class GhostDrawable extends Drawable {
     private final Paint eyePaint;
 
     public GhostDrawable() {
+        this(Color.WHITE, 0xFF000000);
+    }
+
+    public GhostDrawable(int bodyColor, int eyeColor) {
         paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(Color.WHITE);
+        paint.setColor(bodyColor);
 
         // جسم الشبح
         bodyPath = new Path();
@@ -54,7 +58,7 @@ public class GhostDrawable extends Drawable {
 
         eyePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         eyePaint.setStyle(Paint.Style.FILL);
-        eyePaint.setColor(0xFF000000); // أسود (تقدر تغيّره)
+        eyePaint.setColor(eyeColor);
     }
 
     @Override
