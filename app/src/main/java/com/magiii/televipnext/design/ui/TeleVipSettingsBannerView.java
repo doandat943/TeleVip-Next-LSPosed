@@ -194,7 +194,7 @@ public final class TeleVipSettingsBannerView extends FrameLayout {
         infoRow.setGravity(Gravity.CENTER_VERTICAL);
         infoRow.setPadding(dp(16), hasGarland ? dp(4) : 0, dp(16), 0);
 
-        FrameLayout emblemBadge = buildEmblemBadge(ctx, light, accent, activePack);
+        FrameLayout emblemBadge = buildEmblemBadge(ctx, activePack);
 
         LinearLayout textCol = new LinearLayout(ctx);
         textCol.setOrientation(LinearLayout.VERTICAL);
@@ -231,7 +231,7 @@ public final class TeleVipSettingsBannerView extends FrameLayout {
         chevIv.setImageDrawable(UiDesign.UiIcons.chevronRight(p.textSecondary, rtl));
         chevIv.setAlpha(0.38f);
 
-        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(32), dp(32));
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(30), dp(30));
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(15), dp(15));
 
@@ -253,14 +253,15 @@ public final class TeleVipSettingsBannerView extends FrameLayout {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
-    private FrameLayout buildEmblemBadge(Context ctx, boolean light, int accent, AtmospherePack pack) {
+    private FrameLayout buildEmblemBadge(Context ctx, AtmospherePack pack) {
         FrameLayout badge = new FrameLayout(ctx);
-        final float badgeRadius = dp(10);
+        final float badgeRadius = dp(9.5f);
 
-        GradientDrawable badgeBg = new GradientDrawable();
+        int color1 = (pack != null && pack.isActive()) ? pack.accentLight : 0xFFF46F6F;
+        int color2 = (pack != null && pack.isActive()) ? pack.secondaryLight : 0xFFDF5555;
+        GradientDrawable badgeBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{color1, color2});
         badgeBg.setCornerRadius(badgeRadius);
-        badgeBg.setColor(ContrastGuard.withAlpha(accent, light ? 22 : 36));
-        badgeBg.setStroke(Math.max(1, dp(0.6f)), ContrastGuard.withAlpha(accent, light ? 44 : 64));
         badge.setBackground(badgeBg);
         badge.setClipToOutline(true);
         badge.setOutlineProvider(new ViewOutlineProvider() {
@@ -270,7 +271,7 @@ public final class TeleVipSettingsBannerView extends FrameLayout {
             }
         });
 
-        Bitmap customBadge = (pack.isActive() && !pack.customBadgeBase64.isEmpty())
+        Bitmap customBadge = (pack != null && pack.isActive() && !pack.customBadgeBase64.isEmpty())
                 ? CustomThemeCodec.decodeBase64Bitmap(pack.customBadgeBase64)
                 : null;
         if (customBadge != null) {
@@ -280,11 +281,9 @@ public final class TeleVipSettingsBannerView extends FrameLayout {
             badge.addView(customIv, new LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         } else {
-            int ghostColor = ContrastGuard.withAlpha(accent, light ? 225 : 238);
-            int eyeColor = light ? Color.WHITE : Color.rgb(20, 24, 34);
             ImageView ghostIv = new ImageView(ctx);
-            ghostIv.setImageDrawable(new GhostDrawable(ghostColor, eyeColor));
-            badge.addView(ghostIv, new LayoutParams(dp(20), dp(20), Gravity.CENTER));
+            ghostIv.setImageDrawable(new GhostDrawable());
+            badge.addView(ghostIv, new LayoutParams(dp(22), dp(22), Gravity.CENTER));
         }
         return badge;
     }
