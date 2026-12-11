@@ -48,6 +48,18 @@ public final class DesignConfig {
         public boolean applyAtmosphereChatBg = true;
         /** Pure #000000 AMOLED Black surface override for Telegram Night/Dark themes. */
         public boolean amoledBlackTelegram = false;
+        /** Master opt-in: project TeleVip's active Surface Material & Color Palette onto Telegram's native UI. */
+        public boolean applyThemeToTelegram = false;
+        /** Recolor Telegram's accents, buttons, badges, switches, tabs, links & checkmarks. */
+        public boolean telegramThemeAccents = true;
+        /** Project active Surface Material's tonal canvas, ActionBar, cards & panels onto Telegram. */
+        public boolean telegramThemeSurfaces = true;
+        /** Harmonize Telegram's outgoing & incoming message bubbles with the active palette. */
+        public boolean telegramThemeBubbles = true;
+        /** Overlay a subtle Material/Palette atmospheric wash on Telegram chat wallpapers. */
+        public boolean telegramChatWallpaperTint = false;
+        /** Dim Telegram chat wallpapers by {@code 0..75}% behind message bubbles. */
+        public int telegramChatWallpaperDim = 0;
         /** Active custom theme ID when {@code paletteSource == "custom"}. */
         public String activeCustomThemeId = "";
         /** Saved custom themes created in Custom Theme Studio or imported via {@code .tvtheme.json}. */
@@ -68,6 +80,12 @@ public final class DesignConfig {
             c.applyAtmosphereTitleHat = applyAtmosphereTitleHat;
             c.applyAtmosphereChatBg = applyAtmosphereChatBg;
             c.amoledBlackTelegram = amoledBlackTelegram;
+            c.applyThemeToTelegram = applyThemeToTelegram;
+            c.telegramThemeAccents = telegramThemeAccents;
+            c.telegramThemeSurfaces = telegramThemeSurfaces;
+            c.telegramThemeBubbles = telegramThemeBubbles;
+            c.telegramChatWallpaperTint = telegramChatWallpaperTint;
+            c.telegramChatWallpaperDim = telegramChatWallpaperDim;
             c.activeCustomThemeId = activeCustomThemeId;
             c.customThemes = new ArrayList<>();
             if (customThemes != null) {
@@ -89,6 +107,7 @@ public final class DesignConfig {
                 atmospherePackId = AtmospherePacks.ID_VIETNAM_NON_LA;
             }
             particleIntensity = Math.max(0, Math.min(100, particleIntensity));
+            telegramChatWallpaperDim = Math.max(0, Math.min(75, telegramChatWallpaperDim));
             if (customThemes == null) {
                 customThemes = new ArrayList<>();
             }
@@ -268,6 +287,30 @@ public final class DesignConfig {
 
     public static void setAmoledBlackTelegram(boolean enabled) {
         update(s -> s.amoledBlackTelegram = enabled);
+    }
+
+    public static void setApplyThemeToTelegram(boolean enabled) {
+        update(s -> s.applyThemeToTelegram = enabled);
+    }
+
+    public static void setTelegramThemeAccents(boolean enabled) {
+        update(s -> s.telegramThemeAccents = enabled);
+    }
+
+    public static void setTelegramThemeSurfaces(boolean enabled) {
+        update(s -> s.telegramThemeSurfaces = enabled);
+    }
+
+    public static void setTelegramThemeBubbles(boolean enabled) {
+        update(s -> s.telegramThemeBubbles = enabled);
+    }
+
+    public static void setTelegramChatWallpaperTint(boolean enabled) {
+        update(s -> s.telegramChatWallpaperTint = enabled);
+    }
+
+    public static void setTelegramChatWallpaperDim(int dimPercent) {
+        update(s -> s.telegramChatWallpaperDim = Math.max(0, Math.min(75, dimPercent)));
     }
 
     public static CustomThemeSpec upsertCustomTheme(CustomThemeSpec theme, boolean activate) {

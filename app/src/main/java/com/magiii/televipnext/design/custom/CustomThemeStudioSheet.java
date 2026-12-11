@@ -39,6 +39,7 @@ import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
 import com.magiii.televipnext.design.tokens.PaletteSource;
+import com.magiii.televipnext.features.ui.TelegramThemeEngine;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -117,11 +118,11 @@ public final class CustomThemeStudioSheet {
             final LinearLayout editorCard = UiSheetComponents.createCard(activity, p);
             content.addView(editorCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            // 4. Import / Export .tvtheme.json Card
+            // 4. Import / Export .tvtheme.json & Native Telegram .attheme Card
             LinearLayout ioCard = UiSheetComponents.createCard(activity, p);
             LinearLayout ioBtns = new LinearLayout(activity);
             ioBtns.setOrientation(LinearLayout.HORIZONTAL);
-            ioBtns.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 12));
+            ioBtns.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 10));
 
             TextView importBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
                     Translator.get(Keys.DesignCustomImportJson), UiSheetComponents.BUTTON_SECONDARY);
@@ -132,6 +133,15 @@ public final class CustomThemeStudioSheet {
             ioBtns.addView(importBtn, b1);
             ioBtns.addView(exportBtn, new LinearLayout.LayoutParams(0, dp(activity, 42), 1f));
             ioCard.addView(ioBtns);
+
+            LinearLayout atThemeWrap = new LinearLayout(activity);
+            atThemeWrap.setOrientation(LinearLayout.VERTICAL);
+            atThemeWrap.setPadding(dp(activity, 14), 0, dp(activity, 14), dp(activity, 12));
+            TextView exportAtThemeBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
+                    Translator.get(Keys.DesignCustomExportAtTheme), UiSheetComponents.BUTTON_SECONDARY);
+            atThemeWrap.addView(exportAtThemeBtn, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 42)));
+            ioCard.addView(atThemeWrap);
             content.addView(ioCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // 5. Save & Apply Primary CTA
@@ -159,6 +169,26 @@ public final class CustomThemeStudioSheet {
                 String target = savedPath != null ? savedPath : fileName;
                 Toast.makeText(activity,
                         String.format(Translator.get(Keys.DesignCustomExported), target),
+                        Toast.LENGTH_LONG).show();
+            });
+
+            exportAtThemeBtn.setOnClickListener(v -> {
+                CustomThemeSpec spec = draftHolder[0].copy();
+                spec.normalize();
+                ColorTokens tokens = resolveDraftTokens(spec, light);
+                String atTheme = TelegramThemeEngine.buildAtThemeContent(
+                        spec.name, tokens, DesignConfig.getStateCopy(), !light);
+                String baseFile = CustomThemeCodec.buildExportFileName(spec);
+                String suffix = light ? "_light.attheme" : "_dark.attheme";
+                String fileName = baseFile.endsWith(CustomThemeCodec.FILE_EXTENSION)
+                        ? baseFile.substring(0, baseFile.length() - CustomThemeCodec.FILE_EXTENSION.length()) + suffix
+                        : baseFile + suffix;
+                String savedPath = SettingsBackupManager.writeTextToDownloads(
+                        activity, fileName, atTheme, "application/octet-stream");
+                copyToClipboard(activity, spec.name, atTheme);
+                String target = savedPath != null ? savedPath : fileName;
+                Toast.makeText(activity,
+                        String.format(Translator.get(Keys.DesignCustomExportedAtTheme), target),
                         Toast.LENGTH_LONG).show();
             });
 
@@ -218,11 +248,7 @@ public final class CustomThemeStudioSheet {
         }
     }
 
-    private static void renderPreview(
-            Context ctx, FrameLayout host, CustomThemeSpec spec, boolean light, Typeface mediumTf) {
-        host.removeAllViews();
-        float d = ctx.getResources().getDisplayMetrics().density;
-
+    private static ColorTokens resolveDraftTokens(CustomThemeSpec spec, boolean light) {
         DesignConfig.State previewCfg = new DesignConfig.State();
         previewCfg.paletteSource = PaletteSource.CUSTOM.id;
         previewCfg.material = spec.material;
@@ -237,7 +263,25 @@ public final class CustomThemeStudioSheet {
         int acc = ContrastGuard.parseHexColor(light ? spec.accentLight : spec.accentDark, 0xFF007AFF);
         int sec = ContrastGuard.parseHexColor(light ? spec.secondaryLight : spec.secondaryDark, 0xFF5856D6);
         int tint = ContrastGuard.parseHexColor(light ? spec.surfaceTintLight : spec.surfaceTintDark, light ? 0xFFF2F6FC : 0xFF0A101C);
-        ColorTokens t = PaletteEngine.synthesizeTokens(mat, PaletteSource.CUSTOM, mSpec, pack, light, acc, sec, tint);
+        return PaletteEngine.synthesizeTokens(mat, PaletteSource.CUSTOM, mSpec, pack, light, acc, sec, tint);
+    }
+
+    private static void renderPreview(
+            Context ctx, FrameLayout host, CustomThemeSpec spec, boolean light, Typeface mediumTf) {
+        host.removeAllViews();
+        float d = ctx.getResources().getDisplayMetrics().density;
+
+        DesignConfig.State previewCfg = new DesignConfig.State();
+        previewCfg.paletteSource = PaletteSource.CUSTOM.id;
+        previewCfg.material = spec.material;
+        previewCfg.cornerScale = spec.cornerScale;
+        previewCfg.activeCustomThemeId = spec.id;
+        previewCfg.customThemes.add(spec.copy());
+        previewCfg.particleIntensity = 80;
+
+        SurfaceMaterial mat = spec.resolveMaterial();
+        AtmospherePack pack = AtmosphereEngine.resolveActivePack(previewCfg, 2026, 7, 15);
+        ColorTokens t = resolveDraftTokens(spec, light);
 
         // Backdrop
         FrameLayout canvasBox = new FrameLayout(ctx);

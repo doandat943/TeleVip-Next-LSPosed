@@ -1856,4 +1856,20 @@ public class Keys {
     public static final String LiquidGlassSectionOptics = "LiquidGlassSectionOptics";
     public static final String LiquidGlassSectionCoverage = "LiquidGlassSectionCoverage";
     public static final String LiquidGlassPresetCustom = "LiquidGlassPresetCustom";
+
+    // Telegram Live Theme & Surface Engine
+    public static final String DesignTelegramThemeSection = "DesignTelegramThemeSection";
+    public static final String DesignApplyThemeToTelegram = "DesignApplyThemeToTelegram";
+    public static final String DesignApplyThemeToTelegramDesc = "DesignApplyThemeToTelegramDesc";
+    public static final String DesignTelegramAccents = "DesignTelegramAccents";
+    public static final String DesignTelegramAccentsDesc = "DesignTelegramAccentsDesc";
+    public static final String DesignTelegramSurfaces = "DesignTelegramSurfaces";
+    public static final String DesignTelegramSurfacesDesc = "DesignTelegramSurfacesDesc";
+    public static final String DesignTelegramBubbles = "DesignTelegramBubbles";
+    public static final String DesignTelegramBubblesDesc = "DesignTelegramBubblesDesc";
+    public static final String DesignChatWallpaperTint = "DesignChatWallpaperTint";
+    public static final String DesignChatWallpaperTintDesc = "DesignChatWallpaperTintDesc";
+    public static final String DesignChatWallpaperDim = "DesignChatWallpaperDim";
+    public static final String DesignCustomExportAtTheme = "DesignCustomExportAtTheme";
+    public static final String DesignCustomExportedAtTheme = "DesignCustomExportedAtTheme";
 }

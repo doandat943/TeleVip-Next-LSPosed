@@ -133,6 +133,9 @@ public final class DesignStudioSheet {
         if (!atmLabel.isEmpty()) {
             sb.append(" · ").append(atmLabel);
         }
+        if (cfg.applyThemeToTelegram) {
+            sb.append(" · Telegram");
+        }
         if (cfg.amoledBlackTelegram) {
             sb.append(" · AMOLED");
         }
@@ -343,28 +346,136 @@ public final class DesignStudioSheet {
         }
         page.addView(palCard, UiSheetComponents.topMarginLp(activity, 12));
 
-        // 3. Dark Mode & Custom Theme Studio Card
-        LinearLayout extrasCard = UiSheetComponents.createCard(activity, p);
+        // 3. Telegram Theme & Surfaces Card (Live Material, Palette, Bubbles, Wallpaper & AMOLED)
+        LinearLayout tgThemeCard = UiSheetComponents.createCard(activity, p);
+        tgThemeCard.addView(CreditsSheet.createSectionHeaderRow(
+                activity, p, mediumTf,
+                Translator.get(Keys.DesignTelegramThemeSection),
+                Color.rgb(14, 165, 233), UiDesign.ICON_TELEGRAM));
+
+        final LinearLayout themeSubGroup = new LinearLayout(activity);
+        themeSubGroup.setOrientation(LinearLayout.VERTICAL);
+
         UiSheetComponents.addToggleRow(
-                activity, p, null, rtl, extrasCard,
+                activity, p, mediumTf, rtl, tgThemeCard,
+                Translator.get(Keys.DesignApplyThemeToTelegram),
+                Translator.get(Keys.DesignApplyThemeToTelegramDesc),
+                () -> DesignConfig.getState().applyThemeToTelegram,
+                checked -> {
+                    DesignConfig.setApplyThemeToTelegram(checked);
+                    themeSubGroup.animate().alpha(checked ? 1f : 0.45f).setDuration(160).start();
+                },
+                onDesignChanged,
+                true);
+
+        UiSheetComponents.addToggleRow(
+                activity, p, null, rtl, themeSubGroup,
+                Translator.get(Keys.DesignTelegramAccents),
+                Translator.get(Keys.DesignTelegramAccentsDesc),
+                () -> DesignConfig.getState().telegramThemeAccents,
+                DesignConfig::setTelegramThemeAccents,
+                onDesignChanged,
+                true);
+
+        UiSheetComponents.addToggleRow(
+                activity, p, null, rtl, themeSubGroup,
+                Translator.get(Keys.DesignTelegramSurfaces),
+                Translator.get(Keys.DesignTelegramSurfacesDesc),
+                () -> DesignConfig.getState().telegramThemeSurfaces,
+                DesignConfig::setTelegramThemeSurfaces,
+                onDesignChanged,
+                true);
+
+        UiSheetComponents.addToggleRow(
+                activity, p, null, rtl, themeSubGroup,
+                Translator.get(Keys.DesignTelegramBubbles),
+                Translator.get(Keys.DesignTelegramBubblesDesc),
+                () -> DesignConfig.getState().telegramThemeBubbles,
+                DesignConfig::setTelegramThemeBubbles,
+                onDesignChanged,
+                true);
+
+        UiSheetComponents.addToggleRow(
+                activity, p, null, rtl, themeSubGroup,
+                Translator.get(Keys.DesignChatWallpaperTint),
+                Translator.get(Keys.DesignChatWallpaperTintDesc),
+                () -> DesignConfig.getState().telegramChatWallpaperTint,
+                DesignConfig::setTelegramChatWallpaperTint,
+                onDesignChanged,
+                true);
+
+        themeSubGroup.setAlpha(cfg.applyThemeToTelegram ? 1f : 0.45f);
+        tgThemeCard.addView(themeSubGroup, UiSheetComponents.matchWrap());
+
+        // Chat Wallpaper Dimming slider (always active, independent of theme colors)
+        tgThemeCard.addView(UiSheetComponents.createDivider(activity, p));
+        LinearLayout dimWrap = new LinearLayout(activity);
+        dimWrap.setOrientation(LinearLayout.VERTICAL);
+        dimWrap.setPadding(dp(activity, 16), dp(activity, 13), dp(activity, 16), dp(activity, 10));
+
+        LinearLayout dimTop = new LinearLayout(activity);
+        dimTop.setOrientation(LinearLayout.HORIZONTAL);
+        dimTop.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        dimTop.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView dimLabel = new TextView(activity);
+        dimLabel.setText(Translator.get(Keys.DesignChatWallpaperDim));
+        dimLabel.setTextColor(p.textPrimary);
+        dimLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        dimLabel.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        dimLabel.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+
+        final TextView dimPill = createCompactPill(activity, p, mediumTf, cfg.telegramChatWallpaperDim + "%");
+        LinearLayout.LayoutParams dimLblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (rtl) {
+            LinearLayout.LayoutParams dimValLp = UiSheetComponents.wrapWrap();
+            dimValLp.rightMargin = dp(activity, 12);
+            dimTop.addView(dimPill, dimValLp);
+            dimTop.addView(dimLabel, dimLblLp);
+        } else {
+            dimLblLp.rightMargin = dp(activity, 12);
+            dimTop.addView(dimLabel, dimLblLp);
+            dimTop.addView(dimPill);
+        }
+        dimWrap.addView(dimTop);
+
+        UiDesign.UiSliderView dimSlider = new UiDesign.UiSliderView(
+                activity, p, 0, 75, 5, cfg.telegramChatWallpaperDim, rtl);
+        dimSlider.setOnValueChangeListener((v, fromUser, finished) -> {
+            dimPill.setText(v + "%");
+            if (finished) {
+                DesignConfig.setTelegramChatWallpaperDim(v);
+                if (onDesignChanged != null) onDesignChanged.run();
+            }
+        });
+        LinearLayout.LayoutParams dimSlLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 34));
+        dimSlLp.topMargin = dp(activity, 4);
+        dimWrap.addView(dimSlider, dimSlLp);
+        tgThemeCard.addView(dimWrap);
+
+        UiSheetComponents.addToggleRow(
+                activity, p, null, rtl, tgThemeCard,
                 Translator.get(Keys.DesignAmoledBlack),
                 Translator.get(Keys.DesignAmoledBlackDesc),
                 () -> DesignConfig.getState().amoledBlackTelegram,
                 DesignConfig::setAmoledBlackTelegram,
                 onDesignChanged,
-                false);
+                true);
+        page.addView(tgThemeCard, UiSheetComponents.topMarginLp(activity, 12));
 
-        extrasCard.addView(UiSheetComponents.createDivider(activity, p));
+        // 4. Custom Theme Studio Card
+        LinearLayout studioCard = UiSheetComponents.createCard(activity, p);
         String studioBadgeText = cfg.customThemes.isEmpty()
                 ? Translator.get(Keys.DesignCustomNewFromPreset)
                 : String.valueOf(cfg.customThemes.size());
-        extrasCard.addView(buildStudioLauncherRow(
+        studioCard.addView(buildStudioLauncherRow(
                 activity, p, mediumTf, rtl,
                 Translator.get(Keys.DesignCustomStudioOpen),
                 Translator.get(Keys.DesignCustomStudioOpenDesc),
                 studioBadgeText,
                 () -> CustomThemeStudioSheet.show(activity, notifyAndRebind)));
-        page.addView(extrasCard, UiSheetComponents.topMarginLp(activity, 12));
+        page.addView(studioCard, UiSheetComponents.topMarginLp(activity, 12));
     }
 
     // -------------------------------------------------------------------------

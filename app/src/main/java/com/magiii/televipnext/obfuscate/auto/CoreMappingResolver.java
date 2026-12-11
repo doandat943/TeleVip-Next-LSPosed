@@ -1856,6 +1856,85 @@ final class CoreMappingResolver {
             if (isDark != null) {
                 ctx.addMethod("Theme", "isCurrentThemeDark", isDark);
             }
+
+            // Live Telegram Theme Engine hooks (19/19 APKs verified):
+            // refreshThemeColors(Z, Z)->V, applyCommonTheme()->V, getCurrentTheme()->ThemeInfo, currentColors
+            String refreshColorsM = null;
+            if (MappingContext.hasMethodNamed(scanner, themeDesc, "refreshThemeColors")) {
+                refreshColorsM = "refreshThemeColors";
+            } else {
+                int bestSz = Integer.MAX_VALUE;
+                for (DexScanner.MethodInfo m : scanner.getMethods(themeDesc)) {
+                    if (m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
+                            && "Z".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1])) {
+                        int sz = m.getInsnsSize();
+                        if (sz >= 40 && sz <= 160 && sz < bestSz) {
+                            bestSz = sz;
+                            refreshColorsM = m.name;
+                        }
+                    }
+                }
+            }
+            if (refreshColorsM != null) {
+                ctx.addMethod("Theme", "refreshThemeColors", refreshColorsM);
+
+                String commonM = null;
+                if (MappingContext.hasZeroArgMethodNamed(scanner, themeDesc, "applyCommonTheme")) {
+                    commonM = "applyCommonTheme";
+                } else {
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            themeDesc, refreshColorsM, new String[]{"Z", "Z"}, themeDesc)) {
+                        if (ref.paramDescs.length == 0 && "V".equals(ref.returnDesc)) {
+                            for (DexScanner.MethodInfo cm : scanner.getMethods(themeDesc)) {
+                                if (cm.isStatic && cm.name.equals(ref.name)
+                                        && cm.paramDescs.length == 0 && "V".equals(cm.returnDesc)
+                                        && cm.getInsnsSize() >= 150) {
+                                    commonM = cm.name;
+                                    break;
+                                }
+                            }
+                            if (commonM != null) break;
+                        }
+                    }
+                }
+                if (commonM != null) {
+                    ctx.addMethod("Theme", "applyCommonTheme", commonM);
+                }
+
+                String curColorsF = null;
+                if (MappingContext.hasFieldNamed(scanner, themeDesc, "currentColors")) {
+                    curColorsF = "currentColors";
+                } else {
+                    for (DexScanner.FieldInfo fi : scanner.getWrittenStaticFieldsInMethod(
+                            themeDesc, refreshColorsM, new String[]{"Z", "Z"}, themeDesc)) {
+                        if ("Landroid/util/SparseIntArray;".equals(fi.typeDesc)) {
+                            curColorsF = fi.name;
+                            break;
+                        }
+                    }
+                }
+                if (curColorsF != null) {
+                    ctx.addField("Theme", "currentColors", curColorsF);
+                }
+            }
+
+            if (themeInfoDesc != null) {
+                String getCurM = null;
+                if (MappingContext.hasZeroArgMethodNamed(scanner, themeDesc, "getCurrentTheme")) {
+                    getCurM = "getCurrentTheme";
+                } else {
+                    for (DexScanner.MethodInfo m : scanner.getMethods(themeDesc)) {
+                        if (m.isStatic && m.paramDescs.length == 0 && themeInfoDesc.equals(m.returnDesc)
+                                && m.getInsnsSize() >= 5 && m.getInsnsSize() <= 18) {
+                            getCurM = m.name;
+                            break;
+                        }
+                    }
+                }
+                if (getCurM != null) {
+                    ctx.addMethod("Theme", "getCurrentTheme", getCurM);
+                }
+            }
         }
 
         // 5. Signature-based core classes (NotificationCenter, AndroidUtilities, ActionBarMenuOnItemClick)

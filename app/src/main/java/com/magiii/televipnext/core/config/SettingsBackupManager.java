@@ -131,13 +131,18 @@ public final class SettingsBackupManager {
      * @return user-facing saved target label (e.g. {@code "Downloads/TeleVip_Settings_....json"}), or {@code null} on failure.
      */
     public static String writeJsonToDownloads(Context ctx, String fileName, String json) {
-        if (ctx == null || fileName == null || json == null) return null;
-        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        return writeTextToDownloads(ctx, fileName, json, "application/json");
+    }
+
+    public static String writeTextToDownloads(Context ctx, String fileName, String content, String mimeType) {
+        if (ctx == null || fileName == null || content == null) return null;
+        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+        String resolvedMime = (mimeType != null && !mimeType.isEmpty()) ? mimeType : "application/octet-stream";
 
         try {
             ContentValues cv = new ContentValues();
             cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
-            cv.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+            cv.put(MediaStore.Downloads.MIME_TYPE, resolvedMime);
             cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
             cv.put(MediaStore.Downloads.IS_PENDING, 1);
             ContentResolver cr = ctx.getContentResolver();

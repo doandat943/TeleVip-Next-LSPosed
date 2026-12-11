@@ -2,6 +2,11 @@ package com.magiii.televipnext.features.ui;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -21,6 +26,9 @@ import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
 import com.magiii.televipnext.design.custom.DesignConfig;
+import com.magiii.televipnext.design.tokens.ColorTokens;
+import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.design.tokens.PaletteEngine;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
@@ -57,6 +65,7 @@ public final class TelegramAtmosphereHook {
     private static final String TAG_HEADER_OVERLAY = "televip_tg_atmosphere_header";
     private static final String TAG_DIALOGS_PARTICLES = "televip_tg_atmosphere_dialogs_particles";
     private static final String TAG_TITLE_HAT_OVERLAY = "televip_tg_atmosphere_title_hat";
+    private static final String TAG_CHAT_WALLPAPER_MOOD = "televip_tg_wallpaper_mood";
     private static final String TAG_CHAT_BG_OVERLAY = "televip_tg_atmosphere_chat_bg";
     private static final String TAG_DRAWER_OVERLAY = "televip_tg_atmosphere_drawer";
 
@@ -85,7 +94,7 @@ public final class TelegramAtmosphereHook {
             installDialogsHooks();
             installChatActivityHooks();
             installLaunchActivityDrawerHook();
-            AmoledThemeHook.init();
+            TelegramThemeEngine.init();
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -359,12 +368,23 @@ public final class TelegramAtmosphereHook {
             }
             if (host == null) return;
 
+            DesignConfig.State cfg = DesignConfig.getState();
+            boolean light = Theme.isLight();
+
+            // 1. Chat Wallpaper Mood Tint & Dimming layer (works independently of Atmosphere Pack;
+            //    mounted right above Telegram's 6 wallpaper layers and behind particles + chatListView)
+            syncChatWallpaperMoodLayer(host, contentView, chatListView, targetIdx, cfg, light);
+
+            // Recompute targetIdx right before chatListView after mood layer insertion
+            if (chatListView != null && chatListView.getParent() == host) {
+                targetIdx = host.indexOfChild(chatListView);
+            }
+
             View existing = host.findViewWithTag(TAG_CHAT_BG_OVERLAY);
             if (existing == null && contentView != null && contentView != host) {
                 existing = contentView.findViewWithTag(TAG_CHAT_BG_OVERLAY);
             }
 
-            DesignConfig.State cfg = DesignConfig.getState();
             AtmospherePack pack = AtmosphereEngine.resolveActivePack();
             boolean show = cfg != null
                     && cfg.applyAtmosphereToTelegram
@@ -376,7 +396,6 @@ public final class TelegramAtmosphereHook {
                 return;
             }
 
-            boolean light = Theme.isLight();
             float densityVal = AtmosphereEngine.resolveEffectiveParticleDensity(cfg, pack) * 0.90f;
             ParticleOverlayView particles;
             if (existing instanceof ParticleOverlayView) {
@@ -410,6 +429,104 @@ public final class TelegramAtmosphereHook {
             }
             particles.configure(pack, light, densityVal);
         } catch (Throwable ignored) {}
+    }
+
+    private static void syncChatWallpaperMoodLayer(
+            ViewGroup host,
+            ViewGroup contentView,
+            View chatListView,
+            int targetIdx,
+            DesignConfig.State cfg,
+            boolean light) {
+        View existingMood = host.findViewWithTag(TAG_CHAT_WALLPAPER_MOOD);
+        if (existingMood == null && contentView != null && contentView != host) {
+            existingMood = contentView.findViewWithTag(TAG_CHAT_WALLPAPER_MOOD);
+        }
+
+        boolean wantTint = cfg != null && cfg.applyThemeToTelegram && cfg.telegramChatWallpaperTint;
+        int dimPercent = cfg != null ? Math.max(0, Math.min(75, cfg.telegramChatWallpaperDim)) : 0;
+        boolean wantDim = dimPercent > 0;
+
+        if (!wantTint && !wantDim) {
+            if (existingMood != null) existingMood.setVisibility(View.GONE);
+            return;
+        }
+
+        View moodView;
+        if (existingMood != null) {
+            moodView = existingMood;
+            moodView.setVisibility(View.VISIBLE);
+            ViewParent curParent = moodView.getParent();
+            int curIdx = (curParent == host) ? host.indexOfChild(moodView) : -1;
+            int listIdx = (chatListView != null && chatListView.getParent() == host)
+                    ? host.indexOfChild(chatListView) : targetIdx;
+            if (listIdx >= 0 && (curParent != host || curIdx < 0 || curIdx > listIdx)) {
+                if (curParent instanceof ViewGroup) {
+                    ((ViewGroup) curParent).removeView(moodView);
+                }
+                int insertAt = (chatListView != null && chatListView.getParent() == host)
+                        ? host.indexOfChild(chatListView)
+                        : Math.max(0, Math.min(targetIdx, host.getChildCount()));
+                host.addView(moodView, Math.max(0, insertAt), new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+        } else {
+            moodView = new View(host.getContext());
+            moodView.setTag(TAG_CHAT_WALLPAPER_MOOD);
+            moodView.setClickable(false);
+            moodView.setFocusable(false);
+            moodView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            int insertAt = Math.max(0, Math.min(targetIdx >= 0 ? targetIdx : host.getChildCount(), host.getChildCount()));
+            host.addView(moodView, insertAt, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+
+        Drawable tintDrawable = null;
+        if (wantTint) {
+            ColorTokens tokens = PaletteEngine.resolve(light);
+            int topAlpha;
+            int midAlpha;
+            int botAlpha;
+            switch (tokens.material) {
+                case NEON_AURORA:
+                    topAlpha = light ? 44 : 62;
+                    midAlpha = light ? 22 : 34;
+                    botAlpha = light ? 36 : 52;
+                    break;
+                case LIQUID_GLASS:
+                    topAlpha = light ? 34 : 46;
+                    midAlpha = light ? 16 : 24;
+                    botAlpha = light ? 28 : 40;
+                    break;
+                case MATERIAL_YOU:
+                    topAlpha = light ? 30 : 42;
+                    midAlpha = light ? 16 : 24;
+                    botAlpha = light ? 24 : 36;
+                    break;
+                case CLEAN:
+                default:
+                    topAlpha = light ? 20 : 28;
+                    midAlpha = light ? 10 : 14;
+                    botAlpha = light ? 18 : 24;
+                    break;
+            }
+            int cTop = ContrastGuard.withAlpha(tokens.glowPrimary != 0 ? tokens.glowPrimary : tokens.accentBlue, topAlpha);
+            int cMid = ContrastGuard.withAlpha(tokens.accentBlue, midAlpha);
+            int cBot = ContrastGuard.withAlpha(tokens.glowSecondary != 0 ? tokens.glowSecondary : tokens.accentSecondary, botAlpha);
+            tintDrawable = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{cTop, cMid, cBot});
+        }
+
+        Drawable dimDrawable = wantDim
+                ? new ColorDrawable(Color.argb(Math.round(dimPercent * 2.55f), 0, 0, 0))
+                : null;
+
+        if (tintDrawable != null && dimDrawable != null) {
+            moodView.setBackground(new LayerDrawable(new Drawable[]{tintDrawable, dimDrawable}));
+        } else if (tintDrawable != null) {
+            moodView.setBackground(tintDrawable);
+        } else {
+            moodView.setBackground(dimDrawable);
+        }
     }
 
     private static View resolveChatListView(Object chatActivity, ViewGroup contentView) {

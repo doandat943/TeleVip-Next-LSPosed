@@ -20,6 +20,7 @@ import java.util.Base64;
 public final class CustomThemeCodec {
 
     public static final String FORMAT_ID = "televip_theme";
+    public static final String FILE_EXTENSION = ".tvtheme.json";
     public static final int SCHEMA_VERSION = 1;
     public static final int MAX_JSON_BYTES = 320 * 1024;
     public static final int MAX_IMAGE_RAW_BYTES = 96 * 1024;
@@ -205,6 +206,6 @@ public final class CustomThemeCodec {
         String safe = raw.replaceAll("[^a-zA-Z0-9._-]+", "_").replaceAll("^_+|_+$", "");
         if (safe.isEmpty()) safe = "custom";
         if (safe.length() > 32) safe = safe.substring(0, 32);
-        return "TeleVip_" + safe + ".tvtheme.json";
+        return "TeleVip_" + safe + FILE_EXTENSION;
     }
 }

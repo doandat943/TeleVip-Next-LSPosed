@@ -112,6 +112,52 @@ public class Theme {
         return false;
     }
 
+    /**
+     * Triggers Telegram's native {@code Theme.refreshThemeColors(false, false)} so any changed
+     * TeleVip theme overrides (or revert back to original Telegram colors) take effect immediately
+     * across all live screens, Paints, Drawables, and message bubbles without restarting Telegram.
+     */
+    public static boolean refreshCurrentThemeColors() {
+        try {
+            Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
+            if (themeCls == null) return false;
+
+            Method refreshM = findStaticMethod(
+                    themeCls,
+                    Obfuscate.getMethodName("Theme", "refreshThemeColors"),
+                    "refreshThemeColors",
+                    boolean.class, boolean.class);
+            if (refreshM != null) {
+                refreshM.invoke(null, false, false);
+                return true;
+            }
+
+            // Fallback: re-apply current ThemeInfo via applyTheme(currentTheme, isDark, false)
+            Method getCurM = findStaticMethod(
+                    themeCls,
+                    Obfuscate.getMethodName("Theme", "getCurrentTheme"),
+                    "getCurrentTheme");
+            if (getCurM != null) {
+                Object curTheme = getCurM.invoke(null);
+                if (curTheme != null) {
+                    boolean dark = !isLight();
+                    Method apply3 = findStaticMethod(
+                            themeCls,
+                            Obfuscate.getMethodName("Theme", "applyTheme"),
+                            "applyTheme",
+                            curTheme.getClass(), boolean.class, boolean.class);
+                    if (apply3 != null) {
+                        apply3.invoke(null, curTheme, dark, false);
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+        return false;
+    }
+
     private static Method findGetThemeMethod(Class<?> themeCls) {
         Method m = ReflectHelper.findMethodExactIfExists(
                 themeCls, Obfuscate.getMethodName("Theme", "getTheme"), String.class);
