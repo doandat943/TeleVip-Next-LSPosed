@@ -23,6 +23,7 @@ import android.widget.TextView;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
+import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
 import com.magiii.televipnext.design.custom.CustomThemeCodec;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.drawable.GhostDrawable;
@@ -34,20 +35,18 @@ import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.messenger.LocaleController;
 
-import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
-
 /**
- * Hero entry banner card injected into Telegram's Settings screen for opening TeleVip Next.
+ * Refined, normal-proportioned entry row injected into Telegram's Settings screen for opening
+ * TeleVip Next.
  * <p>
- * Mirrors the flagship Atmosphere preview card aesthetic: soft tinted gradient backdrop, top
- * cultural/holiday garland ({@link AtmosphereArtwork.HeaderDecorView}), drifting ambient particles
- * ({@link ParticleOverlayView}), frosted tinted emblem tile with TeleVip's Ghost wearing the
- * active pack accessory (or custom theme badge), crisp title + accented seasonal greeting, and
- * automatic live updates via {@link DesignConfig#addListener(Runnable)}.
+ * Aligns cleanly with Telegram's native Settings rows (height {@value #BANNER_HEIGHT_DP}dp,
+ * {@code 16dp} icon inset &amp; gap, crisp native surface) while adding a whisper-soft tinted wash,
+ * delicate translucent top motif, sparse ambient particles, and live updates via
+ * {@link DesignConfig#addListener(Runnable)}.
  */
 public final class TeleVipSettingsBannerView extends FrameLayout {
 
-    public static final int BANNER_HEIGHT_DP = 106;
+    public static final int BANNER_HEIGHT_DP = 68;
     private static final float CARD_RADIUS_DP = 16f;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -113,7 +112,7 @@ public final class TeleVipSettingsBannerView extends FrameLayout {
         }
     }
 
-    /** Rebuilds the banner content only when DesignConfig, active pack, theme, or RTL changed. */
+    /** Rebuilds the row visual state only when DesignConfig, active pack, theme, or RTL changed. */
     public void refreshFromConfig() {
         Context ctx = getContext();
         if (ctx == null) return;
@@ -145,56 +144,55 @@ public final class TeleVipSettingsBannerView extends FrameLayout {
                 ? (light ? activePack.secondaryLight : activePack.secondaryDark)
                 : p.accentBlue;
 
-        // 1. Soft frosted gradient card backdrop (matching DesignStudioSheet's Atmosphere preview card)
-        int wash = activePack.isActive()
-                ? (light ? activePack.backdropWashLight : activePack.backdropWashDark)
-                : ContrastGuard.withAlpha(p.accentBlue, light ? 18 : 28);
+        // 1. Native card surface with a whisper-soft pastel/luminous wash (no loud box border)
         int cardBase = light
                 ? Color.WHITE
-                : (cfg.amoledBlackTelegram ? 0xFF0E1117 : p.cardFillTop);
-        int bgBase = light
-                ? p.baseBg
-                : (cfg.amoledBlackTelegram ? 0xFF06080C : p.baseBg);
-        int startFill = ContrastGuard.compositeOver(wash, cardBase);
-        int endFill = ContrastGuard.compositeOver(
-                ContrastGuard.withAlpha(secondary, light ? 22 : 34), bgBase);
+                : (cfg.amoledBlackTelegram ? 0xFF0E1015 : Color.rgb(28, 33, 43));
+        int subtleTopWash = ContrastGuard.withAlpha(accent, light ? 11 : 18);
+        int subtleEndWash = ContrastGuard.withAlpha(secondary, light ? 14 : 22);
+        int startFill = ContrastGuard.compositeOver(subtleTopWash, cardBase);
+        int endFill = ContrastGuard.compositeOver(subtleEndWash, cardBase);
 
         GradientDrawable bg = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR, new int[]{startFill, endFill});
+                GradientDrawable.Orientation.LEFT_RIGHT, new int[]{cardBase, startFill, endFill});
         bg.setCornerRadius(dp(CARD_RADIUS_DP));
-        int strokeColor = activePack.isActive()
-                ? ContrastGuard.withAlpha(accent, light ? 52 : 76)
-                : p.cardBorderTop;
-        bg.setStroke(Math.max(1, dp(0.9f)), strokeColor);
         setBackground(bg);
 
         removeAllViews();
 
-        // 2. Top cultural/holiday garland motif
-        if (activePack.isActive() && activePack.headerMotif != AtmospherePack.HeaderMotif.NONE) {
+        boolean hasGarland = activePack.isActive()
+                && activePack.headerMotif != AtmospherePack.HeaderMotif.NONE;
+
+        // 2. Delicate, muted top motif along the upper edge (scaled cleanly without clipping)
+        if (hasGarland) {
             AtmosphereArtwork.HeaderDecorView headerDecor = new AtmosphereArtwork.HeaderDecorView(ctx);
             headerDecor.configure(activePack, light);
+            headerDecor.setPivotY(0f);
+            headerDecor.setScaleY(0.72f);
+            headerDecor.setAlpha(light ? 0.34f : 0.42f);
             addView(headerDecor, new LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(32), Gravity.TOP));
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(28), Gravity.TOP));
         }
 
-        // 3. Drifting ambient particles inside card
+        // 3. Whisper-soft sparse ambient particles drifting gently in the background
         if (activePack.isActive() && !reduced) {
-            float dens = AtmosphereEngine.resolveEffectiveParticleDensity(cfg, activePack);
-            if (dens > 0.02f) {
+            float rawDens = AtmosphereEngine.resolveEffectiveParticleDensity(cfg, activePack);
+            float subtleDens = Math.min(0.30f, rawDens * 0.38f);
+            if (subtleDens > 0.02f) {
                 ParticleOverlayView particles = new ParticleOverlayView(ctx);
-                particles.configure(activePack, light, dens);
+                particles.configure(activePack, light, subtleDens);
+                particles.setAlpha(light ? 0.32f : 0.40f);
                 addView(particles, new LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             }
         }
 
-        // 4. Bottom content row: [Frosted Emblem Badge] [Title + Accented Greeting] [Subtle Chevron]
+        // 4. Normal-proportioned row aligned pixel-for-pixel with Telegram's native Settings rows
         LinearLayout infoRow = new LinearLayout(ctx);
         infoRow.setOrientation(LinearLayout.HORIZONTAL);
         infoRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         infoRow.setGravity(Gravity.CENTER_VERTICAL);
-        infoRow.setPadding(dp(14), dp(8), dp(14), dp(13));
+        infoRow.setPadding(dp(16), hasGarland ? dp(4) : 0, dp(16), 0);
 
         FrameLayout emblemBadge = buildEmblemBadge(ctx, light, accent, activePack);
 
@@ -204,7 +202,7 @@ public final class TeleVipSettingsBannerView extends FrameLayout {
         TextView titleTv = new TextView(ctx);
         titleTv.setText("TeleVip Next");
         titleTv.setTextColor(p.textPrimary);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
         titleTv.setTypeface(mediumTf);
         titleTv.setSingleLine(true);
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
@@ -213,36 +211,38 @@ public final class TeleVipSettingsBannerView extends FrameLayout {
         textCol.addView(titleTv);
 
         String subtitle = resolveSubtitle(cfg, activeMaterial, activePack);
+        int softSubtitleColor = activePack.isActive()
+                ? ContrastGuard.blend(accent, p.textSecondary, light ? 0.42f : 0.34f)
+                : p.textSecondary;
         TextView subTv = new TextView(ctx);
         subTv.setText(subtitle);
-        subTv.setTextColor(accent);
-        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        subTv.setTypeface(mediumTf);
+        subTv.setTextColor(softSubtitleColor);
+        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         subTv.setSingleLine(true);
         subTv.setEllipsize(TextUtils.TruncateAt.END);
         subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        subLp.topMargin = dp(1.5f);
+        subLp.topMargin = dp(1f);
         textCol.addView(subTv, subLp);
 
         ImageView chevIv = new ImageView(ctx);
-        chevIv.setImageDrawable(UiDesign.UiIcons.chevronRight(accent, rtl));
-        chevIv.setAlpha(0.62f);
+        chevIv.setImageDrawable(UiDesign.UiIcons.chevronRight(p.textSecondary, rtl));
+        chevIv.setAlpha(0.38f);
 
-        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(32), dp(32));
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(16), dp(16));
+        LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(15), dp(15));
 
         if (rtl) {
             chevLp.rightMargin = dp(8);
-            badgeLp.leftMargin = dp(12);
+            badgeLp.leftMargin = dp(16);
             infoRow.addView(chevIv, chevLp);
             infoRow.addView(textCol, textLp);
             infoRow.addView(emblemBadge, badgeLp);
         } else {
-            badgeLp.rightMargin = dp(12);
+            badgeLp.rightMargin = dp(16);
             chevLp.leftMargin = dp(8);
             infoRow.addView(emblemBadge, badgeLp);
             infoRow.addView(textCol, textLp);
@@ -250,17 +250,17 @@ public final class TeleVipSettingsBannerView extends FrameLayout {
         }
 
         addView(infoRow, new LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
     private FrameLayout buildEmblemBadge(Context ctx, boolean light, int accent, AtmospherePack pack) {
         FrameLayout badge = new FrameLayout(ctx);
-        final float badgeRadius = dp(11);
+        final float badgeRadius = dp(10);
 
         GradientDrawable badgeBg = new GradientDrawable();
         badgeBg.setCornerRadius(badgeRadius);
-        badgeBg.setColor(ContrastGuard.withAlpha(accent, light ? 30 : 48));
-        badgeBg.setStroke(Math.max(1, dp(0.85f)), ContrastGuard.withAlpha(accent, light ? 88 : 112));
+        badgeBg.setColor(ContrastGuard.withAlpha(accent, light ? 22 : 36));
+        badgeBg.setStroke(Math.max(1, dp(0.6f)), ContrastGuard.withAlpha(accent, light ? 44 : 64));
         badge.setBackground(badgeBg);
         badge.setClipToOutline(true);
         badge.setOutlineProvider(new ViewOutlineProvider() {
@@ -280,10 +280,11 @@ public final class TeleVipSettingsBannerView extends FrameLayout {
             badge.addView(customIv, new LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         } else {
-            int eyeColor = light ? Color.WHITE : Color.rgb(18, 22, 32);
+            int ghostColor = ContrastGuard.withAlpha(accent, light ? 225 : 238);
+            int eyeColor = light ? Color.WHITE : Color.rgb(20, 24, 34);
             ImageView ghostIv = new ImageView(ctx);
-            ghostIv.setImageDrawable(new GhostDrawable(accent, eyeColor));
-            badge.addView(ghostIv, new LayoutParams(dp(24), dp(24), Gravity.CENTER));
+            ghostIv.setImageDrawable(new GhostDrawable(ghostColor, eyeColor));
+            badge.addView(ghostIv, new LayoutParams(dp(20), dp(20), Gravity.CENTER));
         }
         return badge;
     }
