@@ -41,12 +41,18 @@ public final class ChatContextCollector {
 
     public static final class ChatEntry {
         public final int msgId;
+        public final long senderId;
         public final String sender;
         public final String text;
         public final int dateSec;
 
         public ChatEntry(int msgId, String sender, String text, int dateSec) {
+            this(msgId, 0L, sender, text, dateSec);
+        }
+
+        public ChatEntry(int msgId, long senderId, String sender, String text, int dateSec) {
             this.msgId = msgId;
+            this.senderId = senderId;
             this.sender = sender != null && !sender.trim().isEmpty() ? sender.trim() : "Member";
             this.text = text != null ? text : "";
             this.dateSec = dateSec;
@@ -197,13 +203,47 @@ public final class ChatContextCollector {
     }
 
     public static CollectedBatch collectLastMessages(int account, long dialogId, int limit, int maxChars) {
+        return collectLastMessagesFiltered(account, dialogId, limit, maxChars, 0L);
+    }
+
+    /**
+     * Collects recent messages optionally filtered to a single {@code filterSenderId} ({@code 0L} = all senders),
+     * capped at {@code limit} chronological entries.
+     */
+    public static CollectedBatch collectLastMessagesFiltered(
+            int account, long dialogId, int limit, int maxChars, long filterSenderId) {
         if (dialogId == 0L || limit <= 0 || AiPrivacyGuard.isDialogBlocked(account, dialogId)) {
             return new CollectedBatch(Collections.emptyList(), false, "");
         }
         int safeLimit = Math.min(limit, 500);
+        int queryCap = filterSenderId != 0L ? Math.min(Math.max(safeLimit * 4, 80), 500) : safeLimit;
         List<ChatEntry> raw = queryMessages(account, dialogId,
-                "WHERE uid = " + dialogId + " ORDER BY mid DESC LIMIT " + safeLimit);
-        return formatTranscript(raw, maxChars);
+                "WHERE uid = " + dialogId + " ORDER BY mid DESC LIMIT " + queryCap);
+        List<ChatEntry> filtered = filterAndLimitEntries(raw, filterSenderId, safeLimit);
+        return formatTranscript(filtered, maxChars);
+    }
+
+    /** Pure-Java helper filtering chronological {@link ChatEntry} records by sender and tail limit. */
+    public static List<ChatEntry> filterAndLimitEntries(
+            List<ChatEntry> chronological, long filterSenderId, int limit) {
+        if (chronological == null || chronological.isEmpty() || limit <= 0) {
+            return Collections.emptyList();
+        }
+        List<ChatEntry> matched;
+        if (filterSenderId == 0L) {
+            matched = new ArrayList<>(chronological);
+        } else {
+            matched = new ArrayList<>();
+            for (ChatEntry e : chronological) {
+                if (e != null && e.senderId == filterSenderId) {
+                    matched.add(e);
+                }
+            }
+        }
+        if (matched.size() <= limit) {
+            return matched;
+        }
+        return new ArrayList<>(matched.subList(matched.size() - limit, matched.size()));
     }
 
     public static CollectedBatch collectUnreadMessages(int account, long dialogId, int maxCap, int maxChars) {
@@ -256,9 +296,10 @@ public final class ChatContextCollector {
                             if (msg == null || msg.get_Message() == null) continue;
                             String text = msg.getMessage();
                             if (text == null || text.trim().isEmpty()) continue;
-                            String sender = resolveSenderName(controller, senderCache, msg, dialogId);
+                            long senderId = extractSenderPeerId(msg, dialogId);
+                            String sender = resolveSenderName(controller, senderCache, senderId);
                             synchronized (entriesLock) {
-                                entries.add(new ChatEntry(mid, sender, text, dateSec));
+                                entries.add(new ChatEntry(mid, senderId, sender, text, dateSec));
                             }
                         } catch (Throwable ignored) {
                         } finally {
@@ -309,31 +350,34 @@ public final class ChatContextCollector {
         }
     }
 
-    private static String resolveSenderName(
-            MessagesController mc, Map<Long, String> cache, TLRPC.Message msg, long dialogId) {
+    public static long extractSenderPeerId(TLRPC.Message msg, long dialogId) {
         long peerId = 0L;
-        boolean isChatPeer = false;
-        try {
-            TLRPC.Peer from = msg.getFrom_id();
-            if (from != null) {
-                long uid = from.getUser_id();
-                if (uid != 0L) {
-                    peerId = uid;
-                } else {
-                    long cid = from.getChannel_id();
-                    if (cid == 0L) cid = from.getChat_id();
-                    if (cid != 0L) {
-                        peerId = -cid;
-                        isChatPeer = true;
+        if (msg != null) {
+            try {
+                TLRPC.Peer from = msg.getFrom_id();
+                if (from != null) {
+                    long uid = from.getUser_id();
+                    if (uid != 0L) {
+                        peerId = uid;
+                    } else {
+                        long cid = from.getChannel_id();
+                        if (cid == 0L) cid = from.getChat_id();
+                        if (cid != 0L) {
+                            peerId = -cid;
+                        }
                     }
                 }
-            }
-        } catch (Throwable ignored) {}
-
+            } catch (Throwable ignored) {}
+        }
         if (peerId == 0L && dialogId != 0L) {
             peerId = dialogId;
-            isChatPeer = dialogId < 0L;
         }
+        return peerId;
+    }
+
+    private static String resolveSenderName(
+            MessagesController mc, Map<Long, String> cache, long peerId) {
+        boolean isChatPeer = peerId < 0L;
         if (peerId == 0L) return "Member";
 
         String cached = cache.get(peerId);

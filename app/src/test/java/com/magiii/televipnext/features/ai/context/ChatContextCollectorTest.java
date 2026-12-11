@@ -72,4 +72,32 @@ public class ChatContextCollectorTest {
         }
         assertEquals(30, batch.entries.get(batch.entries.size() - 1).msgId);
     }
+
+    @Test
+    public void filterAndLimitEntries_filtersBySenderIdAndAppliesTailLimit() {
+        List<ChatContextCollector.ChatEntry> raw = new ArrayList<>();
+        raw.add(new ChatContextCollector.ChatEntry(1, 101L, "Alice", "one", 100));
+        raw.add(new ChatContextCollector.ChatEntry(2, 202L, "Bob", "two", 101));
+        raw.add(new ChatContextCollector.ChatEntry(3, 101L, "Alice", "three", 102));
+        raw.add(new ChatContextCollector.ChatEntry(4, 101L, "Alice", "four", 103));
+        raw.add(new ChatContextCollector.ChatEntry(5, 101L, "Alice", "five", 104));
+
+        // 0L keeps all senders, preserving tail `limit` entries
+        List<ChatContextCollector.ChatEntry> allLast2 = ChatContextCollector.filterAndLimitEntries(raw, 0L, 2);
+        assertEquals(2, allLast2.size());
+        assertEquals(4, allLast2.get(0).msgId);
+        assertEquals(5, allLast2.get(1).msgId);
+
+        // Sender filter keeps only sender 101L and truncates to last 2
+        List<ChatContextCollector.ChatEntry> aliceLast2 = ChatContextCollector.filterAndLimitEntries(raw, 101L, 2);
+        assertEquals(2, aliceLast2.size());
+        assertEquals(4, aliceLast2.get(0).msgId);
+        assertEquals(101L, aliceLast2.get(0).senderId);
+        assertEquals(5, aliceLast2.get(1).msgId);
+
+        // Edge cases
+        assertTrue(ChatContextCollector.filterAndLimitEntries(null, 0L, 5).isEmpty());
+        assertTrue(ChatContextCollector.filterAndLimitEntries(raw, 0L, 0).isEmpty());
+        assertTrue(ChatContextCollector.filterAndLimitEntries(raw, 999L, 5).isEmpty());
+    }
 }

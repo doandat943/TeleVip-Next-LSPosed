@@ -1922,7 +1922,11 @@ public class Keys {
     public static final String MsgMenuSendSilently = "MsgMenuSendSilently";
     public static final String MsgMenuSendSilentlyDesc = "MsgMenuSendSilentlyDesc";
 
-    // Unread Pinning
+    // Unread Pinning, AI Context Filter & Voice STT Guard
     public static final String ChatListUxPinUnreadTop = "ChatListUxPinUnreadTop";
     public static final String ChatListUxPinUnreadTopDesc = "ChatListUxPinUnreadTopDesc";
+    public static final String AiContextFilterAll = "AiContextFilterAll";
+    public static final String AiContextFilterSender = "AiContextFilterSender";
+    public static final String AiVoiceAnthropicUnsupported = "AiVoiceAnthropicUnsupported";
+    public static final String AiVoiceAnthropicNote = "AiVoiceAnthropicNote";
 }

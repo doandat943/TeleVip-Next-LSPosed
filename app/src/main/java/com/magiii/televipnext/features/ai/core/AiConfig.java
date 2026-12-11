@@ -59,6 +59,7 @@ public final class AiConfig {
         public boolean blockSecretChats = true;
         public boolean blockHiddenChats = true;
         public int maxConcurrency = 4;
+        public int defaultContextMessages = 20;
 
         // Native Telegram & input integrations
         public boolean replaceNativeTelegramAi = true;
@@ -99,6 +100,7 @@ public final class AiConfig {
             c.blockSecretChats = blockSecretChats;
             c.blockHiddenChats = blockHiddenChats;
             c.maxConcurrency = maxConcurrency;
+            c.defaultContextMessages = defaultContextMessages;
             c.replaceNativeTelegramAi = replaceNativeTelegramAi;
             c.hijackNativeTranscribe = hijackNativeTranscribe;
             c.sttCleanupPass = sttCleanupPass;
@@ -186,6 +188,8 @@ public final class AiConfig {
 
             if (maxConcurrency < 1) maxConcurrency = 1;
             if (maxConcurrency > 8) maxConcurrency = 8;
+            if (defaultContextMessages < 0) defaultContextMessages = 0;
+            if (defaultContextMessages > 100) defaultContextMessages = 100;
         }
 
         public AiProvider findProviderById(String id) {

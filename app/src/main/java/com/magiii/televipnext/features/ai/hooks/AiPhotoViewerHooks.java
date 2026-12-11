@@ -69,7 +69,11 @@ import java.util.concurrent.Executors;
 public final class AiPhotoViewerHooks {
 
     private static final String AI_BUTTON_TAG = "televipnext_ai_vision_btn";
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+    private static final class MainHandlerHolder {
+        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
+    }
+
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "tv-ai-vision");
         t.setDaemon(true);
@@ -252,7 +256,7 @@ public final class AiPhotoViewerHooks {
                     ? AiImagePreprocessor.encodeFileToBase64Jpeg(imageFile)
                     : null;
             if (payload == null || payload.base64 == null || payload.base64.isEmpty()) {
-                MAIN.post(() -> {
+                MainHandlerHolder.INSTANCE.post(() -> {
                     Activity a = actRef.get();
                     if (a != null && !a.isFinishing()) {
                         Toast.makeText(a, Translator.get(Keys.AiVisionReadFailed), Toast.LENGTH_SHORT).show();
@@ -288,7 +292,7 @@ public final class AiPhotoViewerHooks {
             List<AiResponseSheet.ActionOption> opts = Arrays.asList(optOcr, optTranslate, optExplain);
             String captionNote = (caption != null && !caption.isEmpty()) ? ("\nCaption: " + caption) : "";
 
-            MAIN.post(() -> {
+            MainHandlerHolder.INSTANCE.post(() -> {
                 Activity a = actRef.get();
                 if (a == null || a.isFinishing()) return;
                 AiResponseSheet.LaunchSpec spec = AiResponseSheet.LaunchSpec.builder()

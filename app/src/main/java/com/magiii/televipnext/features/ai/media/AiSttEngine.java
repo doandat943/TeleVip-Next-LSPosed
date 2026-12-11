@@ -209,6 +209,16 @@ public final class AiSttEngine {
     // Runtime Transcription & Video-Note Audio Demuxing
     // =========================================================================
 
+    public static boolean isAudioSttAnthropic() {
+        AiResolvedModel resolved = AiConfig.resolveModel(AiTaskSlot.AUDIO_STT);
+        return resolved != null && resolved.isReady() && resolved.resolveProtocol() == AiProtocol.ANTHROPIC;
+    }
+
+    public static boolean isAudioSttSupported() {
+        AiResolvedModel resolved = AiConfig.resolveModel(AiTaskSlot.AUDIO_STT);
+        return resolved != null && resolved.isReady() && resolved.resolveProtocol() != AiProtocol.ANTHROPIC;
+    }
+
     public static SttResult transcribeFile(File sourceFile, File tempCacheDir, boolean allowCleanupPass) throws IOException {
         return transcribeFile(sourceFile, tempCacheDir, allowCleanupPass, null);
     }

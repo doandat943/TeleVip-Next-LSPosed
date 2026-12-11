@@ -114,7 +114,7 @@ public final class AiVoiceSttHooks {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
                     AiConfig.State st = AiConfig.getState();
-                    if (!st.hijackNativeTranscribe || !st.hasAnyReadyModel()) return;
+                    if (!st.hijackNativeTranscribe || !AiSttEngine.isAudioSttSupported()) return;
                     if (param.args == null || param.args.length < 2) return;
                     Object req = param.args[0];
                     Object delegate = param.args[1];
@@ -306,6 +306,11 @@ public final class AiVoiceSttHooks {
             Object chatFrag, Object rawMsgObj, int account, long dialogId) {
         Activity act = Utils.getCurrentActivity();
         if (act == null || act.isFinishing()) return;
+
+        if (AiSttEngine.isAudioSttAnthropic()) {
+            Toast.makeText(act, Translator.get(Keys.AiVoiceAnthropicUnsupported), Toast.LENGTH_LONG).show();
+            return;
+        }
 
         final WeakReference<Activity> actRef = new WeakReference<>(act);
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);

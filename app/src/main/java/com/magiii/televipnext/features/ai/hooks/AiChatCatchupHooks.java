@@ -90,11 +90,20 @@ public final class AiChatCatchupHooks {
         if (initialized) return;
         initialized = true;
         try {
-            // Wire recent-context provider into Message AI Menu
-            AiMessageMenuHooks.setRecentContextProvider((account, dialogId, limit) -> {
-                ChatContextCollector.CollectedBatch batch =
-                        ChatContextCollector.collectLastMessages(account, dialogId, limit, 8_000);
-                return batch.formattedTranscript;
+            // Wire recent-context provider (with sender filter & real count) into Message AI Menu
+            AiMessageMenuHooks.setRecentContextProvider(new AiMessageMenuHooks.RecentContextProvider() {
+                @Override
+                public String loadRecentContextBlocking(int account, long dialogId, int limit) {
+                    return ChatContextCollector.collectLastMessages(account, dialogId, limit, 8_000).formattedTranscript;
+                }
+
+                @Override
+                public AiMessageMenuHooks.ContextResult loadRecentContextFiltered(
+                        int account, long dialogId, int limit, long filterSenderId) {
+                    ChatContextCollector.CollectedBatch batch = ChatContextCollector
+                            .collectLastMessagesFiltered(account, dialogId, limit, 8_000, filterSenderId);
+                    return new AiMessageMenuHooks.ContextResult(batch.formattedTranscript, batch.entries.size());
+                }
             });
 
             hookChatActivityOverflowMenu();

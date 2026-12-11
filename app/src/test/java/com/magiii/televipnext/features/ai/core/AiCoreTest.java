@@ -405,4 +405,27 @@ public class AiCoreTest {
         assertEquals(1, parsed.recentModels.size());
         assertEquals("gpt-5", parsed.recentModels.get(0).modelId);
     }
+
+    @Test
+    public void aiConfig_defaultContextMessagesDefaultsAndClamps() {
+        AiConfig.State def = new AiConfig.State();
+        assertEquals(20, def.defaultContextMessages);
+
+        def.defaultContextMessages = 42;
+        assertEquals(42, def.copy().defaultContextMessages);
+
+        String json = AiConfig.serializeForStorage(def);
+        AiConfig.State roundTrip = AiConfig.parseFromStorageJson(json);
+        assertEquals(42, roundTrip.defaultContextMessages);
+
+        AiConfig.State low = new AiConfig.State();
+        low.defaultContextMessages = -5;
+        low.normalize();
+        assertEquals(0, low.defaultContextMessages);
+
+        AiConfig.State high = new AiConfig.State();
+        high.defaultContextMessages = 250;
+        high.normalize();
+        assertEquals(100, high.defaultContextMessages);
+    }
 }

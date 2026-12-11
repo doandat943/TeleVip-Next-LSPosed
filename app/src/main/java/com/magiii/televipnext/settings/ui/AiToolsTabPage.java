@@ -18,6 +18,7 @@ import android.widget.TextView;
 
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiToolConnector;
+import com.magiii.televipnext.features.ai.media.AiSttEngine;
 import com.magiii.televipnext.features.ai.tools.AiWebSearchClient;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -117,8 +118,12 @@ final class AiToolsTabPage {
                 },
                 callbacks::onExternalChanged, true);
 
+        String sttDesc = Translator.get(Keys.AiHijackNativeTranscribeDesc);
+        if (AiSttEngine.isAudioSttAnthropic()) {
+            sttDesc = sttDesc + "\n" + Translator.get(Keys.AiVoiceAnthropicNote);
+        }
         UiSheetComponents.addToggleRow(activity, p, null, rtl, intCard,
-                Translator.get(Keys.AiHijackNativeTranscribe), Translator.get(Keys.AiHijackNativeTranscribeDesc),
+                Translator.get(Keys.AiHijackNativeTranscribe), sttDesc,
                 () -> AiConfig.getState().hijackNativeTranscribe,
                 val -> {
                     AiConfig.State st = AiConfig.getMutableCopy();
