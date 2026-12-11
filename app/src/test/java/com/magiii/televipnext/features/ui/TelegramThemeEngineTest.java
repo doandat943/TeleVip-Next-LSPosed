@@ -280,6 +280,20 @@ public class TelegramThemeEngineTest {
 
         assertEquals(Integer.valueOf(0xFFFFFFFF), TelegramThemeEngine.resolveColorOverride(
                 "profile_actionIcon", 0xFFFFFFFF, darkEmerald, st, true));
+
+        // 4. Telegram Settings avatar camera FAB (d0a.K) uses featuredStickers_addButton with white icon
+        Integer settingsCamBg = TelegramThemeEngine.resolveColorOverride(
+                "featuredStickers_addButton", 0xFF34D399, darkEmerald, st, true);
+        assertNotNull(settingsCamBg);
+        assertTrue("featuredStickers_addButton must satisfy WCAG >= 4.5 against white camera glyph, got "
+                        + ContrastGuard.contrastRatio(settingsCamBg, 0xFFFFFFFF),
+                ContrastGuard.contrastRatio(settingsCamBg, 0xFFFFFFFF) >= ContrastGuard.MIN_TEXT_CONTRAST);
+
+        // 5. DialogsActivity "You:" / sender prefix (chats_nameMessage) recolors in Light mode
+        Integer nameMsg = TelegramThemeEngine.resolveColorOverride(
+                "chats_nameMessage", 0xFF3390EC, lightEmerald, st, false);
+        assertNotNull(nameMsg);
+        assertTrue(ContrastGuard.contrastRatio(nameMsg, 0xFFFFFFFF) >= ContrastGuard.MIN_TEXT_CONTRAST);
     }
 
     @Test

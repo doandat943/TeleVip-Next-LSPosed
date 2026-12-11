@@ -103,8 +103,6 @@ public final class TelegramThemeEngine {
 
     static final Set<String> ACCENT_FILL_KEYS = unmodifiableSet(
             "chats_actionBackground",
-            "featuredStickers_addButton",
-            "featuredStickers_addButton2",
             "chats_unreadCounter",
             "topics_unreadCounter",
             "chats_tabUnreadActiveBackground",
@@ -141,24 +139,26 @@ public final class TelegramThemeEngine {
 
     /**
      * Accent FAB/button fills on which Telegram draws hardcoded white glyphs (e.g. Profile Camera
-     * FAB and Chat Voice Mic FAB). Always darkened/clamped to WCAG &gt;= 4.5:1 against white so
-     * bright dark-mode pastel accents (e.g. {@code #34D399}) never wash out the icon.
+     * FAB, Settings {@code d0a.K} avatar camera badge, and Chat Voice Mic FAB). Always clamped to
+     * WCAG &gt;= 4.5:1 against white so bright dark-mode pastel accents never wash out the icon.
      */
     static final Set<String> WHITE_GLYPH_ACCENT_FILL_KEYS = unmodifiableSet(
             "profile_actionBackground",
+            "featuredStickers_addButton",
+            "featuredStickers_addButton2",
             "chat_messagePanelVoiceBackground",
             "chat_recordedVoiceBackground"
     );
 
     static final Set<String> WHITE_GLYPH_ACCENT_PRESSED_KEYS = unmodifiableSet(
             "profile_actionPressedBackground",
+            "featuredStickers_addButtonPressed",
             "chat_messagePanelVoicePressed",
             "chat_recordedVoiceDarkerBackground"
     );
 
     static final Set<String> ACCENT_PRESSED_FILL_KEYS = unmodifiableSet(
             "chats_actionPressedBackground",
-            "featuredStickers_addButtonPressed",
             "location_actionPressedBackground",
             "chat_inFileBackgroundSelected",
             "chat_inLoaderSelected"
@@ -198,6 +198,10 @@ public final class TelegramThemeEngine {
             "chat_topPanelLine",
             "chat_topPanelTitle",
             "chats_actionMessage",
+            "chats_nameMessage",
+            "chats_nameMessageArchived",
+            "chats_nameMessage_threeLines",
+            "chats_nameMessageArchived_threeLines",
             "chats_sentCheck",
             "chats_sentReadCheck",
             "chats_pinnedIcon",

@@ -85,7 +85,7 @@
   "AiGenerateAction": "Создать с AI",
   "AiGenerateActionHint": "Напр.: Кратко перевести и выделить главные тезисы",
   "AiGenerateActionPrompt": "Опишите, что должно делать это AI-действие",
-  "AiHijackNativeTranscribe": "Заменить встроенную расшифровку →A",
+  "AiHijackNativeTranscribe": "Заменить встроенную расшифровку → AI",
   "AiHijackNativeTranscribeDesc": "Расшифровывать голосовые через ваш профиль AI Audio/STT без лимитов Premium",
   "AiImportActions": "Импорт JSON",
   "AiIncludeRecentContext": "Добавить контекст чата",

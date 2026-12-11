@@ -85,7 +85,7 @@
   "AiGenerateAction": "Generate with AI",
   "AiGenerateActionHint": "e.g. Rewrite Russian messages into concise Vietnamese bullet points",
   "AiGenerateActionPrompt": "Describe what this AI action should do",
-  "AiHijackNativeTranscribe": "Replace Native →A Voice Transcribe",
+  "AiHijackNativeTranscribe": "Replace Native → AI Voice Transcribe",
   "AiHijackNativeTranscribeDesc": "Route Telegram's voice transcribe button through your Audio/STT AI profile without Premium limits",
   "AiImportActions": "Import JSON",
   "AiIncludeRecentContext": "Include recent context",

@@ -85,7 +85,7 @@
   "AiGenerateAction": "Tạo bằng AI",
   "AiGenerateActionHint": "VD: Tóm tắt tin nhắn tiếng Nga thành gạch đầu dòng tiếng Việt ngắn gọn",
   "AiGenerateActionPrompt": "Mô tả điều bạn muốn tác vụ AI này thực hiện",
-  "AiHijackNativeTranscribe": "Thay thế nút Chuyển giọng nói (→A)",
+  "AiHijackNativeTranscribe": "Thay thế nút Chuyển giọng nói (→ AI)",
   "AiHijackNativeTranscribeDesc": "Dùng hồ sơ AI Audio/STT của bạn khi bấm nút chuyển giọng nói thành văn bản (không giới hạn Premium)",
   "AiImportActions": "Nhập JSON",
   "AiIncludeRecentContext": "Kèm ngữ cảnh gần đây",
