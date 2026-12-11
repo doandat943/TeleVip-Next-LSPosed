@@ -740,6 +740,15 @@ final class StoriesMappingResolver {
                 }
             }
             if (paramsDesc != null) {
+                String origRectField = MappingContext.hasFieldNamed(scanner, paramsDesc, "originalAvatarRect")
+                        ? "originalAvatarRect"
+                        : scanner.findSingleField(paramsDesc, false, "Landroid/graphics/RectF;");
+                if (origRectField != null) {
+                    ctx.addField("AvatarStoryParams", "originalAvatarRect", origRectField);
+                }
+                if (MappingContext.hasFieldNamed(scanner, paramsDesc, "alpha")) {
+                    ctx.addField("AvatarStoryParams", "alpha", "alpha");
+                }
                 for (DexScanner.MethodInfo tm : scanner.getMethods(paramsDesc)) {
                     if (!tm.isStatic && "Z".equals(tm.returnDesc) && tm.paramDescs.length == 2) {
                         boolean hasME = "Landroid/view/MotionEvent;".equals(tm.paramDescs[0])

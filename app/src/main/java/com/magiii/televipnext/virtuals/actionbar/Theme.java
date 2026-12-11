@@ -159,6 +159,74 @@ public class Theme {
     }
 
     /**
+     * Reads Telegram's active color for {@code keyId} via {@code Theme.getColor(int)} or
+     * {@code Theme.getColor(int, boolean[], boolean)}.
+     */
+    public static int getColor(int keyId, int fallback) {
+        try {
+            Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
+            if (themeCls == null) return fallback;
+            Method m = findStaticMethod(
+                    themeCls,
+                    Obfuscate.getMethodName("Theme", "getColor"),
+                    "getColor",
+                    int.class);
+            if (m != null && m.getReturnType() == int.class) {
+                Object res = m.invoke(null, keyId);
+                if (res instanceof Integer) {
+                    return (Integer) res;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return fallback;
+    }
+
+    /**
+     * Determines whether a Telegram {@code Theme.ResourcesProvider} instance represents a dark
+     * palette (e.g. {@code PhotoViewer} or {@code Stories} forced-dark overlay). Returns
+     * {@code null} when the provider polarity cannot be determined.
+     */
+    public static Boolean isResourcesProviderDark(Object resourcesProvider) {
+        if (resourcesProvider == null) return null;
+        try {
+            Class<?> rpCls = resourcesProvider.getClass();
+            String mapped = Obfuscate.getMethodName("ResourcesProvider", "isDark");
+            Method m = null;
+            if (mapped != null && !mapped.isEmpty()) {
+                m = ReflectHelper.findMethodExactIfExists(rpCls, mapped);
+            }
+            if (m == null) {
+                m = ReflectHelper.findMethodExactIfExists(rpCls, "isDark");
+            }
+            if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == boolean.class) {
+                m.setAccessible(true);
+                Object res = m.invoke(resourcesProvider);
+                if (res instanceof Boolean) {
+                    return (Boolean) res;
+                }
+            }
+            Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
+            if (themeCls != null) {
+                String mappedThemeDark = Obfuscate.getMethodName("Theme", "isCurrentThemeDarkWithProvider");
+                if (mappedThemeDark != null && !mappedThemeDark.isEmpty()) {
+                    for (Method tm : themeCls.getDeclaredMethods()) {
+                        if (Modifier.isStatic(tm.getModifiers()) && mappedThemeDark.equals(tm.getName())
+                                && tm.getParameterCount() == 1 && tm.getReturnType() == boolean.class
+                                && tm.getParameterTypes()[0].isInstance(resourcesProvider)) {
+                            tm.setAccessible(true);
+                            Object res = tm.invoke(null, resourcesProvider);
+                            if (res instanceof Boolean) {
+                                return (Boolean) res;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    /**
      * Reads Telegram's built-in default color for {@code keyId} via {@code Theme.getDefaultColor(int)}
      * without consulting {@code currentColors} or triggering any override recursion.
      */

@@ -5,7 +5,6 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -178,6 +177,41 @@ final class CoreChatCellMappingResolver {
             String isVisibleField = resolveImageReceiverVisibleField(scanner, imageReceiverDesc);
             if (isVisibleField != null) {
                 ctx.addField("ImageReceiver", "isVisible", isVisibleField);
+            }
+
+            // ImageReceiver#setImageCoords(F,F,F,F)V, #getAlpha()F, #overrideAlpha, #getImageLocation()
+            String setCoordsM = MappingContext.hasMethodNamed(scanner, imageReceiverDesc, "setImageCoords")
+                    ? "setImageCoords"
+                    : scanner.findSingleMethod(imageReceiverDesc, false, "V", "F", "F", "F", "F");
+            if (setCoordsM != null) {
+                ctx.addMethod("ImageReceiver", "setImageCoords", setCoordsM);
+            }
+            String getAlphaM = MappingContext.hasZeroArgMethodNamed(scanner, imageReceiverDesc, "getAlpha")
+                    ? "getAlpha" : null;
+            if (getAlphaM != null) {
+                ctx.addMethod("ImageReceiver", "getAlpha", getAlphaM);
+            }
+            String overrideAlphaField = MappingContext.hasFieldNamed(scanner, imageReceiverDesc, "overrideAlpha")
+                    ? "overrideAlpha" : null;
+            if (overrideAlphaField == null && getAlphaM != null) {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        imageReceiverDesc, getAlphaM, new String[0], imageReceiverDesc)) {
+                    if ("F".equals(rf.typeDesc)) {
+                        overrideAlphaField = rf.name;
+                        break;
+                    }
+                }
+            }
+            if (overrideAlphaField != null) {
+                ctx.addField("ImageReceiver", "overrideAlpha", overrideAlphaField);
+            }
+            String imgLocDesc = ctx.resolvedDescOrRaw(ClassNames.IMAGE_LOCATION);
+            String getImgLocM = MappingContext.hasZeroArgMethodNamed(scanner, imageReceiverDesc, "getImageLocation")
+                    ? "getImageLocation"
+                    : (MappingContext.hasClass(scanner, imgLocDesc)
+                            ? scanner.findSingleMethod(imageReceiverDesc, false, imgLocDesc) : null);
+            if (getImgLocM != null) {
+                ctx.addMethod("ImageReceiver", "getImageLocation", getImgLocM);
             }
 
             // ChatMessageCell#getAvatarImage() -> ImageReceiver (guards hasAvatar, insns >= 5)
@@ -700,6 +734,234 @@ final class CoreChatCellMappingResolver {
         }
         if (endReachedField != null) {
             ctx.addField("ChatActivity", "endReached", endReachedField);
+        }
+    }
+
+    static void resolveChatMessageCell(
+            MappingContext ctx,
+            DexScanner scanner,
+            String chatActDesc,
+            String msgObjDesc,
+            String themeDesc) {
+        String chatMsgCellDesc = UiMappingResolver.findChatMessageCell(scanner, msgObjDesc);
+        if (chatMsgCellDesc == null) return;
+
+        ctx.addClass(ClassNames.CHAT_MESSAGE_CELL, chatMsgCellDesc);
+        if (msgObjDesc != null) {
+            DexScanner.MethodInfo measureTimeMeth = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                        && msgObjDesc.equals(m.paramDescs[0]) && m.readsFieldNamed("date")) {
+                    if ("measureTime".equals(m.name)) {
+                        measureTimeMeth = m;
+                        break;
+                    }
+                    if (m.getInsnsSize() > 200
+                            && (measureTimeMeth == null || m.getInsnsSize() < measureTimeMeth.getInsnsSize())) {
+                        measureTimeMeth = m;
+                    }
+                }
+            }
+            if (measureTimeMeth == null) {
+                // Fallback when TLRPC$Message#date is obfuscated (e.g. Nekogram)
+                for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && msgObjDesc.equals(m.paramDescs[0])
+                            && m.getInsnsSize() > 200 && m.getInsnsSize() < 3500) {
+                        boolean writesCs = false;
+                        int intWrites = 0;
+                        for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                                chatMsgCellDesc, m.name, m.paramDescs, chatMsgCellDesc)) {
+                            if ("Ljava/lang/CharSequence;".equals(wf.typeDesc)
+                                    || "Landroid/text/SpannableStringBuilder;".equals(wf.typeDesc)) {
+                                writesCs = true;
+                            } else if ("I".equals(wf.typeDesc)) intWrites++;
+                        }
+                        if (writesCs && intWrites >= 2) {
+                            if (measureTimeMeth == null || m.getInsnsSize() > measureTimeMeth.getInsnsSize()) {
+                                measureTimeMeth = m;
+                            }
+                        }
+                    }
+                }
+            }
+            if (measureTimeMeth != null) {
+                ctx.addMethod("ChatMessageCell", "measureTime", measureTimeMeth.name);
+
+                // Only infer Theme#chat_timePaint from measureTime when not already resolved by exact name
+                if (themeDesc != null && !MappingContext.hasFieldNamed(scanner, themeDesc, "chat_timePaint")) {
+                    Map<String, Integer> paintReads = new HashMap<>();
+                    for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                            chatMsgCellDesc, measureTimeMeth.name, new String[]{msgObjDesc}, themeDesc)) {
+                        if ("Landroid/text/TextPaint;".equals(rf.typeDesc)) {
+                            Integer c = paintReads.get(rf.name);
+                            paintReads.put(rf.name, c == null ? 1 : c + 1);
+                        }
+                    }
+                    String bestTimePaint = null;
+                    int bestPaintCount = 0;
+                    for (Map.Entry<String, Integer> pe : paintReads.entrySet()) {
+                        if (pe.getValue() > bestPaintCount) {
+                            bestPaintCount = pe.getValue();
+                            bestTimePaint = pe.getKey();
+                        }
+                    }
+                    if (bestTimePaint != null) {
+                        ctx.addField("Theme", "chat_timePaint", bestTimePaint);
+                    }
+                }
+
+                String timeStrField = MappingContext.hasFieldNamed(scanner, chatMsgCellDesc, "currentTimeString")
+                        ? "currentTimeString" : null;
+                List<String> intWriteSeq = new ArrayList<>();
+                Map<String, Integer> intWriteCounts = new HashMap<>();
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                        chatMsgCellDesc, measureTimeMeth.name, new String[]{msgObjDesc}, chatMsgCellDesc)) {
+                    if (("Ljava/lang/CharSequence;".equals(wf.typeDesc)
+                            || "Landroid/text/SpannableStringBuilder;".equals(wf.typeDesc)) && timeStrField == null) {
+                        timeStrField = wf.name;
+                    } else if ("I".equals(wf.typeDesc)) {
+                        Integer c = intWriteCounts.get(wf.name);
+                        intWriteCounts.put(wf.name, c == null ? 1 : c + 1);
+                        intWriteSeq.add(wf.name);
+                    }
+                }
+                if (timeStrField != null) {
+                    ctx.addField("ChatMessageCell", "currentTimeString", timeStrField);
+                }
+                String resolvedTimeWidth = MappingContext.hasFieldNamed(scanner, chatMsgCellDesc, "timeWidth")
+                        ? "timeWidth" : null;
+                if (resolvedTimeWidth == null) {
+                    int bestTimeWidthWrites = 0;
+                    for (String name : intWriteSeq) {
+                        int cnt = intWriteCounts.get(name);
+                        if (cnt > bestTimeWidthWrites) {
+                            bestTimeWidthWrites = cnt;
+                            resolvedTimeWidth = name;
+                        }
+                    }
+                }
+                String resolvedTimeTextWidth = MappingContext.hasFieldNamed(scanner, chatMsgCellDesc, "timeTextWidth")
+                        ? "timeTextWidth" : null;
+                if (resolvedTimeTextWidth == null && resolvedTimeWidth != null) {
+                    int firstIdx = intWriteSeq.indexOf(resolvedTimeWidth);
+                    String nextCand = (firstIdx >= 0 && firstIdx + 1 < intWriteSeq.size()
+                            && !resolvedTimeWidth.equals(intWriteSeq.get(firstIdx + 1)))
+                            ? intWriteSeq.get(firstIdx + 1) : null;
+                    String prevCand = (firstIdx - 1 >= 0 && !resolvedTimeWidth.equals(intWriteSeq.get(firstIdx - 1)))
+                            ? intWriteSeq.get(firstIdx - 1) : null;
+                    if (nextCand != null && prevCand != null) {
+                        int nextCnt = intWriteCounts.get(nextCand);
+                        int prevCnt = intWriteCounts.get(prevCand);
+                        resolvedTimeTextWidth = (prevCnt >= 2 && nextCnt < 2) ? prevCand : nextCand;
+                    } else if (nextCand != null) {
+                        resolvedTimeTextWidth = nextCand;
+                    } else if (prevCand != null) {
+                        resolvedTimeTextWidth = prevCand;
+                    }
+                }
+                if (resolvedTimeTextWidth != null) {
+                    ctx.addField("ChatMessageCell", "timeTextWidth", resolvedTimeTextWidth);
+                }
+                if (resolvedTimeWidth != null) {
+                    ctx.addField("ChatMessageCell", "timeWidth", resolvedTimeWidth);
+                }
+            }
+
+            DexScanner.MethodInfo getMsgObjM = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(chatMsgCellDesc)) {
+                if (!m.isStatic && m.paramDescs.length == 0 && msgObjDesc.equals(m.returnDesc)) {
+                    if ("getMessageObject".equals(m.name)) {
+                        getMsgObjM = m;
+                        break;
+                    }
+                    if (getMsgObjM == null || m.getInsnsSize() < getMsgObjM.getInsnsSize()) {
+                        getMsgObjM = m;
+                    }
+                }
+            }
+            if (getMsgObjM != null) {
+                ctx.addMethod("ChatMessageCell", "getMessageObject", getMsgObjM.name);
+                String curMsgField = MappingContext.hasFieldNamed(scanner, chatMsgCellDesc, "currentMessageObject")
+                        ? "currentMessageObject" : null;
+                if (curMsgField == null) {
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            chatMsgCellDesc, getMsgObjM.name, new String[0], chatMsgCellDesc)) {
+                        if (msgObjDesc.equals(rf.typeDesc)) {
+                            curMsgField = rf.name;
+                            break;
+                        }
+                    }
+                }
+                if (curMsgField != null) {
+                    ctx.addField("ChatMessageCell", "currentMessageObject", curMsgField);
+                }
+            }
+            resolveChatMessageCellGroup(ctx, scanner, chatMsgCellDesc, msgObjDesc);
+        }
+
+        resolveChatMessageCellMediaOverlays(ctx, scanner, chatMsgCellDesc, msgObjDesc);
+        resolveChatMessageCellForwardHeader(ctx, scanner, chatMsgCellDesc, msgObjDesc);
+        resolveChatMessageCellDelegate(ctx, scanner, chatActDesc, chatMsgCellDesc);
+        CoreLiquidGlassMappingResolver.resolveChatMessageCellBgDrawMethods(ctx, scanner, chatMsgCellDesc);
+    }
+
+    private static void resolveChatMessageCellDelegate(
+            MappingContext ctx, DexScanner scanner, String chatActDesc, String chatMsgCellDesc) {
+        boolean resolvedDelegateImpl = false;
+        for (int pass = 0; pass < 2 && !resolvedDelegateImpl; pass++) {
+            if (chatActDesc != null) {
+                for (DexScanner.FieldInfo f : scanner.getFields(chatActDesc)) {
+                    if (f.isStatic || f.typeDesc.startsWith("[") || f.typeDesc.length() <= 2) continue;
+                    boolean pkgOk = pass == 0
+                            ? (f.typeDesc.startsWith("Lorg/telegram/ui/")
+                               && !f.typeDesc.startsWith("Lorg/telegram/ui/Cells/")
+                               && !f.typeDesc.startsWith("Lorg/telegram/ui/Components/")
+                               && !f.typeDesc.startsWith("Lorg/telegram/ui/ActionBar/"))
+                            : (!f.typeDesc.startsWith("Ljava/") && !f.typeDesc.startsWith("Landroid/"));
+                    if (!pkgOk) continue;
+                    for (DexScanner.MethodInfo m : scanner.getMethods(f.typeDesc)) {
+                        if (!m.isStatic && "V".equals(m.returnDesc) && m.getInsnsSize() > 500
+                                && ((m.paramDescs.length == 4
+                                        && chatMsgCellDesc.equals(m.paramDescs[0]) && "F".equals(m.paramDescs[1])
+                                        && "F".equals(m.paramDescs[2]) && "Z".equals(m.paramDescs[3]))
+                                    || (m.paramDescs.length == 3
+                                        && chatMsgCellDesc.equals(m.paramDescs[0]) && "F".equals(m.paramDescs[1])
+                                        && "F".equals(m.paramDescs[2])))) {
+                            ctx.addClass(ClassNames.CHAT_MESSAGE_CELL_DELEGATE, f.typeDesc);
+                            ctx.addMethod("ChatActivity$ChatMessageCellDelegate", "didPressImage", m.name);
+                            resolvedDelegateImpl = true;
+                            break;
+                        }
+                    }
+                    if (resolvedDelegateImpl) break;
+                }
+            }
+        }
+        if (!resolvedDelegateImpl) {
+            for (int pass = 0; pass < 2 && !resolvedDelegateImpl; pass++) {
+                for (DexScanner.FieldInfo f : scanner.getFields(chatMsgCellDesc)) {
+                    if (f.isStatic || f.typeDesc.startsWith("[") || f.typeDesc.length() <= 2) continue;
+                    boolean pkgOk = pass == 0
+                            ? (f.typeDesc.startsWith("Lorg/telegram/ui/")
+                               && !f.typeDesc.startsWith("Lorg/telegram/ui/Cells/")
+                               && !f.typeDesc.startsWith("Lorg/telegram/ui/Components/")
+                               && !f.typeDesc.startsWith("Lorg/telegram/ui/ActionBar/"))
+                            : (!f.typeDesc.startsWith("Ljava/") && !f.typeDesc.startsWith("Landroid/"));
+                    if (!pkgOk) continue;
+                    for (DexScanner.MethodInfo m : scanner.getMethods(f.typeDesc)) {
+                        if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 4
+                                && chatMsgCellDesc.equals(m.paramDescs[0]) && "F".equals(m.paramDescs[1])
+                                && "F".equals(m.paramDescs[2]) && "Z".equals(m.paramDescs[3])) {
+                            ctx.addClass(ClassNames.CHAT_MESSAGE_CELL_DELEGATE, f.typeDesc);
+                            ctx.addMethod("ChatActivity$ChatMessageCellDelegate", "didPressImage", m.name);
+                            resolvedDelegateImpl = true;
+                            break;
+                        }
+                    }
+                    if (resolvedDelegateImpl) break;
+                }
+            }
         }
     }
 }

@@ -74,7 +74,6 @@ public final class TelegramThemeEngine {
             "windowBackgroundUnchecked",
             "chat_emojiSearchBackground",
             "dialogSearchBackground",
-            "chats_tabUnreadUnactiveBackground",
             "graySection",
             "chats_pinnedOverlay",
             "actionBarActionModeDefault",
@@ -104,7 +103,6 @@ public final class TelegramThemeEngine {
 
     static final Set<String> ACCENT_FILL_KEYS = unmodifiableSet(
             "chats_actionBackground",
-            "profile_actionBackground",
             "featuredStickers_addButton",
             "featuredStickers_addButton2",
             "chats_unreadCounter",
@@ -130,8 +128,6 @@ public final class TelegramThemeEngine {
             "switch2TrackChecked",
             "switchTrackBlueChecked",
             "switchTrackBlueThumbChecked",
-            "chat_recordedVoiceBackground",
-            "chat_messagePanelVoiceBackground",
             "player_progress",
             "dialogLineProgress",
             "chat_inFileBackground",
@@ -143,13 +139,27 @@ public final class TelegramThemeEngine {
             "chat_inLoaderPhoto"
     );
 
+    /**
+     * Accent FAB/button fills on which Telegram draws hardcoded white glyphs (e.g. Profile Camera
+     * FAB and Chat Voice Mic FAB). Always darkened/clamped to WCAG &gt;= 4.5:1 against white so
+     * bright dark-mode pastel accents (e.g. {@code #34D399}) never wash out the icon.
+     */
+    static final Set<String> WHITE_GLYPH_ACCENT_FILL_KEYS = unmodifiableSet(
+            "profile_actionBackground",
+            "chat_messagePanelVoiceBackground",
+            "chat_recordedVoiceBackground"
+    );
+
+    static final Set<String> WHITE_GLYPH_ACCENT_PRESSED_KEYS = unmodifiableSet(
+            "profile_actionPressedBackground",
+            "chat_messagePanelVoicePressed",
+            "chat_recordedVoiceDarkerBackground"
+    );
+
     static final Set<String> ACCENT_PRESSED_FILL_KEYS = unmodifiableSet(
             "chats_actionPressedBackground",
-            "profile_actionPressedBackground",
             "featuredStickers_addButtonPressed",
             "location_actionPressedBackground",
-            "chat_recordedVoiceDarkerBackground",
-            "chat_messagePanelVoicePressed",
             "chat_inFileBackgroundSelected",
             "chat_inLoaderSelected"
     );
@@ -173,6 +183,7 @@ public final class TelegramThemeEngine {
     static final Set<String> ACCENT_TEXT_KEYS = unmodifiableSet(
             "actionBarTabActiveText",
             "actionBarTabLine",
+            "glass_tabSelected",
             "glass_tabSelectedText",
             "profile_tabSelectedText",
             "profile_tabSelectedLine",
@@ -232,8 +243,7 @@ public final class TelegramThemeEngine {
             "chat_emojiPanelStickerPackSelector",
             "actionBarTabSelector",
             "dialogButtonSelector",
-            "chat_selectedBackground",
-            "glass_tabSelected"
+            "chat_selectedBackground"
     );
 
     // --- 3. Message Bubble Key Groups ---
@@ -261,12 +271,20 @@ public final class TelegramThemeEngine {
 
     private static volatile boolean initialized = false;
     private static volatile boolean hookedApplyCommon = false;
+    private static volatile boolean hookedGetColorFromTable = false;
     private static volatile Map<Integer, String> cachedIdToName;
     private static volatile Field cachedCurrentColorsField;
+    private static volatile SparseIntArray cachedCurrentColorsRef;
     private static volatile SparseIntArray activeOverrideMap;
     private static volatile boolean activeOverrideIsDark = false;
+    private static volatile Boolean lastObservedDark = null;
     private static volatile String lastThemeSignature = "";
     private static Runnable pendingRefreshRunnable;
+
+    private static final Object PRISTINE_LOCK = new Object();
+    private static SparseIntArray pristineColorsTarget;
+    private static SparseIntArray pristineOriginalValues;
+    private static Set<Integer> pristineInsertedKeys;
 
     private TelegramThemeEngine() {}
 
@@ -351,6 +369,19 @@ public final class TelegramThemeEngine {
 
         // 4. Accents, Buttons, Badges, Switches, Tabs & Links
         if (state.telegramThemeAccents) {
+            if (WHITE_GLYPH_ACCENT_FILL_KEYS.contains(keyName)) {
+                int safeWhiteFill = ContrastGuard.ensureContrast(
+                        tokens.accentBlue, 0xFFFFFFFF, ContrastGuard.MIN_TEXT_CONTRAST);
+                return preserveAlpha(safeWhiteFill, alpha);
+            }
+            if (WHITE_GLYPH_ACCENT_PRESSED_KEYS.contains(keyName)) {
+                int safeWhiteFill = ContrastGuard.ensureContrast(
+                        tokens.accentBlue, 0xFFFFFFFF, ContrastGuard.MIN_TEXT_CONTRAST);
+                int pressed = ContrastGuard.ensureContrast(
+                        ContrastGuard.blend(safeWhiteFill, 0xFF000000, 0.14f),
+                        0xFFFFFFFF, ContrastGuard.MIN_TEXT_CONTRAST);
+                return preserveAlpha(pressed, alpha);
+            }
             if (ACCENT_FILL_KEYS.contains(keyName)) {
                 return preserveAlpha(tokens.accentBlue, alpha);
             }
@@ -359,6 +390,9 @@ public final class TelegramThemeEngine {
                 return preserveAlpha(pressed, alpha);
             }
             if (ACCENT_ON_FILL_KEYS.contains(keyName)) {
+                if ("profile_actionIcon".equals(keyName)) {
+                    return preserveAlpha(0xFFFFFFFF, alpha);
+                }
                 return preserveAlpha(ContrastGuard.bestOnColor(tokens.accentBlue), alpha);
             }
             if (ACCENT_TEXT_KEYS.contains(keyName)) {
@@ -382,7 +416,7 @@ public final class TelegramThemeEngine {
     }
 
     /**
-     * Backward-compatible pure-Java AMOLED-only helper (used by {@link AmoledThemeHook} and unit tests).
+     * Pure-Java AMOLED-only surface override helper (for Pure Black dark themes and unit tests).
      */
     public static Integer resolveAmoledOnlyOverride(String keyName, int originalColor) {
         if (keyName == null || keyName.isEmpty()) return null;
@@ -542,6 +576,8 @@ public final class TelegramThemeEngine {
         for (String k : SECONDARY_SURFACE_KEYS) putResolved(out, k, sampleSurface, tokens, effective, isDark);
         for (String k : ELEVATED_SURFACE_KEYS) putResolved(out, k, sampleSurface, tokens, effective, isDark);
         for (String k : DIVIDER_KEYS) putResolved(out, k, isDark ? 0xFF242B36 : 0xFFE2E6EE, tokens, effective, isDark);
+        for (String k : WHITE_GLYPH_ACCENT_FILL_KEYS) putResolved(out, k, 0xFF007AFF, tokens, effective, isDark);
+        for (String k : WHITE_GLYPH_ACCENT_PRESSED_KEYS) putResolved(out, k, 0xFF0062CC, tokens, effective, isDark);
         for (String k : ACCENT_FILL_KEYS) putResolved(out, k, 0xFF007AFF, tokens, effective, isDark);
         for (String k : ACCENT_PRESSED_FILL_KEYS) putResolved(out, k, 0xFF0062CC, tokens, effective, isDark);
         for (String k : ACCENT_ON_FILL_KEYS) putResolved(out, k, 0xFFFFFFFF, tokens, effective, isDark);
@@ -661,6 +697,19 @@ public final class TelegramThemeEngine {
             }
         }
 
+        // Telegram 13.4+ Light-mode Day-theme short-circuit fix:
+        // In Telegram's Theme.getColorFromTable(SparseIntArray colors, int key, boolean[] isDefault)
+        // (R8: rbb.x0), when currentTheme == defaultTheme (built-in Light Day theme), Telegram
+        // short-circuits directly to static defaultColors[] WITHOUT reading currentColors!
+        // Hooking getColorFromTable in BEFORE (when colors == currentColors) ensures Light Mode
+        // honors activeOverrideMap cleanly while leaving per-chat theme tables untouched.
+        hookedGetColorFromTable = hookGetColorFromTable(themeCls);
+        if (!hookedGetColorFromTable) {
+            // Older/fork bases without getColorFromTable (e.g. Nicegram / NagramX / Beta):
+            // hook Theme.getColor(int, boolean[], boolean) / ([Z, int, boolean) directly.
+            hookGetColorCore(themeCls);
+        }
+
         // Telegram 13.4+ New UI / Liquid Glass shadow override (Theme.y0(int, ResourcesProvider)->Integer):
         // Intercepts ~80 core UI keys BEFORE currentColors is consulted; hook AFTER so our overrides win!
         String overrideName = Obfuscate.getMethodName("Theme", "overrideColor");
@@ -683,14 +732,12 @@ public final class TelegramThemeEngine {
                             int origAlpha = (orig >>> 24) & 0xFF;
                             if (origAlpha == 0) return;
                             int target = map.valueAt(idx);
-                            if (param.args[1] != null) {
-                                // Protect per-overlay forced dark/light surfaces (e.g. PhotoViewer dark overlay in light mode)
-                                boolean origDark = ContrastGuard.relativeLuminance(orig) < 0.22;
-                                boolean targetLight = ContrastGuard.relativeLuminance(target) > 0.65;
-                                if (!activeOverrideIsDark && origDark && targetLight) return;
-                                boolean origLight = ContrastGuard.relativeLuminance(orig) > 0.72;
-                                boolean targetDark = ContrastGuard.relativeLuminance(target) < 0.20;
-                                if (activeOverrideIsDark && origLight && targetDark) return;
+                            Object rp = param.args[1];
+                            if (rp != null) {
+                                Boolean rpDark = Theme.isResourcesProviderDark(rp);
+                                if (shouldSkipResourcesProviderOverride(orig, target, activeOverrideIsDark, rpDark)) {
+                                    return;
+                                }
                             }
                             param.setResult(preserveAlpha(target, origAlpha));
                         }
@@ -699,6 +746,187 @@ public final class TelegramThemeEngine {
                 }
             }
         }
+    }
+
+    private static boolean hookGetColorFromTable(final Class<?> themeCls) {
+        String mapped = Obfuscate.getMethodName("Theme", "getColorFromTable");
+        Method target = null;
+        if (mapped != null && !mapped.isEmpty()) {
+            target = ReflectHelper.findMethodExactIfExists(
+                    themeCls, mapped, SparseIntArray.class, int.class, boolean[].class);
+        }
+        if (target == null) {
+            target = ReflectHelper.findMethodExactIfExists(
+                    themeCls, "getColorFromTable", SparseIntArray.class, int.class, boolean[].class);
+        }
+        if (target == null) {
+            for (Method m : themeCls.getDeclaredMethods()) {
+                if (!Modifier.isStatic(m.getModifiers()) || m.getReturnType() != int.class) continue;
+                if (m.isSynthetic() || m.getName().contains("$")) continue;
+                Class<?>[] pts = m.getParameterTypes();
+                if (pts.length == 3 && pts[0] == SparseIntArray.class
+                        && pts[1] == int.class && pts[2] == boolean[].class) {
+                    target = m;
+                    break;
+                }
+            }
+        }
+        if (target == null || !Modifier.isStatic(target.getModifiers()) || target.getReturnType() != int.class) {
+            return false;
+        }
+        HMethod.hookMethod(target, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                SparseIntArray map = activeOverrideMap;
+                if (map == null) return;
+                Object tableArg = param.args[0];
+                if (!(tableArg instanceof SparseIntArray)) return;
+                SparseIntArray cur = cachedCurrentColorsRef;
+                if (cur == null || tableArg != cur) {
+                    SparseIntArray live = resolveCurrentColorsArray(themeCls);
+                    cachedCurrentColorsRef = live;
+                    if (live == null || tableArg != live) return;
+                }
+                int keyId = (Integer) param.args[1];
+                int idx = map.indexOfKey(keyId);
+                if (idx < 0) return;
+                Object isDef = param.args[2];
+                if (isDef instanceof boolean[]) {
+                    boolean[] arr = (boolean[]) isDef;
+                    if (arr.length > 0) arr[0] = false;
+                }
+                param.setResult(map.valueAt(idx));
+            }
+        });
+        return true;
+    }
+
+    private static void hookGetColorCore(final Class<?> themeCls) {
+        String mapped = Obfuscate.getMethodName("Theme", "getColorCore");
+        Method target = null;
+        if (mapped != null && !mapped.isEmpty()) {
+            target = ReflectHelper.findMethodExactIfExists(
+                    themeCls, mapped, boolean[].class, int.class, boolean.class);
+            if (target == null) {
+                target = ReflectHelper.findMethodExactIfExists(
+                        themeCls, mapped, int.class, boolean[].class, boolean.class);
+            }
+        }
+        if (target == null) {
+            target = ReflectHelper.findMethodExactIfExists(
+                    themeCls, "getColor", int.class, boolean[].class, boolean.class);
+        }
+        if (target == null) {
+            for (Method m : themeCls.getDeclaredMethods()) {
+                if (!Modifier.isStatic(m.getModifiers()) || m.getReturnType() != int.class) continue;
+                Class<?>[] pts = m.getParameterTypes();
+                if (pts.length == 3 && pts[2] == boolean.class
+                        && ((pts[0] == int.class && pts[1] == boolean[].class)
+                        || (pts[0] == boolean[].class && pts[1] == int.class))) {
+                    target = m;
+                    break;
+                }
+            }
+        }
+        if (target == null || !Modifier.isStatic(target.getModifiers()) || target.getReturnType() != int.class) {
+            return;
+        }
+        Class<?>[] pts = target.getParameterTypes();
+        final int keyArgIdx = pts[0] == int.class ? 0 : 1;
+        final int defArgIdx = keyArgIdx == 0 ? 1 : 0;
+        HMethod.hookMethod(target, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                SparseIntArray map = activeOverrideMap;
+                if (map == null) return;
+                int keyId = (Integer) param.args[keyArgIdx];
+                int idx = map.indexOfKey(keyId);
+                if (idx < 0) return;
+                Object isDef = param.args[defArgIdx];
+                if (isDef instanceof boolean[]) {
+                    boolean[] arr = (boolean[]) isDef;
+                    if (arr.length > 0) arr[0] = false;
+                }
+                param.setResult(map.valueAt(idx));
+            }
+        });
+    }
+
+    /**
+     * Pure-Java guard deciding whether a {@code Theme.overrideColor(key, resourcesProvider)}
+     * override must be skipped to protect forced-dark or forced-light overlay surfaces AND text
+     * (e.g. {@code PhotoViewer} / {@code Stories} dark overlays in Light mode, or per-chat Light
+     * themes in Dark mode).
+     */
+    public static boolean shouldSkipResourcesProviderOverride(
+            int origColor,
+            int targetColor,
+            boolean activeIsDark,
+            Boolean providerIsDark) {
+        if (providerIsDark != null && providerIsDark.booleanValue() != activeIsDark) {
+            return true;
+        }
+        double origLum = ContrastGuard.relativeLuminance(origColor);
+        double targetLum = ContrastGuard.relativeLuminance(targetColor);
+        if (!activeIsDark) {
+            // Protect dark overlay surfaces (dark -> bright) AND light-on-dark accent/text (bright -> dark)
+            if (origLum < 0.22 && targetLum > 0.55) return true;
+            if (origLum > 0.40 && targetLum < 0.28) return true;
+        } else {
+            // Protect light overlay surfaces (bright -> dark) AND dark-on-light accent/text (dark -> bright)
+            if (origLum > 0.70 && targetLum < 0.25) return true;
+            if (origLum < 0.28 && targetLum > 0.50) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Resolves the card background color for {@code TeleVipNextSettingsBannerView} so it adapts
+     * seamlessly to Pure AMOLED Black ({@code #000000}), active TeleVip Material surfaces, or
+     * Telegram's live native Settings card surface.
+     */
+    public static int resolveSettingsBannerSurfaceColor(
+            DesignConfig.State cfg, ColorTokens tokens, boolean light) {
+        if (!light && cfg != null && cfg.amoledBlackTelegram) {
+            return COLOR_PURE_BLACK;
+        }
+        if (cfg != null && cfg.applyThemeToTelegram && cfg.telegramThemeSurfaces && tokens != null) {
+            return computeSurfacePalette(tokens, !light, false).primarySurface;
+        }
+        int fallback = light ? 0xFFFFFFFF : 0xFF1C242F;
+        return getLiveTelegramColorByKeyName("windowBackgroundWhite", fallback);
+    }
+
+    private static int getLiveTelegramColorByKeyName(String keyName, int fallback) {
+        if (keyName == null || Utils.classLoader == null) return fallback;
+        try {
+            Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
+            if (themeCls == null) return fallback;
+            Map<Integer, String> idToName = getOrBuildKeyMap(themeCls);
+            int keyId = Integer.MIN_VALUE;
+            for (Map.Entry<Integer, String> e : idToName.entrySet()) {
+                if (keyName.equals(e.getValue())) {
+                    keyId = e.getKey();
+                    break;
+                }
+            }
+            if (keyId == Integer.MIN_VALUE) return fallback;
+            int color = Theme.getColor(keyId, 0);
+            if (((color >>> 24) & 0xFF) == 0xFF) {
+                return color;
+            }
+            SparseIntArray cur = resolveCurrentColorsArray(themeCls);
+            if (cur != null) {
+                int idx = cur.indexOfKey(keyId);
+                if (idx >= 0) {
+                    int val = cur.valueAt(idx);
+                    if (((val >>> 24) & 0xFF) == 0xFF) {
+                        return val;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return fallback;
     }
 
     private static Handler getMainHandler() {
@@ -745,6 +973,19 @@ public final class TelegramThemeEngine {
         try {
             DesignConfig.State st = DesignConfig.getState();
             boolean isDark = !Theme.isLight();
+            Boolean prevDark = lastObservedDark;
+            lastObservedDark = isDark;
+            if (prevDark != null && prevDark.booleanValue() != isDark) {
+                ChatWallpaperEngine.invalidateCache();
+                TelegramAtmosphereHook.onNativeThemeChanged();
+            }
+
+            SparseIntArray curColors = resolveCurrentColorsArray(themeCls);
+            if (curColors != null) {
+                cachedCurrentColorsRef = curColors;
+                restorePristineColors(curColors);
+            }
+
             if (!isAnyTelegramThemeActive(st, isDark)) {
                 activeOverrideMap = null;
                 activeOverrideIsDark = isDark;
@@ -752,39 +993,76 @@ public final class TelegramThemeEngine {
             }
 
             Map<Integer, String> idToName = getOrBuildKeyMap(themeCls);
-            if (idToName.isEmpty()) return;
-
-            SparseIntArray curColors = resolveCurrentColorsArray(themeCls);
-            if (curColors == null) return;
+            if (idToName.isEmpty() || curColors == null) return;
 
             ColorTokens tokens = st.applyThemeToTelegram ? PaletteEngine.resolve(!isDark) : null;
             SparseIntArray newMap = new SparseIntArray(idToName.size());
+            SparseIntArray backupVals = new SparseIntArray(idToName.size());
+            Set<Integer> inserted = new HashSet<>();
 
             for (Map.Entry<Integer, String> entry : idToName.entrySet()) {
                 int keyId = entry.getKey();
                 String keyName = entry.getValue();
                 int idx = curColors.indexOfKey(keyId);
+                boolean hadExisting = idx >= 0;
                 int orig;
-                if (idx >= 0) {
+                if (hadExisting) {
                     orig = curColors.valueAt(idx);
-                } else {
-                    // Telegram built-in Day/Night themes store most keys in defaultColors rather than
-                    // currentColors; read the true default baseline so every surface, tab, and bubble updates!
+                } else if (!isDark) {
+                    // Built-in Light Day theme stores most keys in static defaultColors[] rather than currentColors.
                     orig = Theme.getDefaultColor(keyId, 0);
                     if (orig == 0 && !isOptionalGradientKey(keyName)) {
-                        orig = fallbackBaselineColor(keyName, isDark);
+                        orig = fallbackBaselineColor(keyName, false);
                     }
+                } else {
+                    // In Dark mode, Theme.getDefaultColor reads static Day defaults; use dark baselines for missing keys.
+                    orig = isOptionalGradientKey(keyName) ? 0 : fallbackBaselineColor(keyName, true);
                 }
                 Integer target = resolveColorOverride(keyName, orig, tokens, st, isDark);
                 if (target != null) {
+                    if (hadExisting) {
+                        backupVals.put(keyId, orig);
+                    } else {
+                        inserted.add(keyId);
+                    }
                     curColors.put(keyId, target);
                     newMap.put(keyId, target);
                 }
+            }
+            synchronized (PRISTINE_LOCK) {
+                pristineColorsTarget = curColors;
+                pristineOriginalValues = backupVals;
+                pristineInsertedKeys = inserted;
             }
             activeOverrideIsDark = isDark;
             activeOverrideMap = newMap;
         } catch (Throwable t) {
             Logger.e(t);
+        }
+    }
+
+    private static void restorePristineColors(SparseIntArray curColors) {
+        if (curColors == null) return;
+        synchronized (PRISTINE_LOCK) {
+            if (pristineColorsTarget != curColors) {
+                pristineColorsTarget = null;
+                pristineOriginalValues = null;
+                pristineInsertedKeys = null;
+                return;
+            }
+            if (pristineOriginalValues != null) {
+                for (int i = 0; i < pristineOriginalValues.size(); i++) {
+                    curColors.put(pristineOriginalValues.keyAt(i), pristineOriginalValues.valueAt(i));
+                }
+            }
+            if (pristineInsertedKeys != null) {
+                for (Integer keyId : pristineInsertedKeys) {
+                    curColors.delete(keyId);
+                }
+            }
+            pristineColorsTarget = null;
+            pristineOriginalValues = null;
+            pristineInsertedKeys = null;
         }
     }
 
@@ -803,7 +1081,10 @@ public final class TelegramThemeEngine {
         if (ACCENT_ON_FILL_KEYS.contains(keyName)) {
             return 0xFFFFFFFF;
         }
-        if (ACCENT_FILL_KEYS.contains(keyName) || ACCENT_PRESSED_FILL_KEYS.contains(keyName)
+        if (WHITE_GLYPH_ACCENT_FILL_KEYS.contains(keyName)
+                || WHITE_GLYPH_ACCENT_PRESSED_KEYS.contains(keyName)
+                || ACCENT_FILL_KEYS.contains(keyName)
+                || ACCENT_PRESSED_FILL_KEYS.contains(keyName)
                 || ACCENT_TEXT_KEYS.contains(keyName)) {
             return 0xFF3390EC;
         }
@@ -937,6 +1218,8 @@ public final class TelegramThemeEngine {
                 || ELEVATED_SURFACE_KEYS.contains(k)
                 || DIVIDER_KEYS.contains(k)
                 || AMOLED_EXTRA_PURE_BLACK_KEYS.contains(k)
+                || WHITE_GLYPH_ACCENT_FILL_KEYS.contains(k)
+                || WHITE_GLYPH_ACCENT_PRESSED_KEYS.contains(k)
                 || ACCENT_FILL_KEYS.contains(k)
                 || ACCENT_PRESSED_FILL_KEYS.contains(k)
                 || ACCENT_ON_FILL_KEYS.contains(k)

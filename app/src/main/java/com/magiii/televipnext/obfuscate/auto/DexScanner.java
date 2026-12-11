@@ -503,6 +503,13 @@ public class DexScanner {
         final int methSz, methOff;
         final int clsSz, clsOff;
         final Map<Integer, String> strCache = new HashMap<>();
+        final Map<String, Integer> strIndexCache = new HashMap<>();
+        final String[] typeCache;
+        final String[] protoRetCache;
+        final String[][] protoParamsCache;
+        final String[] clsDescs;
+        final int[] priorityClsIdxs;
+        final int[] sdkClsIdxs;
         final Map<String, Integer> classDefMap = new HashMap<>();
 
         DexPart(byte[] data) {
@@ -520,12 +527,28 @@ public class DexScanner {
             this.methOff = buf.getInt(92);
             this.clsSz = buf.getInt(96);
             this.clsOff = buf.getInt(100);
+            this.typeCache = new String[Math.max(typeSz, 0)];
+            this.protoRetCache = new String[Math.max(protoSz, 0)];
+            this.protoParamsCache = new String[Math.max(protoSz, 0)][];
+            this.clsDescs = new String[Math.max(clsSz, 0)];
 
+            int[] tmpPriority = new int[Math.max(clsSz, 0)];
+            int[] tmpSdk = new int[Math.max(clsSz, 0)];
+            int pCount = 0;
+            int sCount = 0;
             for (int i = 0; i < clsSz; i++) {
                 int cIdx = buf.getInt(clsOff + i * 32);
                 String desc = getType(cIdx);
+                clsDescs[i] = desc;
                 classDefMap.put(desc, i);
+                if (isThirdPartySdkDesc(desc)) {
+                    tmpSdk[sCount++] = i;
+                } else {
+                    tmpPriority[pCount++] = i;
+                }
             }
+            this.priorityClsIdxs = java.util.Arrays.copyOf(tmpPriority, pCount);
+            this.sdkClsIdxs = java.util.Arrays.copyOf(tmpSdk, sCount);
         }
 
         String getString(int idx) {
@@ -573,7 +596,11 @@ public class DexScanner {
 
         String getType(int idx) {
             if (idx < 0 || idx >= typeSz) return null;
-            return getString(buf.getInt(typeOff + idx * 4));
+            String cached = typeCache[idx];
+            if (cached != null) return cached;
+            String t = getString(buf.getInt(typeOff + idx * 4));
+            typeCache[idx] = t;
+            return t;
         }
 
         String getSuper(int clsDefIdx) {
@@ -583,16 +610,24 @@ public class DexScanner {
         }
 
         int findStringIndex(String target) {
+            if (target == null) return -1;
+            Integer cached = strIndexCache.get(target);
+            if (cached != null) return cached;
             int lo = 0, hi = strSz - 1;
+            int result = -1;
             while (lo <= hi) {
                 int mid = (lo + hi) >>> 1;
                 String s = getString(mid);
                 int cmp = s.compareTo(target);
-                if (cmp == 0) return mid;
+                if (cmp == 0) {
+                    result = mid;
+                    break;
+                }
                 if (cmp < 0) lo = mid + 1;
                 else hi = mid - 1;
             }
-            return -1;
+            strIndexCache.put(target, result);
+            return result;
         }
 
         boolean methodUsesString(int codeOff, int strIdx) {
@@ -710,19 +745,108 @@ public class DexScanner {
             return out;
         }
 
+        private static final String[] EMPTY_STRINGS = new String[0];
+
         String getProtoReturn(int pIdx) {
-            return getType(buf.getInt(protoOff + pIdx * 12 + 4));
+            if (pIdx < 0 || pIdx >= protoSz) return null;
+            String cached = protoRetCache[pIdx];
+            if (cached != null) return cached;
+            String ret = getType(buf.getInt(protoOff + pIdx * 12 + 4));
+            protoRetCache[pIdx] = ret;
+            return ret;
         }
 
         String[] getProtoParams(int pIdx) {
+            if (pIdx < 0 || pIdx >= protoSz) return EMPTY_STRINGS;
+            String[] cached = protoParamsCache[pIdx];
+            if (cached != null) return cached;
             int paramsOff = buf.getInt(protoOff + pIdx * 12 + 8);
-            if (paramsOff == 0) return new String[0];
+            if (paramsOff == 0) {
+                protoParamsCache[pIdx] = EMPTY_STRINGS;
+                return EMPTY_STRINGS;
+            }
             int pCnt = buf.getInt(paramsOff);
             String[] params = new String[pCnt];
             for (int k = 0; k < pCnt; k++) {
                 params[k] = getType(buf.getShort(paramsOff + 4 + k * 2) & 0xFFFF);
             }
+            protoParamsCache[pIdx] = params;
             return params;
+        }
+    }
+
+    static boolean isThirdPartySdkDesc(String desc) {
+        if (desc == null || desc.length() < 4 || desc.charAt(0) != 'L') return false;
+        char c1 = desc.charAt(1);
+        switch (c1) {
+            case 'a':
+                return desc.startsWith("Landroidx/") || desc.startsWith("Landroid/");
+            case 'c':
+                return desc.startsWith("Lcom/google/")
+                        || desc.startsWith("Lcom/android/")
+                        || desc.startsWith("Lcom/fasterxml/")
+                        || desc.startsWith("Lcom/squareup/")
+                        || desc.startsWith("Lcom/facebook/")
+                        || desc.startsWith("Lcom/applovin/")
+                        || desc.startsWith("Lcom/bytedance/")
+                        || desc.startsWith("Lcom/unity3d/")
+                        || desc.startsWith("Lcom/ironsource/")
+                        || desc.startsWith("Lcom/mbridge/")
+                        || desc.startsWith("Lcom/vungle/")
+                        || desc.startsWith("Lcom/yandex/")
+                        || desc.startsWith("Lcom/huawei/")
+                        || desc.startsWith("Lcom/samsung/")
+                        || desc.startsWith("Lcom/binance/")
+                        || desc.startsWith("Lcom/walletconnect/")
+                        || desc.startsWith("Lcom/trustwallet/")
+                        || desc.startsWith("Lcom/appsflyer/")
+                        || desc.startsWith("Lcom/adjust/")
+                        || desc.startsWith("Lcom/airbnb/")
+                        || desc.startsWith("Lcom/bumptech/")
+                        || desc.startsWith("Lcom/amazon/")
+                        || desc.startsWith("Lcom/microsoft/")
+                        || desc.startsWith("Lcom/stripe/")
+                        || desc.startsWith("Lcom/sumsub/")
+                        || desc.startsWith("Lcom/mixpanel/")
+                        || desc.startsWith("Lcom/amplitude/");
+            case 'd':
+                return desc.startsWith("Ldalvik/");
+            case 'i':
+                return desc.startsWith("Lio/reactivex/")
+                        || desc.startsWith("Lio/ktor/")
+                        || desc.startsWith("Lio/sentry/")
+                        || desc.startsWith("Lio/netty/")
+                        || desc.startsWith("Lio/grpc/")
+                        || desc.startsWith("Lio/realm/")
+                        || desc.startsWith("Lio/insert/");
+            case 'j':
+                return desc.startsWith("Ljava/")
+                        || desc.startsWith("Ljavax/")
+                        || desc.startsWith("Lj$/");
+            case 'k':
+                return desc.startsWith("Lkotlin/") || desc.startsWith("Lkotlinx/");
+            case 'o':
+                return desc.startsWith("Lokhttp3/")
+                        || desc.startsWith("Lokio/")
+                        || desc.startsWith("Lorg/bouncycastle/")
+                        || desc.startsWith("Lorg/spongycastle/")
+                        || desc.startsWith("Lorg/web3j/")
+                        || desc.startsWith("Lorg/apache/")
+                        || desc.startsWith("Lorg/webrtc/")
+                        || desc.startsWith("Lorg/koin/")
+                        || desc.startsWith("Lorg/slf4j/")
+                        || desc.startsWith("Lorg/json/")
+                        || desc.startsWith("Lorg/ton/")
+                        || desc.startsWith("Lorg/jetbrains/")
+                        || desc.startsWith("Lorg/intellij/")
+                        || desc.startsWith("Lorg/jsoup/")
+                        || desc.startsWith("Lorg/chromium/");
+            case 'r':
+                return desc.startsWith("Lretrofit2/");
+            case 's':
+                return desc.startsWith("Lsun/");
+            default:
+                return false;
         }
     }
 
@@ -750,7 +874,9 @@ public class DexScanner {
     }
 
     public String findClassByStrings(String pkgPrefix, String superDesc, String... requiredStrings) {
-        for (DexPart part : parts) {
+        int[][] cachedIndices = new int[parts.size()][];
+        for (int p = 0; p < parts.size(); p++) {
+            DexPart part = parts.get(p);
             int[] sIdx = new int[requiredStrings.length];
             boolean allPresent = true;
             for (int i = 0; i < requiredStrings.length; i++) {
@@ -762,11 +888,25 @@ public class DexScanner {
                 sIdx[i] = idx;
             }
             if (!allPresent) continue;
+            cachedIndices[p] = sIdx;
 
-            for (Map.Entry<String, Integer> entry : part.classDefMap.entrySet()) {
-                String desc = entry.getKey();
+            for (int cidx : part.priorityClsIdxs) {
+                String desc = part.clsDescs[cidx];
                 if (pkgPrefix != null && !desc.startsWith(pkgPrefix)) continue;
-                int cidx = entry.getValue();
+                if (superDesc != null && !superDesc.equals(part.getSuper(cidx))) continue;
+                if (part.classUsesAllStrings(cidx, sIdx)) {
+                    return desc;
+                }
+            }
+        }
+        // Fallback tier: scan third-party SDK classes (e.g. androidx.recyclerview) only if priority tier missed
+        for (int p = 0; p < parts.size(); p++) {
+            int[] sIdx = cachedIndices[p];
+            if (sIdx == null) continue;
+            DexPart part = parts.get(p);
+            for (int cidx : part.sdkClsIdxs) {
+                String desc = part.clsDescs[cidx];
+                if (pkgPrefix != null && !desc.startsWith(pkgPrefix)) continue;
                 if (superDesc != null && !superDesc.equals(part.getSuper(cidx))) continue;
                 if (part.classUsesAllStrings(cidx, sIdx)) {
                     return desc;
@@ -859,11 +999,12 @@ public class DexScanner {
     }
 
     public String findClassByPredicate(String pkgPrefix, String superDesc, ClassPredicate pred) {
+        boolean includeSdk = pkgPrefix != null && isThirdPartySdkDesc(pkgPrefix);
         for (DexPart part : parts) {
-            for (Map.Entry<String, Integer> entry : part.classDefMap.entrySet()) {
-                String desc = entry.getKey();
+            int[] indices = includeSdk ? part.sdkClsIdxs : part.priorityClsIdxs;
+            for (int cidx : indices) {
+                String desc = part.clsDescs[cidx];
                 if (pkgPrefix != null && !desc.startsWith(pkgPrefix)) continue;
-                int cidx = entry.getValue();
                 if (superDesc != null && !superDesc.equals(part.getSuper(cidx))) continue;
                 if (pred.test(desc, part.getFields(cidx), part.getMethods(cidx))) {
                     return desc;

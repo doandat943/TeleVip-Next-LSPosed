@@ -10,13 +10,11 @@ import android.graphics.PixelFormat;
 import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.RenderEffect;
 import android.graphics.Shader;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.view.View;
 
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.tokens.ColorTokens;
@@ -28,22 +26,6 @@ import com.magiii.televipnext.design.tokens.ContrastGuard;
 public final class MaterialRenderer {
 
     private MaterialRenderer() {}
-
-    /**
-     * Applies or clears a native Android 12+ GPU {@link RenderEffect} blur on {@code target}.
-     */
-    public static void applyBackdropBlur(View target, boolean enable, float radiusPx) {
-        if (target == null) return;
-        if (enable && radiusPx > 0.5f) {
-            try {
-                target.setRenderEffect(RenderEffect.createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP));
-            } catch (Throwable ignored) {
-                target.setRenderEffect(null);
-            }
-        } else {
-            target.setRenderEffect(null);
-        }
-    }
 
     /** Creates the full-screen backdrop for the active {@link ColorTokens} and {@link AtmospherePack}. */
     public static Drawable createBackdropDrawable(ColorTokens t) {
@@ -144,7 +126,14 @@ public final class MaterialRenderer {
         return bg;
     }
 
+    /**
+     * Creates a high-contrast dark floating toast pill across all 4 {@link SurfaceMaterial} modes
+     * (solid slate for Clean / Material You; smoked dark specular glass for Liquid Glass &amp; Neon
+     * Aurora in BOTH Light and Dark modes) so floating toasts pop crisply over light &amp; dark cards
+     * and guarantee WCAG AAA (&gt;12:1) contrast with {@link #resolveFloatingToastTextColor(ColorTokens)}.
+     */
     public static Drawable createFloatingToastDrawable(ColorTokens t, float radiusPx, float density) {
+        float strokePx = Math.max(1f, density * 0.85f);
         if (t.material == SurfaceMaterial.CLEAN || t.material == SurfaceMaterial.MATERIAL_YOU) {
             GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.RECTANGLE);
@@ -154,7 +143,26 @@ public final class MaterialRenderer {
                     t.light ? 0x20FFFFFF : 0x2EFFFFFF);
             return bg;
         }
-        return createPillDrawable(t, radiusPx, density);
+        if (t.material == SurfaceMaterial.NEON_AURORA) {
+            int fillTop = ContrastGuard.argb(236, 26, 20, 52);
+            int fillBottom = ContrastGuard.argb(228, 15, 12, 36);
+            int borderTop = ContrastGuard.withAlpha(t.accentBlue, 156);
+            int borderBottom = ContrastGuard.withAlpha(t.accentSecondary, 92);
+            return new SpecularGlassDrawable(fillTop, fillBottom, borderTop, borderBottom, radiusPx, strokePx);
+        }
+        // LIQUID_GLASS smoked dark glass pill (crisp in both Light & Dark modes)
+        int fillTop = ContrastGuard.argb(232, 22, 33, 52);
+        int fillBottom = ContrastGuard.argb(224, 13, 21, 36);
+        int borderTop = ContrastGuard.argb(96, 255, 255, 255);
+        int borderBottom = ContrastGuard.argb(34, 130, 185, 255);
+        return new SpecularGlassDrawable(fillTop, fillBottom, borderTop, borderBottom, radiusPx, strokePx);
+    }
+
+    /**
+     * Returns the WCAG AAA legible text color paired with {@link #createFloatingToastDrawable}.
+     */
+    public static int resolveFloatingToastTextColor(ColorTokens t) {
+        return 0xFFF8FAFC;
     }
 
     public static Drawable createInsetSurfaceDrawable(ColorTokens t, float radiusPx, float density) {

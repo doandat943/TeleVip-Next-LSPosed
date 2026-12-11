@@ -5,8 +5,6 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -314,26 +312,29 @@ final class UiMappingResolver {
             }
         }
 
-        // Resolve UItem fields from Factory static->UItem overloads (largest overload first)
-        List<DexScanner.MethodInfo> ofOverloads = new ArrayList<>();
-        for (DexScanner.MethodInfo m : scanner.getMethods(factoryDesc)) {
-            if (m.isStatic && uItemDesc.equals(m.returnDesc)) {
-                ofOverloads.add(m);
-            }
-        }
-        ofOverloads.sort((a, b) -> Integer.compare(b.paramDescs.length, a.paramDescs.length));
-        String firstInt = null;
-        String cs1 = null, cs2 = null;
-        for (DexScanner.MethodInfo m : ofOverloads) {
-            for (DexScanner.FieldInfo f : scanner.getWrittenFieldsInMethod(factoryDesc, m.name, m.paramDescs, uItemDesc)) {
-                if ("I".equals(f.typeDesc) && firstInt == null) {
-                    firstInt = f.name;
-                } else if ("Ljava/lang/CharSequence;".equals(f.typeDesc)) {
-                    if (cs1 == null) cs1 = f.name;
-                    else if (cs2 == null && !f.name.equals(cs1)) cs2 = f.name;
+        // Resolve UItem fields: exact field names first, then Factory static->UItem overloads (largest first)
+        String firstInt = MappingContext.hasFieldNamed(scanner, uItemDesc, "id") ? "id" : null;
+        String cs1 = MappingContext.hasFieldNamed(scanner, uItemDesc, "text") ? "text" : null;
+        String cs2 = MappingContext.hasFieldNamed(scanner, uItemDesc, "subtext") ? "subtext" : null;
+        if (firstInt == null || cs1 == null || cs2 == null) {
+            List<DexScanner.MethodInfo> ofOverloads = new ArrayList<>();
+            for (DexScanner.MethodInfo m : scanner.getMethods(factoryDesc)) {
+                if (m.isStatic && uItemDesc.equals(m.returnDesc)) {
+                    ofOverloads.add(m);
                 }
             }
-            if (firstInt != null && cs1 != null && cs2 != null) break;
+            ofOverloads.sort((a, b) -> Integer.compare(b.paramDescs.length, a.paramDescs.length));
+            for (DexScanner.MethodInfo m : ofOverloads) {
+                for (DexScanner.FieldInfo f : scanner.getWrittenFieldsInMethod(factoryDesc, m.name, m.paramDescs, uItemDesc)) {
+                    if ("I".equals(f.typeDesc) && firstInt == null) {
+                        firstInt = f.name;
+                    } else if ("Ljava/lang/CharSequence;".equals(f.typeDesc)) {
+                        if (cs1 == null) cs1 = f.name;
+                        else if (cs2 == null && !f.name.equals(cs1)) cs2 = f.name;
+                    }
+                }
+                if (firstInt != null && cs1 != null && cs2 != null) break;
+            }
         }
         if (firstInt != null) ctx.addField("UItem", "id", firstInt);
         if (cs1 != null) ctx.addField("UItem", "text", cs1);
@@ -746,225 +747,6 @@ final class UiMappingResolver {
         if (bestPrimary != null) return bestPrimary;
         if (bestFieldMatch != null) return bestFieldMatch;
         return bestFallback;
-    }
-
-    static void resolveAlertDialog(MappingContext ctx, DexScanner scanner) {
-        String builderDesc = DexScanner.javaToDesc(ClassNames.ALERT_DIALOG_BUILDER);
-        List<DexScanner.MethodInfo> methods = scanner.getMethods(builderDesc);
-        if (methods.isEmpty()) return;
-
-        // Identify Dialog class from parameterless () -> ActionBar/ or Dialog subclass methods (create & show)
-        Map<String, Integer> retCounts = new HashMap<>();
-        for (DexScanner.MethodInfo m : methods) {
-            if (!m.isStatic && m.paramDescs.length == 0 && m.returnDesc.startsWith("Lorg/telegram/ui/ActionBar/")) {
-                retCounts.put(m.returnDesc, retCounts.getOrDefault(m.returnDesc, 0) + 1);
-            }
-        }
-        if (retCounts.isEmpty()) {
-            for (DexScanner.MethodInfo m : methods) {
-                if (!m.isStatic && m.paramDescs.length == 0 && m.returnDesc.startsWith("L")
-                        && !m.returnDesc.startsWith("Ljava/") && !m.returnDesc.startsWith("Landroid/")
-                        && scanner.isSubclassOf(m.returnDesc, "Landroid/app/Dialog;")) {
-                    retCounts.put(m.returnDesc, retCounts.getOrDefault(m.returnDesc, 0) + 1);
-                }
-            }
-        }
-        String dialogDesc = null;
-        int bestCnt = 0;
-        for (Map.Entry<String, Integer> e : retCounts.entrySet()) {
-            if (e.getValue() > bestCnt) {
-                bestCnt = e.getValue();
-                dialogDesc = e.getKey();
-            }
-        }
-
-        if (dialogDesc != null) {
-            String alertField = scanner.findSingleField(builderDesc, false, dialogDesc);
-            if (alertField != null) {
-                ctx.addField("AlertDialog$Builder", "alertDialog", alertField);
-            }
-        }
-
-        // getDismissRunnable: () -> Ljava/lang/Runnable;
-        String dismissRun = scanner.findSingleMethod(builderDesc, false, "Ljava/lang/Runnable;");
-        if (dismissRun != null) {
-            ctx.addMethod("AlertDialog$Builder", "getDismissRunnable", dismissRun);
-        }
-
-        // setView(View) -> V or Self
-        for (DexScanner.MethodInfo m : methods) {
-            if (!m.isStatic && m.paramDescs.length == 1 && "Landroid/view/View;".equals(m.paramDescs[0])
-                    && ("V".equals(m.returnDesc) || builderDesc.equals(m.returnDesc))) {
-                ctx.addMethod("AlertDialog$Builder", "setView", m.name);
-                break;
-            }
-        }
-
-        if (dialogDesc == null) dialogDesc = "Lorg/telegram/ui/ActionBar/AlertDialog;";
-        List<DexScanner.MethodInfo> dialogMethods = scanner.getMethods(dialogDesc);
-
-        // OnButtonClickListener from (String/CharSequence, ?) -> V or Self
-        String listenerDesc = null;
-        String negBtn = null, neuBtn = null, posBtn = null;
-        List<DexScanner.MethodInfo> unresolvedBtns = new ArrayList<>();
-        for (DexScanner.MethodInfo m : methods) {
-            if (!m.isStatic && m.paramDescs.length == 2
-                    && ("Ljava/lang/String;".equals(m.paramDescs[0]) || "Ljava/lang/CharSequence;".equals(m.paramDescs[0]))) {
-                String cand = m.paramDescs[1];
-                boolean listenerOk = cand.startsWith("Lorg/telegram/ui/ActionBar/");
-                if (!listenerOk && cand.startsWith("L") && !cand.startsWith("Ljava/") && !cand.startsWith("Landroid/")) {
-                    List<DexScanner.MethodInfo> lms = scanner.getMethods(cand);
-                    if (lms.size() <= 2) {
-                        for (DexScanner.MethodInfo lm : lms) {
-                            if (!lm.isStatic && "V".equals(lm.returnDesc) && lm.paramDescs.length == 2 && "I".equals(lm.paramDescs[1])) {
-                                listenerOk = true;
-                                break;
-                            }
-                        }
-                    }
-                }
-                if (listenerOk) {
-                    listenerDesc = cand;
-                    if (m.containsConstInt(-1)) posBtn = m.name;
-                    else if (m.containsConstInt(-2)) negBtn = m.name;
-                    else if (m.containsConstInt(-3)) neuBtn = m.name;
-                    else unresolvedBtns.add(m);
-                }
-            }
-        }
-        if (!unresolvedBtns.isEmpty() && listenerDesc != null) {
-            // In stripped builds (e.g. Cherrygram), button constants live in AlertDialog's click handlers
-            Map<String, Integer> listenerFieldBtnCode = new HashMap<>();
-            for (DexScanner.MethodInfo dm : dialogMethods) {
-                if (dm.isStatic || dm.codeOff <= 0) continue;
-                int code = dm.containsConstInt(-1) && !dm.containsConstInt(-2) ? -1
-                        : (dm.containsConstInt(-2) && !dm.containsConstInt(-1) ? -2
-                        : (dm.containsConstInt(-3) ? -3 : 0));
-                if (code == 0) continue;
-                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(dialogDesc, dm.name, dm.paramDescs, dialogDesc)) {
-                    if (listenerDesc.equals(rf.typeDesc)) {
-                        listenerFieldBtnCode.putIfAbsent(rf.name, code);
-                    }
-                }
-            }
-            List<DexScanner.MethodInfo> remaining = new ArrayList<>();
-            for (DexScanner.MethodInfo m : unresolvedBtns) {
-                boolean matched = false;
-                for (String wf : MappingContext.collectWrittenDialogFields(scanner, builderDesc, dialogDesc, m)) {
-                    Integer code = listenerFieldBtnCode.get(wf);
-                    if (code == null) continue;
-                    if (code == -1 && posBtn == null) { posBtn = m.name; matched = true; break; }
-                    if (code == -2 && negBtn == null) { negBtn = m.name; matched = true; break; }
-                    if (code == -3 && neuBtn == null) { neuBtn = m.name; matched = true; break; }
-                }
-                if (!matched) remaining.add(m);
-            }
-            for (DexScanner.MethodInfo m : remaining) {
-                if ("Ljava/lang/CharSequence;".equals(m.paramDescs[0]) && posBtn == null) posBtn = m.name;
-                else if (negBtn == null) negBtn = m.name;
-                else if (neuBtn == null) neuBtn = m.name;
-            }
-        }
-        if (negBtn != null) ctx.addMethod("AlertDialog$Builder", "setNegativeButton", negBtn);
-        if (neuBtn != null) ctx.addMethod("AlertDialog$Builder", "setNeutralButton", neuBtn);
-        if (posBtn != null) ctx.addMethod("AlertDialog$Builder", "setPositiveButton", posBtn);
-
-        if (listenerDesc != null) {
-            ctx.addClass(ClassNames.ALERT_DIALOG_BUTTON_CLICK, listenerDesc);
-            for (DexScanner.MethodInfo lm : scanner.getMethods(listenerDesc)) {
-                if (!lm.isStatic && lm.paramDescs.length == 2 && "I".equals(lm.paramDescs[1])) {
-                    ctx.addMethod("AlertDialog$OnButtonClickListener", "onClick", lm.name);
-                    break;
-                }
-            }
-        }
-
-        // setTitle / setMessage: match AlertDialog$Builder (CharSequence) against AlertDialog's title and message fields
-        String titleField = null;
-        String messageField = null;
-        for (DexScanner.MethodInfo dm : dialogMethods) {
-            if (!dm.isStatic && dm.paramDescs.length == 1
-                    && "Ljava/lang/CharSequence;".equals(dm.paramDescs[0])
-                    && "setTitle".equals(dm.name)) {
-                for (DexScanner.FieldInfo f : scanner.getWrittenFieldsInMethod(dialogDesc, dm.name, dm.paramDescs, dialogDesc)) {
-                    if (!f.isStatic && "Ljava/lang/CharSequence;".equals(f.typeDesc)) {
-                        titleField = f.name;
-                        break;
-                    }
-                }
-                break;
-            }
-        }
-        for (DexScanner.MethodInfo dm : dialogMethods) {
-            if (!dm.isStatic && "V".equals(dm.returnDesc) && dm.paramDescs.length == 1
-                    && "Ljava/lang/CharSequence;".equals(dm.paramDescs[0])
-                    && !"setTitle".equals(dm.name)) {
-                for (DexScanner.FieldInfo f : scanner.getWrittenFieldsInMethod(dialogDesc, dm.name, dm.paramDescs, dialogDesc)) {
-                    if (!f.isStatic && "Ljava/lang/CharSequence;".equals(f.typeDesc) && !f.name.equals(titleField)) {
-                        if ("setMessage".equals(dm.name) || messageField == null) {
-                            messageField = f.name;
-                        }
-                        if ("setMessage".equals(dm.name)) break;
-                    }
-                }
-            }
-        }
-
-        String titleMethod = null, msgMethod = null;
-        String cs1 = null, cs2 = null;
-        for (DexScanner.MethodInfo m : methods) {
-            if (!m.isStatic && ("V".equals(m.returnDesc) || builderDesc.equals(m.returnDesc))
-                    && m.paramDescs.length == 1 && "Ljava/lang/CharSequence;".equals(m.paramDescs[0])) {
-                if ("setTitle".equals(m.name)) titleMethod = m.name;
-                else if ("setMessage".equals(m.name)) msgMethod = m.name;
-                else {
-                    Set<String> written = MappingContext.collectWrittenDialogFields(scanner, builderDesc, dialogDesc, m);
-                    if (titleField != null && written.contains(titleField) && titleMethod == null) {
-                        titleMethod = m.name;
-                    } else if (messageField != null && written.contains(messageField) && msgMethod == null) {
-                        msgMethod = m.name;
-                    } else if (cs1 == null) {
-                        cs1 = m.name;
-                    } else if (cs2 == null) {
-                        cs2 = m.name;
-                    }
-                }
-            }
-        }
-        if (msgMethod == null) {
-            msgMethod = (cs1 != null && !cs1.equals(titleMethod)) ? cs1 : cs2;
-        }
-        if (titleMethod == null) {
-            titleMethod = (cs2 != null && !cs2.equals(msgMethod)) ? cs2 : (cs1 != null && !cs1.equals(msgMethod) ? cs1 : null);
-        }
-        if (msgMethod != null) ctx.addMethod("AlertDialog$Builder", "setMessage", msgMethod);
-        if (titleMethod != null) ctx.addMethod("AlertDialog$Builder", "setTitle", titleMethod);
-
-        // create() and show(): () -> Dialog (create is smaller than show)
-        if (dialogDesc != null) {
-            List<DexScanner.MethodInfo> dlgMeths = new ArrayList<>();
-            for (DexScanner.MethodInfo m : methods) {
-                if (!m.isStatic && dialogDesc.equals(m.returnDesc) && m.paramDescs.length == 0) {
-                    dlgMeths.add(m);
-                }
-            }
-            if (dlgMeths.size() >= 2) {
-                dlgMeths.sort((a, b) -> Integer.compare(a.getInsnsSize(), b.getInsnsSize()));
-                ctx.addMethod("AlertDialog$Builder", "create", dlgMeths.get(0).name);
-                ctx.addMethod("AlertDialog$Builder", "show", dlgMeths.get(dlgMeths.size() - 1).name);
-            } else if (dlgMeths.size() == 1) {
-                DexScanner.MethodInfo only = dlgMeths.get(0);
-                boolean callsShow = false;
-                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
-                        builderDesc, only.name, new String[0], dialogDesc)) {
-                    if ("show".equals(mr.name) && mr.paramDescs.length == 0) {
-                        callsShow = true;
-                        break;
-                    }
-                }
-                ctx.addMethod("AlertDialog$Builder", callsShow ? "show" : "create", only.name);
-            }
-        }
     }
 
     static void resolveRecyclerView(MappingContext ctx, DexScanner scanner) {

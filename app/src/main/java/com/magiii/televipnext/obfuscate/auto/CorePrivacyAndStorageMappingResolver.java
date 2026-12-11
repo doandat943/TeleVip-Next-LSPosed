@@ -1160,6 +1160,7 @@ final class CorePrivacyAndStorageMappingResolver {
             MappingContext ctx,
             DexScanner scanner,
             String baseControllerDesc,
+            String baseFragmentDesc,
             String sharedConfigDesc,
             String notifCtrlDesc,
             String mediaCtrlDesc,
@@ -1410,6 +1411,27 @@ final class CorePrivacyAndStorageMappingResolver {
             if (MappingContext.hasMethodNamed(scanner, mediaCtrlDesc, "playNextMessage")) {
                 ctx.addMethod("MediaController", "playNextMessage", "playNextMessage");
             }
+            String playingField = MappingContext.hasFieldNamed(scanner, mediaCtrlDesc, "playingMessageObject")
+                    ? "playingMessageObject" : null;
+            if (playingField == null && playNextWO != null) {
+                Map<String, Integer> moReads = new HashMap<>();
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        mediaCtrlDesc, playNextWO, new String[]{"Z"}, mediaCtrlDesc)) {
+                    if (msgObjDesc.equals(rf.typeDesc)) {
+                        moReads.put(rf.name, moReads.getOrDefault(rf.name, 0) + 1);
+                    }
+                }
+                int bestReads = 0;
+                for (Map.Entry<String, Integer> e : moReads.entrySet()) {
+                    if (e.getValue() > bestReads) {
+                        bestReads = e.getValue();
+                        playingField = e.getKey();
+                    }
+                }
+            }
+            if (playingField != null) {
+                ctx.addField("MediaController", "playingMessageObject", playingField);
+            }
         }
 
         // 5. ChatMessageCell#checkNeedDrawShareButton, drawReactionsLayout & hasReactionsToDraw
@@ -1463,10 +1485,11 @@ final class CorePrivacyAndStorageMappingResolver {
             }
         }
 
-        // 6. PhotoViewer video seek & mute (seekVideoOrWebTo is the shorter (J)->V method: ~20-50 insns vs seekAnimatedStickersTo ~70 insns)
+        // 6. PhotoViewer video seek, videoPlayer & mute (seekVideoOrWebTo is the shorter (J)->V method: ~20-50 insns)
         if (photoViewerDesc != null) {
+            String seekMethod = null;
             if (MappingContext.hasMethodNamed(scanner, photoViewerDesc, "seekVideoOrWebTo")) {
-                ctx.addMethod("PhotoViewer", "seekVideoOrWebTo", "seekVideoOrWebTo");
+                seekMethod = "seekVideoOrWebTo";
             } else {
                 DexScanner.MethodInfo bestSeek = null;
                 for (DexScanner.MethodInfo m : scanner.getMethods(photoViewerDesc)) {
@@ -1478,7 +1501,34 @@ final class CorePrivacyAndStorageMappingResolver {
                     }
                 }
                 if (bestSeek != null) {
-                    ctx.addMethod("PhotoViewer", "seekVideoOrWebTo", bestSeek.name);
+                    seekMethod = bestSeek.name;
+                }
+            }
+            if (seekMethod != null) {
+                ctx.addMethod("PhotoViewer", "seekVideoOrWebTo", seekMethod);
+                String videoPlayerField = MappingContext.hasFieldNamed(scanner, photoViewerDesc, "videoPlayer")
+                        ? "videoPlayer" : null;
+                if (videoPlayerField == null) {
+                    // seekVideoOrWebTo reads videoPlayer and calls seekTo(J)V on it
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            photoViewerDesc, seekMethod, new String[]{"J"}, photoViewerDesc)) {
+                        if (rf.typeDesc.startsWith("L") && !rf.typeDesc.startsWith("Ljava/") && !rf.typeDesc.startsWith("Landroid/")) {
+                            boolean hasSeekTo = false;
+                            for (DexScanner.MethodInfo vm : scanner.getMethods(rf.typeDesc)) {
+                                if (!vm.isStatic && "V".equals(vm.returnDesc) && vm.paramDescs.length == 1 && "J".equals(vm.paramDescs[0])) {
+                                    hasSeekTo = true;
+                                    break;
+                                }
+                            }
+                            if (hasSeekTo) {
+                                videoPlayerField = rf.name;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (videoPlayerField != null) {
+                    ctx.addField("PhotoViewer", "videoPlayer", videoPlayerField);
                 }
             }
             if (MappingContext.hasFieldNamed(scanner, photoViewerDesc, "muteVideo")) {
@@ -1504,24 +1554,143 @@ final class CorePrivacyAndStorageMappingResolver {
             ctx.addClass(ClassNames.THEME_KEY_MAPPER, themeMapper);
         }
 
-        final String[] emuMethod = new String[1];
-        String emuCls = scanner.findClassByPredicate(null, null, (d, fs, ms) -> {
-            if (d.startsWith("Lcom/google/") || d.startsWith("Lorg/webrtc/")) return false;
-            boolean hasEmuStr = false;
-            for (DexScanner.MethodInfo m : ms) {
-                if (m.usesString("goldfish") || m.usesString("ranchu") || m.usesString("vbox86")) {
-                    hasEmuStr = true;
-                }
-                if (m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0) {
-                    emuMethod[0] = m.name;
-                }
-            }
-            return hasEmuStr && emuMethod[0] != null;
-        });
+        // EmulatorDetector (org.telegram.messenger.EmuDetector) — verified 19/19 APKs
+        String emuCls = MappingContext.hasClass(scanner, "Lorg/telegram/messenger/EmuDetector;")
+                ? "Lorg/telegram/messenger/EmuDetector;"
+                : scanner.findClassByStrings(null, null, "goldfish", "ranchu", "vbox86");
         if (emuCls != null) {
             ctx.addClass(ClassNames.EMULATOR_DETECTOR, emuCls);
-            if (emuMethod[0] != null) {
-                ctx.addMethod("EmulatorDetector", "detect", emuMethod[0]);
+            String detectM = MappingContext.hasZeroArgMethodNamed(scanner, emuCls, "detect")
+                    ? "detect" : null;
+            if (detectM == null) {
+                // On R8-inlined builds (official/plus/nekogram/nagram/mercury/momo), checkBasic is inlined
+                // into detect(), making detect() the single largest instance ()Z method (>= 300 insns).
+                DexScanner.MethodInfo largestInst = null;
+                Map<String, DexScanner.MethodInfo> instBoolByName = new HashMap<>();
+                for (DexScanner.MethodInfo m : scanner.getMethods(emuCls)) {
+                    if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0) {
+                        instBoolByName.put(m.name, m);
+                        if (largestInst == null || m.getInsnsSize() > largestInst.getInsnsSize()) {
+                            largestInst = m;
+                        }
+                    }
+                }
+                if (largestInst != null && largestInst.getInsnsSize() >= 300) {
+                    detectM = largestInst.name;
+                } else {
+                    // On non-inlined obfuscated builds (Forkgram/Cherrygram), detect() (~45-70 insns) calls
+                    // both checkBasic (>= 200 insns) and checkAdvanced (>= 70 insns).
+                    for (DexScanner.MethodInfo m : instBoolByName.values()) {
+                        int sz = m.getInsnsSize();
+                        if (sz < 25 || sz > 90) continue;
+                        boolean callsBasic = false;
+                        boolean callsAdvanced = false;
+                        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                                emuCls, m.name, m.paramDescs, emuCls)) {
+                            if (ref.paramDescs.length == 0 && "Z".equals(ref.returnDesc) && !ref.name.equals(m.name)) {
+                                DexScanner.MethodInfo target = instBoolByName.get(ref.name);
+                                if (target != null) {
+                                    int tsz = target.getInsnsSize();
+                                    if (tsz >= 200) callsBasic = true;
+                                    else if (tsz >= 70 && tsz < 150) callsAdvanced = true;
+                                }
+                            }
+                        }
+                        if (callsBasic && callsAdvanced) {
+                            detectM = m.name;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (detectM != null) {
+                ctx.addMethod("EmulatorDetector", "detect", detectM);
+            }
+        }
+
+        // ContactAddActivity & CheckBoxCell#setChecked
+        String contactAddDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/ContactAddActivity;")
+                ? "Lorg/telegram/ui/ContactAddActivity;" : null;
+        final String[] bestCheckBoxCell = new String[1];
+        final String[] bestCheckBoxSetChecked = new String[1];
+        if (contactAddDesc == null && baseFragmentDesc != null) {
+            final String[] bestCa = new String[1];
+            final int[] bestCaFields = new int[]{Integer.MAX_VALUE};
+            scanner.findClassByPredicate(null, baseFragmentDesc, (d, fs, ms) -> {
+                if (fs.size() > 60 || ms.size() > 60) return false;
+                boolean hasAdd = false, hasPhone = false, hasUserId = false;
+                for (DexScanner.MethodInfo m : ms) {
+                    if (!hasAdd && m.usesString("addContact")) hasAdd = true;
+                    if (!hasPhone && m.usesString("phone")) hasPhone = true;
+                    if (!hasUserId && m.usesString("user_id")) hasUserId = true;
+                }
+                if (!hasAdd || !hasPhone || !hasUserId) return false;
+                if (fs.size() < bestCaFields[0]) {
+                    bestCaFields[0] = fs.size();
+                    bestCa[0] = d;
+                }
+                return false;
+            });
+            contactAddDesc = bestCa[0];
+        }
+        if (contactAddDesc != null) {
+            ctx.addClass(ClassNames.CONTACT_ADD_ACTIVITY, contactAddDesc);
+            for (DexScanner.FieldInfo f : scanner.getFields(contactAddDesc)) {
+                if (f.isStatic || !scanner.isSubclassOf(f.typeDesc, "Landroid/widget/FrameLayout;")) continue;
+                for (DexScanner.MethodInfo cm : scanner.getMethods(f.typeDesc)) {
+                    if (!cm.isStatic && "V".equals(cm.returnDesc) && cm.paramDescs.length == 2
+                            && "Z".equals(cm.paramDescs[0]) && "Z".equals(cm.paramDescs[1])) {
+                        if ("setChecked".equals(cm.name)) {
+                            bestCheckBoxCell[0] = f.typeDesc;
+                            bestCheckBoxSetChecked[0] = "setChecked";
+                            break;
+                        }
+                        if (bestCheckBoxSetChecked[0] == null && cm.getInsnsSize() >= 40 && cm.getInsnsSize() <= 150) {
+                            bestCheckBoxCell[0] = f.typeDesc;
+                            bestCheckBoxSetChecked[0] = cm.name;
+                        }
+                    }
+                }
+                if ("setChecked".equals(bestCheckBoxSetChecked[0])) break;
+            }
+            if (bestCheckBoxSetChecked[0] != null) {
+                ctx.addMethod("CheckBoxCell", "setChecked", bestCheckBoxSetChecked[0]);
+            }
+        }
+
+        // PasscodeView & PasscodeView#processDone(Z)V (anchored via SharedConfig#checkPasscode caller)
+        String passcodeViewDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/Components/PasscodeView;")
+                ? "Lorg/telegram/ui/Components/PasscodeView;" : null;
+        String processDoneM = passcodeViewDesc != null && MappingContext.hasMethodNamed(scanner, passcodeViewDesc, "processDone")
+                ? "processDone" : null;
+        String checkPassM = ctx.methodMap.get("SharedConfig#checkPasscode");
+        if ((passcodeViewDesc == null || processDoneM == null) && sharedConfigDesc != null && checkPassM != null) {
+            final String fSc = sharedConfigDesc;
+            final String fCp = checkPassM;
+            final String[] foundPv = new String[2];
+            scanner.findClassByPredicate(null, "Landroid/widget/FrameLayout;", (d, fs, ms) -> {
+                for (DexScanner.MethodInfo m : ms) {
+                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1
+                            || !"Z".equals(m.paramDescs[0]) || m.getInsnsSize() < 80) {
+                        continue;
+                    }
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(d, m.name, m.paramDescs, fSc)) {
+                        if (fCp.equals(ref.name)) {
+                            foundPv[0] = d;
+                            foundPv[1] = m.name;
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            });
+            if (passcodeViewDesc == null && foundPv[0] != null) passcodeViewDesc = foundPv[0];
+            if (processDoneM == null && foundPv[1] != null) processDoneM = foundPv[1];
+        }
+        if (passcodeViewDesc != null) {
+            ctx.addClass(ClassNames.PASSCODE_VIEW, passcodeViewDesc);
+            if (processDoneM != null) {
+                ctx.addMethod("PasscodeView", "processDone", processDoneM);
             }
         }
 
@@ -1552,11 +1721,8 @@ final class CorePrivacyAndStorageMappingResolver {
             }
         }
 
-        // ChatMessageCell#drawTime(Canvas, F, Z) & drawTimeInternal(Canvas, F, Z, F, StaticLayout, F, Z)
+        // ChatMessageCell#drawTime(Canvas, F, Z) / R8-reordered (F, Canvas, Z) & drawTimeInternal
         if (chatCellDesc != null) {
-            if (MappingContext.hasMethodNamed(scanner, chatCellDesc, "drawTime")) {
-                ctx.addMethod("ChatMessageCell", "drawTime", "drawTime");
-            }
             String drawTimeInternalM = MappingContext.hasMethodNamed(scanner, chatCellDesc, "drawTimeInternal")
                     ? "drawTimeInternal" : null;
             if (drawTimeInternalM == null) {
@@ -1574,6 +1740,29 @@ final class CorePrivacyAndStorageMappingResolver {
             if (drawTimeInternalM != null) {
                 ctx.addMethod("ChatMessageCell", "drawTimeInternal", drawTimeInternalM);
             }
+            String drawTimeM = MappingContext.hasMethodNamed(scanner, chatCellDesc, "drawTime")
+                    ? "drawTime" : null;
+            if (drawTimeM == null && drawTimeInternalM != null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(chatCellDesc)) {
+                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 3) continue;
+                    boolean sigStd = "Landroid/graphics/Canvas;".equals(m.paramDescs[0])
+                            && "F".equals(m.paramDescs[1]) && "Z".equals(m.paramDescs[2]);
+                    boolean sigReordered = "F".equals(m.paramDescs[0])
+                            && "Landroid/graphics/Canvas;".equals(m.paramDescs[1]) && "Z".equals(m.paramDescs[2]);
+                    if (!sigStd && !sigReordered) continue;
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            chatCellDesc, m.name, m.paramDescs, chatCellDesc)) {
+                        if (drawTimeInternalM.equals(ref.name)) {
+                            drawTimeM = m.name;
+                            break;
+                        }
+                    }
+                    if (drawTimeM != null) break;
+                }
+            }
+            if (drawTimeM != null) {
+                ctx.addMethod("ChatMessageCell", "drawTime", drawTimeM);
+            }
         }
 
         // ChatActivityEnterView#updateSendAsButton(Z, Z)
@@ -1584,7 +1773,7 @@ final class CorePrivacyAndStorageMappingResolver {
             }
         }
 
-        // ChatAttachAlertPhotoLayout#checkCamera(Z)
+        // ChatAttachAlertPhotoLayout#checkCamera(Z), #onShow(AttachAlertLayout), #openCamera*
         String photoLayoutDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/Components/ChatAttachAlertPhotoLayout;")
                 ? "Lorg/telegram/ui/Components/ChatAttachAlertPhotoLayout;" : null;
         final String[] checkCamM = new String[1];
@@ -1615,6 +1804,29 @@ final class CorePrivacyAndStorageMappingResolver {
             ctx.addClass(ClassNames.CHAT_ATTACH_ALERT_PHOTO_LAYOUT, photoLayoutDesc);
             if (checkCamM[0] != null) {
                 ctx.addMethod("ChatAttachAlertPhotoLayout", "checkCamera", checkCamM[0]);
+            }
+            String onShowM = MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "onShow")
+                    ? "onShow" : null;
+            if (onShowM == null) {
+                String plSuper = scanner.getSuperClass(photoLayoutDesc);
+                if (plSuper != null && !"Ljava/lang/Object;".equals(plSuper)) {
+                    onShowM = scanner.findSingleMethod(photoLayoutDesc, false, "V", plSuper);
+                }
+            }
+            if (onShowM != null) {
+                ctx.addMethod("ChatAttachAlertPhotoLayout", "onShow", onShowM);
+            }
+            if (MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "openCameraByClick")) {
+                ctx.addMethod("ChatAttachAlertPhotoLayout", "openCameraByClick", "openCameraByClick");
+            }
+            if (MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "openCameraWithPermissionCheck")) {
+                ctx.addMethod("ChatAttachAlertPhotoLayout", "openCameraWithPermissionCheck", "openCameraWithPermissionCheck");
+            }
+            if (MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "openCamera")) {
+                ctx.addMethod("ChatAttachAlertPhotoLayout", "openCamera", "openCamera");
+            }
+            if (MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "showCamera")) {
+                ctx.addMethod("ChatAttachAlertPhotoLayout", "showCamera", "showCamera");
             }
         }
     }

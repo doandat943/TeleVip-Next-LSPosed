@@ -7,13 +7,17 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
+import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
@@ -39,6 +43,8 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Native Telegram Chat Wallpaper Replacement Engine.
@@ -61,9 +67,18 @@ public final class ChatWallpaperEngine {
     private static final int PATTERN_HEIGHT = 1280;
 
     private static final Object CACHE_LOCK = new Object();
+    private static final ExecutorService RENDER_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "TeleVipNext-WallpaperRender");
+        t.setDaemon(true);
+        return t;
+    });
+    private static volatile Handler mainHandler;
     private static volatile boolean initialized = false;
     private static String cachedKey = "";
+    private static boolean cachedIsDark = false;
     private static Bitmap cachedBitmap = null;
+    private static BitmapDrawable cachedDrawable = null;
+    private static String inFlightKey = "";
 
     private ChatWallpaperEngine() {}
 
@@ -92,14 +107,29 @@ public final class ChatWallpaperEngine {
         }
         if (m == null || !Modifier.isStatic(m.getModifiers())) return;
 
+        final boolean isNonBlocking = "getCachedWallpaperNonBlocking".equals(logicalName);
         HMethod.hookMethod(m, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                DesignConfig.State st = DesignConfig.getState();
+                if (!isCustomWallpaperModeActive(st)) return;
+                try {
+                    BitmapDrawable hit = peekWarmDrawable(st, !Theme.isLight());
+                    if (hit != null) {
+                        param.setResult(hit);
+                    }
+                } catch (Throwable ignored) {}
+            }
+
             @Override
             protected void afterMethod(MethodHookParam param) {
                 DesignConfig.State st = DesignConfig.getState();
                 if (!isCustomWallpaperModeActive(st)) return;
                 try {
-                    BitmapDrawable replacement = resolveWallpaperDrawable(st, !Theme.isLight());
-                    if (replacement != null) {
+                    boolean isDark = !Theme.isLight();
+                    boolean allowBlocking = !isNonBlocking && Looper.myLooper() != Looper.getMainLooper();
+                    BitmapDrawable replacement = resolveWallpaperDrawable(st, isDark, allowBlocking);
+                    if (replacement != null && param.getResult() != replacement) {
                         param.setResult(replacement);
                     }
                 } catch (Throwable ignored) {}
@@ -203,6 +233,8 @@ public final class ChatWallpaperEngine {
         synchronized (CACHE_LOCK) {
             cachedKey = "";
             cachedBitmap = null;
+            cachedDrawable = null;
+            inFlightKey = "";
         }
     }
 
@@ -218,15 +250,20 @@ public final class ChatWallpaperEngine {
     }
 
     /**
-     * Decodes a gallery photo safely with {@code inSampleSize}, scales to <= 1440px edge, and saves
-     * as compressed WebP into app-private storage so chat wallpaper loads instantaneously.
+     * Decodes a gallery photo safely with {@code inSampleSize}, applies EXIF orientation rotation,
+     * scales to &lt;= 1440px edge, and saves atomically as compressed WebP into app-private storage
+     * (cleaning up any temporary file on failure without deleting an existing wallpaper first).
      */
     public static boolean saveCustomWallpaperFromUri(Context ctx, Uri uri) {
         Context app = resolveContext(ctx);
         if (app == null || uri == null) return false;
         Bitmap decoded = null;
+        Bitmap oriented = null;
         Bitmap scaled = null;
+        File tmp = null;
         try {
+            int exifOrientation = readExifOrientation(app, uri);
+
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
             try (InputStream is = app.getContentResolver().openInputStream(uri)) {
@@ -249,20 +286,22 @@ public final class ChatWallpaperEngine {
             }
             if (decoded == null) return false;
 
-            int w = decoded.getWidth();
-            int h = decoded.getHeight();
+            oriented = applyExifOrientation(decoded, exifOrientation);
+
+            int w = oriented.getWidth();
+            int h = oriented.getHeight();
             if (w > MAX_CUSTOM_PHOTO_EDGE || h > MAX_CUSTOM_PHOTO_EDGE) {
                 float ratio = Math.min((float) MAX_CUSTOM_PHOTO_EDGE / w, (float) MAX_CUSTOM_PHOTO_EDGE / h);
                 int nw = Math.max(1, Math.round(w * ratio));
                 int nh = Math.max(1, Math.round(h * ratio));
-                scaled = Bitmap.createScaledBitmap(decoded, nw, nh, true);
+                scaled = Bitmap.createScaledBitmap(oriented, nw, nh, true);
             } else {
-                scaled = decoded;
+                scaled = oriented;
             }
 
             File outFile = getCustomWallpaperFile(app);
             if (outFile == null) return false;
-            File tmp = new File(outFile.getParentFile(), CUSTOM_WALLPAPER_FILE + ".tmp");
+            tmp = new File(outFile.getParentFile(), CUSTOM_WALLPAPER_FILE + ".tmp");
             Bitmap.CompressFormat fmt = Build.VERSION.SDK_INT >= 30
                     ? Bitmap.CompressFormat.WEBP_LOSSY
                     : Bitmap.CompressFormat.WEBP;
@@ -272,12 +311,11 @@ public final class ChatWallpaperEngine {
                 }
                 fos.flush();
             }
-            if (outFile.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                outFile.delete();
-            }
+            // Atomic POSIX rename replaces outFile without destroying it on compress failure.
             if (!tmp.renameTo(outFile)) {
-                return false;
+                if (!outFile.exists() || !outFile.delete() || !tmp.renameTo(outFile)) {
+                    return false;
+                }
             }
             invalidateCache();
             return true;
@@ -285,12 +323,72 @@ public final class ChatWallpaperEngine {
             Logger.e(t);
             return false;
         } finally {
-            if (scaled != null && scaled != decoded && !scaled.isRecycled()) {
+            if (tmp != null && tmp.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+            }
+            if (scaled != null && scaled != oriented && scaled != decoded && !scaled.isRecycled()) {
                 scaled.recycle();
+            }
+            if (oriented != null && oriented != decoded && !oriented.isRecycled()) {
+                oriented.recycle();
             }
             if (decoded != null && !decoded.isRecycled()) {
                 decoded.recycle();
             }
+        }
+    }
+
+    private static int readExifOrientation(Context app, Uri uri) {
+        if (Build.VERSION.SDK_INT < 24) return ExifInterface.ORIENTATION_NORMAL;
+        try (InputStream is = app.getContentResolver().openInputStream(uri)) {
+            if (is == null) return ExifInterface.ORIENTATION_NORMAL;
+            ExifInterface exif = new ExifInterface(is);
+            return exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+        } catch (Throwable ignored) {
+            return ExifInterface.ORIENTATION_NORMAL;
+        }
+    }
+
+    private static Bitmap applyExifOrientation(Bitmap src, int orientation) {
+        if (src == null || orientation == ExifInterface.ORIENTATION_NORMAL
+                || orientation == ExifInterface.ORIENTATION_UNDEFINED) {
+            return src;
+        }
+        Matrix m = new Matrix();
+        switch (orientation) {
+            case ExifInterface.ORIENTATION_FLIP_HORIZONTAL:
+                m.setScale(-1f, 1f);
+                break;
+            case ExifInterface.ORIENTATION_ROTATE_180:
+                m.setRotate(180f);
+                break;
+            case ExifInterface.ORIENTATION_FLIP_VERTICAL:
+                m.setRotate(180f);
+                m.postScale(-1f, 1f);
+                break;
+            case ExifInterface.ORIENTATION_TRANSPOSE:
+                m.setRotate(90f);
+                m.postScale(-1f, 1f);
+                break;
+            case ExifInterface.ORIENTATION_ROTATE_90:
+                m.setRotate(90f);
+                break;
+            case ExifInterface.ORIENTATION_TRANSVERSE:
+                m.setRotate(-90f);
+                m.postScale(-1f, 1f);
+                break;
+            case ExifInterface.ORIENTATION_ROTATE_270:
+                m.setRotate(-90f);
+                break;
+            default:
+                return src;
+        }
+        try {
+            Bitmap transformed = Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), m, true);
+            return transformed != null ? transformed : src;
+        } catch (Throwable ignored) {
+            return src;
         }
     }
 
@@ -305,37 +403,135 @@ public final class ChatWallpaperEngine {
         } catch (Throwable ignored) {}
     }
 
-    private static BitmapDrawable resolveWallpaperDrawable(DesignConfig.State st, boolean isDark) {
-        Context ctx = resolveContext(null);
-        Resources res = ctx != null ? ctx.getResources() : Resources.getSystem();
+    private static BitmapDrawable peekWarmDrawable(DesignConfig.State st, boolean isDark) {
         String mode = DesignConfig.normalizeWallpaperMode(st.telegramChatWallpaperMode);
         if (DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(mode)) {
             return null;
         }
-
         ColorTokens tokens = PaletteEngine.resolve(!isDark);
         AtmospherePack pack = AtmosphereEngine.resolveActivePack();
         boolean amoled = st.amoledBlackTelegram && isDark;
-        String key = mode + "|" + isDark + "|" + amoled
+        String key = buildCacheKey(mode, isDark, amoled, tokens, pack, st.telegramChatWallpaperImageVer);
+        synchronized (CACHE_LOCK) {
+            if (key.equals(cachedKey) && cachedDrawable != null
+                    && cachedBitmap != null && !cachedBitmap.isRecycled()) {
+                return cachedDrawable;
+            }
+        }
+        return null;
+    }
+
+    private static BitmapDrawable resolveWallpaperDrawable(
+            DesignConfig.State st, boolean isDark, boolean allowBlockingBuild) {
+        final Context ctx = resolveContext(null);
+        final Resources res = ctx != null ? ctx.getResources() : Resources.getSystem();
+        final String mode = DesignConfig.normalizeWallpaperMode(st.telegramChatWallpaperMode);
+        if (DesignConfig.WALLPAPER_MODE_TELEGRAM.equals(mode)) {
+            return null;
+        }
+
+        final ColorTokens tokens = PaletteEngine.resolve(!isDark);
+        final AtmospherePack pack = AtmosphereEngine.resolveActivePack();
+        final boolean amoled = st.amoledBlackTelegram && isDark;
+        final String key = buildCacheKey(mode, isDark, amoled, tokens, pack, st.telegramChatWallpaperImageVer);
+
+        synchronized (CACHE_LOCK) {
+            if (key.equals(cachedKey) && cachedDrawable != null
+                    && cachedBitmap != null && !cachedBitmap.isRecycled()) {
+                return cachedDrawable;
+            }
+            if (!allowBlockingBuild) {
+                if (!key.equals(inFlightKey)) {
+                    inFlightKey = key;
+                    RENDER_EXECUTOR.execute(() -> buildAndCacheAsync(ctx, res, mode, tokens, pack, isDark, amoled, key));
+                }
+                // Keep showing same-polarity previous wallpaper while async rebuild completes (~15ms)
+                if (cachedIsDark == isDark && cachedDrawable != null
+                        && cachedBitmap != null && !cachedBitmap.isRecycled()) {
+                    return cachedDrawable;
+                }
+                return null;
+            }
+        }
+
+        // Background-thread blocking render (outside CACHE_LOCK so UI thread never stalls)
+        Bitmap bmp = buildWallpaperBitmap(ctx, mode, tokens, pack, isDark, amoled);
+        if (bmp == null) return null;
+        BitmapDrawable drawable = new BitmapDrawable(res, bmp);
+        synchronized (CACHE_LOCK) {
+            cachedKey = key;
+            cachedIsDark = isDark;
+            cachedBitmap = bmp;
+            cachedDrawable = drawable;
+            if (key.equals(inFlightKey)) {
+                inFlightKey = "";
+            }
+        }
+        return drawable;
+    }
+
+    private static void buildAndCacheAsync(
+            Context ctx,
+            Resources res,
+            String mode,
+            ColorTokens tokens,
+            AtmospherePack pack,
+            boolean isDark,
+            boolean amoled,
+            String key) {
+        try {
+            Bitmap bmp = buildWallpaperBitmap(ctx, mode, tokens, pack, isDark, amoled);
+            if (bmp == null) {
+                synchronized (CACHE_LOCK) {
+                    if (key.equals(inFlightKey)) inFlightKey = "";
+                }
+                return;
+            }
+            BitmapDrawable drawable = new BitmapDrawable(res, bmp);
+            boolean updated;
+            synchronized (CACHE_LOCK) {
+                updated = key.equals(inFlightKey);
+                if (updated) {
+                    cachedKey = key;
+                    cachedIsDark = isDark;
+                    cachedBitmap = bmp;
+                    cachedDrawable = drawable;
+                    inFlightKey = "";
+                }
+            }
+            if (updated) {
+                getMainHandler().post(Theme::reloadWallpaper);
+            }
+        } catch (Throwable t) {
+            synchronized (CACHE_LOCK) {
+                if (key.equals(inFlightKey)) inFlightKey = "";
+            }
+            Logger.e(t);
+        }
+    }
+
+    private static String buildCacheKey(
+            String mode, boolean isDark, boolean amoled, ColorTokens tokens, AtmospherePack pack, long imageVer) {
+        return mode + "|" + isDark + "|" + amoled
                 + "|" + tokens.material.slug
                 + "|" + Integer.toHexString(tokens.accentBlue)
                 + "|" + Integer.toHexString(tokens.accentSecondary)
                 + "|" + (pack != null ? pack.id : "")
-                + "|" + st.telegramChatWallpaperImageVer;
+                + "|" + imageVer;
+    }
 
-        Bitmap bmp;
-        synchronized (CACHE_LOCK) {
-            if (key.equals(cachedKey) && cachedBitmap != null && !cachedBitmap.isRecycled()) {
-                bmp = cachedBitmap;
-            } else {
-                bmp = buildWallpaperBitmap(ctx, mode, tokens, pack, isDark, amoled);
-                if (bmp != null) {
-                    cachedKey = key;
-                    cachedBitmap = bmp;
+    private static Handler getMainHandler() {
+        Handler h = mainHandler;
+        if (h == null) {
+            synchronized (ChatWallpaperEngine.class) {
+                h = mainHandler;
+                if (h == null) {
+                    h = new Handler(Looper.getMainLooper());
+                    mainHandler = h;
                 }
             }
         }
-        return bmp != null ? new BitmapDrawable(res, bmp) : null;
+        return h;
     }
 
     private static Bitmap buildWallpaperBitmap(
@@ -446,6 +642,7 @@ public final class ChatWallpaperEngine {
         fill.setStyle(Paint.Style.FILL);
 
         String packId = (pack != null && pack.isActive()) ? pack.id : AtmospherePacks.ID_NONE;
+        Path tmpPath = new Path();
 
         int cell = 128;
         int cols = (w / cell) + 2;
@@ -471,32 +668,32 @@ public final class ChatWallpaperEngine {
 
                 switch (packId) {
                     case AtmospherePacks.ID_VIETNAM_NON_LA:
-                        if (alt) drawLotusMotif(canvas, stroke, fill);
-                        else drawNonLaMotif(canvas, stroke, fill);
+                        if (alt) drawLotusMotif(canvas, stroke, fill, tmpPath);
+                        else drawNonLaMotif(canvas, stroke, fill, tmpPath);
                         break;
                     case AtmospherePacks.ID_JAPAN_SAKURA:
                     case AtmospherePacks.ID_TET:
-                        if (alt) drawBlossomMotif(canvas, stroke, fill);
-                        else drawSparkleMotif(canvas, stroke, fill);
+                        if (alt) drawBlossomMotif(canvas, stroke, fill, tmpPath);
+                        else drawSparkleMotif(canvas, stroke, fill, tmpPath);
                         break;
                     case AtmospherePacks.ID_CHRISTMAS:
                         if (alt) drawSnowflakeMotif(canvas, stroke);
-                        else drawSparkleMotif(canvas, stroke, fill);
+                        else drawSparkleMotif(canvas, stroke, fill, tmpPath);
                         break;
                     case AtmospherePacks.ID_MID_AUTUMN:
                     case AtmospherePacks.ID_HALLOWEEN:
-                        if (alt) drawCrescentMotif(canvas, stroke, fill);
-                        else drawSparkleMotif(canvas, stroke, fill);
+                        if (alt) drawCrescentMotif(canvas, stroke, fill, tmpPath);
+                        else drawSparkleMotif(canvas, stroke, fill, tmpPath);
                         break;
                     case AtmospherePacks.ID_KOREA_AUTUMN:
-                        if (alt) drawLeafMotif(canvas, stroke, fill);
-                        else drawSparkleMotif(canvas, stroke, fill);
+                        if (alt) drawLeafMotif(canvas, stroke, fill, tmpPath);
+                        else drawSparkleMotif(canvas, stroke, fill, tmpPath);
                         break;
                     case AtmospherePacks.ID_NEW_YEAR_FIREWORKS:
                         drawFireworkMotif(canvas, stroke, fill);
                         break;
                     default:
-                        if (alt) drawSparkleMotif(canvas, stroke, fill);
+                        if (alt) drawSparkleMotif(canvas, stroke, fill, tmpPath);
                         else drawBubbleRingMotif(canvas, stroke, fill);
                         break;
                 }
@@ -505,8 +702,8 @@ public final class ChatWallpaperEngine {
         }
     }
 
-    private static void drawNonLaMotif(Canvas c, Paint stroke, Paint fill) {
-        Path hat = new Path();
+    private static void drawNonLaMotif(Canvas c, Paint stroke, Paint fill, Path hat) {
+        hat.reset();
         hat.moveTo(0f, -15f);
         hat.lineTo(24f, 11f);
         hat.quadTo(0f, 17f, -24f, 11f);
@@ -516,11 +713,11 @@ public final class ChatWallpaperEngine {
         c.drawLine(-14f, 0f, 14f, 0f, stroke);
     }
 
-    private static void drawLotusMotif(Canvas c, Paint stroke, Paint fill) {
+    private static void drawLotusMotif(Canvas c, Paint stroke, Paint fill, Path p) {
         for (int i = -1; i <= 1; i++) {
             c.save();
             c.rotate(i * 28f);
-            Path p = new Path();
+            p.reset();
             p.moveTo(0f, 12f);
             p.quadTo(11f, -2f, 0f, -18f);
             p.quadTo(-11f, -2f, 0f, 12f);
@@ -530,11 +727,11 @@ public final class ChatWallpaperEngine {
         }
     }
 
-    private static void drawBlossomMotif(Canvas c, Paint stroke, Paint fill) {
+    private static void drawBlossomMotif(Canvas c, Paint stroke, Paint fill, Path p) {
         for (int i = 0; i < 5; i++) {
             c.save();
             c.rotate(i * 72f);
-            Path p = new Path();
+            p.reset();
             p.moveTo(0f, -3f);
             p.cubicTo(8f, -10f, 9f, -20f, 0f, -22f);
             p.cubicTo(-9f, -20f, -8f, -10f, 0f, -3f);
@@ -556,8 +753,8 @@ public final class ChatWallpaperEngine {
         }
     }
 
-    private static void drawCrescentMotif(Canvas c, Paint stroke, Paint fill) {
-        Path p = new Path();
+    private static void drawCrescentMotif(Canvas c, Paint stroke, Paint fill, Path p) {
+        p.reset();
         p.moveTo(6f, -17f);
         p.cubicTo(-12f, -16f, -14f, 14f, 8f, 16f);
         p.cubicTo(-3f, 10f, -3f, -10f, 6f, -17f);
@@ -566,8 +763,8 @@ public final class ChatWallpaperEngine {
         c.drawPath(p, stroke);
     }
 
-    private static void drawLeafMotif(Canvas c, Paint stroke, Paint fill) {
-        Path p = new Path();
+    private static void drawLeafMotif(Canvas c, Paint stroke, Paint fill, Path p) {
+        p.reset();
         p.moveTo(0f, -20f);
         p.quadTo(16f, -4f, 0f, 16f);
         p.quadTo(-16f, -4f, 0f, -20f);
@@ -586,8 +783,8 @@ public final class ChatWallpaperEngine {
         }
     }
 
-    private static void drawSparkleMotif(Canvas c, Paint stroke, Paint fill) {
-        Path p = new Path();
+    private static void drawSparkleMotif(Canvas c, Paint stroke, Paint fill, Path p) {
+        p.reset();
         p.moveTo(0f, -17f);
         p.quadTo(2f, -2f, 17f, 0f);
         p.quadTo(2f, 2f, 0f, 17f);

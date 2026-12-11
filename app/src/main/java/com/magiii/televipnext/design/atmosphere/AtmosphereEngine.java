@@ -72,10 +72,6 @@ public final class AtmosphereEngine {
         return AtmospherePacks.NONE;
     }
 
-    public static boolean isAtmosphereActive() {
-        return resolveActivePack().isActive();
-    }
-
     public static float resolveEffectiveParticleDensity(DesignConfig.State cfg, AtmospherePack pack) {
         if (cfg == null || pack == null || !pack.hasParticles()) return 0f;
         float scale = Math.max(0f, Math.min(1f, cfg.particleIntensity / 100f));

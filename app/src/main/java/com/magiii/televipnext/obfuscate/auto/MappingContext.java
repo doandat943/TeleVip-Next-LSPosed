@@ -2,9 +2,7 @@ package com.magiii.televipnext.obfuscate.auto;
 
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Shared mapping state and DEX helper utilities used by AutoMappingResolver collaborators.
@@ -111,25 +109,18 @@ final class MappingContext {
         return false;
     }
 
+    static boolean hasStaticZeroArgMethodNamed(DexScanner scanner, String classDesc, String methodName) {
+        for (DexScanner.MethodInfo m : scanner.getMethods(classDesc)) {
+            if (m.isStatic && methodName.equals(m.name) && m.paramDescs.length == 0) return true;
+        }
+        return false;
+    }
+
     static boolean hasStaticFieldOfType(DexScanner scanner, String classDesc, String typeDesc) {
         for (DexScanner.FieldInfo f : scanner.getFields(classDesc)) {
             if (f.isStatic && typeDesc.equals(f.typeDesc)) return true;
         }
         return false;
-    }
-
-    static Set<String> collectWrittenDialogFields(
-            DexScanner scanner, String builderDesc, String dialogDesc, DexScanner.MethodInfo m) {
-        Set<String> out = new HashSet<>();
-        for (DexScanner.FieldInfo f : scanner.getWrittenFieldsInMethod(builderDesc, m.name, m.paramDescs, dialogDesc)) {
-            if (!f.isStatic) out.add(f.name);
-        }
-        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(builderDesc, m.name, m.paramDescs, dialogDesc)) {
-            for (DexScanner.FieldInfo f : scanner.getWrittenFieldsInMethod(dialogDesc, ref.name, ref.paramDescs, dialogDesc)) {
-                if (!f.isStatic) out.add(f.name);
-            }
-        }
-        return out;
     }
 
     static String getSuperDesc(ClassLoader classLoader, String className) {

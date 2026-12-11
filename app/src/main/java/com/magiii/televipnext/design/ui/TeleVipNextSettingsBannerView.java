@@ -2,7 +2,6 @@ package com.magiii.televipnext.design.ui;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -28,10 +27,16 @@ import com.magiii.televipnext.design.custom.CustomThemeCodec;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.drawable.GhostDrawable;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.features.ui.TelegramThemeEngine;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.messenger.LocaleController;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Refined, normal-proportioned entry row injected into Telegram's Settings screen for opening
@@ -46,6 +51,19 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
 
     public static final int BANNER_HEIGHT_DP = 58;
     private static final float CARD_RADIUS_DP = 16f;
+    private static final int MAX_CACHED_BADGES = 4;
+
+    private static final Map<String, Bitmap> BADGE_BITMAP_CACHE = new LinkedHashMap<String, Bitmap>(8, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Bitmap> eldest) {
+            return size() > MAX_CACHED_BADGES;
+        }
+    };
+    private static final ExecutorService BADGE_DECODE_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "TeleVipNext-BannerBadge");
+        t.setDaemon(true);
+        return t;
+    });
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -53,6 +71,7 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
 
     private boolean listenerRegistered = false;
     private String lastRenderSignature = "";
+    private int badgeDecodeGeneration = 0;
 
     public TeleVipNextSettingsBannerView(Context context) {
         super(context);
@@ -95,6 +114,8 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
 
     @Override
     protected void onDetachedFromWindow() {
+        badgeDecodeGeneration++;
+        mainHandler.removeCallbacksAndMessages(null);
         if (listenerRegistered) {
             DesignConfig.removeListener(configListener);
             listenerRegistered = false;
@@ -121,19 +142,25 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
         AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
         boolean reduced = AtmosphereEngine.isReducedMotion(ctx);
 
+        UiDesign.Palette p = UiDesign.Palette.of(light);
+        int cardBase = TelegramThemeEngine.resolveSettingsBannerSurfaceColor(cfg, p.tokens, light);
+
         String sig = DesignConfig.getVersion()
                 + "|" + light
                 + "|" + rtl
                 + "|" + reduced
                 + "|" + activePack.id
+                + "|" + (activePack.customBadgeBase64 != null ? activePack.customBadgeBase64.hashCode() : 0)
                 + "|" + cfg.particleIntensity
-                + "|" + cfg.amoledBlackTelegram;
+                + "|" + cfg.amoledBlackTelegram
+                + "|" + cfg.applyThemeToTelegram
+                + "|" + cfg.telegramThemeSurfaces
+                + "|" + Integer.toHexString(cardBase);
         if (sig.equals(lastRenderSignature) && getChildCount() > 0) {
             return;
         }
         lastRenderSignature = sig;
 
-        UiDesign.Palette p = UiDesign.Palette.of(light);
         int accent = activePack.isActive()
                 ? (light ? activePack.accentLight : activePack.accentDark)
                 : p.accentBlue;
@@ -141,13 +168,11 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
                 ? (light ? activePack.secondaryLight : activePack.secondaryDark)
                 : p.accentBlue;
 
-        // 1. Native card surface with a whisper-soft pastel/luminous wash (no loud box border)
-        int cardBase = light
-                ? Color.WHITE
-                : (cfg.amoledBlackTelegram ? 0xFF0E1015 : Color.rgb(28, 33, 43));
-        int subtleTopWash = ContrastGuard.withAlpha(accent, light ? 11 : 18);
-        int subtleEndWash = ContrastGuard.withAlpha(secondary, light ? 14 : 22);
-        int startFill = ContrastGuard.compositeOver(subtleTopWash, cardBase);
+        // 1. Native card surface with a whisper-soft pastel/luminous wash (true #000000 in AMOLED dark)
+        boolean amoledDark = !light && cfg.amoledBlackTelegram;
+        int subtleTopWash = ContrastGuard.withAlpha(accent, light ? 11 : (amoledDark ? 8 : 18));
+        int subtleEndWash = ContrastGuard.withAlpha(secondary, light ? 14 : (amoledDark ? 14 : 22));
+        int startFill = amoledDark ? cardBase : ContrastGuard.compositeOver(subtleTopWash, cardBase);
         int endFill = ContrastGuard.compositeOver(subtleEndWash, cardBase);
 
         GradientDrawable bg = new GradientDrawable(
@@ -155,6 +180,7 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
         bg.setCornerRadius(dp(CARD_RADIUS_DP));
         setBackground(bg);
 
+        badgeDecodeGeneration++;
         removeAllViews();
 
         boolean hasGarland = activePack.isActive()
@@ -195,7 +221,7 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
 
         TextView titleTv = new TextView(ctx);
         titleTv.setText("TeleVip Next");
-        titleTv.setTextColor(p.textPrimary);
+        titleTv.setTextColor(ContrastGuard.ensureContrast(p.textPrimary, cardBase, ContrastGuard.MIN_TEXT_CONTRAST));
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
         titleTv.setTypeface(mediumTf);
         titleTv.setSingleLine(true);
@@ -247,12 +273,12 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
             }
         });
 
-        Bitmap customBadge = (pack != null && pack.isActive() && !pack.customBadgeBase64.isEmpty())
-                ? CustomThemeCodec.decodeBase64Bitmap(pack.customBadgeBase64)
-                : null;
-        if (customBadge != null) {
+        final String customBase64 = (pack != null && pack.isActive() && pack.customBadgeBase64 != null)
+                ? pack.customBadgeBase64 : "";
+        Bitmap cachedBadge = !customBase64.isEmpty() ? getCachedBadgeBitmap(customBase64) : null;
+        if (cachedBadge != null) {
             ImageView customIv = new ImageView(ctx);
-            customIv.setImageBitmap(customBadge);
+            customIv.setImageBitmap(cachedBadge);
             customIv.setScaleType(ImageView.ScaleType.CENTER_CROP);
             badge.addView(customIv, new LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -260,8 +286,45 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
             ImageView ghostIv = new ImageView(ctx);
             ghostIv.setImageDrawable(new GhostDrawable());
             badge.addView(ghostIv, new LayoutParams(dp(22), dp(22), Gravity.CENTER));
+            if (!customBase64.isEmpty()) {
+                final int gen = badgeDecodeGeneration;
+                BADGE_DECODE_EXECUTOR.execute(() -> {
+                    Bitmap decoded = CustomThemeCodec.decodeBase64Bitmap(customBase64);
+                    if (decoded == null || decoded.isRecycled()) return;
+                    putCachedBadgeBitmap(customBase64, decoded);
+                    mainHandler.post(() -> {
+                        if (gen != badgeDecodeGeneration || badge.getParent() == null) return;
+                        if (decoded.isRecycled()) return;
+                        badge.removeAllViews();
+                        ImageView customIv = new ImageView(ctx);
+                        customIv.setImageBitmap(decoded);
+                        customIv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                        badge.addView(customIv, new LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                    });
+                });
+            }
         }
         return badge;
+    }
+
+    private static Bitmap getCachedBadgeBitmap(String base64) {
+        synchronized (BADGE_BITMAP_CACHE) {
+            Bitmap bmp = BADGE_BITMAP_CACHE.get(base64);
+            if (bmp != null && !bmp.isRecycled()) {
+                return bmp;
+            }
+            if (bmp != null) {
+                BADGE_BITMAP_CACHE.remove(base64);
+            }
+            return null;
+        }
+    }
+
+    private static void putCachedBadgeBitmap(String base64, Bitmap bmp) {
+        synchronized (BADGE_BITMAP_CACHE) {
+            BADGE_BITMAP_CACHE.put(base64, bmp);
+        }
     }
 
     private int dp(float v) {

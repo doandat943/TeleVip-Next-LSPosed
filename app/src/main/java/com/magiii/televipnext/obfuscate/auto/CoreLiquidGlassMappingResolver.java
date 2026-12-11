@@ -235,7 +235,8 @@ final class CoreLiquidGlassMappingResolver {
             for (DexScanner.FieldInfo fi : scanner.getFields(bbdImplDesc)) {
                 if (!fi.isStatic && fi.typeDesc != null && fi.typeDesc.startsWith("L")
                         && !fi.typeDesc.startsWith("Landroid/") && !fi.typeDesc.startsWith("Ljava/")
-                        && !fi.typeDesc.equals(lgeDesc)) {
+                        && !fi.typeDesc.equals(lgeDesc)
+                        && scanner.isSubclassOf(fi.typeDesc, "Landroid/graphics/drawable/Drawable;")) {
                     for (DexScanner.MethodInfo om : scanner.getMethods(fi.typeDesc)) {
                         if ("draw".equals(om.name)) {
                             bbdDesc = fi.typeDesc;

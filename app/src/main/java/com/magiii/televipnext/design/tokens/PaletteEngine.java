@@ -12,6 +12,7 @@ import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.language.Keys;
 
 import java.util.Arrays;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.List;
 
@@ -116,9 +117,16 @@ public final class PaletteEngine {
         SurfaceMaterial material = overrideMaterial != null ? overrideMaterial : state.resolveMaterial();
         PaletteSource source = state.resolvePaletteSource();
         MaterialSpec spec = MaterialSpec.of(material, state.resolveCornerScale());
-        AtmospherePack pack = AtmosphereEngine.resolveActivePack();
+        Calendar cal = Calendar.getInstance();
+        AtmospherePack pack = AtmosphereEngine.resolveActivePack(
+                state,
+                cal.get(Calendar.YEAR),
+                cal.get(Calendar.MONTH) + 1,
+                cal.get(Calendar.DAY_OF_MONTH));
 
-        // Determine core seed colors (accent, secondary, surface tint)
+        // Determine core seed colors (accent, secondary, surface tint).
+        // Axis 1 (PaletteSource: CUSTOM / PRESET / MATERIAL_YOU / TELEGRAM) ALWAYS takes precedence
+        // over Axis 2 (SurfaceMaterial), so selecting Material You surface never clobbers a Preset.
         int accent;
         int secondary;
         int surfaceTint;
@@ -130,20 +138,25 @@ public final class PaletteEngine {
             secondary = ContrastGuard.parseHexColor(light ? ct.secondaryLight : ct.secondaryDark, light ? 0xFF5856D6 : 0xFFA78BFA);
             surfaceTint = ContrastGuard.parseHexColor(light ? ct.surfaceTintLight : ct.surfaceTintDark, light ? 0xFFF2F6FC : 0xFF0A101C);
             explicitCustomAccent = true;
-        } else if (source == PaletteSource.MATERIAL_YOU || material == SurfaceMaterial.MATERIAL_YOU) {
-            int[] monet = resolveSystemDynamicSeeds(ctx, light);
-            accent = monet[0];
-            secondary = monet[1];
-            surfaceTint = monet[2];
         } else if (source == PaletteSource.PRESET) {
             PalettePreset preset = findPreset(state.palettePreset);
             accent = light ? preset.accentLight : preset.accentDark;
             secondary = light ? preset.secondaryLight : preset.secondaryDark;
             surfaceTint = light ? preset.tintLight : preset.tintDark;
             explicitCustomAccent = true;
+        } else if (source == PaletteSource.MATERIAL_YOU) {
+            int[] monet = resolveSystemDynamicSeeds(ctx, light);
+            accent = monet[0];
+            secondary = monet[1];
+            surfaceTint = monet[2];
         } else {
-            // Follow Telegram default neutral + crisp blue (or Neon Aurora violet/cyan default)
-            if (material == SurfaceMaterial.NEON_AURORA) {
+            // Follow Telegram default neutral + crisp blue (or material-characteristic default)
+            if (material == SurfaceMaterial.MATERIAL_YOU) {
+                int[] monet = resolveSystemDynamicSeeds(ctx, light);
+                accent = monet[0];
+                secondary = monet[1];
+                surfaceTint = monet[2];
+            } else if (material == SurfaceMaterial.NEON_AURORA) {
                 accent = light ? 0xFF6B4CE6 : 0xFF9F7AEA;
                 secondary = light ? 0xFF00A8CC : 0xFF38BDF8;
                 surfaceTint = light ? 0xFFF3F0FF : 0xFF090717;

@@ -454,19 +454,73 @@ final class UiDialogsAndTabsMappingResolver {
         }
         if (filterTabsDesc != null && MappingContext.hasClass(scanner, filterTabsDesc)) {
             ctx.addClass(ClassNames.FILTER_TABS_VIEW, filterTabsDesc);
+            String ftvTabsField = MappingContext.hasFieldNamed(scanner, filterTabsDesc, "tabs")
+                    ? "tabs"
+                    : scanner.findSingleField(filterTabsDesc, false, "Ljava/util/ArrayList;");
+            if (ftvTabsField != null) {
+                ctx.addField("FilterTabsView", "tabs", ftvTabsField);
+            }
         }
 
-        String dialogsActDesc = MappingContext.findClassByStringsWithFallback(
-                scanner, "Lorg/telegram/ui/", baseFragmentDesc, "dialogsType", "proxy_enabled");
+        String dialogsActDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/DialogsActivity;")
+                ? "Lorg/telegram/ui/DialogsActivity;" : null;
         if (dialogsActDesc == null) {
+            // "archivehint" disambiguates DialogsActivity from ChatActivity (both use dialogsType + proxy_enabled)
+            dialogsActDesc = MappingContext.findClassByStringsWithFallback(
+                    scanner, "Lorg/telegram/ui/", null, "dialogsType", "proxy_enabled", "archivehint");
+        }
+        if (dialogsActDesc == null || dialogsActDesc.equals(chatActDesc)) {
+            dialogsActDesc = MappingContext.findClassByStringsWithFallback(
+                    scanner, "Lorg/telegram/ui/", baseFragmentDesc, "dialogsType", "proxy_enabled");
+        }
+        if (dialogsActDesc == null || dialogsActDesc.equals(chatActDesc)) {
             dialogsActDesc = MappingContext.findClassByStringsWithFallback(
                     scanner, "Lorg/telegram/ui/", null, "dialogsType", "proxy_enabled");
         }
-        if (dialogsActDesc == null && !scanner.getMethods("Lorg/telegram/ui/DialogsActivity;").isEmpty()) {
-            dialogsActDesc = "Lorg/telegram/ui/DialogsActivity;";
-        }
-        if (dialogsActDesc == null) return;
+        if (dialogsActDesc == null || dialogsActDesc.equals(chatActDesc)) return;
         ctx.addClass(ClassNames.DIALOGS_ACTIVITY, dialogsActDesc);
+
+        // DialogsActivity#dialogsType (used by TelegramAtmosphereHook to exclude Share/Archive/non-main dialogs)
+        String dialogsTypeField = MappingContext.hasFieldNamed(scanner, dialogsActDesc, "dialogsType")
+                ? "dialogsType" : null;
+        if (dialogsTypeField == null) {
+            for (DexScanner.MethodInfo dm : scanner.getMethods(dialogsActDesc)) {
+                if (!dm.isStatic && "Z".equals(dm.returnDesc) && dm.paramDescs.length == 0
+                        && dm.usesString("dialogsType")) {
+                    DexScanner.FieldInfo dtFi = scanner.findInstanceFieldWrittenAfterString(
+                            dialogsActDesc, dm.name, dm.paramDescs,
+                            "dialogsType", dialogsActDesc, "I", 12);
+                    if (dtFi != null) {
+                        dialogsTypeField = dtFi.name;
+                        break;
+                    }
+                }
+            }
+        }
+        if (dialogsTypeField != null) {
+            ctx.addField("DialogsActivity", "dialogsType", dialogsTypeField);
+        }
+
+        // DialogsActivity#filterTabsView (may be an anonymous subclass of FilterTabsView on R8!)
+        String daFtvField = MappingContext.hasFieldNamed(scanner, dialogsActDesc, "filterTabsView")
+                ? "filterTabsView" : null;
+        if (daFtvField == null && filterTabsDesc != null) {
+            String uniqueFtv = null;
+            int ftvCnt = 0;
+            for (DexScanner.FieldInfo f : scanner.getFields(dialogsActDesc)) {
+                if (!f.isStatic && (filterTabsDesc.equals(f.typeDesc)
+                        || scanner.isSubclassOf(f.typeDesc, filterTabsDesc))) {
+                    uniqueFtv = f.name;
+                    ftvCnt++;
+                }
+            }
+            if (ftvCnt == 1) {
+                daFtvField = uniqueFtv;
+            }
+        }
+        if (daFtvField != null) {
+            ctx.addField("DialogsActivity", "filterTabsView", daFtvField);
+        }
 
         String dialogsCreateView = scanner.findSingleMethod(
                 dialogsActDesc, false, "Landroid/view/View;", "Landroid/content/Context;");
@@ -645,12 +699,18 @@ final class UiDialogsAndTabsMappingResolver {
 
             // Resolve ActionBar#getActionMode, createActionMode, actionMode field, and DialogsActivity ActionMode hooks
             String resolvedAbmDesc = ctx.resolvedDescOrRaw(ClassNames.ACTION_BAR_MENU);
+            String abCreateMenuName = ctx.methodMap.get("ActionBar#createMenu");
             String abCreateActionMode = null;
             String abGetActionMode = null;
             for (DexScanner.MethodInfo abm : scanner.getMethods(actionBarDesc)) {
                 if (abm.isStatic || !resolvedAbmDesc.equals(abm.returnDesc)) continue;
-                if ("getActionMode".equals(abm.name) && abm.paramDescs.length == 0) {
-                    abGetActionMode = abm.name;
+                if (abm.paramDescs.length == 0) {
+                    if ("getActionMode".equals(abm.name)) {
+                        abGetActionMode = abm.name;
+                    } else if (abGetActionMode == null && (abCreateMenuName == null || !abCreateMenuName.equals(abm.name))
+                            && abm.getInsnsSize() <= 8) {
+                        abGetActionMode = abm.name;
+                    }
                 } else if ((abm.paramDescs.length == 2 && "Z".equals(abm.paramDescs[0]) && "Ljava/lang/String;".equals(abm.paramDescs[1]))
                         || (abm.paramDescs.length == 1 && "Ljava/lang/String;".equals(abm.paramDescs[0]))) {
                     abCreateActionMode = abm.name;
@@ -659,15 +719,16 @@ final class UiDialogsAndTabsMappingResolver {
             if (abGetActionMode != null) {
                 ctx.addMethod("ActionBar", "getActionMode", abGetActionMode);
             }
+            String amField = MappingContext.hasFieldNamed(scanner, actionBarDesc, "actionMode") ? "actionMode" : null;
             if (abCreateActionMode != null) {
                 ctx.addMethod("ActionBar", "createActionMode", abCreateActionMode);
-                String amField = MappingContext.hasFieldNamed(scanner, actionBarDesc, "actionMode") ? "actionMode" : null;
                 if (amField == null) {
                     for (DexScanner.MethodInfo abm : scanner.getMethods(actionBarDesc)) {
                         if (!abm.isStatic && abCreateActionMode.equals(abm.name) && abm.codeOff != 0) {
                             for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
                                     actionBarDesc, abm.name, abm.paramDescs, actionBarDesc)) {
-                                if (resolvedAbmDesc.equals(wf.typeDesc)) {
+                                if (resolvedAbmDesc.equals(wf.typeDesc)
+                                        || scanner.isSubclassOf(wf.typeDesc, resolvedAbmDesc)) {
                                     amField = wf.name;
                                     break;
                                 }
@@ -676,9 +737,19 @@ final class UiDialogsAndTabsMappingResolver {
                         if (amField != null) break;
                     }
                 }
-                if (amField != null) {
-                    ctx.addField("ActionBar", "actionMode", amField);
+            }
+            if (amField == null && abGetActionMode != null) {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        actionBarDesc, abGetActionMode, new String[0], actionBarDesc)) {
+                    if (resolvedAbmDesc.equals(rf.typeDesc)
+                            || scanner.isSubclassOf(rf.typeDesc, resolvedAbmDesc)) {
+                        amField = rf.name;
+                        break;
+                    }
                 }
+            }
+            if (amField != null) {
+                ctx.addField("ActionBar", "actionMode", amField);
             }
             if (dialogsActDesc != null) {
                 String daCreateAM = MappingContext.hasMethodNamed(scanner, dialogsActDesc, "createActionMode")
@@ -954,6 +1025,10 @@ final class UiDialogsAndTabsMappingResolver {
             if (itemOptionsDesc != null) {
                 List<DexScanner.MethodRef> optCalls = scanner.getCalledMethodsInMethod(
                         dialogsActDesc, showMenuName, noParams, itemOptionsDesc);
+                String exactGap = MappingContext.hasZeroArgMethodNamed(scanner, itemOptionsDesc, "addGap")
+                        ? "addGap" : null;
+                String exactShow = MappingContext.hasZeroArgMethodNamed(scanner, itemOptionsDesc, "show")
+                        ? "show" : null;
                 if (addViewName != null) {
                     int addIdx = -1;
                     for (int i = 0; i < optCalls.size(); i++) {
@@ -963,29 +1038,37 @@ final class UiDialogsAndTabsMappingResolver {
                             break;
                         }
                     }
-                    if (addIdx >= 0) {
-                        String addGapName = null;
+                    String addGapName = exactGap;
+                    if (addGapName == null && addIdx >= 0) {
                         for (int i = addIdx - 1; i >= 0; i--) {
                             DexScanner.MethodRef c = optCalls.get(i);
                             if (c.paramDescs.length == 0
                                     && ("V".equals(c.returnDesc) || itemOptionsDesc.equals(c.returnDesc))) {
                                 addGapName = c.name;
-                                ctx.addMethod("ItemOptions", "addGap", addGapName);
                                 break;
                             }
                         }
+                    }
+                    if (addGapName != null) {
+                        ctx.addMethod("ItemOptions", "addGap", addGapName);
+                    }
+                    String showName = exactShow;
+                    if (showName == null && addIdx >= 0) {
                         for (int i = addIdx + 1; i < optCalls.size(); i++) {
                             DexScanner.MethodRef c = optCalls.get(i);
                             if (c.paramDescs.length == 0
                                     && (addGapName == null || !addGapName.equals(c.name))
                                     && ("V".equals(c.returnDesc) || itemOptionsDesc.equals(c.returnDesc))) {
-                                ctx.addMethod("ItemOptions", "show", c.name);
+                                showName = c.name;
                                 break;
                             }
                         }
                     }
+                    if (showName != null) {
+                        ctx.addMethod("ItemOptions", "show", showName);
+                    }
                 } else {
-                    String gapMethod = MappingContext.hasZeroArgMethodNamed(scanner, itemOptionsDesc, "addGap") ? "addGap" : null;
+                    String gapMethod = exactGap;
                     int firstAdd = -1;
                     int lastAdd = -1;
                     for (int i = 0; i < optCalls.size(); i++) {
@@ -1008,10 +1091,8 @@ final class UiDialogsAndTabsMappingResolver {
                     if (gapMethod != null) {
                         ctx.addMethod("ItemOptions", "addGap", gapMethod);
                     }
-                    String showMethod = null;
-                    if (MappingContext.hasZeroArgMethodNamed(scanner, itemOptionsDesc, "show")) {
-                        showMethod = "show";
-                    } else if (lastAdd >= 0) {
+                    String showMethod = exactShow;
+                    if (showMethod == null && lastAdd >= 0) {
                         for (int i = lastAdd + 1; i < optCalls.size(); i++) {
                             DexScanner.MethodRef c = optCalls.get(i);
                             if (c.paramDescs.length == 0
@@ -1116,25 +1197,25 @@ final class UiDialogsAndTabsMappingResolver {
         }
         ctx.addClass(ClassNames.MAIN_TABS_ACTIVITY, mainTabsDesc);
 
-        String tabsArrField = null;
-        String wrapperField = null;
-        String fadeViewField = null;
-        String tabsViewField = null;
+        String tabsArrField = MappingContext.hasFieldNamed(scanner, mainTabsDesc, "tabs") ? "tabs" : null;
+        String wrapperField = MappingContext.hasFieldNamed(scanner, mainTabsDesc, "tabsViewWrapper") ? "tabsViewWrapper" : null;
+        String fadeViewField = MappingContext.hasFieldNamed(scanner, mainTabsDesc, "fadeView") ? "fadeView" : null;
+        String tabsViewField = MappingContext.hasFieldNamed(scanner, mainTabsDesc, "tabsView") ? "tabsView" : null;
         String animLinearDesc = null;
         String setViewVisibleMethod = null;
+        int frameLayoutFieldCount = 0;
+        String uniqueFrameLayoutField = null;
 
         for (DexScanner.FieldInfo f : scanner.getFields(mainTabsDesc)) {
             if (f.isStatic) continue;
             if (tabsArrField == null && f.typeDesc.startsWith("[L") && !f.typeDesc.startsWith("[Ljava/")) {
                 tabsArrField = f.name;
             }
-            if (wrapperField == null && "Landroid/widget/FrameLayout;".equals(f.typeDesc)) {
-                wrapperField = f.name;
+            if ("Landroid/widget/FrameLayout;".equals(f.typeDesc)) {
+                frameLayoutFieldCount++;
+                uniqueFrameLayoutField = f.name;
             }
-            if ("Landroid/view/View;".equals(f.typeDesc)) {
-                if (fadeViewField == null) fadeViewField = f.name;
-            }
-            if (tabsViewField == null && f.typeDesc.startsWith("L")
+            if (setViewVisibleMethod == null && f.typeDesc.startsWith("L")
                     && !f.typeDesc.startsWith("Ljava/") && !f.typeDesc.startsWith("Landroid/") && !f.typeDesc.startsWith("[")) {
                 String sup = scanner.getSuperClass(f.typeDesc);
                 if (sup != null && !"Ljava/lang/Object;".equals(sup)) {
@@ -1153,7 +1234,7 @@ final class UiDialogsAndTabsMappingResolver {
                         }
                     }
                     if (candidateVisible != null) {
-                        tabsViewField = f.name;
+                        if (tabsViewField == null) tabsViewField = f.name;
                         animLinearDesc = sup;
                         setViewVisibleMethod = candidateVisible;
                     }
@@ -1162,7 +1243,6 @@ final class UiDialogsAndTabsMappingResolver {
         }
 
         if (tabsArrField != null) ctx.addField("MainTabsActivity", "tabs", tabsArrField);
-        if (wrapperField != null) ctx.addField("MainTabsActivity", "tabsViewWrapper", wrapperField);
         if (tabsViewField != null) ctx.addField("MainTabsActivity", "tabsView", tabsViewField);
         if (setViewVisibleMethod != null) ctx.addMethod("AnimatedLinearLayout", "setViewVisible", setViewVisibleMethod);
 
@@ -1205,7 +1285,35 @@ final class UiDialogsAndTabsMappingResolver {
             }
         }
 
-        if (fadeViewMethod != null) {
+        // Resolve tabsViewWrapper via checkUi_tabsPosition (never pick searchTabButton alphabetically!)
+        if (wrapperField == null && tabsPosMethod != null) {
+            Map<String, Integer> flReads = new HashMap<>();
+            String firstFl = null;
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                    mainTabsDesc, tabsPosMethod, new String[0], mainTabsDesc)) {
+                if ("Landroid/widget/FrameLayout;".equals(rf.typeDesc)
+                        || (rf.typeDesc.startsWith("L") && !rf.typeDesc.startsWith("Ljava/") && !rf.typeDesc.startsWith("Landroid/")
+                            && !rf.name.equals(tabsViewField)
+                            && scanner.isSubclassOf(rf.typeDesc, "Landroid/widget/FrameLayout;"))) {
+                    if (firstFl == null) firstFl = rf.name;
+                    flReads.put(rf.name, flReads.getOrDefault(rf.name, 0) + 1);
+                }
+            }
+            int bestFlCnt = 0;
+            for (Map.Entry<String, Integer> e : flReads.entrySet()) {
+                if (e.getValue() > bestFlCnt) {
+                    bestFlCnt = e.getValue();
+                    wrapperField = e.getKey();
+                }
+            }
+            if (wrapperField == null) wrapperField = firstFl;
+        }
+        if (wrapperField == null && frameLayoutFieldCount == 1) {
+            wrapperField = uniqueFrameLayoutField;
+        }
+        if (wrapperField != null) ctx.addField("MainTabsActivity", "tabsViewWrapper", wrapperField);
+
+        if (fadeViewField == null && fadeViewMethod != null) {
             for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
                     mainTabsDesc, fadeViewMethod, new String[0], mainTabsDesc)) {
                 if ("Landroid/view/View;".equals(rf.typeDesc)
@@ -1256,13 +1364,8 @@ final class UiDialogsAndTabsMappingResolver {
             }
         }
         if (fadeViewField == null) {
-            for (DexScanner.FieldInfo f : scanner.getFields(mainTabsDesc)) {
-                if (!f.isStatic && f.typeDesc.startsWith("L") && !f.typeDesc.startsWith("Ljava/") && !f.typeDesc.startsWith("Landroid/")
-                        && "Landroid/view/View;".equals(scanner.getSuperClass(f.typeDesc))) {
-                    fadeViewField = f.name;
-                    break;
-                }
-            }
+            // Only fall back to a unique raw android.view.View field (never mis-map HintView2/accountSwitchHint!)
+            fadeViewField = scanner.findSingleField(mainTabsDesc, false, "Landroid/view/View;");
         }
 
         if (fadeViewField != null) ctx.addField("MainTabsActivity", "fadeView", fadeViewField);

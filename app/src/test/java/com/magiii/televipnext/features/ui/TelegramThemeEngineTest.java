@@ -235,4 +235,99 @@ public class TelegramThemeEngineTest {
         assertEquals(4, amoledWp.length);
         assertTrue(ContrastGuard.relativeLuminance(amoledWp[1]) < 0.01);
     }
+
+    @Test
+    public void darkModeWcagFixesPreserveUnreadFolderPillActiveTabIconAndWhiteGlyphAccents() {
+        DesignConfig.State st = activeThemeState();
+        // Bright Emerald dark accent (#34D399) previously failed WCAG against white glyphs on profile/voice buttons
+        ColorTokens darkEmerald = makeTokens(SurfaceMaterial.CLEAN, false, 0xFF34D399, 0xFF10B981);
+
+        // 1. Folder unread inactive pill must NOT be overwritten to dark navy surface
+        assertNull(TelegramThemeEngine.resolveColorOverride(
+                "chats_tabUnreadUnactiveBackground", 0xFF4E5B6B, darkEmerald, st, true));
+        assertNull(TelegramThemeEngine.resolveColorOverride(
+                "chats_tabUnreadUnactiveBackground", 0xFFC5C9CC, makeTokens(SurfaceMaterial.CLEAN, true, 0xFF059669, 0xFF10B981), st, false));
+
+        // 2. Telegram 13.4+ glass_tabSelected is the opaque active bottom-bar icon tint (NOT 18% wash!)
+        Integer tabIconDark = TelegramThemeEngine.resolveColorOverride(
+                "glass_tabSelected", 0xFF5FA8F5, darkEmerald, st, true);
+        assertNotNull(tabIconDark);
+        assertEquals(0xFF, (tabIconDark >>> 24) & 0xFF);
+        assertTrue("Active dark bottom-bar icon must remain clearly legible on dark nav bar",
+                ContrastGuard.contrastRatio(tabIconDark, 0xFF141820) >= ContrastGuard.MIN_TEXT_CONTRAST);
+
+        ColorTokens lightEmerald = makeTokens(SurfaceMaterial.LIQUID_GLASS, true, 0xFF059669, 0xFF10B981);
+        Integer tabIconLight = TelegramThemeEngine.resolveColorOverride(
+                "glass_tabSelected", 0xFF007AFF, lightEmerald, st, false);
+        assertNotNull(tabIconLight);
+        assertEquals(0xFF, (tabIconLight >>> 24) & 0xFF);
+        assertTrue("Active light bottom-bar icon must remain clearly legible on light nav bar",
+                ContrastGuard.contrastRatio(tabIconLight, 0xFFFFFFFF) >= ContrastGuard.MIN_TEXT_CONTRAST);
+
+        // 3. White-glyph accent buttons (profile action & voice button) must satisfy WCAG >= 4.5 against white
+        Integer profileActionBg = TelegramThemeEngine.resolveColorOverride(
+                "profile_actionBackground", 0xFF34D399, darkEmerald, st, true);
+        assertNotNull(profileActionBg);
+        assertTrue("profile_actionBackground must satisfy WCAG >= 4.5 against white icons, got "
+                        + ContrastGuard.contrastRatio(profileActionBg, 0xFFFFFFFF),
+                ContrastGuard.contrastRatio(profileActionBg, 0xFFFFFFFF) >= ContrastGuard.MIN_TEXT_CONTRAST);
+
+        Integer voiceBtnBg = TelegramThemeEngine.resolveColorOverride(
+                "chat_messagePanelVoiceBackground", 0xFF34D399, darkEmerald, st, true);
+        assertNotNull(voiceBtnBg);
+        assertTrue("chat_messagePanelVoiceBackground must satisfy WCAG >= 4.5 against white mic icon",
+                ContrastGuard.contrastRatio(voiceBtnBg, 0xFFFFFFFF) >= ContrastGuard.MIN_TEXT_CONTRAST);
+
+        assertEquals(Integer.valueOf(0xFFFFFFFF), TelegramThemeEngine.resolveColorOverride(
+                "profile_actionIcon", 0xFFFFFFFF, darkEmerald, st, true));
+    }
+
+    @Test
+    public void resourcesProviderGuardProtectsDarkOverlaysInLightModeAndLightOverlaysInDarkMode() {
+        // Explicit dark ResourcesProvider (PhotoViewer / Stories) while active theme is Light:
+        // must skip BOTH dark surfaces AND bright-on-dark accent text!
+        assertTrue(TelegramThemeEngine.shouldSkipResourcesProviderOverride(
+                0xFF141820, 0xFFF2F6FC, false, Boolean.TRUE));
+        assertTrue(TelegramThemeEngine.shouldSkipResourcesProviderOverride(
+                0xFF64B5F6, 0xFF047857, false, Boolean.TRUE));
+
+        // Unknown ResourcesProvider in Light mode still guards dark surface -> light replacement
+        assertTrue(TelegramThemeEngine.shouldSkipResourcesProviderOverride(
+                0xFF141820, 0xFFF2F6FC, false, null));
+
+        // Explicit Light ResourcesProvider in Light mode allows normal Light recoloring
+        assertFalse(TelegramThemeEngine.shouldSkipResourcesProviderOverride(
+                0xFFFFFFFF, 0xFFF2F6FC, false, Boolean.FALSE));
+        assertFalse(TelegramThemeEngine.shouldSkipResourcesProviderOverride(
+                0xFF007AFF, 0xFF047857, false, Boolean.FALSE));
+
+        // Explicit Light ResourcesProvider while active theme is Dark -> skip!
+        assertTrue(TelegramThemeEngine.shouldSkipResourcesProviderOverride(
+                0xFFFFFFFF, 0xFF0E1320, true, Boolean.FALSE));
+        // Explicit Dark ResourcesProvider while active theme is Dark -> allow!
+        assertFalse(TelegramThemeEngine.shouldSkipResourcesProviderOverride(
+                0xFF1C242F, 0xFF0E1320, true, Boolean.TRUE));
+    }
+
+    @Test
+    public void settingsBannerSurfaceColorAdaptsToAmoledTonalAndNativeDarkCards() {
+        ColorTokens darkTokens = makeTokens(SurfaceMaterial.CLEAN, false, 0xFF38BDF8, 0xFF818CF8);
+        DesignConfig.State amoledOnly = new DesignConfig.State();
+        amoledOnly.applyThemeToTelegram = false;
+        amoledOnly.amoledBlackTelegram = true;
+        assertEquals(TelegramThemeEngine.COLOR_PURE_BLACK,
+                TelegramThemeEngine.resolveSettingsBannerSurfaceColor(amoledOnly, darkTokens, false));
+
+        DesignConfig.State nativeDark = new DesignConfig.State();
+        nativeDark.applyThemeToTelegram = false;
+        nativeDark.amoledBlackTelegram = false;
+        int nativeCard = TelegramThemeEngine.resolveSettingsBannerSurfaceColor(nativeDark, darkTokens, false);
+        assertTrue("Native dark card fallback must stay dark", ContrastGuard.relativeLuminance(nativeCard) < 0.08);
+
+        DesignConfig.State themed = activeThemeState();
+        int themedCard = TelegramThemeEngine.resolveSettingsBannerSurfaceColor(themed, darkTokens, false);
+        assertNotEquals(TelegramThemeEngine.COLOR_PURE_BLACK, themedCard);
+        assertTrue("Themed dark banner card must stay a dark tonal surface",
+                ContrastGuard.relativeLuminance(themedCard) < 0.15);
+    }
 }

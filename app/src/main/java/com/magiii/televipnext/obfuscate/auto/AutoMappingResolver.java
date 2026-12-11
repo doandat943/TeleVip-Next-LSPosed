@@ -3,7 +3,6 @@ package com.magiii.televipnext.obfuscate.auto;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
-import android.os.Build;
 
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.struct.ClientObfuscationData;
@@ -20,7 +19,7 @@ public class AutoMappingResolver {
     private static final String KEY_VERSION_CODE = "versionCode";
     private static final String KEY_SCHEMA_VER = "schemaVersion";
     private static final String KEY_MAPPING_JSON = "mappingJson";
-    private static final int SCHEMA_VERSION = 171;
+    private static final int SCHEMA_VERSION = 172;
 
     private final Map<String, String> classMap = new HashMap<>();
     private final Map<String, String> fieldMap = new HashMap<>();

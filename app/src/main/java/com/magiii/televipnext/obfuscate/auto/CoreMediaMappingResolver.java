@@ -377,8 +377,10 @@ final class CoreMediaMappingResolver {
                 if (writtenMsgObjs.size() >= 2) ctx.addField("SendMessageParams", "replyToTopMsg", writtenMsgObjs.get(1));
                 if (writtenMsgObjs.size() >= 3) {
                     // masterFactory writes [replyToMsg, replyToTopMsg, retryMessageObject]
-                    ctx.addField("SendMessageParams", "editingMessageObject", writtenMsgObjs.get(2));
                     ctx.addField("SendMessageParams", "retryMessageObject", writtenMsgObjs.get(2));
+                }
+                if (MappingContext.hasFieldNamed(scanner, paramsDesc, "editingMessageObject")) {
+                    ctx.addField("SendMessageParams", "editingMessageObject", "editingMessageObject");
                 }
                 if (writtenBools.size() >= 4) {
                     // Tail order is stable across forks (Nagram prepends canSendGames):
@@ -507,10 +509,19 @@ final class CoreMediaMappingResolver {
                         firstList = wf.name;
                     }
                 }
-                if (writtenStrs.size() >= 1) ctx.addField("SendingMediaInfo", "path", writtenStrs.get(0));
-                if (writtenStrs.size() >= 2) ctx.addField("SendingMediaInfo", "originalPath", writtenStrs.get(1));
-                if (writtenStrs.size() >= 3) ctx.addField("SendingMediaInfo", "caption", writtenStrs.get(2));
-                if (firstList != null) ctx.addField("SendingMediaInfo", "entities", firstList);
+                // prepareSendingPhoto writes [path, thumbPath, caption] — NOT originalPath
+                String smiPath = MappingContext.hasFieldNamed(scanner, smiDesc, "path")
+                        ? "path" : (writtenStrs.size() >= 1 ? writtenStrs.get(0) : null);
+                String smiCaption = MappingContext.hasFieldNamed(scanner, smiDesc, "caption")
+                        ? "caption" : (writtenStrs.size() >= 3 ? writtenStrs.get(2) : null);
+                String smiEntities = MappingContext.hasFieldNamed(scanner, smiDesc, "entities")
+                        ? "entities" : firstList;
+                if (smiPath != null) ctx.addField("SendingMediaInfo", "path", smiPath);
+                if (MappingContext.hasFieldNamed(scanner, smiDesc, "originalPath")) {
+                    ctx.addField("SendingMediaInfo", "originalPath", "originalPath");
+                }
+                if (smiCaption != null) ctx.addField("SendingMediaInfo", "caption", smiCaption);
+                if (smiEntities != null) ctx.addField("SendingMediaInfo", "entities", smiEntities);
             }
             String isVideoField = null;
             for (DexScanner.FieldInfo f : scanner.getFields(smiDesc)) {
@@ -886,11 +897,16 @@ final class CoreMediaMappingResolver {
             ctx.addMethod("FileUploadOperation", "calcTotalPartsCount", calcMethod);
         }
 
-        String readBufferField = null;
-        String maxReqField = null;
-        String uploadConnField = null;
+        String readBufferField = MappingContext.hasFieldNamed(scanner, fuoDesc, "readBuffer") ? "readBuffer" : null;
+        if (MappingContext.hasFieldNamed(scanner, fuoDesc, "uploadChunkSize")) {
+            uploadChunkField = "uploadChunkSize";
+        }
+        String maxReqField = MappingContext.hasFieldNamed(scanner, fuoDesc, "maxRequestsCount") ? "maxRequestsCount" : null;
+        boolean fuoUnobfuscated = "uploadChunkSize".equals(uploadChunkField) || "maxRequestsCount".equals(maxReqField);
+        String uploadConnField = MappingContext.hasFieldNamed(scanner, fuoDesc, "uploadConnectionsCount")
+                ? "uploadConnectionsCount" : null;
 
-        if (startMethod != null) {
+        if (startMethod != null && (readBufferField == null || maxReqField == null || (!fuoUnobfuscated && uploadConnField == null))) {
             List<DexScanner.FieldInfo> uniqNums = new ArrayList<>();
             Set<String> seenNums = new HashSet<>();
             for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(fuoDesc, startMethod, new String[0], fuoDesc)) {
@@ -907,16 +923,18 @@ final class CoreMediaMappingResolver {
                     if ("I".equals(f.typeDesc)) {
                         maxReqField = f.name;
                     }
-                } else if (uploadConnField == null) {
-                    // R8 narrows uploadConnectionsCount (values 4/8) to byte on Telegram 13.4+ clients.
+                } else if (uploadConnField == null && !fuoUnobfuscated && !f.name.equals(maxReqField)) {
+                    // R8 narrows uploadConnectionsCount (values 4/8) to byte on Telegram 13.4+ clients;
+                    // on unobfuscated forks without uploadConnectionsCount, never mis-map uploadStartTime.
                     uploadConnField = f.name;
                     break;
                 }
             }
         }
 
-        String reqPerConnField = null;
-        if (initParams != null) {
+        String reqPerConnField = MappingContext.hasFieldNamed(scanner, fuoDesc, "uploadRequestsPerConnection")
+                ? "uploadRequestsPerConnection" : null;
+        if (reqPerConnField == null && initParams != null) {
             for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(fuoDesc, "<init>", initParams, fuoDesc)) {
                 if ("[I".equals(wf.typeDesc)) {
                     reqPerConnField = wf.name;

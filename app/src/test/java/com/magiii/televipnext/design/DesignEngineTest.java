@@ -7,6 +7,7 @@ import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
 import com.magiii.televipnext.design.atmosphere.ParticleShape;
 import com.magiii.televipnext.design.custom.CustomThemeSpec;
 import com.magiii.televipnext.design.custom.DesignConfig;
+import com.magiii.televipnext.design.material.MaterialRenderer;
 import com.magiii.televipnext.design.material.MaterialSpec;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.tokens.ColorTokens;
@@ -201,5 +202,52 @@ public class DesignEngineTest {
         // Unknown wallpaper mode normalizes safely back to telegram default
         DesignConfig.setTelegramChatWallpaperMode("invalid_mode");
         assertEquals(DesignConfig.WALLPAPER_MODE_TELEGRAM, DesignConfig.getState().telegramChatWallpaperMode);
+    }
+
+    @Test
+    public void materialYouSurfaceDoesNotOverrideExplicitPresetPaletteSource() {
+        DesignConfig.State emerald = new DesignConfig.State();
+        emerald.material = SurfaceMaterial.MATERIAL_YOU.slug;
+        emerald.paletteSource = PaletteSource.PRESET.id;
+        emerald.palettePreset = PaletteEngine.PRESET_EMERALD_PINE;
+
+        DesignConfig.State sakura = new DesignConfig.State();
+        sakura.material = SurfaceMaterial.MATERIAL_YOU.slug;
+        sakura.paletteSource = PaletteSource.PRESET.id;
+        sakura.palettePreset = PaletteEngine.PRESET_SAKURA_BLUSH;
+
+        for (boolean light : new boolean[]{true, false}) {
+            ColorTokens emeraldTokens = PaletteEngine.resolve(null, light, emerald, SurfaceMaterial.MATERIAL_YOU);
+            ColorTokens sakuraTokens = PaletteEngine.resolve(null, light, sakura, SurfaceMaterial.MATERIAL_YOU);
+            assertEquals(SurfaceMaterial.MATERIAL_YOU, emeraldTokens.material);
+            // If Material You surface clobbered the preset, both would collapse onto the same Monet seed
+            assertTrue("Preset accent must survive Material You surface (light=" + light + ")",
+                    emeraldTokens.accentBlue != sakuraTokens.accentBlue);
+            int acc = emeraldTokens.accentBlue;
+            int r = (acc >> 16) & 0xFF;
+            int g = (acc >> 8) & 0xFF;
+            assertTrue("Emerald Pine accent must stay green-dominant (light=" + light + ")", g > r);
+        }
+    }
+
+    @Test
+    public void floatingToastTextColorStaysHighContrastAcrossAllMaterialsAndModes() {
+        for (SurfaceMaterial material : SurfaceMaterial.values()) {
+            for (boolean light : new boolean[]{true, false}) {
+                ColorTokens tokens = PaletteEngine.synthesizeTokens(
+                        material,
+                        PaletteSource.PRESET,
+                        MaterialSpec.of(material, 1.0f),
+                        AtmospherePacks.NONE,
+                        light,
+                        0xFF2563EB,
+                        0xFF7C3AED,
+                        light ? 0xFFF2F6FC : 0xFF0E1320);
+                int textColor = MaterialRenderer.resolveFloatingToastTextColor(tokens);
+                assertEquals(0xFFF8FAFC, textColor);
+                // Smoked dark toast surface (~0xFF141B29) must exceed 10:1 contrast with toast text
+                assertTrue(ContrastGuard.contrastRatio(textColor, 0xFF141B29) >= 10.0);
+            }
+        }
     }
 }

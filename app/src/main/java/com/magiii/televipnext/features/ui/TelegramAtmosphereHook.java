@@ -7,12 +7,14 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -55,8 +57,8 @@ import java.util.WeakHashMap;
  *         {@code DialogStoriesCell} and standard {@code ActionBar.titleTextView})</li>
  *     <li>{@code ChatActivity}: full-screen falling particles mounted directly above the chat
  *         wallpaper layers and right behind {@code chatListView} (behind message bubbles)</li>
- *     <li>Legacy {@code DrawerLayoutContainer} header motif (when present)</li>
- *     <li>{@link AmoledThemeHook} pure black override for Telegram Night/Dark themes</li>
+ *     <li>Legacy {@code DrawerLayoutContainer} drawer panel motif (only on dedicated drawer panel, never root container)</li>
+ *     <li>{@link TelegramThemeEngine} live theme &amp; pure AMOLED black override for Telegram</li>
  * </ul>
  * Updates live without restarting Telegram via {@link DesignConfig#addListener(Runnable)}.
  */
@@ -69,7 +71,7 @@ public final class TelegramAtmosphereHook {
     private static final String TAG_CHAT_BG_OVERLAY = "televipnext_tg_atmosphere_chat_bg";
     private static final String TAG_DRAWER_OVERLAY = "televipnext_tg_atmosphere_drawer";
 
-    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    private static volatile Handler mainHandler;
     private static final Map<Object, WeakReference<ViewGroup>> ACTIVE_DIALOGS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, WeakReference<ViewGroup>> ACTIVE_CHATS =
@@ -100,13 +102,39 @@ public final class TelegramAtmosphereHook {
         }
     }
 
-    public static boolean isOverlayEnabled() {
-        DesignConfig.State st = DesignConfig.getState();
-        return st != null && st.applyAtmosphereToTelegram && AtmosphereEngine.resolveActivePack().isActive();
+    /**
+     * Called by {@link TelegramThemeEngine} whenever Telegram switches Day/Night natively so active
+     * atmosphere garlands, particles, title hats, and chat mood layers immediately adapt their
+     * light/dark palettes without waiting for a {@link DesignConfig} mutation.
+     */
+    public static void onNativeThemeChanged() {
+        refreshAll();
+    }
+
+    /**
+     * Pure-Java top margin helper keeping the cultural garland cleanly below the Android status bar
+     * and display cutout (never overlapping the status bar clock or notification icons).
+     */
+    public static int computeGarlandTopMarginPx(int safeTopInsetPx, float density) {
+        return Math.max(0, safeTopInsetPx) + Math.round(2f * Math.max(1f, density));
+    }
+
+    private static Handler getMainHandler() {
+        Handler h = mainHandler;
+        if (h == null) {
+            synchronized (TelegramAtmosphereHook.class) {
+                h = mainHandler;
+                if (h == null) {
+                    h = new Handler(Looper.getMainLooper());
+                    mainHandler = h;
+                }
+            }
+        }
+        return h;
     }
 
     public static void refreshAll() {
-        MAIN_HANDLER.post(() -> {
+        getMainHandler().post(() -> {
             List<Map.Entry<Object, WeakReference<ViewGroup>>> dialogs;
             synchronized (ACTIVE_DIALOGS) {
                 dialogs = new ArrayList<>(ACTIVE_DIALOGS.entrySet());
@@ -238,13 +266,22 @@ public final class TelegramAtmosphereHook {
 
     private static void syncDialogsOverlay(Object dialogsActivity, ViewGroup fallbackFragmentView) {
         try {
-            int dialogsType = MappedReflect.getInt(dialogsActivity, "DialogsActivity", "dialogsType", 0);
-            if (dialogsType != 0) return;
-
             ViewGroup actionBar = resolveActionBar(dialogsActivity);
             ViewGroup fragView = resolveFragmentView(dialogsActivity, fallbackFragmentView);
             ViewGroup host = fragView != null ? fragView : actionBar;
             if (host == null) return;
+
+            int dialogsType = MappedReflect.getInt(dialogsActivity, "DialogsActivity", "dialogsType", 0);
+            if (dialogsType != 0) {
+                hideLegacyOverlay(host, TAG_DIALOGS_PARTICLES);
+                hideLegacyOverlay(host, TAG_HEADER_OVERLAY);
+                hideLegacyOverlay(host, TAG_TITLE_HAT_OVERLAY);
+                if (actionBar != null && actionBar != host) {
+                    hideLegacyOverlay(actionBar, TAG_HEADER_OVERLAY);
+                    hideLegacyOverlay(actionBar, TAG_TITLE_HAT_OVERLAY);
+                }
+                return;
+            }
 
             // Remove any stale legacy overlay mounted inside ActionBar so it never doubles up
             if (actionBar != null && actionBar != host) {
@@ -270,7 +307,7 @@ public final class TelegramAtmosphereHook {
             Context ctx = host.getContext();
             boolean light = Theme.isLight();
             float density = ctx.getResources().getDisplayMetrics().density;
-            int statusBarH = resolveStatusBarHeight(ctx);
+            int safeTopInset = resolveSafeTopInset(host);
 
             // 1. Subtle full-screen falling particles across the entire DialogsActivity chat list
             float densityVal = AtmosphereEngine.resolveEffectiveParticleDensity(cfg, pack) * 0.85f;
@@ -288,23 +325,15 @@ public final class TelegramAtmosphereHook {
             particles.configure(pack, light, densityVal);
             particles.bringToFront();
 
-            // 2. Top-edge cultural/holiday garland cleanly beneath the Android status bar
+            // 2. Top-edge cultural/holiday garland cleanly beneath the Android status bar & cutout
             if (pack.headerMotif != AtmospherePack.HeaderMotif.NONE) {
                 AtmosphereArtwork.HeaderDecorView headerDecor;
                 int decorH = Math.round(32f * density);
-                int topMargin = Math.max(0, statusBarH - Math.round(3f * density));
+                int topMargin = computeGarlandTopMarginPx(safeTopInset, density);
                 if (existingHeader instanceof AtmosphereArtwork.HeaderDecorView) {
                     headerDecor = (AtmosphereArtwork.HeaderDecorView) existingHeader;
                     headerDecor.setVisibility(View.VISIBLE);
-                    ViewGroup.LayoutParams lp = headerDecor.getLayoutParams();
-                    if (lp instanceof ViewGroup.MarginLayoutParams) {
-                        ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) lp;
-                        if (mlp.topMargin != topMargin || mlp.height != decorH) {
-                            mlp.topMargin = topMargin;
-                            mlp.height = decorH;
-                            headerDecor.setLayoutParams(mlp);
-                        }
-                    }
+                    applyGarlandTopMargin(headerDecor, topMargin, decorH);
                 } else {
                     headerDecor = new AtmosphereArtwork.HeaderDecorView(ctx);
                     headerDecor.setTag(TAG_HEADER_OVERLAY);
@@ -315,6 +344,16 @@ public final class TelegramAtmosphereHook {
                 }
                 headerDecor.configure(pack, light);
                 headerDecor.bringToFront();
+                if (host.getRootWindowInsets() == null) {
+                    final AtmosphereArtwork.HeaderDecorView decorRef = headerDecor;
+                    final int targetDecorH = decorH;
+                    host.post(() -> {
+                        if (decorRef.getParent() == host && host.getRootWindowInsets() != null) {
+                            int refreshedMargin = computeGarlandTopMarginPx(resolveSafeTopInset(host), density);
+                            applyGarlandTopMargin(decorRef, refreshedMargin, targetDecorH);
+                        }
+                    });
+                }
             } else if (existingHeader != null) {
                 existingHeader.setVisibility(View.GONE);
             }
@@ -692,11 +731,27 @@ public final class TelegramAtmosphereHook {
             if (!(drawerContainerObj instanceof ViewGroup)) return;
             ViewGroup container = (ViewGroup) drawerContainerObj;
 
-            ViewGroup drawerHost = null;
+            // Never glue an overlay onto the root DrawerLayoutContainer itself (that leaks across all screens).
             for (int i = container.getChildCount() - 1; i >= 0; i--) {
+                View directChild = container.getChildAt(i);
+                if (TAG_DRAWER_OVERLAY.equals(directChild.getTag())) {
+                    container.removeViewAt(i);
+                }
+            }
+
+            // Locate a dedicated non-RecyclerView FrameLayout drawer panel child (never root container or main ActionBarLayout).
+            Class<?> rvCls = getRecyclerViewClass();
+            ViewGroup drawerHost = null;
+            int containerW = container.getWidth();
+            for (int i = container.getChildCount() - 1; i >= 1; i--) {
                 View child = container.getChildAt(i);
-                if (child instanceof ViewGroup && child.getClass().getSimpleName().toLowerCase().contains("list")) {
-                    drawerHost = container;
+                if (!(child instanceof FrameLayout)) continue;
+                if (isRecyclerView(child, rvCls)) continue;
+                ViewGroup.LayoutParams lp = child.getLayoutParams();
+                boolean boundedDrawerWidth = lp != null && lp.width > 0
+                        && (containerW <= 0 || lp.width < containerW);
+                if (boundedDrawerWidth) {
+                    drawerHost = (ViewGroup) child;
                     break;
                 }
             }
@@ -716,14 +771,14 @@ public final class TelegramAtmosphereHook {
             Context ctx = drawerHost.getContext();
             boolean light = Theme.isLight();
             float density = ctx.getResources().getDisplayMetrics().density;
-            int statusBarH = resolveStatusBarHeight(ctx);
-            int decorH = Math.round(34f * density);
-            int topMargin = Math.max(0, statusBarH - Math.round(2f * density));
+            int decorH = Math.round(32f * density);
+            int topMargin = computeGarlandTopMarginPx(resolveSafeTopInset(drawerHost), density);
 
             AtmosphereArtwork.HeaderDecorView decor;
             if (existing instanceof AtmosphereArtwork.HeaderDecorView) {
                 decor = (AtmosphereArtwork.HeaderDecorView) existing;
                 decor.setVisibility(View.VISIBLE);
+                applyGarlandTopMargin(decor, topMargin, decorH);
             } else {
                 decor = new AtmosphereArtwork.HeaderDecorView(ctx);
                 decor.setTag(TAG_DRAWER_OVERLAY);
@@ -737,6 +792,18 @@ public final class TelegramAtmosphereHook {
         } catch (Throwable ignored) {}
     }
 
+    private static void applyGarlandTopMargin(View headerDecor, int topMargin, int decorH) {
+        ViewGroup.LayoutParams lp = headerDecor.getLayoutParams();
+        if (lp instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) lp;
+            if (mlp.topMargin != topMargin || mlp.height != decorH) {
+                mlp.topMargin = topMargin;
+                mlp.height = decorH;
+                headerDecor.setLayoutParams(mlp);
+            }
+        }
+    }
+
     private static ViewGroup resolveFragmentView(Object fragment, ViewGroup fallback) {
         Object fv = MappedReflect.getObject(fragment, "BaseFragment", "fragmentView");
         if (fv instanceof ViewGroup) return (ViewGroup) fv;
@@ -745,6 +812,25 @@ public final class TelegramAtmosphereHook {
             if (viaMethod instanceof ViewGroup) return (ViewGroup) viaMethod;
         } catch (Throwable ignored) {}
         return fallback;
+    }
+
+    private static int resolveSafeTopInset(View host) {
+        int dimenTop = resolveStatusBarHeight(host.getContext());
+        int insetTop = 0;
+        try {
+            WindowInsets insets = host.getRootWindowInsets();
+            if (insets != null) {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    insetTop = Math.max(
+                            insets.getInsets(WindowInsets.Type.statusBars()).top,
+                            insets.getInsets(WindowInsets.Type.displayCutout()).top);
+                } else {
+                    //noinspection deprecation
+                    insetTop = insets.getSystemWindowInsetTop();
+                }
+            }
+        } catch (Throwable ignored) {}
+        return Math.max(dimenTop, insetTop);
     }
 
     private static int resolveStatusBarHeight(Context ctx) {
