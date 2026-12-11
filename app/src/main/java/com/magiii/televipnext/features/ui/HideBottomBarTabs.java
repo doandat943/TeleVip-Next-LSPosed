@@ -206,7 +206,8 @@ public class HideBottomBarTabs {
     }
 
     private static boolean shouldApplyBarChanges() {
-        return shouldApplyBarChanges(isAnyTabHidden(), isChatsBeforeNewsEnabled(), isCompactBottomBarEnabled());
+        return shouldApplyBarChanges(isAnyTabHidden(), isChatsBeforeNewsEnabled(), isCompactBottomBarEnabled())
+                || (!isNativeLocked() && BottomBarTabsConfig.isCustomized());
     }
 
     public static boolean isQuickTeleVipNextInMainMenuEnabled() {
@@ -285,9 +286,13 @@ public class HideBottomBarTabs {
         boolean hasFeedFlagField = mainTabsShowFeedTabField != null
                 && mainTabs != null
                 && ReflectHelper.findFieldIfExists(mainTabs.getClass(), mainTabsShowFeedTabField) != null;
+        boolean hasFeedFirstSignal = hasFeedFlagField
+                || (tabsLength >= 6
+                && !ClientManager.is(ClientManager.Client.Nagram)
+                && checkOptionalTabsMethod != null && !checkOptionalTabsMethod.isEmpty());
         TabLayout base = resolveTabLayout(
                 tabsLength,
-                hasFeedFlagField,
+                hasFeedFirstSignal,
                 ClientManager.is(ClientManager.Client.Nagram),
                 getTabsCount(mainTabs),
                 getPositionCallsOrSettings(mainTabs),
@@ -916,7 +921,12 @@ public class HideBottomBarTabs {
             }
 
             boolean showCallsTab = false;
-            if (layout.feedFirstLayout && mainTabsShowCallsTabField != null
+            int slot3Mode = BottomBarTabsConfig.getSlot3Mode();
+            if (slot3Mode == BottomBarTabsConfig.SLOT3_SETTINGS) {
+                showCallsTab = false;
+            } else if (slot3Mode == BottomBarTabsConfig.SLOT3_CALLS) {
+                showCallsTab = true;
+            } else if (layout.feedFirstLayout && mainTabsShowCallsTabField != null
                     && ReflectHelper.findFieldIfExists(mainTabs.getClass(), mainTabsShowCallsTabField) != null) {
                 try {
                     showCallsTab = ReflectHelper.getBooleanField(mainTabs, mainTabsShowCallsTabField);
@@ -934,8 +944,13 @@ public class HideBottomBarTabs {
 
             boolean hasContactsOrFeed = hasContactsOrFeedTab(mainTabs);
             boolean feedTabEnabled;
+            int slot2Mode = BottomBarTabsConfig.getSlot2Mode();
             if (layout.idxFeed < 0) {
                 feedTabEnabled = false;
+            } else if (slot2Mode == BottomBarTabsConfig.SLOT2_CONTACTS) {
+                feedTabEnabled = false;
+            } else if (slot2Mode == BottomBarTabsConfig.SLOT2_NEWS && tabs.length > layout.idxFeed) {
+                feedTabEnabled = true;
             } else if (layout.feedFirstLayout) {
                 boolean enabled = false;
                 try {

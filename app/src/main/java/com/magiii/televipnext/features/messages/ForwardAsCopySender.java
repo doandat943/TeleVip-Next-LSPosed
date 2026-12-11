@@ -1,7 +1,11 @@
 package com.magiii.televipnext.features.messages;
 
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 
+import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
@@ -12,6 +16,7 @@ import com.magiii.televipnext.virtuals.messenger.FileLoader;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -789,15 +794,6 @@ final class ForwardAsCopySender {
                 }
                 if (f == null || !f.exists()) return false;
 
-                Object smi = newNoArgInstance(smiClass);
-                if (smi == null) return false;
-                String absPath = f.getAbsolutePath();
-                if (!MappedReflect.setObject(smi, "SendingMediaInfo", "path", absPath)) {
-                    return false;
-                }
-                MappedReflect.setObject(smi, "SendingMediaInfo", "originalPath", absPath);
-                MappedReflect.setBoolean(smi, "SendingMediaInfo", "isVideo", isVideo);
-
                 ForwardAsCopyAttribution.ResolvedHeader resolved = mediaList.isEmpty()
                         ? ForwardAsCopyAttribution.buildAttribution(account, msgObj, owner, forwardFromMyName, attrConfig)
                         : null;
@@ -805,14 +801,10 @@ final class ForwardAsCopySender {
                 String rawCap = hideCaption ? "" : MappedReflect.getString(owner, "TLRPC$Message", "message");
                 CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
                         header, attrConfig, rawCap, CopyAttributionFormatter.MAX_CAPTION_LENGTH, true);
-                if (!ForwardAsCopyHelper.isEmptyStr(composed.text)) {
-                    MappedReflect.setObject(smi, "SendingMediaInfo", "caption", composed.text);
-                }
                 ArrayList<Object> ents = ForwardAsCopyAttribution.combineEntities(resolved, composed,
                         getMappedList(owner, "TLRPC$Message", "entities"), !hideCaption);
-                if (ents != null && !ents.isEmpty()) {
-                    MappedReflect.setObject(smi, "SendingMediaInfo", "entities", ents);
-                }
+                Object smi = buildSendingMediaInfo(smiClass, f, isVideo, composed.text, ents);
+                if (smi == null) return false;
                 mediaList.add(smi);
             }
 
@@ -837,20 +829,8 @@ final class ForwardAsCopySender {
         try {
             Class<?> smiClass = ClassLoad.getClass(ClassNames.SENDING_MEDIA_INFO, Utils.classLoader, false);
             if (smiClass == null) return false;
-            Object smi = newNoArgInstance(smiClass);
+            Object smi = buildSendingMediaInfo(smiClass, file, isVideo, caption, entities);
             if (smi == null) return false;
-            String absPath = file.getAbsolutePath();
-            if (!MappedReflect.setObject(smi, "SendingMediaInfo", "path", absPath)) {
-                return false;
-            }
-            MappedReflect.setObject(smi, "SendingMediaInfo", "originalPath", absPath);
-            MappedReflect.setBoolean(smi, "SendingMediaInfo", "isVideo", isVideo);
-            if (!ForwardAsCopyHelper.isEmptyStr(caption)) {
-                MappedReflect.setObject(smi, "SendingMediaInfo", "caption", caption);
-            }
-            if (entities != null && !entities.isEmpty()) {
-                MappedReflect.setObject(smi, "SendingMediaInfo", "entities", entities);
-            }
             ArrayList<Object> mediaList = new ArrayList<>(1);
             mediaList.add(smi);
             return invokePrepareSendingMedia(account, mediaList, peer, replyToTopMsg, monoForumPeer, forceDocument, false, notify, scheduleDate, scheduleRepeat);
@@ -1472,15 +1452,101 @@ final class ForwardAsCopySender {
         return val instanceof ArrayList ? (ArrayList<Object>) val : null;
     }
 
-    private static Object newNoArgInstance(Class<?> cls) {
+    private static Object buildSendingMediaInfo(
+            Class<?> smiClass, File file, boolean isVideo, String caption, ArrayList<Object> entities) {
+        if (smiClass == null || file == null) return null;
+        Object smi = newNoArgInstance(smiClass);
+        if (smi == null) return null;
+        String absPath = file.getAbsolutePath();
+        if (!MappedReflect.setObject(smi, "SendingMediaInfo", "path", absPath)) {
+            return null;
+        }
+        MappedReflect.setObject(smi, "SendingMediaInfo", "originalPath", absPath);
+        MappedReflect.setBoolean(smi, "SendingMediaInfo", "isVideo", isVideo);
+        if (isVideo) {
+            File thumb = ensureVideoThumbnail(file);
+            if (thumb != null) {
+                MappedReflect.setObject(smi, "SendingMediaInfo", "thumbPath", thumb.getAbsolutePath());
+            }
+        }
+        if (!ForwardAsCopyHelper.isEmptyStr(caption)) {
+            MappedReflect.setObject(smi, "SendingMediaInfo", "caption", caption);
+        }
+        if (entities != null && !entities.isEmpty()) {
+            MappedReflect.setObject(smi, "SendingMediaInfo", "entities", entities);
+        }
+        return smi;
+    }
+
+    /**
+     * Generates or reuses a cached JPEG thumbnail for restricted video forwarding so
+     * {@code SendMessagesHelper.prepareSendingMedia} keeps a playable video entry instead of falling back to a file.
+     */
+    static File ensureVideoThumbnail(File videoFile) {
+        if (videoFile == null || !videoFile.isFile()) return null;
+        Context appCtx = ApplicationLoaderHook.getApplicationContext();
+        File dir = appCtx != null && appCtx.getCacheDir() != null
+                ? appCtx.getCacheDir()
+                : videoFile.getParentFile();
+        if (dir == null) return null;
+        String key = Integer.toHexString(videoFile.getAbsolutePath().hashCode()) + "_" + videoFile.lastModified();
+        File outFile = new File(dir, "tv_vid_thumb_" + key + ".jpg");
+        if (outFile.isFile() && outFile.length() > 0L) {
+            return outFile;
+        }
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        Bitmap frame = null;
+        Bitmap scaled = null;
+        try {
+            retriever.setDataSource(videoFile.getAbsolutePath());
+            frame = retriever.getFrameAtTime(-1L);
+            if (frame == null) {
+                frame = retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            }
+            if (frame == null) return null;
+            int w = frame.getWidth();
+            int h = frame.getHeight();
+            Bitmap toSave = frame;
+            int maxDim = Math.max(w, h);
+            if (maxDim > 512 && w > 0 && h > 0) {
+                float scale = 512f / maxDim;
+                scaled = Bitmap.createScaledBitmap(frame, Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), true);
+                if (scaled != null) toSave = scaled;
+            }
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                if (toSave.compress(Bitmap.CompressFormat.JPEG, 85, fos)) {
+                    fos.flush();
+                    return outFile.length() > 0L ? outFile : null;
+                }
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        } finally {
+            try { retriever.release(); } catch (Throwable ignored) {}
+            if (scaled != null && scaled != frame && !scaled.isRecycled()) {
+                scaled.recycle();
+            }
+            if (frame != null && !frame.isRecycled()) {
+                frame.recycle();
+            }
+        }
+        return null;
+    }
+
+    static Object newNoArgInstance(Class<?> cls) {
         if (cls == null) return null;
         try {
             Constructor<?> ctor = cls.getDeclaredConstructor();
             ctor.setAccessible(true);
             return ctor.newInstance();
-        } catch (Throwable t) {
-            Logger.e(t);
-            return null;
+        } catch (Throwable ignored) {
+            // R8 removes SendingMediaInfo's no-arg constructor; fall back to super-ctor/Unsafe allocation.
+            try {
+                return ReflectHelper.allocateInstance(cls);
+            } catch (Throwable t) {
+                Logger.e(t);
+                return null;
+            }
         }
     }
 }

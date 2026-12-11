@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextPaint;
 import android.view.View;
 
@@ -588,7 +589,7 @@ public class MessageTimeModifier {
 
             if (shouldDisplayMessageId(id, msgId, hasDeletedFlag)) {
                 PENDING_ID_CELLS.remove(cellObject);
-                prependTimeSpannable(cellObject, new SpannableStringBuilder("ID " + msgId));
+                prependTimeSpannable(cellObject, new SpannableStringBuilder("ID " + msgId), new IdPrefixMarker());
             } else if (hasDeletedFlag) {
                 DeletedMessagesConfig.Snapshot cfg = DeletedMessagesConfig.load();
                 long dialogId = 0L;
@@ -602,7 +603,7 @@ public class MessageTimeModifier {
                 SpannableStringBuilder badge = DeletedBadgeRenderer.buildBadgeSpannable(
                         Translator.get(Keys.Deleted), cfg.badgeParts, deletedAtMs, badgeColor);
                 PENDING_ID_CELLS.remove(cellObject);
-                prependTimeSpannable(cellObject, badge);
+                prependTimeSpannable(cellObject, badge, new DeletedBadgeMarker());
             }
 
         } catch (Throwable e) {
@@ -735,7 +736,10 @@ public class MessageTimeModifier {
             return null;
     }
 
-    private static void prependTimeSpannable(Object object, SpannableStringBuilder prefix) {
+    static final class IdPrefixMarker {}
+    static final class DeletedBadgeMarker {}
+
+    private static void prependTimeSpannable(Object object, SpannableStringBuilder prefix, Object marker) {
         if (prefix == null || prefix.length() == 0) return;
         ChatMessageCell cell = new ChatMessageCell(object);
         SpannableStringBuilder time = convertToStringBuilder(cell.getCurrentTimeString());
@@ -743,20 +747,83 @@ public class MessageTimeModifier {
         if (time == null)
             return;
 
-        prefix.append(" ");
-        time.insert(0, prefix);
-
-        cell.setCurrentTimeString(time);
         TextPaint paint = Theme.getTextPaint();
         if (paint == null) {
             paint = getFallbackTimePaint(object);
         }
 
-        if (paint != null) {
-            int ceil = (int) Math.ceil(DeletedBadgeRenderer.measureWidth(prefix, paint));
-            cell.setTimeTextWidth(ceil + cell.getTimeTextWidth());
-            cell.setTimeWidth(ceil + cell.getTimeWidth());
+        int widthDelta = applyIdempotentPrefix(time, prefix, marker, paint);
+        cell.setCurrentTimeString(time);
+
+        if (widthDelta != 0) {
+            cell.setTimeTextWidth(Math.max(0, widthDelta + cell.getTimeTextWidth()));
+            cell.setTimeWidth(Math.max(0, widthDelta + cell.getTimeWidth()));
         }
+    }
+
+    static boolean hasMatchingPrefixSegment(CharSequence segment, String prefixWithSpace) {
+        return segment != null && prefixWithSpace != null && prefixWithSpace.contentEquals(segment);
+    }
+
+    static boolean startsWithPrefixText(CharSequence timeText, String prefixWithSpace) {
+        if (timeText == null || prefixWithSpace == null || prefixWithSpace.isEmpty()) return false;
+        int prefixLen = prefixWithSpace.length();
+        if (timeText.length() < prefixLen) return false;
+        for (int i = 0; i < prefixLen; i++) {
+            if (timeText.charAt(i) != prefixWithSpace.charAt(i)) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Inserts {@code prefix + " "} at the beginning of {@code time} idempotently using a private marker
+     * span so repeated {@code measureTime} / refresh passes never duplicate message IDs or badges.
+     *
+     * @return width delta in pixels to add to cell time widths, or {@code 0} if already present identically.
+     */
+    static int applyIdempotentPrefix(
+            SpannableStringBuilder time, SpannableStringBuilder prefix, Object marker, TextPaint paint) {
+        if (time == null || prefix == null || prefix.length() == 0) return 0;
+        String withSpaceText = prefix.toString() + " ";
+        int oldWidth = 0;
+
+        if (marker != null) {
+            Object[] existing = time.getSpans(0, time.length(), marker.getClass());
+            if (existing != null && existing.length > 0) {
+                for (int i = existing.length - 1; i >= 0; i--) {
+                    Object span = existing[i];
+                    int s = time.getSpanStart(span);
+                    int e = time.getSpanEnd(span);
+                    if (s >= 0 && e > s && e <= time.length()) {
+                        CharSequence existingSeg = time.subSequence(s, e);
+                        if (existing.length == 1 && hasMatchingPrefixSegment(existingSeg, withSpaceText)) {
+                            return 0;
+                        }
+                        if (paint != null) {
+                            oldWidth += (int) Math.ceil(DeletedBadgeRenderer.measureWidth(existingSeg, paint));
+                        }
+                        time.removeSpan(span);
+                        time.delete(s, e);
+                    } else {
+                        time.removeSpan(span);
+                    }
+                }
+            } else if (startsWithPrefixText(time, withSpaceText)) {
+                time.setSpan(marker, 0, withSpaceText.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                return 0;
+            }
+        } else if (startsWithPrefixText(time, withSpaceText)) {
+            return 0;
+        }
+
+        SpannableStringBuilder toInsert = new SpannableStringBuilder(prefix);
+        toInsert.append(" ");
+        if (marker != null) {
+            toInsert.setSpan(marker, 0, toInsert.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        int newWidth = paint != null ? (int) Math.ceil(DeletedBadgeRenderer.measureWidth(toInsert, paint)) : 0;
+        time.insert(0, toInsert);
+        return newWidth - oldWidth;
     }
 
     private static TextPaint fallbackTimePaint;

@@ -127,6 +127,8 @@ final class MessageFilterBubbleRenderer {
         final int displayMode;
         final MatchResult result;
         final List<String> revealKeys;
+        final boolean collapseAlbumSibling;
+        final boolean isGroupedAlbumAnchor;
 
         CellFilterDecision(
                 boolean shouldMask,
@@ -135,12 +137,26 @@ final class MessageFilterBubbleRenderer {
                 int displayMode,
                 MatchResult result,
                 List<String> revealKeys) {
+            this(shouldMask, showRehidePill, outgoing, displayMode, result, revealKeys, false, false);
+        }
+
+        CellFilterDecision(
+                boolean shouldMask,
+                boolean showRehidePill,
+                boolean outgoing,
+                int displayMode,
+                MatchResult result,
+                List<String> revealKeys,
+                boolean collapseAlbumSibling,
+                boolean isGroupedAlbumAnchor) {
             this.shouldMask = shouldMask;
             this.showRehidePill = showRehidePill;
             this.outgoing = outgoing;
             this.displayMode = displayMode;
             this.result = result;
             this.revealKeys = revealKeys;
+            this.collapseAlbumSibling = collapseAlbumSibling;
+            this.isGroupedAlbumAnchor = isGroupedAlbumAnchor;
         }
     }
 
@@ -384,7 +400,7 @@ final class MessageFilterBubbleRenderer {
                 CellFilterDecision dec = evaluateCell(cell);
                 if (dec == null || !dec.shouldMask) return MessageBubblePipeline.MEASURE_PASSTHROUGH;
 
-                if (dec.displayMode == MessageFilterConfig.MODE_HIDE) {
+                if (dec.displayMode == MessageFilterConfig.MODE_HIDE || dec.collapseAlbumSibling) {
                     return 0;
                 }
                 if (dec.displayMode == MessageFilterConfig.MODE_COMPACT) {
@@ -401,7 +417,7 @@ final class MessageFilterBubbleRenderer {
                 CellFilterDecision dec = evaluateCell(cell);
                 if (dec == null || !dec.shouldMask) return false;
 
-                if (dec.displayMode == MessageFilterConfig.MODE_HIDE) {
+                if (dec.displayMode == MessageFilterConfig.MODE_HIDE || dec.collapseAlbumSibling) {
                     clearRehideTracking(cell);
                     return true;
                 }
@@ -576,10 +592,11 @@ final class MessageFilterBubbleRenderer {
                         && dec.displayMode != MessageFilterConfig.MODE_COMPACT) {
                     return MessageBubblePipeline.BOUND_PASSTHROUGH;
                 }
+                if (dec.displayMode == MessageFilterConfig.MODE_HIDE || dec.collapseAlbumSibling) {
+                    return 0;
+                }
                 if (boundKind == MessageBubblePipeline.BOUND_LAYOUT_HEIGHT) {
-                    return dec.displayMode == MessageFilterConfig.MODE_HIDE
-                            ? 0
-                            : dp(cell.getContext(), COMPACT_ROW_HEIGHT_DP);
+                    return dp(cell.getContext(), COMPACT_ROW_HEIGHT_DP);
                 }
                 return 0;
             }
@@ -589,7 +606,8 @@ final class MessageFilterBubbleRenderer {
                 State st = MessageFilterConfig.getState();
                 if (!MessageFilterHooks.isRuntimeActive(st)) return false;
                 CellFilterDecision dec = evaluateCell(cell);
-                return dec != null && dec.shouldMask && dec.displayMode == MessageFilterConfig.MODE_HIDE;
+                return dec != null && dec.shouldMask
+                        && (dec.displayMode == MessageFilterConfig.MODE_HIDE || dec.collapseAlbumSibling);
             }
 
             @Override
@@ -634,7 +652,7 @@ final class MessageFilterBubbleRenderer {
                     return null;
                 }
 
-                if (dec.displayMode == MessageFilterConfig.MODE_HIDE) {
+                if (dec.displayMode == MessageFilterConfig.MODE_HIDE || dec.collapseAlbumSibling) {
                     return Boolean.FALSE;
                 }
 
@@ -755,12 +773,16 @@ final class MessageFilterBubbleRenderer {
 
         List<String> keys = new ArrayList<>();
         keys.add(key);
+        boolean isAnchor = true;
+        boolean groupedAlbum = false;
         if (group != null) {
             // Collect all sibling album keys so Reveal AND Re-hide always stay in sync across the album
             try {
                 List<?> siblings = MessageSnapshotExtractor.extractGroupedMessageList(group);
                 if (siblings != null && !siblings.isEmpty()) {
-                    showRehidePill = siblings.get(0) == rawMsgObj;
+                    groupedAlbum = siblings.size() > 1;
+                    isAnchor = siblings.get(0) == rawMsgObj;
+                    showRehidePill = isAnchor;
                     for (Object sib : siblings) {
                         MessageSnapshot ss = MessageSnapshotExtractor.fromMessageObject(sib, null);
                         if (ss != null) {
@@ -776,10 +798,12 @@ final class MessageFilterBubbleRenderer {
                 }
             } catch (Throwable ignored) {}
         }
+        boolean collapseSibling = !revealed && groupedAlbum && !isAnchor && mode == MessageFilterConfig.MODE_COMPACT;
+        boolean compactAnchor = !revealed && groupedAlbum && isAnchor && mode == MessageFilterConfig.MODE_COMPACT;
         if (revealed) {
-            return new CellFilterDecision(false, showRehidePill, snap.outgoing, mode, res, keys);
+            return new CellFilterDecision(false, showRehidePill, snap.outgoing, mode, res, keys, false, false);
         }
-        return new CellFilterDecision(true, false, snap.outgoing, mode, res, keys);
+        return new CellFilterDecision(true, false, snap.outgoing, mode, res, keys, collapseSibling, compactAnchor);
     }
 
     static void drawCompactFilteredPill(View cell, Canvas canvas, CellFilterDecision dec) {
@@ -822,21 +846,22 @@ final class MessageFilterBubbleRenderer {
         float bubbleLeft;
         float bubbleRight;
         if (dec.outgoing) {
-            bubbleRight = (bgRight >= w - dpf(ctx, 20f) && bgRight <= w - dpf(ctx, 4f))
+            bubbleRight = (!dec.isGroupedAlbumAnchor
+                    && bgRight >= w - dpf(ctx, 20f) && bgRight <= w - dpf(ctx, 4f))
                     ? (bgRight - tailInset)
                     : (w - dpf(ctx, 14f));
             float maxW = Math.max(dpf(ctx, 140f), bubbleRight - dpf(ctx, 14f));
             float bubbleW = Math.min(maxW, Math.max(dpf(ctx, 160f), desiredW));
             bubbleLeft = bubbleRight - bubbleW;
         } else {
-            if (hasAvatar) {
-                bubbleLeft = (bgLeft >= dpf(ctx, 44f) && bgLeft <= dpf(ctx, 72f))
-                        ? (bgLeft + tailInset)
-                        : dpf(ctx, 58f);
+            if (bgLeft >= dpf(ctx, 44f) && bgLeft <= dpf(ctx, 72f)) {
+                bubbleLeft = bgLeft + tailInset;
+            } else if (hasAvatar) {
+                bubbleLeft = dpf(ctx, 58f);
+            } else if (bgLeft >= dpf(ctx, 4f) && bgLeft <= dpf(ctx, 20f)) {
+                bubbleLeft = bgLeft + tailInset;
             } else {
-                bubbleLeft = (bgLeft >= dpf(ctx, 4f) && bgLeft <= dpf(ctx, 20f))
-                        ? (bgLeft + tailInset)
-                        : dpf(ctx, 14f);
+                bubbleLeft = dpf(ctx, 14f);
             }
             float maxW = Math.max(dpf(ctx, 140f), w - bubbleLeft - dpf(ctx, 14f));
             float bubbleW = Math.min(maxW, Math.max(dpf(ctx, 160f), desiredW));

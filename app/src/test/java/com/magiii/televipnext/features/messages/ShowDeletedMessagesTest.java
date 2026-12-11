@@ -145,8 +145,9 @@ public class ShowDeletedMessagesTest {
     public void shouldSkipStorageDeleteModeOnlySkipsWelcomeMessagesCleanup() {
         assertTrue(ShowDeletedMessages.shouldSkipStorageDeleteMode(9));
         assertFalse(ShowDeletedMessages.shouldSkipStorageDeleteMode(0));
-        assertFalse(ShowDeletedMessages.shouldSkipStorageDeleteMode(1));
-        assertFalse(ShowDeletedMessages.shouldSkipStorageDeleteMode(5));
+        assertTrue(ShowDeletedMessages.shouldSkipStorageDeleteMode(1));
+        assertTrue(ShowDeletedMessages.shouldSkipStorageDeleteMode(5));
+        assertTrue(ShowDeletedMessages.shouldSkipStorageDeleteMode(-1));
     }
 
     @Test
@@ -582,5 +583,28 @@ public class ShowDeletedMessagesTest {
             //noinspection ResultOfMethodCallIgnored
             tmpRoot.delete();
         }
+    }
+
+    @Test
+    public void isSendQueueInternalCleanupDetectsOutgoingSendCleanup() {
+        assertTrue(ShowDeletedMessages.isSendQueueInternalCleanup(
+                new Object[]{0L, Collections.singletonList(10), false, false, 0}));
+        assertFalse(ShowDeletedMessages.isSendQueueInternalCleanup(
+                new Object[]{0L, Collections.singletonList(10), false, true, 0}));
+        assertFalse(ShowDeletedMessages.isSendQueueInternalCleanup(
+                new Object[]{0L, Collections.singletonList(10), true, false, 0}));
+        assertFalse(ShowDeletedMessages.isSendQueueInternalCleanup(
+                new Object[]{0L, Collections.singletonList(10), true, true, 0}));
+        assertFalse(ShowDeletedMessages.isSendQueueInternalCleanup(
+                new Object[]{0L, Collections.singletonList(10), false}));
+        assertFalse(ShowDeletedMessages.isSendQueueInternalCleanup(new Object[0]));
+        assertFalse(ShowDeletedMessages.isSendQueueInternalCleanup(null));
+    }
+
+    @Test
+    public void classifyStorageDialogIdHandlesZeroNegativeAndChannelFallback() {
+        assertEquals(0L, ShowDeletedMessages.classifyStorageDialogId(null, 0L));
+        assertEquals(-100123L, ShowDeletedMessages.classifyStorageDialogId(null, -100123L));
+        assertEquals(-12345L, ShowDeletedMessages.classifyStorageDialogId(null, 12345L));
     }
 }

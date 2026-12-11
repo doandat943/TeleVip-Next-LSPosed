@@ -573,4 +573,36 @@ public class MessageFilterTest {
             MessageFilterHooks.resetRevealedForTests();
         }
     }
+
+    @Test
+    public void keywordMatchingSupportsGlobWildcardsMetacharsAndLiteralFastPath() {
+        State st = new State();
+        st.enabled = true;
+
+        FilterRule globRule = new FilterRule("promo*vip?|free**gift|price=$100.00|[ad]|exact-word");
+        globRule.whitelistPattern = "official*?verified";
+        st.rules.add(globRule);
+
+        assertTrue(MessageFilterEngine.evaluate(st, groupMessage(-1001L, 10L, "Get promo code vips today")).isMatched());
+        assertFalse("? must require a character before end",
+                MessageFilterEngine.evaluate(st, groupMessage(-1001L, 10L, "Get promo code vip")).isMatched());
+        assertTrue(MessageFilterEngine.evaluate(st, groupMessage(-1001L, 10L, "Claim FREE super gift now")).isMatched());
+        assertTrue("Regex metacharacters must be escaped literally",
+                MessageFilterEngine.evaluate(st, groupMessage(-1001L, 10L, "Only price=$100.00 today")).isMatched());
+        assertTrue(MessageFilterEngine.evaluate(st, groupMessage(-1001L, 10L, "Tagged [ad] post")).isMatched());
+        assertTrue("Plain literal fast path still matches",
+                MessageFilterEngine.evaluate(st, groupMessage(-1001L, 10L, "Includes exact-word token")).isMatched());
+        assertFalse("Whitelist wildcard must exempt matching message",
+                MessageFilterEngine.evaluate(st, groupMessage(-1001L, 10L, "Official_verified free gift")).isMatched());
+
+        // Case-sensitive rule check
+        State sensitiveState = new State();
+        sensitiveState.enabled = true;
+        FilterRule sensitive = new FilterRule("VIP*Drop");
+        sensitive.caseSensitive = true;
+        sensitiveState.rules.add(sensitive);
+
+        assertTrue(MessageFilterEngine.evaluate(sensitiveState, groupMessage(-1002L, 11L, "VIP flash Drop")).isMatched());
+        assertFalse(MessageFilterEngine.evaluate(sensitiveState, groupMessage(-1002L, 11L, "vip flash drop")).isMatched());
+    }
 }

@@ -19,6 +19,7 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.features.chats.NotificationGuardHooks;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsHooks;
 import com.magiii.televipnext.hooks.HMethod;
@@ -42,6 +43,7 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -218,6 +220,97 @@ public final class ChatListUxHooks {
                 }
             });
         }
+
+        // 4. Pin unmuted unread chats on top (preserving folder rows & pinned chats first)
+        hookPinUnreadChats(dialogsCls);
+    }
+
+    @FunctionalInterface
+    interface DialogBucketClassifier {
+        /** Bucket 0 = folder/pinned, bucket 1 = unmuted unread, bucket 2 = muted or read. */
+        int classifyBucket(Object dialog);
+    }
+
+    /**
+     * Stably partitions dialogs into 3 buckets:
+     * (0) folders &amp; pinned dialogs, (1) unmuted unread dialogs, (2) muted or read dialogs.
+     */
+    static <T> ArrayList<T> partitionDialogsUnreadOnTop(List<T> orig, DialogBucketClassifier classifier) {
+        if (orig == null || orig.size() <= 1 || classifier == null) {
+            return orig != null ? new ArrayList<>(orig) : new ArrayList<>();
+        }
+        ArrayList<T> b0 = new ArrayList<>();
+        ArrayList<T> b1 = new ArrayList<>();
+        ArrayList<T> b2 = new ArrayList<>();
+        for (int i = 0; i < orig.size(); i++) {
+            T d = orig.get(i);
+            if (d == null) continue;
+            int bucket = classifier.classifyBucket(d);
+            if (bucket <= 0) b0.add(d);
+            else if (bucket == 1) b1.add(d);
+            else b2.add(d);
+        }
+        ArrayList<T> out = new ArrayList<>(b0.size() + b1.size() + b2.size());
+        out.addAll(b0);
+        out.addAll(b1);
+        out.addAll(b2);
+        return out;
+    }
+
+    private static void hookPinUnreadChats(Class<?> dialogsCls) {
+        String getDialogsName = Obfuscate.getMethodName("DialogsActivity", "getDialogsArray");
+        Method m = ReflectHelper.findMethodExactIfExists(
+                dialogsCls, getDialogsName, int.class, int.class, int.class, boolean.class);
+        if (m == null && !"getDialogsArray".equals(getDialogsName)) {
+            m = ReflectHelper.findMethodExactIfExists(
+                    dialogsCls, "getDialogsArray", int.class, int.class, int.class, boolean.class);
+        }
+        if (m == null) return;
+
+        HMethod.hookMethod(m, new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                if (!cfg.enabled || !cfg.pinUnreadChatsOnTop) return;
+                Object res = param.getResult();
+                if (!(res instanceof ArrayList<?>)) return;
+                @SuppressWarnings("unchecked")
+                ArrayList<Object> orig = (ArrayList<Object>) res;
+                if (orig.size() <= 1) return;
+
+                int acc = (param.args != null && param.args.length > 0 && param.args[0] instanceof Integer)
+                        ? (Integer) param.args[0] : UserConfig.getSelectedAccount();
+                final MessagesController mc = MessagesController.getInstance(acc);
+                ArrayList<Object> partitioned = partitionDialogsUnreadOnTop(orig, dialog -> {
+                    if (dialog == null || ClassLoad.isTlInstance(dialog, ClassNames.TLRPC_TL_DIALOG_FOLDER, "TL_dialogFolder")) {
+                        return 0;
+                    }
+                    if (MappedReflect.getBoolean(dialog, "TLRPC$Dialog", "pinned", false)) {
+                        return 0;
+                    }
+                    boolean hasUnread = MappedReflect.getInt(dialog, "TLRPC$Dialog", "unread_count", 0) > 0
+                            || MappedReflect.getBoolean(dialog, "TLRPC$Dialog", "unread_mark", false);
+                    if (!hasUnread) return 2;
+                    long did = MappedReflect.getLong(dialog, "TLRPC$Dialog", "id", 0L);
+                    if (did != 0L && NotificationGuardHooks.isDialogMuted(mc, did)) {
+                        return 2;
+                    }
+                    return 1;
+                });
+                boolean changed = partitioned.size() != orig.size();
+                if (!changed) {
+                    for (int i = 0; i < orig.size(); i++) {
+                        if (partitioned.get(i) != orig.get(i)) {
+                            changed = true;
+                            break;
+                        }
+                    }
+                }
+                if (changed) {
+                    param.setResult(partitioned);
+                }
+            }
+        });
     }
 
     private static void scrollToFolderById(Object dialogsActivity, int folderId) {

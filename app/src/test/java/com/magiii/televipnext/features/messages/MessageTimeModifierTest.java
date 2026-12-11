@@ -29,4 +29,18 @@ public class MessageTimeModifierTest {
         assertFalse(MessageTimeModifier.shouldDisplayMessageId(true, 7076, true));
         assertFalse(MessageTimeModifier.isPendingMessageId(true, -2100000001, true));
     }
+
+    @Test
+    public void idempotentPrefixHelpersDetectExactRepeatedAndMissingPrefixes() {
+        assertTrue(MessageTimeModifier.hasMatchingPrefixSegment("ID 7076 ", "ID 7076 "));
+        assertFalse(MessageTimeModifier.hasMatchingPrefixSegment("ID 7077 ", "ID 7076 "));
+        assertFalse(MessageTimeModifier.hasMatchingPrefixSegment(null, "ID 7076 "));
+
+        assertTrue(MessageTimeModifier.startsWithPrefixText("ID 7076 12:34", "ID 7076 "));
+        assertTrue(MessageTimeModifier.startsWithPrefixText("deleted ID 7076 12:34", "deleted "));
+        assertFalse(MessageTimeModifier.startsWithPrefixText("12:34", "ID 7076 "));
+        assertFalse(MessageTimeModifier.startsWithPrefixText("ID", "ID 7076 "));
+        assertFalse(MessageTimeModifier.startsWithPrefixText(null, "deleted "));
+        assertFalse(MessageTimeModifier.startsWithPrefixText("12:34", ""));
+    }
 }

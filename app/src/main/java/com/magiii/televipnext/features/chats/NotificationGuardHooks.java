@@ -302,13 +302,21 @@ public final class NotificationGuardHooks {
         });
     }
 
-    private static boolean isDialogMuted(MessagesController mc, long dialogId) {
-        Object rawMc = mc.getMessagesController();
+    public static boolean isDialogMuted(MessagesController mc, long dialogId) {
+        Object rawMc = mc != null ? mc.getMessagesController() : null;
         if (rawMc != null) {
             try {
+                Class<?> chatCls = ClassLoad.getClass(ClassNames.TLRPC_CHAT, Utils.classLoader, false);
                 String mapped = Obfuscate.getMethodName("MessagesController", "isDialogMuted");
                 for (String name : new String[]{mapped, "isDialogMuted"}) {
                     if (name == null || name.isEmpty()) continue;
+                    if (chatCls != null) {
+                        Method m3 = ReflectHelper.findMethodExactIfExists(
+                                rawMc.getClass(), name, long.class, long.class, chatCls);
+                        if (m3 != null && m3.getReturnType() == boolean.class) {
+                            return Boolean.TRUE.equals(m3.invoke(rawMc, dialogId, 0L, null));
+                        }
+                    }
                     Method m2 = ReflectHelper.findMethodExactIfExists(rawMc.getClass(), name, long.class, long.class);
                     if (m2 != null && m2.getReturnType() == boolean.class) {
                         return Boolean.TRUE.equals(m2.invoke(rawMc, dialogId, 0L));

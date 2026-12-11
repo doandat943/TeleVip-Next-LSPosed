@@ -127,18 +127,28 @@ public final class MessageFilterEngine {
         }
     }
 
+    private static final class CompiledTerm {
+        final String literal;
+        final Pattern wildcardPattern;
+
+        CompiledTerm(String literal, Pattern wildcardPattern) {
+            this.literal = literal;
+            this.wildcardPattern = wildcardPattern;
+        }
+    }
+
     private static final class CompiledRule {
         final FilterRule rule;
-        final List<String> blockTerms;
-        final List<String> whitelistTerms;
+        final List<CompiledTerm> blockTerms;
+        final List<CompiledTerm> whitelistTerms;
         final int effectiveTypeMask;
         final int effectiveChatScopeMask;
         final boolean pureWhitelist;
 
         CompiledRule(
                 FilterRule rule,
-                List<String> blockTerms,
-                List<String> whitelistTerms,
+                List<CompiledTerm> blockTerms,
+                List<CompiledTerm> whitelistTerms,
                 int effectiveTypeMask,
                 int effectiveChatScopeMask,
                 boolean pureWhitelist) {
@@ -542,9 +552,13 @@ public final class MessageFilterEngine {
         return true;
     }
 
-    private static boolean containsAnyTerm(String normHaystack, List<String> terms) {
-        for (String term : terms) {
-            if (!term.isEmpty() && normHaystack.contains(term)) {
+    private static boolean containsAnyTerm(String normHaystack, List<CompiledTerm> terms) {
+        for (CompiledTerm term : terms) {
+            if (term.wildcardPattern != null) {
+                if (term.wildcardPattern.matcher(normHaystack).find()) {
+                    return true;
+                }
+            } else if (term.literal != null && !term.literal.isEmpty() && normHaystack.contains(term.literal)) {
                 return true;
             }
         }
@@ -609,7 +623,7 @@ public final class MessageFilterEngine {
         int effScopeMask = rule.getEffectiveChatScopeMask();
         String blkPat = rule.getEffectiveBlockPattern();
         String whtPat = rule.getEffectiveWhitelistPattern();
-        List<String> whiteTerms = parseNormalizedTerms(whtPat, rule.caseSensitive);
+        List<CompiledTerm> whiteTerms = parseCompiledTerms(whtPat, rule.caseSensitive);
         boolean pureWhite = rule.isPureWhitelistRule();
 
         if (pureWhite) {
@@ -622,22 +636,54 @@ public final class MessageFilterEngine {
             return new CompiledRule(rule, Collections.emptyList(), whiteTerms, effTypeMask, effScopeMask, false);
         }
 
-        List<String> blockTerms = parseNormalizedTerms(blkPat, rule.caseSensitive);
+        List<CompiledTerm> blockTerms = parseCompiledTerms(blkPat, rule.caseSensitive);
         if (blockTerms.isEmpty() && effTypeMask == MessageFilterConfig.TYPE_MASK_ANY) return null;
         return new CompiledRule(rule, blockTerms, whiteTerms, effTypeMask, effScopeMask, false);
     }
 
-    private static List<String> parseNormalizedTerms(String rawPattern, boolean caseSensitive) {
+    private static List<CompiledTerm> parseCompiledTerms(String rawPattern, boolean caseSensitive) {
         if (rawPattern == null || rawPattern.trim().isEmpty()) {
             return Collections.emptyList();
         }
-        List<String> terms = new ArrayList<>();
+        List<CompiledTerm> terms = new ArrayList<>();
         for (String raw : rawPattern.split("[|\\r\\n]+")) {
             String t = raw.trim();
-            if (!t.isEmpty()) {
-                terms.add(caseSensitive ? t : t.toLowerCase(Locale.US));
+            if (t.isEmpty()) continue;
+            String normalized = caseSensitive ? t : t.toLowerCase(Locale.US);
+            if (normalized.indexOf('*') >= 0 || normalized.indexOf('?') >= 0) {
+                terms.add(new CompiledTerm(normalized, compileGlobPattern(normalized, caseSensitive)));
+            } else {
+                terms.add(new CompiledTerm(normalized, null));
             }
         }
         return terms;
+    }
+
+    private static Pattern compileGlobPattern(String term, boolean caseSensitive) {
+        StringBuilder regex = new StringBuilder();
+        StringBuilder literalRun = new StringBuilder();
+        for (int i = 0; i < term.length(); i++) {
+            char c = term.charAt(i);
+            if (c == '*' || c == '?') {
+                if (literalRun.length() > 0) {
+                    regex.append(Pattern.quote(literalRun.toString()));
+                    literalRun.setLength(0);
+                }
+                if (c == '*') {
+                    if (i > 0 && term.charAt(i - 1) == '*') continue;
+                    regex.append(".*");
+                } else {
+                    regex.append('.');
+                }
+            } else {
+                literalRun.append(c);
+            }
+        }
+        if (literalRun.length() > 0) {
+            regex.append(Pattern.quote(literalRun.toString()));
+        }
+        int flags = Pattern.UNICODE_CASE | Pattern.DOTALL
+                | (caseSensitive ? 0 : Pattern.CASE_INSENSITIVE);
+        return Pattern.compile(regex.toString(), flags);
     }
 }

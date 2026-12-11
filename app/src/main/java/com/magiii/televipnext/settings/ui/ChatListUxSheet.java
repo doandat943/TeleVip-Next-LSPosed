@@ -90,6 +90,9 @@ final class ChatListUxSheet {
                     Translator.get(Keys.ChatListUxPreviewButtons), Translator.get(Keys.ChatListUxPreviewButtonsDesc),
                     () -> state.chatPreviewActionButtons, v -> state.chatPreviewActionButtons = v, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
+                    Translator.get(Keys.ChatListUxPinUnreadTop), Translator.get(Keys.ChatListUxPinUnreadTopDesc),
+                    () -> state.pinUnreadChatsOnTop, v -> state.pinUnreadChatsOnTop = v, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
                     Translator.get(Keys.ChatListUxLongPressTitle), Translator.get(Keys.ChatListUxLongPressTitleDesc),
                     () -> state.longPressTitleOpensSettings, v -> state.longPressTitleOpensSettings = v, persist, true);
 

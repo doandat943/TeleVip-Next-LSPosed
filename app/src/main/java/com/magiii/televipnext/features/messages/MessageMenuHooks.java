@@ -695,14 +695,28 @@ public final class MessageMenuHooks {
                 null, 0.88f, 700).setFixedHeight(true);
         sheet.enableKeyboardInsets();
 
+        final boolean[] removeQuote = {true};
         final boolean[] stripCaption = {false};
+        final boolean[] sendSilently = {false};
         LinearLayout optCard = UiSheetComponents.createCard(activity, p);
+        UiSheetComponents.addToggleRow(activity, p, null, rtl, optCard,
+                Translator.get(Keys.MsgMenuRemoveQuote),
+                Translator.get(Keys.MsgMenuRemoveQuoteDesc),
+                () -> removeQuote[0],
+                v -> removeQuote[0] = v,
+                null, false);
         UiSheetComponents.addToggleRow(activity, p, null, rtl, optCard,
                 Translator.get(Keys.MsgMenuStripCaption),
                 Translator.get(Keys.MsgMenuStripCaptionDesc),
                 () -> stripCaption[0],
                 v -> stripCaption[0] = v,
-                null, false);
+                null, true);
+        UiSheetComponents.addToggleRow(activity, p, null, rtl, optCard,
+                Translator.get(Keys.MsgMenuSendSilently),
+                Translator.get(Keys.MsgMenuSendSilentlyDesc),
+                () -> sendSilently[0],
+                v -> sendSilently[0] = v,
+                null, true);
         LinearLayout.LayoutParams olp = UiSheetComponents.matchWrap();
         olp.bottomMargin = dp(activity, 10);
         sheet.content.addView(optCard, olp);
@@ -724,7 +738,9 @@ public final class MessageMenuHooks {
                     int okCount = 0;
                     for (Long targetId : chosen.keySet()) {
                         if (targetId != null && targetId != 0L
-                                && ForwardAsCopyHelper.copyMessageToPeer(account, rawMsgObj, targetId, stripCaption[0])) {
+                                && ForwardAsCopyHelper.copyMessageToPeer(
+                                        account, rawMsgObj, targetId,
+                                        removeQuote[0], stripCaption[0], sendSilently[0])) {
                             okCount++;
                         }
                     }

@@ -1907,4 +1907,22 @@ public class Keys {
     public static final String LoginV12RestartDisableMsg = "LoginV12RestartDisableMsg";
     public static final String LoginV12PostLoginRestartMsg = "LoginV12PostLoginRestartMsg";
     public static final String LoginV12RestartNow = "LoginV12RestartNow";
+
+    // Message Context Menu Native Options & Forward Pro
+    public static final String MsgMenuOptCopyLink = "MsgMenuOptCopyLink";
+    public static final String MsgMenuOptSaveToDownloads = "MsgMenuOptSaveToDownloads";
+    public static final String MsgMenuOptAddToGifs = "MsgMenuOptAddToGifs";
+    public static final String MsgMenuOptAddToStickers = "MsgMenuOptAddToStickers";
+    public static final String MsgMenuOptShare = "MsgMenuOptShare";
+    public static final String MsgMenuOptViewReplies = "MsgMenuOptViewReplies";
+    public static final String MsgMenuOptViewInTopic = "MsgMenuOptViewInTopic";
+    public static final String MsgMenuOptTranscribe = "MsgMenuOptTranscribe";
+    public static final String MsgMenuRemoveQuote = "MsgMenuRemoveQuote";
+    public static final String MsgMenuRemoveQuoteDesc = "MsgMenuRemoveQuoteDesc";
+    public static final String MsgMenuSendSilently = "MsgMenuSendSilently";
+    public static final String MsgMenuSendSilentlyDesc = "MsgMenuSendSilentlyDesc";
+
+    // Unread Pinning
+    public static final String ChatListUxPinUnreadTop = "ChatListUxPinUnreadTop";
+    public static final String ChatListUxPinUnreadTopDesc = "ChatListUxPinUnreadTopDesc";
 }

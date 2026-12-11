@@ -92,6 +92,7 @@ public class PlaybackAndChatListUxTest {
         st.quietContactsNag = true;
         st.findStyledUnicodeNames = true;
         st.chatPreviewActionButtons = true;
+        st.pinUnreadChatsOnTop = true;
         st.launchFolderId = 3;
         ChatListUxConfig.State restoredUx = ChatListUxConfig.deserialize(ChatListUxConfig.serialize(st));
         assertTrue(restoredUx.disablePullToArchive);
@@ -99,6 +100,7 @@ public class PlaybackAndChatListUxTest {
         assertTrue(restoredUx.quietContactsNag);
         assertTrue(restoredUx.findStyledUnicodeNames);
         assertTrue(restoredUx.chatPreviewActionButtons);
+        assertTrue(restoredUx.pinUnreadChatsOnTop);
         assertEquals(3, restoredUx.launchFolderId);
     }
 

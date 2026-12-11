@@ -693,4 +693,21 @@ public class ForwardAsCopyHelperTest {
         assertSame(originalList, savedArgs[0]);
         assertEquals(Boolean.FALSE, savedArgs[2]);
     }
+
+    private static final class NoDefaultCtor {
+        @SuppressWarnings("unused")
+        final int value;
+
+        private NoDefaultCtor(int v) {
+            this.value = v;
+        }
+    }
+
+    @Test
+    public void newNoArgInstanceFallsBackToUnsafeAllocationWhenNoDefaultConstructorExists() {
+        Object allocated = ForwardAsCopySender.newNoArgInstance(NoDefaultCtor.class);
+        assertNotNull(allocated);
+        assertTrue(allocated instanceof NoDefaultCtor);
+        assertNull(ForwardAsCopySender.newNoArgInstance(null));
+    }
 }

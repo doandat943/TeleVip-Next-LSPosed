@@ -661,6 +661,14 @@ public class ForwardAsCopyHelper {
      */
     public static boolean copyMessageToPeer(
             int account, Object rawMsgObj, long targetPeer, boolean hideCaption) {
+        return copyMessageToPeer(account, rawMsgObj, targetPeer, true, hideCaption, false);
+    }
+
+    /**
+     * Copies or forwards a single message to {@code targetPeer} with explicit quote, caption, and silent flags.
+     */
+    public static boolean copyMessageToPeer(
+            int account, Object rawMsgObj, long targetPeer, boolean removeQuote, boolean hideCaption, boolean silent) {
         if (rawMsgObj == null || targetPeer == 0L) return false;
         try {
             Class<?> smhClass = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
@@ -668,13 +676,64 @@ public class ForwardAsCopyHelper {
             Object smh = getSendMessagesHelperInstance(smhClass, account);
             if (smh == null) return false;
             boolean restricted = isRestrictedMessage(rawMsgObj, account);
+            boolean notify = !silent;
+            if (!removeQuote && !restricted && invokeNativeForward(smh, smhClass, rawMsgObj, targetPeer, hideCaption, notify)) {
+                return true;
+            }
             boolean allowServerRef = !restricted;
-            CopyAttributionFormatter.Config noAttr = new CopyAttributionFormatter.Config(
-                    false, false, false, false, false, false, false, 0, 0, 0, 0);
+            CopyAttributionFormatter.Config attrCfg = removeQuote
+                    ? new CopyAttributionFormatter.Config(false, false, false, false, false, false, false, 0, 0, 0, 0)
+                    : new CopyAttributionFormatter.Config(true, true, false, false, false, false, true,
+                    CopyAttributionFormatter.POS_TOP, CopyAttributionFormatter.STYLE_QUOTE, 0, 0);
             List<Object> single = Collections.singletonList(rawMsgObj);
-            sendCopies(smh, single, targetPeer, true, hideCaption, true, 0, 0,
-                    null, 0L, allowServerRef, noAttr);
+            sendCopies(smh, single, targetPeer, removeQuote, hideCaption, notify, 0, 0,
+                    null, 0L, allowServerRef, attrCfg);
             return true;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
+    private static boolean invokeNativeForward(
+            Object smh, Class<?> smhClass, Object rawMsgObj, long targetPeer, boolean hideCaption, boolean notify) {
+        try {
+            String fwdName = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageForward");
+            if (isEmptyStr(fwdName)) fwdName = "sendMessage";
+            Method best = null;
+            for (Method m : smhClass.getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers()) || !fwdName.equals(m.getName())) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length >= 5 && pt[0] == ArrayList.class && pt[1] == long.class
+                        && pt[2] == boolean.class && pt[3] == boolean.class && pt[4] == boolean.class) {
+                    if (best == null || pt.length < best.getParameterTypes().length) {
+                        best = m;
+                    }
+                }
+            }
+            if (best == null) return false;
+            Class<?>[] pt = best.getParameterTypes();
+            Object[] args = new Object[pt.length];
+            ArrayList<Object> single = new ArrayList<>(1);
+            single.add(rawMsgObj);
+            args[0] = single;
+            args[1] = targetPeer;
+            args[2] = Boolean.FALSE;
+            args[3] = hideCaption;
+            args[4] = notify;
+            for (int i = 5; i < pt.length; i++) {
+                if (pt[i] == int.class) args[i] = 0;
+                else if (pt[i] == long.class) args[i] = 0L;
+                else if (pt[i] == boolean.class) args[i] = Boolean.FALSE;
+            }
+            BYPASS_INTERCEPT.set(Boolean.TRUE);
+            try {
+                best.setAccessible(true);
+                best.invoke(smh, args);
+                return true;
+            } finally {
+                BYPASS_INTERCEPT.remove();
+            }
         } catch (Throwable t) {
             Logger.e(t);
             return false;

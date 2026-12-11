@@ -30,6 +30,7 @@ public final class ChatListUxConfig {
         public boolean quietContactsNag = false;
         public boolean findStyledUnicodeNames = false;
         public boolean chatPreviewActionButtons = false;
+        public boolean pinUnreadChatsOnTop = false;
         /** Telegram DialogFilter ID to open at launch (0 = All Chats). */
         public int launchFolderId = 0;
 
@@ -47,6 +48,7 @@ public final class ChatListUxConfig {
             c.quietContactsNag = this.quietContactsNag;
             c.findStyledUnicodeNames = this.findStyledUnicodeNames;
             c.chatPreviewActionButtons = this.chatPreviewActionButtons;
+            c.pinUnreadChatsOnTop = this.pinUnreadChatsOnTop;
             c.launchFolderId = Math.max(0, this.launchFolderId);
             return c;
         }
@@ -63,6 +65,7 @@ public final class ChatListUxConfig {
             if (quietContactsNag) n++;
             if (findStyledUnicodeNames) n++;
             if (chatPreviewActionButtons) n++;
+            if (pinUnreadChatsOnTop) n++;
             if (launchFolderId > 0) n++;
             return n;
         }
@@ -158,6 +161,7 @@ public final class ChatListUxConfig {
         o.addProperty("quietContactsNag", s.quietContactsNag);
         o.addProperty("findStyledUnicodeNames", s.findStyledUnicodeNames);
         o.addProperty("chatPreviewActionButtons", s.chatPreviewActionButtons);
+        o.addProperty("pinUnreadChatsOnTop", s.pinUnreadChatsOnTop);
         o.addProperty("launchFolderId", Math.max(0, s.launchFolderId));
         return o.toString();
     }
@@ -178,6 +182,7 @@ public final class ChatListUxConfig {
         s.quietContactsNag = JsonConfigStore.optBool(o, "quietContactsNag", false);
         s.findStyledUnicodeNames = JsonConfigStore.optBool(o, "findStyledUnicodeNames", false);
         s.chatPreviewActionButtons = JsonConfigStore.optBool(o, "chatPreviewActionButtons", false);
+        s.pinUnreadChatsOnTop = JsonConfigStore.optBool(o, "pinUnreadChatsOnTop", false);
         s.launchFolderId = Math.max(0, JsonConfigStore.optInt(o, "launchFolderId", 0));
         return s;
     }

@@ -19,22 +19,59 @@ import java.util.Set;
  */
 public final class MessageMenuConfig {
 
-    /** Well-known Telegram {@code ChatActivity} native popup option IDs that users can optionally hide. */
+    /** Verified Telegram {@code ChatActivity.OPTION_*} popup IDs that users can optionally hide. */
     public static final Map<Integer, String> CUSTOMIZABLE_NATIVE_OPTIONS;
     static {
         Map<Integer, String> m = new LinkedHashMap<>();
-        m.put(1, "Reply");
+        m.put(8, "Reply");
         m.put(2, "Forward");
         m.put(3, "Copy");
-        m.put(4, "Copy Link");
-        m.put(6, "Pin");
-        m.put(7, "Delete");
-        m.put(9, "Save to Gallery");
+        m.put(22, "Copy Link");
+        m.put(13, "Pin");
+        m.put(1, "Delete");
+        m.put(4, "Save to Gallery");
+        m.put(10, "Save to Downloads");
+        m.put(11, "Add to GIFs");
+        m.put(9, "Add to Stickers");
         m.put(12, "Edit");
-        m.put(16, "Report");
-        m.put(24, "Translate");
-        m.put(27, "Select");
+        m.put(6, "Share");
+        m.put(23, "Report");
+        m.put(27, "View Replies");
+        m.put(29, "Translate");
+        m.put(30, "Transcribe");
+        m.put(32, "View in Topic");
         CUSTOMIZABLE_NATIVE_OPTIONS = Collections.unmodifiableMap(m);
+    }
+
+    /** Returns the TeleVip {@link Keys} constant for a customizable native option ID, or {@code null}. */
+    public static String getOptionLabelKey(int optionId) {
+        switch (optionId) {
+            case 3: return Keys.CopyAction;
+            case 22: return Keys.MsgMenuOptCopyLink;
+            case 10: return Keys.MsgMenuOptSaveToDownloads;
+            case 11: return Keys.MsgMenuOptAddToGifs;
+            case 9: return Keys.MsgMenuOptAddToStickers;
+            case 12: return Keys.ChatNoteEdit;
+            case 1: return Keys.ChatNoteDelete;
+            case 6: return Keys.MsgMenuOptShare;
+            case 27: return Keys.MsgMenuOptViewReplies;
+            case 30: return Keys.MsgMenuOptTranscribe;
+            case 32: return Keys.MsgMenuOptViewInTopic;
+            default: return null;
+        }
+    }
+
+    /** Expands user-hidden native option IDs with paired Telegram IDs (Pin/Unpin, Gallery variants). */
+    public static Set<Integer> expandHiddenOptionIds(Set<Integer> hiddenIds) {
+        if (hiddenIds == null || hiddenIds.isEmpty()) return Collections.emptySet();
+        Set<Integer> expanded = new LinkedHashSet<>(hiddenIds);
+        if (expanded.contains(13)) {
+            expanded.add(14); // OPTION_UNPIN
+        }
+        if (expanded.contains(4)) {
+            expanded.add(7); // OPTION_SAVE_TO_GALLERY2
+        }
+        return expanded;
     }
 
     public static final class State {
@@ -167,11 +204,12 @@ public final class MessageMenuConfig {
     }
 
     public static String formatSummaryLabel(State s, String onLabel, String offLabel) {
-        if (s == null || !s.enabled) return offLabel;
-        int actions = s.activeActionCount();
+        if (s == null) return offLabel;
+        int actions = s.enabled ? s.activeActionCount() : 0;
         int hidden = s.hiddenNativeOptionIds.size();
         if (actions == 0 && hidden == 0) return offLabel;
-        if (hidden > 0) return actions + " · -" + hidden;
+        if (!s.enabled) return "-" + hidden;
+        if (hidden > 0) return actions + " \u00B7 -" + hidden;
         return actions + "/12";
     }
 
@@ -183,15 +221,16 @@ public final class MessageMenuConfig {
         return cleaned.trim();
     }
 
-    /** Removes hidden native option IDs from parallel popup lists in reverse order so indices stay aligned. */
+    /** Removes hidden native option IDs (plus paired IDs) from parallel popup lists in reverse order. */
     public static int pruneHiddenNativeOptions(
             List<?> items, List<Integer> options, List<Integer> icons, Set<Integer> hiddenIds) {
         if (items == null || options == null || hiddenIds == null || hiddenIds.isEmpty()) return 0;
+        Set<Integer> expanded = expandHiddenOptionIds(hiddenIds);
         int removed = 0;
         int n = Math.min(items.size(), options.size());
         for (int i = n - 1; i >= 0; i--) {
             Integer optId = options.get(i);
-            if (optId != null && hiddenIds.contains(optId)) {
+            if (optId != null && expanded.contains(optId)) {
                 items.remove(i);
                 options.remove(i);
                 if (icons != null && i < icons.size()) {

@@ -128,8 +128,33 @@ public class ShowDeletedMessages {
     }
 
     static boolean shouldSkipStorageDeleteMode(int mode) {
-        // Telegram MessagesStorage.markMessagesAsDeletedInternal mode 9 deletes welcome_messages rows
-        return mode == 9;
+        // Only intercept real message deletions (mode 0); skip scheduled=1, quick replies=5, welcome=9, etc.
+        return mode != 0;
+    }
+
+    static long classifyStorageDialogId(MessagesController mc, long rawDialogOrChannelId) {
+        if (rawDialogOrChannelId == 0L) return 0L;
+        if (rawDialogOrChannelId < 0L) return rawDialogOrChannelId;
+        if (mc != null) {
+            try {
+                if (mc.getChat(rawDialogOrChannelId) != null) {
+                    return -rawDialogOrChannelId;
+                }
+                if (mc.getUser(rawDialogOrChannelId) != null) {
+                    return rawDialogOrChannelId;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return -rawDialogOrChannelId;
+    }
+
+    static boolean isSendQueueInternalCleanup(Object[] args) {
+        // Telegram 13.4 DEX: only SendMessagesHelper calls markMessagesAsDeleted with (useQueue=false, updateDialogs=false);
+        // remote delete updates pass updateDialogs=true.
+        return args != null
+                && args.length >= 4
+                && Boolean.FALSE.equals(args[2])
+                && Boolean.FALSE.equals(args[3]);
     }
 
     public static boolean isOutgoingFlags(int flags) {
@@ -482,8 +507,15 @@ public class ShowDeletedMessages {
                                 }
                                 ArrayList<?> ids = (ArrayList<?>) param.args[1];
                                 if (ids.isEmpty() || isDeleteAllowedNow() || areAllIdsAllowed(ids)) return;
+                                ArrayList<Integer> intIds = extractPositiveIds(ids);
+                                if (intIds.isEmpty()) return;
                                 int mode = (param.args[4] instanceof Integer) ? (Integer) param.args[4] : 0;
                                 if (shouldSkipStorageDeleteMode(mode)) return;
+
+                                if (isSendQueueInternalCleanup(param.args)) {
+                                    return;
+                                }
+                                DeletedMessagesConfig.Snapshot cfg = DeletedMessagesConfig.load();
 
                                 MessagesStorage ms = new MessagesStorage(param.thisObject);
                                 int account = ms.getCurrentAccount();
@@ -491,18 +523,23 @@ public class ShowDeletedMessages {
                                 long channelIdOrZero = (Long) param.args[0];
 
                                 if (channelIdOrZero != 0L) {
-                                    long channelId = Math.abs(channelIdOrZero);
-                                    if (!shouldKeepChannelUpdate(mc, channelId)) {
-                                        return;
-                                    }
-                                    setBlockedStorageDeleteResult(param);
-                                    ArrayList<Integer> intIds = extractPositiveIds(ids);
-                                    if (!intIds.isEmpty()) {
-                                        DeletedMessagesConfig.Snapshot cfg = DeletedMessagesConfig.load();
+                                    long classifiedDialogId = classifyStorageDialogId(mc, channelIdOrZero);
+                                    if (classifiedDialogId < 0L) {
+                                        long channelId = -classifiedDialogId;
+                                        if (!shouldKeepChannelUpdate(mc, channelId)) {
+                                            return;
+                                        }
+                                        setBlockedStorageDeleteResult(param);
                                         if (!cfg.ignoreBots && !cfg.ignoreOwnMessages) {
                                             markInMemoryChannelMessages(mc, channelId, intIds);
                                         }
                                         MessageStorage.markMessagesDeleted(ms, -channelId, intIds);
+                                    } else {
+                                        if (!shouldKeepDialogByScope(mc, classifiedDialogId)) {
+                                            return;
+                                        }
+                                        setBlockedStorageDeleteResult(param);
+                                        MessageStorage.markMessagesDeleted(ms, classifiedDialogId, intIds);
                                     }
                                     return;
                                 }
@@ -513,10 +550,7 @@ public class ShowDeletedMessages {
                                     return;
                                 }
                                 setBlockedStorageDeleteResult(param);
-                                ArrayList<Integer> intIds = extractPositiveIds(ids);
-                                if (!intIds.isEmpty()) {
-                                    MessageStorage.markMessagesDeleted(ms, 0L, intIds, privOn, grpOn);
-                                }
+                                MessageStorage.markMessagesDeleted(ms, 0L, intIds, privOn, grpOn);
                             }
                         }
                 );
@@ -929,21 +963,20 @@ public class ShowDeletedMessages {
                 if (!isAnyScopeEnabled() || isDeleteAllowedNow()) return;
                 if (param.args == null || param.args.length < 4
                         || !(param.args[0] instanceof Long)
-                        || !(param.args[1] instanceof Integer)
-                        || !(param.args[2] instanceof Boolean)) {
+                        || !(param.args[1] instanceof Integer)) {
                     return;
                 }
-                long dialogId = (Long) param.args[0];
+                long rawId = (Long) param.args[0];
+                long channelId = Math.abs(rawId);
                 int maxId = (Integer) param.args[1];
-                boolean scheduled = (Boolean) param.args[2];
-                if (scheduled || dialogId == 0L) return;
+                if (channelId == 0L || maxId <= 0) return;
 
                 MessagesStorage ms = new MessagesStorage(param.thisObject);
                 MessagesController mc = MessagesController.getInstance(ms.getCurrentAccount());
-                if (!shouldKeepDialogByScope(mc, dialogId)) return;
+                if (!shouldKeepChannelUpdate(mc, channelId)) return;
 
                 param.setResult(returnsVoid ? null : new ArrayList<>());
-                MessageStorage.markDialogMessagesDeletedUpTo(ms, dialogId, maxId);
+                MessageStorage.markDialogMessagesDeletedUpTo(ms, -channelId, maxId);
             }
         });
     }
