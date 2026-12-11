@@ -14,10 +14,19 @@ public class ActionBarMenuItem {
     }
 
     public void lazilyAddSubItem(int id, int resId, String name){
-        ReflectHelper.callMethod(actionBarMenuItem, Obfuscate.getMethodName("ActionBarMenuItem", "lazilyAddSubItem"), id, resId, name);
+        lazilyAddSubItemWithResult(id, resId, name);
     }
+
+    public Object lazilyAddSubItemWithResult(int id, int resId, String name){
+        return ReflectHelper.callMethod(actionBarMenuItem, Obfuscate.getMethodName("ActionBarMenuItem", "lazilyAddSubItem"), id, resId, name);
+    }
+
     public void addSubItem(int id, int resId, String name){
-        ReflectHelper.callMethod(actionBarMenuItem, Obfuscate.getMethodName("ActionBarMenuItem", "addSubItem"), id, resId, name);
+        addSubItemWithResult(id, resId, name);
+    }
+
+    public Object addSubItemWithResult(int id, int resId, String name){
+        return ReflectHelper.callMethod(actionBarMenuItem, Obfuscate.getMethodName("ActionBarMenuItem", "addSubItem"), id, resId, name);
     }
 
     public Object getActionBarMenuItem(){

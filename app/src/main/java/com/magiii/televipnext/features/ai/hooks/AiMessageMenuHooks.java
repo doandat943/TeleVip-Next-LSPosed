@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
@@ -62,7 +63,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Hooks {@code ChatActivity#fillMessageMenu} and {@code processSelectedOption} with option ID
+ * Invoked by {@link com.magiii.televipnext.features.menus.MessageMenuHubHooks} with option ID
  * {@code 8353904} ("AI Actions") to open a compact Pre-Send Action &amp; Privacy Gate sheet
  * that launches {@link AiResponseSheet} with live role switching and 1-tap composer insertion.
  */
@@ -70,13 +71,15 @@ public final class AiMessageMenuHooks {
 
     public static final int OPTION_AI_ACTIONS = 8353904;
 
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final class MainHandlerHolder {
+        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
+    }
+
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "tv-ai-msg-prep");
         t.setDaemon(true);
         return t;
     });
-    private static volatile boolean initialized = false;
 
     /**
      * Optional Vision image extractor registered by Commit 6 (AiImagePreprocessor).
@@ -130,152 +133,27 @@ public final class AiMessageMenuHooks {
         recentContextProvider = provider;
     }
 
-    private static volatile WeakReference<Object> lastMenuMsgObjRef;
-    private static volatile String lastMenuText;
-    private static volatile long lastMenuDialogId;
-    private static volatile int lastMenuAccount;
-
     private AiMessageMenuHooks() {}
 
-    public static void init() {
-        if (initialized) return;
-        initialized = true;
-        try {
-            Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-            if (chatCls == null) return;
+    public static boolean isAiMessageAvailable(Object rawMsgObj, int account, long dialogId) {
+        if (!AiConfig.isConfigured() || rawMsgObj == null) return false;
+        MessageObject msgObj = new MessageObject(rawMsgObj);
+        long did = dialogId != 0L ? dialogId : msgObj.getDialogId();
+        if (AiPrivacyGuard.isDialogBlocked(account, did)) return false;
+        String text = extractMessageText(msgObj);
+        boolean hasImage = visionExtractor != null && visionExtractor.hasInspectableImage(rawMsgObj);
+        return !TextUtils.isEmpty(text) || hasImage;
+    }
 
-            String fillMenuMethod = Obfuscate.getMethodName("ChatActivity", "fillMessageMenu");
-            XposedCompat.hookAllMethods(chatCls, fillMenuMethod, new BaseMethodHook() {
-                @Override
-                @SuppressWarnings("unchecked")
-                protected void afterMethod(MethodHookParam param) {
-                    if (!AiConfig.isConfigured()) return;
-                    try {
-                        Object rawMsgObj = extractSelectedMessageObject(param);
-                        if (rawMsgObj == null) return;
-
-                        ChatActivity chat = new ChatActivity(param.thisObject);
-                        int account = chat.getCurrentAccount();
-                        long dialogId = chat.getDialogId();
-                        MessageObject msgObj = new MessageObject(rawMsgObj);
-                        if (dialogId == 0L) dialogId = msgObj.getDialogId();
-                        if (AiPrivacyGuard.isDialogBlocked(account, dialogId)) return;
-
-                        String text = extractMessageText(msgObj);
-                        boolean hasImage = visionExtractor != null && visionExtractor.hasInspectableImage(rawMsgObj);
-                        if (TextUtils.isEmpty(text) && !hasImage) return;
-
-                        List<ArrayList<?>> allLists = new ArrayList<>();
-                        if (param.args != null) {
-                            for (Object arg : param.args) {
-                                if (arg instanceof ArrayList) allLists.add((ArrayList<?>) arg);
-                            }
-                        }
-                        if (allLists.size() < 2) return;
-
-                        ArrayList<CharSequence> items = null;
-                        ArrayList<Integer> icons = null;
-                        ArrayList<Integer> options = null;
-                        List<ArrayList<Integer>> intLists = new ArrayList<>();
-
-                        for (ArrayList<?> list : allLists) {
-                            Object first = firstNonNull(list);
-                            if (first instanceof CharSequence) {
-                                if (items == null) items = (ArrayList<CharSequence>) list;
-                            } else if (first instanceof Integer) {
-                                intLists.add((ArrayList<Integer>) list);
-                            }
-                        }
-                        if (items == null) return;
-
-                        for (ArrayList<Integer> intList : intLists) {
-                            if (hasResourceId(intList)) {
-                                icons = intList;
-                            } else if (options == null) {
-                                options = intList;
-                            }
-                        }
-                        if (options == null) {
-                            for (ArrayList<Integer> intList : intLists) {
-                                if (intList != icons) {
-                                    options = intList;
-                                    break;
-                                }
-                            }
-                        }
-                        if (options == null || options.contains(OPTION_AI_ACTIONS)) return;
-
-                        lastMenuMsgObjRef = new WeakReference<>(rawMsgObj);
-                        lastMenuText = text;
-                        lastMenuDialogId = dialogId;
-                        lastMenuAccount = account;
-
-                        items.add(Translator.get(Keys.AiMessageMenuTitle));
-                        options.add(OPTION_AI_ACTIONS);
-                        if (icons != null) {
-                            int iconRes = SettingsIconResolver.resolveDrawableId(
-                                    "msg_translate", "msg_stars", "msg_info");
-                            if (iconRes == 0) iconRes = fallbackIconFromList(icons);
-                            icons.add(iconRes);
-                        }
-                    } catch (Throwable t) {
-                        Logger.e(t);
-                    }
-                }
-            });
-
-            String processOptionMethod = Obfuscate.getMethodName("ChatActivity", "processSelectedOption");
-            XposedCompat.hookAllMethods(chatCls, processOptionMethod, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    try {
-                        if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Integer)) {
-                            return;
-                        }
-                        if ((Integer) param.args[0] != OPTION_AI_ACTIONS) return;
-                        param.setResult(null);
-
-                        Object chatFrag = param.thisObject;
-                        ChatActivity chat = new ChatActivity(chatFrag);
-                        int account = chat.getCurrentAccount();
-                        long dialogId = chat.getDialogId();
-                        Object rawMsgObj = null;
-                        try {
-                            MessageObject selected = chat.getSelectedObject();
-                            if (selected != null && selected.getMessageObject() != null) {
-                                rawMsgObj = selected.getMessageObject();
-                            }
-                        } catch (Throwable ignored) {}
-                        if (rawMsgObj == null && lastMenuMsgObjRef != null) {
-                            rawMsgObj = lastMenuMsgObjRef.get();
-                        }
-                        if (dialogId == 0L) dialogId = lastMenuDialogId;
-                        if (account < 0) account = lastMenuAccount;
-
-                        String text = rawMsgObj != null
-                                ? extractMessageText(new MessageObject(rawMsgObj))
-                                : (lastMenuText != null ? lastMenuText : "");
-                        boolean hasImage = rawMsgObj != null
-                                && visionExtractor != null
-                                && visionExtractor.hasInspectableImage(rawMsgObj);
-
-                        final Object finalChat = chatFrag;
-                        final Object finalMsg = rawMsgObj;
-                        final int finalAcc = account;
-                        final long finalDid = dialogId;
-                        final String finalText = text != null ? text : "";
-                        final boolean finalHasImage = hasImage;
-
-                        MAIN.post(() -> showActionGateSheet(
-                                finalChat, finalMsg, finalAcc, finalDid, finalText, finalHasImage));
-                    } catch (Throwable t) {
-                        Logger.e(t);
-                    }
-                }
-            });
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
+    public static void openAiActionsForMessage(
+            Object chatFrag, Object rawMsgObj, int account, long dialogId) {
+        if (rawMsgObj == null) return;
+        MessageObject msgObj = new MessageObject(rawMsgObj);
+        long did = dialogId != 0L ? dialogId : msgObj.getDialogId();
+        String text = extractMessageText(msgObj);
+        boolean hasImage = visionExtractor != null && visionExtractor.hasInspectableImage(rawMsgObj);
+        MainHandlerHolder.INSTANCE.post(() -> showActionGateSheet(
+                chatFrag, rawMsgObj, account, did, text != null ? text : "", hasImage));
     }
 
     // =========================================================================
@@ -580,7 +458,7 @@ public final class AiMessageMenuHooks {
                     ? AiMessage.userWithImage(rendered.userPrompt, finalImg.base64, finalImg.mimeType)
                     : AiMessage.user(rendered.userPrompt);
 
-            MAIN.post(() -> {
+            MainHandlerHolder.INSTANCE.post(() -> {
                 Activity a = actRef.get();
                 if (a == null || a.isFinishing()) return;
                 Object frag = chatRef.get();
@@ -628,7 +506,7 @@ public final class AiMessageMenuHooks {
 
     public static void insertIntoComposer(Object chatFrag, long dialogId, String text) {
         if (TextUtils.isEmpty(text)) return;
-        MAIN.post(() -> {
+        MainHandlerHolder.INSTANCE.post(() -> {
             try {
                 EditText et = chatFrag != null
                         ? ComposeTranslateHooks.findComposerEditTextForFragment(chatFrag)
@@ -712,31 +590,6 @@ public final class AiMessageMenuHooks {
             } catch (Throwable ignored) {}
         }
         return "";
-    }
-
-    private static Object firstNonNull(ArrayList<?> list) {
-        if (list == null) return null;
-        for (Object item : list) {
-            if (item != null) return item;
-        }
-        return null;
-    }
-
-    private static boolean hasResourceId(ArrayList<Integer> list) {
-        if (list == null) return false;
-        for (Integer v : list) {
-            if (v != null && (v & 0x7f000000) == 0x7f000000) return true;
-        }
-        return false;
-    }
-
-    private static int fallbackIconFromList(ArrayList<Integer> icons) {
-        if (icons != null) {
-            for (Integer v : icons) {
-                if (v != null && v != 0) return v;
-            }
-        }
-        return 0;
     }
 
     private static int dp(Context ctx, float dp) {

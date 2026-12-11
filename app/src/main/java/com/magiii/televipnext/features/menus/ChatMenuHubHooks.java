@@ -1,0 +1,575 @@
+package com.magiii.televipnext.features.menus;
+
+import android.app.Activity;
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+
+import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks;
+import com.magiii.televipnext.features.chats.ChatHistoryExporter;
+import com.magiii.televipnext.features.chats.ChatHook;
+import com.magiii.televipnext.features.chats.ChatUxConfig;
+import com.magiii.televipnext.features.chats.ChatUxHooks;
+import com.magiii.televipnext.features.filters.MessageFilterHooks;
+import com.magiii.televipnext.features.ghost.GhostActions;
+import com.magiii.televipnext.features.ghost.GhostChatMenu;
+import com.magiii.televipnext.features.ghost.GhostPolicy;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
+import com.magiii.televipnext.features.hiddenchats.HiddenChatsHooks;
+import com.magiii.televipnext.features.messages.MessageBookmarksStore;
+import com.magiii.televipnext.features.messages.MessageMenuConfig;
+import com.magiii.televipnext.features.messages.MessageMenuHooks;
+import com.magiii.televipnext.features.messages.ShowDeletedMessages;
+import com.magiii.televipnext.features.notes.ChatNotesHooks;
+import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
+import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.design.components.UiVectorIcons;
+import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.SettingsIconResolver;
+import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
+import com.magiii.televipnext.virtuals.ui.ChatActivity;
+import com.magiii.televipnext.xposed.ReflectHelper;
+
+import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+
+/**
+ * Unified orchestrator for {@code ChatActivity}'s {@code ⋮} overflow menu.
+ * Replaces 11 separate {@code createView} / {@code onItemClick} hook sites with one registry,
+ * one single signed-byte hub entry ({@link #ID_CHAT_MENU_HUB}), optional pinned direct entries,
+ * and {@link ChatToolsHubSheet}.
+ */
+public final class ChatMenuHubHooks {
+
+    /**
+     * Signed-byte menu ID (-128..-2) for R8 {@code ActionBarMenuItem$Item.id} narrowing compatibility.
+     */
+    public static final int ID_CHAT_MENU_HUB = -128;
+
+    private static final class MainHandlerHolder {
+        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
+    }
+
+    public static final class ChatMenuContext {
+        public final Object chatActivityObj;
+        public final ChatActivity chat;
+        public final int account;
+        public final long dialogId;
+
+        public ChatMenuContext(Object chatActivityObj, ChatActivity chat, int account, long dialogId) {
+            this.chatActivityObj = chatActivityObj;
+            this.chat = chat;
+            this.account = account;
+            this.dialogId = dialogId;
+        }
+    }
+
+    public static final class ChatMenuAction {
+        public final String id;
+        public final int menuId;
+        public final String group;
+        public final String titleKey;
+        public final int vectorIcon;
+        public final int accentColor;
+        private final String[] iconNames;
+        private final Function<ChatMenuContext, String[]> dynamicIconNames;
+        public final Predicate<ChatMenuContext> isAvailable;
+        private final Function<ChatMenuContext, String> labelResolver;
+        private final Function<ChatMenuContext, String> badgeResolver;
+        public final Consumer<ChatMenuContext> executor;
+
+        ChatMenuAction(
+                String id,
+                int menuId,
+                String group,
+                String titleKey,
+                String[] iconNames,
+                Function<ChatMenuContext, String[]> dynamicIconNames,
+                int vectorIcon,
+                int accentColor,
+                Predicate<ChatMenuContext> isAvailable,
+                Function<ChatMenuContext, String> labelResolver,
+                Function<ChatMenuContext, String> badgeResolver,
+                Consumer<ChatMenuContext> executor) {
+            this.id = id;
+            this.menuId = menuId;
+            this.group = group;
+            this.titleKey = titleKey;
+            this.iconNames = iconNames;
+            this.dynamicIconNames = dynamicIconNames;
+            this.vectorIcon = vectorIcon;
+            this.accentColor = accentColor;
+            this.isAvailable = isAvailable;
+            this.labelResolver = labelResolver;
+            this.badgeResolver = badgeResolver;
+            this.executor = executor;
+        }
+
+        public String resolveLabel(ChatMenuContext ctx) {
+            if (labelResolver != null) {
+                String v = labelResolver.apply(ctx);
+                if (v != null && !v.isEmpty()) return v;
+            }
+            return Translator.get(titleKey);
+        }
+
+        public String resolveBadge(ChatMenuContext ctx) {
+            return badgeResolver != null ? badgeResolver.apply(ctx) : null;
+        }
+
+        public String[] resolveIconNames(ChatMenuContext ctx) {
+            if (dynamicIconNames != null) {
+                String[] dyn = dynamicIconNames.apply(ctx);
+                if (dyn != null && dyn.length > 0) return dyn;
+            }
+            return iconNames;
+        }
+    }
+
+    private static final List<ChatMenuAction> ACTIONS;
+    private static final Map<String, ChatMenuAction> ACTION_BY_ID;
+    private static final Map<Integer, ChatMenuAction> ACTION_BY_MENU_ID;
+
+    static {
+        List<ChatMenuAction> list = new ArrayList<>();
+
+        // 1. Privacy & Status
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_GHOST_MODE, -124, MenuHubConfig.GROUP_CHAT_PRIVACY, Keys.GhostModeSettings,
+                new String[]{"msg_stories_stealth", "msg_stories_stealth2", "msg_mask", "msg_secret", "msg_info"},
+                null, UiVectorIcons.ICON_GHOST, 0xFF8B6BFF,
+                ctx -> GhostPolicy.shouldShowChatMenuControls(ctx.dialogId),
+                null,
+                ctx -> GhostChatMenu.resolveHubStatusBadge(ctx.account, ctx.dialogId),
+                ctx -> GhostChatMenu.showPerChatGhostDialog(ctx.account, ctx.dialogId)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_MARK_READ, -123, MenuHubConfig.GROUP_CHAT_PRIVACY, Keys.GhostMarkAsRead,
+                new String[]{"msg_markread", "msg_seen", "msg_select"},
+                null, UiVectorIcons.ICON_GHOST, 0xFF10B981,
+                ctx -> GhostPolicy.shouldShowChatMenuControls(ctx.dialogId)
+                        && GhostPolicy.shouldHideRead(ctx.account, ctx.dialogId),
+                null, null,
+                ctx -> GhostChatMenu.triggerManualMarkRead(ctx.account, ctx.dialogId)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_HIDE_CHAT, -126, MenuHubConfig.GROUP_CHAT_PRIVACY, Keys.HiddenChatsHideAction,
+                new String[]{"msg_secret", "msg_archive", "msg_info"},
+                ctx -> HiddenChatsConfig.isHidden(ctx.account, ctx.dialogId)
+                        ? new String[]{"msg_unarchive", "msg_archive", "msg_info"}
+                        : new String[]{"msg_secret", "msg_archive", "msg_info"},
+                UiVectorIcons.ICON_VAULT, 0xFF6366F1,
+                ctx -> HiddenChatsConfig.isEnabled(),
+                ctx -> Translator.get(HiddenChatsConfig.isHidden(ctx.account, ctx.dialogId)
+                        ? Keys.HiddenChatsUnhideAction : Keys.HiddenChatsHideAction),
+                null,
+                ctx -> HiddenChatsHooks.toggleHideChatFromMenu(ctx.chatActivityObj)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_FAKE_TYPING, -106, MenuHubConfig.GROUP_CHAT_PRIVACY, Keys.ChatUxFakeTyping,
+                new String[]{"msg_edit", "msg_input_attach"},
+                null, UiVectorIcons.ICON_MESSAGES, 0xFFF59E0B,
+                ctx -> {
+                    ChatUxConfig.State cfg = ChatUxConfig.load();
+                    return cfg.enabled && cfg.enableFakeTypingMenu;
+                },
+                ctx -> Translator.get(GhostActions.isFakeTypingActive(ctx.account, ctx.dialogId)
+                        ? Keys.ChatUxStopFakeTyping : Keys.ChatUxStartFakeTyping),
+                ctx -> GhostActions.isFakeTypingActive(ctx.account, ctx.dialogId)
+                        ? Translator.get(Keys.CopyAttrOn) : null,
+                ctx -> ChatUxHooks.toggleFakeTypingForChat(ctx.account, ctx.dialogId)));
+
+        // 2. Navigation
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_TO_BEGINNING, -117, MenuHubConfig.GROUP_CHAT_NAVIGATION, Keys.ToTheBeginning,
+                new String[]{"msg_go_up"},
+                null, UiVectorIcons.ICON_MESSAGES, 0xFF3B82F6,
+                ctx -> ChatHook.isToBeginningSupported(),
+                null, null,
+                ctx -> ChatHook.jumpToBeginning(ctx.chatActivityObj)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_TO_MESSAGE, -118, MenuHubConfig.GROUP_CHAT_NAVIGATION, Keys.ToTheMessage,
+                new String[]{"player_new_order"},
+                null, UiVectorIcons.ICON_MESSAGES, 0xFF3B82F6,
+                ctx -> ChatHook.isNavigationSupported(),
+                null, null,
+                ctx -> ChatHook.promptJumpToMessage(ctx.chatActivityObj)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_MY_MESSAGES, -109, MenuHubConfig.GROUP_CHAT_NAVIGATION, Keys.ChatUxMyMessages,
+                new String[]{"msg_search", "ic_ab_search"},
+                null, UiVectorIcons.ICON_MESSAGES, 0xFF0EA5E9,
+                ctx -> {
+                    ChatUxConfig.State cfg = ChatUxConfig.load();
+                    return cfg.enabled && cfg.showMyMessagesMenu && ctx.dialogId < 0L;
+                },
+                null, null,
+                ctx -> ChatUxHooks.triggerMyMessagesSearch(ctx.chatActivityObj, ctx.account)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_LINKED_CHANNEL, -112, MenuHubConfig.GROUP_CHAT_NAVIGATION, Keys.GoToLinkedChannel,
+                new String[]{"msg_channel", "msg_link2", "msg_go_up"},
+                null, UiVectorIcons.ICON_TELEGRAM, 0xFF3B82F6,
+                ctx -> ChatHook.isNavigationSupported()
+                        && ChatHook.resolveLinkedChatId(ctx.chatActivityObj, ctx.account, ctx.dialogId) != 0L,
+                null, null,
+                ctx -> ChatHook.openLinkedChannel(ctx.chatActivityObj)));
+
+        // 3. Tools & Data
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_AI_CATCHUP, -115, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.AiCatchupTitle,
+                new String[]{"msg_summary", "msg_stars", "msg_info"},
+                null, UiVectorIcons.ICON_SPARKLES, 0xFFA855F7,
+                ctx -> AiChatCatchupHooks.isCatchupAvailable(ctx.account, ctx.dialogId),
+                null, null,
+                ctx -> AiChatCatchupHooks.openCatchupForChat(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_TRANSLATE_DRAFT, -116, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.TranslatorBeforeSendDraft,
+                new String[]{"msg_translate", "msg_language", "msg_edit"},
+                null, UiVectorIcons.ICON_LANGUAGE, 0xFF785CF6,
+                ctx -> ComposeTranslateHooks.isTranslateDraftAvailable(ctx.account, ctx.dialogId),
+                null, null,
+                ctx -> ComposeTranslateHooks.openOutgoingTranslateForChat(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_PRIVATE_NOTE, -125, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.PrivateChatNote,
+                new String[]{"msg_edit", "msg_log", "msg_list", "msg_info"},
+                null, UiVectorIcons.ICON_MESSAGES, 0xFFD99B00,
+                ctx -> true,
+                null,
+                ctx -> ChatNotesHooks.hasNoteForChat(ctx.account, ctx.dialogId) ? "\u2022" : null,
+                ctx -> ChatNotesHooks.openNoteEditorForChat(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_BOOKMARKS, -114, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.BookmarksTitle,
+                new String[]{"msg_fave", "msg_saved", "msg_pin"},
+                null, UiVectorIcons.ICON_MESSAGES, 0xFFEC4899,
+                ctx -> {
+                    MessageMenuConfig.State cfg = MessageMenuConfig.load();
+                    return cfg.enabled && cfg.bookmarkMessage;
+                },
+                null,
+                ctx -> {
+                    int c = MessageBookmarksStore.getForChat(ctx.account, ctx.dialogId).size();
+                    return c > 0 ? String.valueOf(c) : null;
+                },
+                ctx -> MessageMenuHooks.openBookmarksForChat(ctx.chatActivityObj)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_VAULT, -120, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.VaultTitle,
+                new String[]{"msg_archive", "msg_saved", "msg_log", "msg_delete"},
+                null, UiVectorIcons.ICON_VAULT, 0xFFEF4444,
+                ctx -> ShowDeletedMessages.isVaultMenuAvailable(),
+                null, null,
+                ctx -> ShowDeletedMessages.openVaultForChat(ctx.chatActivityObj)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_MESSAGE_FILTERS, -119, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.MessageFilters,
+                new String[]{"msg_block", "msg_search", "msg_info"},
+                null, UiVectorIcons.ICON_MESSAGES, 0xFF14B8A6,
+                ctx -> MessageFilterHooks.isFeatureEnabled(),
+                null, null,
+                ctx -> MessageFilterHooks.openFilterForChat(ctx.chatActivityObj)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_EXPORT_HISTORY, -113, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.ExportChatHistory,
+                new String[]{"msg_download", "msg_share", "msg_save"},
+                null, UiVectorIcons.ICON_BACKUP, 0xFF3B82F6,
+                ctx -> true,
+                null, null,
+                ctx -> ChatHistoryExporter.startExportForChat(ctx.chatActivityObj)));
+
+        ACTIONS = Collections.unmodifiableList(list);
+        Map<String, ChatMenuAction> byId = new LinkedHashMap<>();
+        Map<Integer, ChatMenuAction> byMenuId = new LinkedHashMap<>();
+        for (ChatMenuAction a : list) {
+            byId.put(a.id, a);
+            byMenuId.put(a.menuId, a);
+        }
+        ACTION_BY_ID = Collections.unmodifiableMap(byId);
+        ACTION_BY_MENU_ID = Collections.unmodifiableMap(byMenuId);
+    }
+
+    private static volatile boolean initialized = false;
+    private static final Set<Class<?>> HOOKED_CLICK_CLASSES =
+            Collections.synchronizedSet(new HashSet<>());
+    private static final Map<Object, WeakReference<Object>> LISTENER_TO_CHAT =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Set<Integer>> CHAT_INJECTED_IDS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Map<Integer, View>> CHAT_LIVE_SUBITEMS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
+    private ChatMenuHubHooks() {}
+
+    public static List<ChatMenuAction> getRegisteredActions() {
+        return ACTIONS;
+    }
+
+    public static void init() {
+        if (initialized) return;
+        initialized = true;
+        try {
+            Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+            if (chatCls == null) {
+                initialized = false;
+                return;
+            }
+            String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
+            Method createViewMethod = ReflectHelper.findMethodInHierarchy(chatCls, createViewName, Context.class);
+            if (createViewMethod == null) {
+                initialized = false;
+                return;
+            }
+
+            HMethod.hookMethod(createViewMethod, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    try {
+                        if (param.thisObject == null) return;
+                        ChatActivity chat = new ChatActivity(param.thisObject);
+                        long dialogId = chat.getDialogId();
+                        if (dialogId == 0L) return;
+
+                        AiChatCatchupHooks.recordActiveChatFragment(param.thisObject);
+
+                        ActionBarMenuItem headerItem = chat.getHeaderItem();
+                        Object rawHeader = headerItem != null ? headerItem.getActionBarMenuItem() : null;
+                        if (rawHeader == null) return;
+
+                        ChatMenuContext ctx = new ChatMenuContext(
+                                param.thisObject, chat, chat.getCurrentAccount(), dialogId);
+                        MenuHubConfig.RoutingResult routing = resolveRoutingForContext(ctx);
+
+                        Set<Integer> injectedIds = new HashSet<>();
+                        Map<Integer, View> liveViews = new LinkedHashMap<>();
+
+                        for (String directId : routing.directIds) {
+                            ChatMenuAction action = ACTION_BY_ID.get(directId);
+                            if (action == null) continue;
+                            int iconRes = resolveActionIcon(action.resolveIconNames(ctx));
+                            Object sub = headerItem.lazilyAddSubItemWithResult(
+                                    action.menuId, iconRes, action.resolveLabel(ctx));
+                            injectedIds.add(action.menuId);
+                            if (sub instanceof View) {
+                                liveViews.put(action.menuId, (View) sub);
+                            }
+                        }
+
+                        if (routing.showHubEntry) {
+                            int hubIcon = resolveActionIcon(new String[]{"msg_list", "msg_settings", "msg_info"});
+                            Object hubSub = headerItem.lazilyAddSubItemWithResult(
+                                    ID_CHAT_MENU_HUB, hubIcon, Translator.get(Keys.MenuHubChatTools));
+                            if (hubSub instanceof View) {
+                                liveViews.put(ID_CHAT_MENU_HUB, (View) hubSub);
+                            }
+                        }
+
+                        if (!injectedIds.isEmpty()) {
+                            CHAT_INJECTED_IDS.put(param.thisObject, injectedIds);
+                        }
+                        if (!liveViews.isEmpty()) {
+                            CHAT_LIVE_SUBITEMS.put(param.thisObject, liveViews);
+                        }
+
+                        if (!routing.directIds.isEmpty() || routing.showHubEntry) {
+                            Object actionBar = chat.getActionBar();
+                            if (actionBar == null) return;
+                            String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
+                            if (ReflectHelper.findFieldIfExists(actionBar.getClass(), cbField) == null) return;
+                            Object listener = ReflectHelper.getObjectField(actionBar, cbField);
+                            if (listener != null) {
+                                LISTENER_TO_CHAT.put(listener, new WeakReference<>(param.thisObject));
+                                hookOnItemClick(listener.getClass());
+                            }
+                        }
+                    } catch (Throwable t) {
+                        Logger.e(t);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            initialized = false;
+            Logger.e(t);
+        }
+    }
+
+    private static MenuHubConfig.RoutingResult resolveRoutingForContext(ChatMenuContext ctx) {
+        List<String> availableIds = new ArrayList<>();
+        for (ChatMenuAction action : ACTIONS) {
+            try {
+                if (action.isAvailable.test(ctx)) {
+                    availableIds.add(action.id);
+                }
+            } catch (Throwable ignored) {}
+        }
+        return MenuHubConfig.resolveChatRouting(MenuHubConfig.load(), availableIds);
+    }
+
+    private static List<ChatMenuAction> resolveAvailableActionsForContext(ChatMenuContext ctx) {
+        List<ChatMenuAction> out = new ArrayList<>();
+        for (ChatMenuAction action : ACTIONS) {
+            try {
+                if (action.isAvailable.test(ctx)) {
+                    out.add(action);
+                }
+            } catch (Throwable ignored) {}
+        }
+        return out;
+    }
+
+    static void onInlinePinToggled(ChatMenuContext ctx, ChatMenuAction action, boolean nowPinned) {
+        if (ctx == null || ctx.chat == null || action == null) return;
+        try {
+            ActionBarMenuItem headerItem = ctx.chat.getHeaderItem();
+            if (headerItem == null || headerItem.getActionBarMenuItem() == null) return;
+
+            Map<Integer, View> liveViews = CHAT_LIVE_SUBITEMS.get(ctx.chatActivityObj);
+            if (liveViews != null) {
+                View existing = liveViews.get(action.menuId);
+                if (existing != null) {
+                    existing.setVisibility(nowPinned ? View.VISIBLE : View.GONE);
+                    return;
+                }
+            }
+
+            if (nowPinned) {
+                Set<Integer> injectedIds = CHAT_INJECTED_IDS.get(ctx.chatActivityObj);
+                if (injectedIds != null && injectedIds.contains(action.menuId)) {
+                    return;
+                }
+                int iconRes = resolveActionIcon(action.resolveIconNames(ctx));
+                Object added = headerItem.addSubItemWithResult(
+                        action.menuId, iconRes, action.resolveLabel(ctx));
+                if (injectedIds == null) {
+                    injectedIds = new HashSet<>();
+                    CHAT_INJECTED_IDS.put(ctx.chatActivityObj, injectedIds);
+                }
+                injectedIds.add(action.menuId);
+                if (added instanceof View) {
+                    if (liveViews == null) {
+                        liveViews = new LinkedHashMap<>();
+                        CHAT_LIVE_SUBITEMS.put(ctx.chatActivityObj, liveViews);
+                    }
+                    liveViews.put(action.menuId, (View) added);
+                }
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void hookOnItemClick(Class<?> listenerCls) {
+        if (listenerCls == null || !HOOKED_CLICK_CLASSES.add(listenerCls)) return;
+        try {
+            String onItemClickName = Obfuscate.getMethodName("ActionBar$ActionBarMenuOnItemClick", "onItemClick");
+            Method m = ReflectHelper.findMethodInHierarchy(listenerCls, onItemClickName, int.class);
+            if (m == null) {
+                HOOKED_CLICK_CLASSES.remove(listenerCls);
+                return;
+            }
+            HMethod.hookMethod(m, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    try {
+                        if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) {
+                            return;
+                        }
+                        int id = (Integer) param.args[0];
+                        ChatMenuAction action = id == ID_CHAT_MENU_HUB ? null : ACTION_BY_MENU_ID.get(id);
+                        if (id != ID_CHAT_MENU_HUB && action == null) {
+                            return;
+                        }
+
+                        Object outerChat = resolveOuterChatActivity(param.thisObject);
+                        if (outerChat == null) return;
+
+                        param.setResult(null);
+                        ChatActivity chat = new ChatActivity(outerChat);
+                        long dialogId = chat.getDialogId();
+                        if (dialogId == 0L) return;
+                        ChatMenuContext ctx = new ChatMenuContext(
+                                outerChat, chat, chat.getCurrentAccount(), dialogId);
+
+                        if (id == ID_CHAT_MENU_HUB) {
+                            MainHandlerHolder.INSTANCE.post(() -> {
+                                Activity act = Utils.getCurrentActivity();
+                                if (act == null || act.isFinishing()) return;
+                                List<ChatMenuAction> hubActions = resolveAvailableActionsForContext(ctx);
+                                if (hubActions.isEmpty()) return;
+                                ChatToolsHubSheet.show(act, ctx, hubActions);
+                            });
+                        } else {
+                            MainHandlerHolder.INSTANCE.post(() -> {
+                                try {
+                                    action.executor.accept(ctx);
+                                } catch (Throwable t) {
+                                    Logger.e(t);
+                                }
+                            });
+                        }
+                    } catch (Throwable t) {
+                        Logger.e(t);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            HOOKED_CLICK_CLASSES.remove(listenerCls);
+            Logger.e(t);
+        }
+    }
+
+    private static int resolveActionIcon(String[] names) {
+        int res = names != null ? SettingsIconResolver.resolveDrawableId(names) : 0;
+        return res != 0 ? res : SettingsIconResolver.getIconSettings();
+    }
+
+    private static Object resolveOuterChatActivity(Object listener) {
+        if (listener == null) return null;
+        WeakReference<Object> mapped = LISTENER_TO_CHAT.get(listener);
+        if (mapped != null) {
+            Object cached = mapped.get();
+            if (cached != null) return cached;
+        }
+        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+        if (chatCls == null) return null;
+        for (Class<?> c = listener.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                Class<?> ft = f.getType();
+                if (ft.isPrimitive()) continue;
+                if (chatCls.isAssignableFrom(ft) || ft.isAssignableFrom(chatCls)) {
+                    try {
+                        f.setAccessible(true);
+                        Object val = f.get(listener);
+                        if (chatCls.isInstance(val)) return val;
+                    } catch (Throwable ignored) {}
+                }
+            }
+        }
+        return null;
+    }
+}

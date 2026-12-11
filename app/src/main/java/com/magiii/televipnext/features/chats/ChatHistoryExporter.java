@@ -6,13 +6,11 @@ import android.widget.Toast;
 
 import com.google.gson.stream.JsonWriter;
 import com.magiii.televipnext.application.AndroidUtilities;
-import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.messages.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
-import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -20,8 +18,6 @@ import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.DownloadsFileWriter;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
-import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
 import com.magiii.televipnext.virtuals.messenger.DispatchQueue;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
@@ -40,18 +36,14 @@ import java.io.OutputStreamWriter;
 import java.io.StringWriter;
 import java.io.Writer;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -65,15 +57,10 @@ import java.util.zip.ZipOutputStream;
  */
 public final class ChatHistoryExporter {
 
-    public static final int ID_CHAT_MENU_EXPORT_CHAT = -113;
     public static final String FORMAT_ID = "televipnext_chat_export";
     public static final int MAX_LOCAL_EXPORT_MESSAGES = 50_000;
     private static final long STORAGE_QUERY_TIMEOUT_SEC = 30L;
     private static final int STREAM_BUF_CHARS = 16 * 1024;
-
-    private static volatile boolean loaded = false;
-    private static final Set<Class<?>> HOOKED_CLICK_CLASSES =
-            Collections.synchronizedSet(new HashSet<>());
 
     public static final class ExportedMessage {
         public final int id;
@@ -107,97 +94,7 @@ public final class ChatHistoryExporter {
 
     private ChatHistoryExporter() {}
 
-    public static void init() {
-        if (loaded) return;
-        loaded = true;
-        try {
-            Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-            if (chatCls == null) {
-                loaded = false;
-                return;
-            }
-            String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
-            Method createViewMethod = ReflectHelper.findMethodInHierarchy(chatCls, createViewName, Context.class);
-            if (createViewMethod == null) {
-                loaded = false;
-                return;
-            }
-
-            HMethod.hookMethod(createViewMethod, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    try {
-                        ChatActivity chatActivity = new ChatActivity(param.thisObject);
-                        ActionBarMenuItem headerItem = chatActivity.getHeaderItem();
-                        if (headerItem != null && headerItem.getActionBarMenuItem() != null) {
-                            int iconRes = SettingsIconResolver.resolveDrawableId("msg_download", "msg_share", "msg_save");
-                            headerItem.lazilyAddSubItem(
-                                    ID_CHAT_MENU_EXPORT_CHAT, iconRes, Translator.get(Keys.ExportChatHistory));
-                        }
-                        Object actionBar = chatActivity.getActionBar();
-                        if (actionBar == null) return;
-                        String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
-                        if (ReflectHelper.findFieldIfExists(actionBar.getClass(), cbField) == null) return;
-                        Object listener = ReflectHelper.getObjectField(actionBar, cbField);
-                        if (listener != null) {
-                            hookOnItemClick(listener.getClass());
-                        }
-                    } catch (Throwable t) {
-                        Logger.e(t);
-                    }
-                }
-            });
-        } catch (Throwable t) {
-            loaded = false;
-            Logger.e(t);
-        }
-    }
-
-    private static void hookOnItemClick(Class<?> listenerCls) {
-        if (listenerCls == null || !HOOKED_CLICK_CLASSES.add(listenerCls)) return;
-        try {
-            String onItemClickName = Obfuscate.getMethodName("ActionBar$ActionBarMenuOnItemClick", "onItemClick");
-            Method m = ReflectHelper.findMethodExactIfExists(listenerCls, onItemClickName, int.class);
-            if (m == null) {
-                HOOKED_CLICK_CLASSES.remove(listenerCls);
-                return;
-            }
-            HMethod.hookMethod(m, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) {
-                        return;
-                    }
-                    if ((Integer) param.args[0] != ID_CHAT_MENU_EXPORT_CHAT) return;
-                    Object outerChat = resolveOuterChatActivity(param.thisObject);
-                    if (outerChat == null) return;
-                    param.setResult(null);
-                    startExportForChat(outerChat);
-                }
-            });
-        } catch (Throwable t) {
-            HOOKED_CLICK_CLASSES.remove(listenerCls);
-            Logger.e(t);
-        }
-    }
-
-    private static Object resolveOuterChatActivity(Object listener) {
-        if (listener == null) return null;
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls == null) return null;
-        for (Field f : listener.getClass().getDeclaredFields()) {
-            if (!Modifier.isStatic(f.getModifiers()) && chatCls.isAssignableFrom(f.getType())) {
-                try {
-                    f.setAccessible(true);
-                    Object v = f.get(listener);
-                    if (v != null) return v;
-                } catch (Throwable ignored) {}
-            }
-        }
-        return null;
-    }
-
-    private static void startExportForChat(Object chatActivityObj) {
+    public static void startExportForChat(Object chatActivityObj) {
         final Activity activity = Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
 

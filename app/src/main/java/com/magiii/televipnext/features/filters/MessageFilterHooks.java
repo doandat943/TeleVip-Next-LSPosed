@@ -60,7 +60,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class MessageFilterHooks {
 
     // Message context menu option ID (arbitrary positive int unused by Telegram)
-    private static final int OPTION_FILTER_MESSAGE = 8353901;
+    public static final int OPTION_FILTER_MESSAGE = 8353901;
     // Signed byte range (-128..-2) required for Telegram 13.4+ R8 ActionBarMenuItem$Item.id
     private static final int ID_CHAT_MENU_FILTERS = -119;
 
@@ -72,7 +72,6 @@ public final class MessageFilterHooks {
 
     // Live weak registry for instant DialogCell refresh when rules change
     private static final Map<View, Boolean> LIVE_DIALOG_CELLS = Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Set<Class<?>> HOOKED_HEADER_CLICK_CLASSES = Collections.synchronizedSet(new HashSet<>());
 
     // Temporary in-memory reveal set (keyed by "dialogId:msgId")
     private static final Set<String> REVEALED_MESSAGE_KEYS = Collections.newSetFromMap(new ConcurrentHashMap<>());
@@ -84,10 +83,6 @@ public final class MessageFilterHooks {
     private static volatile boolean dialogCellScanned = false;
     private static volatile Field cachedFragmentArgsBundleField;
     private static volatile boolean fragmentArgsScanned = false;
-
-    // Context passed from fillMessageMenu -> processSelectedOption
-    private static volatile MessageSnapshot lastMenuSnapshot;
-    private static volatile String lastMenuChatTitle;
 
     // ThreadLocal restore state for DialogCell#buildLayout masking
     private static final class DialogMaskBackup {
@@ -141,7 +136,7 @@ public final class MessageFilterHooks {
         return ConfigManager.messageFilters != null && ConfigManager.messageFilters.isNativeBuiltIn();
     }
 
-    static boolean isFeatureEnabled() {
+    public static boolean isFeatureEnabled() {
         return !isSuppressedByNative() && MessageFilterConfig.isEnabled();
     }
 
@@ -467,114 +462,38 @@ public final class MessageFilterHooks {
     }
 
     // -------------------------------------------------------------------------
-    // 5. ChatActivity: Message context menu ("Filter...") & 3-dot header ("Message Filters")
+    // 5. ChatActivity: Feed controller registration & Message/Chat filter helpers
     // -------------------------------------------------------------------------
+
+    public static boolean isFilterMessageAvailable(Object rawMsgObj) {
+        return isFeatureEnabled() && rawMsgObj != null
+                && MessageSnapshotExtractor.fromMessageObject(rawMsgObj, null) != null;
+    }
+
+    public static void openFilterForMessage(Object rawMsgObj) {
+        if (!isFeatureEnabled() || rawMsgObj == null) return;
+        MessageSnapshot snap = MessageSnapshotExtractor.fromMessageObject(rawMsgObj, null);
+        if (snap == null) return;
+        String title = MessageSnapshotExtractor.resolveLocalPeerTitle(snap.dialogId);
+        Activity act = Utils.getCurrentActivity();
+        if (act != null && !act.isFinishing()) {
+            MessageFilterSheet.showForMessage(act, snap, title, MessageFilterHooks::refreshVisibleViews);
+        }
+    }
+
+    public static void openFilterForChat(Object chatFrag) {
+        long dialogId = extractChatActivityDialogId(chatFrag);
+        String title = dialogId != 0L ? MessageSnapshotExtractor.resolveLocalPeerTitle(dialogId) : null;
+        Activity act = Utils.getCurrentActivity();
+        if (act != null && !act.isFinishing()) {
+            MessageFilterSheet.showForChat(act, dialogId, title, MessageFilterHooks::refreshVisibleViews);
+        }
+    }
 
     private static void hookChatActivityMenus() {
         Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
         if (chatCls == null) return;
 
-        // 5a. Message tap/long-press context menu
-        String fillMenuName = Obfuscate.getMethodName("ChatActivity", "fillMessageMenu");
-        if (fillMenuName != null) {
-            XposedCompat.hookAllMethods(chatCls, fillMenuName, new BaseMethodHook() {
-                @Override
-                @SuppressWarnings("unchecked")
-                protected void afterMethod(MethodHookParam param) {
-                    try {
-                        if (!isFeatureEnabled()) return;
-                        Object rawMsgObj = extractSelectedMessageObject(param);
-                        if (rawMsgObj == null) return;
-                        MessageSnapshot snap = MessageSnapshotExtractor.fromMessageObject(rawMsgObj, null);
-                        if (snap == null) return;
-
-                        List<ArrayList<?>> allLists = new ArrayList<>();
-                        if (param.args != null) {
-                            for (Object arg : param.args) {
-                                if (arg instanceof ArrayList) allLists.add((ArrayList<?>) arg);
-                            }
-                        }
-                        if (allLists.size() < 2) return;
-
-                        ArrayList<CharSequence> items = null;
-                        ArrayList<Integer> icons = null;
-                        ArrayList<Integer> options = null;
-                        List<ArrayList<Integer>> intLists = new ArrayList<>();
-
-                        for (ArrayList<?> list : allLists) {
-                            Object first = firstNonNull(list);
-                            if (first instanceof CharSequence) {
-                                if (items == null) items = (ArrayList<CharSequence>) list;
-                            } else if (first instanceof Integer) {
-                                intLists.add((ArrayList<Integer>) list);
-                            }
-                        }
-                        if (items == null) return;
-
-                        for (ArrayList<Integer> intList : intLists) {
-                            if (hasResourceId(intList)) {
-                                icons = intList;
-                            } else if (options == null) {
-                                options = intList;
-                            }
-                        }
-                        if (options == null) {
-                            for (ArrayList<Integer> intList : intLists) {
-                                if (intList != icons) {
-                                    options = intList;
-                                    break;
-                                }
-                            }
-                        }
-                        if (options == null || options.contains(OPTION_FILTER_MESSAGE)) return;
-
-                        lastMenuSnapshot = snap;
-                        lastMenuChatTitle = MessageSnapshotExtractor.resolveLocalPeerTitle(snap.dialogId);
-
-                        items.add(Translator.get(Keys.FilterMessageAction));
-                        options.add(OPTION_FILTER_MESSAGE);
-                        if (icons != null) {
-                            int iconRes = resolveFilterIconResId();
-                            icons.add(iconRes);
-                        }
-                    } catch (Throwable ignored) {}
-                }
-            });
-        }
-
-        String processOptName = Obfuscate.getMethodName("ChatActivity", "processSelectedOption");
-        if (processOptName != null) {
-            XposedCompat.hookAllMethods(chatCls, processOptName, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    try {
-                        if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) {
-                            return;
-                        }
-                        if ((Integer) param.args[0] != OPTION_FILTER_MESSAGE) return;
-                        param.setResult(null);
-
-                        MessageSnapshot snap = lastMenuSnapshot;
-                        String title = lastMenuChatTitle;
-                        if (snap == null) {
-                            Object sel = new ChatActivity(param.thisObject).getSelectedObject().getMessageObject();
-                            snap = MessageSnapshotExtractor.fromMessageObject(sel, null);
-                            if (snap != null) {
-                                title = MessageSnapshotExtractor.resolveLocalPeerTitle(snap.dialogId);
-                            }
-                        }
-                        Activity act = Utils.getCurrentActivity();
-                        if (act != null && !act.isFinishing() && snap != null) {
-                            MessageFilterSheet.showForMessage(act, snap, title, MessageFilterHooks::refreshVisibleViews);
-                        }
-                    } catch (Throwable t) {
-                        Logger.e(t);
-                    }
-                }
-            });
-        }
-
-        // 5b. Chat 3-dot overflow menu ("Message Filters")
         String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
         Method createViewMethod = ReflectHelper.findMethodInHierarchy(chatCls, createViewName, Context.class);
         if (createViewMethod != null) {
@@ -585,57 +504,10 @@ public final class MessageFilterHooks {
                         if (param.thisObject != null) {
                             MessageFilterFeedController.registerChatActivity(param.thisObject);
                         }
-                        if (!isFeatureEnabled()) return;
-                        ChatActivity chat = new ChatActivity(param.thisObject);
-                        ActionBarMenuItem headerItem = chat.getHeaderItem();
-                        if (headerItem.getActionBarMenuItem() != null) {
-                            headerItem.lazilyAddSubItem(
-                                    ID_CHAT_MENU_FILTERS,
-                                    resolveFilterIconResId(),
-                                    Translator.get(Keys.MessageFilters));
-                        }
-                        Object actionBar = chat.getActionBar();
-                        if (actionBar == null) return;
-                        String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
-                        if (ReflectHelper.findFieldIfExists(actionBar.getClass(), cbField) == null) return;
-                        Object listener = ReflectHelper.getObjectField(actionBar, cbField);
-                        if (listener != null) {
-                            hookHeaderMenuClick(listener.getClass());
-                        }
                     } catch (Throwable ignored) {}
                 }
             });
         }
-    }
-
-    private static void hookHeaderMenuClick(Class<?> listenerCls) {
-        if (listenerCls == null || !HOOKED_HEADER_CLICK_CLASSES.add(listenerCls)) return;
-        String onItemClickName = Obfuscate.getMethodName("ActionBar$ActionBarMenuOnItemClick", "onItemClick");
-        Method m = ReflectHelper.findMethodExactIfExists(listenerCls, onItemClickName, int.class);
-        if (m == null) {
-            HOOKED_HEADER_CLICK_CLASSES.remove(listenerCls);
-            return;
-        }
-        HMethod.hookMethod(m, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                try {
-                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) return;
-                    if ((Integer) param.args[0] != ID_CHAT_MENU_FILTERS) return;
-                    param.setResult(null);
-
-                    Object outerChat = resolveOuterChatActivity(param.thisObject);
-                    long dialogId = extractChatActivityDialogId(outerChat);
-                    String title = dialogId != 0L ? MessageSnapshotExtractor.resolveLocalPeerTitle(dialogId) : null;
-                    Activity act = Utils.getCurrentActivity();
-                    if (act != null && !act.isFinishing()) {
-                        MessageFilterSheet.showForChat(act, dialogId, title, MessageFilterHooks::refreshVisibleViews);
-                    }
-                } catch (Throwable t) {
-                    Logger.e(t);
-                }
-            }
-        });
     }
 
     // -------------------------------------------------------------------------
@@ -663,39 +535,6 @@ public final class MessageFilterHooks {
             m.setAccessible(true);
             cachedDialogCellBuildLayout = m;
         }
-    }
-
-    private static Object extractSelectedMessageObject(BaseMethodHook.MethodHookParam param) {
-        Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
-        if (param.args != null && msgObjCls != null) {
-            for (Object arg : param.args) {
-                if (arg != null && msgObjCls.isInstance(arg)) return arg;
-            }
-        }
-        try {
-            return new ChatActivity(param.thisObject).getSelectedObject().getMessageObject();
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private static Object resolveOuterChatActivity(Object listener) {
-        if (listener == null) return null;
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls == null) return null;
-        for (Class<?> c = listener.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers())) continue;
-                if (chatCls.isAssignableFrom(f.getType())) {
-                    try {
-                        f.setAccessible(true);
-                        Object v = f.get(listener);
-                        if (v != null) return v;
-                    } catch (Throwable ignored) {}
-                }
-            }
-        }
-        return null;
     }
 
     private static long extractChatActivityDialogId(Object chatActivity) {
@@ -764,27 +603,4 @@ public final class MessageFilterHooks {
         return v instanceof Number ? ((Number) v).longValue() : 0L;
     }
 
-    private static Object firstNonNull(List<?> list) {
-        if (list == null) return null;
-        for (Object o : list) {
-            if (o != null) return o;
-        }
-        return null;
-    }
-
-    private static boolean hasResourceId(List<Integer> list) {
-        if (list == null) return false;
-        for (Integer v : list) {
-            if (v != null && (v & 0xFF000000) == 0x7F000000) return true;
-        }
-        return false;
-    }
-
-    private static int resolveFilterIconResId() {
-        for (String name : new String[]{"msg_block", "msg_block2", "msg_clear", "msg_settings"}) {
-            int res = SettingsIconResolver.resolveDrawableId(name);
-            if (res != 0) return res;
-        }
-        return 0;
-    }
 }

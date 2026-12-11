@@ -101,7 +101,6 @@ public final class ComposeTranslateHooks {
     private static volatile boolean initialized = false;
     private static volatile Method sendParamsMethodObj;
 
-    private static final Set<Class<?>> HOOKED_LISTENERS = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private static final Map<Long, WeakReference<Object>> ACTIVE_CHAT_FRAGMENTS = new ConcurrentHashMap<>();
     private static final Set<Object> BYPASS_PARAMS = Collections.newSetFromMap(new IdentityHashMap<>());
     /** Anti-double-translate guard (dialogId -> last translated text inserted into composer). */
@@ -218,8 +217,22 @@ public final class ComposeTranslateHooks {
         return "en";
     }
 
+    public static boolean isTranslateDraftAvailable(int account, long dialogId) {
+        if (!isActive() || dialogId == 0L) return false;
+        return TranslatorHooks.preparePrivacySafeState(account, dialogId, TranslatorConfig.getMutableCopy()) != null;
+    }
+
+    public static void openOutgoingTranslateForChat(Object chatFrag, int account, long dialogId) {
+        if (!isTranslateDraftAvailable(account, dialogId)) return;
+        if (chatFrag != null) {
+            pruneDeadChatFragments();
+            ACTIVE_CHAT_FRAGMENTS.put(dialogId, new WeakReference<>(chatFrag));
+        }
+        postMain(() -> showOutgoingTranslateSheet(chatFrag, account, dialogId));
+    }
+
     // -------------------------------------------------------------------------
-    // 1. ChatActivity 3-dot overflow menu & active fragment tracking
+    // 1. Compose Translate Button (文A) & active fragment tracking
     // -------------------------------------------------------------------------
 
     private static void hookChatActivityMenu() {
@@ -256,82 +269,11 @@ public final class ComposeTranslateHooks {
                                     attachComposeTranslateButton((View) enterView, chatFragRef, account, dialogId));
                         }
                     }
-
-                    if (!isActive()) return;
-                    ActionBarMenuItem headerItem = chat.getHeaderItem();
-                    if (headerItem.getActionBarMenuItem() != null) {
-                        int icon = SettingsIconResolver.resolveDrawableId("msg_translate", "msg_language", "msg_edit");
-                        headerItem.lazilyAddSubItem(
-                                ID_TRANSLATE_DRAFT, icon, Translator.get(Keys.TranslatorBeforeSendDraft));
-                    }
-
-                    Object actionBar = chat.getActionBar();
-                    if (actionBar == null) return;
-                    String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
-                    if (ReflectHelper.findFieldIfExists(actionBar.getClass(), cbField) == null) return;
-                    Object listener = ReflectHelper.getObjectField(actionBar, cbField);
-                    if (listener != null) {
-                        hookOnItemClick(listener.getClass());
-                    }
                 } catch (Throwable t) {
                     Logger.e(t);
                 }
             }
         });
-    }
-
-    private static void hookOnItemClick(Class<?> listenerCls) {
-        if (listenerCls == null || !HOOKED_LISTENERS.add(listenerCls)) return;
-        String methodName = Obfuscate.getMethodName("ActionBar$ActionBarMenuOnItemClick", "onItemClick");
-        Method m = ReflectHelper.findMethodInHierarchy(listenerCls, methodName, int.class);
-        if (m == null && !"onItemClick".equals(methodName)) {
-            m = ReflectHelper.findMethodInHierarchy(listenerCls, "onItemClick", int.class);
-        }
-        if (m == null) return;
-
-        HMethod.hookMethod(m, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                try {
-                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) return;
-                    int id = (Integer) param.args[0];
-                    if (id != ID_TRANSLATE_DRAFT) return;
-                    if (!isActive()) return;
-                    param.setResult(null);
-
-                    Object chatFrag = resolveOuterChatActivity(param.thisObject);
-                    if (chatFrag == null) return;
-                    ChatActivity chat = new ChatActivity(chatFrag);
-                    int account = chat.getCurrentAccount();
-                    long dialogId = chat.getDialogId();
-                    if (dialogId != 0L) {
-                        pruneDeadChatFragments();
-                        ACTIVE_CHAT_FRAGMENTS.put(dialogId, new WeakReference<>(chatFrag));
-                        showOutgoingTranslateSheet(chatFrag, account, dialogId);
-                    }
-                } catch (Throwable t) {
-                    Logger.e(t);
-                }
-            }
-        });
-    }
-
-    private static Object resolveOuterChatActivity(Object listenerObj) {
-        if (listenerObj == null) return null;
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls == null) return null;
-        for (Class<?> c = listenerObj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (chatCls.isAssignableFrom(f.getType())) {
-                    try {
-                        f.setAccessible(true);
-                        Object v = f.get(listenerObj);
-                        if (v != null) return v;
-                    } catch (Throwable ignored) {}
-                }
-            }
-        }
-        return null;
     }
 
     // -------------------------------------------------------------------------

@@ -35,21 +35,13 @@ import com.magiii.televipnext.settings.ui.UiBottomSheet;
 import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.settings.ui.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
-import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.util.Collections;
 import java.util.Locale;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -66,18 +58,32 @@ import java.util.concurrent.Executors;
  */
 public final class AiChatCatchupHooks {
 
-    /** R8-safe signed-byte overflow menu ID (-128..-2). */
-    public static final int ID_AI_CATCHUP = -115;
+    private static final class MainHandlerHolder {
+        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
+    }
 
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "tv-ai-catchup");
         t.setDaemon(true);
         return t;
     });
-    private static final Set<Class<?>> HOOKED_LISTENERS = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private static volatile WeakReference<Object> lastActiveChatFragRef;
     private static volatile boolean initialized = false;
+
+    public static void recordActiveChatFragment(Object chatFrag) {
+        if (chatFrag != null) {
+            lastActiveChatFragRef = new WeakReference<>(chatFrag);
+        }
+    }
+
+    public static boolean isCatchupAvailable(int account, long dialogId) {
+        return dialogId != 0L && AiConfig.isConfigured() && !AiPrivacyGuard.isDialogBlocked(account, dialogId);
+    }
+
+    public static void openCatchupForChat(Object chatFrag, int account, long dialogId) {
+        recordActiveChatFragment(chatFrag);
+        MainHandlerHolder.INSTANCE.post(() -> openCatchupSheet(Utils.getCurrentActivity(), chatFrag, account, dialogId, false));
+    }
 
     private AiChatCatchupHooks() {}
 
@@ -106,89 +112,10 @@ public final class AiChatCatchupHooks {
                 }
             });
 
-            hookChatActivityOverflowMenu();
             hookUnreadDividerCell();
         } catch (Throwable t) {
             Logger.e(t);
         }
-    }
-
-    private static void hookChatActivityOverflowMenu() {
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls == null) return;
-
-        String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
-        Method createViewMethod = ReflectHelper.findMethodInHierarchy(chatCls, createViewName, Context.class);
-        if (createViewMethod == null) return;
-
-        HMethod.hookMethod(createViewMethod, new BaseMethodHook() {
-            @Override
-            protected void afterMethod(MethodHookParam param) {
-                try {
-                    ChatActivity chat = new ChatActivity(param.thisObject);
-                    long dialogId = chat.getDialogId();
-                    if (dialogId == 0L) return;
-                    lastActiveChatFragRef = new WeakReference<>(param.thisObject);
-
-                    if (!AiConfig.isConfigured()) return;
-                    int account = chat.getCurrentAccount();
-                    if (AiPrivacyGuard.isDialogBlocked(account, dialogId)) return;
-
-                    ActionBarMenuItem headerItem = chat.getHeaderItem();
-                    if (headerItem.getActionBarMenuItem() != null) {
-                        int icon = SettingsIconResolver.resolveDrawableId(
-                                "msg_summary", "msg_stars", "msg_info");
-                        headerItem.lazilyAddSubItem(
-                                ID_AI_CATCHUP, icon, Translator.get(Keys.AiCatchupTitle));
-                    }
-
-                    Object actionBar = chat.getActionBar();
-                    if (actionBar == null) return;
-                    String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
-                    if (ReflectHelper.findFieldIfExists(actionBar.getClass(), cbField) == null) return;
-                    Object listener = ReflectHelper.getObjectField(actionBar, cbField);
-                    if (listener != null) {
-                        hookOnItemClick(listener.getClass());
-                    }
-                } catch (Throwable t) {
-                    Logger.e(t);
-                }
-            }
-        });
-    }
-
-    private static void hookOnItemClick(Class<?> listenerCls) {
-        if (listenerCls == null || !HOOKED_LISTENERS.add(listenerCls)) return;
-        String methodName = Obfuscate.getMethodName("ActionBar$ActionBarMenuOnItemClick", "onItemClick");
-        Method m = ReflectHelper.findMethodInHierarchy(listenerCls, methodName, int.class);
-        if (m == null && !"onItemClick".equals(methodName)) {
-            m = ReflectHelper.findMethodInHierarchy(listenerCls, "onItemClick", int.class);
-        }
-        if (m == null) return;
-
-        HMethod.hookMethod(m, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Integer)) {
-                    return;
-                }
-                int itemId = (Integer) param.args[0];
-                if (itemId != ID_AI_CATCHUP) return;
-                param.setResult(null);
-
-                Object chatFrag = resolveEnclosingChatActivity(param.thisObject);
-                if (chatFrag == null && lastActiveChatFragRef != null) {
-                    chatFrag = lastActiveChatFragRef.get();
-                }
-                if (chatFrag == null) return;
-
-                ChatActivity chat = new ChatActivity(chatFrag);
-                final Object finalChat = chatFrag;
-                final int acc = chat.getCurrentAccount();
-                final long did = chat.getDialogId();
-                MAIN.post(() -> openCatchupSheet(Utils.getCurrentActivity(), finalChat, acc, did, false));
-            }
-        });
     }
 
     private static void hookUnreadDividerCell() {
@@ -235,7 +162,7 @@ public final class AiChatCatchupHooks {
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
         EXECUTOR.execute(() -> {
             ChatContextCollector.UnreadInfo unread = ChatContextCollector.queryUnreadInfo(account, dialogId);
-            MAIN.post(() -> {
+            MainHandlerHolder.INSTANCE.post(() -> {
                 Activity a = actRef.get();
                 if (a != null && !a.isFinishing()) {
                     showCatchupConfigSheet(a, chatRef.get(), account, dialogId, unread, preferUnread);
@@ -381,7 +308,7 @@ public final class AiChatCatchupHooks {
                             account, dialogId, range, ChatContextCollector.DEFAULT_MAX_CHARS);
 
             if (batch.entries.isEmpty() || TextUtils.isEmpty(batch.formattedTranscript)) {
-                MAIN.post(() -> {
+                MainHandlerHolder.INSTANCE.post(() -> {
                     Activity a = actRef.get();
                     if (a != null && !a.isFinishing()) {
                         Toast.makeText(a, Translator.get(Keys.AiCatchupNoMessages), Toast.LENGTH_SHORT).show();
@@ -398,7 +325,7 @@ public final class AiChatCatchupHooks {
             String chipLabel = String.format(Locale.US, Translator.get(Keys.AiContextChipMessages),
                     batch.entries.size(), estKTokens);
 
-            MAIN.post(() -> {
+            MainHandlerHolder.INSTANCE.post(() -> {
                 Activity a = actRef.get();
                 if (a == null || a.isFinishing()) return;
                 Object frag = chatRef.get();
@@ -422,20 +349,6 @@ public final class AiChatCatchupHooks {
                 AiResponseSheet.show(a, spec);
             });
         });
-    }
-
-    private static Object resolveEnclosingChatActivity(Object listener) {
-        if (listener == null) return null;
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls == null) return null;
-        try {
-            for (Field f : listener.getClass().getDeclaredFields()) {
-                f.setAccessible(true);
-                Object v = f.get(listener);
-                if (v != null && chatCls.isInstance(v)) return v;
-            }
-        } catch (Throwable ignored) {}
-        return null;
     }
 
     private static TextView createChoiceChip(

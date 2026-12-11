@@ -43,7 +43,6 @@ import com.magiii.televipnext.features.messages.ForwardedMessageDate;
 import com.magiii.televipnext.features.messages.KeywordHighlightConfig;
 import com.magiii.televipnext.features.messages.KeywordHighlightHooks;
 import com.magiii.televipnext.features.messages.MessageMenuConfig;
-import com.magiii.televipnext.features.messages.MessageMenuHooks;
 import com.magiii.televipnext.features.messages.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.RevealSpoilers;
@@ -387,7 +386,7 @@ public class ConfigManager {
         autoSplitLongMessages = new ConfigItem(ConfigItem.TEXT, Keys.AutoSplitLongMessages, AutoSplitConfig.isEnabled(), AutoSplitHooks::init);
         built.add(autoSplitLongMessages);
 
-        built.add(new ConfigItem(ConfigItem.TEXT, Keys.MessageContextMenu, MessageMenuConfig.isEnabled(), MessageMenuHooks::init));
+        built.add(new ConfigItem(ConfigItem.TEXT, Keys.MessageContextMenu, MessageMenuConfig.isEnabled(), null));
         built.add(new ConfigItem(ConfigItem.TEXT, Keys.KeywordHighlight, KeywordHighlightConfig.isEnabled(), KeywordHighlightHooks::init));
         built.add(new ConfigItem(ConfigItem.TEXT, Keys.AutoReply, AutoReplyConfig.isEnabled(), AutoReplyHooks::init));
 

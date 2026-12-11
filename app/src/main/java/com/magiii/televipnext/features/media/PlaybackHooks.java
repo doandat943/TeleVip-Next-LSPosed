@@ -57,7 +57,6 @@ public final class PlaybackHooks {
     private static final String PREF_ORIG_COMPRESS_VIDEO2 = "televipnext_orig_compress_video2";
 
     private static volatile boolean initialized = false;
-    private static volatile WeakReference<Object> lastAudioMsgObjRef;
     private static final ThreadLocal<List<Object>> SEQUENTIAL_DEFERRED_TAIL = new ThreadLocal<>();
 
     private static final ExecutorService LYRICS_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
@@ -79,7 +78,6 @@ public final class PlaybackHooks {
             hookMediaController();
             hookPhotoViewer();
             hookDownloadController();
-            hookLyricsMessageMenu();
             hookVolumeKeyKeepMuted();
             hookVoiceFullPlayer();
             hookBestQualityMediaDefault();
@@ -224,78 +222,20 @@ public final class PlaybackHooks {
         }
     }
 
-    private static void hookLyricsMessageMenu() {
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls == null) return;
+    public static boolean isLyricsAvailable(Object rawMsgObj) {
+        PlaybackConfig.State cfg = PlaybackConfig.load();
+        return cfg.enabled && cfg.enableLyricsLookup
+                && rawMsgObj != null && extractAudioTitleAndArtist(rawMsgObj) != null;
+    }
 
-        String fillMenu = Obfuscate.getMethodName("ChatActivity", "fillMessageMenu");
-        XposedCompat.hookAllMethods(chatCls, fillMenu, new BaseMethodHook() {
-            @Override
-            @SuppressWarnings("unchecked")
-            protected void afterMethod(MethodHookParam param) {
-                PlaybackConfig.State cfg = PlaybackConfig.load();
-                if (!cfg.enabled || !cfg.enableLyricsLookup) return;
-                try {
-                    Object rawMsgObj = extractSelectedMsgObj(param);
-                    if (rawMsgObj == null) return;
-                    String[] trackMeta = extractAudioTitleAndArtist(rawMsgObj);
-                    if (trackMeta == null) return;
-
-                    List<ArrayList<?>> allLists = new ArrayList<>();
-                    if (param.args != null) {
-                        for (Object arg : param.args) {
-                            if (arg instanceof ArrayList) allLists.add((ArrayList<?>) arg);
-                        }
-                    }
-                    ArrayList<CharSequence> items = null;
-                    ArrayList<Integer> icons = null;
-                    ArrayList<Integer> options = null;
-                    List<ArrayList<Integer>> intLists = new ArrayList<>();
-                    for (ArrayList<?> list : allLists) {
-                        Object first = list.isEmpty() ? null : list.get(0);
-                        if (first instanceof CharSequence && items == null) {
-                            items = (ArrayList<CharSequence>) list;
-                        } else if (first instanceof Integer) {
-                            intLists.add((ArrayList<Integer>) list);
-                        }
-                    }
-                    if (items == null) return;
-                    for (ArrayList<Integer> il : intLists) {
-                        boolean looksRes = false;
-                        for (Integer v : il) {
-                            if (v != null && v > 0x01000000) { looksRes = true; break; }
-                        }
-                        if (looksRes) icons = il;
-                        else if (options == null) options = il;
-                    }
-                    if (options == null || options.contains(OPTION_VIEW_LYRICS)) return;
-                    lastAudioMsgObjRef = new WeakReference<>(rawMsgObj);
-                    items.add(Translator.get(Keys.PlaybackViewLyrics));
-                    options.add(OPTION_VIEW_LYRICS);
-                    if (icons != null) {
-                        icons.add(SettingsIconResolver.resolveDrawableId("msg_media", "msg_info"));
-                    }
-                } catch (Throwable ignored) {}
-            }
-        });
-
-        String procOpt = Obfuscate.getMethodName("ChatActivity", "processSelectedOption");
-        XposedCompat.hookAllMethods(chatCls, procOpt, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Integer)) return;
-                if ((Integer) param.args[0] != OPTION_VIEW_LYRICS) return;
-                param.setResult(null);
-                Object msgObj = lastAudioMsgObjRef != null ? lastAudioMsgObjRef.get() : null;
-                if (msgObj == null) return;
-                String[] meta = extractAudioTitleAndArtist(msgObj);
-                if (meta == null) return;
-                Activity act = Utils.getCurrentActivity();
-                if (act == null || act.isFinishing()) return;
-                long msgDateSec = extractMessageDateSeconds(msgObj);
-                MainHandlerHolder.INSTANCE.post(() -> openLyricsSheet(act, meta[0], meta[1], msgDateSec));
-            }
-        });
+    public static void openLyricsForMessage(Object rawMsgObj) {
+        if (rawMsgObj == null) return;
+        String[] meta = extractAudioTitleAndArtist(rawMsgObj);
+        if (meta == null) return;
+        Activity act = Utils.getCurrentActivity();
+        if (act == null || act.isFinishing()) return;
+        long msgDateSec = extractMessageDateSeconds(rawMsgObj);
+        MainHandlerHolder.INSTANCE.post(() -> openLyricsSheet(act, meta[0], meta[1], msgDateSec));
     }
 
     private static void openLyricsSheet(Activity activity, String title, String artist, long msgDateSec) {
@@ -374,16 +314,6 @@ public final class PlaybackHooks {
                 });
             });
         });
-    }
-
-    private static Object extractSelectedMsgObj(BaseMethodHook.MethodHookParam param) {
-        if (param.args != null) {
-            Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
-            for (Object a : param.args) {
-                if (msgObjCls != null && msgObjCls.isInstance(a)) return a;
-            }
-        }
-        return MappedReflect.getObject(param.thisObject, "ChatActivity", "selectedObject");
     }
 
     private static String[] extractAudioTitleAndArtist(Object rawMsgObj) {

@@ -43,7 +43,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class SecretMediaMarkViewed {
 
-    private static final int OPTION_MARK_SECRET_VIEWED = 8353902;
+    public static final int OPTION_MARK_SECRET_VIEWED = 8353902;
     private static final String PREFS_NAME = "TeleVipNext_SecretMediaState";
     private static final String KEY_TRACKED = "tracked_keys";
     private static final String KEY_MARKED = "marked_keys";
@@ -57,12 +57,6 @@ public class SecretMediaMarkViewed {
     private static final LinkedHashSet<String> markedViewedKeys = new LinkedHashSet<>();
     private static final Set<Integer> protectedLocalMids = ConcurrentHashMap.newKeySet();
 
-    private static volatile int lastMenuAccount = 0;
-    private static volatile long lastMenuDialogId = 0L;
-    private static volatile int lastMenuMsgId = 0;
-    private static volatile long lastMenuRandomId = 0L;
-    private static volatile WeakReference<Object> lastMenuRawMsg = new WeakReference<>(null);
-
     public static void init() {
         try {
             if (isEnable) return;
@@ -70,149 +64,41 @@ public class SecretMediaMarkViewed {
 
             PreventMedia.ensureSecretCleanupHooksInstalled();
             ensureStateLoaded();
-
-            Class<?> chatActivityClass = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY);
-            if (chatActivityClass == null) return;
-
-            String fillMenuMethod = Obfuscate.getMethodName("ChatActivity", "fillMessageMenu");
-            XposedCompat.hookAllMethods(chatActivityClass, fillMenuMethod, new BaseMethodHook() {
-                @Override
-                @SuppressWarnings("unchecked")
-                protected void afterMethod(MethodHookParam param) {
-                    try {
-                        if (!isFeatureActive()) return;
-                        Object rawMsgObj = extractSelectedMessageObject(param);
-                        if (rawMsgObj == null) return;
-
-                        MessageObject messageObject = new MessageObject(rawMsgObj);
-                        TLRPC.Message message = messageObject.getMessageOwner();
-                        if (message == null || message.get_Message() == null) return;
-
-                        Object rawMsg = message.get_Message();
-                        int msgId = message.getId();
-                        long dialogId = messageObject.getDialogId();
-                        long randomId = getRandomId(rawMsg);
-                        int account = UserConfig.getSelectedAccount();
-                        boolean out = isOutMessage(rawMsg);
-                        boolean emptyMedia = isEmptyMedia(rawMsg);
-                        boolean hasTtl = SecretMediaSave.hasSecretTtl(rawMsg);
-                        boolean tracked = isTrackedSecretMedia(account, dialogId, msgId);
-                        boolean marked = isMarkedViewed(account, dialogId, msgId);
-
-                        if (!isEligibleForMarkViewed(dialogId, msgId, randomId, out, emptyMedia, hasTtl, tracked, marked)) {
-                            return;
-                        }
-
-                        List<ArrayList<?>> allLists = new ArrayList<>();
-                        if (param.args != null) {
-                            for (Object arg : param.args) {
-                                if (arg instanceof ArrayList) {
-                                    allLists.add((ArrayList<?>) arg);
-                                }
-                            }
-                        }
-                        if (allLists.size() < 2) return;
-
-                        ArrayList<CharSequence> items = null;
-                        ArrayList<Integer> icons = null;
-                        ArrayList<Integer> options = null;
-                        List<ArrayList<Integer>> intLists = new ArrayList<>();
-
-                        for (ArrayList<?> list : allLists) {
-                            Object first = firstNonNull(list);
-                            if (first instanceof CharSequence) {
-                                if (items == null) items = (ArrayList<CharSequence>) list;
-                            } else if (first instanceof Integer) {
-                                intLists.add((ArrayList<Integer>) list);
-                            }
-                        }
-                        if (items == null) return;
-
-                        for (ArrayList<Integer> intList : intLists) {
-                            if (hasResourceId(intList)) {
-                                icons = intList;
-                            } else if (options == null) {
-                                options = intList;
-                            }
-                        }
-                        if (options == null) {
-                            for (ArrayList<Integer> intList : intLists) {
-                                if (intList != icons) {
-                                    options = intList;
-                                    break;
-                                }
-                            }
-                        }
-                        if (options == null || options.contains(OPTION_MARK_SECRET_VIEWED)) return;
-
-                        lastMenuAccount = account;
-                        lastMenuDialogId = dialogId;
-                        lastMenuMsgId = msgId;
-                        lastMenuRandomId = randomId;
-                        lastMenuRawMsg = new WeakReference<>(rawMsg);
-
-                        items.add(Translator.get(Keys.MarkAsViewed));
-                        options.add(OPTION_MARK_SECRET_VIEWED);
-                        if (icons != null) {
-                            int iconId = resolveViewedIconResId(icons);
-                            icons.add(iconId);
-                        }
-                    } catch (Throwable t) {
-                        Logger.e(t);
-                    }
-                }
-            });
-
-            String processOptionMethod = Obfuscate.getMethodName("ChatActivity", "processSelectedOption");
-            XposedCompat.hookAllMethods(chatActivityClass, processOptionMethod, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    try {
-                        if (!isFeatureActive()) return;
-                        if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Integer)) {
-                            return;
-                        }
-                        if ((Integer) param.args[0] != OPTION_MARK_SECRET_VIEWED) return;
-
-                        param.setResult(null);
-
-                        int account = UserConfig.getSelectedAccount();
-                        long dialogId = 0L;
-                        int msgId = 0;
-                        long randomId = 0L;
-                        Object rawMsg = null;
-
-                        try {
-                            MessageObject selected = new ChatActivity(param.thisObject).getSelectedObject();
-                            if (selected != null && selected.getMessageObject() != null) {
-                                TLRPC.Message message = selected.getMessageOwner();
-                                if (message != null && message.get_Message() != null) {
-                                    rawMsg = message.get_Message();
-                                    msgId = message.getId();
-                                    dialogId = selected.getDialogId();
-                                    randomId = getRandomId(rawMsg);
-                                }
-                            }
-                        } catch (Throwable ignored) {}
-
-                        if (msgId == 0 && lastMenuMsgId != 0) {
-                            account = lastMenuAccount;
-                            dialogId = lastMenuDialogId;
-                            msgId = lastMenuMsgId;
-                            randomId = lastMenuRandomId;
-                            rawMsg = lastMenuRawMsg.get();
-                        }
-                        if (msgId == 0) return;
-
-                        handleMarkAsViewedRequest(account, dialogId, msgId, randomId, rawMsg);
-                    } catch (Throwable t) {
-                        Logger.e(t);
-                    }
-                }
-            });
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    public static boolean isEligibleForMessage(Object rawMsgObj, int account) {
+        if (!isFeatureActive() || rawMsgObj == null) return false;
+        MessageObject messageObject = new MessageObject(rawMsgObj);
+        TLRPC.Message message = messageObject.getMessageOwner();
+        if (message == null || message.get_Message() == null) return false;
+
+        Object rawMsg = message.get_Message();
+        int msgId = message.getId();
+        long dialogId = messageObject.getDialogId();
+        long randomId = getRandomId(rawMsg);
+        boolean out = isOutMessage(rawMsg);
+        boolean emptyMedia = isEmptyMedia(rawMsg);
+        boolean hasTtl = SecretMediaSave.hasSecretTtl(rawMsg);
+        boolean tracked = isTrackedSecretMedia(account, dialogId, msgId);
+        boolean marked = isMarkedViewed(account, dialogId, msgId);
+        return isEligibleForMarkViewed(dialogId, msgId, randomId, out, emptyMedia, hasTtl, tracked, marked);
+    }
+
+    public static void executeMarkAsViewed(Object rawMsgObj, int account) {
+        if (!isFeatureActive() || rawMsgObj == null) return;
+        MessageObject messageObject = new MessageObject(rawMsgObj);
+        TLRPC.Message message = messageObject.getMessageOwner();
+        if (message == null || message.get_Message() == null) return;
+
+        Object rawMsg = message.get_Message();
+        int msgId = message.getId();
+        if (msgId == 0) return;
+        long dialogId = messageObject.getDialogId();
+        long randomId = getRandomId(rawMsg);
+        handleMarkAsViewedRequest(account, dialogId, msgId, randomId, rawMsg);
     }
 
     private static void handleMarkAsViewedRequest(
@@ -468,7 +354,7 @@ public class SecretMediaMarkViewed {
         return null;
     }
 
-    private static boolean isFeatureActive() {
+    public static boolean isFeatureActive() {
         return (ConfigManager.preventMedia != null && ConfigManager.preventMedia.isEnable())
                 || (ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable());
     }

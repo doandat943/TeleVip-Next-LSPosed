@@ -2,7 +2,6 @@ package com.magiii.televipnext.features.ai;
 
 import com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks;
 import com.magiii.televipnext.features.ai.hooks.AiComposerCopilotHooks;
-import com.magiii.televipnext.features.ai.hooks.AiMessageMenuHooks;
 import com.magiii.televipnext.features.ai.hooks.AiPhotoViewerHooks;
 import com.magiii.televipnext.features.ai.hooks.AiVoiceSttHooks;
 import com.magiii.televipnext.features.ai.hooks.NativeTelegramAiHooks;
@@ -25,7 +24,6 @@ public final class AiFeatureBootstrap {
 
         safeInit(AiWebSearchClient::init);
         safeInit(AiMcpClient::init);
-        safeInit(AiMessageMenuHooks::init);
         safeInit(AiChatCatchupHooks::init);
         safeInit(NativeTelegramAiHooks::init);
         safeInit(AiVoiceSttHooks::init);

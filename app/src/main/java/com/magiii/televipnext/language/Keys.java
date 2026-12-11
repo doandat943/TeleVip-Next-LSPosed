@@ -1929,11 +1929,35 @@ public class Keys {
     public static final String MsgMenuSendSilently = "MsgMenuSendSilently";
     public static final String MsgMenuSendSilentlyDesc = "MsgMenuSendSilentlyDesc";
 
-    // Unread Pinning, AI Context Filter & Voice STT Guard
+    // Unread Pinning, Linked Channel, AI Context Filter & Voice STT Guard
     public static final String ChatListUxPinUnreadTop = "ChatListUxPinUnreadTop";
     public static final String ChatListUxPinUnreadTopDesc = "ChatListUxPinUnreadTopDesc";
+    public static final String GoToLinkedChannel = "GoToLinkedChannel";
     public static final String AiContextFilterAll = "AiContextFilterAll";
     public static final String AiContextFilterSender = "AiContextFilterSender";
     public static final String AiVoiceAnthropicUnsupported = "AiVoiceAnthropicUnsupported";
     public static final String AiVoiceAnthropicNote = "AiVoiceAnthropicNote";
+
+    // Unified Menus & Shortcuts Hub
+    public static final String MenuHubData = "MenuHubData";
+    public static final String MenuHubChatTools = "MenuHubChatTools";
+    public static final String MenuHubMessageActions = "MenuHubMessageActions";
+    public static final String MenuHubTabChat = "MenuHubTabChat";
+    public static final String MenuHubTabMessage = "MenuHubTabMessage";
+    public static final String MenuHubLayoutMode = "MenuHubLayoutMode";
+    public static final String MenuHubModeHub = "MenuHubModeHub";
+    public static final String MenuHubModeFlat = "MenuHubModeFlat";
+    public static final String MenuHubPlacePin = "MenuHubPlacePin";
+    public static final String MenuHubPinned = "MenuHubPinned";
+    public static final String MenuHubInlinePinHint = "MenuHubInlinePinHint";
+    public static final String MenuHubResetPins = "MenuHubResetPins";
+    public static final String MenuHubGroupPrivacy = "MenuHubGroupPrivacy";
+    public static final String MenuHubGroupNavigation = "MenuHubGroupNavigation";
+    public static final String MenuHubGroupTools = "MenuHubGroupTools";
+    public static final String MenuHubGroupSaveForward = "MenuHubGroupSaveForward";
+    public static final String MenuHubGroupAiFilter = "MenuHubGroupAiFilter";
+    public static final String MenuHubGroupInspect = "MenuHubGroupInspect";
+    public static final String MenuHubCustomize = "MenuHubCustomize";
+    public static final String MenuHubSummaryHub = "MenuHubSummaryHub";
+    public static final String MenuHubSummaryFlat = "MenuHubSummaryFlat";
 }

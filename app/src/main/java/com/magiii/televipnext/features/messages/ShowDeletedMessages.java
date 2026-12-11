@@ -52,30 +52,17 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 public class ShowDeletedMessages {
 
     public static final int FLAG_DELETED = 1 << 31;
-    private static final int OPTION_LOCAL_DELETE = 99989;
-    private static final int OPTION_DELETED_INFO = 99990;
+    public static final int OPTION_LOCAL_DELETE = 99989;
+    public static final int OPTION_DELETED_INFO = 99990;
     // Signed byte range (-128..-2) required for Telegram 13.4+ R8 ActionBarMenuItem$Item.id
     private static final int ID_CHAT_MENU_VAULT = -120;
-    private static final int RED_DELETE_COLOR = 0xFFFF453A;
 
     private static volatile long allowDeleteUntilMs = 0L;
     private static final ConcurrentHashMap<Integer, Long> allowedLocalDeleteIds = new ConcurrentHashMap<>();
-    private static final Set<Class<?>> HOOKED_HEADER_CLICK_CLASSES =
-            Collections.newSetFromMap(new ConcurrentHashMap<>());
     private static volatile Field cachedFragmentArgsBundleField;
     private static volatile boolean fragmentArgsScanned;
     private static boolean hooksInstalled = false;
-    private static boolean menuHooksInstalled = false;
-    private static boolean chatVaultHeaderHookInstalled = false;
     private static boolean ttlPrunedOnStartup = false;
-
-    private static long lastMenuDialogId = 0L;
-    private static long lastMenuChannelId = 0L;
-    private static int lastMenuMsgId = 0;
-    private static long lastMenuSenderId = 0L;
-    private static String lastMenuText = "";
-    private static String lastMenuMedia = "";
-    private static long lastMenuSentAtSec = 0L;
 
     public static void allowLocalDeleteFor(long durationMs) {
         long target = System.currentTimeMillis() + Math.max(0L, durationMs);
@@ -682,194 +669,68 @@ public class ShowDeletedMessages {
     }
 
     /**
-     * Installs ChatActivity menu hooks so any locally retained FLAG_DELETED message can be removed locally.
+     * Initializes modifier and Vault caches required by deleted message actions.
      */
     public static void initMenuHooks() {
         if (!MessageTimeModifier.loaded) {
             MessageTimeModifier.init();
         }
         VaultDatabase.warmCacheAsync();
-        if (menuHooksInstalled) return;
-        menuHooksInstalled = true;
+    }
 
-        try {
-            Class<?> chatActivityClass = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY);
-            if (chatActivityClass == null) return;
+    public static boolean isVaultMenuAvailable() {
+        return isAnyScopeEnabled()
+                || (ConfigManager.saveEditsHistory != null && ConfigManager.saveEditsHistory.isEnable());
+    }
 
-            String fillMenuMethod = Obfuscate.getMethodName("ChatActivity", "fillMessageMenu");
-            XposedCompat.hookAllMethods(chatActivityClass, fillMenuMethod, new BaseMethodHook() {
-                @Override
-                @SuppressWarnings("unchecked")
-                protected void afterMethod(MethodHookParam param) {
-                    try {
-                        Object rawMsgObj = extractSelectedMessageObject(param);
-                        if (rawMsgObj == null) return;
+    public static boolean isDeletedMessage(Object rawMsgObj) {
+        if (rawMsgObj == null) return false;
+        MessageObject messageObject = new MessageObject(rawMsgObj);
+        TLRPC.Message message = messageObject.getMessageOwner();
+        return message != null && message.get_Message() != null
+                && (message.getFlags() & FLAG_DELETED) != 0 && message.getId() > 0;
+    }
 
-                        MessageObject messageObject = new MessageObject(rawMsgObj);
-                        TLRPC.Message message = messageObject.getMessageOwner();
-                        if (message == null || message.get_Message() == null) return;
-                        if ((message.getFlags() & FLAG_DELETED) == 0) return;
+    public static void openDeletedInfoForMessage(Object rawMsgObj, int account) {
+        if (rawMsgObj == null) return;
+        MessageObject messageObject = new MessageObject(rawMsgObj);
+        TLRPC.Message message = messageObject.getMessageOwner();
+        if (message == null || message.get_Message() == null || message.getId() <= 0) return;
+        long dialogId = resolveDialogId(messageObject, message.get_Message());
+        long channelId = resolveChannelId(message.get_Message());
+        long senderId = resolveSenderId(message.get_Message(), dialogId);
+        String text = message.getMessage() != null ? message.getMessage() : "";
+        String media = MessageStorage.describeMessageMedia(message.get_Message());
+        long sentAtSec = message.getDate();
 
-                        int msgId = message.getId();
-                        if (msgId <= 0) return;
-
-                        List<ArrayList<?>> allLists = new ArrayList<>();
-                        if (param.args != null) {
-                            for (Object arg : param.args) {
-                                if (arg instanceof ArrayList) {
-                                    allLists.add((ArrayList<?>) arg);
-                                }
-                            }
-                        }
-                        if (allLists.size() < 2) return;
-
-                        ArrayList<CharSequence> items = null;
-                        ArrayList<Integer> icons = null;
-                        ArrayList<Integer> options = null;
-                        List<ArrayList<Integer>> intLists = new ArrayList<>();
-
-                        for (ArrayList<?> list : allLists) {
-                            Object first = firstNonNull(list);
-                            if (first instanceof CharSequence) {
-                                if (items == null) items = (ArrayList<CharSequence>) list;
-                            } else if (first instanceof Integer) {
-                                intLists.add((ArrayList<Integer>) list);
-                            }
-                        }
-                        if (items == null) return;
-
-                        for (ArrayList<Integer> intList : intLists) {
-                            if (hasResourceId(intList)) {
-                                icons = intList;
-                            } else if (options == null) {
-                                options = intList;
-                            }
-                        }
-                        if (options == null) {
-                            for (ArrayList<Integer> intList : intLists) {
-                                if (intList != icons) {
-                                    options = intList;
-                                    break;
-                                }
-                            }
-                        }
-                        if (options == null || options.contains(OPTION_LOCAL_DELETE)) return;
-
-                        lastMenuDialogId = resolveDialogId(messageObject, message.get_Message());
-                        lastMenuChannelId = resolveChannelId(message.get_Message());
-                        lastMenuMsgId = msgId;
-                        lastMenuSenderId = resolveSenderId(message.get_Message(), lastMenuDialogId);
-                        lastMenuText = message.getMessage() != null ? message.getMessage() : "";
-                        lastMenuMedia = MessageStorage.describeMessageMedia(message.get_Message());
-                        lastMenuSentAtSec = message.getDate();
-
-                        if (!options.contains(OPTION_DELETED_INFO)) {
-                            items.add(Translator.get(Keys.DeletedMessageInfo));
-                            options.add(OPTION_DELETED_INFO);
-                            if (icons != null) {
-                                icons.add(resolveInfoIconResId(icons));
-                            }
-                        }
-
-                        String label = Translator.get(Keys.DeleteLocally);
-                        SpannableString redLabel = new SpannableString(label);
-                        redLabel.setSpan(new ForegroundColorSpan(RED_DELETE_COLOR), 0, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                        items.add(redLabel);
-                        options.add(OPTION_LOCAL_DELETE);
-                        if (icons != null) {
-                            icons.add(resolveDeleteIconResId(icons));
-                        }
-                    } catch (Throwable t) {
-                        Logger.e(t);
-                    }
-                }
-            });
-
-            String processOptionMethod = Obfuscate.getMethodName("ChatActivity", "processSelectedOption");
-            XposedCompat.hookAllMethods(chatActivityClass, processOptionMethod, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    try {
-                        if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Integer)) {
-                            return;
-                        }
-                        int opt = (Integer) param.args[0];
-                        if (opt != OPTION_LOCAL_DELETE && opt != OPTION_DELETED_INFO) return;
-
-                        long dialogId = 0L;
-                        long channelId = 0L;
-                        int msgId = 0;
-                        long senderId = 0L;
-                        String text = "";
-                        String media = "";
-                        long sentAtSec = 0L;
-
-                        try {
-                            MessageObject selected = new ChatActivity(param.thisObject).getSelectedObject();
-                            if (selected != null && selected.getMessageObject() != null) {
-                                TLRPC.Message message = selected.getMessageOwner();
-                                if (message != null && message.get_Message() != null && message.getId() > 0) {
-                                    msgId = message.getId();
-                                    dialogId = resolveDialogId(selected, message.get_Message());
-                                    channelId = resolveChannelId(message.get_Message());
-                                    senderId = resolveSenderId(message.get_Message(), dialogId);
-                                    text = message.getMessage() != null ? message.getMessage() : "";
-                                    media = MessageStorage.describeMessageMedia(message.get_Message());
-                                    sentAtSec = message.getDate();
-                                }
-                            }
-                        } catch (Throwable ignored) {}
-
-                        if (msgId <= 0) {
-                            dialogId = lastMenuDialogId;
-                            channelId = lastMenuChannelId;
-                            msgId = lastMenuMsgId;
-                            senderId = lastMenuSenderId;
-                            text = lastMenuText;
-                            media = lastMenuMedia;
-                            sentAtSec = lastMenuSentAtSec;
-                        }
-                        if (msgId <= 0) return;
-
-                        param.setResult(null);
-                        int account = UserConfig.getSelectedAccount();
-                        if (opt == OPTION_DELETED_INFO) {
-                            Context ctx = Utils.getCurrentActivity();
-                            if (ctx == null) ctx = ApplicationLoaderHook.getApplicationContext();
-                            if (ctx != null) {
-                                DeletedMessageDetailsSheet.show(
-                                        ctx, account, dialogId, channelId, msgId,
-                                        senderId, text, media, sentAtSec);
-                            }
-                            return;
-                        }
-
-                        MessageStorage.deleteLocalMessage(
-                                MessagesStorage.getInstance(account), dialogId, channelId, msgId, null);
-                    } catch (Throwable t) {
-                        Logger.e(t);
-                    }
-                }
-            });
-
-            initChatVaultHeaderHook(chatActivityClass);
-        } catch (Throwable t) {
-            Logger.e(t);
+        Context ctx = Utils.getCurrentActivity();
+        if (ctx == null) ctx = ApplicationLoaderHook.getApplicationContext();
+        if (ctx != null) {
+            DeletedMessageDetailsSheet.show(
+                    ctx, account, dialogId, channelId, message.getId(),
+                    senderId, text, media, sentAtSec);
         }
     }
 
-    /**
-     * Ensures the ChatActivity 3-dot overflow menu exposes the centralized Vault shortcut
-     * even when only Edit History is enabled (or when native anti-delete is active).
-     */
-    public static void initChatVaultHeaderHook() {
-        try {
-            Class<?> chatActivityClass = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY);
-            if (chatActivityClass != null) {
-                initChatVaultHeaderHook(chatActivityClass);
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
+    public static void deleteMessageLocally(Object rawMsgObj, int account) {
+        if (rawMsgObj == null) return;
+        MessageObject messageObject = new MessageObject(rawMsgObj);
+        TLRPC.Message message = messageObject.getMessageOwner();
+        if (message == null || message.get_Message() == null || message.getId() <= 0) return;
+        long dialogId = resolveDialogId(messageObject, message.get_Message());
+        long channelId = resolveChannelId(message.get_Message());
+        MessageStorage.deleteLocalMessage(
+                MessagesStorage.getInstance(account), dialogId, channelId, message.getId(), null);
+    }
+
+    public static void openVaultForChat(Object chatFrag) {
+        if (chatFrag == null) return;
+        long dialogId = extractChatActivityDialogId(chatFrag);
+        int account = UserConfig.getSelectedAccount();
+        String title = dialogId != 0L ? MessageStorage.resolvePeerTitleForAccount(account, dialogId) : "";
+        Activity act = Utils.getCurrentActivity();
+        if (act != null && !act.isFinishing()) {
+            VaultSheet.showForChat(act, dialogId, title, chatFrag);
         }
     }
 
@@ -981,102 +842,6 @@ public class ShowDeletedMessages {
         });
     }
 
-    private static void initChatVaultHeaderHook(Class<?> chatActivityClass) {
-        if (chatActivityClass == null || chatVaultHeaderHookInstalled) return;
-        chatVaultHeaderHookInstalled = true;
-        String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
-        Method createViewMethod = ReflectHelper.findMethodInHierarchy(chatActivityClass, createViewName, Context.class);
-        if (createViewMethod == null) {
-            chatVaultHeaderHookInstalled = false;
-            return;
-        }
-
-        HMethod.hookMethod(createViewMethod, new BaseMethodHook() {
-            @Override
-            protected void afterMethod(MethodHookParam param) {
-                try {
-                    boolean showVault = isAnyScopeEnabled()
-                            || (ConfigManager.saveEditsHistory != null && ConfigManager.saveEditsHistory.isEnable());
-                    if (!showVault) return;
-                    ChatActivity chat = new ChatActivity(param.thisObject);
-                    ActionBarMenuItem headerItem = chat.getHeaderItem();
-                    if (headerItem.getActionBarMenuItem() != null) {
-                        headerItem.lazilyAddSubItem(
-                                ID_CHAT_MENU_VAULT,
-                                resolveVaultIconResId(),
-                                Translator.get(Keys.VaultTitle));
-                    }
-                    Object actionBar = chat.getActionBar();
-                    if (actionBar == null) return;
-                    String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
-                    if (ReflectHelper.findFieldIfExists(actionBar.getClass(), cbField) == null) return;
-                    Object listener = ReflectHelper.getObjectField(actionBar, cbField);
-                    if (listener != null) {
-                        hookHeaderMenuClick(listener.getClass());
-                    }
-                } catch (Throwable ignored) {}
-            }
-        });
-    }
-
-    private static int resolveVaultIconResId() {
-        int id = SettingsIconResolver.resolveDrawableId("msg_archive", "msg_saved", "msg_log", "msg_delete");
-        return id != 0 ? id : SettingsIconResolver.getIconSettings();
-    }
-
-    private static void hookHeaderMenuClick(Class<?> listenerCls) {
-        if (listenerCls == null || !HOOKED_HEADER_CLICK_CLASSES.add(listenerCls)) return;
-        String onItemClickName = Obfuscate.getMethodName("ActionBar$ActionBarMenuOnItemClick", "onItemClick");
-        Method m = ReflectHelper.findMethodInHierarchy(listenerCls, onItemClickName, int.class);
-        if (m == null) {
-            HOOKED_HEADER_CLICK_CLASSES.remove(listenerCls);
-            return;
-        }
-        HMethod.hookMethod(m, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                try {
-                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) return;
-                    if ((Integer) param.args[0] != ID_CHAT_MENU_VAULT) return;
-                    Object outerChat = resolveOuterChatActivity(param.thisObject);
-                    if (outerChat == null) return;
-                    param.setResult(null);
-
-                    long dialogId = extractChatActivityDialogId(outerChat);
-                    int account = UserConfig.getSelectedAccount();
-                    String title = dialogId != 0L ? MessageStorage.resolvePeerTitleForAccount(account, dialogId) : "";
-                    Activity act = Utils.getCurrentActivity();
-                    if (act != null && !act.isFinishing()) {
-                        VaultSheet.showForChat(act, dialogId, title, outerChat);
-                    }
-                } catch (Throwable t) {
-                    Logger.e(t);
-                }
-            }
-        });
-    }
-
-    private static Object resolveOuterChatActivity(Object listener) {
-        if (listener == null) return null;
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls == null) return null;
-        for (Class<?> c = listener.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers())) continue;
-                Class<?> ft = f.getType();
-                if (ft.isPrimitive()) continue;
-                if (chatCls.isAssignableFrom(ft) || ft.isAssignableFrom(chatCls)) {
-                    try {
-                        f.setAccessible(true);
-                        Object v = f.get(listener);
-                        if (chatCls.isInstance(v)) return v;
-                    } catch (Throwable ignored) {}
-                }
-            }
-        }
-        return null;
-    }
-
     public static long extractChatActivityDialogId(Object chatActivity) {
         if (chatActivity == null) return 0L;
         try {
@@ -1141,21 +906,6 @@ public class ShowDeletedMessages {
         return v instanceof Number ? ((Number) v).longValue() : 0L;
     }
 
-    private static Object extractSelectedMessageObject(BaseMethodHook.MethodHookParam param) {
-        if (param.args != null && param.args.length > 0 && param.args[0] != null) {
-            Class<?> moClass = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
-            if (moClass == null || moClass.isInstance(param.args[0])) {
-                return param.args[0];
-            }
-        }
-        try {
-            MessageObject selected = new ChatActivity(param.thisObject).getSelectedObject();
-            return selected != null ? selected.getMessageObject() : null;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
     private static long resolveDialogId(MessageObject messageObject, Object rawMsg) {
         try {
             long did = messageObject.getDialogId();
@@ -1199,37 +949,6 @@ public class ShowDeletedMessages {
             }
         } catch (Throwable ignored) {}
         return dialogId > 0L ? dialogId : 0L;
-    }
-
-    private static int resolveInfoIconResId(ArrayList<Integer> existingIcons) {
-        int id = SettingsIconResolver.resolveDrawableId("msg_info", "msg_log");
-        if (id != 0) return id;
-        return resolveDeleteIconResId(existingIcons);
-    }
-
-    private static int resolveDeleteIconResId(ArrayList<Integer> existingIcons) {
-        int id = SettingsIconResolver.resolveDrawableId("msg_delete", "msg_clear");
-        if (id != 0) return id;
-        if (existingIcons != null) {
-            for (Integer iconId : existingIcons) {
-                if (iconId != null && iconId >= 0x01000000) return iconId;
-            }
-        }
-        return SettingsIconResolver.getIconSettings();
-    }
-
-    private static Object firstNonNull(ArrayList<?> list) {
-        for (Object item : list) {
-            if (item != null) return item;
-        }
-        return null;
-    }
-
-    private static boolean hasResourceId(ArrayList<Integer> list) {
-        for (Integer val : list) {
-            if (val != null && val >= 0x01000000) return true;
-        }
-        return false;
     }
 
     private static String resolveMappedField(Object obj, String tlClass, String rawField) {

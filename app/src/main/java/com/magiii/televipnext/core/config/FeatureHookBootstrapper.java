@@ -7,7 +7,6 @@ import com.magiii.televipnext.features.chats.AutoForwardConfig;
 import com.magiii.televipnext.features.chats.AutoForwardHooks;
 import com.magiii.televipnext.features.chats.AutoReplyConfig;
 import com.magiii.televipnext.features.chats.AutoReplyHooks;
-import com.magiii.televipnext.features.chats.ChatHistoryExporter;
 import com.magiii.televipnext.features.chats.ChatMuteGuardHooks;
 import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.features.chats.ChatUxHooks;
@@ -28,19 +27,19 @@ import com.magiii.televipnext.features.media.PlaybackConfig;
 import com.magiii.televipnext.features.media.PlaybackHooks;
 import com.magiii.televipnext.features.media.PreventMedia;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
+import com.magiii.televipnext.features.menus.ChatMenuHubHooks;
+import com.magiii.televipnext.features.menus.MessageMenuHubHooks;
 import com.magiii.televipnext.features.messages.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.KeywordHighlightConfig;
 import com.magiii.televipnext.features.messages.KeywordHighlightHooks;
-import com.magiii.televipnext.features.messages.MessageMenuHooks;
 import com.magiii.televipnext.features.messages.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
 import com.magiii.televipnext.features.notes.ChatNotesHooks;
 import com.magiii.televipnext.features.media.AlwaysSaveMedia;
-import com.magiii.televipnext.features.chats.ChatHook;
 import com.magiii.televipnext.features.ui.CopyNameHook;
 import com.magiii.televipnext.features.ui.EditOnlineTextView;
 import com.magiii.televipnext.features.messages.ForwardAsCopyHelper;
@@ -111,11 +110,12 @@ public final class FeatureHookBootstrapper {
             if (!ClientManager.is(ClientManager.Client.Telegraph)
                     && !ClientManager.is(ClientManager.Client.Nekogram)
                     && !ClientManager.is(ClientManager.Client.Cherrygram)) {
-                ChatHook.init();
                 CopyNameHook.init();
             }
             AlwaysSaveMedia.init();
             LoginCompatHooks.init();
+            ChatMenuHubHooks.init();
+            MessageMenuHubHooks.init();
             if (ClientManager.is(ClientManager.Client.Telegraph)) {
                 Telegraph.removeAd();
             }
@@ -214,7 +214,6 @@ public final class FeatureHookBootstrapper {
                 PeerBadges.init();
             }
             OneWayContactChecker.init();
-            ChatHistoryExporter.init();
             if (ConfirmSendingConfig.isEnabled()) {
                 ConfirmSendingHooks.init();
             }
@@ -254,7 +253,6 @@ public final class FeatureHookBootstrapper {
                 StoragePathHooks.init();
             }
             ForwardAsCopyHelper.init();
-            MessageMenuHooks.init();
             if (KeywordHighlightConfig.isEnabled()) {
                 KeywordHighlightHooks.init();
             }

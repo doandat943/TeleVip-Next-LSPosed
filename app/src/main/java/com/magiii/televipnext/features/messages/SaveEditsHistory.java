@@ -41,7 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class SaveEditsHistory {
 
-    private static final int OPTION_EDIT_HISTORY = 8353847;
+    public static final int OPTION_EDIT_HISTORY = 8353847;
 
     private static final class PendingEditSnapshot {
         final long dialogId;
@@ -60,162 +60,46 @@ public class SaveEditsHistory {
     }
 
     private static final ConcurrentHashMap<String, String> pendingSelfEdits = new ConcurrentHashMap<>();
-    private static volatile long lastMenuDialogId = 0L;
-    private static volatile int lastMenuMsgId = 0;
 
     public static boolean isEnable = false;
+
+    public static boolean hasEditHistoryForMessage(Object rawMsgObj, int account) {
+        if (ConfigManager.saveEditsHistory == null || !ConfigManager.saveEditsHistory.isEnable() || rawMsgObj == null) {
+            return false;
+        }
+        MessageObject messageObject = new MessageObject(rawMsgObj);
+        TLRPC.Message message = messageObject.getMessageOwner();
+        if (message == null || message.get_Message() == null) return false;
+        int msgId = message.getId();
+        if (msgId <= 0) return false;
+        long dialogId = resolveDialogId(message.get_Message());
+        if (dialogId == 0L) return false;
+        VaultDatabase db = VaultDatabase.getInstance();
+        return db != null && db.hasEditHistoryFast(account, dialogId, msgId);
+    }
+
+    public static void openEditHistoryForMessage(Object rawMsgObj, int account) {
+        if (rawMsgObj == null) return;
+        MessageObject messageObject = new MessageObject(rawMsgObj);
+        TLRPC.Message message = messageObject.getMessageOwner();
+        if (message == null || message.get_Message() == null) return;
+        int msgId = message.getId();
+        if (msgId <= 0) return;
+        long dialogId = resolveDialogId(message.get_Message());
+        if (dialogId == 0L) return;
+        String currentText = getMsgText(message.get_Message());
+        long currentDateMillis = 0L;
+        int editSec = getIntField(message.get_Message(), "edit_date");
+        if (editSec <= 0) editSec = getMsgDate(message.get_Message());
+        if (editSec > 0) currentDateMillis = editSec * 1000L;
+        openEditHistory(Utils.getCurrentActivity(), account, dialogId, msgId,
+                currentText, currentDateMillis, null);
+    }
 
     public static void init() {
         try {
             if (isEnable) return;
             isEnable = true;
-
-            ShowDeletedMessages.initChatVaultHeaderHook();
-
-            Class<?> chatActivityClass = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY);
-            if (chatActivityClass != null) {
-                String fillMenuMethod = Obfuscate.getMethodName("ChatActivity", "fillMessageMenu");
-                XposedCompat.hookAllMethods(chatActivityClass, fillMenuMethod, new BaseMethodHook() {
-                    @Override
-                    @SuppressWarnings("unchecked")
-                    protected void afterMethod(MethodHookParam param) {
-                        try {
-                            if (ConfigManager.saveEditsHistory == null || !ConfigManager.saveEditsHistory.isEnable()) {
-                                return;
-                            }
-                            Object rawMsgObj = extractSelectedMessageObject(param);
-                            if (rawMsgObj == null) return;
-
-                            MessageObject messageObject = new MessageObject(rawMsgObj);
-                            TLRPC.Message message = messageObject.getMessageOwner();
-                            if (message == null || message.get_Message() == null) return;
-
-                            int msgId = message.getId();
-                            if (msgId <= 0) return;
-
-                            long dialogId = resolveDialogId(message.get_Message());
-                            if (dialogId == 0L) return;
-
-                            int account = UserConfig.getSelectedAccount();
-                            VaultDatabase db = VaultDatabase.getInstance();
-                            if (db == null || !db.hasEditHistoryFast(account, dialogId, msgId)) return;
-
-                            List<ArrayList<?>> allLists = new ArrayList<>();
-                            if (param.args != null) {
-                                for (Object arg : param.args) {
-                                    if (arg instanceof ArrayList) {
-                                        allLists.add((ArrayList<?>) arg);
-                                    }
-                                }
-                            }
-                            if (allLists.size() < 2) return;
-
-                            ArrayList<CharSequence> items = null;
-                            ArrayList<Integer> icons = null;
-                            ArrayList<Integer> options = null;
-
-                            List<ArrayList<Integer>> intLists = new ArrayList<>();
-                            for (ArrayList<?> list : allLists) {
-                                Object first = firstNonNull(list);
-                                if (first instanceof CharSequence) {
-                                    if (items == null) items = (ArrayList<CharSequence>) list;
-                                } else if (first instanceof Integer) {
-                                    intLists.add((ArrayList<Integer>) list);
-                                }
-                            }
-                            if (items == null) return;
-
-                            for (ArrayList<Integer> intList : intLists) {
-                                if (hasResourceId(intList)) {
-                                    icons = intList;
-                                } else if (options == null) {
-                                    options = intList;
-                                }
-                            }
-                            if (options == null) {
-                                for (ArrayList<Integer> intList : intLists) {
-                                    if (intList != icons) {
-                                        options = intList;
-                                        break;
-                                    }
-                                }
-                            }
-                            if (options == null || options.contains(OPTION_EDIT_HISTORY)) return;
-
-                            lastMenuDialogId = dialogId;
-                            lastMenuMsgId = msgId;
-
-                            items.add(Translator.get(Keys.EditsHistory));
-                            options.add(OPTION_EDIT_HISTORY);
-                            if (icons != null) {
-                                int iconId = resolveHistoryIconResId();
-                                if (iconId == 0) {
-                                    for (Integer existing : icons) {
-                                        if (existing != null && existing >= 0x01000000) {
-                                            iconId = existing;
-                                            break;
-                                        }
-                                    }
-                                }
-                                icons.add(iconId);
-                            }
-                        } catch (Throwable t) {
-                            Logger.e(t);
-                        }
-                    }
-                });
-
-                String processOptionMethod = Obfuscate.getMethodName("ChatActivity", "processSelectedOption");
-                XposedCompat.hookAllMethods(chatActivityClass, processOptionMethod, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        try {
-                            if (ConfigManager.saveEditsHistory == null || !ConfigManager.saveEditsHistory.isEnable()) {
-                                return;
-                            }
-                            if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Integer)) {
-                                return;
-                            }
-                            int option = (Integer) param.args[0];
-                            if (option != OPTION_EDIT_HISTORY) return;
-
-                            long dialogId = 0L;
-                            int msgId = 0;
-                            String currentText = null;
-                            long currentDateMillis = 0L;
-
-                            try {
-                                ChatActivity chatActivity = new ChatActivity(param.thisObject);
-                                MessageObject messageObject = chatActivity.getSelectedObject();
-                                if (messageObject != null && messageObject.getMessageObject() != null) {
-                                    TLRPC.Message message = messageObject.getMessageOwner();
-                                    if (message != null && message.get_Message() != null && message.getId() > 0) {
-                                        msgId = message.getId();
-                                        dialogId = resolveDialogId(message.get_Message());
-                                        currentText = getMsgText(message.get_Message());
-                                        int editSec = getIntField(message.get_Message(), "edit_date");
-                                        if (editSec <= 0) editSec = getMsgDate(message.get_Message());
-                                        if (editSec > 0) currentDateMillis = editSec * 1000L;
-                                    }
-                                }
-                            } catch (Throwable ignored) {}
-
-                            if (dialogId == 0L) {
-                                dialogId = lastMenuDialogId;
-                                msgId = lastMenuMsgId;
-                            }
-                            if (dialogId == 0L || msgId <= 0) return;
-
-                            param.setResult(null);
-                            int account = UserConfig.getSelectedAccount();
-                            openEditHistory(Utils.getCurrentActivity(), account, dialogId, msgId,
-                                    currentText, currentDateMillis, null);
-                        } catch (Throwable t) {
-                            Logger.e(t);
-                        }
-                    }
-                });
-            }
 
             Class<?> mcClass = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
             if (mcClass != null) {

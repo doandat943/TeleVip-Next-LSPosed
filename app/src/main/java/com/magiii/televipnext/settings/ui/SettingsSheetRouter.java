@@ -20,6 +20,7 @@ import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.PlaybackConfig;
 import com.magiii.televipnext.features.media.PlaybackHooks;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
+import com.magiii.televipnext.features.menus.MenuHubConfig;
 import com.magiii.televipnext.features.messages.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.AutoSplitHooks;
 import com.magiii.televipnext.features.chats.AutoForwardConfig;
@@ -35,7 +36,6 @@ import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.KeywordHighlightConfig;
 import com.magiii.televipnext.features.messages.KeywordHighlightHooks;
 import com.magiii.televipnext.features.messages.MessageMenuConfig;
-import com.magiii.televipnext.features.messages.MessageMenuHooks;
 import com.magiii.televipnext.features.messages.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.CopyAttributionConfig;
@@ -214,10 +214,11 @@ final class SettingsSheetRouter {
                     Translator.get(Keys.AutoSplitDelayInstant));
         }
         if (Keys.MessageContextMenu.equals(key)) {
-            return MessageMenuConfig.formatSummaryLabel(
+            return MenuHubConfig.formatSummaryLabel(
+                    MenuHubConfig.load(),
                     MessageMenuConfig.load(),
-                    Translator.get(Keys.CopyAttrOn),
-                    Translator.get(Keys.CopyAttrOff));
+                    Translator.get(Keys.MenuHubSummaryHub),
+                    Translator.get(Keys.MenuHubSummaryFlat));
         }
         if (Keys.KeywordHighlight.equals(key)) {
             return KeywordHighlightConfig.formatSummaryLabel(
@@ -407,10 +408,9 @@ final class SettingsSheetRouter {
             ChatNotesSheet.show(context, p, () -> loadSummaryLabelAsync(context, key, cb::onLabelChanged));
         } else if (Keys.MessageContextMenu.equals(key)) {
             MessageMenuSheet.show(context, p, () -> {
-                boolean enabled = MessageMenuConfig.isEnabled();
-                item.setEnable(enabled);
+                MessageMenuConfig.State st = MessageMenuConfig.load();
+                item.setEnable(st.enabled);
                 cb.onLabelChanged(resolveSummaryLabel(context, key));
-                if (enabled) MessageMenuHooks.init();
             });
         } else if (Keys.KeywordHighlight.equals(key)) {
             KeywordHighlightSheet.show(context, p, () -> {
@@ -716,12 +716,15 @@ final class SettingsSheetRouter {
                     + " auto forward redirect channel group mirror rule keyword media caption sender";
         }
         if (Keys.MessageContextMenu.equals(key)) {
-            return Translator.get(Keys.MsgMenuDetails) + " "
+            return Translator.get(Keys.MenuHubChatTools) + " "
+                    + Translator.get(Keys.MenuHubMessageActions) + " "
+                    + Translator.get(Keys.MsgMenuDetails) + " "
                     + Translator.get(Keys.MsgMenuForwardPlainText) + " "
                     + Translator.get(Keys.MsgMenuSaveCoverArt) + " "
                     + Translator.get(Keys.MsgMenuHideForMe) + " "
-                    + Translator.get(Keys.MsgMenuSendReadHere)
-                    + " message menu details inspector json plain text forward cover art thumbnail hide local read receipt bookmark cache";
+                    + Translator.get(Keys.MsgMenuSendReadHere) + " "
+                    + Translator.get(Keys.BookmarksTitle)
+                    + " menu hub pin tools overflow chat message details inspector json plain text forward cover art thumbnail hide native local read receipt bookmark cache";
         }
         if (Keys.ChatUxPack.equals(key)) {
             return Translator.get(Keys.ChatUxMentionById) + " "

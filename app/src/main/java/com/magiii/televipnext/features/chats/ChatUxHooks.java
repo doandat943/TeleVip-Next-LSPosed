@@ -29,11 +29,8 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
-import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.io.File;
@@ -78,14 +75,10 @@ public final class ChatUxHooks {
 
     private static volatile boolean initialized = false;
     private static volatile long lastCropFailureAtMs = 0L;
-    private static final Set<Class<?>> HOOKED_CLICK_CLASSES =
-            Collections.synchronizedSet(new HashSet<>());
     private static final Set<Class<?>> HOOKED_SCROLL_VIEW_CLASSES =
             Collections.synchronizedSet(new HashSet<>());
     private static final Set<Class<?>> HOOKED_DOUBLE_TAP_CLASSES =
             Collections.synchronizedSet(new HashSet<>());
-    private static final Map<Object, WeakReference<Object>> LISTENER_TO_CHAT =
-            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Integer, CharSequence> SAVED_PHOTO_CAPTIONS =
             Collections.synchronizedMap(new java.util.LinkedHashMap<Integer, CharSequence>(32, 0.75f, true) {
                 @Override
@@ -410,48 +403,11 @@ public final class ChatUxHooks {
                 ChatUxConfig.State cfg = ChatUxConfig.load();
                 if (!cfg.enabled) return;
                 try {
-                    ChatActivity chat = new ChatActivity(param.thisObject);
-                    long dialogId = chat.getDialogId();
-                    int account = chat.getCurrentAccount();
-
                     // 1. Hide Keyboard on Scroll (tag unconditionally so live toggle works; zero OnTouchListener clobber)
                     attachHideKeyboardOnScroll(param.thisObject);
 
-                    // 1b. Hook concrete chatListView item click listener for Disable Double-Tap Reaction
+                    // 2. Hook concrete chatListView item click listener for Disable Double-Tap Reaction
                     attachConcreteDoubleTapGuard(param.thisObject);
-
-                    // 2. Chat Overflow Menu entries: My Messages (-109) & Fake Typing (-106)
-                    ActionBarMenuItem headerItem = chat.getHeaderItem();
-                    boolean addedAny = false;
-                    if (headerItem.getActionBarMenuItem() != null) {
-                        if (cfg.showMyMessagesMenu && dialogId < 0L) {
-                            int icon = SettingsIconResolver.resolveDrawableId("msg_search", "ic_ab_search");
-                            headerItem.lazilyAddSubItem(ID_CHAT_MENU_MY_MESSAGES, icon,
-                                    Translator.get(Keys.ChatUxMyMessages));
-                            addedAny = true;
-                        }
-                        if (cfg.enableFakeTypingMenu && dialogId != 0L) {
-                            int icon = SettingsIconResolver.resolveDrawableId("msg_edit", "msg_input_attach");
-                            boolean active = GhostActions.isFakeTypingActive(account, dialogId);
-                            headerItem.lazilyAddSubItem(ID_CHAT_MENU_FAKE_TYPING, icon,
-                                    Translator.get(active ? Keys.ChatUxStopFakeTyping : Keys.ChatUxStartFakeTyping));
-                            addedAny = true;
-                        }
-                    }
-
-                    if (addedAny) {
-                        Object actionBar = chat.getActionBar();
-                        if (actionBar != null) {
-                            String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
-                            if (ReflectHelper.findFieldIfExists(actionBar.getClass(), cbField) != null) {
-                                Object listener = ReflectHelper.getObjectField(actionBar, cbField);
-                                if (listener != null) {
-                                    LISTENER_TO_CHAT.put(listener, new WeakReference<>(param.thisObject));
-                                    hookOverflowClick(listener.getClass());
-                                }
-                            }
-                        }
-                    }
                 } catch (Throwable t) {
                     Logger.e(t);
                 }
@@ -561,52 +517,20 @@ public final class ChatUxHooks {
         }
     }
 
-    private static void hookOverflowClick(Class<?> listenerCls) {
-        if (!HOOKED_CLICK_CLASSES.add(listenerCls)) return;
-        String clickName = Obfuscate.getMethodName("ActionBar$ActionBarMenuOnItemClick", "onItemClick");
-        Method m = ReflectHelper.findMethodInHierarchy(listenerCls, clickName, int.class);
-        if (m == null && !"onItemClick".equals(clickName)) {
-            m = ReflectHelper.findMethodInHierarchy(listenerCls, "onItemClick", int.class);
-        }
-        if (m == null) return;
-        HMethod.hookMethod(m, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Integer)) return;
-                int id = (Integer) param.args[0];
-                if (id != ID_CHAT_MENU_MY_MESSAGES && id != ID_CHAT_MENU_FAKE_TYPING) return;
-                param.setResult(null);
-
-                Object chatFrag = resolveOuterChatActivity(param.thisObject);
-                if (chatFrag == null) {
-                    WeakReference<Object> ref = LISTENER_TO_CHAT.get(param.thisObject);
-                    chatFrag = ref != null ? ref.get() : null;
-                }
-                if (chatFrag == null) return;
-
-                ChatActivity chat = new ChatActivity(chatFrag);
-                int account = chat.getCurrentAccount();
-                long dialogId = chat.getDialogId();
-
-                if (id == ID_CHAT_MENU_MY_MESSAGES) {
-                    final Object fChat = chatFrag;
-                    MainHandlerHolder.INSTANCE.post(() -> triggerMyMessagesSearch(fChat, account));
-                } else if (id == ID_CHAT_MENU_FAKE_TYPING) {
-                    boolean nowActive = GhostActions.toggleFakeTyping(account, dialogId);
-                    MainHandlerHolder.INSTANCE.post(() -> {
-                        Context ctx = Utils.getCurrentActivity();
-                        if (ctx != null) {
-                            Toast.makeText(ctx,
-                                    Translator.get(nowActive ? Keys.ChatUxFakeTypingOn : Keys.ChatUxFakeTypingOff),
-                                    Toast.LENGTH_SHORT).show();
-                        }
-                    });
-                }
+    public static void toggleFakeTypingForChat(int account, long dialogId) {
+        if (dialogId == 0L) return;
+        boolean nowActive = GhostActions.toggleFakeTyping(account, dialogId);
+        MainHandlerHolder.INSTANCE.post(() -> {
+            Context ctx = Utils.getCurrentActivity();
+            if (ctx != null) {
+                Toast.makeText(ctx,
+                        Translator.get(nowActive ? Keys.ChatUxFakeTypingOn : Keys.ChatUxFakeTypingOff),
+                        Toast.LENGTH_SHORT).show();
             }
         });
     }
 
-    private static void triggerMyMessagesSearch(Object chatFrag, int account) {
+    public static void triggerMyMessagesSearch(Object chatFrag, int account) {
         try {
             long selfId = UserConfig.getInstance(account).getClientUserId();
             if (selfId <= 0L) return;
@@ -643,21 +567,6 @@ public final class ChatUxHooks {
         } catch (Throwable t) {
             Logger.e(t);
         }
-    }
-
-    private static Object resolveOuterChatActivity(Object listener) {
-        if (listener == null) return null;
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls == null) return null;
-        for (java.lang.reflect.Field f : listener.getClass().getDeclaredFields()) {
-            if (chatCls.isAssignableFrom(f.getType())) {
-                try {
-                    f.setAccessible(true);
-                    return f.get(listener);
-                } catch (Throwable ignored) {}
-            }
-        }
-        return null;
     }
 
     private static void hookReactionGuards() {

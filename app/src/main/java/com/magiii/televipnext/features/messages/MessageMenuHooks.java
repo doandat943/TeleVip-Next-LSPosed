@@ -16,11 +16,11 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.features.ghost.GhostPolicy;
+import com.magiii.televipnext.features.menus.MenuHubConfig;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -32,35 +32,27 @@ import com.magiii.televipnext.settings.ui.UiChatPickerPage;
 import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.settings.ui.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
-import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog;
-import com.magiii.televipnext.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
-import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.io.File;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Hooks {@code ChatActivity#fillMessageMenu}, {@code processSelectedOption}, and the chat overflow
- * menu ({@code ID_CHAT_MENU_BOOKMARKS = -114}) to provide:
+ * Provides pack availability checks, execution handlers, and chat bookmarks for
+ * {@link com.magiii.televipnext.features.menus.MessageMenuHubHooks} and
+ * {@link com.magiii.televipnext.features.menus.ChatMenuHubHooks}:
  * <ul>
  *     <li>Forward / Save to Saved Messages (1-tap)</li>
  *     <li>Forward without Quote / No Caption</li>
@@ -87,9 +79,6 @@ public final class MessageMenuHooks {
     public static final int OPTION_HIDE_FOR_ME = 8353920;
     public static final int OPTION_SEND_READ_HERE = 8353921;
 
-    /** Signed-byte menu ID (-128..-2) for R8 ActionBarMenuItem narrowing compatibility. */
-    public static final int ID_CHAT_MENU_BOOKMARKS = -114;
-
     private static final class MainHandlerHolder {
         static final Handler INSTANCE = new Handler(Looper.getMainLooper());
     }
@@ -100,289 +89,70 @@ public final class MessageMenuHooks {
         return t;
     });
 
-    private static volatile boolean initialized = false;
-    private static final Set<Class<?>> HOOKED_CLICK_CLASSES =
-            Collections.synchronizedSet(new HashSet<>());
-
-    private static volatile WeakReference<Object> lastMsgObjRef;
-    private static volatile long lastDialogId;
-    private static volatile int lastAccount = -1;
-
     private MessageMenuHooks() {}
 
-    public static void init() {
-        if (initialized) return;
-        initialized = true;
-        try {
-            Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-            if (chatCls == null) {
-                initialized = false;
-                return;
+    public static boolean isPackActionAvailable(
+            String actionId,
+            int account,
+            long dialogId,
+            int msgId,
+            boolean hasText,
+            boolean hasMedia,
+            boolean hasAudioOrVideo,
+            boolean isOutgoing,
+            long senderUserId) {
+        if (actionId == null) return false;
+        switch (actionId) {
+            case MenuHubConfig.MSG_SAVE_TO_SAVED: {
+                long selfId = UserConfig.getInstance(account).getClientUserId();
+                return selfId != 0L && dialogId != selfId;
             }
-
-            // 1. Message popup menu injection + native option pruning
-            String fillMenuMethod = Obfuscate.getMethodName("ChatActivity", "fillMessageMenu");
-            XposedCompat.hookAllMethods(chatCls, fillMenuMethod, new BaseMethodHook() {
-                @Override
-                @SuppressWarnings("unchecked")
-                protected void afterMethod(MethodHookParam param) {
-                    MessageMenuConfig.State cfg = MessageMenuConfig.load();
-                    if (!cfg.enabled) return;
-                    try {
-                        Object rawMsgObj = extractSelectedMessageObject(param);
-                        if (rawMsgObj == null) return;
-
-                        List<ArrayList<?>> allLists = new ArrayList<>();
-                        if (param.args != null) {
-                            for (Object arg : param.args) {
-                                if (arg instanceof ArrayList) allLists.add((ArrayList<?>) arg);
-                            }
-                        }
-                        if (allLists.size() < 2) return;
-
-                        ArrayList<CharSequence> items = null;
-                        ArrayList<Integer> icons = null;
-                        ArrayList<Integer> options = null;
-                        List<ArrayList<Integer>> intLists = new ArrayList<>();
-
-                        for (ArrayList<?> list : allLists) {
-                            Object first = firstNonNull(list);
-                            if (first instanceof CharSequence) {
-                                if (items == null) items = (ArrayList<CharSequence>) list;
-                            } else if (first instanceof Integer) {
-                                intLists.add((ArrayList<Integer>) list);
-                            }
-                        }
-                        if (items == null) return;
-                        for (ArrayList<Integer> intList : intLists) {
-                            if (hasResourceId(intList)) {
-                                icons = intList;
-                            } else if (options == null) {
-                                options = intList;
-                            }
-                        }
-                        if (options == null) {
-                            for (ArrayList<Integer> intList : intLists) {
-                                if (intList != icons) {
-                                    options = intList;
-                                    break;
-                                }
-                            }
-                        }
-                        if (options == null) return;
-
-                        // Prune hidden native Telegram options first
-                        if (!cfg.hiddenNativeOptionIds.isEmpty()) {
-                            MessageMenuConfig.pruneHiddenNativeOptions(items, options, icons, cfg.hiddenNativeOptionIds);
-                        }
-
-                        ChatActivity chat = new ChatActivity(param.thisObject);
-                        int account = chat.getCurrentAccount();
-                        long dialogId = chat.getDialogId();
-                        MessageObject msgObj = new MessageObject(rawMsgObj);
-                        if (dialogId == 0L) dialogId = msgObj.getDialogId();
-                        int msgId = resolveMessageId(rawMsgObj);
-
-                        lastMsgObjRef = new WeakReference<>(rawMsgObj);
-                        lastDialogId = dialogId;
-                        lastAccount = account;
-
-                        long selfId = UserConfig.getInstance(account).getClientUserId();
-                        String text = extractMessageText(rawMsgObj);
-                        boolean hasText = !TextUtils.isEmpty(text);
-                        // Avoid UI-thread disk stat() on every message tap: inspect in-memory TLRPC$Message.media
-                        boolean hasMedia = hasDownloadableMediaInMemory(rawMsgObj);
-                        boolean hasAudioOrVideo = hasAudioOrVideoDocumentInMemory(rawMsgObj);
-
-                        if (cfg.saveToSavedMessages && selfId != 0L && dialogId != selfId) {
-                            addMenuEntry(items, options, icons, OPTION_SAVE_TO_SAVED,
-                                    Translator.get(Keys.MsgMenuSaveToSaved),
-                                    "msg_saved", "msg_fave", "msg_forward");
-                        }
-                        if (cfg.forwardNoQuote) {
-                            addMenuEntry(items, options, icons, OPTION_FORWARD_NO_QUOTE,
-                                    Translator.get(Keys.MsgMenuForwardNoQuote),
-                                    "msg_forward", "msg_share");
-                        }
-                        if (cfg.repeatMessage && dialogId != 0L) {
-                            addMenuEntry(items, options, icons, OPTION_REPEAT_MESSAGE,
-                                    Translator.get(Keys.MsgMenuRepeat),
-                                    "msg_retry", "msg_forward");
-                        }
-                        if (cfg.copyPart && hasText) {
-                            addMenuEntry(items, options, icons, OPTION_COPY_PART,
-                                    Translator.get(Keys.MsgMenuCopyPart),
-                                    "msg_copy", "msg_select");
-                        }
-                        if (cfg.replyInPrivate && dialogId < 0L && resolveSenderUserId(rawMsgObj) > 0L) {
-                            addMenuEntry(items, options, icons, OPTION_REPLY_IN_PRIVATE,
-                                    Translator.get(Keys.MsgMenuReplyInPrivate),
-                                    "msg_reply", "msg_message");
-                        }
-                        if (cfg.deleteFromCache && hasMedia) {
-                            addMenuEntry(items, options, icons, OPTION_DELETE_FROM_CACHE,
-                                    Translator.get(Keys.MsgMenuDeleteFromCache),
-                                    "msg_clear", "msg_delete");
-                        }
-                        if (cfg.bookmarkMessage && dialogId != 0L && msgId > 0) {
-                            boolean bookmarked = MessageBookmarksStore.isBookmarked(account, dialogId, msgId);
-                            addMenuEntry(items, options, icons, OPTION_BOOKMARK_MESSAGE,
-                                    Translator.get(bookmarked ? Keys.MsgMenuRemoveBookmark : Keys.MsgMenuBookmark),
-                                    "msg_fave", "msg_saved", "msg_pin");
-                        }
-                        if (cfg.messageDetails && msgId > 0) {
-                            addMenuEntry(items, options, icons, OPTION_MESSAGE_DETAILS,
-                                    Translator.get(Keys.MsgMenuDetails),
-                                    "msg_info", "msg_help");
-                        }
-                        if (cfg.forwardPlainText && hasText) {
-                            addMenuEntry(items, options, icons, OPTION_FORWARD_PLAIN_TEXT,
-                                    Translator.get(Keys.MsgMenuForwardPlainText),
-                                    "msg_forward", "msg_copy");
-                        }
-                        if (cfg.saveCoverArt && hasAudioOrVideo) {
-                            addMenuEntry(items, options, icons, OPTION_SAVE_COVER_ART,
-                                    Translator.get(Keys.MsgMenuSaveCoverArt),
-                                    "msg_gallery", "msg_download");
-                        }
-                        if (cfg.hideForMe && dialogId != 0L && msgId > 0) {
-                            addMenuEntry(items, options, icons, OPTION_HIDE_FOR_ME,
-                                    Translator.get(Keys.MsgMenuHideForMe),
-                                    "msg_block", "msg_delete");
-                        }
-                        if (cfg.sendReadReceiptHere && dialogId != 0L && msgId > 0
-                                && !isOutgoingMessage(rawMsgObj)
-                                && com.magiii.televipnext.features.ghost.GhostPolicy.shouldHideRead(account, dialogId)) {
-                            addMenuEntry(items, options, icons, OPTION_SEND_READ_HERE,
-                                    Translator.get(Keys.MsgMenuSendReadHere),
-                                    "msg_markread", "msg_seen");
-                        }
-                    } catch (Throwable t) {
-                        Logger.e(t);
-                    }
-                }
-            });
-
-            // 2. Message popup option click dispatch
-            String processOptionMethod = Obfuscate.getMethodName("ChatActivity", "processSelectedOption");
-            XposedCompat.hookAllMethods(chatCls, processOptionMethod, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    try {
-                        if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Integer)) {
-                            return;
-                        }
-                        int opt = (Integer) param.args[0];
-                        if (opt < OPTION_SAVE_TO_SAVED || opt > OPTION_SEND_READ_HERE) return;
-                        param.setResult(null);
-
-                        Object chatFrag = param.thisObject;
-                        ChatActivity chat = new ChatActivity(chatFrag);
-                        int rawAccount = MappedReflect.getInt(chatFrag, "BaseFragment", "currentAccount", -1);
-                        int account = resolveAccountSafe(rawAccount, lastAccount);
-                        long dialogId = chat.getDialogId();
-                        Object rawMsgObj = null;
-                        try {
-                            MessageObject sel = chat.getSelectedObject();
-                            if (sel != null && sel.getMessageObject() != null) {
-                                rawMsgObj = sel.getMessageObject();
-                            }
-                        } catch (Throwable ignored) {}
-                        if (rawMsgObj == null && lastMsgObjRef != null) {
-                            rawMsgObj = lastMsgObjRef.get();
-                        }
-                        if (dialogId == 0L) dialogId = lastDialogId;
-                        if (rawMsgObj == null) return;
-
-                        final Object fChat = chatFrag;
-                        final Object fMsg = rawMsgObj;
-                        final int fAcc = account;
-                        final long fDid = dialogId;
-
-                        MainHandlerHolder.INSTANCE.post(() -> handleOption(opt, fChat, fMsg, fAcc, fDid));
-                    } catch (Throwable t) {
-                        Logger.e(t);
-                    }
-                }
-            });
-
-            // 3. Chat 3-dot overflow menu: "Bookmarks" (-114)
-            String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
-            Method createViewMethod = ReflectHelper.findMethodInHierarchy(chatCls, createViewName, Context.class);
-            if (createViewMethod != null) {
-                HMethod.hookMethod(createViewMethod, new BaseMethodHook() {
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        try {
-                            MessageMenuConfig.State cfg = MessageMenuConfig.load();
-                            if (!cfg.enabled || !cfg.bookmarkMessage) return;
-                            ChatActivity chatActivity = new ChatActivity(param.thisObject);
-                            ActionBarMenuItem headerItem = chatActivity.getHeaderItem();
-                            if (headerItem.getActionBarMenuItem() != null) {
-                                int icon = SettingsIconResolver.resolveDrawableId("msg_fave", "msg_saved", "msg_pin");
-                                headerItem.lazilyAddSubItem(
-                                        ID_CHAT_MENU_BOOKMARKS, icon, Translator.get(Keys.BookmarksTitle));
-                            }
-                            Object actionBar = chatActivity.getActionBar();
-                            if (actionBar == null) return;
-                            String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
-                            if (ReflectHelper.findFieldIfExists(actionBar.getClass(), cbField) == null) return;
-                            Object listener = ReflectHelper.getObjectField(actionBar, cbField);
-                            if (listener != null) {
-                                hookOverflowClick(listener.getClass());
-                            }
-                        } catch (Throwable t) {
-                            Logger.e(t);
-                        }
-                    }
-                });
-            }
-        } catch (Throwable t) {
-            initialized = false;
-            Logger.e(t);
+            case MenuHubConfig.MSG_FORWARD_NO_QUOTE:
+                return true;
+            case MenuHubConfig.MSG_REPEAT:
+                return dialogId != 0L;
+            case MenuHubConfig.MSG_COPY_PART:
+            case MenuHubConfig.MSG_FORWARD_PLAIN_TEXT:
+                return hasText;
+            case MenuHubConfig.MSG_REPLY_IN_PRIVATE:
+                return dialogId < 0L && senderUserId > 0L;
+            case MenuHubConfig.MSG_DELETE_FROM_CACHE:
+                return hasMedia;
+            case MenuHubConfig.MSG_BOOKMARK:
+            case MenuHubConfig.MSG_HIDE_FOR_ME:
+                return dialogId != 0L && msgId > 0;
+            case MenuHubConfig.MSG_DETAILS:
+                return msgId > 0;
+            case MenuHubConfig.MSG_SAVE_COVER_ART:
+                return hasAudioOrVideo;
+            case MenuHubConfig.MSG_SEND_READ_HERE:
+                return dialogId != 0L && msgId > 0 && !isOutgoing
+                        && GhostPolicy.shouldHideRead(account, dialogId);
+            default:
+                return false;
         }
     }
 
-    private static void hookOverflowClick(Class<?> listenerCls) {
-        if (listenerCls == null || !HOOKED_CLICK_CLASSES.add(listenerCls)) return;
-        try {
-            String onItemClickName = Obfuscate.getMethodName("ActionBar$ActionBarMenuOnItemClick", "onItemClick");
-            Method m = ReflectHelper.findMethodExactIfExists(listenerCls, onItemClickName, int.class);
-            if (m == null) {
-                HOOKED_CLICK_CLASSES.remove(listenerCls);
-                return;
-            }
-            HMethod.hookMethod(m, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    try {
-                        if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) return;
-                        if ((Integer) param.args[0] != ID_CHAT_MENU_BOOKMARKS) return;
-                        Object outerChat = resolveOuterChatActivity(param.thisObject);
-                        if (outerChat == null) return;
-                        param.setResult(null);
-                        ChatActivity chat = new ChatActivity(outerChat);
-                        int account = chat.getCurrentAccount();
-                        long dialogId = chat.getDialogId();
-                        Activity act = Utils.getCurrentActivity();
-                        if (act == null || act.isFinishing()) return;
-                        MainHandlerHolder.INSTANCE.post(() -> MessageBookmarksSheet.show(act, account, dialogId,
-                                entry -> {
-                                    if (entry.dialogId == dialogId) {
-                                        chat.scrollToMessageId(entry.messageId, 0, true, 0, true, 0);
-                                    } else {
-                                        openChatAtMessage(outerChat, entry.dialogId, entry.messageId);
-                                    }
-                                }));
-                    } catch (Throwable t) {
-                        Logger.e(t);
+    public static void executePackOption(
+            int opt, Object chatFrag, Object rawMsgObj, int account, long dialogId) {
+        handleOption(opt, chatFrag, rawMsgObj, account, dialogId);
+    }
+
+    public static void openBookmarksForChat(Object chatFrag) {
+        if (chatFrag == null) return;
+        ChatActivity chat = new ChatActivity(chatFrag);
+        int account = chat.getCurrentAccount();
+        long dialogId = chat.getDialogId();
+        Activity act = Utils.getCurrentActivity();
+        if (act == null || act.isFinishing()) return;
+        MainHandlerHolder.INSTANCE.post(() -> MessageBookmarksSheet.show(act, account, dialogId,
+                entry -> {
+                    if (entry.dialogId == dialogId) {
+                        chat.scrollToMessageId(entry.messageId, 0, true, 0, true, 0);
+                    } else {
+                        openChatAtMessage(chatFrag, entry.dialogId, entry.messageId);
                     }
-                }
-            });
-        } catch (Throwable t) {
-            HOOKED_CLICK_CLASSES.remove(listenerCls);
-            Logger.e(t);
-        }
+                }));
     }
 
     private static void handleOption(int opt, Object chatFrag, Object rawMsgObj, int account, long dialogId) {
@@ -513,7 +283,7 @@ public final class MessageMenuHooks {
         }
     }
 
-    private static boolean isOutgoingMessage(Object rawMsgObj) {
+    public static boolean isOutgoingMessage(Object rawMsgObj) {
         Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
         return owner != null && MappedReflect.getBoolean(owner, "TLRPC$Message", "out", false);
     }
@@ -776,54 +546,16 @@ public final class MessageMenuHooks {
         }
     }
 
-    private static void addMenuEntry(
-            ArrayList<CharSequence> items,
-            ArrayList<Integer> options,
-            ArrayList<Integer> icons,
-            int optionId,
-            String label,
-            String... iconNames) {
-        if (options.contains(optionId)) return;
-        items.add(label);
-        options.add(optionId);
-        if (icons != null) {
-            int iconRes = SettingsIconResolver.resolveDrawableId(iconNames);
-            if (iconRes == 0 && !icons.isEmpty()) {
-                for (Integer v : icons) {
-                    if (v != null && v != 0) { iconRes = v; break; }
-                }
-            }
-            icons.add(iconRes);
-        }
-    }
-
-    private static Object extractSelectedMessageObject(BaseMethodHook.MethodHookParam param) {
-        try {
-            ChatActivity chat = new ChatActivity(param.thisObject);
-            MessageObject sel = chat.getSelectedObject();
-            if (sel != null && sel.getMessageObject() != null) return sel.getMessageObject();
-        } catch (Throwable ignored) {}
-        if (param.args != null) {
-            Class<?> moCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
-            if (moCls != null) {
-                for (Object a : param.args) {
-                    if (moCls.isInstance(a)) return a;
-                }
-            }
-        }
-        return null;
-    }
-
     /**
      * Resolves the fragment's account slot without conflating valid Account {@code 0} with a missing
      * account ({@code < 0}).
      */
-    static int resolveAccountSafe(int fragmentAccount, int fallbackAccount) {
+    public static int resolveAccountSafe(int fragmentAccount, int fallbackAccount) {
         if (fragmentAccount >= 0) return fragmentAccount;
         return Math.max(0, fallbackAccount);
     }
 
-    private static boolean hasDownloadableMediaInMemory(Object rawMsgObj) {
+    public static boolean hasDownloadableMediaInMemory(Object rawMsgObj) {
         if (rawMsgObj == null) return false;
         Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
         if (owner == null) return false;
@@ -833,7 +565,7 @@ public final class MessageMenuHooks {
                 && !ClassLoad.isTlInstance(media, ClassNames.TLRPC_MESSAGE_MEDIA_WEBPAGE, "TL_messageMediaWebPage");
     }
 
-    private static boolean hasAudioOrVideoDocumentInMemory(Object rawMsgObj) {
+    public static boolean hasAudioOrVideoDocumentInMemory(Object rawMsgObj) {
         if (rawMsgObj == null) return false;
         Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
         if (owner == null) return false;
@@ -858,7 +590,7 @@ public final class MessageMenuHooks {
         return false;
     }
 
-    private static String extractMessageText(Object rawMsgObj) {
+    public static String extractMessageText(Object rawMsgObj) {
         if (rawMsgObj == null) return "";
         Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
         if (owner != null) {
@@ -872,13 +604,13 @@ public final class MessageMenuHooks {
         return "";
     }
 
-    private static int resolveMessageId(Object rawMsgObj) {
+    public static int resolveMessageId(Object rawMsgObj) {
         if (rawMsgObj == null) return 0;
         Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
         return owner != null ? MappedReflect.getInt(owner, "TLRPC$Message", "id", 0) : 0;
     }
 
-    private static long resolveSenderUserId(Object rawMsgObj) {
+    public static long resolveSenderUserId(Object rawMsgObj) {
         if (rawMsgObj == null) return 0L;
         Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
         if (owner == null) return 0L;
@@ -896,38 +628,6 @@ public final class MessageMenuHooks {
             if (!TextUtils.isEmpty(title)) return title;
         } catch (Throwable ignored) {}
         return "Chat " + dialogId;
-    }
-
-    private static Object resolveOuterChatActivity(Object listener) {
-        if (listener == null) return null;
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls == null) return null;
-        for (Class<?> c = listener.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == chatCls) {
-                    try {
-                        f.setAccessible(true);
-                        Object val = f.get(listener);
-                        if (chatCls.isInstance(val)) return val;
-                    } catch (Throwable ignored) {}
-                }
-            }
-        }
-        return null;
-    }
-
-    private static Object firstNonNull(List<?> list) {
-        if (list == null) return null;
-        for (Object o : list) if (o != null) return o;
-        return null;
-    }
-
-    private static boolean hasResourceId(List<Integer> list) {
-        if (list == null) return false;
-        for (Integer v : list) {
-            if (v != null && (v & 0x7F000000) == 0x7F000000) return true;
-        }
-        return false;
     }
 
     private static void copyToClipboard(Context ctx, String text) {

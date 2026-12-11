@@ -31,9 +31,7 @@ import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.vault.VaultDatabase;
 import com.magiii.televipnext.vault.VaultModels.ChatNote;
-import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
 import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -45,17 +43,14 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
  * Integrates Private Notes directly into {@code ChatActivity} across all 21 Telegram clients:
  * <ul>
- *     <li><b>3-dot overflow menu item</b> ({@code ID_CHAT_MENU_PRIVATE_NOTE = -125}) to add/edit
- *         the private note for the current chat.</li>
+ *     <li><b>Chat Hub action</b> to add/edit the private note for the current chat.</li>
  *     <li><b>Floating Pinned Note Banner</b> attached to {@code BaseFragment#fragmentView} with
  *         dynamic {@code translationY} computed below {@code actionBar} and any top-anchored visible
  *         panels (works on both Classic and Liquid Glass), auto-hidden during Search/ActionMode,
@@ -64,15 +59,11 @@ import java.util.WeakHashMap;
  */
 public final class ChatNotesHooks {
 
-    // Reserved signed-byte menu ID (-128..-2), distinct from all other TeleVip menu items.
-    public static final int ID_CHAT_MENU_PRIVATE_NOTE = -125;
     private static final int TAG_NOTE_BANNER = 0x54564E42;
 
     private static final Object INIT_LOCK = new Object();
     private static volatile boolean initialized = false;
 
-    private static final Set<Class<?>> HOOKED_CLICK_CLASSES =
-            Collections.synchronizedSet(new HashSet<>());
     private static final Map<Object, BannerEntry> ACTIVE_BANNERS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Boolean> DISMISSED_SESSIONS =
@@ -181,6 +172,26 @@ public final class ChatNotesHooks {
         }
     }
 
+    public static boolean hasNoteForChat(int account, long dialogId) {
+        if (dialogId == 0L) return false;
+        ChatNote note = VaultDatabase.getNoteFast(account, dialogId);
+        return note != null && note.noteText != null && !note.noteText.trim().isEmpty();
+    }
+
+    public static void openNoteEditorForChat(Object chatObj, int account, long dialogId) {
+        if (dialogId == 0L) return;
+        Activity act = Utils.getCurrentActivity();
+        if (act == null || act.isFinishing()) return;
+        String title = LocalDialogCatalog.resolvePeerTitle(dialogId);
+        if (chatObj != null) {
+            DISMISSED_SESSIONS.remove(chatObj);
+        }
+        ChatNoteEditorSheet.show(act, account, dialogId, title, () -> {
+            refreshAllBanners();
+            ChatNotesProfileHook.refreshVisibleProfiles();
+        });
+    }
+
     private static void installChatActivityHooks() {
         Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
         if (chatCls == null) return;
@@ -197,26 +208,8 @@ public final class ChatNotesHooks {
                         int account = chat.getCurrentAccount();
                         if (dialogId == 0L) return;
 
-                        ActionBarMenuItem headerItem = chat.getHeaderItem();
-                        Object headerObj = headerItem.getActionBarMenuItem();
-                        if (headerObj != null) {
-                            int icon = SettingsIconResolver.resolveDrawableId(
-                                    "msg_edit", "msg_log", "msg_list", "msg_info");
-                            headerItem.lazilyAddSubItem(
-                                    ID_CHAT_MENU_PRIVATE_NOTE, icon, Translator.get(Keys.PrivateChatNote));
-                        }
-
+                        Object headerObj = chat.getHeaderItem().getActionBarMenuItem();
                         Object actionBar = chat.getActionBar();
-                        if (actionBar != null) {
-                            String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
-                            if (ReflectHelper.findFieldIfExists(actionBar.getClass(), cbField) != null) {
-                                Object listener = ReflectHelper.getObjectField(actionBar, cbField);
-                                if (listener != null) {
-                                    hookOnItemClick(listener.getClass());
-                                }
-                            }
-                        }
-
                         attachPinnedNoteBanner(param.thisObject, account, dialogId,
                                 headerObj instanceof View ? (View) headerObj : null,
                                 actionBar instanceof View ? (View) actionBar : null);
@@ -251,46 +244,6 @@ public final class ChatNotesHooks {
                 }
             });
         }
-    }
-
-    private static void hookOnItemClick(Class<?> listenerCls) {
-        if (listenerCls == null || !HOOKED_CLICK_CLASSES.add(listenerCls)) return;
-        String onItemClickName = Obfuscate.getMethodName("ActionBar$ActionBarMenuOnItemClick", "onItemClick");
-        Method m = ReflectHelper.findMethodInHierarchy(listenerCls, onItemClickName, int.class);
-        if (m == null && !"onItemClick".equals(onItemClickName)) {
-            m = ReflectHelper.findMethodInHierarchy(listenerCls, "onItemClick", int.class);
-        }
-        if (m == null) return;
-
-        HMethod.hookMethod(m, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) {
-                    return;
-                }
-                if (((Integer) param.args[0]) != ID_CHAT_MENU_PRIVATE_NOTE) return;
-                param.setResult(null);
-                try {
-                    Object chatObj = resolveEnclosingChatActivity(param.thisObject);
-                    if (chatObj == null) return;
-                    ChatActivity chat = new ChatActivity(chatObj);
-                    long dialogId = chat.getDialogId();
-                    int account = chat.getCurrentAccount();
-                    if (dialogId == 0L) return;
-
-                    Activity act = Utils.getCurrentActivity();
-                    if (act == null || act.isFinishing()) return;
-                    String title = LocalDialogCatalog.resolvePeerTitle(dialogId);
-                    DISMISSED_SESSIONS.remove(chatObj);
-                    ChatNoteEditorSheet.show(act, account, dialogId, title, () -> {
-                        refreshAllBanners();
-                        ChatNotesProfileHook.refreshVisibleProfiles();
-                    });
-                } catch (Throwable t) {
-                    Logger.e(t);
-                }
-            }
-        });
     }
 
     private static void attachPinnedNoteBanner(
@@ -532,24 +485,6 @@ public final class ChatNotesHooks {
                 if (v instanceof View) return (View) v;
             }
         } catch (Throwable ignored) {}
-        return null;
-    }
-
-    private static Object resolveEnclosingChatActivity(Object listenerObj) {
-        if (listenerObj == null) return null;
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls == null) return null;
-        for (Class<?> c = listenerObj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (!Modifier.isStatic(f.getModifiers()) && chatCls.isAssignableFrom(f.getType())) {
-                    try {
-                        f.setAccessible(true);
-                        Object v = f.get(listenerObj);
-                        if (v != null) return v;
-                    } catch (Throwable ignored) {}
-                }
-            }
-        }
         return null;
     }
 

@@ -69,7 +69,10 @@ public final class AiVoiceSttHooks {
 
     public static final int OPTION_VOICE_STT = 8353905;
 
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final class MainHandlerHolder {
+        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
+    }
+
     private static final AtomicInteger SYNTHETIC_REQ_ID = new AtomicInteger(940_000);
     private static final Set<Object> HANDLED_REQUESTS =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
@@ -80,9 +83,6 @@ public final class AiVoiceSttHooks {
     });
 
     private static volatile boolean initialized = false;
-    private static volatile WeakReference<Object> lastMenuMsgObjRef;
-    private static volatile long lastMenuDialogId;
-    private static volatile int lastMenuAccount;
 
     private AiVoiceSttHooks() {}
 
@@ -91,7 +91,6 @@ public final class AiVoiceSttHooks {
         initialized = true;
         try {
             hookNativeTranscribeRpc();
-            hookMessageMenuForVoice();
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -190,116 +189,22 @@ public final class AiVoiceSttHooks {
     }
 
     // =========================================================================
-    // 2. Message Context Menu: Transcribe / Summarize Voice & Video Note
+    // 2. Message Context Menu: Transcribe / Summarize Voice & Video Note Helpers
     // =========================================================================
 
-    private static void hookMessageMenuForVoice() {
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls == null) return;
+    public static boolean isVoiceMessageAvailable(Object rawMsgObj, int account, long dialogId) {
+        if (!AiConfig.isConfigured() || rawMsgObj == null) return false;
+        MessageObject msgObj = new MessageObject(rawMsgObj);
+        if (!isVoiceOrRoundVideo(msgObj)) return false;
+        long did = dialogId != 0L ? dialogId : msgObj.getDialogId();
+        return !AiPrivacyGuard.isDialogBlocked(account, did);
+    }
 
-        String fillMenuMethod = Obfuscate.getMethodName("ChatActivity", "fillMessageMenu");
-        XposedCompat.hookAllMethods(chatCls, fillMenuMethod, new BaseMethodHook() {
-            @Override
-            @SuppressWarnings("unchecked")
-            protected void afterMethod(MethodHookParam param) {
-                if (!AiConfig.isConfigured()) return;
-                try {
-                    Object rawMsgObj = extractSelectedMessageObject(param);
-                    if (rawMsgObj == null) return;
-
-                    MessageObject msgObj = new MessageObject(rawMsgObj);
-                    if (!isVoiceOrRoundVideo(msgObj)) return;
-
-                    ChatActivity chat = new ChatActivity(param.thisObject);
-                    int account = chat.getCurrentAccount();
-                    long dialogId = chat.getDialogId();
-                    if (dialogId == 0L) dialogId = msgObj.getDialogId();
-                    if (AiPrivacyGuard.isDialogBlocked(account, dialogId)) return;
-
-                    List<ArrayList<?>> allLists = new ArrayList<>();
-                    if (param.args != null) {
-                        for (Object arg : param.args) {
-                            if (arg instanceof ArrayList) allLists.add((ArrayList<?>) arg);
-                        }
-                    }
-                    if (allLists.size() < 2) return;
-
-                    ArrayList<CharSequence> items = null;
-                    ArrayList<Integer> icons = null;
-                    ArrayList<Integer> options = null;
-                    List<ArrayList<Integer>> intLists = new ArrayList<>();
-
-                    for (ArrayList<?> list : allLists) {
-                        Object first = firstNonNull(list);
-                        if (first instanceof CharSequence) {
-                            if (items == null) items = (ArrayList<CharSequence>) list;
-                        } else if (first instanceof Integer) {
-                            intLists.add((ArrayList<Integer>) list);
-                        }
-                    }
-                    if (items == null) return;
-
-                    for (ArrayList<Integer> intList : intLists) {
-                        if (hasResourceId(intList)) icons = intList;
-                        else if (options == null) options = intList;
-                    }
-                    if (options == null) {
-                        for (ArrayList<Integer> intList : intLists) {
-                            if (intList != icons) { options = intList; break; }
-                        }
-                    }
-                    if (options == null || options.contains(OPTION_VOICE_STT)) return;
-
-                    lastMenuMsgObjRef = new WeakReference<>(rawMsgObj);
-                    lastMenuDialogId = dialogId;
-                    lastMenuAccount = account;
-
-                    items.add(Translator.get(Keys.AiVoiceTranscribeMenu));
-                    options.add(OPTION_VOICE_STT);
-                    if (icons != null) {
-                        int iconRes = SettingsIconResolver.resolveDrawableId("msg_voice_unmuted", "msg_transcribe", "msg_info");
-                        if (iconRes == 0) iconRes = fallbackIconFromList(icons);
-                        icons.add(iconRes);
-                    }
-                } catch (Throwable t) {
-                    Logger.e(t);
-                }
-            }
-        });
-
-        String processOptionMethod = Obfuscate.getMethodName("ChatActivity", "processSelectedOption");
-        XposedCompat.hookAllMethods(chatCls, processOptionMethod, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                try {
-                    if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Integer)) {
-                        return;
-                    }
-                    if ((Integer) param.args[0] != OPTION_VOICE_STT) return;
-                    param.setResult(null);
-
-                    Object chatFrag = param.thisObject;
-                    ChatActivity chat = new ChatActivity(chatFrag);
-                    int account = chat.getCurrentAccount();
-                    long dialogId = chat.getDialogId();
-                    Object rawMsgObj = null;
-                    try {
-                        MessageObject sel = chat.getSelectedObject();
-                        if (sel != null) rawMsgObj = sel.getMessageObject();
-                    } catch (Throwable ignored) {}
-                    if (rawMsgObj == null && lastMenuMsgObjRef != null) {
-                        rawMsgObj = lastMenuMsgObjRef.get();
-                    }
-                    if (dialogId == 0L) dialogId = lastMenuDialogId;
-                    if (account < 0) account = lastMenuAccount;
-                    if (rawMsgObj == null) return;
-
-                    runVoiceTranscriptionFlow(chatFrag, rawMsgObj, account, dialogId);
-                } catch (Throwable t) {
-                    Logger.e(t);
-                }
-            }
-        });
+    public static void openVoiceSttForMessage(
+            Object chatFrag, Object rawMsgObj, int account, long dialogId) {
+        if (rawMsgObj == null) return;
+        long did = dialogId != 0L ? dialogId : new MessageObject(rawMsgObj).getDialogId();
+        runVoiceTranscriptionFlow(chatFrag, rawMsgObj, account, did);
     }
 
     private static void runVoiceTranscriptionFlow(
@@ -323,7 +228,7 @@ public final class AiVoiceSttHooks {
 
                 File mediaFile = resolveMediaFile(account, rawTlMsg);
                 if (mediaFile == null || !mediaFile.isFile() || mediaFile.length() <= 0L) {
-                    MAIN.post(() -> {
+                    MainHandlerHolder.INSTANCE.post(() -> {
                         Activity a = actRef.get();
                         if (a != null && !a.isFinishing()) {
                             Toast.makeText(a, Translator.get(Keys.AiVoiceNotDownloaded), Toast.LENGTH_SHORT).show();
@@ -337,7 +242,7 @@ public final class AiVoiceSttHooks {
                 AiSttEngine.SttResult res = AiSttEngine.transcribeFile(mediaFile, cacheDir, true);
 
                 if (TextUtils.isEmpty(res.transcript)) {
-                    MAIN.post(() -> {
+                    MainHandlerHolder.INSTANCE.post(() -> {
                         Activity a = actRef.get();
                         if (a != null && !a.isFinishing()) {
                             Toast.makeText(a, Translator.get(Keys.AiVoiceEmptyResult), Toast.LENGTH_SHORT).show();
@@ -361,7 +266,7 @@ public final class AiVoiceSttHooks {
                         AiTaskSlot.FAST_TRANSLATE);
 
                 String wrappedTranscript = AiActionRegistry.wrapUntrustedData(res.transcript);
-                MAIN.post(() -> {
+                MainHandlerHolder.INSTANCE.post(() -> {
                     Activity a = actRef.get();
                     if (a == null || a.isFinishing()) return;
                     Object frag = chatRef.get();
@@ -386,7 +291,7 @@ public final class AiVoiceSttHooks {
             } catch (Throwable t) {
                 Logger.e(t);
                 String err = t.getMessage() != null ? t.getMessage() : "Error";
-                MAIN.post(() -> {
+                MainHandlerHolder.INSTANCE.post(() -> {
                     Activity a = actRef.get();
                     if (a != null && !a.isFinishing()) {
                         Toast.makeText(a,
@@ -519,21 +424,6 @@ public final class AiVoiceSttHooks {
         return holder[0];
     }
 
-    private static Object extractSelectedMessageObject(BaseMethodHook.MethodHookParam param) {
-        if (param.args != null) {
-            Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
-            for (Object arg : param.args) {
-                if (arg != null && msgObjCls != null && msgObjCls.isInstance(arg)) return arg;
-            }
-        }
-        try {
-            ChatActivity chat = new ChatActivity(param.thisObject);
-            MessageObject sel = chat.getSelectedObject();
-            if (sel != null) return sel.getMessageObject();
-        } catch (Throwable ignored) {}
-        return null;
-    }
-
     private static boolean readBooleanAny(Object obj, String fieldName) {
         try {
             Field f = ReflectHelper.findFieldIfExists(obj.getClass(), fieldName);
@@ -571,24 +461,5 @@ public final class AiVoiceSttHooks {
 
     private static void writeMappedLong(Object obj, String classKey, String fieldKey, long val) {
         MappedReflect.setLong(obj, classKey, fieldKey, val);
-    }
-
-    private static Object firstNonNull(ArrayList<?> list) {
-        if (list == null) return null;
-        for (Object item : list) if (item != null) return item;
-        return null;
-    }
-
-    private static boolean hasResourceId(ArrayList<Integer> list) {
-        if (list == null) return false;
-        for (Integer v : list) if (v != null && (v & 0x7f000000) == 0x7f000000) return true;
-        return false;
-    }
-
-    private static int fallbackIconFromList(ArrayList<Integer> icons) {
-        if (icons != null) {
-            for (Integer v : icons) if (v != null && v != 0) return v;
-        }
-        return 0;
     }
 }

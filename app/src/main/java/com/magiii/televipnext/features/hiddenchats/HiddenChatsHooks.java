@@ -81,7 +81,6 @@ public final class HiddenChatsHooks {
     private static final Object INIT_LOCK = new Object();
     private static volatile boolean initialized = false;
 
-    private static final Set<Class<?>> HOOKED_CHAT_CLICK_CLASSES = Collections.synchronizedSet(new HashSet<>());
     private static final Set<Class<?>> HOOKED_DIALOGS_CLICK_CLASSES = Collections.synchronizedSet(new HashSet<>());
     private static final Map<Object, Boolean> ACTIVE_DIALOGS_ACTIVITIES =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -589,29 +588,6 @@ public final class HiddenChatsHooks {
                             if (HiddenChatsConfig.isHidden(acc, did)) {
                                 HiddenChatsSession.registerOpenHiddenChat(param.thisObject, Utils.getCurrentActivity());
                             }
-
-                            if (!HiddenChatsConfig.isEnabled()) return;
-                            ActionBarMenuItem headerItem = chat.getHeaderItem();
-                            if (headerItem.getActionBarMenuItem() != null) {
-                                boolean currentlyHidden = HiddenChatsConfig.isHidden(acc, did);
-                                int icon = SettingsIconResolver.resolveDrawableId(
-                                        currentlyHidden ? "msg_unarchive" : "msg_secret", "msg_archive", "msg_info");
-                                headerItem.lazilyAddSubItem(
-                                        ID_CHAT_MENU_HIDE_CHAT,
-                                        icon,
-                                        Translator.get(currentlyHidden ? Keys.HiddenChatsUnhideAction : Keys.HiddenChatsHideAction));
-                            }
-
-                            Object actionBar = chat.getActionBar();
-                            if (actionBar != null) {
-                                String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
-                                if (ReflectHelper.findFieldIfExists(actionBar.getClass(), cbField) != null) {
-                                    Object listener = ReflectHelper.getObjectField(actionBar, cbField);
-                                    if (listener != null) {
-                                        hookChatMenuClick(listener.getClass());
-                                    }
-                                }
-                            }
                         } catch (Throwable ignored) {}
                     }
                 });
@@ -686,7 +662,9 @@ public final class HiddenChatsHooks {
             if (!(actionMode instanceof ViewGroup)) return;
 
             ViewGroup amGroup = (ViewGroup) actionMode;
-            if (Boolean.TRUE.equals(amGroup.getTag(TAG_ACTION_MODE_HIDE_INJECTED))) return;
+            if (Boolean.TRUE.equals(amGroup.getTag(TAG_ACTION_MODE_HIDE_INJECTED))) {
+                return;
+            }
 
             // Find the overflow ActionBarMenuItem inside actionMode
             Class<?> menuItemCls = ClassLoad.getClass(ClassNames.ACTION_BAR_MENU_ITEM, Utils.classLoader, false);
@@ -703,7 +681,7 @@ public final class HiddenChatsHooks {
 
             amGroup.setTag(TAG_ACTION_MODE_HIDE_INJECTED, Boolean.TRUE);
             int icon = SettingsIconResolver.resolveDrawableId("msg_secret", "msg_archive", "msg_info");
-            new ActionBarMenuItem(overflowItem).lazilyAddSubItem(
+            new ActionBarMenuItem(overflowItem).addSubItem(
                     ID_DIALOGS_HIDE_CHAT, icon, Translator.get(Keys.HiddenChatsHideAction));
 
             String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
@@ -779,54 +757,40 @@ public final class HiddenChatsHooks {
         });
     }
 
-    private static void hookChatMenuClick(Class<?> listenerCls) {
-        if (listenerCls == null || !HOOKED_CHAT_CLICK_CLASSES.add(listenerCls)) return;
-        String onItemClickName = Obfuscate.getMethodName("ActionBar$ActionBarMenuOnItemClick", "onItemClick");
-        Method m = ReflectHelper.findMethodInHierarchy(listenerCls, onItemClickName, int.class);
-        if (m == null) return;
+    public static void toggleHideChatFromMenu(Object chatObj) {
+        if (chatObj == null) return;
+        try {
+            ChatActivity chat = new ChatActivity(chatObj);
+            long did = chat.getDialogId();
+            int acc = chat.getCurrentAccount();
+            if (did == 0L) return;
 
-        HMethod.hookMethod(m, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) return;
-                if (((Integer) param.args[0]) != ID_CHAT_MENU_HIDE_CHAT) return;
-                param.setResult(null);
-                try {
-                    Object chatObj = resolveEnclosingInstance(param.thisObject, ClassNames.CHAT_ACTIVITY);
-                    if (chatObj == null) return;
-                    ChatActivity chat = new ChatActivity(chatObj);
-                    long did = chat.getDialogId();
-                    int acc = chat.getCurrentAccount();
-                    if (did == 0L) return;
-
-                    boolean nextHidden = !HiddenChatsConfig.isHidden(acc, did);
-                    HiddenChatsConfig.setDialogHidden(acc, did, nextHidden);
-                    Activity act = Utils.getCurrentActivity();
-                    if (nextHidden) {
-                        removeTelegramNotificationsForDialog(acc, did);
-                        // Close chat immediately after hiding so it vanishes cleanly
-                        String finishBool = Obfuscate.getMethodName("BaseFragment", "finishFragmentBool");
-                        Method fm = ReflectHelper.findMethodInHierarchy(chatObj.getClass(), finishBool, boolean.class);
-                        if (fm != null) {
-                            fm.setAccessible(true);
-                            fm.invoke(chatObj, true);
-                        }
-                    } else {
-                        // Clear FLAG_SECURE immediately when unhiding an open hidden chat
-                        HiddenChatsSession.unregisterOpenHiddenChat(chatObj, act);
-                        updateChatMenuHideLabel(chat, false);
-                    }
-                    refreshVisibleDialogsLists();
-                    if (act != null && !act.isFinishing()) {
-                        Toast.makeText(act,
-                                Translator.get(nextHidden ? Keys.HiddenChatsChatHiddenToast : Keys.HiddenChatsChatUnhiddenToast),
-                                Toast.LENGTH_SHORT).show();
-                    }
-                } catch (Throwable t) {
-                    Logger.e(t);
+            boolean nextHidden = !HiddenChatsConfig.isHidden(acc, did);
+            HiddenChatsConfig.setDialogHidden(acc, did, nextHidden);
+            Activity act = Utils.getCurrentActivity();
+            if (nextHidden) {
+                removeTelegramNotificationsForDialog(acc, did);
+                // Close chat immediately after hiding so it vanishes cleanly
+                String finishBool = Obfuscate.getMethodName("BaseFragment", "finishFragmentBool");
+                Method fm = ReflectHelper.findMethodInHierarchy(chatObj.getClass(), finishBool, boolean.class);
+                if (fm != null) {
+                    fm.setAccessible(true);
+                    fm.invoke(chatObj, true);
                 }
+            } else {
+                // Clear FLAG_SECURE immediately when unhiding an open hidden chat
+                HiddenChatsSession.unregisterOpenHiddenChat(chatObj, act);
+                updateChatMenuHideLabel(chat, false);
             }
-        });
+            refreshVisibleDialogsLists();
+            if (act != null && !act.isFinishing()) {
+                Toast.makeText(act,
+                        Translator.get(nextHidden ? Keys.HiddenChatsChatHiddenToast : Keys.HiddenChatsChatUnhiddenToast),
+                        Toast.LENGTH_SHORT).show();
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
     }
 
     private static ViewGroup findActionModeViewGroup(Object actionBar, String amField) {

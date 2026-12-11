@@ -33,9 +33,7 @@ import com.magiii.televipnext.settings.ui.UiChatPickerPage;
 import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.settings.ui.UiDialog;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -44,10 +42,8 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -77,8 +73,6 @@ public final class GhostChatMenu {
     private static final int TAG_ORIG_RIGHT_MARGIN = 0x54564752;
 
     private static volatile boolean initialized = false;
-    private static final Set<Class<?>> HOOKED_CLICK_CLASSES =
-            Collections.synchronizedSet(new HashSet<>());
     private static final Map<Integer, Long> ACTIVE_DIALOGS = new ConcurrentHashMap<>();
     private static final Map<Object, HeaderBadgeEntry> HEADER_BADGES =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -156,36 +150,10 @@ public final class GhostChatMenu {
                         }
                         if (dialogId == 0L) return;
 
-                        ActionBarMenuItem headerItem = chat.getHeaderItem();
+                        com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem headerItem = chat.getHeaderItem();
                         Object headerObj = headerItem.getActionBarMenuItem();
                         if (headerObj instanceof View) {
                             attachHeaderIndicatorBadge(param.thisObject, account, dialogId, (View) headerObj);
-                        }
-
-                        if (!GhostPolicy.shouldShowChatMenuControls(dialogId)) {
-                            return;
-                        }
-
-                        if (headerObj != null) {
-                            if (GhostPolicy.shouldHideRead(account, dialogId)) {
-                                int readIcon = SettingsIconResolver.resolveDrawableId(
-                                        "msg_markread", "msg_seen", "msg_select");
-                                headerItem.lazilyAddSubItem(
-                                        ID_GHOST_MARK_READ, readIcon, Translator.get(Keys.GhostMarkAsRead));
-                            }
-                            int ghostIcon = SettingsIconResolver.resolveDrawableId(
-                                    "msg_stories_stealth", "msg_stories_stealth2", "msg_mask", "msg_secret", "msg_info");
-                            headerItem.lazilyAddSubItem(
-                                    ID_GHOST_CHAT_MODE, ghostIcon, Translator.get(Keys.GhostModeSettings));
-                        }
-
-                        Object actionBar = chat.getActionBar();
-                        if (actionBar == null) return;
-                        String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
-                        if (ReflectHelper.findFieldIfExists(actionBar.getClass(), cbField) == null) return;
-                        Object listener = ReflectHelper.getObjectField(actionBar, cbField);
-                        if (listener != null) {
-                            hookOnItemClick(listener.getClass());
                         }
                     } catch (Throwable t) {
                         Logger.e(t);
@@ -523,56 +491,25 @@ public final class GhostChatMenu {
         return null;
     }
 
-    // -------------------------------------------------------------------------
-    // 3-dot Overflow Menu Click Hook
-    // -------------------------------------------------------------------------
-
-    private static void hookOnItemClick(Class<?> listenerCls) {
-        if (listenerCls == null || !HOOKED_CLICK_CLASSES.add(listenerCls)) return;
-        try {
-            String onItemClickName = Obfuscate.getMethodName("ActionBar$ActionBarMenuOnItemClick", "onItemClick");
-            Method m = ReflectHelper.findMethodExactIfExists(listenerCls, onItemClickName, int.class);
-            if (m == null) {
-                HOOKED_CLICK_CLASSES.remove(listenerCls);
-                return;
-            }
-            HMethod.hookMethod(m, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    try {
-                        if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof Integer)) {
-                            return;
-                        }
-                        int id = (Integer) param.args[0];
-                        if (id != ID_GHOST_MARK_READ && id != ID_GHOST_CHAT_MODE) {
-                            return;
-                        }
-                        Object outerChat = resolveOuterChatActivity(param.thisObject);
-                        if (outerChat == null) return;
-
-                        param.setResult(null);
-                        ChatActivity chat = new ChatActivity(outerChat);
-                        long dialogId = chat.getDialogId();
-                        int account = chat.getCurrentAccount();
-                        if (dialogId == 0L) return;
-
-                        if (id == ID_GHOST_MARK_READ) {
-                            triggerManualMarkRead(account, dialogId);
-                        } else {
-                            showPerChatGhostDialog(account, dialogId);
-                        }
-                    } catch (Throwable t) {
-                        Logger.e(t);
-                    }
-                }
-            });
-        } catch (Throwable t) {
-            HOOKED_CLICK_CLASSES.remove(listenerCls);
-            Logger.e(t);
+    public static String resolveHubStatusBadge(int account, long dialogId) {
+        if (GhostConfig.isMasterPaused()) {
+            return Translator.get(Keys.GhostModeStatusPaused);
         }
+        GhostConfig.OverrideEntry ov = GhostConfig.getOverrideEntry(dialogId);
+        int mode = ov != null ? ov.mode : GhostConfig.OVERRIDE_DEFAULT;
+        if (mode == GhostConfig.OVERRIDE_ALWAYS_VISIBLE) {
+            return Translator.get(Keys.CopyAttrOff);
+        }
+        if (mode == GhostConfig.OVERRIDE_CUSTOM) {
+            return Translator.get(Keys.GhostCustomMode);
+        }
+        if (mode == GhostConfig.OVERRIDE_FORCE_GHOST || GhostPolicy.isAnyGhostConfigured()) {
+            return Translator.get(Keys.CopyAttrOn);
+        }
+        return null;
     }
 
-    private static void triggerManualMarkRead(int account, long dialogId) {
+    public static void triggerManualMarkRead(int account, long dialogId) {
         GhostActions.markDialogReadNow(
                 account,
                 dialogId,
@@ -884,24 +821,5 @@ public final class GhostChatMenu {
                 }
             } catch (Throwable ignored) {}
         });
-    }
-
-    private static Object resolveOuterChatActivity(Object listener) {
-        if (listener == null) return null;
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls == null) return null;
-
-        for (Class<?> c = listener.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == chatCls) {
-                    try {
-                        f.setAccessible(true);
-                        Object val = f.get(listener);
-                        if (chatCls.isInstance(val)) return val;
-                    } catch (Throwable ignored) {}
-                }
-            }
-        }
-        return null;
     }
 }

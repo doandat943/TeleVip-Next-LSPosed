@@ -65,16 +65,12 @@ import java.util.Locale;
  */
 public final class OutgoingReadTimeHook {
 
-    private static final int OPTION_OUTGOING_READ_TIME = 8353903;
+    public static final int OPTION_OUTGOING_READ_TIME = 8353903;
     private static final int MAX_VALID_CLOUD_ID = Integer.MAX_VALUE - 1000;
 
     private static volatile boolean initialized = false;
     private static volatile Method cachedLsaGetMethod;
     private static volatile Class<?> cachedLsaClass;
-
-    // Context carried from fillMessageMenu -> processSelectedOption
-    private static volatile long lastMenuSentAtSec = 0L;
-    private static volatile OutgoingReadTimeStore.ReadRecord lastMenuRecord = null;
 
     private OutgoingReadTimeHook() {}
 
@@ -257,6 +253,51 @@ public final class OutgoingReadTimeHook {
     // 3. Chat baseline seeding + universal message tap menu row & details dialog
     // -------------------------------------------------------------------------
 
+    public static String resolveReadTimeLabel(Object rawMsgObj, int account, long dialogId) {
+        if (!isEnabled() || rawMsgObj == null) return null;
+        try {
+            MessageObject msgObj = new MessageObject(rawMsgObj);
+            TLRPC.Message owner = msgObj.getMessageOwner();
+            if (owner == null || owner.get_Message() == null) return null;
+            if (!isOutgoingMessage(owner.get_Message(), owner)) return null;
+            long did = dialogId != 0L ? dialogId : msgObj.getDialogId();
+            if (did == 0L) return null;
+            long selfId = resolveSelfUserId(account);
+            if (selfId > 0L && did == selfId) return null;
+
+            long sentAtSec = owner.getDate();
+            int lookupKey = GhostPeerResolver.isEncryptedDialog(did) ? (int) sentAtSec : owner.getId();
+            if (lookupKey <= 0) return null;
+
+            OutgoingReadTimeStore.ReadRecord rec =
+                    OutgoingReadTimeStore.lookup(account, did, lookupKey, sentAtSec);
+            if (rec == null || rec.readAtSec <= 0L) return null;
+            String compact = OutgoingReadTimeStore.formatCompactReadTime(
+                    rec.readAtSec, System.currentTimeMillis());
+            return String.format(Locale.getDefault(), Translator.get(Keys.OutgoingReadAt), compact);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    public static void openReadTimeDetails(Object rawMsgObj, int account, long dialogId) {
+        if (!isEnabled() || rawMsgObj == null) return;
+        try {
+            MessageObject msgObj = new MessageObject(rawMsgObj);
+            TLRPC.Message owner = msgObj.getMessageOwner();
+            if (owner == null || owner.get_Message() == null) return;
+            long did = dialogId != 0L ? dialogId : msgObj.getDialogId();
+            long sentAtSec = owner.getDate();
+            int key = GhostPeerResolver.isEncryptedDialog(did) ? (int) sentAtSec : owner.getId();
+            OutgoingReadTimeStore.ReadRecord rec = OutgoingReadTimeStore.lookup(account, did, key, sentAtSec);
+            if (rec != null && rec.readAtSec > 0L) {
+                showReadDetailsDialog(sentAtSec, rec);
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
     private static void hookChatBaselineAndMenu() {
         Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
         if (chatCls == null) return;
@@ -284,148 +325,6 @@ public final class OutgoingReadTimeHook {
                 }
             });
         }
-
-        // Inject exact "Read HH:mm:ss" row into message tap popup menu for outgoing messages we tracked.
-        String fillMenuMethod = Obfuscate.getMethodName("ChatActivity", "fillMessageMenu");
-        XposedCompat.hookAllMethods(chatCls, fillMenuMethod, new BaseMethodHook() {
-            @Override
-            @SuppressWarnings("unchecked")
-            protected void afterMethod(MethodHookParam param) {
-                if (!isEnabled()) return;
-                try {
-                    Object rawMsgObj = extractSelectedMessageObject(param);
-                    if (rawMsgObj == null) return;
-
-                    MessageObject msgObj = new MessageObject(rawMsgObj);
-                    TLRPC.Message owner = msgObj.getMessageOwner();
-                    if (owner == null || owner.get_Message() == null) return;
-                    if (!isOutgoingMessage(owner.get_Message(), owner)) return;
-
-                    ChatActivity chat = new ChatActivity(param.thisObject);
-                    int account = chat.getCurrentAccount();
-                    long dialogId = chat.getDialogId();
-                    if (dialogId == 0L) {
-                        dialogId = msgObj.getDialogId();
-                    }
-                    if (dialogId == 0L) return;
-                    long selfId = resolveSelfUserId(account);
-                    if (selfId > 0L && dialogId == selfId) return;
-
-                    long sentAtSec = owner.getDate();
-                    int lookupKey = GhostPeerResolver.isEncryptedDialog(dialogId)
-                            ? (int) sentAtSec
-                            : owner.getId();
-                    if (lookupKey <= 0) return;
-
-                    OutgoingReadTimeStore.ReadRecord rec =
-                            OutgoingReadTimeStore.lookup(account, dialogId, lookupKey, sentAtSec);
-                    if (rec == null || rec.readAtSec <= 0L) return;
-
-                    List<ArrayList<?>> allLists = new ArrayList<>();
-                    if (param.args != null) {
-                        for (Object arg : param.args) {
-                            if (arg instanceof ArrayList) {
-                                allLists.add((ArrayList<?>) arg);
-                            }
-                        }
-                    }
-                    if (allLists.size() < 2) return;
-
-                    ArrayList<CharSequence> items = null;
-                    ArrayList<Integer> icons = null;
-                    ArrayList<Integer> options = null;
-                    List<ArrayList<Integer>> intLists = new ArrayList<>();
-
-                    for (ArrayList<?> list : allLists) {
-                        Object first = firstNonNull(list);
-                        if (first instanceof CharSequence) {
-                            if (items == null) items = (ArrayList<CharSequence>) list;
-                        } else if (first instanceof Integer) {
-                            intLists.add((ArrayList<Integer>) list);
-                        }
-                    }
-                    if (items == null) return;
-
-                    for (ArrayList<Integer> intList : intLists) {
-                        if (hasResourceId(intList)) {
-                            icons = intList;
-                        } else if (options == null) {
-                            options = intList;
-                        }
-                    }
-                    if (options == null) {
-                        for (ArrayList<Integer> intList : intLists) {
-                            if (intList != icons) {
-                                options = intList;
-                                break;
-                            }
-                        }
-                    }
-                    if (options == null || options.contains(OPTION_OUTGOING_READ_TIME)) return;
-
-                    lastMenuSentAtSec = sentAtSec;
-                    lastMenuRecord = rec;
-
-                    String compact = OutgoingReadTimeStore.formatCompactReadTime(
-                            rec.readAtSec, System.currentTimeMillis());
-                    String label = String.format(Locale.getDefault(), Translator.get(Keys.OutgoingReadAt), compact);
-                    items.add(label);
-                    options.add(OPTION_OUTGOING_READ_TIME);
-                    if (icons != null) {
-                        int iconRes = SettingsIconResolver.resolveDrawableId("msg_seen", "msg_markread", "msg_info");
-                        if (iconRes == 0) {
-                            iconRes = fallbackIconFromList(icons);
-                        }
-                        icons.add(iconRes);
-                    }
-                } catch (Throwable t) {
-                    Logger.e(t);
-                }
-            }
-        });
-
-        String processOptionMethod = Obfuscate.getMethodName("ChatActivity", "processSelectedOption");
-        XposedCompat.hookAllMethods(chatCls, processOptionMethod, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                if (!isEnabled()) return;
-                try {
-                    if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Integer)) {
-                        return;
-                    }
-                    if ((Integer) param.args[0] != OPTION_OUTGOING_READ_TIME) return;
-                    param.setResult(null);
-
-                    long sentAtSec = lastMenuSentAtSec;
-                    OutgoingReadTimeStore.ReadRecord rec = lastMenuRecord;
-                    try {
-                        ChatActivity chat = new ChatActivity(param.thisObject);
-                        MessageObject selected = chat.getSelectedObject();
-                        if (selected != null && selected.getMessageObject() != null) {
-                            TLRPC.Message owner = selected.getMessageOwner();
-                            if (owner != null && owner.get_Message() != null) {
-                                long did = chat.getDialogId();
-                                if (did == 0L) did = selected.getDialogId();
-                                long sSec = owner.getDate();
-                                int key = GhostPeerResolver.isEncryptedDialog(did) ? (int) sSec : owner.getId();
-                                OutgoingReadTimeStore.ReadRecord fresh =
-                                        OutgoingReadTimeStore.lookup(chat.getCurrentAccount(), did, key, sSec);
-                                if (fresh != null) {
-                                    rec = fresh;
-                                    sentAtSec = sSec;
-                                }
-                            }
-                        }
-                    } catch (Throwable ignored) {}
-
-                    if (rec != null && rec.readAtSec > 0L) {
-                        showReadDetailsDialog(sentAtSec, rec);
-                    }
-                } catch (Throwable t) {
-                    Logger.e(t);
-                }
-            }
-        });
     }
 
     private static void showReadDetailsDialog(long sentAtSec, OutgoingReadTimeStore.ReadRecord rec) {
@@ -626,43 +525,5 @@ public final class OutgoingReadTimeHook {
             }
         } catch (Throwable ignored) {}
         return 0L;
-    }
-
-    private static Object extractSelectedMessageObject(BaseMethodHook.MethodHookParam param) {
-        if (param.args != null && param.args.length > 0 && param.args[0] != null) {
-            Class<?> moClass = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
-            if (moClass == null || moClass.isInstance(param.args[0])) {
-                return param.args[0];
-            }
-        }
-        try {
-            MessageObject selected = new ChatActivity(param.thisObject).getSelectedObject();
-            return selected != null ? selected.getMessageObject() : null;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private static Object firstNonNull(ArrayList<?> list) {
-        for (Object item : list) {
-            if (item != null) return item;
-        }
-        return null;
-    }
-
-    private static boolean hasResourceId(ArrayList<Integer> list) {
-        for (Integer val : list) {
-            if (val != null && val >= 0x01000000) return true;
-        }
-        return false;
-    }
-
-    private static int fallbackIconFromList(ArrayList<Integer> existingIcons) {
-        if (existingIcons != null) {
-            for (Integer iconId : existingIcons) {
-                if (iconId != null && iconId >= 0x01000000) return iconId;
-            }
-        }
-        return SettingsIconResolver.getIconSettings();
     }
 }

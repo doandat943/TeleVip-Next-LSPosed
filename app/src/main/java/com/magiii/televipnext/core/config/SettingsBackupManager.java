@@ -12,6 +12,7 @@ import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.features.chats.NotificationGuardConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.media.PlaybackConfig;
+import com.magiii.televipnext.features.menus.MenuHubConfig;
 import com.magiii.televipnext.features.messages.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
 import com.magiii.televipnext.features.messages.KeywordHighlightConfig;
@@ -140,6 +141,7 @@ public final class SettingsBackupManager {
         safeRun(LocalPeerAliasStore::invalidateCache);
         safeRun(MessageBookmarksStore::invalidateCache);
         safeRun(MessageMenuConfig::invalidateCache);
+        safeRun(MenuHubConfig::invalidateCache);
         safeRun(KeywordHighlightConfig::invalidateCache);
         safeRun(AutoReplyConfig::invalidateCache);
         safeRun(AutoForwardConfig::invalidateCache);
