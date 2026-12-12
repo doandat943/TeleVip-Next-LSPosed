@@ -25,6 +25,7 @@ import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.CoreFeatureCatalog;
 import com.magiii.televipnext.core.config.FeatureHookBootstrapper;
+import com.magiii.televipnext.core.config.SettingsTierCatalog;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
@@ -970,6 +971,28 @@ public class SettingsActivity {
 
         int hMargin = dp(p.usesFloatingChrome ? 12 : 14);
         int bMargin = dp(p.usesFloatingChrome ? 14 : 16);
+        final boolean simpleMode = SettingsTierCatalog.isSimpleModeEnabled();
+
+        int[] hiddenCountPerTab = new int[TAB_COUNT];
+        for (SectionData sec : featureSections) {
+            int tab = resolveTabForSection(sec.headerKey);
+            hiddenCountPerTab[tab] += SettingsTierCatalog.countHiddenItems(sec.items, simpleMode);
+        }
+
+        final Runnable selectSimpleMode = () -> {
+            if (!SettingsTierCatalog.isSimpleModeEnabled()) {
+                SettingsTierCatalog.setSimpleModeEnabled(true);
+                rebuildUi();
+                showFloatingToast(Translator.get(Keys.SettingsModeSwitchedSimple), 1800L);
+            }
+        };
+        final Runnable selectAdvancedMode = () -> {
+            if (SettingsTierCatalog.isSimpleModeEnabled()) {
+                SettingsTierCatalog.setSimpleModeEnabled(false);
+                rebuildUi();
+                showFloatingToast(Translator.get(Keys.SettingsModeSwitchedAdvanced), 1800L);
+            }
+        };
 
         if (FeatureHookBootstrapper.isTeleVipPaused()) {
             for (int i = 0; i < TAB_COUNT; i++) {
@@ -978,6 +1001,15 @@ public class SettingsActivity {
                             SettingsEntryCardBuilder.buildSafeModeWarningBanner(this, p),
                             marginLp(hMargin, 0, hMargin, bMargin));
                 }
+            }
+        }
+
+        for (int i = 0; i < TAB_COUNT; i++) {
+            if (tabContainers[i] != null) {
+                tabContainers[i].addView(
+                        SettingsEntryCardBuilder.buildSettingsModeBar(
+                                this, p, simpleMode, hiddenCountPerTab[i], selectSimpleMode, selectAdvancedMode),
+                        marginLp(hMargin, 0, hMargin, bMargin));
             }
         }
 
@@ -1053,17 +1085,29 @@ public class SettingsActivity {
         // Render feature sections as grouped surface cards styled by the active SurfaceMaterial
         for (SectionData sec : featureSections) {
             int tab = resolveTabForSection(sec.headerKey);
-            searchController.setIndexingContext(tab, getTabTitle(tab), Translator.get(sec.headerKey));
-            LinearLayout pageCol = tabContainers[tab];
-            LinearLayout card = buildSectionCard(sec.headerKey, sec.items, p);
-            LinearLayout.LayoutParams cardLp = marginLp(hMargin, 0, hMargin, bMargin);
-            if (pageCol != null) pageCol.addView(card, cardLp);
+            String tabTitle = getTabTitle(tab);
+            String sectionTitle = Translator.get(sec.headerKey);
+            searchController.setIndexingContext(tab, tabTitle, sectionTitle);
 
-            for (ConfigItem note : sec.footnotes) {
-                TextView noteTv = SettingsRowBuilder.buildFootnoteView(this, note, p);
-                LinearLayout.LayoutParams noteLp = marginLp(
-                        dp(22), p.usesInsideSectionHeaders ? -dp(4) : -dp(8), dp(22), bMargin);
-                if (pageCol != null) pageCol.addView(noteTv, noteLp);
+            List<ConfigItem> visibleItems = SettingsTierCatalog.filterVisibleItems(sec.items, simpleMode);
+            List<ConfigItem> hiddenItems = SettingsTierCatalog.collectHiddenItems(sec.items, simpleMode);
+
+            if (!visibleItems.isEmpty()) {
+                LinearLayout pageCol = tabContainers[tab];
+                LinearLayout card = buildSectionCard(sec.headerKey, visibleItems, p);
+                LinearLayout.LayoutParams cardLp = marginLp(hMargin, 0, hMargin, bMargin);
+                if (pageCol != null) pageCol.addView(card, cardLp);
+
+                for (ConfigItem note : sec.footnotes) {
+                    TextView noteTv = SettingsRowBuilder.buildFootnoteView(this, note, p);
+                    LinearLayout.LayoutParams noteLp = marginLp(
+                            dp(22), p.usesInsideSectionHeaders ? -dp(4) : -dp(8), dp(22), bMargin);
+                    if (pageCol != null) pageCol.addView(noteTv, noteLp);
+                }
+            }
+
+            for (ConfigItem hidden : hiddenItems) {
+                registerHiddenSimpleModeItem(hidden, tab, sectionTitle, tabTitle);
             }
         }
 
@@ -1101,7 +1145,71 @@ public class SettingsActivity {
                     () -> FullAccountHistoryExporter.showFullExportSheet(context));
         }
 
+        if (simpleMode) {
+            for (int i = 0; i < TAB_COUNT; i++) {
+                if (tabContainers[i] != null && hiddenCountPerTab[i] > 0) {
+                    tabContainers[i].addView(
+                            SettingsEntryCardBuilder.buildShowAllAdvancedFooter(
+                                    this, p, hiddenCountPerTab[i], selectAdvancedMode),
+                            marginLp(hMargin, 0, hMargin, bMargin));
+                }
+            }
+        }
+
+        searchController.registerActionEntry(
+                Keys.SettingsModeLabel, TAB_PRIVACY,
+                Translator.get(Keys.SettingsModeLabel),
+                simpleMode ? Translator.get(Keys.SettingsModeSimple) : Translator.get(Keys.SettingsModeAdvanced),
+                Translator.get(Keys.SettingsModeLabel), getTabTitle(TAB_PRIVACY),
+                "simple advanced mode basic expert don gian nang cao",
+                () -> {
+                    if (SettingsTierCatalog.isSimpleModeEnabled()) {
+                        selectAdvancedMode.run();
+                    } else {
+                        selectSimpleMode.run();
+                    }
+                });
+
         indexCreditsSheetEntries();
+    }
+
+    private void registerHiddenSimpleModeItem(ConfigItem hidden, int tab, String sectionTitle, String tabTitle) {
+        if (hidden == null || hidden.getKey() == null || hidden.getKey().isEmpty()) return;
+        registerHiddenSearchTarget(
+                hidden.getKey(),
+                Translator.get(hidden.getKey()),
+                SettingsRowBuilder.buildSubtitleText(hidden),
+                SettingsSheetRouter.resolveExtraSearchTerms(hidden.getKey()),
+                tab, sectionTitle, tabTitle);
+        if (hidden.getType() == ConfigItem.EXPANDABLE_SWITCH && hidden.getChildren() != null) {
+            for (ConfigItem child : hidden.getChildren()) {
+                if (child == null || child.getKey() == null || child.getKey().isEmpty()) continue;
+                registerHiddenSearchTarget(
+                        child.getKey(),
+                        Translator.get(child.getKey()),
+                        SettingsRowBuilder.buildSubtitleText(child),
+                        Translator.get(hidden.getKey()),
+                        tab, sectionTitle, tabTitle);
+            }
+        }
+    }
+
+    private void registerHiddenSearchTarget(
+            String targetKey,
+            String title,
+            String subtitle,
+            String extraTerms,
+            int tab,
+            String sectionTitle,
+            String tabTitle) {
+        searchController.registerActionEntry(
+                targetKey, tab, title, subtitle, sectionTitle, tabTitle, extraTerms,
+                () -> {
+                    SettingsTierCatalog.setSimpleModeEnabled(false);
+                    rebuildUi();
+                    showFloatingToast(Translator.get(Keys.SettingsModeSwitchedAdvanced), 1800L);
+                    uiHandler.post(() -> searchController.jumpToKey(targetKey));
+                });
     }
 
     private void indexCreditsSheetEntries() {

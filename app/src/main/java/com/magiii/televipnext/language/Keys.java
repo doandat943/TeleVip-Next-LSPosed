@@ -1955,4 +1955,12 @@ public class Keys {
     public static final String FullExportEmpty = "FullExportEmpty";
     public static final String FullExportFailed = "FullExportFailed";
     public static final String FullExportCancelled = "FullExportCancelled";
+    public static final String SettingsSimpleMode = "settingsSimpleMode";
+    public static final String SettingsModeLabel = "SettingsModeLabel";
+    public static final String SettingsModeSimple = "SettingsModeSimple";
+    public static final String SettingsModeAdvanced = "SettingsModeAdvanced";
+    public static final String SettingsModeSimpleStatus = "SettingsModeSimpleStatus";
+    public static final String SettingsModeShowAllBtn = "SettingsModeShowAllBtn";
+    public static final String SettingsModeSwitchedSimple = "SettingsModeSwitchedSimple";
+    public static final String SettingsModeSwitchedAdvanced = "SettingsModeSwitchedAdvanced";
 }

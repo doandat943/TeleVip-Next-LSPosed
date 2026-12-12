@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -305,6 +306,130 @@ final class SettingsEntryCardBuilder {
         assembleEntryRow(host, row, iconBadge, iconLp, textCol, statusPill);
         row.setOnClickListener(v -> AiPlatformSheet.show(host.context, p, refreshStatus));
         card.addView(row);
+        return card;
+    }
+
+    static LinearLayout buildSettingsModeBar(
+            SettingsActivity host,
+            UiDesign.Palette p,
+            boolean simpleMode,
+            int hiddenInTab,
+            Runnable onSelectSimple,
+            Runnable onSelectAdvanced) {
+        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        LinearLayout card = host.createSurfaceCard(p);
+
+        LinearLayout row = new LinearLayout(host.context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(host.dp(14), host.dp(10), host.dp(14), host.dp(10));
+
+        TextView labelTv = new TextView(host.context);
+        labelTv.setText(simpleMode && hiddenInTab > 0
+                ? Translator.get(Keys.SettingsModeSimpleStatus, hiddenInTab)
+                : Translator.get(Keys.SettingsModeLabel));
+        labelTv.setTextColor(simpleMode ? p.tokens.accentText : p.textSecondary);
+        labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        labelTv.setTypeface(mediumTf);
+        labelTv.setSingleLine(true);
+        labelTv.setEllipsize(TextUtils.TruncateAt.END);
+        labelTv.setGravity(Gravity.CENTER_VERTICAL | (host.isRtl ? Gravity.RIGHT : Gravity.LEFT));
+        labelTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+
+        LinearLayout segmentTrack = new LinearLayout(host.context);
+        segmentTrack.setOrientation(LinearLayout.HORIZONTAL);
+        segmentTrack.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        segmentTrack.setGravity(Gravity.CENTER_VERTICAL);
+        segmentTrack.setPadding(host.dp(3), host.dp(3), host.dp(3), host.dp(3));
+        GradientDrawable trackBg = new GradientDrawable();
+        trackBg.setColor(p.nativeMutedPillBg);
+        trackBg.setCornerRadius(host.dp(12));
+        segmentTrack.setBackground(trackBg);
+
+        TextView simplePill = createModeSegment(host, p, Translator.get(Keys.SettingsModeSimple), simpleMode, mediumTf);
+        TextView advPill = createModeSegment(host, p, Translator.get(Keys.SettingsModeAdvanced), !simpleMode, mediumTf);
+
+        simplePill.setOnClickListener(v -> {
+            if (!simpleMode) {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                if (onSelectSimple != null) onSelectSimple.run();
+            }
+        });
+        advPill.setOnClickListener(v -> {
+            if (simpleMode) {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                if (onSelectAdvanced != null) onSelectAdvanced.run();
+            }
+        });
+
+        LinearLayout.LayoutParams segLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (host.isRtl) {
+            segmentTrack.addView(advPill, segLp);
+            segmentTrack.addView(simplePill, segLp);
+        } else {
+            segmentTrack.addView(simplePill, segLp);
+            segmentTrack.addView(advPill, segLp);
+        }
+
+        LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams trackLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (host.isRtl) {
+            trackLp.rightMargin = host.dp(10);
+            row.addView(segmentTrack, trackLp);
+            row.addView(labelTv, labelLp);
+        } else {
+            labelLp.rightMargin = host.dp(10);
+            row.addView(labelTv, labelLp);
+            row.addView(segmentTrack, trackLp);
+        }
+
+        card.addView(row);
+        return card;
+    }
+
+    private static TextView createModeSegment(
+            SettingsActivity host, UiDesign.Palette p, String label, boolean selected, Typeface tf) {
+        TextView tv = new TextView(host.context);
+        tv.setText(label);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        tv.setTypeface(tf);
+        tv.setSingleLine(true);
+        tv.setGravity(Gravity.CENTER);
+        tv.setPadding(host.dp(12), host.dp(5), host.dp(12), host.dp(5));
+        tv.setTextColor(selected ? p.tokens.accentText : p.textSecondary);
+        if (selected) {
+            GradientDrawable pillBg = new GradientDrawable();
+            pillBg.setColor(p.accentSoft);
+            pillBg.setCornerRadius(host.dp(9));
+            tv.setBackground(pillBg);
+        } else {
+            tv.setBackground(UiDesign.createPillRippleOverlay(p.ripple, host.dp(9)));
+        }
+        UiDesign.attachPressScale(tv);
+        return tv;
+    }
+
+    static LinearLayout buildShowAllAdvancedFooter(
+            SettingsActivity host, UiDesign.Palette p, int hiddenInTab, Runnable onSwitchAdvanced) {
+        LinearLayout card = host.createSurfaceCard(p);
+        TextView btn = new TextView(host.context);
+        btn.setText(Translator.get(Keys.SettingsModeShowAllBtn, hiddenInTab));
+        btn.setTextColor(p.tokens.accentText);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        btn.setGravity(Gravity.CENTER);
+        btn.setPadding(host.dp(16), host.dp(13), host.dp(16), host.dp(13));
+        btn.setBackground(UiDesign.createRowRipple(p.ripple));
+        UiDesign.attachPressScale(btn);
+        btn.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            if (onSwitchAdvanced != null) onSwitchAdvanced.run();
+        });
+        card.addView(btn, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return card;
     }
 

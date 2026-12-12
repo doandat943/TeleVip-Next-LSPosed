@@ -784,6 +784,16 @@ final class SettingsSearchOverlayController {
         return row;
     }
 
+    void jumpToKey(String key) {
+        if (key == null || key.isEmpty()) return;
+        for (SettingsSearchIndex.Entry entry : searchEntries) {
+            if (key.equals(entry.key)) {
+                navigateToSearchResult(entry);
+                return;
+            }
+        }
+    }
+
     private void navigateToSearchResult(SettingsSearchIndex.Entry entry) {
         if (entry == null) return;
         closeSearch();
