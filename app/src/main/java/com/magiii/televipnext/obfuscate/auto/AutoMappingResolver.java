@@ -34,6 +34,8 @@ public class AutoMappingResolver {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
 
         if (versionCode > 0
+                && DispatchQueueMappingResolver.cacheCompatible(prefs.getInt(
+                        DispatchQueueMappingResolver.CACHE_KEY, 0))
                 && prefs.getInt(KEY_SCHEMA_VER, 0) == SCHEMA_VERSION
                 && prefs.getLong(KEY_VERSION_CODE, -1L) == versionCode) {
             String cached = prefs.getString(KEY_MAPPING_JSON, null);
@@ -60,6 +62,8 @@ public class AutoMappingResolver {
                         + resolver.methodMap.size() + " methods, " + resolver.fieldMap.size()
                         + " fields, " + resolver.tlDiscriminatorMap.size() + " tlDiscriminators in "
                         + (System.currentTimeMillis() - t0) + "ms (v=" + versionCode + ")");
+                prefs.edit().putInt(DispatchQueueMappingResolver.CACHE_KEY,
+                        DispatchQueueMappingResolver.CACHE_REVISION).apply();
                 return ClientObfuscationData.parse(json, "{}");
             }
         } catch (Throwable t) {

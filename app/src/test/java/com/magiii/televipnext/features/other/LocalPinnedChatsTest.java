@@ -9,10 +9,46 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class LocalPinnedChatsTest {
+    private static final class DialogFixture {}
+    private static final class ChatFixture {}
+
+    private static class ObfuscatedDialogsBase {
+        final ArrayList<ChatFixture> c = new ArrayList<>(
+                Collections.singletonList(new ChatFixture()));
+        final ArrayList<DialogFixture> d = new ArrayList<>(
+                Collections.singletonList(new DialogFixture()));
+        final ArrayList<Object> e = new ArrayList<>(
+                Collections.singletonList("some other data"));
+    }
+
+    private static final class ObfuscatedDialogsResponse extends ObfuscatedDialogsBase {}
+
+    @Test public void findsActualDialogsInObfuscatedSuperclass() {
+        ObfuscatedDialogsResponse response = new ObfuscatedDialogsResponse();
+        assertSame(response.d,
+                LocalPinnedChats.findVerifiedDialogList(response, "c", DialogFixture.class));
+    }
+
+    @Test public void rejectsEmptyOrAmbiguousObfuscatedDialogLists() {
+        ObfuscatedDialogsResponse empty = new ObfuscatedDialogsResponse();
+        empty.d.clear();
+        assertNull(LocalPinnedChats.findVerifiedDialogList(empty, "c", DialogFixture.class));
+
+        ObfuscatedDialogsResponse ambiguous = new ObfuscatedDialogsResponse();
+        ArrayList<DialogFixture> second = new ArrayList<>(
+                Collections.singletonList(new DialogFixture()));
+        assertNull(LocalPinnedChats.findVerifiedDialogList(
+                new Object() {
+                    final List<DialogFixture> b = ambiguous.d;
+                    final List<DialogFixture> d = second;
+                }, "missing", DialogFixture.class));
+    }
 
     @Test
     public void parseAndSerializeDialogIdsHandlesEdgeCases() {

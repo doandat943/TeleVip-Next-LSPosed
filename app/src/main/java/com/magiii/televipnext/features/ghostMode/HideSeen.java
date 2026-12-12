@@ -312,18 +312,21 @@ public class HideSeen {
                     peer.getInputPeer(), ClassNames.TL_INPUT_PEER_CHANNEL, "TL_inputPeerChannel");
 
             if (inputPeerChannel) {
-                TLRPC.TL_channels_readHistory request;
-                if (!ClientManager.is(ClientManager.Client.Nagram) || TLChannels_readHistory == null) {
-                    request = new TLRPC.TL_channels_readHistory();
-                    Object inputChannel = buildInputChannel(peer);
-                    if (inputChannel == null) {
-                        inputChannel = MessagesController.getInputChannel(peer);
-                    }
-                    request.setChannel(inputChannel);
-                } else {
-                    request = new TLRPC.TL_channels_readHistory(TLChannels_readHistory);
-                    request.setChannel(MessagesController.getInputChannel(getDialogId(peer)));
+                boolean nagramRequest = ClientManager.is(ClientManager.Client.Nagram)
+                        && TLChannels_readHistory != null;
+                TLRPC.TL_channels_readHistory request = nagramRequest
+                        ? new TLRPC.TL_channels_readHistory(TLChannels_readHistory)
+                        : new TLRPC.TL_channels_readHistory();
+                Object inputChannel = nagramRequest
+                        ? MessagesController.getInputChannel(peer) : buildInputChannel(peer);
+                if (inputChannel == null && !nagramRequest) {
+                    inputChannel = MessagesController.getInputChannel(peer);
                 }
+                if (inputChannel == null) {
+                    Logger.w("GhostMode: channel read skipped (input channel unavailable)");
+                    return;
+                }
+                request.setChannel(inputChannel);
                 request.setMax_id(messageId);
                 req = request.getTL_channels_readHistory();
             } else {
@@ -359,6 +362,8 @@ public class HideSeen {
     }
 
     private static Object buildInputChannel(TLRPC.InputPeer peer) {
+        // Obfuscated TL constructors may require arguments; use native helpers.
+        if (peer == null || ClientManager.isTgnetObfuscated()) return null;
         try {
             Class<?> icClass = ClassLoad.getClass("org.telegram.tgnet.TLRPC$TL_inputChannel", Utils.classLoader, false);
             if (icClass == null) return null;

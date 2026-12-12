@@ -2203,9 +2203,82 @@ final class TgnetMappingResolver {
         }
     }
 
+    private static void resolvePinnedDialogRequestFields(
+            MappingContext ctx, DexScanner scanner) {
+        String request = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_GET_DIALOGS);
+        if (MappingContext.hasClass(scanner, request)) {
+            List<String> ints = collectDistinctReadFieldsInSerialize(
+                    scanner, request, request, "I");
+            if (ints.size() >= 5) {
+                ctx.addField("TLRPC$TL_messages_getDialogs", "folder_id", ints.get(1));
+            }
+        }
+
+        request = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_GET_PINNED_DIALOGS);
+        if (MappingContext.hasClass(scanner, request)) {
+            ctx.addField("TLRPC$TL_messages_getPinnedDialogs", "folder_id",
+                    scanner.findSingleField(request, false, "I"));
+        }
+
+        request = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_REORDER_PINNED_DIALOGS);
+        if (MappingContext.hasClass(scanner, request)) {
+            List<String> ints = collectDistinctReadFieldsInSerialize(
+                    scanner, request, request, "I");
+            if (ints.size() == 2) {
+                ctx.addField("TLRPC$TL_messages_reorderPinnedDialogs",
+                        "folder_id", ints.get(1));
+            }
+            String order = scanner.findSingleField(request, false, "Ljava/lang/Object;");
+            if (order == null) {
+                order = scanner.findSingleField(request, false, "Ljava/util/ArrayList;");
+            }
+            ctx.addField("TLRPC$TL_messages_reorderPinnedDialogs", "order", order);
+        }
+    }
+
+    private static void resolvePinnedDialogFields(
+            MappingContext ctx, DexScanner scanner, String controller,
+            DexScanner.MethodInfo pinMethod) {
+        String dialog = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$Dialog");
+        if (!MappingContext.hasClass(scanner, dialog)) return;
+
+        Set<String> pinnedFlags = new HashSet<>();
+        Set<String> pinNumbers = new HashSet<>();
+        for (DexScanner.FieldInfo field : scanner.getWrittenFieldsInMethod(
+                controller, pinMethod.name, pinMethod.paramDescs, dialog)) {
+            if ("Z".equals(field.typeDesc)) pinnedFlags.add(field.name);
+            if ("I".equals(field.typeDesc)) pinNumbers.add(field.name);
+        }
+
+        Set<String> folderIds = new HashSet<>();
+        Set<String> dialogIds = new HashSet<>();
+        for (DexScanner.FieldInfo field : scanner.getReadInstanceFieldsInMethod(
+                controller, pinMethod.name, pinMethod.paramDescs, dialog)) {
+            if ("I".equals(field.typeDesc) && !pinNumbers.contains(field.name)) {
+                folderIds.add(field.name);
+            }
+            if ("J".equals(field.typeDesc)) dialogIds.add(field.name);
+        }
+
+        if (pinnedFlags.size() == 1) {
+            ctx.addField("TLRPC$Dialog", "pinned", pinnedFlags.iterator().next());
+        }
+        if (pinNumbers.size() == 1) {
+            ctx.addField("TLRPC$Dialog", "pinnedNum", pinNumbers.iterator().next());
+        }
+        if (folderIds.size() == 1) {
+            ctx.addField("TLRPC$Dialog", "folder_id", folderIds.iterator().next());
+        }
+        if (dialogIds.size() == 1) {
+            ctx.addField("TLRPC$Dialog", "id", dialogIds.iterator().next());
+        }
+    }
+
     static void resolvePinnedDialogsMappings(
             MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String msgStorageDesc) {
         if (msgCtrlDesc == null) return;
+
+        resolvePinnedDialogRequestFields(ctx, scanner);
 
         String togglePinDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_TOGGLE_DIALOG_PIN);
         String reorderPinDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_REORDER_PINNED_DIALOGS);
@@ -2232,6 +2305,7 @@ final class TgnetMappingResolver {
         }
         if (pinDialogMethod != null) {
             ctx.addMethod("MessagesController", "pinDialog", pinDialogMethod.name);
+            resolvePinnedDialogFields(ctx, scanner, msgCtrlDesc, pinDialogMethod);
 
             // dialogs_dict
             if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "dialogs_dict")) {
