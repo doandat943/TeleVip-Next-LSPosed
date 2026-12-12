@@ -1866,6 +1866,13 @@ public class Keys {
     public static final String GoToLinkedChannel = "GoToLinkedChannel";
     public static final String AiContextFilterAll = "AiContextFilterAll";
     public static final String AiContextFilterSender = "AiContextFilterSender";
+    public static final String AiContextCustomCount = "AiContextCustomCount";
+    public static final String AiContextCustomCountValue = "AiContextCustomCountValue";
+    public static final String AiContextCustomCountTitle = "AiContextCustomCountTitle";
+    public static final String AiContextCustomCountHint = "AiContextCustomCountHint";
+    public static final String AiCatchupSenderFilterLabel = "AiCatchupSenderFilterLabel";
+    public static final String AiDefaultContextMessages = "AiDefaultContextMessages";
+    public static final String AiDefaultContextMessagesDesc = "AiDefaultContextMessagesDesc";
     public static final String AiVoiceAnthropicUnsupported = "AiVoiceAnthropicUnsupported";
     public static final String AiVoiceAnthropicNote = "AiVoiceAnthropicNote";
 

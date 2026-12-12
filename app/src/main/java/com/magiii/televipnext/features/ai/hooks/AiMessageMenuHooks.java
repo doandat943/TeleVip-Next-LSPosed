@@ -9,6 +9,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -41,6 +42,7 @@ import com.magiii.televipnext.settings.ui.AiResponseSheet;
 import com.magiii.televipnext.settings.ui.FilterKeywordChips.WrapChipGroup;
 import com.magiii.televipnext.settings.ui.UiBottomSheet;
 import com.magiii.televipnext.settings.ui.UiDesign;
+import com.magiii.televipnext.settings.ui.UiDialog;
 import com.magiii.televipnext.settings.ui.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
@@ -59,6 +61,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.IntConsumer;
 
 /**
  * Invoked by {@link com.magiii.televipnext.features.menus.MessageMenuHubHooks} with option ID
@@ -242,7 +245,7 @@ public final class AiMessageMenuHooks {
 
         final boolean[] includeContext = {false};
         int cfgDefCtx = AiConfig.getState().defaultContextMessages;
-        final int[] contextLimit = {cfgDefCtx > 0 ? cfgDefaultToBucket(cfgDefCtx) : 20};
+        final int[] contextLimit = {cfgDefCtx > 0 ? Math.max(1, Math.min(500, cfgDefCtx)) : 20};
         final long[] filterSenderId = {0L};
         final long msgSenderId = extractRawMessageSenderId(rawMsgObj, dialogId);
         if (recentContextProvider != null && dialogId != 0L) {
@@ -280,6 +283,17 @@ public final class AiMessageMenuHooks {
                 ctxChips.addView(chip);
             }
 
+            final TextView customCountChip = buildInlineFilterChip(activity, Translator.get(Keys.AiContextCustomCount));
+            customCountChip.setOnClickListener(v -> promptCustomMessageCount(
+                    activity,
+                    contextLimit[0] > 0 ? contextLimit[0] : 20,
+                    chosen -> {
+                        includeContext[0] = true;
+                        contextLimit[0] = chosen;
+                        if (syncCtxUi[0] != null) syncCtxUi[0].run();
+                    }));
+            ctxChips.addView(customCountChip);
+
             final TextView[] senderChipAll = {null};
             final TextView[] senderChipTarget = {null};
             if (msgSenderId != 0L) {
@@ -301,10 +315,17 @@ public final class AiMessageMenuHooks {
 
             syncCtxUi[0] = () -> {
                 boolean active = includeContext[0] && contextLimit[0] > 0;
+                boolean matchesPreset = false;
                 for (int i = 0; i < counts.length; i++) {
                     boolean selected = (counts[i] == 0 && !active) || (active && counts[i] == contextLimit[0]);
+                    if (counts[i] > 0 && selected) matchesPreset = true;
                     styleInlineFilterChip(activity, p, countChipViews.get(i), selected);
                 }
+                boolean customSelected = active && !matchesPreset;
+                customCountChip.setText(customSelected
+                        ? String.format(Locale.US, Translator.get(Keys.AiContextCustomCountValue), contextLimit[0])
+                        : Translator.get(Keys.AiContextCustomCount));
+                styleInlineFilterChip(activity, p, customCountChip, customSelected);
                 if (senderChipAll[0] != null && senderChipTarget[0] != null) {
                     senderChipAll[0].setVisibility(active ? View.VISIBLE : View.GONE);
                     senderChipTarget[0].setVisibility(active ? View.VISIBLE : View.GONE);
@@ -601,15 +622,35 @@ public final class AiMessageMenuHooks {
         return "";
     }
 
-    private static int dp(Context ctx, float dp) {
-        return UiSheetComponents.dp(ctx, dp);
+    public static void promptCustomMessageCount(
+            Activity activity, int currentValue, IntConsumer onSelected) {
+        if (activity == null || activity.isFinishing() || onSelected == null) return;
+        EditText input = UiDialog.createEditText(
+                activity,
+                Translator.get(Keys.AiContextCustomCountHint),
+                InputType.TYPE_CLASS_NUMBER);
+        if (currentValue > 0) {
+            String v = String.valueOf(Math.max(1, Math.min(500, currentValue)));
+            input.setText(v);
+            input.setSelection(v.length());
+        }
+        new UiDialog.Builder(activity)
+                .setTitle(Translator.get(Keys.AiContextCustomCountTitle))
+                .setView(input)
+                .setPositiveButton(Translator.get(Keys.Done), () -> {
+                    int val = ChatContextCollector.parseClampedMessageCount(
+                            input.getText() != null ? input.getText().toString() : "",
+                            1, 500, -1);
+                    if (val > 0) {
+                        onSelected.accept(val);
+                    }
+                })
+                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                .show();
     }
 
-    private static int cfgDefaultToBucket(int v) {
-        if (v <= 0) return 20;
-        if (v <= 10) return 10;
-        if (v <= 20) return 20;
-        return 40;
+    private static int dp(Context ctx, float dp) {
+        return UiSheetComponents.dp(ctx, dp);
     }
 
     private static TextView buildInlineFilterChip(Context ctx, String label) {

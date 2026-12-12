@@ -402,9 +402,14 @@ public class AiCoreTest {
         low.normalize();
         assertEquals(0, low.defaultContextMessages);
 
+        AiConfig.State mid = new AiConfig.State();
+        mid.defaultContextMessages = 250;
+        mid.normalize();
+        assertEquals(250, mid.defaultContextMessages);
+
         AiConfig.State high = new AiConfig.State();
-        high.defaultContextMessages = 250;
+        high.defaultContextMessages = 999;
         high.normalize();
-        assertEquals(100, high.defaultContextMessages);
+        assertEquals(500, high.defaultContextMessages);
     }
 }

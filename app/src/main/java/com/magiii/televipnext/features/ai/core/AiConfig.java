@@ -185,7 +185,7 @@ public final class AiConfig {
             if (maxConcurrency < 1) maxConcurrency = 1;
             if (maxConcurrency > 8) maxConcurrency = 8;
             if (defaultContextMessages < 0) defaultContextMessages = 0;
-            if (defaultContextMessages > 100) defaultContextMessages = 100;
+            if (defaultContextMessages > 500) defaultContextMessages = 500;
         }
 
         public AiProvider findProviderById(String id) {

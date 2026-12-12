@@ -18,6 +18,7 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -79,6 +80,18 @@ public final class ChatContextCollector {
             this.entries = entries != null ? entries : Collections.emptyList();
             this.truncatedByBudget = truncatedByBudget;
             this.formattedTranscript = formattedTranscript != null ? formattedTranscript : "";
+        }
+    }
+
+    public static final class SenderSummary {
+        public final long senderId;
+        public final String name;
+        public final int messageCount;
+
+        public SenderSummary(long senderId, String name, int messageCount) {
+            this.senderId = senderId;
+            this.name = name != null && !name.trim().isEmpty() ? name.trim() : "Member";
+            this.messageCount = Math.max(0, messageCount);
         }
     }
 
@@ -247,21 +260,81 @@ public final class ChatContextCollector {
         return new ArrayList<>(matched.subList(matched.size() - limit, matched.size()));
     }
 
+    public static List<SenderSummary> summarizeSenders(List<ChatEntry> entries, int maxSenders) {
+        if (entries == null || entries.isEmpty() || maxSenders <= 0) {
+            return Collections.emptyList();
+        }
+        Map<Long, String> names = new LinkedHashMap<>();
+        Map<Long, Integer> counts = new LinkedHashMap<>();
+        for (ChatEntry e : entries) {
+            if (e == null || e.senderId == 0L) continue;
+            counts.put(e.senderId, counts.getOrDefault(e.senderId, 0) + 1);
+            if (e.sender != null && !e.sender.trim().isEmpty()) {
+                names.put(e.senderId, e.sender.trim());
+            }
+        }
+        if (counts.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<SenderSummary> summaries = new ArrayList<>(counts.size());
+        for (Map.Entry<Long, Integer> e : counts.entrySet()) {
+            summaries.add(new SenderSummary(e.getKey(), names.get(e.getKey()), e.getValue()));
+        }
+        summaries.sort((a, b) -> {
+            int cmp = Integer.compare(b.messageCount, a.messageCount);
+            if (cmp != 0) return cmp;
+            return a.name.compareToIgnoreCase(b.name);
+        });
+        if (summaries.size() > maxSenders) {
+            return new ArrayList<>(summaries.subList(0, maxSenders));
+        }
+        return summaries;
+    }
+
+    public static List<SenderSummary> collectRecentSenders(
+            int account, long dialogId, int scanLimit, int maxSenders) {
+        if (dialogId == 0L || scanLimit <= 0 || maxSenders <= 0 || AiPrivacyGuard.isDialogBlocked(account, dialogId)) {
+            return Collections.emptyList();
+        }
+        int safeScan = Math.min(Math.max(10, scanLimit), 500);
+        List<ChatEntry> raw = queryMessages(account, dialogId,
+                "WHERE uid = " + dialogId + " ORDER BY mid DESC LIMIT " + safeScan);
+        return summarizeSenders(raw, maxSenders);
+    }
+
+    public static int parseClampedMessageCount(String raw, int min, int max, int fallback) {
+        if (raw == null) return fallback;
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) return fallback;
+        try {
+            int parsed = Integer.parseInt(trimmed);
+            return Math.max(min, Math.min(max, parsed));
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
     public static CollectedBatch collectUnreadMessages(int account, long dialogId, int maxCap, int maxChars) {
+        return collectUnreadMessagesFiltered(account, dialogId, maxCap, maxChars, 0L);
+    }
+
+    public static CollectedBatch collectUnreadMessagesFiltered(
+            int account, long dialogId, int maxCap, int maxChars, long filterSenderId) {
         if (dialogId == 0L || AiPrivacyGuard.isDialogBlocked(account, dialogId)) {
             return new CollectedBatch(Collections.emptyList(), false, "");
         }
         UnreadInfo info = queryUnreadInfo(account, dialogId);
         int cap = Math.min(Math.max(10, maxCap), 500);
         if (info.inboxMax <= 0 || info.unreadCount <= 0) {
-            return collectLastMessages(account, dialogId, Math.min(50, cap), maxChars);
+            return collectLastMessagesFiltered(account, dialogId, Math.min(50, cap), maxChars, filterSenderId);
         }
+        int queryCap = filterSenderId != 0L ? Math.min(500, Math.max(cap, 200)) : cap;
         List<ChatEntry> raw = queryMessages(account, dialogId,
-                "WHERE uid = " + dialogId + " AND mid > " + info.inboxMax + " ORDER BY mid DESC LIMIT " + cap);
+                "WHERE uid = " + dialogId + " AND mid > " + info.inboxMax + " ORDER BY mid DESC LIMIT " + queryCap);
         if (raw.isEmpty()) {
-            return collectLastMessages(account, dialogId, Math.min(50, cap), maxChars);
+            return collectLastMessagesFiltered(account, dialogId, Math.min(50, cap), maxChars, filterSenderId);
         }
-        return formatTranscript(raw, maxChars);
+        return formatTranscript(filterAndLimitEntries(raw, filterSenderId, cap), maxChars);
     }
 
     private static List<ChatEntry> queryMessages(int account, long dialogId, String whereOrderLimit) {

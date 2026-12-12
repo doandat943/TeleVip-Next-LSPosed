@@ -18,6 +18,7 @@ import android.widget.TextView;
 
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiToolConnector;
+import com.magiii.televipnext.features.ai.hooks.AiMessageMenuHooks;
 import com.magiii.televipnext.features.ai.media.AiSttEngine;
 import com.magiii.televipnext.features.ai.tools.AiWebSearchClient;
 import com.magiii.televipnext.language.Keys;
@@ -220,6 +221,76 @@ final class AiToolsTabPage {
         LinearLayout.LayoutParams cgLp = UiSheetComponents.matchWrap();
         cgLp.setMargins(padH, 0, padH, AiPlatformSheet.dp(activity, 14));
         privCard.addView(cGroup, cgLp);
+
+        privCard.addView(UiSheetComponents.createDivider(activity, p));
+        AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, privCard,
+                Translator.get(Keys.AiDefaultContextMessages), padH, AiPlatformSheet.dp(activity, 12));
+        TextView ctxDesc = new TextView(activity);
+        ctxDesc.setText(Translator.get(Keys.AiDefaultContextMessagesDesc));
+        ctxDesc.setTextColor(p.textSecondary);
+        ctxDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        ctxDesc.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        ctxDesc.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        LinearLayout.LayoutParams ctxDescLp = UiSheetComponents.matchWrap();
+        ctxDescLp.setMargins(padH, AiPlatformSheet.dp(activity, 2), padH, AiPlatformSheet.dp(activity, 8));
+        privCard.addView(ctxDesc, ctxDescLp);
+
+        WrapChipGroup ctxGroup = new WrapChipGroup(activity, 8f, 8f, rtl);
+        int[] ctxOpts = new int[]{0, 10, 20, 40};
+        final int[] activeCtx = new int[]{Math.max(0, Math.min(500, AiConfig.getState().defaultContextMessages))};
+        List<TextView> ctxChips = new ArrayList<>();
+        final TextView[] customCtxChipRef = new TextView[1];
+        Runnable refreshDefaultCtxChips = () -> {
+            boolean matchesPreset = false;
+            for (int k = 0; k < ctxOpts.length; k++) {
+                boolean sel = ctxOpts[k] == activeCtx[0];
+                if (sel) matchesPreset = true;
+                AiPlatformSheet.styleSelectChip(activity, p, mediumTf, ctxChips.get(k), sel);
+            }
+            if (customCtxChipRef[0] != null) {
+                boolean customSel = !matchesPreset && activeCtx[0] > 0;
+                customCtxChipRef[0].setText(customSel
+                        ? String.format(Locale.US, Translator.get(Keys.AiContextCustomCountValue), activeCtx[0])
+                        : Translator.get(Keys.AiContextCustomCount));
+                AiPlatformSheet.styleSelectChip(activity, p, mediumTf, customCtxChipRef[0], customSel);
+            }
+        };
+        for (int n : ctxOpts) {
+            TextView chip = AiPlatformSheet.buildSelectChip(
+                    activity, p, mediumTf, String.valueOf(n), n == activeCtx[0]);
+            ctxChips.add(chip);
+            chip.setOnClickListener(v -> {
+                if (activeCtx[0] != n) {
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                }
+                activeCtx[0] = n;
+                AiConfig.State st = AiConfig.getMutableCopy();
+                st.defaultContextMessages = n;
+                AiConfig.saveState(st);
+                refreshDefaultCtxChips.run();
+                callbacks.onExternalChanged();
+            });
+            ctxGroup.addView(chip);
+        }
+        customCtxChipRef[0] = AiPlatformSheet.buildSelectChip(
+                activity, p, mediumTf, Translator.get(Keys.AiContextCustomCount), false);
+        customCtxChipRef[0].setOnClickListener(v -> AiMessageMenuHooks.promptCustomMessageCount(
+                activity,
+                activeCtx[0] > 0 ? activeCtx[0] : 20,
+                chosen -> {
+                    activeCtx[0] = chosen;
+                    AiConfig.State st = AiConfig.getMutableCopy();
+                    st.defaultContextMessages = chosen;
+                    AiConfig.saveState(st);
+                    refreshDefaultCtxChips.run();
+                    callbacks.onExternalChanged();
+                }));
+        ctxGroup.addView(customCtxChipRef[0]);
+        refreshDefaultCtxChips.run();
+
+        LinearLayout.LayoutParams dcgLp = UiSheetComponents.matchWrap();
+        dcgLp.setMargins(padH, 0, padH, AiPlatformSheet.dp(activity, 14));
+        privCard.addView(ctxGroup, dcgLp);
 
         page.addView(privCard, UiSheetComponents.matchWrap());
     }

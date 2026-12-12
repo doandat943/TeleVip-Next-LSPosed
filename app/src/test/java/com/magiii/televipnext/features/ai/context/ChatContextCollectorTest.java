@@ -100,4 +100,30 @@ public class ChatContextCollectorTest {
         assertTrue(ChatContextCollector.filterAndLimitEntries(raw, 0L, 0).isEmpty());
         assertTrue(ChatContextCollector.filterAndLimitEntries(raw, 999L, 5).isEmpty());
     }
+
+    @Test
+    public void summarizeSendersAndParseClampedCountWorkCleanly() {
+        List<ChatContextCollector.ChatEntry> entries = Arrays.asList(
+                new ChatContextCollector.ChatEntry(1, 101L, "Alice", "hi", 100),
+                new ChatContextCollector.ChatEntry(2, 202L, "Bob", "hey", 101),
+                new ChatContextCollector.ChatEntry(3, 101L, "Alice Updated", "yo", 102),
+                new ChatContextCollector.ChatEntry(4, 303L, "Charlie", "ok", 103),
+                new ChatContextCollector.ChatEntry(5, 0L, "Channel", "ignored zero", 104),
+                new ChatContextCollector.ChatEntry(6, 101L, "Alice Updated", "three", 105),
+                new ChatContextCollector.ChatEntry(7, 202L, "Bob", "two", 106)
+        );
+        List<ChatContextCollector.SenderSummary> top2 = ChatContextCollector.summarizeSenders(entries, 2);
+        assertEquals(2, top2.size());
+        assertEquals(101L, top2.get(0).senderId);
+        assertEquals("Alice Updated", top2.get(0).name);
+        assertEquals(3, top2.get(0).messageCount);
+        assertEquals(202L, top2.get(1).senderId);
+        assertEquals(2, top2.get(1).messageCount);
+
+        assertEquals(75, ChatContextCollector.parseClampedMessageCount("75", 1, 500, 20));
+        assertEquals(1, ChatContextCollector.parseClampedMessageCount("0", 1, 500, 20));
+        assertEquals(500, ChatContextCollector.parseClampedMessageCount("9999", 1, 500, 20));
+        assertEquals(20, ChatContextCollector.parseClampedMessageCount("abc", 1, 500, 20));
+        assertEquals(20, ChatContextCollector.parseClampedMessageCount("   ", 1, 500, 20));
+    }
 }

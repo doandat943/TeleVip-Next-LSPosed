@@ -42,6 +42,8 @@ import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -196,10 +198,12 @@ public final class AiChatCatchupHooks {
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
         EXECUTOR.execute(() -> {
             ChatContextCollector.UnreadInfo unread = ChatContextCollector.queryUnreadInfo(account, dialogId);
+            List<ChatContextCollector.SenderSummary> recentSenders =
+                    ChatContextCollector.collectRecentSenders(account, dialogId, 200, 8);
             MainHandlerHolder.INSTANCE.post(() -> {
                 Activity a = actRef.get();
                 if (a != null && !a.isFinishing()) {
-                    showCatchupConfigSheet(a, chatRef.get(), account, dialogId, unread, preferUnread);
+                    showCatchupConfigSheet(a, chatRef.get(), account, dialogId, unread, recentSenders, preferUnread);
                 }
             });
         });
@@ -211,6 +215,7 @@ public final class AiChatCatchupHooks {
             int account,
             long dialogId,
             ChatContextCollector.UnreadInfo unread,
+            List<ChatContextCollector.SenderSummary> recentSenders,
             boolean preferUnread) {
         if (activity == null || activity.isFinishing()) return;
 
@@ -242,21 +247,92 @@ public final class AiChatCatchupHooks {
 
         WrapChipGroup rangeGroup = new WrapChipGroup(activity, 8f, 8f, rtl);
         TextView[] rangeChips = new TextView[rangeVals.length];
+        final TextView[] customRangeChipRef = new TextView[1];
+        Runnable refreshRangeChips = () -> {
+            boolean matchesPreset = false;
+            for (int k = 0; k < rangeVals.length; k++) {
+                boolean sel = rangeVals[k] == selectedRange[0];
+                if (sel) matchesPreset = true;
+                styleChoiceChip(activity, p, mediumTf, rangeChips[k], sel);
+            }
+            if (customRangeChipRef[0] != null) {
+                boolean customSel = !matchesPreset && selectedRange[0] > 0;
+                customRangeChipRef[0].setText(customSel
+                        ? String.format(Locale.US, Translator.get(Keys.AiContextCustomCountValue), selectedRange[0])
+                        : Translator.get(Keys.AiContextCustomCount));
+                styleChoiceChip(activity, p, mediumTf, customRangeChipRef[0], customSel);
+            }
+        };
         for (int i = 0; i < rangeVals.length; i++) {
             final int val = rangeVals[i];
             TextView ch = createChoiceChip(activity, p, mediumTf, rangeLabels[i], val == selectedRange[0]);
             rangeChips[i] = ch;
             ch.setOnClickListener(v -> {
                 selectedRange[0] = val;
-                for (int k = 0; k < rangeVals.length; k++) {
-                    styleChoiceChip(activity, p, mediumTf, rangeChips[k], rangeVals[k] == val);
-                }
+                refreshRangeChips.run();
             });
             rangeGroup.addView(ch);
         }
+        customRangeChipRef[0] = createChoiceChip(
+                activity, p, mediumTf, Translator.get(Keys.AiContextCustomCount), false);
+        customRangeChipRef[0].setOnClickListener(v -> AiMessageMenuHooks.promptCustomMessageCount(
+                activity,
+                selectedRange[0] > 0 ? selectedRange[0] : 100,
+                chosen -> {
+                    selectedRange[0] = chosen;
+                    refreshRangeChips.run();
+                }));
+        rangeGroup.addView(customRangeChipRef[0]);
+
         LinearLayout.LayoutParams rgLp = UiSheetComponents.matchWrap();
         rgLp.setMargins(padH, dp(activity, 4), padH, dp(activity, 12));
         card.addView(rangeGroup, rgLp);
+
+        final long[] selectedSenderId = {0L};
+        if (recentSenders != null && recentSenders.size() >= 2) {
+            card.addView(UiSheetComponents.createDivider(activity, p));
+            TextView senderLbl = new TextView(activity);
+            senderLbl.setText(Translator.get(Keys.AiCatchupSenderFilterLabel));
+            senderLbl.setTextColor(p.textSecondary);
+            senderLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            senderLbl.setTypeface(mediumTf);
+            LinearLayout.LayoutParams sdlp = UiSheetComponents.matchWrap();
+            sdlp.setMargins(padH, dp(activity, 10), padH, dp(activity, 6));
+            card.addView(senderLbl, sdlp);
+
+            WrapChipGroup senderGroup = new WrapChipGroup(activity, 8f, 8f, rtl);
+            final List<Long> senderIds = new ArrayList<>(recentSenders.size() + 1);
+            final List<TextView> senderChips = new ArrayList<>(recentSenders.size() + 1);
+            Runnable refreshSenderChips = () -> {
+                for (int k = 0; k < senderIds.size(); k++) {
+                    styleChoiceChip(activity, p, mediumTf, senderChips.get(k),
+                            senderIds.get(k) == selectedSenderId[0]);
+                }
+            };
+            senderIds.add(0L);
+            TextView allChip = createChoiceChip(activity, p, mediumTf, Translator.get(Keys.AiContextFilterAll), true);
+            allChip.setOnClickListener(v -> {
+                selectedSenderId[0] = 0L;
+                refreshSenderChips.run();
+            });
+            senderChips.add(allChip);
+            senderGroup.addView(allChip);
+
+            for (final ChatContextCollector.SenderSummary ss : recentSenders) {
+                senderIds.add(ss.senderId);
+                TextView sc = createChoiceChip(
+                        activity, p, mediumTf, ss.name + " (" + ss.messageCount + ")", false);
+                sc.setOnClickListener(v -> {
+                    selectedSenderId[0] = ss.senderId;
+                    refreshSenderChips.run();
+                });
+                senderChips.add(sc);
+                senderGroup.addView(sc);
+            }
+            LinearLayout.LayoutParams sgLp = UiSheetComponents.matchWrap();
+            sgLp.setMargins(padH, 0, padH, dp(activity, 12));
+            card.addView(senderGroup, sgLp);
+        }
 
         card.addView(UiSheetComponents.createDivider(activity, p));
 
@@ -315,8 +391,9 @@ public final class AiChatCatchupHooks {
             String focus = focusEt.getText() != null ? focusEt.getText().toString().trim() : "";
             int chosenRange = selectedRange[0];
             String chosenStyle = selectedStyle[0];
+            long chosenSenderId = selectedSenderId[0];
             sheet.dismiss();
-            executeCatchup(activity, chatFrag, account, dialogId, chosenRange, chosenStyle, focus);
+            executeCatchup(activity, chatFrag, account, dialogId, chosenRange, chosenStyle, chosenSenderId, focus);
         });
         card.addView(runBtn, blp);
 
@@ -331,15 +408,16 @@ public final class AiChatCatchupHooks {
             long dialogId,
             int range,
             String style,
+            long filterSenderId,
             String focusQuestion) {
         final WeakReference<Activity> actRef = new WeakReference<>(activity);
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
         EXECUTOR.execute(() -> {
             ChatContextCollector.CollectedBatch batch = (range == 0)
-                    ? ChatContextCollector.collectUnreadMessages(
-                            account, dialogId, 300, ChatContextCollector.DEFAULT_MAX_CHARS)
-                    : ChatContextCollector.collectLastMessages(
-                            account, dialogId, range, ChatContextCollector.DEFAULT_MAX_CHARS);
+                    ? ChatContextCollector.collectUnreadMessagesFiltered(
+                            account, dialogId, 300, ChatContextCollector.DEFAULT_MAX_CHARS, filterSenderId)
+                    : ChatContextCollector.collectLastMessagesFiltered(
+                            account, dialogId, range, ChatContextCollector.DEFAULT_MAX_CHARS, filterSenderId);
 
             if (batch.entries.isEmpty() || TextUtils.isEmpty(batch.formattedTranscript)) {
                 MainHandlerHolder.INSTANCE.post(() -> {
