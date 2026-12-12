@@ -107,17 +107,11 @@ final class SettingsRowBuilder {
         }
 
         if (Keys.ProfileIdAtTop.equals(itemKey)) {
-            Runnable syncDep = () -> {
-                boolean parentOn = ConfigManager.showUserID != null && ConfigManager.showUserID.isEnable();
-                row.setAlpha(parentOn ? 1f : 0.45f);
-                row.setEnabled(parentOn);
-                row.setClickable(parentOn);
-                sw.setDisabled(!parentOn);
-            };
-            syncDep.run();
-            host.dependentRowSyncRunners
-                    .computeIfAbsent(Keys.ShowUserID, k -> new ArrayList<>())
-                    .add(syncDep);
+            bindDependentSwitch(host, row, sw, Keys.ShowUserID,
+                    () -> ConfigManager.showUserID != null && ConfigManager.showUserID.isEnable());
+        } else if (Keys.LocalPremiumServerGuard.equals(itemKey)) {
+            bindDependentSwitch(host, row, sw, Keys.LocalPremiumStatus,
+                    () -> ConfigManager.localPremiumStatus != null && ConfigManager.localPremiumStatus.isEnable());
         }
 
         row.setOnClickListener(v -> {
@@ -730,6 +724,25 @@ final class SettingsRowBuilder {
             }
         });
         return tv;
+    }
+
+    private static void bindDependentSwitch(
+            SettingsActivity host,
+            LinearLayout row,
+            UiDesign.PillSwitchView sw,
+            String parentKey,
+            java.util.function.BooleanSupplier isParentEnabled) {
+        Runnable syncDep = () -> {
+            boolean parentOn = isParentEnabled.getAsBoolean();
+            row.setAlpha(parentOn ? 1f : 0.45f);
+            row.setEnabled(parentOn);
+            row.setClickable(parentOn);
+            sw.setDisabled(!parentOn);
+        };
+        syncDep.run();
+        host.dependentRowSyncRunners
+                .computeIfAbsent(parentKey, k -> new ArrayList<>())
+                .add(syncDep);
     }
 
     static void notifyDependentRows(SettingsActivity host, String parentKey) {
