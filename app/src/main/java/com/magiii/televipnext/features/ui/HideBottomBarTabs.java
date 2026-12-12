@@ -3,6 +3,7 @@ package com.magiii.televipnext.features.ui;
 import android.content.Context;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.LinearLayout;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -10,6 +11,7 @@ import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.features.menus.PopupMenuStyler;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.MappingKeys;
@@ -613,6 +615,11 @@ public class HideBottomBarTabs {
                 if (!Boolean.TRUE.equals(TELEVIPNEXT_ADDED_IN_MENU.get())) {
                     TELEVIPNEXT_ADDED_IN_MENU.set(Boolean.TRUE);
                     try {
+                        LinearLayout container = PopupMenuStyler.findItemOptionsContainer(param.thisObject);
+                        if (itemOptionsAddGapMethod != null && !itemOptionsAddGapMethod.isEmpty()
+                                && (container == null || PopupMenuStyler.hasVisibleChildNeedingGapBefore(container))) {
+                            ReflectHelper.callMethod(param.thisObject, itemOptionsAddGapMethod);
+                        }
                         String label = com.magiii.televipnext.language.Translator.getOrDefault(
                                 com.magiii.televipnext.language.Keys.SettingsTitle, "TeleVip Next");
                         invokeAddIconItem(param.thisObject, iconRes, label, () -> {
@@ -621,6 +628,11 @@ public class HideBottomBarTabs {
                                 AndroidUtilities.runOnUIThread(controller::openView);
                             }
                         });
+                        container = PopupMenuStyler.findItemOptionsContainer(param.thisObject);
+                        if (container != null && container.getChildCount() > 0) {
+                            PopupMenuStyler.decorateHubSubItem(
+                                    container.getChildAt(container.getChildCount() - 1), label, null);
+                        }
                     } catch (Throwable t) {
                         Logger.e(t);
                     }

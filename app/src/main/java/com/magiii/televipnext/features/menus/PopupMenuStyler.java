@@ -31,6 +31,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -92,6 +93,8 @@ public final class PopupMenuStyler {
     private static final ConcurrentHashMap<Class<?>, Field> POPUP_LINEAR_FIELDS = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Field> MENUITEM_POPUP_FIELDS = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, Field> SUBITEM_RP_FIELDS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Field> ITEM_OPTIONS_LINEAR_FIELDS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Field> ITEM_OPTIONS_POPUP_FIELDS = new ConcurrentHashMap<>();
 
     private static volatile Class<?> cachedGapViewClass;
     private static volatile Constructor<?> cachedGapViewCtor;
@@ -206,14 +209,54 @@ public final class PopupMenuStyler {
             Supplier<String> hubSubtextSupplier) {
         if (rawMenuItem == null) return;
         ensureActionBarMenuItemHook();
-        List<Integer> canonical = canonicalTeleVipIds != null
-                ? Collections.unmodifiableList(new ArrayList<>(canonicalTeleVipIds))
-                : Collections.emptyList();
-        RegisteredMenu reg = new RegisteredMenu(canonical, hubId, preSyncCallback, hubSubtextSupplier);
+        RegisteredMenu existing = REGISTERED_MENUS.get(rawMenuItem);
+        LinkedHashSet<Integer> mergedIds = new LinkedHashSet<>();
+        if (existing != null && existing.canonicalTeleVipIds != null) {
+            mergedIds.addAll(existing.canonicalTeleVipIds);
+        }
+        if (canonicalTeleVipIds != null) {
+            mergedIds.addAll(canonicalTeleVipIds);
+        }
+        List<Integer> canonical = Collections.unmodifiableList(new ArrayList<>(mergedIds));
+        int resolvedHubId = hubId != 0 ? hubId : (existing != null ? existing.hubId : 0);
+        Runnable resolvedPreSync;
+        if (existing != null && existing.preSyncCallback != null && preSyncCallback != null
+                && existing.preSyncCallback != preSyncCallback) {
+            Runnable prev = existing.preSyncCallback;
+            resolvedPreSync = () -> {
+                prev.run();
+                preSyncCallback.run();
+            };
+        } else {
+            resolvedPreSync = preSyncCallback != null
+                    ? preSyncCallback
+                    : (existing != null ? existing.preSyncCallback : null);
+        }
+        Supplier<String> resolvedSubtext = hubSubtextSupplier != null
+                ? hubSubtextSupplier
+                : (existing != null ? existing.hubSubtextSupplier : null);
+
+        RegisteredMenu reg = new RegisteredMenu(canonical, resolvedHubId, resolvedPreSync, resolvedSubtext);
         REGISTERED_MENUS.put(rawMenuItem, reg);
         if (findExistingPopupLayout(rawMenuItem) != null) {
             syncActionBarMenuPopupInternal(rawMenuItem, reg);
         }
+    }
+
+    public static LinearLayout findItemOptionsContainer(Object itemOptions) {
+        if (itemOptions == null) return null;
+        Object direct = extractFieldByType(itemOptions, LinearLayout.class, ITEM_OPTIONS_LINEAR_FIELDS);
+        if (direct instanceof LinearLayout) {
+            return (LinearLayout) direct;
+        }
+        Class<?> popupCls = resolvePopupLayoutClass();
+        if (popupCls != null) {
+            Object popupLayout = extractFieldByType(itemOptions, popupCls, ITEM_OPTIONS_POPUP_FIELDS);
+            if (popupLayout != null) {
+                return findPopupLinearLayout(popupLayout);
+            }
+        }
+        return null;
     }
 
     public static void syncActionBarMenuPopup(Object rawMenuItem) {
@@ -430,7 +473,7 @@ public final class PopupMenuStyler {
         return m;
     }
 
-    private static boolean hasVisibleChildNeedingGapBefore(LinearLayout container) {
+    public static boolean hasVisibleChildNeedingGapBefore(LinearLayout container) {
         boolean hasVisible = false;
         boolean lastVisibleIsGap = false;
         for (int i = 0; i < container.getChildCount(); i++) {
@@ -448,7 +491,7 @@ public final class PopupMenuStyler {
         return hasVisible && !lastVisibleIsGap;
     }
 
-    private static View createNativeGapView(View sampleSubItem) {
+    public static View createNativeGapView(View sampleSubItem) {
         if (sampleSubItem == null) return null;
         Context ctx = sampleSubItem.getContext();
         if (ctx == null) return null;
@@ -456,14 +499,11 @@ public final class PopupMenuStyler {
         if (ctor == null) return null;
         try {
             Class<?>[] paramTypes = ctor.getParameterTypes();
-            Object viewObj = null;
-            if (paramTypes.length == 2 && paramTypes[0].isAssignableFrom(ctx.getClass())) {
-                Object rp = extractFieldByType(sampleSubItem, paramTypes[1], SUBITEM_RP_FIELDS);
-                viewObj = ctor.newInstance(ctx, rp);
-            } else if (paramTypes.length == 3 && paramTypes[2].isAssignableFrom(ctx.getClass())) {
-                Object rp = extractFieldByType(sampleSubItem, paramTypes[1], SUBITEM_RP_FIELDS);
-                viewObj = ctor.newInstance(0, rp, ctx);
+            if (paramTypes.length != 2 || !paramTypes[0].isAssignableFrom(ctx.getClass())) {
+                return null;
             }
+            Object rp = extractFieldByType(sampleSubItem, paramTypes[1], SUBITEM_RP_FIELDS);
+            Object viewObj = ctor.newInstance(ctx, rp);
             if (!(viewObj instanceof View)) return null;
             View gap = (View) viewObj;
             int fitTagId = ctx.getResources().getIdentifier("fit_width_tag", "id", ctx.getPackageName());

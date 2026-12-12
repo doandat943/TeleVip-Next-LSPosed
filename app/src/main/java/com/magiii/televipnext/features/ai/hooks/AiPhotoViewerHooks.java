@@ -33,6 +33,7 @@ import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ai.media.AiImagePreprocessor;
+import com.magiii.televipnext.features.menus.PopupMenuStyler;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -70,6 +71,7 @@ import java.util.concurrent.Executors;
 public final class AiPhotoViewerHooks {
 
     private static final String AI_BUTTON_TAG = "televipnext_ai_vision_btn";
+    private static final String AI_DIVIDER_TAG = "televip_ai_photo_divider";
 
     private static final class MainHandlerHolder {
         static final Handler INSTANCE = new Handler(Looper.getMainLooper());
@@ -139,9 +141,11 @@ public final class AiPhotoViewerHooks {
 
         ViewGroup parent = (ViewGroup) galleryBtn.getParent();
         View existing = parent.findViewWithTag(AI_BUTTON_TAG);
+        View existingDivider = parent.findViewWithTag(AI_DIVIDER_TAG);
 
         if (!AiConfig.isConfigured()) {
             if (existing != null) existing.setVisibility(View.GONE);
+            if (existingDivider != null) existingDivider.setVisibility(View.GONE);
             return;
         }
 
@@ -169,6 +173,7 @@ public final class AiPhotoViewerHooks {
         boolean hasCandidateImage = rawMsgObj != null || fallbackPath != null;
         if (!hasCandidateImage || isPhotoViewerPrivacyBlocked(account, dialogId)) {
             if (existing != null) existing.setVisibility(View.GONE);
+            if (existingDivider != null) existingDivider.setVisibility(View.GONE);
             return;
         }
 
@@ -176,6 +181,7 @@ public final class AiPhotoViewerHooks {
         if (existing != null) {
             aiItem = existing;
             aiItem.setVisibility(View.VISIBLE);
+            if (existingDivider != null) existingDivider.setVisibility(View.VISIBLE);
             TextView labelTv = aiItem.findViewWithTag(AI_LABEL_TAG);
             if (labelTv != null) {
                 labelTv.setText(Translator.get(Keys.AiMessageMenuTitle));
@@ -184,11 +190,22 @@ public final class AiPhotoViewerHooks {
                 && ((LinearLayout) parent).getOrientation() == LinearLayout.VERTICAL) {
             // galleryButton lives inside PhotoViewer's 3-dot ActionBarPopupWindowLayout vertical list;
             // render a full-width native-styled overflow menu row matching Save to Gallery / Delete.
+            LinearLayout verticalParent = (LinearLayout) parent;
+            if (existingDivider == null && PopupMenuStyler.hasVisibleChildNeedingGapBefore(verticalParent)) {
+                View gap = PopupMenuStyler.createNativeGapView(galleryBtn);
+                if (gap != null) {
+                    gap.setTag(AI_DIVIDER_TAG);
+                    verticalParent.addView(gap, new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(galleryBtn.getContext(), 8)));
+                }
+            } else if (existingDivider != null) {
+                existingDivider.setVisibility(View.VISIBLE);
+            }
             aiItem = buildNativeMenuSubItem(galleryBtn.getContext(), galleryBtn);
             int rowHeight = resolveRowHeight(galleryBtn.getContext(), galleryBtn);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, rowHeight);
-            parent.addView(aiItem, lp);
+            verticalParent.addView(aiItem, lp);
         } else {
             aiItem = buildPhotoViewerPill(galleryBtn.getContext());
             if (parent instanceof LinearLayout) {

@@ -19,6 +19,7 @@ import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ghost.GhostPeerResolver;
+import com.magiii.televipnext.features.menus.PopupMenuStyler;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.hooks.NotificationsPipeline;
 import com.magiii.televipnext.language.Keys;
@@ -664,6 +665,8 @@ public final class HiddenChatsHooks {
             int icon = SettingsIconResolver.resolveDrawableId("msg_secret", "msg_archive", "msg_info");
             new ActionBarMenuItem(overflowItem).addSubItem(
                     ID_DIALOGS_HIDE_CHAT, icon, Translator.get(Keys.HiddenChatsHideAction));
+            PopupMenuStyler.registerActionBarMenu(
+                    overflowItem, Collections.singletonList(ID_DIALOGS_HIDE_CHAT), 0, null, null);
 
             String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
             Object listener = ReflectHelper.getObjectField(actionBar, cbField);
