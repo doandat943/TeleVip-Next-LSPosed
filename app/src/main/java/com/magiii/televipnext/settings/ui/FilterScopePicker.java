@@ -77,7 +77,7 @@ final class FilterScopePicker {
         if (initialTargetChats != null) {
             for (Map.Entry<Long, String> e : initialTargetChats.entrySet()) {
                 if (e.getKey() != null && e.getKey() != 0L) {
-                    selectedChats.put(e.getKey(), resolveChatDisplayName(e.getKey(), e.getValue()));
+                    selectedChats.put(e.getKey(), UiChatPickerPage.resolveChatDisplayName(e.getKey(), e.getValue()));
                 }
             }
         }
@@ -289,7 +289,7 @@ final class FilterScopePicker {
         int mask = rule.getEffectiveChatScopeMask();
         LinkedHashMap<Long, String> chats = new LinkedHashMap<>();
         for (MessageFilterConfig.ChatRef c : rule.getIncludedChats()) {
-            chats.put(c.id, resolveChatDisplayName(c.id, c.title));
+            chats.put(c.id, UiChatPickerPage.resolveChatDisplayName(c.id, c.title));
         }
         return formatScopeSummary(mask, chats);
     }
@@ -328,10 +328,6 @@ final class FilterScopePicker {
             return joined + " (+" + (chatCount - 2) + ")";
         }
         return joined;
-    }
-
-    static String resolveChatDisplayName(long dialogId, String fallbackTitle) {
-        return UiChatPickerPage.resolveChatDisplayName(dialogId, fallbackTitle);
     }
 
     // -------------------------------------------------------------------------

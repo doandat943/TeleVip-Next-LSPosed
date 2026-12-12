@@ -141,12 +141,6 @@ public final class MessageBookmarksStore {
         return n;
     }
 
-    public static void clearChat(int account, long dialogId) {
-        State s = load();
-        boolean changed = s.entries.removeIf(e -> e.account == account && e.dialogId == dialogId);
-        if (changed) save(s);
-    }
-
     public static void clearAll() {
         save(new State());
     }

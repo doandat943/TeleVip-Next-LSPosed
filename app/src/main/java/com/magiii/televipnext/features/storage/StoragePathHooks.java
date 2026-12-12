@@ -398,13 +398,9 @@ public final class StoragePathHooks {
     }
 
     private static void installContentResolverInsertHook() {
-        // MediaStore.MediaColumns.RELATIVE_PATH and MediaStore.Downloads require API 29+ (Android 10)
-        if (Build.VERSION.SDK_INT < 29) return;
-
         BaseMethodHook insertHook = new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (Build.VERSION.SDK_INT < 29) return;
                 if (getSaveDepth() <= 0 || Boolean.TRUE.equals(IN_CR_INSERT.get())) return;
                 StoragePathConfig.State cfg = StoragePathConfig.load();
                 if (!cfg.enabled || !cfg.smartSaveEnabled) return;

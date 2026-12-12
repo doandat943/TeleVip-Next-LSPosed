@@ -1002,7 +1002,7 @@ public class ShowMediaFileSize {
             if (photo != null && !photo.getClass().getSimpleName().contains("Empty")) {
                 long size = extractPhotoSize(photo, owner);
                 if (size > 0) {
-                    return new CachedMediaInfo(formatFileSize(size), KIND_PHOTO, false);
+                    return new CachedMediaInfo(MediaFileSizeConfig.formatFileSize(size), KIND_PHOTO, false);
                 }
             }
 
@@ -1281,9 +1281,5 @@ public class ShowMediaFileSize {
     private static String readStringField(Object target, String name) {
         Object val = readNamedObjectField(target, name);
         return val instanceof String ? (String) val : null;
-    }
-
-    static String formatFileSize(long bytes) {
-        return MediaFileSizeConfig.formatFileSize(bytes);
     }
 }

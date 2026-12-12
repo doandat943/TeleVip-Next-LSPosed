@@ -84,7 +84,7 @@ public final class MessageFilterConfig {
         public ChatRef() {}
 
         public ChatRef(long id, String title) {
-            this.id = normalizeDialogId(id);
+            this.id = id;
             this.title = title != null && !title.trim().isEmpty() ? title.trim() : null;
         }
 
@@ -148,26 +148,23 @@ public final class MessageFilterConfig {
         }
 
         public void addIncludedChat(long did, String title) {
-            long norm = normalizeDialogId(did);
-            if (norm == 0L) return;
+            if (did == 0L) return;
             if (includedChats == null) includedChats = new ArrayList<>();
-            upsertChatRef(includedChats, norm, title);
+            upsertChatRef(includedChats, did, title);
             if (excludedChats != null) {
-                excludedChats.removeIf(c -> c != null && normalizeDialogId(c.id) == norm);
+                excludedChats.removeIf(c -> c != null && c.id == did);
             }
         }
 
         public void addExcludedChat(long did, String title) {
-            long norm = normalizeDialogId(did);
-            if (norm == 0L) return;
+            if (did == 0L) return;
             if (excludedChats == null) excludedChats = new ArrayList<>();
-            upsertChatRef(excludedChats, norm, title);
+            upsertChatRef(excludedChats, did, title);
         }
 
         public void removeExcludedChat(long did) {
-            long norm = normalizeDialogId(did);
-            if (norm == 0L || excludedChats == null) return;
-            excludedChats.removeIf(c -> c != null && normalizeDialogId(c.id) == norm);
+            if (did == 0L || excludedChats == null) return;
+            excludedChats.removeIf(c -> c != null && c.id == did);
         }
 
         public String getIncludedChatTitle(long did) {
@@ -622,28 +619,26 @@ public final class MessageFilterConfig {
     }
 
     public static void setChatWhitelisted(long dialogId, String dialogTitle, boolean whitelisted) {
-        long key = normalizeDialogId(dialogId);
-        if (key == 0L) return;
+        if (dialogId == 0L) return;
         State s = getMutableCopy();
         if (whitelisted) {
-            upsertChatRef(s.whitelistedChats, key, dialogTitle);
+            upsertChatRef(s.whitelistedChats, dialogId, dialogTitle);
         } else {
-            s.whitelistedChats.removeIf(c -> c != null && normalizeDialogId(c.id) == key);
+            s.whitelistedChats.removeIf(c -> c != null && c.id == dialogId);
         }
         saveState(s);
     }
 
     public static void setRuleExcludedInChat(String ruleId, long dialogId, String dialogTitle, boolean excluded) {
-        long key = normalizeDialogId(dialogId);
-        if (key == 0L || ruleId == null) return;
+        if (dialogId == 0L || ruleId == null) return;
         State s = getMutableCopy();
         boolean changed = false;
         for (FilterRule r : s.rules) {
             if (r != null && ruleId.equals(r.id)) {
                 if (excluded) {
-                    r.addExcludedChat(key, dialogTitle);
+                    r.addExcludedChat(dialogId, dialogTitle);
                 } else {
-                    r.removeExcludedChat(key);
+                    r.removeExcludedChat(dialogId);
                 }
                 changed = true;
                 break;
@@ -824,13 +819,6 @@ public final class MessageFilterConfig {
         return Math.abs(rawId);
     }
 
-    /**
-     * Normalizes a dialogId while keeping sign distinction between users (+) and chats/channels (-).
-     */
-    public static long normalizeDialogId(long dialogId) {
-        return dialogId;
-    }
-
     public static int normalizeDisplayMode(int mode) {
         if (mode == MODE_HIDE || mode == MODE_COMPACT || mode == MODE_BLUR) {
             return mode;
@@ -921,7 +909,7 @@ public final class MessageFilterConfig {
         if (obj.has("whitelistedChats") && obj.get("whitelistedChats").isJsonArray()) {
             Set<Long> existingChats = new LinkedHashSet<>();
             for (ChatRef c : target.whitelistedChats) {
-                if (c != null && c.id != 0L) existingChats.add(normalizeDialogId(c.id));
+                if (c != null && c.id != 0L) existingChats.add(c.id);
             }
             for (JsonElement el : obj.getAsJsonArray("whitelistedChats")) {
                 ChatRef c = parseChatRefJson(el);
@@ -979,7 +967,7 @@ public final class MessageFilterConfig {
     private static ChatRef parseChatRefJson(JsonElement el) {
         if (el == null || !el.isJsonObject()) return null;
         JsonObject co = el.getAsJsonObject();
-        long id = normalizeDialogId(getLong(co, "id", 0L));
+        long id = getLong(co, "id", 0L);
         if (id == 0L) return null;
         return new ChatRef(id, getStr(co, "title"));
     }
@@ -988,10 +976,8 @@ public final class MessageFilterConfig {
         List<ChatRef> out = new ArrayList<>();
         if (src == null) return out;
         for (ChatRef c : src) {
-            if (c == null) continue;
-            long id = normalizeDialogId(c.id);
-            if (id == 0L) continue;
-            upsertChatRef(out, id, c.title);
+            if (c == null || c.id == 0L) continue;
+            upsertChatRef(out, c.id, c.title);
         }
         return out;
     }
@@ -999,7 +985,7 @@ public final class MessageFilterConfig {
     private static void upsertChatRef(List<ChatRef> list, long id, String title) {
         String cleanTitle = title != null && !title.trim().isEmpty() ? title.trim() : null;
         for (ChatRef existing : list) {
-            if (existing != null && normalizeDialogId(existing.id) == id) {
+            if (existing != null && existing.id == id) {
                 if (cleanTitle != null) existing.title = cleanTitle;
                 return;
             }
@@ -1008,19 +994,17 @@ public final class MessageFilterConfig {
     }
 
     private static boolean containsChatRef(List<ChatRef> list, long did) {
-        long norm = normalizeDialogId(did);
-        if (norm == 0L || list == null) return false;
+        if (did == 0L || list == null) return false;
         for (ChatRef c : list) {
-            if (c != null && normalizeDialogId(c.id) == norm) return true;
+            if (c != null && c.id == did) return true;
         }
         return false;
     }
 
     private static String findChatRefTitle(List<ChatRef> list, long did) {
-        long norm = normalizeDialogId(did);
-        if (norm == 0L || list == null) return null;
+        if (did == 0L || list == null) return null;
         for (ChatRef c : list) {
-            if (c != null && normalizeDialogId(c.id) == norm) {
+            if (c != null && c.id == did) {
                 return c.title != null && !c.title.trim().isEmpty() ? c.title.trim() : null;
             }
         }

@@ -375,20 +375,10 @@ public final class MessageBubblePipeline {
         }
     }
 
-    public static void registerLiveCell(View cell) {
-        if (cell != null) {
-            LIVE_CELLS.put(cell, Boolean.TRUE);
-        }
-    }
-
     public static List<View> snapshotLiveCells() {
         synchronized (LIVE_CELLS) {
             return new ArrayList<>(LIVE_CELLS.keySet());
         }
-    }
-
-    public static boolean isInsideOnDraw() {
-        return CELL_ON_DRAW_DEPTH.get()[0] > 0;
     }
 
     /**

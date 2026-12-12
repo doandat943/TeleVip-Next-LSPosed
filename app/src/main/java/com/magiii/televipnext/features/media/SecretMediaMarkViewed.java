@@ -11,13 +11,11 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
-import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.ghost.HideSeen;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
 import com.magiii.televipnext.settings.ui.UiDialog;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
@@ -26,12 +24,9 @@ import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.tgnet.ConnectionsManager;
 import com.magiii.televipnext.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
-import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
-import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.io.File;
-import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -402,52 +397,6 @@ public class SecretMediaMarkViewed {
             }
         } catch (Throwable ignored) {}
         return 0L;
-    }
-
-    private static Object extractSelectedMessageObject(BaseMethodHook.MethodHookParam param) {
-        try {
-            Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT);
-            if (param.args != null && msgObjCls != null) {
-                for (Object arg : param.args) {
-                    if (arg != null && msgObjCls.isInstance(arg)) {
-                        return arg;
-                    }
-                }
-            }
-            if (param.thisObject != null) {
-                MessageObject selected = new ChatActivity(param.thisObject).getSelectedObject();
-                if (selected != null && selected.getMessageObject() != null) {
-                    return selected.getMessageObject();
-                }
-            }
-        } catch (Throwable ignored) {}
-        return null;
-    }
-
-    private static Object firstNonNull(List<?> list) {
-        if (list == null) return null;
-        for (Object o : list) {
-            if (o != null) return o;
-        }
-        return null;
-    }
-
-    private static boolean hasResourceId(List<Integer> list) {
-        for (Integer v : list) {
-            if (v != null && v >= 0x01000000) return true;
-        }
-        return false;
-    }
-
-    private static int resolveViewedIconResId(List<Integer> existingIcons) {
-        int id = SettingsIconResolver.resolveDrawableId("msg_seen", "msg_markread", "msg_select", "msg_info");
-        if (id != 0) return id;
-        for (Integer existing : existingIcons) {
-            if (existing != null && existing >= 0x01000000) {
-                return existing;
-            }
-        }
-        return 0;
     }
 
     private static void showToast(String message) {

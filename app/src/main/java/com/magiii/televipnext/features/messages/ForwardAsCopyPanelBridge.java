@@ -34,7 +34,7 @@ final class ForwardAsCopyPanelBridge {
             Class<?> chatActClass = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
             if (chatActClass == null) return;
             String showFieldPanelName = Obfuscate.getMethodName("ChatActivity", "showFieldPanel");
-            if (ForwardAsCopyHelper.isEmptyStr(showFieldPanelName)) return;
+            if (ForwardAsCopyAttribution.isEmptyStr(showFieldPanelName)) return;
 
             XposedCompat.hookAllMethods(chatActClass, showFieldPanelName, new BaseMethodHook() {
                 @Override
@@ -171,11 +171,11 @@ final class ForwardAsCopyPanelBridge {
         }
 
         private void invokeEnterViewMethod(String logicalMethodName, Class<?>[] paramTypes, Object... args) throws Throwable {
-            if (ForwardAsCopyHelper.isEmptyStr(logicalMethodName)) return;
+            if (ForwardAsCopyAttribution.isEmptyStr(logicalMethodName)) return;
             Object enterView = MappedReflect.getObject(chatActivity, "ChatActivity", "chatActivityEnterView");
             if (enterView == null) return;
             String mapped = Obfuscate.getMethodName("ChatActivityEnterView", logicalMethodName);
-            Method m = !ForwardAsCopyHelper.isEmptyStr(mapped)
+            Method m = !ForwardAsCopyAttribution.isEmptyStr(mapped)
                     ? ReflectHelper.findMethodInHierarchy(enterView.getClass(), mapped, paramTypes)
                     : null;
             if (m == null && !logicalMethodName.equals(mapped)) {

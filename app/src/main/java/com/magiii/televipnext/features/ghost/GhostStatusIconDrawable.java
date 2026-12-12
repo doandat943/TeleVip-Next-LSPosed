@@ -70,20 +70,6 @@ public final class GhostStatusIconDrawable extends Drawable {
         }
     }
 
-    public int getGhostState() {
-        return state;
-    }
-
-    public void setBaseColor(int color) {
-        if (this.baseColor != color) {
-            this.baseColor = color;
-            strokePaint.setColor(color);
-            eyePaint.setColor(color);
-            slashPaint.setColor(color);
-            invalidateSelf();
-        }
-    }
-
     @Override
     public void draw(Canvas canvas) {
         Rect b = getBounds();

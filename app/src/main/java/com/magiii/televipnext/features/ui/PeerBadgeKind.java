@@ -183,11 +183,6 @@ public enum PeerBadgeKind {
         return scope == Scope.AVATAR_AND_PROFILE;
     }
 
-    /** Whether this badge may render on incoming group message sender avatars. */
-    public boolean isGroupMessageEligible() {
-        return scope == Scope.GROUP_CHAT_ONLY;
-    }
-
     /** Whether this badge may render on the Profile pill strip. */
     public boolean isProfileEligible() {
         return scope != Scope.GROUP_CHAT_ONLY;

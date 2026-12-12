@@ -61,8 +61,6 @@ public final class MessageFilterHooks {
 
     // Message context menu option ID (arbitrary positive int unused by Telegram)
     public static final int OPTION_FILTER_MESSAGE = 8353901;
-    // Signed byte range (-128..-2) required for Telegram 13.4+ R8 ActionBarMenuItem$Item.id
-    private static final int ID_CHAT_MENU_FILTERS = -119;
 
     private static volatile boolean initialized = false;
 
@@ -132,16 +130,12 @@ public final class MessageFilterHooks {
         }
     }
 
-    static boolean isSuppressedByNative() {
-        return ConfigManager.messageFilters != null && ConfigManager.messageFilters.isNativeBuiltIn();
-    }
-
     public static boolean isFeatureEnabled() {
-        return !isSuppressedByNative() && MessageFilterConfig.isEnabled();
+        return MessageFilterConfig.isEnabled();
     }
 
     static boolean isRuntimeActive(State st) {
-        return st != null && !isSuppressedByNative() && st.hasAnyActiveFilterWork();
+        return st != null && st.hasAnyActiveFilterWork();
     }
 
     public static boolean hasRevealedMessages() {

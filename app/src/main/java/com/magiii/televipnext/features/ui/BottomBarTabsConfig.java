@@ -4,7 +4,7 @@ import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.language.Keys;
 
 /**
- * Pure-Java configuration and legacy preference migration for the per-slot Bottom Bar Tab Manager.
+ * Pure-Java configuration for the per-slot Bottom Bar Tab Manager.
  * Slot 1 (Chats) is fixed as the primary page; Slots 2, 3, and 4 are independently configurable.
  */
 public final class BottomBarTabsConfig {
@@ -31,14 +31,6 @@ public final class BottomBarTabsConfig {
         public final boolean chatsBeforeNews;
         public final boolean compactBottomBar;
         public final boolean swipeSideMenu;
-
-        public Config(int slot2Mode, int slot3Mode, boolean hideProfile) {
-            this(slot2Mode, slot3Mode, hideProfile, false, false, false);
-        }
-
-        public Config(int slot2Mode, int slot3Mode, boolean hideProfile, boolean chatsBeforeNews) {
-            this(slot2Mode, slot3Mode, hideProfile, chatsBeforeNews, false, false);
-        }
 
         public Config(int slot2Mode, int slot3Mode, boolean hideProfile, boolean chatsBeforeNews,
                       boolean compactBottomBar, boolean swipeSideMenu) {
@@ -88,16 +80,6 @@ public final class BottomBarTabsConfig {
         return (mode >= SLOT3_AUTO && mode <= SLOT3_HIDE) ? mode : SLOT3_AUTO;
     }
 
-    public static int migrateLegacySlot2(boolean legacyHideContacts, boolean legacyEnableNews) {
-        if (legacyHideContacts) return SLOT2_HIDE;
-        if (legacyEnableNews) return SLOT2_NEWS;
-        return SLOT2_AUTO;
-    }
-
-    public static int migrateLegacySlot3(boolean legacyHideSettingsCalls) {
-        return legacyHideSettingsCalls ? SLOT3_HIDE : SLOT3_AUTO;
-    }
-
     public static String formatSummaryLabel(
             Config cfg, String defaultLabel, String customLabel, String hiddenLabel) {
         if (cfg == null || !cfg.isCustomized()) {
@@ -112,19 +94,8 @@ public final class BottomBarTabsConfig {
     }
 
     public static int getSlot2Mode() {
-        if (!ConfigPreferences.isInitialized()) {
+        if (!ConfigPreferences.isInitialized() || !ConfigPreferences.contains(Keys.BottomTabSlot2Mode)) {
             return SLOT2_AUTO;
-        }
-        if (!ConfigPreferences.contains(Keys.BottomTabSlot2Mode)) {
-            boolean hasLegacy = ConfigPreferences.contains(Keys.HideBottomTabContacts)
-                    || ConfigPreferences.contains(Keys.EnableNewsFeed);
-            int migrated = migrateLegacySlot2(
-                    ConfigPreferences.getBoolean(Keys.HideBottomTabContacts),
-                    ConfigPreferences.getBoolean(Keys.EnableNewsFeed));
-            if (hasLegacy) {
-                ConfigPreferences.putInt(Keys.BottomTabSlot2Mode, migrated);
-            }
-            return migrated;
         }
         return sanitizeSlot2Mode(ConfigPreferences.getInt(Keys.BottomTabSlot2Mode));
     }
@@ -133,22 +104,11 @@ public final class BottomBarTabsConfig {
         int sanitized = sanitizeSlot2Mode(mode);
         if (!ConfigPreferences.isInitialized()) return;
         ConfigPreferences.putInt(Keys.BottomTabSlot2Mode, sanitized);
-        ConfigPreferences.putBoolean(Keys.HideBottomTabContacts, sanitized == SLOT2_HIDE);
-        ConfigPreferences.putBoolean(Keys.EnableNewsFeed, sanitized == SLOT2_NEWS);
     }
 
     public static int getSlot3Mode() {
-        if (!ConfigPreferences.isInitialized()) {
+        if (!ConfigPreferences.isInitialized() || !ConfigPreferences.contains(Keys.BottomTabSlot3Mode)) {
             return SLOT3_AUTO;
-        }
-        if (!ConfigPreferences.contains(Keys.BottomTabSlot3Mode)) {
-            boolean hasLegacy = ConfigPreferences.contains(Keys.HideBottomTabSettingsCalls);
-            int migrated = migrateLegacySlot3(
-                    ConfigPreferences.getBoolean(Keys.HideBottomTabSettingsCalls));
-            if (hasLegacy) {
-                ConfigPreferences.putInt(Keys.BottomTabSlot3Mode, migrated);
-            }
-            return migrated;
         }
         return sanitizeSlot3Mode(ConfigPreferences.getInt(Keys.BottomTabSlot3Mode));
     }
@@ -157,7 +117,6 @@ public final class BottomBarTabsConfig {
         int sanitized = sanitizeSlot3Mode(mode);
         if (!ConfigPreferences.isInitialized()) return;
         ConfigPreferences.putInt(Keys.BottomTabSlot3Mode, sanitized);
-        ConfigPreferences.putBoolean(Keys.HideBottomTabSettingsCalls, sanitized == SLOT3_HIDE);
     }
 
     public static boolean isProfileHidden() {

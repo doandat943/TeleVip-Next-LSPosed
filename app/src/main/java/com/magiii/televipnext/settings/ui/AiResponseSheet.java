@@ -83,14 +83,6 @@ public final class AiResponseSheet {
     private static final int COLLAPSE_USER_PREVIEW_CHARS = 220;
 
     /**
-     * Optional web search augmenter populated by AiWebSearchClient.
-     */
-    public interface WebSearchHook {
-        boolean isAvailable();
-        String augmentPromptWithSearch(String query) throws Exception;
-    }
-
-    /**
      * Optional modular Tools / Remote MCP runtime hook populated by AiMcpClient.
      */
     public interface ToolRuntimeHook {
@@ -98,12 +90,7 @@ public final class AiResponseSheet {
         AiCallHandle streamWithTools(AiRequest request, AiStreamListener listener);
     }
 
-    private static volatile WebSearchHook webSearchHook;
     private static volatile ToolRuntimeHook toolRuntimeHook;
-
-    public static void setWebSearchHook(WebSearchHook hook) {
-        webSearchHook = hook;
-    }
 
     public static void setToolRuntimeHook(ToolRuntimeHook hook) {
         toolRuntimeHook = hook;
@@ -111,9 +98,7 @@ public final class AiResponseSheet {
 
     private static boolean hasAnyToolRuntime() {
         ToolRuntimeHook th = toolRuntimeHook;
-        if (th != null && th.isAvailable()) return true;
-        WebSearchHook wh = webSearchHook;
-        return wh != null && wh.isAvailable();
+        return th != null && th.isAvailable();
     }
 
     private static boolean isDialogPrivacyBlocked(long dialogId) {
@@ -1317,8 +1302,6 @@ public final class AiResponseSheet {
             final ToolRuntimeHook activeToolHook = toolRuntimeHook;
             final boolean allowTools = webSearchEnabled && !isDialogPrivacyBlocked(spec.dialogId);
             final boolean useNativeTools = allowTools && activeToolHook != null && activeToolHook.isAvailable();
-            final boolean useLegacyWebPrefetch = !useNativeTools
-                    && allowTools && webSearchHook != null && webSearchHook.isAvailable();
             final long startMs = System.currentTimeMillis();
 
             // Live elapsed timer strictly scoped to stream generation
@@ -1465,38 +1448,6 @@ public final class AiResponseSheet {
                         ? activeToolHook.streamWithTools(req, streamCb)
                         : AiHttpClient.stream(req, streamCb);
             };
-
-            if (useLegacyWebPrefetch && !requestMessages.isEmpty()) {
-                AiMessage last = requestMessages.get(requestMessages.size() - 1);
-                if (AiMessage.ROLE_USER.equals(last.role) && !TextUtils.isEmpty(last.text)) {
-                    Thread webThread = new Thread(() -> {
-                        if (dismissed.get() || streamGen.get() != gen || isDialogPrivacyBlocked(spec.dialogId)) {
-                            return;
-                        }
-                        try {
-                            WebSearchHook hook = webSearchHook;
-                            if (hook != null) {
-                                String augmented = hook.augmentPromptWithSearch(last.text);
-                                if (dismissed.get() || streamGen.get() != gen) return;
-                                if (!TextUtils.isEmpty(augmented)) {
-                                    requestMessages.set(requestMessages.size() - 1,
-                                            last.hasImage()
-                                                    ? AiMessage.userWithImage(augmented, last.imageBase64, last.imageMimeType)
-                                                    : AiMessage.user(augmented));
-                                }
-                            }
-                        } catch (Throwable t) {
-                            Logger.e(t);
-                        }
-                        if (!dismissed.get() && streamGen.get() == gen) {
-                            main.post(launchHttp);
-                        }
-                    }, "tv-ai-web");
-                    webThread.setDaemon(true);
-                    webThread.start();
-                    return;
-                }
-            }
 
             launchHttp.run();
         }

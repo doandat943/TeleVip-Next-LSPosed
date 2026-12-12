@@ -86,9 +86,9 @@ public class Wave5UiCalendarTimeTest {
 
     @Test
     public void bottomBarConfigChatsFirstMarksCustomized() {
-        BottomBarTabsConfig.Config def = new BottomBarTabsConfig.Config(0, 0, false, false);
+        BottomBarTabsConfig.Config def = new BottomBarTabsConfig.Config(0, 0, false, false, false, false);
         assertFalse(def.isCustomized());
-        BottomBarTabsConfig.Config chatsFirst = new BottomBarTabsConfig.Config(0, 0, false, true);
+        BottomBarTabsConfig.Config chatsFirst = new BottomBarTabsConfig.Config(0, 0, false, true, false, false);
         assertTrue(chatsFirst.isCustomized());
     }
 

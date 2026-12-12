@@ -1,6 +1,5 @@
 package com.magiii.televipnext.virtuals.messenger;
 
-import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 
 import com.magiii.televipnext.xposed.ReflectHelper;

@@ -49,7 +49,7 @@ public class TgnetR8MergedMappingTest {
                 + "\"methods\":[],"
                 + "\"tlDiscriminators\":[{\"o\":\"org.telegram.tgnet.TLRPC$TL_channels_readMessageContents\",\"d\":\"a:1\"}]"
                 + "}";
-        ClientObfuscationData parsed = ClientObfuscationData.parse(withDisc, "{}");
+        ClientObfuscationData parsed = ClientObfuscationData.parse(withDisc);
         assertNotNull(parsed);
         assertEquals("sab", parsed.resolveClass("org.telegram.tgnet.TLRPC$TL_channels_readMessageContents"));
         assertEquals("o", parsed.resolveField("TLRPC$Chat", "broadcast"));
@@ -60,7 +60,7 @@ public class TgnetR8MergedMappingTest {
                 + "\"fields\":[],"
                 + "\"methods\":[]"
                 + "}";
-        ClientObfuscationData legacy = ClientObfuscationData.parse(legacyWithoutDisc, "{}");
+        ClientObfuscationData legacy = ClientObfuscationData.parse(legacyWithoutDisc);
         assertNotNull(legacy);
         assertEquals("hza", legacy.resolveClass("org.telegram.tgnet.TLRPC$Chat"));
         assertNull(legacy.resolveTlDiscriminator("org.telegram.tgnet.TLRPC$Chat"));

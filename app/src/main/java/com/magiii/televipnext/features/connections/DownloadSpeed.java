@@ -23,7 +23,7 @@ public class DownloadSpeed {
      * Returns the selected download boost mode (0=Off, 1=Fast, 2=Ultra).
      */
     public static int getMode() {
-        if (ConfigManager.downloadSpeed == null || ConfigManager.downloadSpeed.isNativeBuiltIn()) {
+        if (ConfigManager.downloadSpeed == null) {
             return MODE_OFF;
         }
         int mode = ConfigPreferences.getInt(Keys.DownloadSpeed + "Int");

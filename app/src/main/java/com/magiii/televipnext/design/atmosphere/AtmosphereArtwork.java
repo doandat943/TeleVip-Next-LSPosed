@@ -906,19 +906,6 @@ public final class AtmosphereArtwork {
             strokePaint.setStrokeJoin(Paint.Join.ROUND);
         }
 
-        public void setPack(AtmospherePack pack) {
-            this.pack = pack != null ? pack : AtmospherePacks.NONE;
-            setVisibility(this.pack.isActive() ? VISIBLE : GONE);
-            invalidate();
-        }
-
-        public void setLightTheme(boolean lightTheme) {
-            if (this.lightTheme != lightTheme) {
-                this.lightTheme = lightTheme;
-                invalidate();
-            }
-        }
-
         @Override
         public boolean onTouchEvent(MotionEvent event) {
             return false;

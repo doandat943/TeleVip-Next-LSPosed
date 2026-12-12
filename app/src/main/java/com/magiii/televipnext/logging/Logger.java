@@ -9,7 +9,7 @@ import android.os.Build;
 import android.util.Log;
 
 import com.magiii.televipnext.application.ApplicationLoaderHook;
-import com.magiii.televipnext.obfuscate.struct.ResolverRegistry;
+import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.xposed.XposedCompat;
 
 public class Logger {
@@ -27,7 +27,7 @@ public class Logger {
 
     public static void e(String text) {
         DiagnosticLogBuffer.recordDefault("E", text, null);
-        XposedCompat.log(Log.ERROR, TAG, "[Error] Ai: " + text);
+        XposedCompat.log(Log.ERROR, TAG, "[Error] TeleVipNext: " + text);
     }
 
     public static void e(Throwable throwable) {
@@ -36,8 +36,8 @@ public class Logger {
             StringBuilder log = new StringBuilder();
 
             log.append("[Error] pkgName: ").append(pkgName).append(" ").append(throwable).append("\n");
-            Class<?> resolverCls = ResolverRegistry.getResolverClass();
-            log.append("appName = ").append(resolverCls != null ? resolverCls.getSimpleName() : pkgName).append("\n");
+            ClientManager.Client client = ClientManager.getCurrent();
+            log.append("appName = ").append(client != null ? client.getDisplayName() : pkgName).append("\n");
 
             try {
                 Context ctx = ApplicationLoaderHook.peekApplicationContext();
@@ -45,7 +45,7 @@ public class Logger {
                     PackageManager pm = ctx.getPackageManager();
                     PackageInfo info = pm.getPackageInfo(ctx.getPackageName(), 0);
                     String versionName = info.versionName;
-                    int versionCode = info.versionCode;
+                    long versionCode = info.getLongVersionCode();
 
                     log.append("versionName: ").append(versionName).append("\n");
                     log.append("versionCode: ").append(versionCode).append("\n");

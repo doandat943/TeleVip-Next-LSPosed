@@ -76,22 +76,8 @@ public final class GhostConfig {
             this.title = title != null && !title.trim().isEmpty() ? title.trim() : ("Chat " + dialogId);
         }
 
-        public int getCapState(int capBit) {
-            if (mode == OVERRIDE_FORCE_GHOST) return STATE_HIDE;
-            if (mode == OVERRIDE_ALWAYS_VISIBLE) return STATE_SHOW;
-            if (mode == OVERRIDE_CUSTOM) {
-                if ((hideMask & capBit) != 0) return STATE_HIDE;
-                if ((showMask & capBit) != 0) return STATE_SHOW;
-            }
-            return STATE_DEFAULT;
-        }
-
         public boolean forcesAnyHide() {
             return mode == OVERRIDE_FORCE_GHOST || (mode == OVERRIDE_CUSTOM && hideMask != 0);
-        }
-
-        public boolean forcesReadVisible() {
-            return mode == OVERRIDE_ALWAYS_VISIBLE || (mode == OVERRIDE_CUSTOM && (showMask & CAP_READ) != 0);
         }
     }
 
@@ -109,33 +95,6 @@ public final class GhostConfig {
         public final boolean hideTypingMedia;
         public final boolean hideStoryView;
         public final boolean hideOnline;
-
-        public Snapshot(
-                boolean hideSeenPrivate,
-                boolean hideSeenGroups,
-                boolean hideSeenChannels,
-                boolean markReadAfterSend,
-                boolean hideTypingText,
-                boolean hideTypingMedia,
-                boolean hideStoryView,
-                boolean hideOnline) {
-            this(false, hideSeenPrivate, hideSeenGroups, hideSeenChannels,
-                    markReadAfterSend, false, hideTypingText, hideTypingMedia, hideStoryView, hideOnline);
-        }
-
-        public Snapshot(
-                boolean masterPaused,
-                boolean hideSeenPrivate,
-                boolean hideSeenGroups,
-                boolean hideSeenChannels,
-                boolean markReadAfterSend,
-                boolean hideTypingText,
-                boolean hideTypingMedia,
-                boolean hideStoryView,
-                boolean hideOnline) {
-            this(masterPaused, hideSeenPrivate, hideSeenGroups, hideSeenChannels,
-                    markReadAfterSend, false, hideTypingText, hideTypingMedia, hideStoryView, hideOnline);
-        }
 
         public Snapshot(
                 boolean masterPaused,
@@ -568,18 +527,6 @@ public final class GhostConfig {
         return getDialogsWithMode(OVERRIDE_ALWAYS_VISIBLE);
     }
 
-    public static int getForceGhostCount() {
-        return countMode(OVERRIDE_FORCE_GHOST);
-    }
-
-    public static int getAlwaysVisibleCount() {
-        return countMode(OVERRIDE_ALWAYS_VISIBLE);
-    }
-
-    public static int getCustomCount() {
-        return countMode(OVERRIDE_CUSTOM);
-    }
-
     public static boolean hasAnyForceGhost() {
         ensureOverridesLoaded();
         synchronized (LOCK) {
@@ -613,11 +560,6 @@ public final class GhostConfig {
         }
     }
 
-    public static String formatExceptionsSummary(String noneLabel) {
-        int total = getTotalOverrideCount();
-        return total <= 0 ? noneLabel : String.valueOf(total);
-    }
-
     public static String formatOptionsAndExceptionsSummary(int activeControls, int totalControls, int exceptionsCount) {
         int safeActive = Math.max(0, activeControls);
         int safeTotal = Math.max(0, totalControls);
@@ -626,17 +568,6 @@ public final class GhostConfig {
             return base + " \u00B7 +" + exceptionsCount;
         }
         return base;
-    }
-
-    private static int countMode(int mode) {
-        ensureOverridesLoaded();
-        int count = 0;
-        synchronized (LOCK) {
-            for (OverrideEntry e : OVERRIDES.values()) {
-                if (e.mode == mode) count++;
-            }
-        }
-        return count;
     }
 
     private static void ensureOverridesLoaded() {
@@ -696,21 +627,13 @@ public final class GhostConfig {
             try {
                 long id = Long.parseLong(parts[0].trim());
                 int mode = Integer.parseInt(parts[1].trim());
-                if (id == 0L) continue;
-                if (parts.length >= 5) {
-                    int hideMask = Integer.parseInt(parts[2].trim());
-                    int showMask = Integer.parseInt(parts[3].trim());
-                    String title = parts[4].trim();
-                    if (mode == OVERRIDE_FORCE_GHOST || mode == OVERRIDE_ALWAYS_VISIBLE
-                            || (mode == OVERRIDE_CUSTOM && ((hideMask | showMask) & CAP_ALL) != 0)) {
-                        out.put(id, new OverrideEntry(id, mode, hideMask, showMask, title));
-                    }
-                } else {
-                    // Legacy 3-column format: id\tmode\ttitle
-                    String title = parts.length >= 3 ? parts[2].trim() : "";
-                    if (mode == OVERRIDE_FORCE_GHOST || mode == OVERRIDE_ALWAYS_VISIBLE) {
-                        out.put(id, new OverrideEntry(id, mode, 0, 0, title));
-                    }
+                if (id == 0L || parts.length < 5) continue;
+                int hideMask = Integer.parseInt(parts[2].trim());
+                int showMask = Integer.parseInt(parts[3].trim());
+                String title = parts[4].trim();
+                if (mode == OVERRIDE_FORCE_GHOST || mode == OVERRIDE_ALWAYS_VISIBLE
+                        || (mode == OVERRIDE_CUSTOM && ((hideMask | showMask) & CAP_ALL) != 0)) {
+                    out.put(id, new OverrideEntry(id, mode, hideMask, showMask, title));
                 }
             } catch (NumberFormatException ignored) {}
         }
@@ -728,11 +651,6 @@ public final class GhostConfig {
         }
     }
 
-    static void setMasterPausedForTest(boolean paused) {
-        testMasterPaused = paused;
-        testPauseUntilMs = 0L;
-    }
-
     static void setNowMsForTest(Long nowMs) {
         testNowMs = nowMs;
     }
@@ -744,19 +662,6 @@ public final class GhostConfig {
                 OVERRIDES.put(dialogId, new OverrideEntry(dialogId, mode, 0, 0, title));
             } else {
                 OVERRIDES.remove(dialogId);
-            }
-        }
-    }
-
-    static void putCustomOverrideForTest(long dialogId, int hideMask, int showMask, String title) {
-        synchronized (LOCK) {
-            overridesLoaded = true;
-            int cleanHide = hideMask & CAP_ALL;
-            int cleanShow = (showMask & CAP_ALL) & ~cleanHide;
-            if (cleanHide == 0 && cleanShow == 0) {
-                OVERRIDES.remove(dialogId);
-            } else {
-                OVERRIDES.put(dialogId, new OverrideEntry(dialogId, OVERRIDE_CUSTOM, cleanHide, cleanShow, title));
             }
         }
     }

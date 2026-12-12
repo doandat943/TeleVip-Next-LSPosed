@@ -53,18 +53,16 @@ public final class BypassRestrictionsHook {
             // 2. Hook ApplicationLoader#isStandaloneBuild() if present on Play Store builds
             Class<?> appLoaderCls = ClassLoad.getClass(ClassNames.APPLICATION_LOADER, Utils.classLoader, false);
             if (appLoaderCls != null) {
-                for (String name : new String[]{"isStandaloneBuild", "isBetaBuild"}) {
-                    Method m = ReflectHelper.findMethodExactIfExists(appLoaderCls, name);
-                    if (m != null && m.getReturnType() == boolean.class && "isStandaloneBuild".equals(name)) {
-                        HMethod.hookMethod(m, new BaseMethodHook() {
-                            @Override
-                            protected void beforeMethod(MethodHookParam param) {
-                                if (isEnabled()) {
-                                    param.setResult(true);
-                                }
+                Method m = ReflectHelper.findMethodExactIfExists(appLoaderCls, "isStandaloneBuild");
+                if (m != null && m.getReturnType() == boolean.class) {
+                    HMethod.hookMethod(m, new BaseMethodHook() {
+                        @Override
+                        protected void beforeMethod(MethodHookParam param) {
+                            if (isEnabled()) {
+                                param.setResult(true);
                             }
-                        });
-                    }
+                        }
+                    });
                 }
             }
         } catch (Throwable t) {

@@ -74,7 +74,11 @@ public class DisableStories {
             Class<?> mcClass = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
             if (mcClass != null) {
                 HMethod.hookMethod(mcClass, "MessagesController", new String[]{"storiesEnabled", "storyEntitiesAllowed"}, postingFalse);
-                HMethod.hookMethod(mcClass, Obfuscate.getMethodName("MessagesController", "storyEntitiesAllowed2"),
+                String storyUserMethod = Obfuscate.getMethodName("MessagesController", "storyEntitiesAllowed2");
+                if ("storyEntitiesAllowed2".equals(storyUserMethod)) {
+                    storyUserMethod = "storyEntitiesAllowed";
+                }
+                HMethod.hookMethod(mcClass, storyUserMethod,
                         ArgsResolver.merge("storyEntitiesAllowed", new Class[]{ClassLoad.getClass(ClassNames.TLRPC_USER)}, postingFalse));
             }
 

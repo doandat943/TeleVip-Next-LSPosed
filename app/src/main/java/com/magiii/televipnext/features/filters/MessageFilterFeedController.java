@@ -130,7 +130,7 @@ final class MessageFilterFeedController {
     }
 
     static int computeExtensionRebindFlags(State st) {
-        if (st == null || MessageFilterHooks.isSuppressedByNative() || !st.enabled) {
+        if (st == null || !st.enabled) {
             return 0;
         }
         int flags = 0;

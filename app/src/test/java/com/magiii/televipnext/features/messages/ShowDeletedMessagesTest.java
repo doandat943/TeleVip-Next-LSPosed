@@ -395,7 +395,7 @@ public class ShowDeletedMessagesTest {
         curField.setAccessible(true);
         Object prev = curField.get(null);
         try {
-            curField.set(null, ClientObfuscationData.parse(json, "{}"));
+            curField.set(null, ClientObfuscationData.parse(json));
 
             ObfMsg msg = new ObfMsg();
             msg.i = new ObfEmptyMedia();

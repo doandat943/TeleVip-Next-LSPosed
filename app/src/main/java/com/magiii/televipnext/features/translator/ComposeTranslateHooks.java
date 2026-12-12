@@ -79,8 +79,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class ComposeTranslateHooks {
 
-    /** Signed-byte menu ID (-128..-2) for R8 ActionBarMenuItem narrowing compatibility. */
-    private static final int ID_TRANSLATE_DRAFT = -116;
     private static final int MAX_CHATS_STORED = 200;
 
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();

@@ -71,19 +71,19 @@ public class AiCoreTest {
                 .build();
 
         AiResolvedModel resp = makeResolved("p1", "OpenAI", AiProtocol.OPENAI_RESPONSES, "any-future-model");
-        JsonObject rBody = AiHttpClient.buildRequestBody(resp, AiProtocol.OPENAI_RESPONSES, minimal, false, true);
+        JsonObject rBody = AiProtocolCodec.buildRequestBody(resp, AiProtocol.OPENAI_RESPONSES, minimal, false, true);
         assertFalse(rBody.has("temperature"));
         assertFalse(rBody.has("max_output_tokens"));
         assertFalse(rBody.has("reasoning"));
 
         AiResolvedModel claude = makeResolved("p2", "Anthropic", AiProtocol.ANTHROPIC, "any-claude-model");
-        JsonObject aBody = AiHttpClient.buildRequestBody(claude, AiProtocol.ANTHROPIC, minimal, false, true);
+        JsonObject aBody = AiProtocolCodec.buildRequestBody(claude, AiProtocol.ANTHROPIC, minimal, false, true);
         assertEquals(4096, aBody.get("max_tokens").getAsInt());
         assertFalse(aBody.has("thinking"));
         assertFalse(aBody.has("temperature"));
 
         AiResolvedModel gemini = makeResolved("p3", "Gemini", AiProtocol.GEMINI_NATIVE, "any-gemini-model");
-        JsonObject gBody = AiHttpClient.buildRequestBody(gemini, AiProtocol.GEMINI_NATIVE, minimal, false, true);
+        JsonObject gBody = AiProtocolCodec.buildRequestBody(gemini, AiProtocol.GEMINI_NATIVE, minimal, false, true);
         assertFalse(gBody.has("generationConfig"));
     }
 
@@ -99,28 +99,28 @@ public class AiCoreTest {
 
         // 1. OpenAI Responses (/responses)
         AiResolvedModel respModel = makeResolved("p1", "Responses", AiProtocol.OPENAI_RESPONSES, "gpt-5-mini");
-        JsonObject rBody = AiHttpClient.buildRequestBody(respModel, AiProtocol.OPENAI_RESPONSES, explicit, false, true);
+        JsonObject rBody = AiProtocolCodec.buildRequestBody(respModel, AiProtocol.OPENAI_RESPONSES, explicit, false, true);
         assertEquals("Be concise", rBody.get("instructions").getAsString());
         assertEquals(512, rBody.get("max_output_tokens").getAsInt());
         assertEquals("medium", rBody.getAsJsonObject("reasoning").get("effort").getAsString());
         assertEquals(0.4f, rBody.get("temperature").getAsFloat(), 0.001f);
         assertEquals("https://api.openai.com/v1/responses",
-                AiHttpClient.buildCompletionEndpointUrl(respModel.getBaseUrl(), AiProtocol.OPENAI_RESPONSES, respModel.getModelId(), true));
+                AiProtocolCodec.buildCompletionEndpointUrl(respModel.getBaseUrl(), AiProtocol.OPENAI_RESPONSES, respModel.getModelId(), true));
 
-        AiResponse rRes = AiHttpClient.parseNonStreamingResponse(
+        AiResponse rRes = AiSseParser.parseNonStreamingResponse(
                 "{\"output\":[{\"type\":\"reasoning\",\"summary\":[{\"type\":\"summary_text\",\"text\":\"plan step\"}]},{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"Resp OK\"}]}],\"usage\":{\"input_tokens\":8,\"output_tokens\":2}}",
                 AiProtocol.OPENAI_RESPONSES, respModel, 90L);
         assertEquals("Resp OK", rRes.text);
         assertEquals("plan step", rRes.thinking);
         assertEquals(8, rRes.promptTokens);
 
-        AiSseParser.SseDelta rReason = AiHttpClient.parseSseData(
+        AiSseParser.SseDelta rReason = AiSseParser.parseSseData(
                 "{\"type\":\"response.reasoning_summary_text.delta\",\"delta\":\"thinking...\"}",
                 AiProtocol.OPENAI_RESPONSES);
         assertNotNull(rReason);
         assertEquals("thinking...", rReason.thinking);
 
-        AiSseParser.SseDelta rUsage = AiHttpClient.parseSseData(
+        AiSseParser.SseDelta rUsage = AiSseParser.parseSseData(
                 "{\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":22,\"output_tokens\":9}}}",
                 AiProtocol.OPENAI_RESPONSES);
         assertNotNull(rUsage);
@@ -129,28 +129,28 @@ public class AiCoreTest {
 
         // 2. Anthropic Claude (/messages)
         AiResolvedModel claude = makeResolved("p2", "Claude", AiProtocol.ANTHROPIC, "claude-sonnet-4-5");
-        JsonObject aBody = AiHttpClient.buildRequestBody(claude, AiProtocol.ANTHROPIC, explicit, true, true);
+        JsonObject aBody = AiProtocolCodec.buildRequestBody(claude, AiProtocol.ANTHROPIC, explicit, true, true);
         assertEquals("Be concise", aBody.get("system").getAsString());
         assertEquals("enabled", aBody.getAsJsonObject("thinking").get("type").getAsString());
         assertEquals(4096, aBody.getAsJsonObject("thinking").get("budget_tokens").getAsInt());
         assertTrue(aBody.get("max_tokens").getAsInt() > 4096);
         assertFalse(aBody.has("temperature"));
         assertEquals("https://api.anthropic.com/v1/messages",
-                AiHttpClient.buildCompletionEndpointUrl(claude.getBaseUrl(), AiProtocol.ANTHROPIC, claude.getModelId(), true));
+                AiProtocolCodec.buildCompletionEndpointUrl(claude.getBaseUrl(), AiProtocol.ANTHROPIC, claude.getModelId(), true));
 
-        AiResponse aRes = AiHttpClient.parseNonStreamingResponse(
+        AiResponse aRes = AiSseParser.parseNonStreamingResponse(
                 "{\"content\":[{\"type\":\"thinking\",\"thinking\":\"step 1\"},{\"type\":\"text\",\"text\":\"Claude reply\"}],\"usage\":{\"input_tokens\":12,\"output_tokens\":4}}",
                 AiProtocol.ANTHROPIC, claude, 150L);
         assertEquals("Claude reply", aRes.text);
         assertEquals("step 1", aRes.thinking);
 
-        AiSseParser.SseDelta aUsageStart = AiHttpClient.parseSseData(
+        AiSseParser.SseDelta aUsageStart = AiSseParser.parseSseData(
                 "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":31}}}",
                 AiProtocol.ANTHROPIC);
         assertNotNull(aUsageStart);
         assertEquals(31, aUsageStart.promptTokens);
 
-        AiSseParser.SseDelta aUsageEnd = AiHttpClient.parseSseData(
+        AiSseParser.SseDelta aUsageEnd = AiSseParser.parseSseData(
                 "{\"type\":\"message_delta\",\"usage\":{\"output_tokens\":19}}",
                 AiProtocol.ANTHROPIC);
         assertNotNull(aUsageEnd);
@@ -158,23 +158,23 @@ public class AiCoreTest {
 
         // 3. Google Gemini Native
         AiResolvedModel gemini = makeResolved("p3", "Gemini", AiProtocol.GEMINI_NATIVE, "gemini-2.5-flash");
-        JsonObject gBody = AiHttpClient.buildRequestBody(gemini, AiProtocol.GEMINI_NATIVE, explicit, false, true);
+        JsonObject gBody = AiProtocolCodec.buildRequestBody(gemini, AiProtocol.GEMINI_NATIVE, explicit, false, true);
         assertTrue(gBody.has("systemInstruction"));
         JsonObject genCfg = gBody.getAsJsonObject("generationConfig");
         assertEquals(512, genCfg.get("maxOutputTokens").getAsInt());
         assertEquals(4096, genCfg.getAsJsonObject("thinkingConfig").get("thinkingBudget").getAsInt());
         assertEquals(0.4f, genCfg.get("temperature").getAsFloat(), 0.001f);
         assertEquals("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
-                AiHttpClient.buildCompletionEndpointUrl(gemini.getBaseUrl(), AiProtocol.GEMINI_NATIVE, gemini.getModelId(), true));
+                AiProtocolCodec.buildCompletionEndpointUrl(gemini.getBaseUrl(), AiProtocol.GEMINI_NATIVE, gemini.getModelId(), true));
 
-        AiResponse gRes = AiHttpClient.parseNonStreamingResponse(
+        AiResponse gRes = AiSseParser.parseNonStreamingResponse(
                 "{\"candidates\":[{\"content\":{\"parts\":[{\"thought\":true,\"text\":\"internal\"},{\"text\":\"Gemini reply\"}]}}],\"usageMetadata\":{\"promptTokenCount\":7,\"candidatesTokenCount\":3}}",
                 AiProtocol.GEMINI_NATIVE, gemini, 80L);
         assertEquals("Gemini reply", gRes.text);
         assertEquals("internal", gRes.thinking);
 
         // 4. /models parser reads standard API metadata (zero model-name guessing)
-        List<AiModelEntry> orEntries = AiHttpClient.parseModelEntriesResponse(
+        List<AiModelEntry> orEntries = AiProtocolCodec.parseModelEntriesResponse(
                 "{\"data\":[{\"id\":\"custom/mystery-model\",\"name\":\"Mystery Model\",\"architecture\":{\"input_modalities\":[\"text\",\"image\",\"audio\"]},\"supported_parameters\":[\"tools\",\"reasoning\"]},{\"id\":\"openai/whisper-1\"}]}",
                 AiProtocol.OPENAI_RESPONSES, true);
         assertEquals(2, orEntries.size());
@@ -186,16 +186,16 @@ public class AiCoreTest {
         assertTrue(mystery.hasCapability(AiModelEntry.CAP_TOOLS));
         assertTrue(mystery.hasCapability(AiModelEntry.CAP_REASONING));
 
-        List<String> geminiModels = AiHttpClient.parseModelsResponse(
+        List<String> geminiModels = AiProtocolCodec.parseModelsResponse(
                 "{\"models\":[{\"name\":\"models/gemini-2.5-flash\",\"supportedGenerationMethods\":[\"generateContent\"]},{\"name\":\"models/text-embedding-004\",\"supportedGenerationMethods\":[\"embedContent\"]},{\"name\":\"models/imagen-3.0\",\"supportedGenerationMethods\":[\"generateContent\"]}]}",
                 AiProtocol.GEMINI_NATIVE);
         assertEquals(Collections.singletonList("gemini-2.5-flash"), geminiModels);
 
         // 6. Adaptive HTTP 400 error guard & error classification
-        assertFalse(AiHttpClient.shouldRetryWithoutOptionalParams("{\"error\":{\"message\":\"User location is not supported\"}}"));
-        assertFalse(AiHttpClient.shouldRetryWithoutOptionalParams("{\"error\":{\"message\":\"invalid_api_key\"}}"));
-        assertTrue(AiHttpClient.shouldRetryWithoutOptionalParams("{\"error\":{\"message\":\"Unsupported parameter: temperature\"}}"));
-        assertTrue(AiHttpClient.shouldRetryWithoutOptionalParams("{\"error\":{\"message\":\"Unknown field: stream_options\"}}"));
+        assertFalse(AiProtocolCodec.shouldRetryWithoutOptionalParams("{\"error\":{\"message\":\"User location is not supported\"}}"));
+        assertFalse(AiProtocolCodec.shouldRetryWithoutOptionalParams("{\"error\":{\"message\":\"invalid_api_key\"}}"));
+        assertTrue(AiProtocolCodec.shouldRetryWithoutOptionalParams("{\"error\":{\"message\":\"Unsupported parameter: temperature\"}}"));
+        assertTrue(AiProtocolCodec.shouldRetryWithoutOptionalParams("{\"error\":{\"message\":\"Unknown field: stream_options\"}}"));
 
         AiHttpClient.HttpStatusException authErr = new AiHttpClient.HttpStatusException(401, "HTTP 401", "invalid_api_key", "p1", "m1");
         assertTrue(authErr.isAuthError());
@@ -303,10 +303,10 @@ public class AiCoreTest {
                 + "event: response.completed\n"
                 + "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"status\":\"completed\",\"error\":null,\"usage\":{\"input_tokens\":14,\"output_tokens\":6}}}\n\n";
 
-        assertTrue(AiHttpClient.isSseResponseBody(openAiSse));
-        assertFalse(AiHttpClient.isSseResponseBody("{\"output_text\":\"hi\"}"));
+        assertTrue(AiSseParser.isSseResponseBody(openAiSse));
+        assertFalse(AiSseParser.isSseResponseBody("{\"output_text\":\"hi\"}"));
 
-        AiResponse parsed = AiHttpClient.parseNonStreamingResponse(
+        AiResponse parsed = AiSseParser.parseNonStreamingResponse(
                 openAiSse, AiProtocol.OPENAI_RESPONSES, respModel, 120L);
         assertEquals("Hello world!", parsed.text);
         assertEquals("Check grammar", parsed.thinking);
@@ -318,7 +318,7 @@ public class AiCoreTest {
                 + ": OPENROUTER PROCESSING\n\n"
                 + "event: response.completed\n"
                 + "data: {\"type\":\"response.completed\",\"response\":{\"error\":null,\"output\":[{\"type\":\"reasoning\",\"summary\":[{\"type\":\"summary_text\",\"text\":\"step A\"}]},{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"Completed only\"}]}],\"usage\":{\"input_tokens\":9,\"output_tokens\":4}}}\n\n";
-        AiResponse completedOnly = AiHttpClient.parseNonStreamingResponse(
+        AiResponse completedOnly = AiSseParser.parseNonStreamingResponse(
                 completedOnlySse, AiProtocol.OPENAI_RESPONSES, respModel, 55L);
         assertEquals("Completed only", completedOnly.text);
         assertEquals("step A", completedOnly.thinking);
@@ -327,7 +327,7 @@ public class AiCoreTest {
 
         // 3. response.output_text.done fallback when relay skips delta & response.completed
         String doneOnlySse = "event: response.output_text.done\ndata: {\"type\":\"response.output_text.done\",\"text\":\"Done text\"}\n\n";
-        AiResponse doneOnly = AiHttpClient.parseNonStreamingResponse(
+        AiResponse doneOnly = AiSseParser.parseNonStreamingResponse(
                 doneOnlySse, AiProtocol.OPENAI_RESPONSES, respModel, 40L);
         assertEquals("Done text", doneOnly.text);
 
@@ -335,7 +335,7 @@ public class AiCoreTest {
         String failedSse = "event: response.failed\ndata: {\"type\":\"response.failed\",\"response\":{\"error\":{\"message\":\"Upstream quota exceeded\"}}}\n\n";
         boolean threwFailed = false;
         try {
-            AiHttpClient.parseNonStreamingResponse(failedSse, AiProtocol.OPENAI_RESPONSES, respModel, 30L);
+            AiSseParser.parseNonStreamingResponse(failedSse, AiProtocol.OPENAI_RESPONSES, respModel, 30L);
         } catch (IOException ioe) {
             threwFailed = ioe.getMessage() != null && ioe.getMessage().contains("Upstream quota exceeded");
         }
@@ -352,7 +352,7 @@ public class AiCoreTest {
                 + "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"Anthropic SSE OK\"}}\n\n"
                 + "event: message_delta\n"
                 + "data: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":5}}\n\n";
-        AiResponse antRes = AiHttpClient.parseNonStreamingResponse(
+        AiResponse antRes = AiSseParser.parseNonStreamingResponse(
                 anthropicSse, AiProtocol.ANTHROPIC, claude, 70L);
         assertEquals("Anthropic SSE OK", antRes.text);
         assertEquals("ponder", antRes.thinking);
@@ -363,7 +363,7 @@ public class AiCoreTest {
         String geminiSse = ""
                 + "data: {\"candidates\":[{\"content\":{\"parts\":[{\"thought\":true,\"text\":\"idea\"}]}}]}\n\n"
                 + "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Gemini SSE OK\"}]}}],\"usageMetadata\":{\"promptTokenCount\":7,\"candidatesTokenCount\":3}}\n\n";
-        AiResponse gemRes = AiHttpClient.parseNonStreamingResponse(
+        AiResponse gemRes = AiSseParser.parseNonStreamingResponse(
                 geminiSse, AiProtocol.GEMINI_NATIVE, gemini, 60L);
         assertEquals("Gemini SSE OK", gemRes.text);
         assertEquals("idea", gemRes.thinking);
@@ -374,36 +374,15 @@ public class AiCoreTest {
         String toolSse = ""
                 + "event: response.completed\n"
                 + "data: {\"type\":\"response.completed\",\"response\":{\"error\":null,\"output\":[{\"type\":\"function_call\",\"call_id\":\"call_7\",\"name\":\"web_search\",\"arguments\":\"{\\\"query\\\":\\\"test\\\"}\"}]}}\n\n";
-        String unwrapped = AiHttpClient.unwrapSseToResponseJson(toolSse, AiProtocol.OPENAI_RESPONSES);
-        List<AiToolCall> calls = AiHttpClient.parseToolCallsFromResponse(unwrapped, AiProtocol.OPENAI_RESPONSES);
+        String unwrapped = AiSseParser.unwrapSseToResponseJson(toolSse, AiProtocol.OPENAI_RESPONSES);
+        List<AiToolCall> calls = AiProtocolCodec.parseToolCallsFromResponse(unwrapped, AiProtocol.OPENAI_RESPONSES);
         assertEquals(1, calls.size());
         assertEquals("call_7", calls.get(0).id);
         assertEquals("web_search", calls.get(0).name);
 
         // 7. Stream-required HTTP 400 classification must never poison optional-param retry cache
-        assertTrue(AiHttpClient.isStreamRequiredError("{\"detail\":\"Stream must be set to true\"}"));
-        assertFalse(AiHttpClient.shouldRetryWithoutOptionalParams("{\"detail\":\"Stream must be set to true\"}"));
-    }
-
-    @Test
-    public void aiConfig_sanitizesLegacySchemaV1TaskRoutesWithoutThrowing() {
-        String legacyV1Json = "{"
-                + "\"schemaVersion\":1,"
-                + "\"providers\":[{\"id\":\"p1\",\"name\":\"OpenAI\",\"protocol\":\"openai_responses\","
-                + "\"baseUrl\":\"https://api.openai.com/v1\",\"apiKeys\":\"sk-v1-test\",\"enabled\":true,"
-                + "\"models\":[{\"id\":\"gpt-5\",\"displayName\":\"GPT-5\",\"enabled\":true}]}],"
-                + "\"taskRoutes\":{\"default_chat\":\"prof_legacy_1\",\"fast_translate\":{\"providerId\":\"p1\",\"modelId\":\"gpt-5\"}},"
-                + "\"fallbackModel\":\"prof_legacy_2\","
-                + "\"recentModels\":[\"bad_entry\",{\"providerId\":\"p1\",\"modelId\":\"gpt-5\"}]"
-                + "}";
-        AiConfig.State parsed = AiConfig.parseFromStorageJson(legacyV1Json);
-        assertNotNull(parsed);
-        assertEquals(1, parsed.providers.size());
-        assertEquals("gpt-5", parsed.resolveModel(AiTaskSlot.FAST_TRANSLATE).getModelId());
-        assertEquals("gpt-5", parsed.resolveModel(AiTaskSlot.DEFAULT_CHAT).getModelId());
-        assertNull(parsed.fallbackModel);
-        assertEquals(1, parsed.recentModels.size());
-        assertEquals("gpt-5", parsed.recentModels.get(0).modelId);
+        assertTrue(AiSseParser.isStreamRequiredError("{\"detail\":\"Stream must be set to true\"}"));
+        assertFalse(AiProtocolCodec.shouldRetryWithoutOptionalParams("{\"detail\":\"Stream must be set to true\"}"));
     }
 
     @Test

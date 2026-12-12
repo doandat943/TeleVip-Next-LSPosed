@@ -214,15 +214,6 @@ public final class OutgoingReadTimeStore {
         }
     }
 
-    public static void clearAccount(int account) {
-        synchronized (LOCK) {
-            ACCOUNTS.remove(account);
-            if (ConfigPreferences.isInitialized()) {
-                ConfigPreferences.remove(PREF_KEY_PREFIX + account);
-            }
-        }
-    }
-
     // -------------------------------------------------------------------------
     // Formatting helpers (pure Java)
     // -------------------------------------------------------------------------

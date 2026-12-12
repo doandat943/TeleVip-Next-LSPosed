@@ -172,10 +172,6 @@ public class MessagesStorage {
         return Utilities.getStageQueue();
     }
 
-    public int getLastPtsValue() {
-        return (int) ReflectHelper.callMethod(messagesStorage, Obfuscate.getMethodName("MessagesStorage", "getLastPtsValue"));
-    }
-
     public static MessagesStorage getInstance(int num) {
         return new MessagesStorage(ReflectHelper.callStaticMethod(ClassLoad.getClass(ClassNames.MESSAGES_STORAGE), Obfuscate.getMethodName("MessagesStorage", "getInstance"), num));
     }

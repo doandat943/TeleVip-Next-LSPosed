@@ -54,8 +54,6 @@ public class ShowDeletedMessages {
     public static final int FLAG_DELETED = 1 << 31;
     public static final int OPTION_LOCAL_DELETE = 99989;
     public static final int OPTION_DELETED_INFO = 99990;
-    // Signed byte range (-128..-2) required for Telegram 13.4+ R8 ActionBarMenuItem$Item.id
-    private static final int ID_CHAT_MENU_VAULT = -120;
 
     private static volatile long allowDeleteUntilMs = 0L;
     private static final ConcurrentHashMap<Integer, Long> allowedLocalDeleteIds = new ConcurrentHashMap<>();

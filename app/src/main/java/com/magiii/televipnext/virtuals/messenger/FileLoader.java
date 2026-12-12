@@ -17,10 +17,6 @@ public class FileLoader {
         this.fileLoader = fileLoader;
     }
 
-    public File getLocalFile(ImageLocation location) {
-        return (File) ReflectHelper.callMethod(fileLoader, Obfuscate.getMethodName("FileLoader", "getLocalFile"), location.imageLocation);
-    }
-
     public File getPathToMessage(Object rawTlMsg) {
         if (fileLoader == null || rawTlMsg == null) return null;
         try {

@@ -38,10 +38,6 @@ public class TLRPC {
             return (String) ReflectHelper.getObjectField(user, Obfuscate.getFieldName("TLRPC$User", "phone"));
         }
 
-        public void setPhone(String phone){
-            ReflectHelper.setObjectField(user, Obfuscate.getFieldName("TLRPC$User", "phone"), phone);
-        }
-
         public Object getUser(){
             return user;
         }
@@ -93,10 +89,6 @@ public class TLRPC {
             return ReflectHelper.getIntField(message, Obfuscate.getFieldName("TLRPC$Message", "flags"));
         }
 
-        public int getTtl(){
-            return ReflectHelper.getIntField(message, Obfuscate.getFieldName("TLRPC$Message", "ttl"));
-        }
-
         public int getDate() {
             try {
                 String mapped = Obfuscate.getFieldName("TLRPC$Message", "date");
@@ -128,16 +120,8 @@ public class TLRPC {
             ReflectHelper.setIntField(message, Obfuscate.getFieldName("TLRPC$Message", "flags"), flags);
         }
 
-        public void setTtl(Object ttl){
-            ReflectHelper.setObjectField(message, Obfuscate.getFieldName("TLRPC$Message", "ttl"), ttl);
-        }
-
         public static Message TLdeserialize(NativeByteBuffer stream, int constructor, boolean exception){
             return new Message(ReflectHelper.callStaticMethod(ClassLoad.getClass(ClassNames.MESSAGE), Obfuscate.getMethodName("TLRPC$Message", "TLdeserialize"), stream.nativeByteBuffer, constructor, exception));
-        }
-
-        public void readAttachPath(NativeByteBuffer stream, long currentUserId){
-            ReflectHelper.callMethod(message, Obfuscate.getMethodName("TLRPC$Message", "readAttachPath"), stream.nativeByteBuffer, currentUserId);
         }
     }
 
@@ -156,9 +140,6 @@ public class TLRPC {
         }
         public long getChannel_id(){
             return ReflectHelper.getLongField(inputPeer, Obfuscate.getFieldName("TLRPC$InputPeer", "channel_id"));
-        }
-        public long getAccess_hash(){
-            return ReflectHelper.getLongField(inputPeer, Obfuscate.getFieldName("TLRPC$InputPeer", "access_hash"));
         }
 
         public Object getInputPeer() {
@@ -248,75 +229,11 @@ public class TLRPC {
 
     }
 
-    public static class TL_channels_readHistory {
-        final Object instance;
-
-        public TL_channels_readHistory() {
-            Object created = null;
-            try {
-                created = ClassLoad.newTlInstance(ClassNames.TL_CHANNELS_READ_HISTORY);
-            } catch (Throwable ignored) {}
-            this.instance = created;
-        }
-        public TL_channels_readHistory(Object instance) {
-            this.instance = instance;
-        }
-
-        public void setChannel(Object channel){
-            if (instance == null) return;
-            ReflectHelper.setObjectField(instance, Obfuscate.getFieldName("TLRPC$TL_channels_readHistory", "channel"), channel);
-        }
-
-        public void setMax_id(int max_id){
-            if (instance == null) return;
-            ReflectHelper.setIntField(instance, Obfuscate.getFieldName("TLRPC$TL_channels_readHistory", "max_id"), max_id);
-        }
-
-        public Object getTL_channels_readHistory(){
-            return instance;
-        }
-    }
-
-    public static class TL_messages_readHistory {
-        final Object instance;
-
-        public TL_messages_readHistory() {
-            Object created = null;
-            try {
-                created = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_READ_HISTORY);
-            } catch (Throwable ignored) {}
-            this.instance = created;
-        }
-
-        public TL_messages_readHistory(Object instance) {
-            this.instance = instance;
-        }
-
-        public void setPeer(InputPeer peer){
-            if (instance == null || peer == null) return;
-            ReflectHelper.setObjectField(instance, Obfuscate.getFieldName("TLRPC$TL_messages_readHistory", "peer"), peer.inputPeer);
-        }
-
-        public void setMax_id(int max_id){
-            if (instance == null) return;
-            ReflectHelper.setIntField(instance, Obfuscate.getFieldName("TLRPC$TL_messages_readHistory", "max_id"), max_id);
-        }
-
-        public Object getTL_messages_readHistory(){
-            return instance;
-        }
-
-    }
-
     public static class MessageFwdHeader {
         private final Object fwdHeader;
 
         public MessageFwdHeader(Object fwdHeader) {
             this.fwdHeader = fwdHeader;
-        }
-
-        public Object getFwdHeader() {
-            return fwdHeader;
         }
 
         public int getDate() {

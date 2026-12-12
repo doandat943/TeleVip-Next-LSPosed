@@ -138,26 +138,6 @@ public class DexScanner {
             return false;
         }
 
-        public Integer getFirstConstInt() {
-            int insnsSize = validInsnsSize(dex, codeOff);
-            if (insnsSize == 0) return null;
-            int insnsOff = codeOff + 16;
-            int k = 0;
-            while (k < insnsSize) {
-                int unit = dex.buf.getShort(insnsOff + k * 2) & 0xFFFF;
-                int op = unit & 0xFF;
-                if (op == 0x12) {
-                    int val = (unit >> 12) & 0xF;
-                    if (val >= 8) val -= 16;
-                    return val;
-                } else if (op == 0x13 && k + 1 < insnsSize) {
-                    return (int) dex.buf.getShort(insnsOff + (k + 1) * 2);
-                }
-                k += insnWidth(dex.buf, insnsOff, k, insnsSize);
-            }
-            return null;
-        }
-
         public boolean usesString(String target) {
             if (codeOff == 0 || target == null) return false;
             int idx = dex.findStringIndex(target);

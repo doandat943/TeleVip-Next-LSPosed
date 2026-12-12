@@ -187,9 +187,6 @@ public final class SettingsBackupCodec {
         allow(Keys.Language, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.BottomTabSlot2Mode, ValueType.INT, CAT_APPEARANCE);
         allow(Keys.BottomTabSlot3Mode, ValueType.INT, CAT_APPEARANCE);
-        allow(Keys.HideBottomTabContacts, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.EnableNewsFeed, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.HideBottomTabSettingsCalls, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideBottomTabProfile, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.BottomTabsChatsFirst, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.BottomTabsCompact, ValueType.BOOLEAN, CAT_APPEARANCE);
@@ -272,11 +269,6 @@ public final class SettingsBackupCodec {
         keys.add(Keys.TranslatorProviderData);
         keys.add(Keys.AiPlatform);
         keys.add(Keys.AiPlatformData);
-        keys.add(Keys.AiActionsData);
-        keys.add(Keys.CustomAppFont);
-        keys.add(Keys.MessageContextMenu);
-        keys.add(Keys.KeywordHighlight);
-        keys.add(Keys.AutoReply);
         return Collections.unmodifiableSet(keys);
     }
 
@@ -1004,8 +996,7 @@ public final class SettingsBackupCodec {
 
     private static AiConfig.State parsePortableAiPlatform(JsonObject obj) {
         try {
-            JsonObject clean = obj != null ? AiConfig.sanitizeStorageJsonObject(obj.deepCopy()) : null;
-            AiConfig.State s = clean != null ? COMPACT_GSON.fromJson(clean, AiConfig.State.class) : null;
+            AiConfig.State s = obj != null ? COMPACT_GSON.fromJson(obj, AiConfig.State.class) : null;
             if (s != null) {
                 s.normalize();
             }

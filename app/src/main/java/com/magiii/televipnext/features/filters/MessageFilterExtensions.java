@@ -137,7 +137,6 @@ public final class MessageFilterExtensions {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 if (param.args == null || param.args.length == 0 || param.args[0] == null) return;
-                if (MessageFilterHooks.isSuppressedByNative()) return;
                 State st = MessageFilterConfig.getState();
                 if (st == null || !st.enabled) return;
 
@@ -496,7 +495,6 @@ public final class MessageFilterExtensions {
             HMethod.hookMethod(m, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
-                    if (MessageFilterHooks.isSuppressedByNative()) return;
                     State st = MessageFilterConfig.getState();
                     if (st == null || !st.enabled || !st.filterPublicSearchChannels) return;
                     if (param.args == null || param.args.length <= dIdx || param.args[0] == null) return;

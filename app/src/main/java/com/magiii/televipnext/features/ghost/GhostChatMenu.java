@@ -64,8 +64,6 @@ public final class GhostChatMenu {
     // Signed byte range (-128..-2) for R8 byte-narrowed ActionBarMenuItem$Item.id compatibility.
     // Distinct from ChatHook (-117/-118), MessageFilterHooks (-119), ShowDeletedMessages (-120),
     // and GhostQuickToggle (-121/-122).
-    static final int ID_GHOST_MARK_READ = -123;
-    static final int ID_GHOST_CHAT_MODE = -124;
     private static final int GHOST_CHAT_HEADER_ITEM_ID = -94311;
     private static final int TAG_CHAT_HEADER_BADGE = 0x54564742;
     private static final int TAG_MENU_LAYOUT_LISTENER = 0x5456474C;

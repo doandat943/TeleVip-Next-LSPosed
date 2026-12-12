@@ -340,7 +340,6 @@ public final class ChatWallpaperEngine {
     }
 
     private static int readExifOrientation(Context app, Uri uri) {
-        if (Build.VERSION.SDK_INT < 24) return ExifInterface.ORIENTATION_NORMAL;
         try (InputStream is = app.getContentResolver().openInputStream(uri)) {
             if (is == null) return ExifInterface.ORIENTATION_NORMAL;
             ExifInterface exif = new ExifInterface(is);

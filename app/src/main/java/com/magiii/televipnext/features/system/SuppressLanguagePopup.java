@@ -113,21 +113,17 @@ public final class SuppressLanguagePopup {
                 }
             }
 
-            // 4. Hook LocaleController#getSuggestedLangCode / checkLanguageAlert if present
+            // 4. Hook LocaleController#getSuggestedLangCode if present
             Class<?> lcCls = ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER, Utils.classLoader, false);
-            if (lcCls != null) {
-                for (String mName : new String[]{"getSuggestedLangCode", "checkUpdateForCurrentRemoteLocale"}) {
-                    if (ReflectHelper.findMethodExactIfExists(lcCls, mName) != null) {
-                        XposedCompat.hookAllMethods(lcCls, mName, new BaseMethodHook() {
-                            @Override
-                            protected void beforeMethod(MethodHookParam param) {
-                                if (isEnabled() && "getSuggestedLangCode".equals(mName)) {
-                                    param.setResult(null);
-                                }
-                            }
-                        });
+            if (lcCls != null && ReflectHelper.findMethodExactIfExists(lcCls, "getSuggestedLangCode") != null) {
+                XposedCompat.hookAllMethods(lcCls, "getSuggestedLangCode", new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (isEnabled()) {
+                            param.setResult(null);
+                        }
                     }
-                }
+                });
             }
         } catch (Throwable t) {
             Logger.e(t);

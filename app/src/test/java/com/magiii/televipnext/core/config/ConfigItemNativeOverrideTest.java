@@ -34,7 +34,6 @@ public class ConfigItemNativeOverrideTest {
 
         assertFalse(ConfigManager.isAllowNativeClientFeatures());
         assertTrue(item.hasNativeEquivalent());
-        assertFalse(item.isNativeBuiltIn());
         assertTrue(item.isEnable());
 
         item.run();
@@ -48,7 +47,6 @@ public class ConfigItemNativeOverrideTest {
         ConfigManager.setAllowNativeClientFeatures(true);
         assertTrue(ConfigManager.isAllowNativeClientFeatures());
         assertTrue(item.hasNativeEquivalent());
-        assertFalse(item.isNativeBuiltIn());
         assertTrue(item.isEnable());
 
         item.run();
@@ -69,9 +67,7 @@ public class ConfigItemNativeOverrideTest {
                 "HideBottomBarTabs",
                 Arrays.asList(childEnabled, childDisabled));
 
-        assertFalse(parent.isAllSwitchChildrenNative());
         assertTrue(parent.hasAllSwitchChildrenNativeEquivalent());
-        assertNull(parent.getUnifiedNativeChildrenTarget());
         assertNotNull(parent.getUnifiedNativeEquivalentChildrenTarget());
         assertEquals(2, parent.getActiveSwitchChildCount());
         assertEquals(1, parent.getEnabledActiveSwitchChildCount());

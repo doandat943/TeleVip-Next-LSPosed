@@ -383,7 +383,7 @@ public final class ProxyScraper {
                     ? " \u00B7 " + String.format(Locale.getDefault(), Translator.get(Keys.ProxyScraperChannelsPruned), pruned)
                     : "";
 
-            List<ScrapedProxy> selected = selectProxies(resultsSnapshot, existingProxyKeys, maxCount, fetchMode);
+            List<ScrapedProxy> selected = ProxyScraperParser.selectProxies(resultsSnapshot, existingProxyKeys, maxCount, fetchMode);
 
             if (succeededChannels.get() == 0 && extractedTotal == 0) {
                 refreshRowUi(state, state.scrapeRow);
@@ -1208,17 +1208,17 @@ public final class ProxyScraper {
     private static List<Object> collectDeadProxies(Class<?> sharedConfigCls, Class<?> proxyInfoCls) {
         List<Object> dead = new ArrayList<>();
         try {
-            Field listField = findMappedField(sharedConfigCls, "SharedConfig", "proxyList");
+            Field listField = MappedReflect.resolveField(sharedConfigCls, "SharedConfig", "proxyList");
             if (listField == null) return dead;
             Object rawList = listField.get(null);
             if (!(rawList instanceof List)) return dead;
 
-            Field curField = findMappedField(sharedConfigCls, "SharedConfig", "currentProxy");
+            Field curField = MappedReflect.resolveField(sharedConfigCls, "SharedConfig", "currentProxy");
             Object currentProxy = curField != null ? curField.get(null) : null;
 
-            Field checkingF = findMappedField(proxyInfoCls, "ProxyInfo", "checking");
-            Field availableF = findMappedField(proxyInfoCls, "ProxyInfo", "available");
-            Field checkTimeF = findMappedField(proxyInfoCls, "ProxyInfo", "availableCheckTime");
+            Field checkingF = MappedReflect.resolveField(proxyInfoCls, "ProxyInfo", "checking");
+            Field availableF = MappedReflect.resolveField(proxyInfoCls, "ProxyInfo", "available");
+            Field checkTimeF = MappedReflect.resolveField(proxyInfoCls, "ProxyInfo", "availableCheckTime");
             if (checkingF == null || availableF == null || checkTimeF == null) return dead;
 
             List<?> snapshot = new ArrayList<>((List<?>) rawList);
@@ -1227,7 +1227,7 @@ public final class ProxyScraper {
                 boolean checking = checkingF.getBoolean(item);
                 boolean available = availableF.getBoolean(item);
                 long checkTime = checkTimeF.getLong(item);
-                if (isProxyDead(false, checking, available, checkTime)) {
+                if (ProxyScraperParser.isProxyDead(false, checking, available, checkTime)) {
                     dead.add(item);
                 }
             }
@@ -1313,7 +1313,7 @@ public final class ProxyScraper {
                 if (done.get()) return;
                 if (error != null || response == null) {
                     String errText = ProxyScraperMtproto.extractTlErrorText(error);
-                    VerifyStatus status = isPermanentChannelError(errText)
+                    VerifyStatus status = ProxyScraperParser.isPermanentChannelError(errText)
                             ? VerifyStatus.NOT_FOUND
                             : VerifyStatus.NETWORK_ERROR;
                     Logger.w("ProxyScraper.verifyChannel(@" + cleaned + ") resolve failed: " + ProxyScraperMtproto.formatTlError(error));
@@ -1373,7 +1373,7 @@ public final class ProxyScraper {
                         return;
                     }
                     String errText = ProxyScraperMtproto.extractTlErrorText(hErr);
-                    VerifyStatus status = isPermanentChannelError(errText)
+                    VerifyStatus status = ProxyScraperParser.isPermanentChannelError(errText)
                             ? VerifyStatus.NOT_FOUND
                             : VerifyStatus.NETWORK_ERROR;
                     Logger.w("ProxyScraper.verifyChannel(@" + resolvedName + ") history failed: " + ProxyScraperMtproto.formatTlError(hErr));
@@ -1381,7 +1381,7 @@ public final class ProxyScraper {
                     return;
                 }
                 List<?> messages = ProxyScraperMtproto.extractMessagesList(hResp);
-                List<ScrapedProxy> scraped = extractProxiesFromMessages(messages, MAX_IMPORT_PER_SCRAPE);
+                List<ScrapedProxy> scraped = ProxyScraperParser.extractProxiesFromMessages(messages, MAX_IMPORT_PER_SCRAPE);
                 if (scraped.isEmpty()) {
                     complete.onResult(new ChannelVerifyResult(resolvedName, VerifyStatus.NO_PROXIES, 0));
                 } else {
@@ -1456,7 +1456,7 @@ public final class ProxyScraper {
                 if (task.done.get() || task.session.completed.get()) return;
                 if (error != null || response == null) {
                     Logger.w("ProxyScraper: resolveUsername(@" + task.username + ") failed: " + ProxyScraperMtproto.formatTlError(error));
-                    boolean dead = isPermanentChannelError(ProxyScraperMtproto.extractTlErrorText(error));
+                    boolean dead = ProxyScraperParser.isPermanentChannelError(ProxyScraperMtproto.extractTlErrorText(error));
                     task.settle(null, false, dead);
                     return;
                 }
@@ -1498,7 +1498,7 @@ public final class ProxyScraper {
                         return;
                     }
                     Logger.w("ProxyScraper: getHistory(@" + task.username + ") failed: " + ProxyScraperMtproto.formatTlError(error));
-                    boolean dead = isPermanentChannelError(ProxyScraperMtproto.extractTlErrorText(error));
+                    boolean dead = ProxyScraperParser.isPermanentChannelError(ProxyScraperMtproto.extractTlErrorText(error));
                     task.settle(null, false, dead);
                     return;
                 }
@@ -1506,7 +1506,7 @@ public final class ProxyScraper {
                 List<?> messages = ProxyScraperMtproto.extractMessagesList(response);
                 // Extract plenty per channel so already-saved proxies don't starve fresh ones
                 int extractCap = Math.max(task.session.maxCount * 2, 60);
-                List<ScrapedProxy> scraped = extractProxiesFromMessages(messages, extractCap);
+                List<ScrapedProxy> scraped = ProxyScraperParser.extractProxiesFromMessages(messages, extractCap);
                 task.settle(scraped, true, scraped.isEmpty());
             });
             int reqId = ProxyScraperMtproto.sendMtprotoRequest(task.session.connMgr, req, delegate);
@@ -1527,7 +1527,7 @@ public final class ProxyScraper {
         try {
             Class<?> sharedConfigCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
             if (sharedConfigCls == null) return keys;
-            Field listField = findMappedField(sharedConfigCls, "SharedConfig", "proxyList");
+            Field listField = MappedReflect.resolveField(sharedConfigCls, "SharedConfig", "proxyList");
             if (listField == null) return keys;
             Object rawList = listField.get(null);
             if (!(rawList instanceof List)) return keys;
@@ -1558,7 +1558,7 @@ public final class ProxyScraper {
                 if (linkMethod != null && linkMethod.getDeclaringClass().isInstance(linkHolder)) {
                     Object rawUrl = linkMethod.invoke(linkHolder);
                     if (rawUrl instanceof String) {
-                        ScrapedProxy parsed = parseProxyUrl((String) rawUrl);
+                        ScrapedProxy parsed = ProxyScraperParser.parseProxyUrl((String) rawUrl);
                         if (parsed != null) dedupKey = parsed.dedupKey();
                     }
                 }
@@ -1598,7 +1598,7 @@ public final class ProxyScraper {
                 try {
                     m.setAccessible(true);
                     Object res = m.invoke(holder);
-                    if (res instanceof String && parseProxyUrl((String) res) != null) {
+                    if (res instanceof String && ProxyScraperParser.parseProxyUrl((String) res) != null) {
                         return m;
                     }
                 } catch (Throwable ignored) {}
@@ -1794,54 +1794,6 @@ public final class ProxyScraper {
      * interleaving or sequential channel priority.
      */
 
-    // -------------------------------------------------------------------------
-    // Delegators to ProxyScraperParser & MappedReflect helpers
-    // -------------------------------------------------------------------------
-
-    static boolean isProxyDead(boolean isCurrent, boolean checking, boolean available, long availableCheckTime) {
-        return ProxyScraperParser.isProxyDead(isCurrent, checking, available, availableCheckTime);
-    }
-
-    static boolean isPermanentChannelError(String errorText) {
-        return ProxyScraperParser.isPermanentChannelError(errorText);
-    }
-
-    static List<ScrapedProxy> selectProxies(
-            List<List<ScrapedProxy>> perChannel,
-            Set<String> existingKeys,
-            int maxCount,
-            int fetchMode) {
-        return ProxyScraperParser.selectProxies(perChannel, existingKeys, maxCount, fetchMode);
-    }
-
-    static List<ScrapedProxy> extractProxiesFromMessages(List<?> messages, int maxCount) {
-        return ProxyScraperParser.extractProxiesFromMessages(messages, maxCount);
-    }
-
-    static ScrapedProxy parseProxyUrl(String url) {
-        return ProxyScraperParser.parseProxyUrl(url);
-    }
-
-    static String percentDecode(String s) {
-        return ProxyScraperParser.percentDecode(s);
-    }
-
-    static Field findMappedField(Class<?> cls, String ownerKey, String logicalName) {
-        return MappedReflect.resolveField(cls, ownerKey, logicalName);
-    }
-
-    static long readLongField(Object obj, String ownerKey, String logicalName) {
-        return MappedReflect.getLong(obj, ownerKey, logicalName, 0L);
-    }
-
-    static String readStringField(Object obj, String ownerKey, String logicalName) {
-        return MappedReflect.getString(obj, ownerKey, logicalName);
-    }
-
-    static boolean writeLongField(Object obj, String ownerKey, String logicalName, long value) {
-        return MappedReflect.setLong(obj, ownerKey, logicalName, value);
-    }
-
     private static ActivityState getOrCreateState(Object activity) {
         synchronized (ACTIVITY_STATES) {
             ActivityState s = ACTIVITY_STATES.get(activity);
@@ -1939,7 +1891,7 @@ public final class ProxyScraper {
     }
 
     private static Field resolveNamedIntField(Class<?> cls, String logicalName) {
-        Field f = findMappedField(cls, "ProxyListActivity", logicalName);
+        Field f = MappedReflect.resolveField(cls, "ProxyListActivity", logicalName);
         return (f != null && f.getType() == int.class) ? f : null;
     }
 
@@ -1971,7 +1923,7 @@ public final class ProxyScraper {
     }
 
     private static Object findListView(Object activity) {
-        Field f = findMappedField(activity.getClass(), "ProxyListActivity", "listView");
+        Field f = MappedReflect.resolveField(activity.getClass(), "ProxyListActivity", "listView");
         if (f != null) {
             try {
                 Object v = f.get(activity);
@@ -1996,7 +1948,7 @@ public final class ProxyScraper {
     }
 
     private static Object findListAdapter(Object activity) {
-        Field f = findMappedField(activity.getClass(), "ProxyListActivity", "listAdapter");
+        Field f = MappedReflect.resolveField(activity.getClass(), "ProxyListActivity", "listAdapter");
         if (f != null) {
             try {
                 Object v = f.get(activity);

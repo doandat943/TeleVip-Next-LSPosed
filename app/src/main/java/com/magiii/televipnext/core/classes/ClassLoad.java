@@ -55,16 +55,11 @@ public class ClassLoad {
 
             if (cls != null) {
                 loaderCache.put(resolved, cls);
-            } else {
-                if (log) {
-                    if ((ClientManager.is(ClientManager.Client.Nagram) || ClientManager.is(ClientManager.Client.Momogram) || ClientManager.is(ClientManager.Client.Nekogram)) && name.equals(ClassNames.DRAWABLE))
-                        return null;
-
-                    if (name.equals(resolved)) {
-                        Logger.w("Not found " + name + " " + Utils.issue);
-                    } else {
-                        Logger.w("Not found " + name + ", " + resolved + " " + Utils.issue);
-                    }
+            } else if (log) {
+                if (name.equals(resolved)) {
+                    Logger.w("Not found " + name + " " + Utils.issue);
+                } else {
+                    Logger.w("Not found " + name + ", " + resolved + " " + Utils.issue);
                 }
             }
 

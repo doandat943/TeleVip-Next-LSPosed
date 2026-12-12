@@ -122,11 +122,11 @@ public class ForwardAsCopyHelperTest {
 
     @Test
     public void shouldAssignTopicReplySetsBothReplyToMsgAndReplyToTopMsgOnly() {
-        assertTrue(ForwardAsCopyHelper.shouldAssignTopicReply(0));
-        assertTrue(ForwardAsCopyHelper.shouldAssignTopicReply(1));
-        assertFalse(ForwardAsCopyHelper.shouldAssignTopicReply(2));
-        assertFalse(ForwardAsCopyHelper.shouldAssignTopicReply(3));
-        assertFalse(ForwardAsCopyHelper.shouldAssignTopicReply(-1));
+        assertTrue(ForwardAsCopySender.shouldAssignTopicReply(0));
+        assertTrue(ForwardAsCopySender.shouldAssignTopicReply(1));
+        assertFalse(ForwardAsCopySender.shouldAssignTopicReply(2));
+        assertFalse(ForwardAsCopySender.shouldAssignTopicReply(3));
+        assertFalse(ForwardAsCopySender.shouldAssignTopicReply(-1));
     }
 
     @Test
@@ -179,84 +179,84 @@ public class ForwardAsCopyHelperTest {
     @Test
     public void applyMonoForumPeerSetsFieldWhenPresentAndIgnoresZeroOrMissing() {
         DummySendMessageParams params = new DummySendMessageParams();
-        ForwardAsCopyHelper.applyMonoForumPeer(params, 0L);
+        ForwardAsCopySender.applyMonoForumPeer(params, 0L);
         assertEquals(0L, params.monoForumPeer);
 
-        ForwardAsCopyHelper.applyMonoForumPeer(params, -100888L);
+        ForwardAsCopySender.applyMonoForumPeer(params, -100888L);
         assertEquals(-100888L, params.monoForumPeer);
 
         DummyParamsWithoutMonoForum noFieldParams = new DummyParamsWithoutMonoForum();
-        ForwardAsCopyHelper.applyMonoForumPeer(noFieldParams, -100888L);
+        ForwardAsCopySender.applyMonoForumPeer(noFieldParams, -100888L);
         assertEquals(0L, noFieldParams.payStars);
 
-        ForwardAsCopyHelper.applyMonoForumPeer(null, -100888L);
+        ForwardAsCopySender.applyMonoForumPeer(null, -100888L);
     }
 
     @Test
     public void isCompletePhotoFileValidatesJpegPngWebpGifAndExpectedSize() throws Exception {
-        assertFalse(ForwardAsCopyHelper.isCompletePhotoFile(null, 0L));
+        assertFalse(ForwardAsCopyMediaResolver.isCompletePhotoFile(null, 0L));
 
         byte[] truncatedJpeg = new byte[]{
                 (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01, 0x02, 0x03
         };
         File truncJpegFile = writeBytes("trunc.jpg", truncatedJpeg);
-        assertFalse(ForwardAsCopyHelper.isCompletePhotoFile(truncJpegFile, 0L));
+        assertFalse(ForwardAsCopyMediaResolver.isCompletePhotoFile(truncJpegFile, 0L));
 
         byte[] completeJpeg = new byte[]{
                 (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01,
                 (byte) 0xFF, (byte) 0xD9, 0x00, 0x00
         };
         File okJpegFile = writeBytes("ok.jpg", completeJpeg);
-        assertTrue(ForwardAsCopyHelper.isCompletePhotoFile(okJpegFile, completeJpeg.length));
-        assertFalse(ForwardAsCopyHelper.isCompletePhotoFile(okJpegFile, completeJpeg.length + 1));
+        assertTrue(ForwardAsCopyMediaResolver.isCompletePhotoFile(okJpegFile, completeJpeg.length));
+        assertFalse(ForwardAsCopyMediaResolver.isCompletePhotoFile(okJpegFile, completeJpeg.length + 1));
 
         File tempJpegFile = writeBytes("partial.jpg.temp", completeJpeg);
-        assertFalse(ForwardAsCopyHelper.isCompletePhotoFile(tempJpegFile, 0L));
+        assertFalse(ForwardAsCopyMediaResolver.isCompletePhotoFile(tempJpegFile, 0L));
         File preloadJpegFile = writeBytes("partial.jpg.preload", completeJpeg);
-        assertFalse(ForwardAsCopyHelper.isCompletePhotoFile(preloadJpegFile, 0L));
+        assertFalse(ForwardAsCopyMediaResolver.isCompletePhotoFile(preloadJpegFile, 0L));
 
         byte[] truncPng = new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 1, 2, 3};
-        assertFalse(ForwardAsCopyHelper.isCompletePhotoFile(writeBytes("trunc.png", truncPng), 0L));
+        assertFalse(ForwardAsCopyMediaResolver.isCompletePhotoFile(writeBytes("trunc.png", truncPng), 0L));
         byte[] okPng = new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0, 'I', 'E', 'N', 'D', 0, 0, 0, 0};
-        assertTrue(ForwardAsCopyHelper.isCompletePhotoFile(writeBytes("ok.png", okPng), okPng.length));
+        assertTrue(ForwardAsCopyMediaResolver.isCompletePhotoFile(writeBytes("ok.png", okPng), okPng.length));
 
         // RIFF header declaring 20 bytes payload -> total file must be >= 28 bytes
         byte[] truncWebp = new byte[]{'R', 'I', 'F', 'F', 20, 0, 0, 0, 'W', 'E', 'B', 'P', 0, 0, 0, 0};
-        assertFalse(ForwardAsCopyHelper.isCompletePhotoFile(writeBytes("trunc.webp", truncWebp), 0L));
+        assertFalse(ForwardAsCopyMediaResolver.isCompletePhotoFile(writeBytes("trunc.webp", truncWebp), 0L));
         byte[] okWebp = new byte[28];
         System.arraycopy(truncWebp, 0, okWebp, 0, truncWebp.length);
-        assertTrue(ForwardAsCopyHelper.isCompletePhotoFile(writeBytes("ok.webp", okWebp), 28L));
+        assertTrue(ForwardAsCopyMediaResolver.isCompletePhotoFile(writeBytes("ok.webp", okWebp), 28L));
 
         byte[] truncGif = new byte[]{'G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0, 0, 0, 0};
-        assertFalse(ForwardAsCopyHelper.isCompletePhotoFile(writeBytes("trunc.gif", truncGif), 0L));
+        assertFalse(ForwardAsCopyMediaResolver.isCompletePhotoFile(writeBytes("trunc.gif", truncGif), 0L));
         byte[] okGif = new byte[]{'G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0, 0, 0, 0x3B};
-        assertTrue(ForwardAsCopyHelper.isCompletePhotoFile(writeBytes("ok.gif", okGif), okGif.length));
+        assertTrue(ForwardAsCopyMediaResolver.isCompletePhotoFile(writeBytes("ok.gif", okGif), okGif.length));
     }
 
     @Test
     public void isCompleteDocumentFileChecksTempSuffixAndExpectedSize() throws Exception {
         byte[] data = new byte[128];
         File okDoc = writeBytes("doc.pdf", data);
-        assertTrue(ForwardAsCopyHelper.isCompleteDocumentFile(okDoc, 128L));
-        assertTrue(ForwardAsCopyHelper.isCompleteDocumentFile(okDoc, 0L));
-        assertFalse(ForwardAsCopyHelper.isCompleteDocumentFile(okDoc, 129L));
-        assertFalse(ForwardAsCopyHelper.isCompleteDocumentFile(writeBytes("doc.pdf.temp", data), 0L));
-        assertFalse(ForwardAsCopyHelper.isCompleteDocumentFile(writeBytes("doc.pdf.preload", data), 0L));
-        assertFalse(ForwardAsCopyHelper.isCompleteDocumentFile(writeBytes("empty.pdf", new byte[0]), 0L));
+        assertTrue(ForwardAsCopyMediaResolver.isCompleteDocumentFile(okDoc, 128L));
+        assertTrue(ForwardAsCopyMediaResolver.isCompleteDocumentFile(okDoc, 0L));
+        assertFalse(ForwardAsCopyMediaResolver.isCompleteDocumentFile(okDoc, 129L));
+        assertFalse(ForwardAsCopyMediaResolver.isCompleteDocumentFile(writeBytes("doc.pdf.temp", data), 0L));
+        assertFalse(ForwardAsCopyMediaResolver.isCompleteDocumentFile(writeBytes("doc.pdf.preload", data), 0L));
+        assertFalse(ForwardAsCopyMediaResolver.isCompleteDocumentFile(writeBytes("empty.pdf", new byte[0]), 0L));
     }
 
     @Test
     public void getExpectedPhotoSizeBytesPrefersProgressiveFinalSize() {
         FakePhotoSize plain = new FakePhotoSize();
         plain.size = 45_000;
-        assertEquals(45_000L, ForwardAsCopyHelper.getExpectedPhotoSizeBytes(plain));
+        assertEquals(45_000L, ForwardAsCopyMediaResolver.getExpectedPhotoSizeBytes(plain));
 
         FakePhotoSizeProgressive prog = new FakePhotoSizeProgressive();
         prog.size = 12_000;
         prog.sizes.addAll(Arrays.asList(4_000, 18_000, 96_500));
-        assertEquals(96_500L, ForwardAsCopyHelper.getExpectedPhotoSizeBytes(prog));
+        assertEquals(96_500L, ForwardAsCopyMediaResolver.getExpectedPhotoSizeBytes(prog));
 
-        assertEquals(0L, ForwardAsCopyHelper.getExpectedPhotoSizeBytes(null));
+        assertEquals(0L, ForwardAsCopyMediaResolver.getExpectedPhotoSizeBytes(null));
     }
 
     @Test
@@ -274,7 +274,7 @@ public class ForwardAsCopyHelperTest {
                 boolean.class, int.class, boolean.class, CharSequence.class,
                 Object.class, long.class, long.class, long.class, Object.class
         };
-        Object[] argsTg = ForwardAsCopyHelper.buildPrepareSendingPhotoArgs(
+        Object[] argsTg = ForwardAsCopySender.buildPrepareSendingPhotoArgs(
                 tg1345, acc, "/cache/img.jpg", -100123L, topic, -100777L, "cap", ents, true, 1700000, 3600);
         assertSame(acc, argsTg[0]);
         assertEquals("/cache/img.jpg", argsTg[1]);
@@ -303,7 +303,7 @@ public class ForwardAsCopyHelperTest {
                 boolean.class, int.class, int.class, int.class, boolean.class, CharSequence.class,
                 Object.class, long.class, long.class, long.class, Object.class
         };
-        Object[] argsFork = ForwardAsCopyHelper.buildPrepareSendingPhotoArgs(
+        Object[] argsFork = ForwardAsCopySender.buildPrepareSendingPhotoArgs(
                 forkVariant, acc, "/cache/img2.jpg", 42L, topic, -555L, "hello", ents, false, 999, 7200);
         assertEquals("/cache/img2.jpg", argsFork[1]);
         assertEquals("/cache/img2.jpg", argsFork[2]);
@@ -319,28 +319,28 @@ public class ForwardAsCopyHelperTest {
     public void unsupportedMediaWithoutFallbackTextReportsSendFailed() {
         assertEquals(
                 ForwardAsCopyHelper.RESULT_SEND_FAILED,
-                ForwardAsCopyHelper.classifyUnsupportedFallbackResult(true, false));
+                ForwardAsCopySender.classifyUnsupportedFallbackResult(true, false));
         assertEquals(
                 ForwardAsCopyHelper.RESULT_OK,
-                ForwardAsCopyHelper.classifyUnsupportedFallbackResult(true, true));
+                ForwardAsCopySender.classifyUnsupportedFallbackResult(true, true));
         assertEquals(
                 ForwardAsCopyHelper.RESULT_OK,
-                ForwardAsCopyHelper.classifyUnsupportedFallbackResult(false, false));
+                ForwardAsCopySender.classifyUnsupportedFallbackResult(false, false));
     }
 
     @Test
     public void isValidInputUserRejectsEmptyAndMissingAccessHash() {
-        assertFalse(ForwardAsCopyHelper.isValidInputUser(null));
-        assertTrue(ForwardAsCopyHelper.isValidInputUser(new TL_inputUserSelf()));
-        assertFalse(ForwardAsCopyHelper.isValidInputUser(new TL_inputUserEmpty()));
-        assertFalse(ForwardAsCopyHelper.isValidInputUser(new FakeInputUser(12345L, 0L)));
-        assertFalse(ForwardAsCopyHelper.isValidInputUser(new FakeInputUser(0L, 98765L)));
-        assertTrue(ForwardAsCopyHelper.isValidInputUser(new FakeInputUser(12345L, 98765L)));
+        assertFalse(ForwardAsCopyAttribution.isValidInputUser(null));
+        assertTrue(ForwardAsCopyAttribution.isValidInputUser(new TL_inputUserSelf()));
+        assertFalse(ForwardAsCopyAttribution.isValidInputUser(new TL_inputUserEmpty()));
+        assertFalse(ForwardAsCopyAttribution.isValidInputUser(new FakeInputUser(12345L, 0L)));
+        assertFalse(ForwardAsCopyAttribution.isValidInputUser(new FakeInputUser(0L, 98765L)));
+        assertTrue(ForwardAsCopyAttribution.isValidInputUser(new FakeInputUser(12345L, 98765L)));
     }
 
     @Test
     public void resolveForwardedSenderHandlesUserChannelAndHiddenFromName() {
-        assertNull(ForwardAsCopyHelper.resolveForwardedSender(null, null));
+        assertNull(ForwardAsCopyAttribution.resolveForwardedSender(null, null));
 
         FakeMessagesController mc = new FakeMessagesController();
         FakeUser alice = new FakeUser("Alice", "Smith", "alice_pub");
@@ -351,7 +351,7 @@ public class ForwardAsCopyHelperTest {
         // 1. Hidden-account forward (from_name only, no from_id) -> plain name, no broken user link
         FakeFwdHeader hidden = new FakeFwdHeader();
         hidden.from_name = "  Hidden Author  ";
-        ForwardAsCopyHelper.ResolvedSender hiddenRes = ForwardAsCopyHelper.resolveForwardedSender(mc, hidden);
+        ForwardAsCopyAttribution.ResolvedSender hiddenRes = ForwardAsCopyAttribution.resolveForwardedSender(mc, hidden);
         assertNotNull(hiddenRes);
         assertEquals("Hidden Author", hiddenRes.name);
         assertNull(hiddenRes.url);
@@ -361,7 +361,7 @@ public class ForwardAsCopyHelperTest {
         FakeFwdHeader fromUser = new FakeFwdHeader();
         fromUser.from_id = new FakePeer();
         fromUser.from_id.user_id = 777L;
-        ForwardAsCopyHelper.ResolvedSender userRes = ForwardAsCopyHelper.resolveForwardedSender(mc, fromUser);
+        ForwardAsCopyAttribution.ResolvedSender userRes = ForwardAsCopyAttribution.resolveForwardedSender(mc, fromUser);
         assertNotNull(userRes);
         assertEquals("Alice Smith", userRes.name);
         assertEquals("https://t.me/alice_pub", userRes.url);
@@ -371,7 +371,7 @@ public class ForwardAsCopyHelperTest {
         FakeFwdHeader fromChan = new FakeFwdHeader();
         fromChan.from_id = new FakePeer();
         fromChan.from_id.channel_id = 888L;
-        ForwardAsCopyHelper.ResolvedSender chanRes = ForwardAsCopyHelper.resolveForwardedSender(mc, fromChan);
+        ForwardAsCopyAttribution.ResolvedSender chanRes = ForwardAsCopyAttribution.resolveForwardedSender(mc, fromChan);
         assertNotNull(chanRes);
         assertEquals("Daily News", chanRes.name);
         assertEquals("https://t.me/dailynews", chanRes.url);
@@ -380,7 +380,7 @@ public class ForwardAsCopyHelperTest {
         // 4. Blank from_name yields null so caller falls back cleanly
         FakeFwdHeader blank = new FakeFwdHeader();
         blank.from_name = "   ";
-        assertNull(ForwardAsCopyHelper.resolveForwardedSender(mc, blank));
+        assertNull(ForwardAsCopyAttribution.resolveForwardedSender(mc, blank));
     }
 
     // -------------------------------------------------------------------------

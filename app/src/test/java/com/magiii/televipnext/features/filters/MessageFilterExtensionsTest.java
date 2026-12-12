@@ -245,7 +245,7 @@ public class MessageFilterExtensionsTest {
         curField.setAccessible(true);
         Object prev = curField.get(null);
         try {
-            curField.set(null, ClientObfuscationData.parse(json, "{}"));
+            curField.set(null, ClientObfuscationData.parse(json));
             MessageFilterExtensions.clearReflectionCachesForTests();
 
             MessageFilterConfig.State st = new MessageFilterConfig.State();
@@ -364,7 +364,7 @@ public class MessageFilterExtensionsTest {
         curField.setAccessible(true);
         Object prev = curField.get(null);
         try {
-            curField.set(null, ClientObfuscationData.parse(json, "{}"));
+            curField.set(null, ClientObfuscationData.parse(json));
             assertTrue(MessageFilterExtensions.isPublicSearchRequest(new ObfMergedSearchReq((byte) 1)));
             assertTrue(MessageFilterExtensions.isPublicSearchRequest(new ObfMergedSearchReq((byte) 2)));
             assertFalse(MessageFilterExtensions.isPublicSearchRequest(new ObfMergedSearchReq((byte) 3)));

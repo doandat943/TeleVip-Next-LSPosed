@@ -411,7 +411,7 @@ public final class MessageFilterEngine {
             return MatchResult.NOT_MATCHED;
         }
 
-        long dialogKey = MessageFilterConfig.normalizeDialogId(snap.dialogId);
+        long dialogKey = snap.dialogId;
         if (st.isChatWhitelisted(dialogKey)) {
             return MatchResult.NOT_MATCHED;
         }

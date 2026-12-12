@@ -2,7 +2,6 @@ package com.magiii.televipnext.virtuals.messenger;
 
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.classes.ClassLoad;
-import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 

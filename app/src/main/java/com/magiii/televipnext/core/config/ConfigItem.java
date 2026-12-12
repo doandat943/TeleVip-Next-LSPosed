@@ -67,14 +67,6 @@ public class ConfigItem {
 
     public boolean hasNativeEquivalent() { return nativeTarget != null; }
 
-    /**
-     * Kept for source compatibility; TeleVip items with native equivalents are no longer hard-locked.
-     * Mutual exclusion (default) vs simultaneous coexistence (Experimental) is enforced at toggle time.
-     */
-    public boolean isNativeBuiltIn() {
-        return false;
-    }
-
     public NativeFeatureTarget getNativeTarget() { return nativeTarget; }
 
     public ConfigItem setNativeTarget(NativeFeatureTarget target) {
@@ -91,7 +83,7 @@ public class ConfigItem {
         if (children == null) return 0;
         int count = 0;
         for (ConfigItem child : children) {
-            if (child != null && child.getType() == SWITCH && !child.isNativeBuiltIn()) {
+            if (child != null && child.getType() == SWITCH) {
                 count++;
             }
         }
@@ -102,29 +94,20 @@ public class ConfigItem {
         if (children == null) return 0;
         int count = 0;
         for (ConfigItem child : children) {
-            if (child != null && child.getType() == SWITCH && !child.isNativeBuiltIn() && child.isEnable()) {
+            if (child != null && child.getType() == SWITCH && child.isEnable()) {
                 count++;
             }
         }
         return count;
     }
 
-    public boolean isAllSwitchChildrenNative() {
-        return areAllSwitchChildrenNative(true);
-    }
-
     public boolean hasAllSwitchChildrenNativeEquivalent() {
-        return areAllSwitchChildrenNative(false);
-    }
-
-    private boolean areAllSwitchChildrenNative(boolean activeLockOnly) {
         if (children == null) return false;
         int switchCount = 0;
         for (ConfigItem child : children) {
             if (child != null && child.getType() == SWITCH) {
                 switchCount++;
-                boolean isNative = activeLockOnly ? child.isNativeBuiltIn() : child.hasNativeEquivalent();
-                if (!isNative) {
+                if (!child.hasNativeEquivalent()) {
                     return false;
                 }
             }
@@ -132,23 +115,11 @@ public class ConfigItem {
         return switchCount > 0;
     }
 
-    public NativeFeatureTarget getUnifiedNativeChildrenTarget() {
-        return findUnifiedChildrenTarget(true);
-    }
-
     public NativeFeatureTarget getUnifiedNativeEquivalentChildrenTarget() {
-        return findUnifiedChildrenTarget(false);
-    }
-
-    private NativeFeatureTarget findUnifiedChildrenTarget(boolean activeLockOnly) {
-        boolean selfNative = activeLockOnly ? isNativeBuiltIn() : hasNativeEquivalent();
-        if (selfNative) {
+        if (hasNativeEquivalent()) {
             return nativeTarget;
         }
-        boolean allChildrenNative = activeLockOnly
-                ? isAllSwitchChildrenNative()
-                : hasAllSwitchChildrenNativeEquivalent();
-        if (!allChildrenNative || children == null) {
+        if (!hasAllSwitchChildrenNativeEquivalent() || children == null) {
             return null;
         }
         NativeFeatureTarget unified = null;
@@ -164,8 +135,7 @@ public class ConfigItem {
                 }
             } else {
                 // Non-switch child must also share the same target to unify
-                boolean childNative = activeLockOnly ? child.isNativeBuiltIn() : child.hasNativeEquivalent();
-                if (!childNative || unified == null
+                if (!child.hasNativeEquivalent() || unified == null
                         || !unified.hasSameDestination(child.getNativeTarget())) {
                     return null;
                 }
@@ -175,36 +145,28 @@ public class ConfigItem {
     }
 
     public boolean isEnable() {
-        if (isNativeBuiltIn()) return false;
         return enable;
     }
 
     public boolean isRestartRequired() { return restartRequired; }
 
     public void setEnable(boolean value) {
-        if (isNativeBuiltIn()) return;
         this.enable = value;
         ConfigPreferences.putBoolean(key, value);
     }
 
     public int getIntValue() {
-        if (isNativeBuiltIn()) return 0;
         return ConfigPreferences.getInt(key + "Int");
     }
 
     public void setIntValue(int value) {
-        if (isNativeBuiltIn()) return;
         ConfigPreferences.putInt(key + "Int", value);
     }
 
     public int getCustomCalendar() { return getIntValue(); }
 
-    public void setCustomCalendar(int value) {
-        setIntValue(value);
-    }
-
     public void run() {
-        if (isNativeBuiltIn() || ConfigManager.isTeleVipPaused()) return;
+        if (ConfigManager.isTeleVipPaused()) return;
         if (runnable != null) runnable.run();
     }
 

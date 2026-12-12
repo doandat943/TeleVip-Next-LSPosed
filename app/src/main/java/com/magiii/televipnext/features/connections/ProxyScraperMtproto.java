@@ -1,6 +1,8 @@
 package com.magiii.televipnext.features.connections;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.features.connections.ProxyScraperMtproto;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
@@ -28,7 +30,7 @@ final class ProxyScraperMtproto {
             Object req = ClassLoad.instantiateTlClass(
                     cls, Obfuscate.getTlDiscriminator(ClassNames.TL_CONTACTS_RESOLVE_USERNAME));
             if (req == null) return null;
-            Field f = ProxyScraper.findMappedField(cls, "TL_contacts_resolveUsername", "username");
+            Field f = MappedReflect.resolveField(cls, "TL_contacts_resolveUsername", "username");
             if (f == null) return null;
             f.set(req, username);
             return req;
@@ -41,7 +43,7 @@ final class ProxyScraperMtproto {
     static ProxyScraper.ResolvedChannel extractChannelFromResolvedPeer(Object resolvedPeer) {
         try {
             Class<?> cls = resolvedPeer.getClass();
-            Field chatsField = ProxyScraper.findMappedField(cls, "TL_contacts_resolvedPeer", "chats");
+            Field chatsField = MappedReflect.resolveField(cls, "TL_contacts_resolvedPeer", "chats");
             List<?> chats = null;
             if (chatsField != null) {
                 Object v = chatsField.get(resolvedPeer);
@@ -68,10 +70,10 @@ final class ProxyScraperMtproto {
             Object chat = chats.get(0);
             if (chat == null) return null;
 
-            long id = ProxyScraper.readLongField(chat, "TLRPC$Chat", "id");
-            long accessHash = ProxyScraper.readLongField(chat, "TLRPC$Chat", "access_hash");
+            long id = MappedReflect.getLong(chat, "TLRPC$Chat", "id", 0L);
+            long accessHash = MappedReflect.getLong(chat, "TLRPC$Chat", "access_hash", 0L);
             if (id == 0L) return null;
-            String canonicalUsername = ProxyScraper.readStringField(chat, "TLRPC$Chat", "username");
+            String canonicalUsername = MappedReflect.getString(chat, "TLRPC$Chat", "username");
             if (canonicalUsername != null) {
                 canonicalUsername = ProxyScraperConfig.normalizeChannelToken(canonicalUsername);
             }
@@ -91,13 +93,13 @@ final class ProxyScraperMtproto {
             Object inputPeer = ClassLoad.instantiateTlClass(
                     inputPeerCls, Obfuscate.getTlDiscriminator(ClassNames.TL_INPUT_PEER_CHANNEL));
             if (inputPeer == null) return null;
-            if (!ProxyScraper.writeLongField(inputPeer, "TLRPC$InputPeer", "channel_id", channelId)) return null;
-            ProxyScraper.writeLongField(inputPeer, "TLRPC$InputPeer", "access_hash", accessHash);
+            if (!MappedReflect.setLong(inputPeer, "TLRPC$InputPeer", "channel_id", channelId)) return null;
+            MappedReflect.setLong(inputPeer, "TLRPC$InputPeer", "access_hash", accessHash);
 
             Object req = ClassLoad.instantiateTlClass(
                     reqCls, Obfuscate.getTlDiscriminator(ClassNames.TL_MESSAGES_GET_HISTORY));
             if (req == null) return null;
-            Field peerField = ProxyScraper.findMappedField(reqCls, "TL_messages_getHistory", "peer");
+            Field peerField = MappedReflect.resolveField(reqCls, "TL_messages_getHistory", "peer");
             if (peerField == null) {
                 for (Field f : reqCls.getDeclaredFields()) {
                     if (!Modifier.isStatic(f.getModifiers()) && f.getType().isAssignableFrom(inputPeerCls)) {
@@ -110,7 +112,7 @@ final class ProxyScraperMtproto {
             if (peerField == null) return null;
             peerField.set(req, inputPeer);
 
-            Field limitField = ProxyScraper.findMappedField(reqCls, "TL_messages_getHistory", "limit");
+            Field limitField = MappedReflect.resolveField(reqCls, "TL_messages_getHistory", "limit");
             if (limitField != null) {
                 limitField.setInt(req, limit);
             }
@@ -125,7 +127,7 @@ final class ProxyScraperMtproto {
         if (response == null) return Collections.emptyList();
         try {
             Class<?> cls = response.getClass();
-            Field f = ProxyScraper.findMappedField(cls, "TLRPC$messages_Messages", "messages");
+            Field f = MappedReflect.resolveField(cls, "TLRPC$messages_Messages", "messages");
             if (f != null) {
                 Object v = f.get(response);
                 if (v instanceof List) return (List<?>) v;

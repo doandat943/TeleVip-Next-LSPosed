@@ -302,6 +302,5 @@ public class ClassNames {
     public static final String TL_AUTH_AUTHORIZATION = "org.telegram.tgnet.TLRPC$TL_auth_authorization";
     public static final String TL_AUTH_SENT_CODE_PAYMENT_REQUIRED = "org.telegram.tgnet.TLRPC$TL_auth_sentCodePaymentRequired";
     public static final String TL_ACCOUNT_GET_PASSWORD = "org.telegram.tgnet.tl.TL_account$getPassword";
-    public static final String TL_ACCOUNT_PASSWORD = "org.telegram.tgnet.tl.TL_account$Password";
     public static final String TL_UPDATE_LOGIN_TOKEN = "org.telegram.tgnet.tl.TL_update$TL_updateLoginToken";
 }

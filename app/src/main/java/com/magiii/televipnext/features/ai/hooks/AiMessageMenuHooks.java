@@ -44,13 +44,11 @@ import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.settings.ui.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
-import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -539,27 +537,6 @@ public final class AiMessageMenuHooks {
                 Logger.e(t);
             }
         });
-    }
-
-    // =========================================================================
-    // Message extraction helpers (21-client R8 safe)
-    // =========================================================================
-
-    private static Object extractSelectedMessageObject(BaseMethodHook.MethodHookParam param) {
-        if (param.args != null) {
-            Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
-            for (Object arg : param.args) {
-                if (arg != null && msgObjCls != null && msgObjCls.isInstance(arg)) {
-                    return arg;
-                }
-            }
-        }
-        try {
-            ChatActivity chat = new ChatActivity(param.thisObject);
-            MessageObject sel = chat.getSelectedObject();
-            if (sel != null) return sel.getMessageObject();
-        } catch (Throwable ignored) {}
-        return null;
     }
 
     public static String extractMessageText(MessageObject msgObj) {

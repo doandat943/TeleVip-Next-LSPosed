@@ -273,20 +273,10 @@ public final class TelegramAtmosphereHook {
 
             int dialogsType = MappedReflect.getInt(dialogsActivity, "DialogsActivity", "dialogsType", 0);
             if (dialogsType != 0) {
-                hideLegacyOverlay(host, TAG_DIALOGS_PARTICLES);
-                hideLegacyOverlay(host, TAG_HEADER_OVERLAY);
-                hideLegacyOverlay(host, TAG_TITLE_HAT_OVERLAY);
-                if (actionBar != null && actionBar != host) {
-                    hideLegacyOverlay(actionBar, TAG_HEADER_OVERLAY);
-                    hideLegacyOverlay(actionBar, TAG_TITLE_HAT_OVERLAY);
-                }
+                hideOverlay(host, TAG_DIALOGS_PARTICLES);
+                hideOverlay(host, TAG_HEADER_OVERLAY);
+                hideOverlay(host, TAG_TITLE_HAT_OVERLAY);
                 return;
-            }
-
-            // Remove any stale legacy overlay mounted inside ActionBar so it never doubles up
-            if (actionBar != null && actionBar != host) {
-                hideLegacyOverlay(actionBar, TAG_HEADER_OVERLAY);
-                hideLegacyOverlay(actionBar, TAG_TITLE_HAT_OVERLAY);
             }
 
             View existingParticles = host.findViewWithTag(TAG_DIALOGS_PARTICLES);
@@ -382,7 +372,7 @@ public final class TelegramAtmosphereHook {
         } catch (Throwable ignored) {}
     }
 
-    private static void hideLegacyOverlay(ViewGroup container, String tag) {
+    private static void hideOverlay(ViewGroup container, String tag) {
         View v = container.findViewWithTag(tag);
         if (v != null) {
             v.setVisibility(View.GONE);

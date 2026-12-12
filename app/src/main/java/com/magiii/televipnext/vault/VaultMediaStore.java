@@ -67,10 +67,6 @@ public final class VaultMediaStore {
 
     private VaultMediaStore() {}
 
-    public static File getMediaDir() {
-        return VaultPaths.getMediaDir();
-    }
-
     /**
      * Resolves any locally cached Telegram media file for {@code rawTlMsg} and copies it into
      * {@code TeleVipNext/vault/media/} if within size limits. Returns the backup absolute path or {@code ""}.
@@ -81,7 +77,7 @@ public final class VaultMediaStore {
             File src = resolveLocalMediaFile(account, rawTlMsg);
             if (src == null) return "";
             return backupFileToDir(
-                    getMediaDir(), account, dialogId, msgId, src,
+                    VaultPaths.getMediaDir(), account, dialogId, msgId, src,
                     getEffectiveMaxFileBytes(), getEffectiveMaxTotalMediaBytes());
         } catch (Throwable t) {
             logWarn("VaultMediaStore.backupMediaForMessage failed", t);
@@ -174,36 +170,6 @@ public final class VaultMediaStore {
         //noinspection ResultOfMethodCallIgnored
         tmp.delete();
         return "";
-    }
-
-    /**
-     * Restores a single media stream (e.g. from a Vault {@code .zip} backup) into {@code mediaDir}
-     * under a sanitized basename while enforcing per-file and total size caps.
-     */
-    public static File restoreStreamToDir(
-            File mediaDir,
-            String rawFileName,
-            InputStream in,
-            long maxFileBytes,
-            long maxTotalBytes) {
-        if (mediaDir == null || in == null) return null;
-        String safeName = sanitizeMediaBasename(rawFileName);
-        if (safeName == null) return null;
-        if (!mediaDir.exists() && !mediaDir.mkdirs()) return null;
-
-        File dst = new File(mediaDir, safeName);
-        long effectiveCap;
-        if (maxTotalBytes <= 0L || maxTotalBytes == Long.MAX_VALUE) {
-            effectiveCap = (maxFileBytes <= 0L) ? Long.MAX_VALUE : maxFileBytes;
-        } else {
-            long existingDirBytes = computeDirBytes(mediaDir);
-            long existingDstBytes = dst.isFile() ? dst.length() : 0L;
-            long availableForFile = maxTotalBytes - (existingDirBytes - existingDstBytes);
-            if (availableForFile <= 0L) return null;
-            effectiveCap = (maxFileBytes <= 0L) ? availableForFile : Math.min(maxFileBytes, availableForFile);
-        }
-
-        return restoreStreamWithCap(mediaDir, safeName, dst, in, effectiveCap);
     }
 
     /**
@@ -415,7 +381,7 @@ public final class VaultMediaStore {
     public static void deleteFileSafe(String path) {
         if (path == null || path.isEmpty()) return;
         try {
-            File dir = getMediaDir();
+            File dir = VaultPaths.getMediaDir();
             if (dir == null) return;
             File mediaDir = dir.getCanonicalFile();
             File target = new File(path).getCanonicalFile();
@@ -431,26 +397,6 @@ public final class VaultMediaStore {
         if (paths == null || paths.isEmpty()) return;
         for (String p : paths) {
             deleteFileSafe(p);
-        }
-    }
-
-    public static void clearAllMediaFiles() {
-        try {
-            File dir = getMediaDir();
-            if (dir == null || !dir.isDirectory()) return;
-            File[] files = dir.listFiles();
-            if (files == null) return;
-            for (File f : files) {
-                if (f == null) continue;
-                if (f.isFile()) {
-                    //noinspection ResultOfMethodCallIgnored
-                    f.delete();
-                } else if (f.isDirectory() && f.getName().startsWith(IMPORT_STAGING_PREFIX)) {
-                    deleteDirRecursively(f);
-                }
-            }
-        } catch (Throwable t) {
-            logWarn("VaultMediaStore.clearAllMediaFiles failed", t);
         }
     }
 
@@ -507,7 +453,7 @@ public final class VaultMediaStore {
 
     public static long getTotalMediaBytes() {
         try {
-            return computeDirBytes(getMediaDir());
+            return computeDirBytes(VaultPaths.getMediaDir());
         } catch (Throwable ignored) {
             return 0L;
         }

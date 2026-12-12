@@ -1,13 +1,9 @@
 package com.magiii.televipnext.utils;
 
-import java.util.Calendar;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.List;
 import java.util.ArrayList;
-import java.util.TimeZone;
-import java.text.SimpleDateFormat;
 
 public class IdDateEstimator {
 
@@ -110,32 +106,6 @@ public class IdDateEstimator {
         }
 
         return new AgeResult(1, AGES.get(maxId));
-    }
-
-    public static String getYearAndMethod(long id) {
-        AgeResult d = getDate(id);
-
-        SimpleDateFormat sdf = new SimpleDateFormat("M/yyyy", Locale.ENGLISH);
-        sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
-
-        return sdf.format(new java.util.Date(d.timestampMs));
-    }
-
-    public static int getAge(long id) {
-        AgeResult d = getDate(id);
-
-        Calendar created = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
-        created.setTimeInMillis(d.timestampMs);
-
-        Calendar now = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
-
-        int age = now.get(Calendar.YEAR) - created.get(Calendar.YEAR);
-
-        if (now.get(Calendar.MONTH) < created.get(Calendar.MONTH)) {
-            age--;
-        }
-
-        return Math.max(age, 0);
     }
 
 }

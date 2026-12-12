@@ -31,8 +31,4 @@ public class ConnectionsManager {
         return new ConnectionsManager(ReflectHelper.callStaticMethod(ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER), Obfuscate.getMethodName("ConnectionsManager", "getInstance"), num));
     }
 
-    public static ConnectionsManager getConnectionsManager() {
-        return getInstance(UserConfig.getSelectedAccount());
-    }
-
 }

@@ -547,9 +547,10 @@ public class PeerBadgesTest {
 
     @Test
     public void mergeMaskWithNewBadgesPreservesOptOutsAndEnablesNewKinds() {
-        int legacySaved = PeerBadgesConfig.LEGACY_V1_BADGES_MASK & ~PeerBadgeKind.CLOSE_FRIEND.bit;
+        int priorMask = (1 << 15) - 1;
+        int priorSaved = priorMask & ~PeerBadgeKind.CLOSE_FRIEND.bit;
         int upgraded = PeerBadgesConfig.mergeMaskWithNewBadges(
-                legacySaved, PeerBadgesConfig.LEGACY_V1_BADGES_MASK, PeerBadgeKind.ALL_MASK);
+                priorSaved, priorMask, PeerBadgeKind.ALL_MASK);
         assertEquals(0, upgraded & PeerBadgeKind.CLOSE_FRIEND.bit);
         assertTrue((upgraded & PeerBadgeKind.MUTUAL_CONTACT.bit) != 0);
         assertTrue((upgraded & PeerBadgeKind.BOT.bit) != 0);
@@ -669,33 +670,33 @@ public class PeerBadgesTest {
 
     @Test
     public void avatarSizeAndBadgeGeometryMathIsAccurate() {
-        assertFalse(PeerBadges.isEligibleAvatarSize(150f, 150f, 0f));
-        assertTrue(PeerBadges.isEligibleAvatarSize(108f, 108f, 3f));
-        assertTrue(PeerBadges.isEligibleAvatarSize(150f, 150f, 3f));
-        assertFalse(PeerBadges.isEligibleAvatarSize(72f, 72f, 3f));
-        assertFalse(PeerBadges.isEligibleAvatarSize(240f, 240f, 3f));
-        assertFalse(PeerBadges.isEligibleAvatarSize(200f, 150f, 3f));
+        assertFalse(PeerBadgeRenderer.isEligibleAvatarSize(150f, 150f, 0f));
+        assertTrue(PeerBadgeRenderer.isEligibleAvatarSize(108f, 108f, 3f));
+        assertTrue(PeerBadgeRenderer.isEligibleAvatarSize(150f, 150f, 3f));
+        assertFalse(PeerBadgeRenderer.isEligibleAvatarSize(72f, 72f, 3f));
+        assertFalse(PeerBadgeRenderer.isEligibleAvatarSize(240f, 240f, 3f));
+        assertFalse(PeerBadgeRenderer.isEligibleAvatarSize(200f, 150f, 3f));
 
-        assertEquals(15f, PeerBadges.computeBadgeDiameterDp(42f), 0.01f);
-        assertEquals(16.5f, PeerBadges.computeBadgeDiameterDp(50f), 0.01f);
+        assertEquals(15f, PeerBadgeRenderer.computeBadgeDiameterDp(42f), 0.01f);
+        assertEquals(16.5f, PeerBadgeRenderer.computeBadgeDiameterDp(50f), 0.01f);
 
         float r = 24f;
-        float ltrX = PeerBadges.computeBadgeCenterX(30f, 150f, r, 1080f, false);
+        float ltrX = PeerBadgeRenderer.computeBadgeCenterX(30f, 150f, r, 1080f, false);
         assertEquals(180f - r * 0.85f, ltrX, 0.01f);
-        float rtlX = PeerBadges.computeBadgeCenterX(900f, 150f, r, 1080f, true);
+        float rtlX = PeerBadgeRenderer.computeBadgeCenterX(900f, 150f, r, 1080f, true);
         assertEquals(900f + r * 0.85f, rtlX, 0.01f);
-        assertEquals(r + 1f, PeerBadges.computeBadgeCenterX(0f, 10f, r, 1080f, true), 0.01f);
+        assertEquals(r + 1f, PeerBadgeRenderer.computeBadgeCenterX(0f, 10f, r, 1080f, true), 0.01f);
 
         assertEquals(12345L, PeerBadges.resolveOriginalDialogId(12345L, null, null));
         assertEquals(-100123L, PeerBadges.resolveOriginalDialogId(0L, -100123L, null));
         assertEquals(12345L, PeerBadges.resolveOriginalDialogId(0L, null, 12345L));
         assertEquals(0L, PeerBadges.resolveOriginalDialogId(0L, null, null));
 
-        assertEquals(0.25f, PeerBadges.combineAlpha(0.5f, 0.5f), 0.001f);
-        assertEquals(0f, PeerBadges.combineAlpha(Float.NaN, 1f), 0.001f);
-        assertFalse(PeerBadges.isAlphaVisible(0.01f));
-        assertTrue(PeerBadges.isAlphaVisible(0.5f));
-        assertEquals(128, PeerBadges.toPaintAlpha(0.5f));
+        assertEquals(0.25f, PeerBadgeRenderer.combineAlpha(0.5f, 0.5f), 0.001f);
+        assertEquals(0f, PeerBadgeRenderer.combineAlpha(Float.NaN, 1f), 0.001f);
+        assertFalse(PeerBadgeRenderer.isAlphaVisible(0.01f));
+        assertTrue(PeerBadgeRenderer.isAlphaVisible(0.5f));
+        assertEquals(128, PeerBadgeRenderer.toPaintAlpha(0.5f));
     }
 
     private static class BaseHolder { String onlyStr; }
@@ -737,16 +738,16 @@ public class PeerBadgesTest {
 
     @Test
     public void reflectionHelpersLocateUniqueFieldsAndImageReceiverMethods() {
-        Field named = PeerBadges.findUniqueFieldOfType(SubHolder.class, "onlyStr", String.class);
+        Field named = PeerBadgeSnapshotExtractor.findUniqueFieldOfType(SubHolder.class, "onlyStr", String.class);
         assertNotNull(named);
         assertEquals("onlyStr", named.getName());
 
-        Field ambiguous = PeerBadges.findUniqueFieldOfType(SubHolder.class, null, Integer.class);
+        Field ambiguous = PeerBadgeSnapshotExtractor.findUniqueFieldOfType(SubHolder.class, null, Integer.class);
         assertNull(ambiguous);
 
         // Nested inner ChatActivityListView subclasses inherit a duplicate this$0: findFirstFieldOfType finds it
-        assertNull(PeerBadges.findUniqueFieldOfType(SubChatListView.class, null, FakeOuterChat.class));
-        Field firstOuter = PeerBadges.findFirstFieldOfType(SubChatListView.class, FakeOuterChat.class);
+        assertNull(PeerBadgeSnapshotExtractor.findUniqueFieldOfType(SubChatListView.class, null, FakeOuterChat.class));
+        Field firstOuter = PeerBadgeSnapshotExtractor.findFirstFieldOfType(SubChatListView.class, FakeOuterChat.class);
         assertNotNull(firstOuter);
         assertEquals("innerRef", firstOuter.getName());
 
@@ -767,37 +768,37 @@ public class PeerBadgesTest {
         assertNotNull(mImeDraw);
         assertEquals(5, mImeDraw.getParameterCount());
 
-        assertTrue(PeerBadges.isStoryBarClassName("org.telegram.ui.Stories.DialogStoriesCell$StoryCell"));
-        assertTrue(PeerBadges.isStoryBarClassName("org.telegram.ui.Stories.ProfileStoriesView"));
-        assertFalse(PeerBadges.isStoryBarClassName("org.telegram.ui.Cells.ManageChatUserCell$1"));
+        assertTrue(PeerBadgeSnapshotExtractor.isStoryBarClassName("org.telegram.ui.Stories.DialogStoriesCell$StoryCell"));
+        assertTrue(PeerBadgeSnapshotExtractor.isStoryBarClassName("org.telegram.ui.Stories.ProfileStoriesView"));
+        assertFalse(PeerBadgeSnapshotExtractor.isStoryBarClassName("org.telegram.ui.Cells.ManageChatUserCell$1"));
 
         // R8-flattened StoryCell holds a synthetic DialogStoriesCell field, whereas ChatAvatarContainer's
         // avatar view holds ChatAvatarContainer — so Story bar is excluded while Chat Header renders badges.
-        assertTrue(PeerBadges.isStoryBarViewClass(
+        assertTrue(PeerBadgeSnapshotExtractor.isStoryBarViewClass(
                 FakeDialogStoriesCell.class, FakeDialogStoriesCell.class, FakeProfileStoriesView.class));
-        assertTrue(PeerBadges.isStoryBarViewClass(
+        assertTrue(PeerBadgeSnapshotExtractor.isStoryBarViewClass(
                 FakeObfStoryCell.class, FakeDialogStoriesCell.class, FakeProfileStoriesView.class));
-        assertTrue(PeerBadges.isStoryBarViewClass(
+        assertTrue(PeerBadgeSnapshotExtractor.isStoryBarViewClass(
                 FakeProfileStoriesView.class, FakeDialogStoriesCell.class, FakeProfileStoriesView.class));
-        assertFalse(PeerBadges.isStoryBarViewClass(
+        assertFalse(PeerBadgeSnapshotExtractor.isStoryBarViewClass(
                 FakeObfChatHeaderAvatar.class, FakeDialogStoriesCell.class, FakeProfileStoriesView.class));
 
         FakeChannelAdminPart innerPart = new FakeChannelAdminPart();
         FakeChatChannelParticipant wrapped = new FakeChatChannelParticipant();
         wrapped.channelParticipant = innerPart;
-        assertEquals(innerPart, PeerBadges.unwrapChannelParticipant(wrapped, FakeChannelParticipantBase.class));
-        assertEquals(innerPart, PeerBadges.unwrapChannelParticipant(wrapped, null));
+        assertEquals(innerPart, PeerBadgeSnapshotExtractor.unwrapChannelParticipant(wrapped, FakeChannelParticipantBase.class));
+        assertEquals(innerPart, PeerBadgeSnapshotExtractor.unwrapChannelParticipant(wrapped, null));
 
         // Obfuscated TL_chatChannelParticipant with renamed field resolves via ChannelParticipant base type
         ObfChatChannelParticipant obfWrapped = new ObfChatChannelParticipant();
         obfWrapped.q = innerPart;
-        assertEquals(innerPart, PeerBadges.unwrapChannelParticipant(obfWrapped, FakeChannelParticipantBase.class));
-        assertNull(PeerBadges.unwrapChannelParticipant(new FakeTlObj(), FakeChannelParticipantBase.class));
+        assertEquals(innerPart, PeerBadgeSnapshotExtractor.unwrapChannelParticipant(obfWrapped, FakeChannelParticipantBase.class));
+        assertNull(PeerBadgeSnapshotExtractor.unwrapChannelParticipant(new FakeTlObj(), FakeChannelParticipantBase.class));
 
         // Zero-allocation computeVisualViewBounds matches convenience overload
-        float[] allocated = PeerBadges.computeVisualViewBounds(10f, 20f, 100f, 40f, 5f, -4f, 0.5f, 0.5f, 50f, 20f);
+        float[] allocated = PeerBadgeRenderer.computeVisualViewBounds(10f, 20f, 100f, 40f, 5f, -4f, 0.5f, 0.5f, 50f, 20f);
         float[] reused = new float[4];
-        PeerBadges.computeVisualViewBounds(10f, 20f, 100f, 40f, 5f, -4f, 0.5f, 0.5f, 50f, 20f, reused);
+        PeerBadgeRenderer.computeVisualViewBounds(10f, 20f, 100f, 40f, 5f, -4f, 0.5f, 0.5f, 50f, 20f, reused);
         assertEquals(40f, reused[0], 0.01f);
         assertEquals(26f, reused[1], 0.01f);
         assertEquals(50f, reused[2], 0.01f);
@@ -807,42 +808,42 @@ public class PeerBadgesTest {
 
     @Test
     public void adminRightsFlagsAndPlainUserDialogIdGuardsWork() {
-        assertFalse(PeerBadges.hasActiveAdminRights(null));
+        assertFalse(PeerBadgeSnapshotExtractor.hasActiveAdminRights(null));
 
         FakeAdminRights empty = new FakeAdminRights();
-        assertFalse(PeerBadges.hasActiveAdminRights(empty));
+        assertFalse(PeerBadgeSnapshotExtractor.hasActiveAdminRights(empty));
 
         FakeAdminRights active = new FakeAdminRights();
         active.flags = 4;
-        assertTrue(PeerBadges.hasActiveAdminRights(active));
+        assertTrue(PeerBadgeSnapshotExtractor.hasActiveAdminRights(active));
 
         ObfAdminRights obfEmpty = new ObfAdminRights();
         obfEmpty.networkType = 3; // inherited TLObject.networkType must NOT pollute flags check
-        assertFalse(PeerBadges.hasActiveAdminRights(obfEmpty));
+        assertFalse(PeerBadgeSnapshotExtractor.hasActiveAdminRights(obfEmpty));
 
         ObfAdminRights obfActive = new ObfAdminRights();
         obfActive.a = 1;
-        assertTrue(PeerBadges.hasActiveAdminRights(obfActive));
+        assertTrue(PeerBadgeSnapshotExtractor.hasActiveAdminRights(obfActive));
 
-        assertTrue(PeerBadges.isPlainUserDialogId(123456789L));
-        assertTrue(PeerBadges.isPlainUserDialogId(7_999_999_999L));
-        assertFalse(PeerBadges.isPlainUserDialogId(0L));
-        assertFalse(PeerBadges.isPlainUserDialogId(-1001234567890L));
-        assertFalse(PeerBadges.isPlainUserDialogId((1L << 61) | 42L));
+        assertTrue(PeerBadgeSnapshotExtractor.isPlainUserDialogId(123456789L));
+        assertTrue(PeerBadgeSnapshotExtractor.isPlainUserDialogId(7_999_999_999L));
+        assertFalse(PeerBadgeSnapshotExtractor.isPlainUserDialogId(0L));
+        assertFalse(PeerBadgeSnapshotExtractor.isPlainUserDialogId(-1001234567890L));
+        assertFalse(PeerBadgeSnapshotExtractor.isPlainUserDialogId((1L << 61) | 42L));
 
-        assertFalse(PeerBadges.readTlContactMutual(null));
+        assertFalse(PeerBadgeSnapshotExtractor.readTlContactMutual(null));
         FakeTlContact oneWay = new FakeTlContact();
         oneWay.disableFree = true; // inherited TLObject.disableFree must NOT pollute mutual check
-        assertFalse(PeerBadges.readTlContactMutual(oneWay));
+        assertFalse(PeerBadgeSnapshotExtractor.readTlContactMutual(oneWay));
         FakeTlContact mutual = new FakeTlContact();
         mutual.mutual = true;
-        assertTrue(PeerBadges.readTlContactMutual(mutual));
+        assertTrue(PeerBadgeSnapshotExtractor.readTlContactMutual(mutual));
         ObfTlContact obfOneWay = new ObfTlContact();
         obfOneWay.disableFree = true;
-        assertFalse(PeerBadges.readTlContactMutual(obfOneWay));
+        assertFalse(PeerBadgeSnapshotExtractor.readTlContactMutual(obfOneWay));
         ObfTlContact obfMutual = new ObfTlContact();
         obfMutual.b = true;
-        assertTrue(PeerBadges.readTlContactMutual(obfMutual));
+        assertTrue(PeerBadgeSnapshotExtractor.readTlContactMutual(obfMutual));
     }
 
     @Test
@@ -851,24 +852,24 @@ public class PeerBadgesTest {
         float sb = 32f * d;
 
         // Collapsed into ActionBar (~16dp below status bar) -> hidden
-        assertEquals(0f, PeerBadges.computeProfileStripAlpha(sb + 16f * d, sb, d, 1f), 0.001f);
-        assertEquals(0f, PeerBadges.computeProfileStripAlpha(sb + 48f * d, sb, d, 1f), 0.001f);
+        assertEquals(0f, PeerBadgeRenderer.computeProfileStripAlpha(sb + 16f * d, sb, d, 1f), 0.001f);
+        assertEquals(0f, PeerBadgeRenderer.computeProfileStripAlpha(sb + 48f * d, sb, d, 1f), 0.001f);
 
         // Mid-scroll transition (66dp -> halfway between 48dp and 84dp)
-        assertEquals(0.5f, PeerBadges.computeProfileStripAlpha(sb + 66f * d, sb, d, 1f), 0.01f);
+        assertEquals(0.5f, PeerBadgeRenderer.computeProfileStripAlpha(sb + 66f * d, sb, d, 1f), 0.01f);
 
         // Normal open profile (landscape 88dp and portrait 120dp) -> full opacity
-        assertEquals(1f, PeerBadges.computeProfileStripAlpha(sb + 88f * d, sb, d, 1f), 0.001f);
-        assertEquals(1f, PeerBadges.computeProfileStripAlpha(sb + 120f * d, sb, d, 1f), 0.001f);
-        assertEquals(0.6f, PeerBadges.computeProfileStripAlpha(sb + 120f * d, sb, d, 0.6f), 0.001f);
+        assertEquals(1f, PeerBadgeRenderer.computeProfileStripAlpha(sb + 88f * d, sb, d, 1f), 0.001f);
+        assertEquals(1f, PeerBadgeRenderer.computeProfileStripAlpha(sb + 120f * d, sb, d, 1f), 0.001f);
+        assertEquals(0.6f, PeerBadgeRenderer.computeProfileStripAlpha(sb + 120f * d, sb, d, 0.6f), 0.001f);
 
         // Full-bleed expanded photo (~260dp below status bar) -> cleanly faded out
-        assertEquals(0.5f, PeerBadges.computeProfileStripAlpha(sb + 202.5f * d, sb, d, 1f), 0.01f);
-        assertEquals(0f, PeerBadges.computeProfileStripAlpha(sb + 260f * d, sb, d, 1f), 0.001f);
+        assertEquals(0.5f, PeerBadgeRenderer.computeProfileStripAlpha(sb + 202.5f * d, sb, d, 1f), 0.01f);
+        assertEquals(0f, PeerBadgeRenderer.computeProfileStripAlpha(sb + 260f * d, sb, d, 1f), 0.001f);
 
         // Guard invalid inputs
-        assertEquals(0f, PeerBadges.computeProfileStripAlpha(Float.NaN, sb, d, 1f), 0.001f);
-        assertEquals(0f, PeerBadges.computeProfileStripAlpha(sb + 120f * d, sb, 0f, 1f), 0.001f);
+        assertEquals(0f, PeerBadgeRenderer.computeProfileStripAlpha(Float.NaN, sb, d, 1f), 0.001f);
+        assertEquals(0f, PeerBadgeRenderer.computeProfileStripAlpha(sb + 120f * d, sb, 0f, 1f), 0.001f);
     }
 
     @Test
@@ -903,24 +904,24 @@ public class PeerBadgesTest {
     @Test
     public void wrappedProfileStripPacksUnlimitedPillsIntoCenteredRows() {
         // Empty input -> 0 rows and 0dp heights
-        PeerBadges.WrappedRowLayout empty = PeerBadges.computeWrappedRowLayout(new float[0], 300f, 6f);
+        PeerBadgeRenderer.WrappedRowLayout empty = PeerBadgeRenderer.computeWrappedRowLayout(new float[0], 300f, 6f);
         assertEquals(0, empty.rowCount);
-        assertEquals(0f, PeerBadges.computeProfileStripHeightDp(0), 0.001f);
-        assertEquals(0f, PeerBadges.computeProfileStripExtraHeightDp(0), 0.001f);
+        assertEquals(0f, PeerBadgeRenderer.computeProfileStripHeightDp(0), 0.001f);
+        assertEquals(0f, PeerBadgeRenderer.computeProfileStripExtraHeightDp(0), 0.001f);
 
         // 3 pills fitting on 1 row: 80 + 6 + 90 + 6 + 80 = 262 <= 300
-        PeerBadges.WrappedRowLayout oneRow = PeerBadges.computeWrappedRowLayout(
+        PeerBadgeRenderer.WrappedRowLayout oneRow = PeerBadgeRenderer.computeWrappedRowLayout(
                 new float[]{80f, 90f, 80f}, 300f, 6f);
         assertEquals(1, oneRow.rowCount);
         assertEquals(0, oneRow.rowOfPill[0]);
         assertEquals(0, oneRow.rowOfPill[2]);
         assertEquals(262f, oneRow.rowWidths[0], 0.01f);
-        assertEquals(24f, PeerBadges.computeProfileStripHeightDp(1), 0.001f);
-        assertEquals(29f, PeerBadges.computeProfileStripExtraHeightDp(1), 0.001f);
+        assertEquals(24f, PeerBadgeRenderer.computeProfileStripHeightDp(1), 0.001f);
+        assertEquals(29f, PeerBadgeRenderer.computeProfileStripExtraHeightDp(1), 0.001f);
 
         // 6 pills wrapping across 3 rows under maxRowWidth=200, gap=6:
         // row0: 90 + 6 + 90 = 186; row1: 110 + 6 + 80 = 196; row2: 75 + 6 + 75 = 156
-        PeerBadges.WrappedRowLayout threeRows = PeerBadges.computeWrappedRowLayout(
+        PeerBadgeRenderer.WrappedRowLayout threeRows = PeerBadgeRenderer.computeWrappedRowLayout(
                 new float[]{90f, 90f, 110f, 80f, 75f, 75f}, 200f, 6f);
         assertEquals(3, threeRows.rowCount);
         assertEquals(0, threeRows.rowOfPill[0]);
@@ -932,13 +933,13 @@ public class PeerBadgesTest {
         assertEquals(186f, threeRows.rowWidths[0], 0.01f);
         assertEquals(196f, threeRows.rowWidths[1], 0.01f);
         assertEquals(156f, threeRows.rowWidths[2], 0.01f);
-        assertEquals(49f, PeerBadges.computeProfileStripHeightDp(2), 0.001f);
-        assertEquals(54f, PeerBadges.computeProfileStripExtraHeightDp(2), 0.001f);
-        assertEquals(74f, PeerBadges.computeProfileStripHeightDp(3), 0.001f);
-        assertEquals(79f, PeerBadges.computeProfileStripExtraHeightDp(3), 0.001f);
+        assertEquals(49f, PeerBadgeRenderer.computeProfileStripHeightDp(2), 0.001f);
+        assertEquals(54f, PeerBadgeRenderer.computeProfileStripExtraHeightDp(2), 0.001f);
+        assertEquals(74f, PeerBadgeRenderer.computeProfileStripHeightDp(3), 0.001f);
+        assertEquals(79f, PeerBadgeRenderer.computeProfileStripExtraHeightDp(3), 0.001f);
 
         // Oversized single pill still gets its own row cleanly without stalling
-        PeerBadges.WrappedRowLayout oversized = PeerBadges.computeWrappedRowLayout(
+        PeerBadgeRenderer.WrappedRowLayout oversized = PeerBadgeRenderer.computeWrappedRowLayout(
                 new float[]{250f, 60f}, 200f, 6f);
         assertEquals(2, oversized.rowCount);
         assertEquals(0, oversized.rowOfPill[0]);
@@ -1066,8 +1067,7 @@ public class PeerBadgesTest {
                     "{\"fields\":["
                             + "{\"c\":\"ImageReceiver\",\"o\":\"overrideAlpha\",\"r\":\"e1\"},"
                             + "{\"c\":\"AvatarStoryParams\",\"o\":\"alpha\",\"r\":\"u\"}"
-                            + "]}",
-                    null);
+                            + "]}");
             assertNotNull(mapped);
             dataField.set(null, mapped);
 

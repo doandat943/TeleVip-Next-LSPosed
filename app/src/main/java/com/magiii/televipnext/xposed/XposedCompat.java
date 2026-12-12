@@ -105,11 +105,6 @@ public final class XposedCompat {
         if (lower.contains("relsposed")) return "ReLSPosed";
         if (lower.contains("jingmatrix")) return "LSPosed (JingMatrix)";
         if (lower.contains("lsposed")) return "LSPosed";
-        if (lower.contains("edxposed")) return "EdXposed";
-        if (lower.contains("taichi") || lower.contains("weishu.exposed")) return "TaiChi";
-        if (lower.contains("dreamland")) return "Dreamland";
-        if (lower.contains("sandhook")) return "SandHook";
-        if (lower.contains("pine")) return "Pine";
         return "";
     }
 

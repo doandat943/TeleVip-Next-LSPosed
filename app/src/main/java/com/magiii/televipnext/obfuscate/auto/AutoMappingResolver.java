@@ -37,12 +37,12 @@ public class AutoMappingResolver {
                 && prefs.getLong(KEY_VERSION_CODE, -1L) == versionCode) {
             String cached = prefs.getString(KEY_MAPPING_JSON, null);
             if (cached != null && !cached.isEmpty()) {
-            ClientObfuscationData data = ClientObfuscationData.parse(cached, "{}");
-            if (data != null) {
-                Logger.w("AutoMappingResolver: loaded cached mapping for versionCode=" + versionCode);
-                return data;
+                ClientObfuscationData data = ClientObfuscationData.parse(cached);
+                if (data != null) {
+                    Logger.w("AutoMappingResolver: loaded cached mapping for versionCode=" + versionCode);
+                    return data;
+                }
             }
-        }
         }
 
         long t0 = System.currentTimeMillis();
@@ -59,7 +59,7 @@ public class AutoMappingResolver {
                         + resolver.methodMap.size() + " methods, " + resolver.fieldMap.size()
                         + " fields, " + resolver.tlDiscriminatorMap.size() + " tlDiscriminators in "
                         + (System.currentTimeMillis() - t0) + "ms (v=" + versionCode + ")");
-                return ClientObfuscationData.parse(json, "{}");
+                return ClientObfuscationData.parse(json);
             }
         } catch (Throwable t) {
             Logger.e(t);

@@ -87,20 +87,12 @@ public final class UiBottomSheet {
             this.pager = pager;
         }
 
-        public int getCurrentIndex() {
-            return pager.currentTab;
-        }
-
         public void selectTab(int index, boolean animate) {
             pager.selectTab(index, animate, true);
         }
 
         public void setOnTabChangedListener(OnTabChangedListener listener) {
             pager.onTabChanged = listener;
-        }
-
-        public void scrollCurrentTabToTop() {
-            pager.scrollTabToTop(pager.currentTab);
         }
 
         public int getScrollY(int index) {

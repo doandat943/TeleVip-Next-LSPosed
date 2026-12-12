@@ -7,7 +7,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Framework-agnostic method hook callback shared between Modern (libxposed) and Legacy backends.
+ * Framework-agnostic method hook callback for Modern Xposed (libxposed).
  */
 public abstract class BaseMethodHook {
 
@@ -43,12 +43,6 @@ public abstract class BaseMethodHook {
 
         public boolean hasThrowable() {
             return throwable != null;
-        }
-
-        public void setThrowable(Throwable throwable) {
-            this.throwable = throwable;
-            this.result = null;
-            this.returnEarly = true;
         }
 
         public void setResultInternal(Object result) {

@@ -307,17 +307,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     // MODULE 1: DELETED MESSAGES
     // =========================================================================
 
-    public void saveDeletedEntrySync(DeletedEntry entry) {
-        if (entry == null || entry.msgId <= 0) return;
-        try {
-            SQLiteDatabase db = getWritableDatabase();
-            upsertDeletedEntry(db, entry);
-            putTimestampCache(entry.account, entry.dialogId, entry.msgId, entry.deletedAtMs, entry.isChannel);
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
-    }
-
     public int saveDeletedEntriesBatchSync(List<DeletedEntry> entries) {
         if (entries == null || entries.isEmpty()) return 0;
         List<DeletedEntry> applied = new ArrayList<>(entries.size());
@@ -795,24 +784,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             }
             if (committed && shouldCacheKey) {
                 EDITED_KEYS_CACHE.add(cacheKey(account, dialogId, msgId));
-            }
-        }
-    }
-
-    /**
-     * Imports a versioned {@link EditedRecord} without corrupting existing rows when per-device
-     * version numbers collide: deduplicates by transition content {@code (old_text, current_text)}
-     * and appends genuinely distinct versions at {@code maxVersion + 1}.
-     */
-    public void saveImportedEditRecordSync(EditedRecord rec) {
-        if (rec == null || rec.dialogId == 0L || rec.msgId <= 0 || rec.oldText.isEmpty()) return;
-        synchronized (EDIT_WRITE_LOCK) {
-            try {
-                SQLiteDatabase db = getWritableDatabase();
-                upsertImportedEditRecord(db, rec);
-                EDITED_KEYS_CACHE.add(cacheKey(rec.account, rec.dialogId, rec.msgId));
-            } catch (Throwable t) {
-                Logger.e(t);
             }
         }
     }
@@ -1334,18 +1305,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             closeQuietly(c);
         }
         return 0;
-    }
-
-    public int clearChatNotesForAccount(int account) {
-        String prefix = account + ":";
-        NOTES_CACHE.keySet().removeIf(k -> k.startsWith(prefix));
-        try {
-            SQLiteDatabase db = getWritableDatabase();
-            return db.delete(TABLE_CHAT_NOTES, "account = ?", new String[]{String.valueOf(account)});
-        } catch (Throwable t) {
-            Logger.e(t);
-            return 0;
-        }
     }
 
     private static ChatNote readChatNote(Cursor c) {

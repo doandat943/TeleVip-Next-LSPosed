@@ -76,7 +76,7 @@ public class HidePhone {
     private static volatile boolean settingsNativeHidePhoneSearched;
 
     public static int getMode() {
-        if (ConfigManager.hidePhone == null || ConfigManager.hidePhone.isNativeBuiltIn()) {
+        if (ConfigManager.hidePhone == null) {
             return MODE_OFF;
         }
         return ConfigManager.hidePhone.getIntValue();

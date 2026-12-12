@@ -42,7 +42,7 @@ public final class RestartChangeTracker {
         if (items == null) return false;
         for (ConfigItem item : items) {
             if (item == null) continue;
-            if (item.isRestartRequired() && !item.isNativeBuiltIn() && item.getKey() != null) {
+            if (item.isRestartRequired() && item.getKey() != null) {
                 Object val = readValue(item);
                 if (val != null && baselineValues.containsKey(item.getKey())
                         && !Objects.equals(baselineValues.get(item.getKey()), val)) {

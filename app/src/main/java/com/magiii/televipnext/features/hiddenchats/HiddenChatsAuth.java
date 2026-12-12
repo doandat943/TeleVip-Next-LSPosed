@@ -30,7 +30,7 @@ import java.util.Locale;
 /**
  * Self-contained PIN pad &amp; Biometric authentication UI for Hidden Chats Vault.
  * <p>
- * Uses framework {@link BiometricPrompt} on API 28+ (without {@code DEVICE_CREDENTIAL} bypass so
+ * Uses framework {@link BiometricPrompt} (without {@code DEVICE_CREDENTIAL} bypass so
  * the device PIN cannot override the Vault PIN) and a custom {@code FLAG_SECURE} numeric keypad so
  * third-party keyboards never observe Vault PIN keystrokes.
  */

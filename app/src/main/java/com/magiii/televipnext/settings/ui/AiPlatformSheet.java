@@ -55,8 +55,6 @@ import java.util.function.BiConsumer;
 public final class AiPlatformSheet {
 
     public static final int TAB_PROVIDERS = 0;
-    public static final int TAB_MODELS = 1;
-    public static final int TAB_ACTIONS = 2;
     public static final int TAB_TOOLS = 3;
 
     static final ExecutorService IO_EXECUTOR = Executors.newCachedThreadPool(r -> {

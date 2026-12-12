@@ -4,7 +4,6 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 
@@ -106,40 +105,38 @@ public final class DownloadsFileWriter {
         String mediaDisplayPrefix = Environment.DIRECTORY_DOWNLOADS.equals(relPath)
                 ? "Downloads/" : (relPath.endsWith("/") ? relPath : relPath + "/");
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try {
-                ContentValues cv = new ContentValues();
-                cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
-                cv.put(MediaStore.Downloads.MIME_TYPE, resolvedMime);
-                cv.put(MediaStore.Downloads.RELATIVE_PATH, relPath);
-                cv.put(MediaStore.Downloads.IS_PENDING, 1);
-                ContentResolver cr = ctx.getContentResolver();
-                Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
-                if (uri != null) {
-                    boolean wrote = false;
-                    try (OutputStream os = cr.openOutputStream(uri)) {
-                        if (os != null) {
-                            T payload = writer.write(os);
-                            os.flush();
-                            wrote = true;
-                            ContentValues done = new ContentValues();
-                            done.put(MediaStore.Downloads.IS_PENDING, 0);
-                            try {
-                                cr.update(uri, done, null, null);
-                            } catch (Throwable t) {
-                                Logger.w("DownloadsFileWriter: IS_PENDING clear failed for " + fileName + ": " + t.getMessage());
-                            }
-                            return new WriteResult<>(uri, mediaDisplayPrefix + fileName, payload);
+        try {
+            ContentValues cv = new ContentValues();
+            cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+            cv.put(MediaStore.Downloads.MIME_TYPE, resolvedMime);
+            cv.put(MediaStore.Downloads.RELATIVE_PATH, relPath);
+            cv.put(MediaStore.Downloads.IS_PENDING, 1);
+            ContentResolver cr = ctx.getContentResolver();
+            Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+            if (uri != null) {
+                boolean wrote = false;
+                try (OutputStream os = cr.openOutputStream(uri)) {
+                    if (os != null) {
+                        T payload = writer.write(os);
+                        os.flush();
+                        wrote = true;
+                        ContentValues done = new ContentValues();
+                        done.put(MediaStore.Downloads.IS_PENDING, 0);
+                        try {
+                            cr.update(uri, done, null, null);
+                        } catch (Throwable t) {
+                            Logger.w("DownloadsFileWriter: IS_PENDING clear failed for " + fileName + ": " + t.getMessage());
                         }
-                    } finally {
-                        if (!wrote) {
-                            try { cr.delete(uri, null, null); } catch (Throwable ignored) {}
-                        }
+                        return new WriteResult<>(uri, mediaDisplayPrefix + fileName, payload);
+                    }
+                } finally {
+                    if (!wrote) {
+                        try { cr.delete(uri, null, null); } catch (Throwable ignored) {}
                     }
                 }
-            } catch (Throwable t) {
-                Logger.w("DownloadsFileWriter: MediaStore insert failed for " + fileName + ", using fallback: " + t.getMessage());
             }
+        } catch (Throwable t) {
+            Logger.w("DownloadsFileWriter: MediaStore insert failed for " + fileName + ", using fallback: " + t.getMessage());
         }
 
         File outFile = null;

@@ -341,8 +341,7 @@ final class PeerBadgeSnapshotExtractor {
             s.shadowBanned = fst.isShadowBanned(normPeer);
         }
         if (needWhitelist && s.dialogId != 0L) {
-            long normDialog = MessageFilterConfig.normalizeDialogId(s.dialogId);
-            s.filterWhitelisted = fst.isChatWhitelisted(normDialog);
+            s.filterWhitelisted = fst.isChatWhitelisted(s.dialogId);
         }
     }
 

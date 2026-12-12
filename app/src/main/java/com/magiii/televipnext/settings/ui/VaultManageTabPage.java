@@ -30,6 +30,7 @@ import com.magiii.televipnext.vault.VaultBackupCodec;
 import com.magiii.televipnext.vault.VaultDatabase;
 import com.magiii.televipnext.vault.VaultMediaStore;
 import com.magiii.televipnext.vault.VaultModels;
+import com.magiii.televipnext.vault.VaultPaths;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
 
 import java.io.InputStream;
@@ -654,7 +655,7 @@ final class VaultManageTabPage {
             VaultBackupCodec.ImportBundle bundle = null;
             try (InputStream is = activity.getContentResolver().openInputStream(uri)) {
                 if (is != null) {
-                    bundle = VaultBackupCodec.importFromStream(is, account, VaultMediaStore.getMediaDir());
+                    bundle = VaultBackupCodec.importFromStream(is, account, VaultPaths.getMediaDir());
                 }
             } catch (Throwable t) {
                 Logger.e(t);

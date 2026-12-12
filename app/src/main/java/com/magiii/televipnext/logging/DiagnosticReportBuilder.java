@@ -34,7 +34,6 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.obfuscate.struct.ClientObfuscationData;
-import com.magiii.televipnext.obfuscate.struct.ResolverRegistry;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.custom.DesignConfig;
@@ -574,12 +573,10 @@ public final class DiagnosticReportBuilder {
             }
         } catch (Throwable ignored) {}
 
-        try {
-            Class<?> resolverCls = ResolverRegistry.getResolverClass();
-            if (resolverCls != null) {
-                return "Static (" + resolverCls.getSimpleName() + ")";
-            }
-        } catch (Throwable ignored) {}
+        ClientManager.Client currentClient = ClientManager.getCurrent();
+        if (currentClient != null && currentClient.getResolverClass() != null) {
+            return "Static (" + currentClient.getResolverClass().getSimpleName() + ")";
+        }
 
         return "Direct (unobfuscated)";
     }

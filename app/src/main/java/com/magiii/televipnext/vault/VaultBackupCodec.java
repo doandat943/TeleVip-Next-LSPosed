@@ -86,14 +86,6 @@ public final class VaultBackupCodec {
         public final int accountStateCount;
         public final int chatNotesCount;
 
-        public ExportResult(int deletedCount, int editedCount, int mediaFilesPacked) {
-            this(deletedCount, editedCount, mediaFilesPacked, 0, 0);
-        }
-
-        public ExportResult(int deletedCount, int editedCount, int mediaFilesPacked, int accountStateCount) {
-            this(deletedCount, editedCount, mediaFilesPacked, accountStateCount, 0);
-        }
-
         public ExportResult(
                 int deletedCount,
                 int editedCount,
@@ -122,19 +114,6 @@ public final class VaultBackupCodec {
         public final int editedCount;
         public final int accountStateCount;
         public final int chatNotesCount;
-
-        public BackupSummary(
-                boolean validFormat,
-                boolean isSettingsBackup,
-                long ownerUserId,
-                String ownerLabel,
-                long exportedAtMs,
-                int deletedCount,
-                int editedCount,
-                int accountStateCount) {
-            this(validFormat, isSettingsBackup, ownerUserId, ownerLabel, exportedAtMs,
-                    deletedCount, editedCount, accountStateCount, 0);
-        }
 
         public BackupSummary(
                 boolean validFormat,
@@ -180,27 +159,6 @@ public final class VaultBackupCodec {
                 boolean validFormat,
                 List<DeletedEntry> deletedEntries,
                 List<EditedRecord> editedRecords,
-                int mediaRestoredCount) {
-            this(validFormat, deletedEntries, editedRecords, mediaRestoredCount,
-                    0L, "", AccountState.empty(), Collections.emptyList());
-        }
-
-        public ImportBundle(
-                boolean validFormat,
-                List<DeletedEntry> deletedEntries,
-                List<EditedRecord> editedRecords,
-                int mediaRestoredCount,
-                long ownerUserId,
-                String ownerLabel,
-                AccountState accountState) {
-            this(validFormat, deletedEntries, editedRecords, mediaRestoredCount,
-                    ownerUserId, ownerLabel, accountState, Collections.emptyList());
-        }
-
-        public ImportBundle(
-                boolean validFormat,
-                List<DeletedEntry> deletedEntries,
-                List<EditedRecord> editedRecords,
                 int mediaRestoredCount,
                 long ownerUserId,
                 String ownerLabel,
@@ -217,7 +175,8 @@ public final class VaultBackupCodec {
         }
 
         public static ImportBundle invalid() {
-            return new ImportBundle(false, Collections.emptyList(), Collections.emptyList(), 0);
+            return new ImportBundle(false, Collections.emptyList(), Collections.emptyList(), 0,
+                    0L, "", AccountState.empty(), Collections.emptyList());
         }
 
         public int totalEntries() {
@@ -790,13 +749,6 @@ public final class VaultBackupCodec {
      * from {@code staged.bundle} and then call {@link StagedImport#finalizeAndReturnBundle()} inside
      * a try-with-resources block.
      */
-    public static StagedImport stageFromStream(
-            InputStream in,
-            int targetAccount,
-            File mediaDir) throws IOException {
-        return stageFromStream(in, targetAccount, mediaDir, VaultMediaStore.isUnlimitedStorageEnabled());
-    }
-
     public static StagedImport stageFromStream(
             InputStream in,
             int targetAccount,

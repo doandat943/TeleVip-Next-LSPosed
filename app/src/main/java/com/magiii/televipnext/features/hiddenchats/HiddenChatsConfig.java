@@ -194,10 +194,6 @@ public final class HiddenChatsConfig {
         return set != null ? Collections.unmodifiableSet(set) : Collections.emptySet();
     }
 
-    public static int getHiddenCount(int account) {
-        return getHiddenSet(account).size();
-    }
-
     public static void setDialogHidden(int account, long dialogId, boolean hidden) {
         if (dialogId == 0L) return;
         State st = load().copy();

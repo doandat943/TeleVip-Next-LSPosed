@@ -133,17 +133,13 @@ public final class LocalReadWatermark {
     // Pure logic helpers (JVM unit-tested)
     // -------------------------------------------------------------------------
 
-    static boolean isEncryptedDialog(long did) {
-        return GhostPeerResolver.isEncryptedDialog(did);
-    }
-
     static boolean isScopeHidden(long dialogId, boolean privateHide, boolean channelHide) {
-        if (dialogId == 0L || isEncryptedDialog(dialogId)) return false;
+        if (dialogId == 0L || GhostPeerResolver.isEncryptedDialog(dialogId)) return false;
         return HideSeen.shouldHidePeerScopedRead(privateHide, channelHide, dialogId < 0L);
     }
 
     static boolean isDialogScopeHidden(int account, long dialogId) {
-        if (dialogId == 0L || isEncryptedDialog(dialogId)) return false;
+        if (dialogId == 0L || GhostPeerResolver.isEncryptedDialog(dialogId)) return false;
         return GhostPolicy.shouldHideRead(account, dialogId);
     }
 
@@ -187,7 +183,7 @@ public final class LocalReadWatermark {
             if (p.length < 2) continue;
             try {
                 long did = Long.parseLong(p[0].trim());
-                if (did == 0L || isEncryptedDialog(did)) continue;
+                if (did == 0L || GhostPeerResolver.isEncryptedDialog(did)) continue;
                 WatermarkEntry wm = new WatermarkEntry();
                 wm.readMaxId = parseNonNegInt(p, 1);
                 wm.clearedMentionsAtId = parseNonNegInt(p, 2);
@@ -366,7 +362,7 @@ public final class LocalReadWatermark {
     // -------------------------------------------------------------------------
 
     static void recordLocalRead(int account, long dialogId, int maxId) {
-        if (dialogId == 0L || isEncryptedDialog(dialogId) || maxId <= 0 || maxId >= MAX_VALID_MSG_ID) {
+        if (dialogId == 0L || GhostPeerResolver.isEncryptedDialog(dialogId) || maxId <= 0 || maxId >= MAX_VALID_MSG_ID) {
             return;
         }
         synchronized (LOCK) {
@@ -393,7 +389,7 @@ public final class LocalReadWatermark {
     }
 
     static void recordClearedSubCounter(int account, long dialogId, int atMsgId, int kind) {
-        if (dialogId == 0L || isEncryptedDialog(dialogId) || atMsgId <= 0 || atMsgId >= MAX_VALID_MSG_ID) {
+        if (dialogId == 0L || GhostPeerResolver.isEncryptedDialog(dialogId) || atMsgId <= 0 || atMsgId >= MAX_VALID_MSG_ID) {
             return;
         }
         synchronized (LOCK) {
@@ -529,7 +525,7 @@ public final class LocalReadWatermark {
     // -------------------------------------------------------------------------
 
     static void recordBlockedRead(int account, GhostRpcClassifier.RpcInfo info) {
-        if (info == null || info.dialogId == 0L || isEncryptedDialog(info.dialogId)) return;
+        if (info == null || info.dialogId == 0L || GhostPeerResolver.isEncryptedDialog(info.dialogId)) return;
         try {
             if (info.kind == GhostRpcClassifier.Kind.READ_HISTORY) {
                 recordReadOrResolveTop(account, info.dialogId, info.maxId);
@@ -565,7 +561,7 @@ public final class LocalReadWatermark {
     }
 
     private static void recordReadOrResolveTop(int account, long did, int maxId) {
-        if (did == 0L || isEncryptedDialog(did)) return;
+        if (did == 0L || GhostPeerResolver.isEncryptedDialog(did)) return;
         if (maxId > 0 && maxId < MAX_VALID_MSG_ID) {
             recordLocalRead(account, did, maxId);
             return;

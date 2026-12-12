@@ -92,9 +92,7 @@ public class EditOnlineTextView {
             Object[] onlineTextViewArray = profileActivity.getOnlineTextView();
             if (onlineTextViewArray == null || onlineTextViewArray.length == 0) return;
 
-            boolean legacyArray = onlineTextViewArray.length > 2;
-            Object hideTarget = legacyArray ? onlineTextViewArray[1]
-                    : (onlineTextViewArray.length > 1 ? onlineTextViewArray[1] : onlineTextViewArray[0]);
+            Object hideTarget = onlineTextViewArray.length > 1 ? onlineTextViewArray[1] : onlineTextViewArray[0];
             if (hideTarget == null) return;
 
             SimpleTextView primaryStv = new SimpleTextView(hideTarget);

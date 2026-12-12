@@ -40,10 +40,6 @@ public class EnableNewsFeed {
         return mcCls != null && findGateMethod(mcCls, KEY_CALLS_TAB_SHOWN) != null;
     }
 
-    private static boolean isNativeLocked() {
-        return ConfigManager.hideBottomBarTabs != null && ConfigManager.hideBottomBarTabs.isNativeBuiltIn();
-    }
-
     public static void init() {
         try {
             if (loaded) return;
@@ -60,17 +56,15 @@ public class EnableNewsFeed {
                 HMethod.hookMethod(newsAvailMethod, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
-                        if (!isNativeLocked()) {
-                            int mode = BottomBarTabsConfig.getSlot2Mode();
-                            if (mode == BottomBarTabsConfig.SLOT2_NEWS) {
-                                param.setResult(true);
-                                return;
-                            }
-                            if (mode == BottomBarTabsConfig.SLOT2_CONTACTS
-                                    || mode == BottomBarTabsConfig.SLOT2_HIDE) {
-                                param.setResult(false);
-                                return;
-                            }
+                        int mode = BottomBarTabsConfig.getSlot2Mode();
+                        if (mode == BottomBarTabsConfig.SLOT2_NEWS) {
+                            param.setResult(true);
+                            return;
+                        }
+                        if (mode == BottomBarTabsConfig.SLOT2_CONTACTS
+                                || mode == BottomBarTabsConfig.SLOT2_HIDE) {
+                            param.setResult(false);
+                            return;
                         }
                         IN_NEWS_FEED_CHECK.set(Boolean.TRUE);
                     }
@@ -87,7 +81,6 @@ public class EnableNewsFeed {
                 HMethod.hookMethod(callsShownMethod, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
-                        if (isNativeLocked()) return;
                         int mode = BottomBarTabsConfig.getSlot3Mode();
                         if (mode == BottomBarTabsConfig.SLOT3_CALLS) {
                             param.setResult(true);

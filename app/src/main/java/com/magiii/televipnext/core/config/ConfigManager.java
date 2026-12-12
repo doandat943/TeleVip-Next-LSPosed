@@ -662,16 +662,8 @@ public class ConfigManager {
         return NativeMutualExclusionEngine.isItemActive(item);
     }
 
-    public static boolean sameNativeTarget(NativeFeatureTarget a, NativeFeatureTarget b) {
-        return NativeMutualExclusionEngine.sameNativeTarget(a, b);
-    }
-
     public static List<NativeFeatureTarget> collectNativeTargets(ConfigItem item) {
         return NativeMutualExclusionEngine.collectNativeTargets(item);
-    }
-
-    public static boolean disableTeleVipItem(ConfigItem item) {
-        return NativeMutualExclusionEngine.disableTeleVipItem(item);
     }
 
     public static Set<String> disableTeleVipItemsForTarget(NativeFeatureTarget target) {

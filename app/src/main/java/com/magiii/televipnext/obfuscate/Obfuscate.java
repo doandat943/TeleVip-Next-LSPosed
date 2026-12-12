@@ -12,7 +12,7 @@ public class Obfuscate {
 
     public static String getMethodName(String className, String methodName) {
         ClientObfuscationData data = ObfuscationManager.current();
-        if (data == null) return methodName.replace("storyEntitiesAllowed2", "storyEntitiesAllowed");
+        if (data == null) return methodName;
         return data.resolveMethod(className, methodName);
     }
 

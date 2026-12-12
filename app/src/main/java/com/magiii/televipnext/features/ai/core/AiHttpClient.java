@@ -246,7 +246,7 @@ public final class AiHttpClient {
                         resolved, proto, apiKey, request, includeOptional, handle, startNs);
             } catch (HttpStatusException hse) {
                 if (hse.statusCode == 400 && includeOptional
-                        && shouldRetryWithoutOptionalParams(hse.responseBody)) {
+                        && AiProtocolCodec.shouldRetryWithoutOptionalParams(hse.responseBody)) {
                     OPTIONAL_PARAM_REJECTED.add(pairKey);
                     includeOptional = false;
                     try {
@@ -365,7 +365,7 @@ public final class AiHttpClient {
                         resolved, proto, apiKey, request, includeOptional, handle, listener, startNs);
             } catch (HttpStatusException hse) {
                 if (hse.statusCode == 400 && includeOptional
-                        && shouldRetryWithoutOptionalParams(hse.responseBody)) {
+                        && AiProtocolCodec.shouldRetryWithoutOptionalParams(hse.responseBody)) {
                     OPTIONAL_PARAM_REJECTED.add(pairKey);
                     includeOptional = false;
                     return executeSingleStreaming(
@@ -442,10 +442,10 @@ public final class AiHttpClient {
         String pairKey = optionalParamPairKey(resolved);
         boolean includeOptional = !OPTIONAL_PARAM_REJECTED.contains(pairKey);
 
-        JsonObject workingBody = buildRequestBody(resolved, proto, request, false, includeOptional);
-        attachToolsToRequestBody(workingBody, proto, tools);
+        JsonObject workingBody = AiProtocolCodec.buildRequestBody(resolved, proto, request, false, includeOptional);
+        AiProtocolCodec.attachToolsToRequestBody(workingBody, proto, tools);
 
-        String endpointUrl = buildCompletionEndpointUrl(
+        String endpointUrl = AiProtocolCodec.buildCompletionEndpointUrl(
                 resolved.getBaseUrl(), proto, resolved.getModelId(), false);
 
         int stepSeq = 0;
@@ -463,12 +463,12 @@ public final class AiHttpClient {
                     return;
                 }
                 if (hse.statusCode == 400 && includeOptional
-                        && shouldRetryWithoutOptionalParams(hse.responseBody)) {
+                        && AiProtocolCodec.shouldRetryWithoutOptionalParams(hse.responseBody)) {
                     OPTIONAL_PARAM_REJECTED.add(pairKey);
                     includeOptional = false;
                     if (round == 0) {
-                        workingBody = buildRequestBody(resolved, proto, request, false, false);
-                        attachToolsToRequestBody(workingBody, proto, tools);
+                        workingBody = AiProtocolCodec.buildRequestBody(resolved, proto, request, false, false);
+                        AiProtocolCodec.attachToolsToRequestBody(workingBody, proto, tools);
                     } else {
                         stripOptionalParamsFromBody(workingBody, proto);
                     }
@@ -480,10 +480,10 @@ public final class AiHttpClient {
                 }
             }
 
-            List<AiToolCall> calls = parseToolCallsFromResponse(rawResp, proto);
+            List<AiToolCall> calls = AiProtocolCodec.parseToolCallsFromResponse(rawResp, proto);
             if (calls.isEmpty()) {
                 long elapsed = Math.max(0L, (System.nanoTime() - startNs) / 1_000_000L);
-                AiResponse finalResp = parseNonStreamingResponse(rawResp, proto, resolved, elapsed);
+                AiResponse finalResp = AiSseParser.parseNonStreamingResponse(rawResp, proto, resolved, elapsed);
                 if (usedFallback) finalResp = finalResp.withUsedFallback(true);
                 if (!handle.isCancelled() && listener != null) {
                     emittedAny.set(true);
@@ -499,7 +499,7 @@ public final class AiHttpClient {
                 if (handle.isCancelled()) return;
                 emittedAny.set(true);
                 String stepId = "step_" + (++stepSeq);
-                String argSummary = summarizeToolArgs(tc.argumentsJson);
+                String argSummary = AiProtocolCodec.summarizeToolArgs(tc.argumentsJson);
                 if (listener != null) {
                     listener.onToolStep(new AiToolStepEvent(
                             stepId, tc.name, argSummary, AiToolStepEvent.Status.RUNNING, ""));
@@ -524,7 +524,7 @@ public final class AiHttpClient {
                 toolOutputs.add(outText);
             }
 
-            appendToolExchangeToBody(workingBody, rawResp, proto, calls, toolOutputs);
+            AiProtocolCodec.appendToolExchangeToBody(workingBody, rawResp, proto, calls, toolOutputs);
         }
 
         // Max tool rounds reached -> final synthesis without tools
@@ -534,7 +534,7 @@ public final class AiHttpClient {
                 endpointUrl, workingBody, proto, keyPool, keyStartIdx,
                 resolved.getExtraHeadersJson(), handle, resolved);
         long elapsed = Math.max(0L, (System.nanoTime() - startNs) / 1_000_000L);
-        AiResponse finalResp = parseNonStreamingResponse(finalRaw, proto, resolved, elapsed);
+        AiResponse finalResp = AiSseParser.parseNonStreamingResponse(finalRaw, proto, resolved, elapsed);
         if (usedFallback) finalResp = finalResp.withUsedFallback(true);
         if (!handle.isCancelled() && listener != null) {
             emittedAny.set(true);
@@ -612,7 +612,7 @@ public final class AiHttpClient {
                 JsonObject args = new JsonObject();
                 args.addProperty("query", q);
                 String stepId = "step_prefetch";
-                String summary = summarizeToolArgs(GSON.toJson(args));
+                String summary = AiProtocolCodec.summarizeToolArgs(GSON.toJson(args));
                 if (listener != null) {
                     listener.onToolStep(new AiToolStepEvent(
                             stepId, firstTool.name, summary, AiToolStepEvent.Status.RUNNING, ""));
@@ -695,11 +695,11 @@ public final class AiHttpClient {
         try (Response resp = call.execute()) {
             String raw = resp.body() != null ? resp.body().string() : "";
             if (!resp.isSuccessful()) {
-                if (allowStreamRetry && resp.code() == 400 && isStreamRequiredError(raw)) {
+                if (allowStreamRetry && resp.code() == 400 && AiSseParser.isStreamRequiredError(raw)) {
                     JsonObject streamPayload = payload.deepCopy();
                     String streamUrl = url;
                     if (proto == AiProtocol.GEMINI_NATIVE) {
-                        streamUrl = buildCompletionEndpointUrl(
+                        streamUrl = AiProtocolCodec.buildCompletionEndpointUrl(
                                 resolved.getBaseUrl(), proto, resolved.getModelId(), true);
                     } else {
                         streamPayload.addProperty("stream", true);
@@ -711,8 +711,8 @@ public final class AiHttpClient {
                         resp.code(), AiProtocolCodec.formatHttpError(resp.code(), raw), raw,
                         resolved.getProviderId(), resolved.getModelId());
             }
-            if (isSseResponseBody(raw)) {
-                return unwrapSseToResponseJson(raw, proto);
+            if (AiSseParser.isSseResponseBody(raw)) {
+                return AiSseParser.unwrapSseToResponseJson(raw, proto);
             }
             return raw;
         }
@@ -734,7 +734,7 @@ public final class AiHttpClient {
         AiProtocol proto = provider.resolveProtocol();
         List<String> keys = resolveKeyAttempts(provider);
         int startIdx = nextKeyStartIndex(provider, keys.size());
-        String url = buildModelsEndpointUrl(provider.baseUrl, proto);
+        String url = AiProtocolCodec.buildModelsEndpointUrl(provider.baseUrl, proto);
 
         IOException lastErr = null;
         for (int attempt = 0; attempt < keys.size(); attempt++) {
@@ -823,8 +823,8 @@ public final class AiHttpClient {
             boolean includeOptional,
             AiCallHandle handle,
             long startNs) throws IOException {
-        String url = buildCompletionEndpointUrl(resolved.getBaseUrl(), proto, resolved.getModelId(), false);
-        JsonObject payload = buildRequestBody(resolved, proto, req, false, includeOptional);
+        String url = AiProtocolCodec.buildCompletionEndpointUrl(resolved.getBaseUrl(), proto, resolved.getModelId(), false);
+        JsonObject payload = AiProtocolCodec.buildRequestBody(resolved, proto, req, false, includeOptional);
 
         Request.Builder rb = new Request.Builder()
                 .url(url)
@@ -840,7 +840,7 @@ public final class AiHttpClient {
         try (Response resp = call.execute()) {
             String rawBody = resp.body() != null ? resp.body().string() : "";
             if (!resp.isSuccessful()) {
-                if (resp.code() == 400 && isStreamRequiredError(rawBody)) {
+                if (resp.code() == 400 && AiSseParser.isStreamRequiredError(rawBody)) {
                     return executeSingleStreaming(
                             resolved, proto, apiKey, req, includeOptional, handle, null, startNs);
                 }
@@ -852,7 +852,7 @@ public final class AiHttpClient {
                         resolved.getModelId());
             }
             long elapsed = Math.max(0L, (System.nanoTime() - startNs) / 1_000_000L);
-            return parseNonStreamingResponse(rawBody, proto, resolved, elapsed);
+            return AiSseParser.parseNonStreamingResponse(rawBody, proto, resolved, elapsed);
         }
     }
 
@@ -869,8 +869,8 @@ public final class AiHttpClient {
             AiCallHandle handle,
             AiStreamListener listener,
             long startNs) throws IOException {
-        String url = buildCompletionEndpointUrl(resolved.getBaseUrl(), proto, resolved.getModelId(), true);
-        JsonObject payload = buildRequestBody(resolved, proto, req, true, includeOptional);
+        String url = AiProtocolCodec.buildCompletionEndpointUrl(resolved.getBaseUrl(), proto, resolved.getModelId(), true);
+        JsonObject payload = AiProtocolCodec.buildRequestBody(resolved, proto, req, true, includeOptional);
 
         Request.Builder rb = new Request.Builder()
                 .url(url)
@@ -899,7 +899,7 @@ public final class AiHttpClient {
             if (contentType != null && contentType.toLowerCase(Locale.US).contains("application/json")) {
                 String raw = body.string();
                 long elapsed = Math.max(0L, (System.nanoTime() - startNs) / 1_000_000L);
-                AiResponse parsed = parseNonStreamingResponse(raw, proto, resolved, elapsed);
+                AiResponse parsed = AiSseParser.parseNonStreamingResponse(raw, proto, resolved, elapsed);
                 if (!parsed.thinking.isEmpty() && listener != null && !isCancelled(handle)) {
                     listener.onThinking(parsed.thinking);
                 }
@@ -922,7 +922,7 @@ public final class AiHttpClient {
             BufferedSource source = body.source();
             String line;
             while (!isCancelled(handle) && (line = source.readUtf8Line()) != null) {
-                String trimmed = stripBomAndTrim(line);
+                String trimmed = AiSseParser.stripBomAndTrim(line);
                 if (trimmed.isEmpty()) {
                     if (dataBuf.length() > 0) {
                         JsonObject ev = AiSseParser.parseSseJsonObject(dataBuf.toString());
@@ -993,9 +993,9 @@ public final class AiHttpClient {
 
             long elapsed = Math.max(0L, (System.nanoTime() - startNs) / 1_000_000L);
             if (!isCancelled(handle) && !sawSseLine && rawNonSseBuf.length() > 0) {
-                String nonSse = stripBomAndTrim(rawNonSseBuf.toString());
+                String nonSse = AiSseParser.stripBomAndTrim(rawNonSseBuf.toString());
                 if (nonSse.startsWith("{")) {
-                    AiResponse parsed = parseNonStreamingResponse(nonSse, proto, resolved, elapsed);
+                    AiResponse parsed = AiSseParser.parseNonStreamingResponse(nonSse, proto, resolved, elapsed);
                     if (!parsed.thinking.isEmpty() && listener != null) {
                         listener.onThinking(parsed.thinking);
                     }
@@ -1062,80 +1062,6 @@ public final class AiHttpClient {
     }
 
 
-
-    // -------------------------------------------------------------------------
-    // Delegators to AiProtocolCodec & AiSseParser (API & unit-test compatibility)
-    // -------------------------------------------------------------------------
-
-    public static void attachToolsToRequestBody(JsonObject body, AiProtocol proto, List<AiToolDefinition> defs) {
-        AiProtocolCodec.attachToolsToRequestBody(body, proto, defs);
-    }
-
-    public static List<AiToolCall> parseToolCallsFromResponse(String json, AiProtocol proto) {
-        return AiProtocolCodec.parseToolCallsFromResponse(json, proto);
-    }
-
-    public static void appendToolExchangeToBody(
-            JsonObject body, String prevRespJson, AiProtocol proto,
-            List<AiToolCall> calls, List<String> results) {
-        AiProtocolCodec.appendToolExchangeToBody(body, prevRespJson, proto, calls, results);
-    }
-
-    static String summarizeToolArgs(String argsJson) {
-        return AiProtocolCodec.summarizeToolArgs(argsJson);
-    }
-
-    static String buildCompletionEndpointUrl(String baseUrl, AiProtocol proto, String model, boolean stream) {
-        return AiProtocolCodec.buildCompletionEndpointUrl(baseUrl, proto, model, stream);
-    }
-
-    static String buildModelsEndpointUrl(String baseUrl, AiProtocol proto) {
-        return AiProtocolCodec.buildModelsEndpointUrl(baseUrl, proto);
-    }
-
-    static JsonObject buildRequestBody(
-            AiResolvedModel resolved, AiProtocol proto, AiRequest req,
-            boolean stream, boolean includeOptionalParams) {
-        return AiProtocolCodec.buildRequestBody(resolved, proto, req, stream, includeOptionalParams);
-    }
-
-    static String stripBomAndTrim(String raw) {
-        return AiSseParser.stripBomAndTrim(raw);
-    }
-
-    static boolean isSseResponseBody(String raw) {
-        return AiSseParser.isSseResponseBody(raw);
-    }
-
-    static boolean isStreamRequiredError(String errorBody) {
-        return AiSseParser.isStreamRequiredError(errorBody);
-    }
-
-    static AiResponse parseNonStreamingResponse(
-            String json, AiProtocol proto, AiResolvedModel resolved, long latencyMs) throws IOException {
-        return AiSseParser.parseNonStreamingResponse(json, proto, resolved, latencyMs);
-    }
-
-    static String unwrapSseToResponseJson(String raw, AiProtocol proto) throws IOException {
-        return AiSseParser.unwrapSseToResponseJson(raw, proto);
-    }
-
-    static AiSseParser.SseDelta parseSseData(String dataJson, AiProtocol proto) {
-        return AiSseParser.parseSseData(dataJson, proto);
-    }
-
-    static List<String> parseModelsResponse(String json, AiProtocol proto) throws IOException {
-        return AiProtocolCodec.parseModelsResponse(json, proto);
-    }
-
-    static List<AiModelEntry> parseModelEntriesResponse(
-            String json, AiProtocol proto, boolean includeAudioModels) throws IOException {
-        return AiProtocolCodec.parseModelEntriesResponse(json, proto, includeAudioModels);
-    }
-
-    static boolean shouldRetryWithoutOptionalParams(String errorBody) {
-        return AiProtocolCodec.shouldRetryWithoutOptionalParams(errorBody);
-    }
 
     // -------------------------------------------------------------------------
     // Auth, Headers, Key Pool & Error helpers

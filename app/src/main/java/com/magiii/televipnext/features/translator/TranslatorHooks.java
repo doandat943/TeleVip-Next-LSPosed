@@ -131,12 +131,8 @@ public final class TranslatorHooks {
         }
     }
 
-    private static boolean isSuppressedByNative() {
-        return ConfigManager.translatorProvider != null && ConfigManager.translatorProvider.isNativeBuiltIn();
-    }
-
     static boolean isFeatureEnabled() {
-        return !isSuppressedByNative() && TranslatorConfig.isEnabled();
+        return TranslatorConfig.isEnabled();
     }
 
     // -------------------------------------------------------------------------

@@ -165,40 +165,36 @@ public class HideBottomBarTabs {
 
     private static Set<Integer> settingsIconResIds;
 
-    private static boolean isNativeLocked() {
-        return ConfigManager.hideBottomBarTabs != null && ConfigManager.hideBottomBarTabs.isNativeBuiltIn();
-    }
-
     public static boolean isHideContacts() {
-        return !isNativeLocked() && BottomBarTabsConfig.isSlot2Hidden();
+        return BottomBarTabsConfig.isSlot2Hidden();
     }
 
     public static boolean isHideSettingsOrCalls() {
-        return !isNativeLocked() && BottomBarTabsConfig.isSlot3Hidden();
+        return BottomBarTabsConfig.isSlot3Hidden();
     }
 
     public static boolean isHideProfile() {
-        return !isNativeLocked() && BottomBarTabsConfig.isSlot4Hidden();
+        return BottomBarTabsConfig.isSlot4Hidden();
     }
 
     public static boolean isAnyTabHidden() {
-        return !isNativeLocked() && BottomBarTabsConfig.isAnyTabHidden();
+        return BottomBarTabsConfig.isAnyTabHidden();
     }
 
     public static boolean isHideEntireBar() {
-        return !isNativeLocked() && BottomBarTabsConfig.isHideEntireBar();
+        return BottomBarTabsConfig.isHideEntireBar();
     }
 
     public static boolean shouldEnsureSettingsInOverflow() {
-        return !isNativeLocked() && BottomBarTabsConfig.shouldEnsureSettingsInOverflow();
+        return BottomBarTabsConfig.shouldEnsureSettingsInOverflow();
     }
 
     public static boolean isChatsBeforeNewsEnabled() {
-        return !isNativeLocked() && BottomBarTabsConfig.isChatsBeforeNews();
+        return BottomBarTabsConfig.isChatsBeforeNews();
     }
 
     public static boolean isCompactBottomBarEnabled() {
-        return !isNativeLocked() && BottomBarTabsConfig.isCompactBottomBar();
+        return BottomBarTabsConfig.isCompactBottomBar();
     }
 
     static boolean shouldApplyBarChanges(boolean anyTabHidden, boolean chatsBeforeNews, boolean compactBottomBar) {
@@ -207,7 +203,7 @@ public class HideBottomBarTabs {
 
     private static boolean shouldApplyBarChanges() {
         return shouldApplyBarChanges(isAnyTabHidden(), isChatsBeforeNewsEnabled(), isCompactBottomBarEnabled())
-                || (!isNativeLocked() && BottomBarTabsConfig.isCustomized());
+                || BottomBarTabsConfig.isCustomized();
     }
 
     public static boolean isQuickTeleVipNextInMainMenuEnabled() {

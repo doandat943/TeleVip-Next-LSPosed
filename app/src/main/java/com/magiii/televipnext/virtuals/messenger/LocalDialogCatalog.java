@@ -98,23 +98,6 @@ public final class LocalDialogCatalog {
         return 0;
     }
 
-    public static int getDialogLastMessageDate(int account, long dialogId) {
-        Object dialog = getDialogObject(account, dialogId);
-        if (dialog == null) return 0;
-        try {
-            String fld = Obfuscate.getFieldName("TLRPC$Dialog", "last_message_date");
-            Field f = ReflectHelper.findFieldIfExists(dialog.getClass(), fld);
-            if (f == null && !"last_message_date".equals(fld)) {
-                f = ReflectHelper.findFieldIfExists(dialog.getClass(), "last_message_date");
-            }
-            if (f != null && f.getType() == int.class) {
-                f.setAccessible(true);
-                return Math.max(0, f.getInt(dialog));
-            }
-        } catch (Throwable ignored) {}
-        return 0;
-    }
-
     private static Method resolveLsaGetMethod(Class<?> lsaCls) {
         Method cached = cachedLsaGetMethod;
         if (cached != null && cached.getDeclaringClass().isAssignableFrom(lsaCls)) return cached;

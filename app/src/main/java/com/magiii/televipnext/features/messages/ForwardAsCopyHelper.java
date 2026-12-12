@@ -207,7 +207,7 @@ public class ForwardAsCopyHelper {
             Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER, Utils.classLoader, false);
             if (ncCls == null) return;
             String postName = Obfuscate.getMethodName("NotificationCenter", "postNotificationName");
-            if (isEmptyStr(postName)) postName = "postNotificationName";
+            if (ForwardAsCopyAttribution.isEmptyStr(postName)) postName = "postNotificationName";
             XposedCompat.hookAllMethods(ncCls, postName, new BaseMethodHook() {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
@@ -273,7 +273,7 @@ public class ForwardAsCopyHelper {
 
     static Method resolveProcessForwardFromMyNameMethod(Class<?> smhClass, String mappedName) {
         if (smhClass == null) return null;
-        if (!isEmptyStr(mappedName)) {
+        if (!ForwardAsCopyAttribution.isEmptyStr(mappedName)) {
             Method mapped = ReflectHelper.findMethodExactIfExists(
                     smhClass, mappedName, ArrayList.class, long.class);
             if (isValidInstanceVoidMethod(mapped)) {
@@ -353,7 +353,7 @@ public class ForwardAsCopyHelper {
             Class<?>[] pt = m.getParameterTypes();
             if (pt.length == 5 && pt[0] == ArrayList.class && pt[1] == long.class
                     && pt[2] == boolean.class && pt[3] == int.class && !pt[4].isPrimitive()) {
-                if (!isEmptyStr(mappedName) && m.getName().equals(mappedName)) {
+                if (!ForwardAsCopyAttribution.isEmptyStr(mappedName) && m.getName().equals(mappedName)) {
                     return m;
                 }
                 if ("processForwardFromMyName".equals(m.getName())) {
@@ -454,7 +454,7 @@ public class ForwardAsCopyHelper {
     private static Object getSendMessagesHelperInstance(Class<?> smhClass, int account) {
         if (smhClass == null) return null;
         String getInst = Obfuscate.getMethodName("SendMessagesHelper", "getInstance");
-        String methodName = isEmptyStr(getInst) ? "getInstance" : getInst;
+        String methodName = ForwardAsCopyAttribution.isEmptyStr(getInst) ? "getInstance" : getInst;
         try {
             Method m = ReflectHelper.findMethodExactIfExists(smhClass, methodName, int.class);
             if (m == null && !"getInstance".equals(methodName)) {
@@ -699,7 +699,7 @@ public class ForwardAsCopyHelper {
             Object smh, Class<?> smhClass, Object rawMsgObj, long targetPeer, boolean hideCaption, boolean notify) {
         try {
             String fwdName = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageForward");
-            if (isEmptyStr(fwdName)) fwdName = "sendMessage";
+            if (ForwardAsCopyAttribution.isEmptyStr(fwdName)) fwdName = "sendMessage";
             Method best = null;
             for (Method m : smhClass.getDeclaredMethods()) {
                 if (Modifier.isStatic(m.getModifiers()) || !fwdName.equals(m.getName())) continue;
@@ -879,7 +879,7 @@ public class ForwardAsCopyHelper {
         }
 
         void onFileLoaded(String fileName) {
-            if (finished || isEmptyStr(fileName)) return;
+            if (finished || ForwardAsCopyAttribution.isEmptyStr(fileName)) return;
             DOWNLOAD_POLL_EXECUTOR.execute(() -> {
                 if (finished) return;
                 if (headExpectedFiles == null || headExpectedFiles.isEmpty()
@@ -890,7 +890,7 @@ public class ForwardAsCopyHelper {
         }
 
         void onFileLoadFailed(String fileName, int state) {
-            if (finished || isEmptyStr(fileName)) return;
+            if (finished || ForwardAsCopyAttribution.isEmptyStr(fileName)) return;
             DOWNLOAD_POLL_EXECUTOR.execute(() -> {
                 if (finished || nextIdx >= buckets.size()) return;
                 if (headExpectedFiles == null || !headExpectedFiles.contains(fileName)) {
@@ -1046,83 +1046,5 @@ public class ForwardAsCopyHelper {
             } catch (Throwable ignored) {}
         }
         return null;
-    }
-
-    // -------------------------------------------------------------------------
-    // Delegators for unit-test & external compatibility
-    // -------------------------------------------------------------------------
-
-    static final class ResolvedSender {
-        final String name;
-        final String url;
-        final Object user;
-
-        ResolvedSender(String name, String url, Object user) {
-            this.name = name;
-            this.url = url;
-            this.user = user;
-        }
-    }
-
-    static boolean shouldAssignTopicReply(int msgObjIdx) {
-        return ForwardAsCopySender.shouldAssignTopicReply(msgObjIdx);
-    }
-
-    static void applyMonoForumPeer(Object params, long monoForumPeer) {
-        ForwardAsCopySender.applyMonoForumPeer(params, monoForumPeer);
-    }
-
-    static Object createImageLocationForPhoto(Object photoSize, Object photo) {
-        return ForwardAsCopySender.createImageLocationForPhoto(photoSize, photo);
-    }
-
-    static int classifyUnsupportedFallbackResult(boolean hasNonEmptyUnsupportedMedia, boolean hasFallbackText) {
-        return ForwardAsCopySender.classifyUnsupportedFallbackResult(hasNonEmptyUnsupportedMedia, hasFallbackText);
-    }
-
-    static Object[] buildPrepareSendingPhotoArgs(
-            Class<?>[] pt,
-            Object accInst,
-            String absPath,
-            long peer,
-            Object replyToTopMsg,
-            long monoForumPeer,
-            String caption,
-            ArrayList<Object> entities,
-            boolean notify,
-            int scheduleDate,
-            int scheduleRepeat) {
-        return ForwardAsCopySender.buildPrepareSendingPhotoArgs(
-                pt, accInst, absPath, peer, replyToTopMsg, monoForumPeer,
-                caption, entities, notify, scheduleDate, scheduleRepeat);
-    }
-
-    static long getExpectedPhotoSizeBytes(Object photoSize) {
-        return ForwardAsCopyMediaResolver.getExpectedPhotoSizeBytes(photoSize);
-    }
-
-    static boolean isCompletePhotoFile(File file, long expectedBytes) {
-        return ForwardAsCopyMediaResolver.isCompletePhotoFile(file, expectedBytes);
-    }
-
-    static boolean isCompleteDocumentFile(File file, long expectedBytes) {
-        return ForwardAsCopyMediaResolver.isCompleteDocumentFile(file, expectedBytes);
-    }
-
-    static boolean hasValidImageHeaderAndTail(File file) {
-        return ForwardAsCopyMediaResolver.hasValidImageHeaderAndTail(file);
-    }
-
-    static boolean isEmptyStr(String s) {
-        return ForwardAsCopyAttribution.isEmptyStr(s);
-    }
-
-    static boolean isValidInputUser(Object inputUser) {
-        return ForwardAsCopyAttribution.isValidInputUser(inputUser);
-    }
-
-    static ResolvedSender resolveForwardedSender(Object mc, Object fwdFrom) {
-        ForwardAsCopyAttribution.ResolvedSender rs = ForwardAsCopyAttribution.resolveForwardedSender(mc, fwdFrom);
-        return rs == null ? null : new ResolvedSender(rs.name, rs.url, rs.user);
     }
 }

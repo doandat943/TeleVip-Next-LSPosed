@@ -1,6 +1,5 @@
 package com.magiii.televipnext.hooks;
 
-import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
@@ -25,7 +24,6 @@ public class HMethod {
         try {
             if (cls != null) {
                 for (String name : names) {
-                    if (ClientManager.is(ClientManager.Client.Nagram) && name.equals("formatPmEditedDate")) continue;
                     XposedCompat.findAndHookMethod(cls, Obfuscate.getMethodName(className, name), args);
                 }
             }

@@ -13,10 +13,9 @@ public class ClientObfuscationData {
     private final Map<String, String> classMap = new HashMap<>();
     private final Map<String, String> fieldMap = new HashMap<>();
     private final Map<String, String> methodMap = new HashMap<>();
-    private final Map<String, String> methodAliasMap = new HashMap<>();
     private final Map<String, String> tlDiscriminatorMap = new HashMap<>();
 
-    public static ClientObfuscationData parse(String clientJson, String clientAliasJson) {
+    public static ClientObfuscationData parse(String clientJson) {
         if (clientJson == null || clientJson.trim().isEmpty()) {
             return null;
         }
@@ -31,16 +30,6 @@ public class ClientObfuscationData {
             data.parseMembers(optArray(root, "fields"), data.fieldMap);
             data.parseMembers(optArray(root, "methods"), data.methodMap);
             data.parseKeyValueArray(optArray(root, "tlDiscriminators"), "d", data.tlDiscriminatorMap);
-            if (clientAliasJson != null && !clientAliasJson.trim().isEmpty()) {
-                JsonElement aliasEl = JsonParser.parseString(clientAliasJson);
-                if (aliasEl.isJsonObject()) {
-                    JsonObject aliasRoot = aliasEl.getAsJsonObject();
-                    JsonElement ma = aliasRoot.get("methodAlias");
-                    if (ma != null && ma.isJsonObject()) {
-                        data.parseMethodAlias(ma.getAsJsonObject());
-                    }
-                }
-            }
             return data;
         } catch (Throwable t) {
             t.printStackTrace();
@@ -87,27 +76,16 @@ public class ClientObfuscationData {
         }
     }
 
-    private void parseMethodAlias(JsonObject obj) {
-        if (obj == null) return;
-        for (Map.Entry<String, JsonElement> entry : obj.entrySet()) {
-            JsonElement val = entry.getValue();
-            if (val != null && val.isJsonPrimitive() && val.getAsJsonPrimitive().isString()) {
-                methodAliasMap.put(entry.getKey(), val.getAsString());
-            }
-        }
-    }
-
     public String resolveClass(String original) {
         return classMap.getOrDefault(original, original);
     }
 
-    public String resolveField(String className, String original) {
-        return fieldMap.getOrDefault(className + "#" + original, original);
+    public String resolveMethod(String className, String original) {
+        return methodMap.getOrDefault(className + "#" + original, original);
     }
 
-    public String resolveMethod(String className, String original) {
-        String aliased = methodAliasMap.getOrDefault(className + "#" + original, original);
-        return methodMap.getOrDefault(className + "#" + aliased, aliased);
+    public String resolveField(String className, String original) {
+        return fieldMap.getOrDefault(className + "#" + original, original);
     }
 
     /** Returns {@code fieldName:intValue} for R8-merged TL classes, or {@code null} if unmerged. */

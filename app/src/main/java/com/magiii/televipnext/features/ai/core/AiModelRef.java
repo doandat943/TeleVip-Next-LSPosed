@@ -39,14 +39,6 @@ public final class AiModelRef {
         return (providerId != null ? providerId : "") + "::" + (modelId != null ? modelId : "");
     }
 
-    public static AiModelRef parseKey(String raw) {
-        if (raw == null) return null;
-        int idx = raw.indexOf("::");
-        if (idx <= 0 || idx + 2 >= raw.length()) return null;
-        AiModelRef ref = new AiModelRef(raw.substring(0, idx), raw.substring(idx + 2));
-        return ref.isEmpty() ? null : ref;
-    }
-
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;

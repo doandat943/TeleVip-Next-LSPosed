@@ -8,7 +8,6 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
-import android.os.Build;
 import android.text.TextUtils;
 import android.view.MotionEvent;
 import android.view.View;
@@ -684,11 +683,9 @@ public final class PeerBadgeRenderer {
         private float resolveEffectiveStatusBarPx(ViewGroup parent) {
             float sb = 0f;
             try {
-                if (Build.VERSION.SDK_INT >= 23) {
-                    WindowInsets wi = parent.getRootWindowInsets();
-                    if (wi != null) {
-                        sb = wi.getSystemWindowInsetTop();
-                    }
+                WindowInsets wi = parent.getRootWindowInsets();
+                if (wi != null) {
+                    sb = wi.getSystemWindowInsetTop();
                 }
                 if (sb <= 0f) {
                     Resources res = parent.getResources();

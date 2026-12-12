@@ -17,7 +17,7 @@ import java.util.Map;
 /**
  * Pure wire-protocol request/tool/models codec for OpenAI Responses, Anthropic Messages, and Google Gemini Native.
  */
-final class AiProtocolCodec {
+public final class AiProtocolCodec {
 
     static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 

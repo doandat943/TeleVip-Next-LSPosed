@@ -6,7 +6,6 @@ import android.view.View;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.virtuals.messenger.ImageReceiver;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
 
 import java.lang.reflect.Method;
@@ -92,25 +91,8 @@ public class PhotoViewer {
             photoViewerProvider = photoViewer;
         }
 
-        public PlaceProviderObject getPlaceForPhoto(MessageObject messageObject, Object fileLocation, int index, boolean needPreview, boolean closing) {
-            return new PlaceProviderObject(ReflectHelper.callMethod(photoViewerProvider,  Obfuscate.getMethodName("PhotoViewer$PhotoViewerProvider", "getPlaceForPhoto"), messageObject.getMessageObject(), fileLocation, index, needPreview, closing));
-        }
-
         public Object getPhotoViewerProvider() {
             return photoViewerProvider;
-        }
-
-    }
-
-    public static class PlaceProviderObject {
-        Object placeProviderObject;
-
-        public PlaceProviderObject(Object placeProvider) {
-            placeProviderObject = placeProvider;
-        }
-
-        public ImageReceiver getImageReceiver() {
-            return new ImageReceiver(ReflectHelper.getObjectField(placeProviderObject,  Obfuscate.getFieldName("PhotoViewer$PlaceProviderObject", "imageReceiver")));
         }
 
     }

@@ -21,10 +21,7 @@ public final class DeletedMessagesConfig {
     public static final int DEFAULT_BADGE_PARTS = PART_TEXT;
 
     public static final int COLOR_RED = 0;
-    public static final int COLOR_AMBER = 1;
-    public static final int COLOR_PURPLE = 2;
     public static final int COLOR_BLUE = 3;
-    public static final int COLOR_GRAY = 4;
 
     public static final int[] COLOR_PRESETS = {
             0xFFFF453A, // Classic Red
@@ -102,25 +99,19 @@ public final class DeletedMessagesConfig {
     }
 
     private static Snapshot readFromPrefs() {
-        boolean ignoreBots = ConfigPreferences.contains(PREF_IGNORE_BOTS)
-                && ConfigPreferences.getBoolean(PREF_IGNORE_BOTS);
-        boolean ignoreOwn = ConfigPreferences.contains(PREF_IGNORE_OWN)
-                && ConfigPreferences.getBoolean(PREF_IGNORE_OWN);
+        boolean ignoreBots = ConfigPreferences.getBoolean(PREF_IGNORE_BOTS);
+        boolean ignoreOwn = ConfigPreferences.getBoolean(PREF_IGNORE_OWN);
         boolean archiveEnabled = !ConfigPreferences.contains(PREF_ARCHIVE_ENABLED)
                 || ConfigPreferences.getBoolean(PREF_ARCHIVE_ENABLED);
         boolean saveMedia = !ConfigPreferences.contains(PREF_SAVE_MEDIA)
                 || ConfigPreferences.getBoolean(PREF_SAVE_MEDIA);
-        boolean highlightBubble = ConfigPreferences.contains(PREF_HIGHLIGHT_BUBBLE)
-                && ConfigPreferences.getBoolean(PREF_HIGHLIGHT_BUBBLE);
+        boolean highlightBubble = ConfigPreferences.getBoolean(PREF_HIGHLIGHT_BUBBLE);
         int badgeParts = ConfigPreferences.contains(PREF_BADGE_PARTS)
                 ? normalizeBadgeParts(ConfigPreferences.getInt(PREF_BADGE_PARTS))
                 : DEFAULT_BADGE_PARTS;
-        int color = ConfigPreferences.contains(PREF_COLOR_PRESET)
-                ? ConfigPreferences.getInt(PREF_COLOR_PRESET) : COLOR_RED;
-        int ttl = ConfigPreferences.contains(PREF_TTL_DAYS)
-                ? ConfigPreferences.getInt(PREF_TTL_DAYS) : 0;
-        String rawExcluded = ConfigPreferences.contains(PREF_EXCLUDED_CHATS)
-                ? ConfigPreferences.getString(PREF_EXCLUDED_CHATS) : "";
+        int color = ConfigPreferences.getInt(PREF_COLOR_PRESET);
+        int ttl = ConfigPreferences.getInt(PREF_TTL_DAYS);
+        String rawExcluded = ConfigPreferences.getString(PREF_EXCLUDED_CHATS);
         return new Snapshot(ignoreBots, ignoreOwn, archiveEnabled, saveMedia, highlightBubble,
                 badgeParts, color, ttl, parseExcludedDialogs(rawExcluded));
     }

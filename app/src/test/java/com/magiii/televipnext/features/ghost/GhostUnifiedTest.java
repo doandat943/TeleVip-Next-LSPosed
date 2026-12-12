@@ -107,7 +107,7 @@ public class GhostUnifiedTest {
     @Test
     public void policyRespectsGranularScopesAndMarkReadAfterSendGate() {
         GhostConfig.Snapshot privateOnly = new GhostConfig.Snapshot(
-                true, false, false, true, true, false, false, false);
+                false, true, false, false, true, false, true, false, false, false);
 
         assertTrue(GhostPolicy.shouldHide(privateOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.READ_RECEIPT));
         assertTrue(GhostPolicy.shouldHide(privateOnly, GhostConfig.OVERRIDE_DEFAULT, GhostPolicy.ChatScope.SECRET, GhostPolicy.Capability.READ_RECEIPT));
@@ -127,11 +127,11 @@ public class GhostUnifiedTest {
     @Test
     public void perChatOverridesBeatGlobalSettings() {
         GhostConfig.Snapshot allOn = new GhostConfig.Snapshot(
-                true, true, true, true, true, true, true, true);
+                false, true, true, true, true, false, true, true, true, true);
         GhostConfig.Snapshot allOff = new GhostConfig.Snapshot(
-                false, false, false, false, false, false, false, false);
+                false, false, false, false, false, false, false, false, false, false);
         GhostConfig.Snapshot onlyMarkAfterSend = new GhostConfig.Snapshot(
-                false, false, false, true, false, false, false, false);
+                false, false, false, false, true, false, false, false, false, false);
 
         // Always Visible disables everything in that chat even when all globals are ON
         for (GhostPolicy.Capability cap : GhostPolicy.Capability.values()) {
@@ -176,17 +176,16 @@ public class GhostUnifiedTest {
 
         // Switching a chat's mode replaces the previous mode rather than duplicating
         GhostConfig.putOverrideForTest(111L, GhostConfig.OVERRIDE_FORCE_GHOST, "Alice");
-        assertEquals(1, GhostConfig.getForceGhostCount());
-        assertEquals(0, GhostConfig.getAlwaysVisibleCount());
-        assertEquals("1", GhostConfig.formatExceptionsSummary("Off"));
+        assertEquals(1, GhostConfig.getForceGhostDialogs().size());
+        assertEquals(0, GhostConfig.getAlwaysVisibleDialogs().size());
+        assertEquals(1, GhostConfig.getTotalOverrideCount());
 
         GhostConfig.putOverrideForTest(111L, GhostConfig.OVERRIDE_ALWAYS_VISIBLE, "Alice");
-        assertEquals(0, GhostConfig.getForceGhostCount());
-        assertEquals(1, GhostConfig.getAlwaysVisibleCount());
+        assertEquals(0, GhostConfig.getForceGhostDialogs().size());
+        assertEquals(1, GhostConfig.getAlwaysVisibleDialogs().size());
 
         GhostConfig.putOverrideForTest(111L, GhostConfig.OVERRIDE_DEFAULT, null);
         assertEquals(0, GhostConfig.getTotalOverrideCount());
-        assertEquals("Off", GhostConfig.formatExceptionsSummary("Off"));
     }
 
     @Test
@@ -258,7 +257,7 @@ public class GhostUnifiedTest {
     @Test
     public void masterPauseDisablesAllCapabilitiesIncludingForceGhostAndCustom() {
         GhostConfig.Snapshot pausedAllOn = new GhostConfig.Snapshot(
-                true, true, true, true, true, true, true, true, true);
+                true, true, true, true, true, false, true, true, true, true);
         GhostConfig.OverrideEntry force = new GhostConfig.OverrideEntry(
                 10L, GhostConfig.OVERRIDE_FORCE_GHOST, "Force");
         GhostConfig.OverrideEntry custom = new GhostConfig.OverrideEntry(
@@ -275,7 +274,7 @@ public class GhostUnifiedTest {
     public void granularCustomOverrideControlsEachCapabilityIndependently() {
         // Global: hideSeenPrivate=false, hideTypingText=true, hideTypingMedia=true, hideStoryView=false, markReadAfterSend=true
         GhostConfig.Snapshot cfg = new GhostConfig.Snapshot(
-                false, false, false, false, true, true, true, false, false);
+                false, false, false, false, true, false, true, true, false, false);
 
         // Custom for this chat: Hide Read, Show Typing Text, Default Typing Media, Hide Stories
         GhostConfig.OverrideEntry custom = new GhostConfig.OverrideEntry(
@@ -293,7 +292,7 @@ public class GhostUnifiedTest {
 
         // If custom explicitly shows Read, MARK_READ_AFTER_SEND must NOT fire
         GhostConfig.Snapshot allReadOn = new GhostConfig.Snapshot(
-                false, true, true, true, true, true, true, true, true);
+                false, true, true, true, true, false, true, true, true, true);
         GhostConfig.OverrideEntry showReadOnly = new GhostConfig.OverrideEntry(
                 43L, GhostConfig.OVERRIDE_CUSTOM, 0, GhostConfig.CAP_READ, "Partner");
         assertFalse(GhostPolicy.shouldHide(allReadOn, showReadOnly, GhostPolicy.ChatScope.PRIVATE, GhostPolicy.Capability.READ_RECEIPT));
@@ -317,14 +316,7 @@ public class GhostUnifiedTest {
         assertEquals(GhostConfig.CAP_TYPING_TEXT, parsed.get(50L).showMask);
         assertEquals("Custom Chat", parsed.get(50L).title);
         assertEquals(GhostConfig.OVERRIDE_FORCE_GHOST, parsed.get(60L).mode);
-
-        // Legacy 3-column format still parses cleanly
-        Map<Long, GhostConfig.OverrideEntry> legacy = GhostConfig.parseOverrides("777\t1\tLegacy Friend\n-888\t2\tLegacy Group");
-        assertEquals(2, legacy.size());
-        assertEquals(GhostConfig.OVERRIDE_FORCE_GHOST, legacy.get(777L).mode);
-        assertEquals("Legacy Friend", legacy.get(777L).title);
-        assertEquals(GhostConfig.OVERRIDE_ALWAYS_VISIBLE, legacy.get(-888L).mode);
-        assertEquals("Legacy Group", legacy.get(-888L).title);
+        assertTrue(GhostConfig.parseOverrides("777\t1\tLegacy Friend").isEmpty());
     }
 
     @Test
@@ -344,9 +336,7 @@ public class GhostUnifiedTest {
         int[] reserved = {-117, -118, -119, -120};
         int[] ghostIds = {
                 GhostQuickToggle.ID_DIALOGS_MARK_READ,
-                GhostQuickToggle.ID_DIALOGS_GHOST_MODE,
-                GhostChatMenu.ID_GHOST_MARK_READ,
-                GhostChatMenu.ID_GHOST_CHAT_MODE
+                GhostQuickToggle.ID_DIALOGS_GHOST_MODE
         };
         java.util.Set<Integer> seen = new java.util.HashSet<>();
         for (int r : reserved) seen.add(r);

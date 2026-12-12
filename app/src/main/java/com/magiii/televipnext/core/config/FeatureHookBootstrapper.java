@@ -131,12 +131,11 @@ public final class FeatureHookBootstrapper {
         try {
             boolean hidePhoneInited = false;
             for (ConfigItem item : ConfigManager.getItems()) {
-                if (item == null || item.isNativeBuiltIn()) continue;
+                if (item == null) continue;
                 if (item.getType() == ConfigItem.EXPANDABLE_SWITCH) {
                     if (item.getChildren() != null) {
                         for (ConfigItem child : item.getChildren()) {
-                            if (child != null && !child.isNativeBuiltIn()
-                                    && child.getType() == ConfigItem.SWITCH && child.isEnable()) {
+                            if (child != null && child.getType() == ConfigItem.SWITCH && child.isEnable()) {
                                 child.run();
                             }
                         }
@@ -152,59 +151,57 @@ public final class FeatureHookBootstrapper {
                 }
             }
 
-            if (ConfigManager.alwaysShowProxy != null && !ConfigManager.alwaysShowProxy.isNativeBuiltIn()) {
+            if (ConfigManager.alwaysShowProxy != null) {
                 AlwaysShowProxy.init();
             }
-            if (ConfigManager.proxyScraper != null && !ConfigManager.proxyScraper.isNativeBuiltIn()) {
+            if (ConfigManager.proxyScraper != null) {
                 ProxyScraper.init();
             }
-            if (ConfigManager.alwaysShowDownloads != null && !ConfigManager.alwaysShowDownloads.isNativeBuiltIn()) {
+            if (ConfigManager.alwaysShowDownloads != null) {
                 AlwaysShowDownloads.init();
             }
-            if (ConfigManager.unlimitedPinnedChats != null && !ConfigManager.unlimitedPinnedChats.isNativeBuiltIn()) {
+            if (ConfigManager.unlimitedPinnedChats != null) {
                 LocalPinnedChats.init();
             }
             // Register HidePhone hooks unconditionally (no-op in MODE_OFF) so live mode toggles work without restart.
             if (ConfigManager.hidePhone != null && !hidePhoneInited) {
                 HidePhone.init();
             }
-            if (ConfigManager.liquidGlass != null && !ConfigManager.liquidGlass.isNativeBuiltIn() && LiquidGlass.isSupported()) {
+            if (ConfigManager.liquidGlass != null && LiquidGlass.isSupported()) {
                 LiquidGlass.init();
             }
-            if (ConfigManager.showUserID != null && !ConfigManager.showUserID.isNativeBuiltIn()) {
+            if (ConfigManager.showUserID != null) {
                 ShowProfileIdDc.init();
             }
             if (EnableNewsFeed.isSupported()) {
                 EnableNewsFeed.init();
             }
-            if (ConfigManager.hideBottomBarTabs != null && !ConfigManager.hideBottomBarTabs.isNativeBuiltIn()
-                    && HideBottomBarTabs.isSupported()) {
-                HideBottomBarTabs.init();
-            } else if (ConfigManager.quickSettingsInMainMenu != null && ConfigManager.quickSettingsInMainMenu.isEnable()
+            if ((ConfigManager.hideBottomBarTabs != null
+                    || (ConfigManager.quickSettingsInMainMenu != null && ConfigManager.quickSettingsInMainMenu.isEnable()))
                     && HideBottomBarTabs.isSupported()) {
                 HideBottomBarTabs.init();
             }
-            if ((ConfigManager.hideNewChatButton != null && !ConfigManager.hideNewChatButton.isNativeBuiltIn())
+            if (ConfigManager.hideNewChatButton != null
                     || (ConfigManager.hideStoryCameraFab != null && ConfigManager.hideStoryCameraFab.isEnable())) {
                 HideNewChatButton.init();
             }
             if (MessageTimeConfig.isEnabled()) {
                 MessageTimeModifier.init();
             }
-            if (ConfigManager.hideSponsoredAds != null && !ConfigManager.hideSponsoredAds.isNativeBuiltIn()) {
+            if (ConfigManager.hideSponsoredAds != null) {
                 HideSponsoredAds.init();
             }
-            if (ConfigManager.showDeletedMessages != null && !ConfigManager.showDeletedMessages.isNativeBuiltIn()) {
+            if (ConfigManager.showDeletedMessages != null) {
                 if (ConfigManager.isShowDeletedAnyEnabled()) {
                     ShowDeletedMessages.init();
                 } else {
                     ShowDeletedMessages.initMenuHooks();
                 }
             }
-            if (ConfigManager.messageFilters != null && !ConfigManager.messageFilters.isNativeBuiltIn()) {
+            if (ConfigManager.messageFilters != null) {
                 MessageFilterHooks.init();
             }
-            if (ConfigManager.translatorProvider != null && !ConfigManager.translatorProvider.isNativeBuiltIn()) {
+            if (ConfigManager.translatorProvider != null) {
                 TranslatorHooks.init();
             }
             if (MediaFileSizeConfig.isEnabled()) {

@@ -10,8 +10,6 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Collection;
-import java.util.HashMap;
-import java.util.Map;
 
 public class Nagram {
 
@@ -111,26 +109,6 @@ public class Nagram {
             Logger.e(t);
             return false;
         }
-    }
-
-    public static class ParameterResolver {
-        static Map<String, Class<?>[]> objectList = new HashMap<>();
-
-        public static void register(String name, Class<?>[] classes) {
-            objectList.put(name, classes);
-        }
-
-        public static Class<?>[] resolve(String name) {
-            return objectList.get(name);
-        }
-
-        public static boolean has(String name) {
-            return objectList.get(name) != null;
-        }
-    }
-
-    public static void loadParameter() {
-        // Nagram v13.1.1+ uses standard Telegram hook signatures; obsolete overrides removed.
     }
 
 }

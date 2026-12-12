@@ -77,8 +77,4 @@ final class CoreMappingResolver {
         LoginAndAuthMappingResolver.resolveLoginAndAuth(
                 ctx, scanner, base.baseFragmentDesc, ctx.resolvedDescOrRaw(ClassNames.BUILD_VARS));
     }
-
-    static String extractVideoInfoLayoutFromOnLayoutWrites(List<String> slWrites) {
-        return CoreChatCellMappingResolver.extractVideoInfoLayoutFromOnLayoutWrites(slWrites);
-    }
 }

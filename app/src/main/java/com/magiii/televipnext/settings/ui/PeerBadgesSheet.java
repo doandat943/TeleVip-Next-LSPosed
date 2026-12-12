@@ -20,7 +20,7 @@ import com.magiii.televipnext.features.ui.PeerBadgeKind;
 import com.magiii.televipnext.features.ui.PeerBadgeKind.Glyph;
 import com.magiii.televipnext.features.ui.PeerBadgeKind.Layer;
 import com.magiii.televipnext.features.ui.PeerBadgeKind.Scope;
-import com.magiii.televipnext.features.ui.PeerBadges;
+import com.magiii.televipnext.features.ui.PeerBadgeRenderer;
 import com.magiii.televipnext.features.ui.PeerBadgesConfig;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -417,9 +417,9 @@ final class PeerBadgesSheet {
             float density = getResources().getDisplayMetrics().density;
             if (drawCircle) {
                 canvas.drawCircle(cx, cy, r, bgPaint);
-                PeerBadges.drawBadgeGlyph(canvas, glyph, cx, cy, r * 0.52f, 1.45f * density, glyphColor, 255);
+                PeerBadgeRenderer.drawBadgeGlyph(canvas, glyph, cx, cy, r * 0.52f, 1.45f * density, glyphColor, 255);
             } else {
-                PeerBadges.drawBadgeGlyph(canvas, glyph, cx, cy, r * 0.80f, 1.3f * density, glyphColor, 255);
+                PeerBadgeRenderer.drawBadgeGlyph(canvas, glyph, cx, cy, r * 0.80f, 1.3f * density, glyphColor, 255);
             }
         }
     }

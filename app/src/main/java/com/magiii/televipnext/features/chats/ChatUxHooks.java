@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Rect;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
@@ -45,7 +44,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.WeakHashMap;
 
 /**
  * Runtime hooks for Chat &amp; Composer UX enhancements:
@@ -54,15 +52,9 @@ import java.util.WeakHashMap;
  *     <li>Plain-Text Paste ({@code android.R.id.pasteAsPlainText})</li>
  *     <li>Hide Keyboard on Scroll</li>
  *     <li>Hide Channel Share Button &amp; Hide Reactions Under Messages</li>
- *     <li>Chat Overflow: My Messages ({@code -109}) &amp; Fake Typing ({@code -106})</li>
  * </ul>
  */
 public final class ChatUxHooks {
-
-    /** Signed-byte menu IDs (-128..-2) for R8 ActionBarMenuItem narrowing compatibility. */
-    public static final int ID_CHAT_MENU_MY_MESSAGES = -109;
-    public static final int ID_CHAT_MENU_FAKE_TYPING = -106;
-    public static final int ID_PROFILE_TRACK_USER = -105;
 
     private static final int ID_TEXT_DIR_RTL = 0x5456_7001;
     private static final int ID_TEXT_DIR_LTR = 0x5456_7002;
@@ -548,15 +540,6 @@ public final class ChatUxHooks {
                 }
             }
             for (Method m : cls.getDeclaredMethods()) {
-                if ("searchMessagesInChat".equals(m.getName()) && m.getParameterCount() >= 4) {
-                    Class<?>[] pt = m.getParameterTypes();
-                    if (pt[0] == String.class && pt[1] == long.class) {
-                        // Look for setSearchUser(TLObject)
-                        break;
-                    }
-                }
-            }
-            for (Method m : cls.getDeclaredMethods()) {
                 if ("setSearchUser".equals(m.getName()) && m.getParameterCount() == 1
                         && m.getParameterTypes()[0].isInstance(selfUser)) {
                     m.setAccessible(true);
@@ -1017,41 +1000,12 @@ public final class ChatUxHooks {
                     if (Boolean.TRUE.equals(et.getTag(TAG_TEXT_DIR_ATTACHED))) return;
                     et.setTag(TAG_TEXT_DIR_ATTACHED, Boolean.TRUE);
                     final ActionMode.Callback prev = et.getCustomSelectionActionModeCallback();
-                    if (Build.VERSION.SDK_INT >= 23) {
-                        et.setCustomSelectionActionModeCallback(new DirectionActionModeCallback2(et, prev));
-                    } else {
-                        et.setCustomSelectionActionModeCallback(createLegacyDirectionCallback(et, prev));
-                    }
+                    et.setCustomSelectionActionModeCallback(new DirectionActionModeCallback2(et, prev));
                 }
             });
         } catch (Throwable ignored) {}
     }
 
-    private static ActionMode.Callback createLegacyDirectionCallback(EditText et, ActionMode.Callback prev) {
-        return new ActionMode.Callback() {
-            @Override
-            public boolean onCreateActionMode(ActionMode mode, Menu menu) {
-                return handleCreateDirectionMenu(prev, mode, menu);
-            }
-
-            @Override
-            public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
-                return handlePrepareDirectionMenu(prev, mode, menu);
-            }
-
-            @Override
-            public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
-                return handleDirectionMenuClick(et, prev, mode, item);
-            }
-
-            @Override
-            public void onDestroyActionMode(ActionMode mode) {
-                if (prev != null) prev.onDestroyActionMode(mode);
-            }
-        };
-    }
-
-    @android.annotation.TargetApi(23)
     private static final class DirectionActionModeCallback2 extends ActionMode.Callback2 {
         private final WeakReference<EditText> editRef;
         private final ActionMode.Callback prev;

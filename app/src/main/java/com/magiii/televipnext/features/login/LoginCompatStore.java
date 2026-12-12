@@ -16,7 +16,6 @@ public final class LoginCompatStore {
 
     public static final String PREF_V12_LOGIN_MODE = "LoginV12CompatMode";
     public static final String PREF_V12_PENDING_REOPEN_LOGIN = "LoginV12PendingReopenLogin";
-    public static final String PREF_V12_POST_LOGIN_CLEANED = "LoginV12PostLoginCleaned";
 
     // Fixed Telegram Web 12 profile (last v12 series before Web v13 SMS-fee enforcement)
     public static final int V12_VERSION_CODE = 70379;

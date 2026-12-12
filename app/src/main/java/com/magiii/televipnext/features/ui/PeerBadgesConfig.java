@@ -17,8 +17,6 @@ public final class PeerBadgesConfig {
 
     public static final int DEFAULT_BADGES_MASK = PeerBadgeKind.ALL_MASK;
     public static final int DEFAULT_SURFACES_MASK = SURFACE_ALL;
-    /** Mask of the original 15 badge bits shipped before PeerBadgesKnownMask existed. */
-    static final int LEGACY_V1_BADGES_MASK = (1 << 15) - 1;
 
     private static final CopyOnWriteArrayList<Runnable> LISTENERS = new CopyOnWriteArrayList<>();
     private static volatile Config cachedConfig;
@@ -98,9 +96,11 @@ public final class PeerBadgesConfig {
             return DEFAULT_BADGES_MASK;
         }
         int saved = ConfigPreferences.getInt(Keys.PeerBadgesMask);
-        int known = ConfigPreferences.contains(Keys.PeerBadgesKnownMask)
-                ? ConfigPreferences.getInt(Keys.PeerBadgesKnownMask)
-                : LEGACY_V1_BADGES_MASK;
+        if (!ConfigPreferences.contains(Keys.PeerBadgesKnownMask)) {
+            ConfigPreferences.putInt(Keys.PeerBadgesKnownMask, PeerBadgeKind.ALL_MASK);
+            return saved & PeerBadgeKind.ALL_MASK;
+        }
+        int known = ConfigPreferences.getInt(Keys.PeerBadgesKnownMask);
         int merged = mergeMaskWithNewBadges(saved, known, PeerBadgeKind.ALL_MASK);
         if ((known & PeerBadgeKind.ALL_MASK) != PeerBadgeKind.ALL_MASK) {
             if (merged != (saved & PeerBadgeKind.ALL_MASK)) {

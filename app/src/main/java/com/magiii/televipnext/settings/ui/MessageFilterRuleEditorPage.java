@@ -161,7 +161,7 @@ final class MessageFilterRuleEditorPage {
         if (chatDialogId != 0L) {
             initialTargetChats.put(
                     chatDialogId,
-                    FilterScopePicker.resolveChatDisplayName(chatDialogId, chatTitle));
+                    UiChatPickerPage.resolveChatDisplayName(chatDialogId, chatTitle));
         }
         final boolean[] caseSensitive = {false};
         final int[] typeMask = {MessageFilterConfig.TYPE_MASK_ANY};
@@ -175,7 +175,7 @@ final class MessageFilterRuleEditorPage {
             for (MessageFilterConfig.ChatRef c : existingRule.getIncludedChats()) {
                 initialTargetChats.put(
                         c.id,
-                        FilterScopePicker.resolveChatDisplayName(c.id, c.title));
+                        UiChatPickerPage.resolveChatDisplayName(c.id, c.title));
             }
             caseSensitive[0] = existingRule.caseSensitive;
             typeMask[0] = existingRule.getEffectiveTypeMask();

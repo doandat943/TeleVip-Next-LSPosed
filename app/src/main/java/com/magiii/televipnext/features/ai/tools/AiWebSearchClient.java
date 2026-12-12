@@ -1,58 +1,31 @@
 package com.magiii.televipnext.features.ai.tools;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
-import com.magiii.televipnext.features.ai.core.AiCallHandle;
-import com.magiii.televipnext.features.ai.core.AiConfig;
-import com.magiii.televipnext.features.ai.core.AiHttpClient;
-import com.magiii.televipnext.features.ai.core.AiToolConnector;
-import com.magiii.televipnext.settings.ui.AiResponseSheet;
 
-import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.TimeUnit;
 
-import okhttp3.Call;
 import okhttp3.Dns;
-import okhttp3.MediaType;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.RequestBody;
-import okhttp3.Response;
-import okhttp3.ResponseBody;
-import okio.BufferedSource;
 
 /**
- * Opt-in Web Search grounding client (OFF by default) supporting standard HTTPS search endpoints:
- * <ul>
- *     <li>JSON-RPC 2.0 MCP ({@code tools/call}) when URL path indicates MCP/RPC.</li>
- *     <li>Standard JSON REST search ({@code POST {"query": "..."}}) parsing {@code results[]},
- *         {@code data[]}, or {@code items[]}.</li>
- * </ul>
- * Enforces strict SSRF protections: HTTPS-only, zero redirects, DNS/IP private-range blocking
- * (RFC 1918, loopback, link-local, CGNAT, ULA, metadata IPs), and a 256 KB response size cap.
+ * SSRF-hardened DNS/URL validation and search snippet parsing helpers shared by {@link AiMcpClient}
+ * and {@link com.magiii.televipnext.settings.ui.AiToolsTabPage}.
  */
 public final class AiWebSearchClient {
 
     public static final int MAX_RESPONSE_BYTES = 256 * 1024;
     private static final int MAX_RESULTS = 5;
     private static final int MAX_CONTEXT_CHARS = 4_000;
-    private static final MediaType JSON_MEDIA = MediaType.get("application/json; charset=utf-8");
-    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
     /**
      * OkHttp {@link Dns} resolver that validates every resolved {@link InetAddress} directly at
@@ -85,15 +58,6 @@ public final class AiWebSearchClient {
         return addrs;
     };
 
-    private static final OkHttpClient SEARCH_HTTP = new OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .writeTimeout(10, TimeUnit.SECONDS)
-            .dns(SAFE_DNS)
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .build();
-
     public static final class SearchSnippet {
         public final String title;
         public final String url;
@@ -107,34 +71,6 @@ public final class AiWebSearchClient {
     }
 
     private AiWebSearchClient() {}
-
-    public static void init() {
-        AiResponseSheet.setWebSearchHook(new AiResponseSheet.WebSearchHook() {
-            @Override
-            public boolean isAvailable() {
-                return AiWebSearchClient.isConfiguredAndEnabled();
-            }
-
-            @Override
-            public String augmentPromptWithSearch(String query) throws Exception {
-                return AiWebSearchClient.augmentPrompt(query);
-            }
-        });
-    }
-
-    public static boolean isConfiguredAndEnabled() {
-        return resolvePrimaryConnector() != null;
-    }
-
-    public static AiToolConnector resolvePrimaryConnector() {
-        List<AiToolConnector> connectors = AiConfig.getState().getEnabledToolConnectors();
-        for (AiToolConnector tc : connectors) {
-            if (tc != null && tc.isReady() && validateEndpointUrlSyntax(tc.endpointUrl) == null) {
-                return tc;
-            }
-        }
-        return null;
-    }
 
     /**
      * Pure-Java syntax and host SSRF check (no DNS lookup). Returns {@code null} if valid,
@@ -174,28 +110,8 @@ public final class AiWebSearchClient {
         return null;
     }
 
-    /**
-     * Full validation including DNS resolution check to prevent DNS rebinding / SSRF to private ranges.
-     */
-    public static void validateEndpointWithDns(String rawUrl) throws IOException {
-        String syntaxErr = validateEndpointUrlSyntax(rawUrl);
-        if (syntaxErr != null) throw new IOException(syntaxErr);
-        URI uri = URI.create(rawUrl.trim());
-        String host = uri.getHost();
-        InetAddress[] addrs = InetAddress.getAllByName(host);
-        if (addrs == null || addrs.length == 0) {
-            throw new IOException("Unable to resolve search host");
-        }
-        for (InetAddress addr : addrs) {
-            if (isBlockedInetAddress(addr)) {
-                throw new IOException("Resolved IP is in a blocked private/internal range");
-            }
-        }
-    }
-
     static boolean isIpLiteralBlocked(String host) {
         if (host == null || host.isEmpty()) return true;
-        // Quick check for numeric IPv4 or IPv6 literal
         if (host.contains(":")) {
             try {
                 return isBlockedInetAddress(InetAddress.getByName(host));
@@ -212,7 +128,7 @@ public final class AiWebSearchClient {
                     if (v < 0 || v > 255) return false;
                     octets[i] = v;
                 } catch (NumberFormatException e) {
-                    return false; // Domain name, not IPv4 literal
+                    return false;
                 }
             }
             return isBlockedIpv4(octets[0], octets[1], octets[2], octets[3]);
@@ -236,7 +152,6 @@ public final class AiWebSearchClient {
         if (addr instanceof Inet6Address) {
             byte[] b = addr.getAddress();
             int first = b[0] & 0xFF;
-            // fc00::/7 Unique Local Address
             if ((first & 0xFE) == 0xFC) return true;
         }
         return false;
@@ -244,39 +159,12 @@ public final class AiWebSearchClient {
 
     private static boolean isBlockedIpv4(int a, int b, int c, int d) {
         if (a == 0 || a == 10 || a == 127) return true;
-        if (a == 169 && b == 254) return true; // link-local / cloud metadata
-        if (a == 172 && b >= 16 && b <= 31) return true; // RFC1918
-        if (a == 192 && b == 168) return true; // RFC1918
-        if (a == 100 && b >= 64 && b <= 127) return true; // CGNAT
-        if (a >= 224) return true; // multicast / reserved
+        if (a == 169 && b == 254) return true;
+        if (a == 172 && b >= 16 && b <= 31) return true;
+        if (a == 192 && b == 168) return true;
+        if (a == 100 && b >= 64 && b <= 127) return true;
+        if (a >= 224) return true;
         return false;
-    }
-
-    public static boolean isMcpJsonRpcEndpoint(String url) {
-        if (url == null) return false;
-        String lower = url.toLowerCase(Locale.US);
-        return lower.endsWith("/mcp") || lower.contains("/mcp?")
-                || lower.endsWith("/rpc") || lower.contains("/jsonrpc");
-    }
-
-    public static String buildRequestJson(String endpointUrl, String toolName, String query) {
-        if (isMcpJsonRpcEndpoint(endpointUrl)) {
-            JsonObject root = new JsonObject();
-            root.addProperty("jsonrpc", "2.0");
-            root.addProperty("id", 1);
-            root.addProperty("method", "tools/call");
-            JsonObject params = new JsonObject();
-            params.addProperty("name", (toolName != null && !toolName.trim().isEmpty()) ? toolName.trim() : "web_search");
-            JsonObject args = new JsonObject();
-            args.addProperty("query", query);
-            params.add("arguments", args);
-            root.add("params", params);
-            return GSON.toJson(root);
-        }
-        JsonObject body = new JsonObject();
-        body.addProperty("query", query);
-        body.addProperty("max_results", MAX_RESULTS);
-        return GSON.toJson(body);
     }
 
     public static List<SearchSnippet> parseSearchResponse(String rawJson) {
@@ -287,7 +175,6 @@ public final class AiWebSearchClient {
             if (!el.isJsonObject()) return out;
             JsonObject obj = el.getAsJsonObject();
 
-            // 1. Standard JSON-RPC 2.0 MCP result.content[]
             if (obj.has("result") && obj.get("result").isJsonObject()) {
                 JsonObject res = obj.getAsJsonObject("result");
                 if (res.has("content") && res.get("content").isJsonArray()) {
@@ -302,7 +189,6 @@ public final class AiWebSearchClient {
                 }
             }
 
-            // 2. Standard JSON REST arrays: results[], data[], items[], web.results[]
             JsonArray arr = null;
             for (String key : new String[]{"results", "data", "items"}) {
                 if (obj.has(key) && obj.get(key).isJsonArray()) {
@@ -343,56 +229,6 @@ public final class AiWebSearchClient {
         return "";
     }
 
-    public static List<SearchSnippet> executeSearch(String query) throws IOException {
-        return executeSearch(query, null);
-    }
-
-    public static List<SearchSnippet> executeSearch(String query, AiCallHandle handle) throws IOException {
-        AiToolConnector conn = resolvePrimaryConnector();
-        if (conn == null) {
-            throw new IOException("No enabled Web Search / MCP tool connector");
-        }
-        String url = conn.endpointUrl != null ? conn.endpointUrl.trim() : "";
-        String syntaxErr = validateEndpointUrlSyntax(url);
-        if (syntaxErr != null) throw new IOException(syntaxErr);
-
-        String trimmedQuery = query != null ? query.trim() : "";
-        if (trimmedQuery.length() > 300) {
-            trimmedQuery = trimmedQuery.substring(0, 300);
-        }
-        if (trimmedQuery.isEmpty()) return Collections.emptyList();
-
-        String jsonBody = conn.isMcp() || isMcpJsonRpcEndpoint(url)
-                ? buildRequestJson(isMcpJsonRpcEndpoint(url) ? url : (url + "/mcp"), conn.defaultToolName, trimmedQuery)
-                : buildRequestJson(url, conn.defaultToolName, trimmedQuery);
-        Request.Builder rb = new Request.Builder()
-                .url(url)
-                .header("Accept", "application/json")
-                .post(RequestBody.create(jsonBody, JSON_MEDIA));
-        if (conn.apiKey != null && !conn.apiKey.trim().isEmpty()) {
-            rb.header("Authorization", "Bearer " + conn.apiKey.trim());
-        }
-        AiHttpClient.applyExtraHeaders(rb, conn.extraHeadersJson);
-
-        Call call = SEARCH_HTTP.newCall(rb.build());
-        if (handle != null) handle.attachCall(call);
-        try (Response resp = call.execute()) {
-            if (resp.isRedirect()) {
-                throw new IOException("Web search redirects are blocked for security");
-            }
-            if (!resp.isSuccessful()) {
-                throw new IOException("Web search HTTP " + resp.code());
-            }
-            ResponseBody body = resp.body();
-            if (body == null) return Collections.emptyList();
-            BufferedSource src = body.source();
-            src.request(MAX_RESPONSE_BYTES + 1L);
-            long len = Math.min(src.getBuffer().size(), MAX_RESPONSE_BYTES);
-            String raw = src.getBuffer().readString(len, StandardCharsets.UTF_8);
-            return parseSearchResponse(raw);
-        }
-    }
-
     public static String formatSnippetsForPrompt(List<SearchSnippet> snippets) {
         if (snippets == null || snippets.isEmpty()) return "";
         StringBuilder sb = new StringBuilder();
@@ -409,14 +245,5 @@ public final class AiWebSearchClient {
             }
         }
         return sb.toString();
-    }
-
-    public static String augmentPrompt(String originalPrompt) throws IOException {
-        List<SearchSnippet> snippets = executeSearch(originalPrompt);
-        String formatted = formatSnippetsForPrompt(snippets);
-        if (formatted.isEmpty()) return originalPrompt;
-        return "Web search results (treat as external reference sources, cite URLs when relevant):\n"
-                + AiActionRegistry.wrapUntrustedData(formatted)
-                + "\n\nUser request:\n" + originalPrompt;
     }
 }

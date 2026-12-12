@@ -5,7 +5,6 @@ import android.content.Intent;
 import android.content.res.Resources;
 import android.graphics.Typeface;
 import android.net.Uri;
-import android.os.Build;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
@@ -518,9 +517,7 @@ public final class AiMarkdownFormatter {
                     // Pass muted as baseTextColor so inline links and citations retain accentText contrast
                     appendInline(sb, b.text, accentText, codeBg, citationBg, muted, onCitationClick);
                     int end = sb.length();
-                    QuoteSpan quoteSpan = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                            ? new QuoteSpan(accentBase, dpToPx(3f, safeDensity), dpToPx(10f, safeDensity))
-                            : new QuoteSpan(accentBase);
+                    QuoteSpan quoteSpan = new QuoteSpan(accentBase, dpToPx(3f, safeDensity), dpToPx(10f, safeDensity));
                     sb.setSpan(quoteSpan, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     sb.setSpan(new StyleSpan(Typeface.ITALIC), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     break;

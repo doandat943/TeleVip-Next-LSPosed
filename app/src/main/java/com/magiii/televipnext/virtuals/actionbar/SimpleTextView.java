@@ -4,7 +4,6 @@ import android.text.Layout;
 import android.text.TextPaint;
 import android.view.View;
 
-import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 
 import com.magiii.televipnext.xposed.ReflectHelper;

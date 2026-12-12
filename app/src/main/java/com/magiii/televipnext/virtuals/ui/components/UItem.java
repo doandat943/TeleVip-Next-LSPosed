@@ -1,6 +1,5 @@
 package com.magiii.televipnext.virtuals.ui.components;
 
-import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 
@@ -24,9 +23,5 @@ public class UItem {
 
     public String getSubtext(){
         return Utils.getFieldAsString(ReflectHelper.getObjectField(uItem, Obfuscate.getFieldName("UItem", "subtext")));
-    }
-
-    public Object getUItem(){
-        return uItem;
     }
 }

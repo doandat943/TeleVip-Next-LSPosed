@@ -2,10 +2,6 @@ package com.magiii.televipnext.features.ai.core;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.logging.Logger;
@@ -272,30 +268,6 @@ public final class AiConfig {
             return null;
         }
 
-        public List<AiResolvedModel> listAllReadyModels() {
-            List<AiResolvedModel> out = new ArrayList<>();
-            if (providers == null) return out;
-            for (AiProvider p : providers) {
-                if (p == null || !p.isConnectionReady()) continue;
-                for (AiModelEntry m : p.getEnabledModels()) {
-                    out.add(new AiResolvedModel(p, m));
-                }
-            }
-            return out;
-        }
-
-        public List<AiResolvedModel> listAllEnabledModels() {
-            List<AiResolvedModel> out = new ArrayList<>();
-            if (providers == null) return out;
-            for (AiProvider p : providers) {
-                if (p == null || !p.enabled) continue;
-                for (AiModelEntry m : p.getEnabledModels()) {
-                    out.add(new AiResolvedModel(p, m));
-                }
-            }
-            return out;
-        }
-
         public List<AiResolvedModel> listRecentReadyModels() {
             List<AiResolvedModel> out = new ArrayList<>();
             if (recentModels == null) return out;
@@ -464,17 +436,12 @@ public final class AiConfig {
     }
 
     /**
-     * Parses a persisted Schema v2 JSON blob (decrypting any {@link AiKeyStore}-protected API keys),
-     * sanitizing any legacy Schema v1 string-valued route entries so upgrades never throw Gson
-     * {@code IllegalStateException}.
+     * Parses a persisted Schema v2 JSON blob (decrypting any {@link AiKeyStore}-protected API keys).
      */
     public static State parseFromStorageJson(String rawJson) {
         if (rawJson == null || rawJson.trim().isEmpty()) return null;
         try {
-            JsonElement parsed = JsonParser.parseString(rawJson);
-            if (parsed == null || !parsed.isJsonObject()) return null;
-            JsonObject root = sanitizeStorageJsonObject(parsed.getAsJsonObject());
-            State s = GSON.fromJson(root, State.class);
+            State s = GSON.fromJson(rawJson, State.class);
             if (s == null) return null;
             if (s.providers != null) {
                 for (AiProvider p : s.providers) {
@@ -496,53 +463,6 @@ public final class AiConfig {
             Logger.e(t);
             return null;
         }
-    }
-
-    public static JsonObject sanitizeStorageJsonObject(JsonObject root) {
-        if (root.has("taskRoutes")) {
-            JsonElement tr = root.get("taskRoutes");
-            if (tr != null && tr.isJsonObject()) {
-                JsonObject trObj = tr.getAsJsonObject();
-                List<String> invalidKeys = new ArrayList<>();
-                for (Map.Entry<String, JsonElement> e : trObj.entrySet()) {
-                    if (e.getValue() == null || !e.getValue().isJsonObject()) {
-                        invalidKeys.add(e.getKey());
-                    }
-                }
-                for (String k : invalidKeys) {
-                    trObj.remove(k);
-                }
-            } else {
-                root.remove("taskRoutes");
-            }
-        }
-        if (root.has("fallbackModel")) {
-            JsonElement fb = root.get("fallbackModel");
-            if (fb == null || !fb.isJsonObject()) {
-                root.remove("fallbackModel");
-            }
-        }
-        if (root.has("recentModels")) {
-            JsonElement rm = root.get("recentModels");
-            if (rm != null && rm.isJsonArray()) {
-                JsonArray clean = new JsonArray();
-                for (JsonElement el : rm.getAsJsonArray()) {
-                    if (el != null && el.isJsonObject()) {
-                        clean.add(el);
-                    }
-                }
-                root.add("recentModels", clean);
-            } else {
-                root.remove("recentModels");
-            }
-        }
-        if (root.has("providers") && !root.get("providers").isJsonArray()) {
-            root.remove("providers");
-        }
-        if (root.has("toolConnectors") && !root.get("toolConnectors").isJsonArray()) {
-            root.remove("toolConnectors");
-        }
-        return root;
     }
 
     /** Test hook to inject deterministic state in JVM unit tests. */

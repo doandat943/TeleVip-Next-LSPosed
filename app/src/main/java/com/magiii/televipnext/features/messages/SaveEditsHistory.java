@@ -20,7 +20,6 @@ import com.magiii.televipnext.vault.VaultDatabase;
 import com.magiii.televipnext.vault.VaultModels;
 import com.magiii.televipnext.virtuals.sqlite.SQLiteCursor;
 import com.magiii.televipnext.virtuals.sqlite.SQLiteDatabase;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
 import com.magiii.televipnext.virtuals.messenger.DispatchQueue;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
@@ -28,7 +27,6 @@ import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.tgnet.NativeByteBuffer;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
-import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
@@ -612,21 +610,6 @@ public class SaveEditsHistory {
         return peerId != null && getPeerLong(peerId, "channel_id") != 0L;
     }
 
-    private static Object extractSelectedMessageObject(BaseMethodHook.MethodHookParam param) {
-        if (param.args != null && param.args.length > 0 && param.args[0] != null) {
-            Class<?> moClass = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
-            if (moClass == null || moClass.isInstance(param.args[0])) {
-                return param.args[0];
-            }
-        }
-        try {
-            MessageObject selected = new ChatActivity(param.thisObject).getSelectedObject();
-            return selected != null ? selected.getMessageObject() : null;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
     private static long resolveDialogId(Object rawMsg) {
         if (rawMsg == null) return 0L;
         try {
@@ -683,27 +666,6 @@ public class SaveEditsHistory {
             }
         } catch (Throwable ignored) {}
         return 0L;
-    }
-
-    private static Object firstNonNull(ArrayList<?> list) {
-        for (Object item : list) {
-            if (item != null) return item;
-        }
-        return null;
-    }
-
-    private static boolean hasResourceId(ArrayList<Integer> list) {
-        for (Integer val : list) {
-            if (val != null && val >= 0x01000000) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static int resolveHistoryIconResId() {
-        int id = SettingsIconResolver.resolveDrawableId("msg_log", "msg_info", "msg_edit", "msg_settings");
-        return id != 0 ? id : SettingsIconResolver.getIconSettings();
     }
 
     private static Object getField(Object obj, String field) {

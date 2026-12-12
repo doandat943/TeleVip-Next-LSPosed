@@ -143,7 +143,7 @@ final class ForwardAsCopySender {
     }
 
     private static Field findTypedField(Class<?> cls, String mappedName, String rawName, Class<?> expectedType) {
-        if (!ForwardAsCopyHelper.isEmptyStr(mappedName)) {
+        if (!ForwardAsCopyAttribution.isEmptyStr(mappedName)) {
             Field f = ReflectHelper.findFieldIfExists(cls, mappedName);
             if (f != null && !Modifier.isStatic(f.getModifiers()) && f.getType() == expectedType) {
                 return f;
@@ -159,7 +159,7 @@ final class ForwardAsCopySender {
     }
 
     private static Field findMapField(Class<?> cls, String mappedName, String rawName) {
-        if (!ForwardAsCopyHelper.isEmptyStr(mappedName)) {
+        if (!ForwardAsCopyAttribution.isEmptyStr(mappedName)) {
             Field f = ReflectHelper.findFieldIfExists(cls, mappedName);
             if (f != null && !Modifier.isStatic(f.getModifiers()) && Map.class.isAssignableFrom(f.getType())) {
                 return f;
@@ -374,18 +374,18 @@ final class ForwardAsCopySender {
                         Object best = sizesDesc.get(0);
                         Object imgLoc = createImageLocationForPhoto(best, photo);
                         File lf = imgLoc != null ? ForwardAsCopyMediaResolver.callGetLocalFile(fl, imgLoc) : null;
-                        if (lf != null && !ForwardAsCopyHelper.isEmptyStr(lf.getName())) names.add(lf.getName());
+                        if (lf != null && !ForwardAsCopyAttribution.isEmptyStr(lf.getName())) names.add(lf.getName());
                         File af = ForwardAsCopyMediaResolver.callGetPathToAttach(fl, best);
-                        if (af != null && !ForwardAsCopyHelper.isEmptyStr(af.getName())) names.add(af.getName());
+                        if (af != null && !ForwardAsCopyAttribution.isEmptyStr(af.getName())) names.add(af.getName());
                     }
                     continue;
                 }
                 Object document = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
                 if (!ForwardAsCopyMediaResolver.isEmptyDocument(document) && !ForwardAsCopyMediaResolver.isStickerMessage(msgObj, document)) {
                     File mf = ForwardAsCopyMediaResolver.callGetPathToMessage(fl, owner);
-                    if (mf != null && !ForwardAsCopyHelper.isEmptyStr(mf.getName())) names.add(mf.getName());
+                    if (mf != null && !ForwardAsCopyAttribution.isEmptyStr(mf.getName())) names.add(mf.getName());
                     File af = ForwardAsCopyMediaResolver.callGetPathToAttach(fl, document);
-                    if (af != null && !ForwardAsCopyHelper.isEmptyStr(af.getName())) names.add(af.getName());
+                    if (af != null && !ForwardAsCopyAttribution.isEmptyStr(af.getName())) names.add(af.getName());
                 }
             }
         } catch (Throwable ignored) {}
@@ -616,7 +616,7 @@ final class ForwardAsCopySender {
             if (ForwardAsCopyMediaResolver.isEmptyOrWebPageMedia(media)) {
                 CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
                         header, attrConfig, rawText, CopyAttributionFormatter.MAX_TEXT_LENGTH, false);
-                if (ForwardAsCopyHelper.isEmptyStr(composed.text)) return ForwardAsCopyHelper.RESULT_OK;
+                if (ForwardAsCopyAttribution.isEmptyStr(composed.text)) return ForwardAsCopyHelper.RESULT_OK;
                 ArrayList<Object> entities = ForwardAsCopyAttribution.combineEntities(resolved, composed, rawEntities, true);
                 Object webPage = media != null ? MappedReflect.getObject(media, "TLRPC$MessageMedia", "webpage") : null;
                 boolean ok = sendTextParams(smh, composed.text, peer, replyToTopMsg, monoForumPeer, webPage, entities, notify, scheduleDate, scheduleRepeat);
@@ -733,7 +733,7 @@ final class ForwardAsCopySender {
             }
 
             // Fallback: send text/caption if present
-            if (!ForwardAsCopyHelper.isEmptyStr(rawText)) {
+            if (!ForwardAsCopyAttribution.isEmptyStr(rawText)) {
                 CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
                         header, attrConfig, rawText, CopyAttributionFormatter.MAX_TEXT_LENGTH, false);
                 ArrayList<Object> entities = ForwardAsCopyAttribution.combineEntities(resolved, composed, rawEntities, true);
@@ -1469,7 +1469,7 @@ final class ForwardAsCopySender {
                 MappedReflect.setObject(smi, "SendingMediaInfo", "thumbPath", thumb.getAbsolutePath());
             }
         }
-        if (!ForwardAsCopyHelper.isEmptyStr(caption)) {
+        if (!ForwardAsCopyAttribution.isEmptyStr(caption)) {
             MappedReflect.setObject(smi, "SendingMediaInfo", "caption", caption);
         }
         if (entities != null && !entities.isEmpty()) {

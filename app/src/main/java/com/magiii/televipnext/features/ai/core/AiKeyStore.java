@@ -76,10 +76,6 @@ public final class AiKeyStore {
         } catch (Throwable ignored) {}
     }
 
-    public static boolean isProtected(String value) {
-        return value != null && value.startsWith(PREFIX);
-    }
-
     private static synchronized SecretKey getExistingKey() throws Exception {
         KeyStore ks = KeyStore.getInstance(KEYSTORE_PROVIDER);
         ks.load(null);

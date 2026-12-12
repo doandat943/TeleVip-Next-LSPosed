@@ -112,7 +112,7 @@ public final class MessageFilterSheet {
             Runnable[] hideToastHolder = new Runnable[1];
             EditText[] activeInputHolder = new EditText[1];
 
-            long dialogId = MessageFilterConfig.normalizeDialogId(snapshot.dialogId);
+            long dialogId = snapshot.dialogId;
             String resolvedTitle = !TextUtils.isEmpty(chatTitle)
                     ? chatTitle.trim()
                     : (dialogId != 0L ? MessageSnapshotExtractor.resolveLocalPeerTitle(dialogId) : null);
@@ -209,7 +209,7 @@ public final class MessageFilterSheet {
         if (activity == null || activity.isFinishing()) return;
 
         try {
-            final long chatDialogId = MessageFilterConfig.normalizeDialogId(contextDialogId);
+            final long chatDialogId = contextDialogId;
             final String chatTitle = !TextUtils.isEmpty(contextChatTitle)
                     ? contextChatTitle.trim()
                     : (chatDialogId != 0L ? MessageSnapshotExtractor.resolveLocalPeerTitle(chatDialogId) : null);

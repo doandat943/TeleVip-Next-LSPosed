@@ -99,14 +99,6 @@ public final class MessageTimeConfig {
         return load().isEffective();
     }
 
-    public static boolean isCustomFormatActive() {
-        return load().hasCustomPattern();
-    }
-
-    public static boolean isTimezoneOverrideActive() {
-        return load().hasCustomTimezone();
-    }
-
     public static TimeZone resolveTimeZone() {
         return resolveTimeZone(load());
     }

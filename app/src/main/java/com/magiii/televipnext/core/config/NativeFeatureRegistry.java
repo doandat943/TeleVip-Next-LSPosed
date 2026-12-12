@@ -139,11 +139,7 @@ public final class NativeFeatureRegistry {
                 .texts("Bottom tabs organizer")
                 .hint("Cherrygram > Bottom tabs organizer")
                 .build();
-        putAll(c, cgTabs,
-                Keys.HideBottomBarTabs,
-                Keys.HideBottomTabContacts,
-                Keys.HideBottomTabSettingsCalls,
-                Keys.HideBottomTabProfile);
+        put(c, Keys.HideBottomBarTabs, cgTabs);
 
         put(c, Keys.ShowUserID, NativeFeatureTarget.fragment(msgProf)
                 .nativeScroll(NativeScrollMode.CHERRYGRAM_SLUG, "showIdDc")
@@ -461,11 +457,7 @@ public final class NativeFeatureRegistry {
                 .texts("Bottom Bar Display Mode", "Customize Bottom Tabs")
                 .hint("Nagram X Fork > Customize Bottom Tabs")
                 .build();
-        putAll(c, nxfTabs,
-                Keys.HideBottomBarTabs,
-                Keys.HideBottomTabContacts,
-                Keys.HideBottomTabSettingsCalls,
-                Keys.HideBottomTabProfile);
+        put(c, Keys.HideBottomBarTabs, nxfTabs);
 
         put(c, Keys.HideNewChatButton, nagramNa(appearance, "DisableDialogsFloatingButton",
                 "Hide Floating Button", "Nagram X Fork > Appearance"));
@@ -806,24 +798,6 @@ public final class NativeFeatureRegistry {
                 .hint("iMe > Tools > Tab bar buttons")
                 .build());
 
-        map.put(Keys.HideBottomTabContacts, NativeFeatureTarget.fragment(mainTabs)
-                .resKeys("settings_main_tabs_buttons_header")
-                .texts("Contacts", "Tab bar buttons")
-                .hint("iMe > Tools > Tab bar buttons")
-                .build());
-
-        map.put(Keys.HideBottomTabSettingsCalls, NativeFeatureTarget.fragment(mainTabs)
-                .resKeys("settings_main_tabs_buttons_header")
-                .texts("Calls", "Settings", "Tab bar buttons")
-                .hint("iMe > Tools > Tab bar buttons")
-                .build());
-
-        map.put(Keys.HideBottomTabProfile, NativeFeatureTarget.fragment(mainTabs)
-                .resKeys("settings_main_tabs_show")
-                .texts("Show tab bar")
-                .hint("iMe > Tools > Tab bar buttons")
-                .build());
-
         map.put(Keys.AlwaysShowProxy, NativeFeatureTarget.fragment(threeDots)
                 .resKeys("settings_proxy_button_in_toolbar")
                 .texts("Proxy button in 3 dots")
@@ -983,12 +957,8 @@ public final class NativeFeatureRegistry {
                 inuBool("save_any_story")));
 
         // UI
-        putAll(c, entiny("bottom-tabs",
-                "entinyGram > Bottom Tabs", null),
-                Keys.HideBottomBarTabs,
-                Keys.HideBottomTabContacts,
-                Keys.HideBottomTabSettingsCalls,
-                Keys.HideBottomTabProfile);
+        put(c, Keys.HideBottomBarTabs, entiny("bottom-tabs",
+                "entinyGram > Bottom Tabs", null));
         put(c, Keys.HideNewChatButton, entiny("dialogs-fab-hide",
                 "entinyGram > Chat List",
                 inuBool("dialogs_fab_hide")));

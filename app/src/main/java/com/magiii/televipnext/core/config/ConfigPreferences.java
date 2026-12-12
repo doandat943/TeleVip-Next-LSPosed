@@ -46,11 +46,7 @@ public class ConfigPreferences {
     public static void putBoolean(String key, boolean b) {
         SharedPreferences sp = sharedPreferences;
         if (sp == null) return;
-        try {
-            sp.edit().putBoolean(key, b).apply();
-        } catch (ClassCastException e) {
-            sp.edit().remove(key).apply();
-        }
+        sp.edit().putBoolean(key, b).apply();
     }
 
     public static int getInt(String key) {
@@ -67,11 +63,7 @@ public class ConfigPreferences {
     public static void putInt(String key, int var) {
         SharedPreferences sp = sharedPreferences;
         if (sp == null) return;
-        try {
-            sp.edit().putInt(key, var).apply();
-        } catch (ClassCastException e) {
-            sp.edit().remove(key).apply();
-        }
+        sp.edit().putInt(key, var).apply();
     }
 
     public static long getLong(String key) {
@@ -88,11 +80,7 @@ public class ConfigPreferences {
     public static void putLong(String key, long val) {
         SharedPreferences sp = sharedPreferences;
         if (sp == null) return;
-        try {
-            sp.edit().putLong(key, val).apply();
-        } catch (ClassCastException e) {
-            sp.edit().remove(key).apply();
-        }
+        sp.edit().putLong(key, val).apply();
     }
 
     public static String getString(String key) {
@@ -109,11 +97,7 @@ public class ConfigPreferences {
     public static void putString(String key, String v) {
         SharedPreferences sp = sharedPreferences;
         if (sp == null) return;
-        try {
-            sp.edit().putString(key, v).apply();
-        } catch (ClassCastException e) {
-            sp.edit().remove(key).apply();
-        }
+        sp.edit().putString(key, v).apply();
     }
 
     public static void remove(String key) {

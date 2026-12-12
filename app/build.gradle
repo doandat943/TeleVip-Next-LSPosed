@@ -46,9 +46,6 @@ android {
         buildConfigField "boolean", "GIT_DIRTY", "${gitDirty}"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        vectorDrawables {
-            useSupportLibrary true
-        }
     }
 
     def keystoreProperties = new Properties()
@@ -109,10 +106,10 @@ android {
 apply from: rootProject.file("gradle/bundled-json-assets.gradle")
 
 dependencies {
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation(libs.okhttp)
     implementation(libs.jcal)
     compileOnly libs.libxposed.api
     implementation(libs.gson)
     implementation(libs.core)
-    testImplementation "junit:junit:4.13.2"
+    testImplementation(libs.junit)
 }

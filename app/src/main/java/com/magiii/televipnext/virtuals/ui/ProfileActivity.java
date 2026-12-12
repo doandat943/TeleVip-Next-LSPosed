@@ -35,10 +35,6 @@ public class ProfileActivity {
         return new Object[]{val};
     }
 
-    public ActionBarMenuItem getOtherItem(){
-        return new ActionBarMenuItem(ReflectHelper.getObjectField(profileActivity, Obfuscate.getFieldName("ProfileActivity", "otherItem")));
-    }
-
 
     public void needLayout(boolean animated){
         try {

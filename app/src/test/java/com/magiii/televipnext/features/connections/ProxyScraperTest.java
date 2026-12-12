@@ -100,7 +100,7 @@ public class ProxyScraperTest {
                         new MockButtonUrl("HTTPS://T.ME/PROXY?server=old.example.com&port=443&secret=ee11111111111111111111111111111111")
                 )));
 
-        List<ProxyScraper.ScrapedProxy> proxies = ProxyScraper.extractProxiesFromMessages(
+        List<ProxyScraper.ScrapedProxy> proxies = ProxyScraperParser.extractProxiesFromMessages(
                 Arrays.asList(newest, middle, oldest), 30);
 
         assertEquals(4, proxies.size());
@@ -121,15 +121,15 @@ public class ProxyScraperTest {
 
     @Test
     public void extractProxiesFromMessagesRespectsMaxCountAndHandlesEmptyInput() {
-        assertTrue(ProxyScraper.extractProxiesFromMessages(null, 10).isEmpty());
-        assertTrue(ProxyScraper.extractProxiesFromMessages(Collections.emptyList(), 10).isEmpty());
+        assertTrue(ProxyScraperParser.extractProxiesFromMessages(null, 10).isEmpty());
+        assertTrue(ProxyScraperParser.extractProxiesFromMessages(Collections.emptyList(), 10).isEmpty());
 
         List<MockMessage> msgs = new ArrayList<>();
         msgs.add(new MockMessage("https://t.me/proxy?server=a.test&port=443&secret=1111111111111111", null, null));
         msgs.add(new MockMessage("https://t.me/proxy?server=b.test&port=443&secret=2222222222222222", null, null));
         msgs.add(new MockMessage("https://t.me/proxy?server=c.test&port=443&secret=3333333333333333", null, null));
 
-        List<ProxyScraper.ScrapedProxy> capped = ProxyScraper.extractProxiesFromMessages(msgs, 2);
+        List<ProxyScraper.ScrapedProxy> capped = ProxyScraperParser.extractProxiesFromMessages(msgs, 2);
         assertEquals(2, capped.size());
         assertEquals("a.test", capped.get(0).server);
         assertEquals("b.test", capped.get(1).server);
@@ -137,7 +137,7 @@ public class ProxyScraperTest {
 
     @Test
     public void parseProxyUrlPreservesBase64PlusAndDecodesPercentEscapes() {
-        ProxyScraper.ScrapedProxy sp = ProxyScraper.parseProxyUrl(
+        ProxyScraper.ScrapedProxy sp = ProxyScraperParser.parseProxyUrl(
                 "https://t.me/proxy?server=host.example.com.&port=443&secret=eeAB+CD%2FEF%3D%3D");
         assertNotNull(sp);
         assertEquals("host.example.com", sp.server);
@@ -150,21 +150,21 @@ public class ProxyScraperTest {
 
     @Test
     public void parseProxyUrlRejectsInvalidEntries() {
-        assertNull(ProxyScraper.parseProxyUrl(null));
-        assertNull(ProxyScraper.parseProxyUrl("https://t.me/proxy"));
-        assertNull(ProxyScraper.parseProxyUrl("https://t.me/proxy?server=a.com&port=0&secret=1234567890"));
-        assertNull(ProxyScraper.parseProxyUrl("https://t.me/proxy?server=a.com&port=70000&secret=1234567890"));
-        assertNull(ProxyScraper.parseProxyUrl("https://t.me/proxy?server=a.com&port=abc&secret=1234567890"));
-        assertNull(ProxyScraper.parseProxyUrl("https://t.me/proxy?server=a.com&port=443&secret=short"));
-        assertNull(ProxyScraper.parseProxyUrl("https://t.me/proxy?server=...&port=443&secret=1234567890"));
-        assertNull(ProxyScraper.parseProxyUrl("https://t.me/proxy?server=a.com&port=443"));
+        assertNull(ProxyScraperParser.parseProxyUrl(null));
+        assertNull(ProxyScraperParser.parseProxyUrl("https://t.me/proxy"));
+        assertNull(ProxyScraperParser.parseProxyUrl("https://t.me/proxy?server=a.com&port=0&secret=1234567890"));
+        assertNull(ProxyScraperParser.parseProxyUrl("https://t.me/proxy?server=a.com&port=70000&secret=1234567890"));
+        assertNull(ProxyScraperParser.parseProxyUrl("https://t.me/proxy?server=a.com&port=abc&secret=1234567890"));
+        assertNull(ProxyScraperParser.parseProxyUrl("https://t.me/proxy?server=a.com&port=443&secret=short"));
+        assertNull(ProxyScraperParser.parseProxyUrl("https://t.me/proxy?server=...&port=443&secret=1234567890"));
+        assertNull(ProxyScraperParser.parseProxyUrl("https://t.me/proxy?server=a.com&port=443"));
     }
 
     @Test
     public void percentDecodeHandlesMalformedSequencesSafely() {
-        assertEquals("abc+def/ghi=", ProxyScraper.percentDecode("abc+def%2Fghi%3D"));
-        assertEquals("100%ZZok", ProxyScraper.percentDecode("100%ZZok"));
-        assertEquals("trail%", ProxyScraper.percentDecode("trail%"));
+        assertEquals("abc+def/ghi=", ProxyScraperParser.percentDecode("abc+def%2Fghi%3D"));
+        assertEquals("100%ZZok", ProxyScraperParser.percentDecode("100%ZZok"));
+        assertEquals("trail%", ProxyScraperParser.percentDecode("trail%"));
     }
 
     @Test
@@ -255,25 +255,25 @@ public class ProxyScraperTest {
         assertEquals(Collections.singletonList("ProxyMTProto"), defaultOnly.channels);
 
         // Permanent vs transient MTProto error classification
-        assertTrue(ProxyScraper.isPermanentChannelError("USERNAME_NOT_OCCUPIED"));
-        assertTrue(ProxyScraper.isPermanentChannelError("400 CHANNEL_PRIVATE"));
-        assertTrue(ProxyScraper.isPermanentChannelError("USERNAME_INVALID"));
-        assertEquals(false, ProxyScraper.isPermanentChannelError("FLOOD_WAIT_30"));
-        assertEquals(false, ProxyScraper.isPermanentChannelError("TIMEOUT"));
-        assertEquals(false, ProxyScraper.isPermanentChannelError(null));
+        assertTrue(ProxyScraperParser.isPermanentChannelError("USERNAME_NOT_OCCUPIED"));
+        assertTrue(ProxyScraperParser.isPermanentChannelError("400 CHANNEL_PRIVATE"));
+        assertTrue(ProxyScraperParser.isPermanentChannelError("USERNAME_INVALID"));
+        assertEquals(false, ProxyScraperParser.isPermanentChannelError("FLOOD_WAIT_30"));
+        assertEquals(false, ProxyScraperParser.isPermanentChannelError("TIMEOUT"));
+        assertEquals(false, ProxyScraperParser.isPermanentChannelError(null));
     }
 
     @Test
     public void isProxyDeadProtectsCurrentCheckingWorkingAndUncheckedProxies() {
-        assertTrue(ProxyScraper.isProxyDead(false, false, false, 12345L));
+        assertTrue(ProxyScraperParser.isProxyDead(false, false, false, 12345L));
         // Never remove currently active proxy
-        assertEquals(false, ProxyScraper.isProxyDead(true, false, false, 12345L));
+        assertEquals(false, ProxyScraperParser.isProxyDead(true, false, false, 12345L));
         // Never remove while ping check is still in progress
-        assertEquals(false, ProxyScraper.isProxyDead(false, true, false, 12345L));
+        assertEquals(false, ProxyScraperParser.isProxyDead(false, true, false, 12345L));
         // Never remove working available proxy
-        assertEquals(false, ProxyScraper.isProxyDead(false, false, true, 12345L));
+        assertEquals(false, ProxyScraperParser.isProxyDead(false, false, true, 12345L));
         // Never remove freshly added unchecked proxy (availableCheckTime == 0)
-        assertEquals(false, ProxyScraper.isProxyDead(false, false, false, 0L));
+        assertEquals(false, ProxyScraperParser.isProxyDead(false, false, false, 0L));
     }
 
     @Test
@@ -317,7 +317,7 @@ public class ProxyScraperTest {
         Set<String> existingKeys = new HashSet<>(Collections.singletonList(existingP.dedupKey()));
 
         // Round-robin: takes 1 fresh from each channel per round (skipping existing & cross-channel dups)
-        List<ProxyScraper.ScrapedProxy> rr = ProxyScraper.selectProxies(
+        List<ProxyScraper.ScrapedProxy> rr = ProxyScraperParser.selectProxies(
                 perChannel, existingKeys, 4, ProxyScraperConfig.MODE_ROUND_ROBIN);
         assertEquals(4, rr.size());
         assertEquals("c1a.example.com", rr.get(0).server);
@@ -326,7 +326,7 @@ public class ProxyScraperTest {
         assertEquals("c1b.example.com", rr.get(3).server);
 
         // Sequential: drains channel 1 fresh proxies first, then channel 2
-        List<ProxyScraper.ScrapedProxy> seq = ProxyScraper.selectProxies(
+        List<ProxyScraper.ScrapedProxy> seq = ProxyScraperParser.selectProxies(
                 perChannel, existingKeys, 4, ProxyScraperConfig.MODE_SEQUENTIAL);
         assertEquals(4, seq.size());
         assertEquals("c1a.example.com", seq.get(0).server);
