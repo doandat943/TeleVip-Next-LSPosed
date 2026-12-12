@@ -140,6 +140,51 @@ public class LocalizationTest {
         }
     }
 
+    /** Check bookmark translations, placeholders and multiline confirmation text. */
+    @Test
+    public void bookmarkDialogsAndErrorsAreTranslatedAcrossAllLocales() throws Exception {
+        File langDir = resolveLangDir();
+        JsonObject english = readJson(new File(langDir,"en.json"));
+        String[] keys = {
+                "ChatBookmarksDesc", "BookmarkConfirmTitle", "BookmarkConfirmBody", "BookmarkChooseAgain",
+                "BookmarkSavedToast", "BookmarkRemovePrompt", "BookmarkDelete",
+                "BookmarkJumpFailed", "BookmarkPickerUnavailable", "BookmarkEmptyStatus"
+        };
+        for(String code:Translator.SUPPORTED_LANGS){
+            if(Translator.LANG_AUTO.equals(code))continue;
+            JsonObject obj=readJson(new File(langDir,code+".json"));
+            for(String key:keys){
+                assertTrue(code+" missing "+key,obj.has(key));
+                String val=obj.get(key).getAsString();
+                assertFalse(code+" blank "+key,val.trim().isEmpty());
+                if(!"en".equals(code))
+                    assertFalse(code+" untranslated "+key,english.get(key).getAsString().equals(val));
+            }
+            String bookmarkDescription = obj.get("ChatBookmarksDesc").getAsString();
+            assertTrue(code+" must explain the Nekogram-only scope",
+                    bookmarkDescription.contains("Nekogram") || bookmarkDescription.contains("네코그램"));
+            assertEquals(code+" description must contain one line break",
+                    1, countOccurrences(bookmarkDescription, "\n"));
+            assertTrue(code+" menu breadcrumb must use the translated menu label",
+                    bookmarkDescription.endsWith(
+                            " · ⋮ → " + obj.get("ChatBookmarks").getAsString()));
+            assertEquals(code+" confirmation placeholder",1,
+                    countOccurrences(obj.get("BookmarkConfirmTitle").getAsString(),"%d"));
+            assertEquals(code+" confirmation toast placeholder",1,
+                    countOccurrences(obj.get("BookmarkSavedToast").getAsString(),"%d"));
+            assertFalse(code+" confirmation body must not show literal backslash-n",
+                    obj.get("BookmarkConfirmBody").getAsString().contains("\\n"));
+            assertTrue(code+" confirmation body must retain two paragraphs",
+                    obj.get("BookmarkConfirmBody").getAsString().contains("\n"));
+        }
+    }
+
+    private static int countOccurrences(String text,String token){
+        int count=0,pos=0;
+        while((pos=text.indexOf(token,pos))>=0){ count++;pos+=token.length(); }
+        return count;
+    }
+
     @Test
     public void normalizeLangCodeDisplayNamesAndRtlSupportAllLanguages() {
         assertTrue(Translator.SUPPORTED_LANGS.length >= 7);

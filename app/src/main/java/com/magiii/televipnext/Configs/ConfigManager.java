@@ -3,6 +3,7 @@ package com.magiii.televipnext.Configs;
 import android.content.Context;
 
 import com.magiii.televipnext.Clients.ClientManager;
+import com.magiii.televipnext.bookmark.ChatBookmarkFeature;
 import com.magiii.televipnext.Clients.Telegraph;
 import com.magiii.televipnext.features.ui.AlwaysShowDownloads;
 import com.magiii.televipnext.features.ui.AlwaysShowProxy;
@@ -99,6 +100,7 @@ public class ConfigManager {
 
     // Messages
     public static ConfigItem messages;
+    public static ConfigItem chatBookmarks;
     public static ConfigItem showDeletedPrivate;
     public static ConfigItem showDeletedGroups;
     public static ConfigItem showDeletedChannels;
@@ -269,6 +271,13 @@ public class ConfigManager {
 
         saveEditsHistory = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.SaveEditsHistory, ConfigPreferences.getBoolean(Keys.SaveEditsHistory), SaveEditsHistory::init));
         items.add(saveEditsHistory);
+
+        chatBookmarks = null;
+        if (ChatBookmarkFeature.supportsPackage(Utils.pkgName)) {
+            chatBookmarks = new ConfigItem(ConfigItem.SWITCH, Keys.ChatBookmarks, true,
+                    ConfigPreferences.getBoolean(Keys.ChatBookmarks), ChatBookmarkFeature::onSettingChanged);
+            items.add(chatBookmarks);
+        }
 
         revealSpoilers = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.RevealSpoilers, ConfigPreferences.getBoolean(Keys.RevealSpoilers), RevealSpoilers::init));
         items.add(revealSpoilers);

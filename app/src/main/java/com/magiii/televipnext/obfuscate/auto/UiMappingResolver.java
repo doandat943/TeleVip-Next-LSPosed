@@ -20,6 +20,42 @@ final class UiMappingResolver {
 
     private UiMappingResolver() {}
 
+    /**
+     * Discover the live topic ID getter by its signature and instance-field reads.
+     * Topic identity is initialized in ChatActivity and may be absent from its Bundle.
+     * Reject ambiguous matches instead of guessing an obfuscated method name.
+     */
+    static void resolveChatTopicIdGetter(MappingContext ctx, DexScanner scanner, String chatActDesc) {
+        if (chatActDesc == null) return;
+        String mappedIsTopic = ctx.fieldMap.get("ChatActivity#isTopic");
+        java.util.Set<String> candidates = new java.util.HashSet<>();
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+            if (m.isStatic || m.paramDescs.length != 0 || !"J".equals(m.returnDesc)) continue;
+            if ("getTopicId".equals(m.name)) {
+                ctx.addMethod("ChatActivity", "getTopicId", m.name);
+                return;
+            }
+            if (m.getInsnsSize() < 8 || m.getInsnsSize() > 80) continue;
+            java.util.List<DexScanner.FieldInfo> reads = scanner.getReadInstanceFieldsInMethod(
+                    chatActDesc, m.name, m.paramDescs, chatActDesc);
+            boolean hasBoolean = false, hasInt = false, hasLong = false;
+            for (DexScanner.FieldInfo field : reads) {
+                if ("Z".equals(field.typeDesc)
+                        && (mappedIsTopic == null || mappedIsTopic.equals(field.name))) {
+                    hasBoolean = true;
+                } else if ("I".equals(field.typeDesc)) {
+                    hasInt = true;
+                } else if ("J".equals(field.typeDesc)) {
+                    hasLong = true;
+                }
+            }
+            if (hasBoolean && hasInt && hasLong) candidates.add(m.name);
+        }
+        if (candidates.size() == 1) {
+            ctx.addMethod("ChatActivity", "getTopicId", candidates.iterator().next());
+        }
+    }
+
     static void resolveChatPinnedMessageView(MappingContext ctx, DexScanner scanner, String chatActDesc) {
         String createPinnedName = null;
         String pinnedFieldName = null;

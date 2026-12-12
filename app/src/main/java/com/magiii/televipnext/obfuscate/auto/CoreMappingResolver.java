@@ -807,6 +807,7 @@ final class CoreMappingResolver {
             UiMappingResolver.resolveChatPinnedMessageView(ctx, scanner, chatActDesc);
             UiMappingResolver.resolveChatForwardPanelTargets(ctx, scanner, chatActDesc);
             UiMappingResolver.resolveChatPullUpTargets(ctx, scanner, chatActDesc, baseFragmentDesc);
+            UiMappingResolver.resolveChatTopicIdGetter(ctx, scanner, chatActDesc);
             resolveChatActivityFeedAdapter(ctx, scanner, chatActDesc);
         }
 
