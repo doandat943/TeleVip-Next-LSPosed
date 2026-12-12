@@ -484,6 +484,16 @@ final class TgnetMappingResolver {
         }
     }
 
+    private static void mapDialogFilterListField(MappingContext ctx, DexScanner scanner,
+                                                 Map<String, String> found, String typeName,
+                                                 String mappingOwner, String fieldName) {
+        String desc = found.get(typeName);
+        if (desc == null || !ctx.classMap.containsKey(typeName)) return;
+        // Resolve only unambiguous fields; R8 may merge unrelated TL variants.
+        ctx.addField(mappingOwner, fieldName,
+                scanner.findSingleField(desc, false, "Ljava/util/ArrayList;"));
+    }
+
     static String resolveObfuscatedTgnetConstructors(MappingContext ctx, DexScanner scanner, String tlObjectDesc) {
         if (tlObjectDesc == null) return null;
         Map<Integer, String> ctorTargets = new HashMap<>();
@@ -559,6 +569,11 @@ final class TgnetMappingResolver {
         ctorTargets.put(0xb08f922a, ClassNames.TL_MESSAGES_DELETE_HISTORY);
         ctorTargets.put(0xf836aa95, ClassNames.TL_CHANNELS_LEAVE_CHANNEL);
         ctorTargets.put(0x71bd134c, ClassNames.TLRPC_TL_DIALOG_FOLDER);
+
+        ctorTargets.put(0xefd48c89, ClassNames.TL_MESSAGES_GET_DIALOG_FILTERS);
+        ctorTargets.put(0xc563c1e4, ClassNames.TL_MESSAGES_UPDATE_DIALOG_FILTERS_ORDER);
+        ctorTargets.put(0x2ad93719, ClassNames.TL_MESSAGES_DIALOG_FILTERS);
+        ctorTargets.put(0x363293ae, ClassNames.TL_DIALOG_FILTER_DEFAULT);
 
         // Peer, InputPeer, Dialog, Document, UserFull, Photo, ReplyHeader, InputUser & Entity concrete subtypes
         final String PEER_USER_KEY = "_TL_peerUser";
@@ -678,6 +693,13 @@ final class TgnetMappingResolver {
                 }
             }
         }
+
+        mapDialogFilterListField(ctx, scanner, found,
+                ClassNames.TL_MESSAGES_UPDATE_DIALOG_FILTERS_ORDER,
+                "TLRPC$TL_messages_updateDialogFiltersOrder", "order");
+        mapDialogFilterListField(ctx, scanner, found,
+                ClassNames.TL_MESSAGES_DIALOG_FILTERS,
+                "TLRPC$TL_messages_dialogFilters", "filters");
 
         // Resolve TLRPC$Peer (user_id, chat_id, channel_id) via serializeToStream on TL_peer* subclasses
         String peerDesc = ctx.classMap.containsKey("org.telegram.tgnet.TLRPC$Peer")

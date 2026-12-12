@@ -177,16 +177,13 @@ public final class LocalFolderOrder {
             Object req = param.args[0];
             if (req == null) return;
 
-            Class<?> updateOrderCls = ClassLoad.getClass(
-                    ClassNames.TL_MESSAGES_UPDATE_DIALOG_FILTERS_ORDER, Utils.classLoader, false);
-            if (updateOrderCls != null && updateOrderCls.isInstance(req)) {
+            if (isFolderTlInstance(req, ClassNames.TL_MESSAGES_UPDATE_DIALOG_FILTERS_ORDER)) {
                 recordUpdatedOrder(param.thisObject, req);
                 return;
             }
 
-            Class<?> getFiltersCls = ClassLoad.getClass(
-                    ClassNames.TL_MESSAGES_GET_DIALOG_FILTERS, Utils.classLoader, false);
-            if (getFiltersCls != null && getFiltersCls.isInstance(req) && param.args.length > 1) {
+            if (param.args.length > 1
+                    && isFolderTlInstance(req, ClassNames.TL_MESSAGES_GET_DIALOG_FILTERS)) {
                 Object origDelegate = param.args[1];
                 int account = getAccountIndex(param.thisObject);
                 if (origDelegate != null && loadAllChatsIndex(account) > 0 && !isRealServerPremium(account)) {
@@ -203,7 +200,8 @@ public final class LocalFolderOrder {
 
     @SuppressWarnings("unchecked")
     private static void recordUpdatedOrder(Object connectionsManager, Object req) {
-        Object orderObj = ReflectHelper.getObjectField(req, "order");
+        Object orderObj = ReflectHelper.getObjectField(req,
+                Obfuscate.getFieldName("TLRPC$TL_messages_updateDialogFiltersOrder", "order"));
         if (!(orderObj instanceof List<?>)) return;
 
         int idx = findAllChatsIndex((List<?>) orderObj);
@@ -255,8 +253,9 @@ public final class LocalFolderOrder {
                         int savedIndex = loadAllChatsIndex(account);
                         if (response != null && isEnabled() && savedIndex > 0
                                 && !isRealServerPremium(account)
-                                && dialogFiltersRespCls.isInstance(response)) {
-                            Object filtersObj = ReflectHelper.getObjectField(response, "filters");
+                                && isFolderTlInstance(response, ClassNames.TL_MESSAGES_DIALOG_FILTERS)) {
+                            Object filtersObj = ReflectHelper.getObjectField(response,
+                                    Obfuscate.getFieldName("TLRPC$TL_messages_dialogFilters", "filters"));
                             if (filtersObj instanceof List<?>) {
                                 applyAllChatsIndex(
                                         (List<Object>) filtersObj,
@@ -269,11 +268,20 @@ public final class LocalFolderOrder {
                 });
     }
 
+    private static boolean isFolderTlInstance(Object object, String typeName) {
+        Class<?> mapped = ClassLoad.getClass(typeName, Utils.classLoader, false);
+        return matchesFolderTlType(object, mapped, Obfuscate.getTlDiscriminator(typeName));
+    }
+
+    static boolean matchesFolderTlType(Object object, Class<?> mapped, String discriminator) {
+        if (object == null || mapped == null || !mapped.isInstance(object)) return false;
+        // Distinguish TL constructors sharing the same class after R8 merging.
+        return discriminator == null || ClassLoad.matchesTlDiscriminator(object, mapped, discriminator);
+    }
+
     private static boolean isDefaultFilter(Object filter) {
         if (filter == null) return false;
-        Class<?> defaultFilterCls = ClassLoad.getClass(
-                ClassNames.TL_DIALOG_FILTER_DEFAULT, Utils.classLoader, false);
-        return defaultFilterCls != null && defaultFilterCls.isInstance(filter);
+        return isFolderTlInstance(filter, ClassNames.TL_DIALOG_FILTER_DEFAULT);
     }
 
     private static int getAccountIndex(Object connectionsManager) {
