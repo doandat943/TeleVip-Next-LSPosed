@@ -6,7 +6,11 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.magiii.televipnext.obfuscate.MappingKeys;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public class ClientObfuscationData {
@@ -15,17 +19,34 @@ public class ClientObfuscationData {
     private final Map<String, String> fieldMap = new HashMap<>();
     private final Map<String, String> methodMap = new HashMap<>();
     private final Map<String, String> tlDiscriminatorMap = new HashMap<>();
+    private final List<String> mappingMisses = new ArrayList<>();
 
     public static ClientObfuscationData fromMaps(
             Map<String, String> classes,
             Map<String, String> fields,
             Map<String, String> methods,
             Map<String, String> tlDiscriminators) {
+        return fromMaps(classes, fields, methods, tlDiscriminators, null);
+    }
+
+    public static ClientObfuscationData fromMaps(
+            Map<String, String> classes,
+            Map<String, String> fields,
+            Map<String, String> methods,
+            Map<String, String> tlDiscriminators,
+            Collection<String> misses) {
         ClientObfuscationData data = new ClientObfuscationData();
         copyValidEntries(classes, data.classMap);
         copyValidEntries(fields, data.fieldMap);
         copyValidEntries(methods, data.methodMap);
         copyValidEntries(tlDiscriminators, data.tlDiscriminatorMap);
+        if (misses != null) {
+            for (String m : misses) {
+                if (m != null && !m.isEmpty()) {
+                    data.mappingMisses.add(m);
+                }
+            }
+        }
         return data;
     }
 
@@ -53,6 +74,7 @@ public class ClientObfuscationData {
             data.parseMembers(optArray(root, "fields"), data.fieldMap);
             data.parseMembers(optArray(root, "methods"), data.methodMap);
             data.parseKeyValueArray(optArray(root, "tlDiscriminators"), "d", data.tlDiscriminatorMap);
+            data.parseStringArray(optArray(root, "misses"), data.mappingMisses);
             return data;
         } catch (Throwable t) {
             t.printStackTrace();
@@ -81,6 +103,18 @@ public class ClientObfuscationData {
             String value = optString(o, valueKey);
             if (original != null && value != null) {
                 target.put(original, value);
+            }
+        }
+    }
+
+    private void parseStringArray(JsonArray arr, List<String> target) {
+        if (arr == null) return;
+        for (JsonElement el : arr) {
+            if (el != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isString()) {
+                String s = el.getAsString();
+                if (!s.isEmpty()) {
+                    target.add(s);
+                }
             }
         }
     }
@@ -130,5 +164,13 @@ public class ClientObfuscationData {
 
     public int getTlDiscriminatorCount() {
         return tlDiscriminatorMap.size();
+    }
+
+    public List<String> getMappingMisses() {
+        return Collections.unmodifiableList(new ArrayList<>(mappingMisses));
+    }
+
+    public int getMappingMissCount() {
+        return mappingMisses.size();
     }
 }

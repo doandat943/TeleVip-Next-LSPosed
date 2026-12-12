@@ -7,8 +7,12 @@ import com.magiii.televipnext.utils.Utils;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -16,6 +20,9 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 
 public class ClassLoad {
 
+    private static final int MAX_RUNTIME_MISSES = 128;
+    private static final Set<String> RUNTIME_CLASS_MISSES =
+            Collections.synchronizedSet(new LinkedHashSet<>());
     private static final Map<ClassLoader, Map<String, Class<?>>> cache =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile ClassLoader primaryLoader;
@@ -31,6 +38,16 @@ public class ClassLoad {
             sentinel = ClassLoad.class.getDeclaredField("cache");
         } catch (Throwable ignored) {}
         MISSING_DISC_FIELD = sentinel;
+    }
+
+    public static List<String> getRuntimeMissesSnapshot() {
+        synchronized (RUNTIME_CLASS_MISSES) {
+            return new ArrayList<>(RUNTIME_CLASS_MISSES);
+        }
+    }
+
+    public static void clearRuntimeMissesForTest() {
+        RUNTIME_CLASS_MISSES.clear();
     }
 
     public static Class<?> getClass(String name) {
@@ -61,11 +78,22 @@ public class ClassLoad {
 
             if (cls != null) {
                 loaderCache.put(resolved, cls);
-            } else if (log) {
-                if (name.equals(resolved)) {
-                    Logger.w("Not found " + name + " " + Utils.issue);
-                } else {
-                    Logger.w("Not found " + name + ", " + resolved + " " + Utils.issue);
+            } else {
+                if (log || !name.equals(resolved)) {
+                    synchronized (RUNTIME_CLASS_MISSES) {
+                        if (RUNTIME_CLASS_MISSES.size() < MAX_RUNTIME_MISSES) {
+                            RUNTIME_CLASS_MISSES.add(!name.equals(resolved)
+                                    ? ("C:" + name + " -> " + resolved)
+                                    : ("C:" + name));
+                        }
+                    }
+                }
+                if (log) {
+                    if (name.equals(resolved)) {
+                        Logger.w("Not found " + name + " " + Utils.issue);
+                    } else {
+                        Logger.w("Not found " + name + ", " + resolved + " " + Utils.issue);
+                    }
                 }
             }
 

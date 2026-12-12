@@ -8,6 +8,8 @@ import android.os.Environment;
 import android.util.DisplayMetrics;
 
 import com.magiii.televipnext.clients.ClientManager;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.updater.BuildIdentity;
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
@@ -97,6 +99,7 @@ public final class DiagnosticReportBuilder {
         public final List<String> nativeFeatures;
         public final List<String> breadcrumbs;
         public final List<String> recentLogs;
+        public final List<String> mappingMisses;
 
         public EnvironmentSnapshot(
                 String moduleVersion,
@@ -119,6 +122,35 @@ public final class DiagnosticReportBuilder {
                 List<String> nativeFeatures,
                 List<String> breadcrumbs,
                 List<String> recentLogs) {
+            this(moduleVersion, xposedBackend, uptimeSummary, clientName, clientPackage,
+                    clientVersion, clientCompatSummary, mappingSummary, androidVersion, abi,
+                    memorySummary, displaySummary, uiSummary, uiLanguage, allowNativeClientFeatures,
+                    storageSummary, activeFeatures, nativeFeatures, breadcrumbs, recentLogs,
+                    Collections.emptyList());
+        }
+
+        public EnvironmentSnapshot(
+                String moduleVersion,
+                String xposedBackend,
+                String uptimeSummary,
+                String clientName,
+                String clientPackage,
+                String clientVersion,
+                String clientCompatSummary,
+                String mappingSummary,
+                String androidVersion,
+                String abi,
+                String memorySummary,
+                String displaySummary,
+                String uiSummary,
+                String uiLanguage,
+                boolean allowNativeClientFeatures,
+                String storageSummary,
+                List<String> activeFeatures,
+                List<String> nativeFeatures,
+                List<String> breadcrumbs,
+                List<String> recentLogs,
+                List<String> mappingMisses) {
             this.moduleVersion = safe(moduleVersion);
             this.xposedBackend = safe(xposedBackend);
             this.uptimeSummary = safe(uptimeSummary);
@@ -139,6 +171,7 @@ public final class DiagnosticReportBuilder {
             this.nativeFeatures = unmodifiableCopy(nativeFeatures);
             this.breadcrumbs = unmodifiableCopy(breadcrumbs);
             this.recentLogs = unmodifiableCopy(recentLogs);
+            this.mappingMisses = unmodifiableCopy(mappingMisses);
         }
 
         public String formatSystemSummary() {
@@ -206,13 +239,15 @@ public final class DiagnosticReportBuilder {
         List<String> breadcrumbs = buf.getBreadcrumbs();
         List<String> logs = buf.getEntries();
 
+        List<String> mappingMisses = collectMappingMisses();
+
         return new EnvironmentSnapshot(
                 modVer, backend, uptime,
                 clientName, pkg, clientVer, compatSummary,
                 mappingSummary,
                 androidVer, abi, memorySummary, displaySummary,
                 uiSummary, lang, allowNative, storageSummary,
-                activeFeatures, nativeFeatures, breadcrumbs, logs);
+                activeFeatures, nativeFeatures, breadcrumbs, logs, mappingMisses);
     }
 
     /**
@@ -274,6 +309,19 @@ public final class DiagnosticReportBuilder {
             sb.append("\n[Session Breadcrumbs (").append(snap.breadcrumbs.size()).append(")]\n");
             for (String crumb : snap.breadcrumbs) {
                 sb.append("  • ").append(redactSensitiveText(crumb)).append('\n');
+            }
+        }
+
+        if (!snap.mappingMisses.isEmpty()) {
+            int totalMisses = snap.mappingMisses.size();
+            int cap = 60;
+            sb.append("\n[DEX Mapping Misses (").append(totalMisses).append(")]\n");
+            int limit = Math.min(totalMisses, cap);
+            for (int i = 0; i < limit; i++) {
+                sb.append("  • ").append(snap.mappingMisses.get(i)).append('\n');
+            }
+            if (totalMisses > cap) {
+                sb.append("  • ... (+").append(totalMisses - cap).append(" more)\n");
             }
         }
 
@@ -558,7 +606,30 @@ public final class DiagnosticReportBuilder {
         }
     }
 
+    private static List<String> collectMappingMisses() {
+        Set<String> all = new LinkedHashSet<>();
+        try {
+            ClientObfuscationData data = ObfuscationManager.current();
+            if (data != null) {
+                all.addAll(data.getMappingMisses());
+            }
+        } catch (Throwable ignored) {}
+        try {
+            all.addAll(ClassLoad.getRuntimeMissesSnapshot());
+        } catch (Throwable ignored) {}
+        try {
+            all.addAll(MappedReflect.getRuntimeMissesSnapshot());
+        } catch (Throwable ignored) {}
+        return all.isEmpty() ? Collections.emptyList() : new ArrayList<>(all);
+    }
+
     private static String resolveMappingSummary() {
+        int runtimeMissCount = 0;
+        try {
+            runtimeMissCount = ClassLoad.getRuntimeMissesSnapshot().size()
+                    + MappedReflect.getRuntimeMissesSnapshot().size();
+        } catch (Throwable ignored) {}
+
         try {
             ClientObfuscationData data = ObfuscationManager.current();
             if (data != null) {
@@ -568,6 +639,8 @@ public final class DiagnosticReportBuilder {
                         .append(", F:").append(data.getFieldCount());
                 int tl = data.getTlDiscriminatorCount();
                 if (tl > 0) sb.append(", TL:").append(tl);
+                int misses = data.getMappingMissCount() + runtimeMissCount;
+                if (misses > 0) sb.append(", Miss:").append(misses);
                 sb.append(')');
                 return sb.toString();
             }
@@ -575,10 +648,12 @@ public final class DiagnosticReportBuilder {
 
         ClientManager.Client currentClient = ClientManager.getCurrent();
         if (currentClient != null && currentClient.getResolverClass() != null) {
-            return "Static (" + currentClient.getResolverClass().getSimpleName() + ")";
+            return "Static (" + currentClient.getResolverClass().getSimpleName()
+                    + (runtimeMissCount > 0 ? (", Miss:" + runtimeMissCount) : "") + ")";
         }
 
-        return "Direct (unobfuscated)";
+        return "Direct (unobfuscated)"
+                + (runtimeMissCount > 0 ? (" (Miss:" + runtimeMissCount + ")") : "");
     }
 
     private static String resolveMemorySummary() {

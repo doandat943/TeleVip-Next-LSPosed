@@ -4,7 +4,9 @@ package com.magiii.televipnext.obfuscate.auto;
 import com.magiii.televipnext.obfuscate.MappingKeys;
 
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Shared mapping state and DEX helper utilities used by AutoMappingResolver collaborators.
@@ -15,6 +17,7 @@ final class MappingContext {
     final Map<String, String> fieldMap;
     final Map<String, String> methodMap;
     final Map<String, String> tlDiscriminatorMap;
+    final Set<String> missedSymbols = new LinkedHashSet<>();
 
     MappingContext(Map<String, String> classMap, Map<String, String> fieldMap, Map<String, String> methodMap) {
         this(classMap, fieldMap, methodMap, new HashMap<>());
@@ -31,21 +34,44 @@ final class MappingContext {
         this.tlDiscriminatorMap = tlDiscriminatorMap != null ? tlDiscriminatorMap : new HashMap<>();
     }
 
+    void recordMiss(String symbol) {
+        if (symbol != null && !symbol.isEmpty()) {
+            missedSymbols.add(symbol);
+        }
+    }
+
     void addClass(String original, String resolvedDesc) {
-        if (original != null && resolvedDesc != null) {
+        if (original == null) return;
+        String missKey = "C:" + original;
+        if (resolvedDesc != null) {
             classMap.put(original, DexScanner.descToJava(resolvedDesc));
+            missedSymbols.remove(missKey);
+        } else {
+            recordMiss(missKey);
         }
     }
 
     void addMethod(String simpleClass, String originalMethod, String resolvedMethod) {
-        if (simpleClass != null && originalMethod != null && resolvedMethod != null) {
-            methodMap.put(MappingKeys.memberKey(simpleClass, originalMethod), resolvedMethod);
+        if (simpleClass == null || originalMethod == null) return;
+        String key = MappingKeys.memberKey(simpleClass, originalMethod);
+        String missKey = "M:" + key;
+        if (resolvedMethod != null) {
+            methodMap.put(key, resolvedMethod);
+            missedSymbols.remove(missKey);
+        } else {
+            recordMiss(missKey);
         }
     }
 
     void addField(String simpleClass, String originalField, String resolvedField) {
-        if (simpleClass != null && originalField != null && resolvedField != null) {
-            fieldMap.put(MappingKeys.memberKey(simpleClass, originalField), resolvedField);
+        if (simpleClass == null || originalField == null) return;
+        String key = MappingKeys.memberKey(simpleClass, originalField);
+        String missKey = "F:" + key;
+        if (resolvedField != null) {
+            fieldMap.put(key, resolvedField);
+            missedSymbols.remove(missKey);
+        } else {
+            recordMiss(missKey);
         }
     }
 

@@ -13,8 +13,10 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class AutoMappingResolver {
 
@@ -28,6 +30,7 @@ public class AutoMappingResolver {
     private final Map<String, String> fieldMap = new HashMap<>();
     private final Map<String, String> methodMap = new HashMap<>();
     private final Map<String, String> tlDiscriminatorMap = new HashMap<>();
+    private final Set<String> mappingMisses = new LinkedHashSet<>();
 
     public static ClientObfuscationData resolveOrLoadCache(Context context, String sourceDir, ClassLoader classLoader) {
         if (context == null || sourceDir == null) return null;
@@ -105,7 +108,9 @@ public class AutoMappingResolver {
         DexScanner scanner = new DexScanner(apkPaths);
         MappingContext ctx = new MappingContext(classMap, fieldMap, methodMap, tlDiscriminatorMap);
         CoreMappingResolver.resolveAll(ctx, scanner, classLoader);
-        return ClientObfuscationData.fromMaps(classMap, fieldMap, methodMap, tlDiscriminatorMap);
+        mappingMisses.clear();
+        mappingMisses.addAll(ctx.missedSymbols);
+        return ClientObfuscationData.fromMaps(classMap, fieldMap, methodMap, tlDiscriminatorMap, mappingMisses);
     }
 
     private String serializeToJson() throws Exception {
@@ -147,6 +152,13 @@ public class AutoMappingResolver {
         root.put("fields", fldArr);
         root.put("methods", mthArr);
         root.put("tlDiscriminators", discArr);
+        if (!mappingMisses.isEmpty()) {
+            JSONArray missArr = new JSONArray();
+            for (String m : mappingMisses) {
+                missArr.put(m);
+            }
+            root.put("misses", missArr);
+        }
         return root.toString();
     }
 }

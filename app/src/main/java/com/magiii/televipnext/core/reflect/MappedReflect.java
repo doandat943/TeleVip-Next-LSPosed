@@ -6,6 +6,11 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -17,12 +22,34 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class MappedReflect {
 
+    private static final int MAX_RUNTIME_MISSES = 128;
+    private static final Set<String> RUNTIME_MEMBER_MISSES =
+            Collections.synchronizedSet(new LinkedHashSet<>());
     private static final Object MISSING_SENTINEL = new Object();
     private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, Object>> FIELD_CACHE =
             new ConcurrentHashMap<>();
     private static volatile Object cachedMappingRef;
 
     private MappedReflect() {}
+
+    public static List<String> getRuntimeMissesSnapshot() {
+        synchronized (RUNTIME_MEMBER_MISSES) {
+            return new ArrayList<>(RUNTIME_MEMBER_MISSES);
+        }
+    }
+
+    public static void clearRuntimeMissesForTest() {
+        RUNTIME_MEMBER_MISSES.clear();
+    }
+
+    private static void recordRuntimeMiss(String prefix, String classKey, String memberName) {
+        if (classKey == null || classKey.isEmpty() || memberName == null || memberName.isEmpty()) return;
+        synchronized (RUNTIME_MEMBER_MISSES) {
+            if (RUNTIME_MEMBER_MISSES.size() < MAX_RUNTIME_MISSES) {
+                RUNTIME_MEMBER_MISSES.add(prefix + classKey + "#" + memberName);
+            }
+        }
+    }
 
     public static void clearCaches() {
         FIELD_CACHE.clear();
@@ -63,6 +90,9 @@ public final class MappedReflect {
         }
         if (resolved == null && !rawFieldName.equals(mapped)) {
             resolved = ReflectHelper.findFieldIfExists(clazz, rawFieldName);
+        }
+        if (resolved == null && classKey != null) {
+            recordRuntimeMiss("F:", classKey, rawFieldName);
         }
         perClass.putIfAbsent(cacheKey, resolved != null ? resolved : MISSING_SENTINEL);
         return resolved;
@@ -245,7 +275,11 @@ public final class MappedReflect {
             if (m != null) return m;
         }
         if (!rawMethodName.equals(mapped)) {
-            return ReflectHelper.findMethodExactIfExists(clazz, rawMethodName, parameterTypes);
+            Method fallback = ReflectHelper.findMethodExactIfExists(clazz, rawMethodName, parameterTypes);
+            if (fallback != null) return fallback;
+        }
+        if (classKey != null) {
+            recordRuntimeMiss("M:", classKey, rawMethodName);
         }
         return null;
     }

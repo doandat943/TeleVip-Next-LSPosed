@@ -1,5 +1,6 @@
 package com.magiii.televipnext.logging;
 
+import com.magiii.televipnext.obfuscate.struct.ClientObfuscationData;
 import com.magiii.televipnext.xposed.XposedCompat;
 
 import org.junit.Rule;
@@ -254,5 +255,32 @@ public class BugReportDiagnosticsTest {
 
         File[] remaining = dir.listFiles((d, name) -> name.startsWith("TeleVipNext_BugReport_") && name.endsWith(".txt"));
         assertTrue(remaining != null && remaining.length == 5);
+    }
+
+    @Test
+    public void mappingMissesRoundTripAndAppearInDiagnosticReport() {
+        ClientObfuscationData parsed = ClientObfuscationData.parse(
+                "{\"classes\":[{\"o\":\"a.b.C\",\"r\":\"x.y\"}],"
+                        + "\"fields\":[],"
+                        + "\"methods\":[],"
+                        + "\"tlDiscriminators\":[],"
+                        + "\"misses\":[\"M:ChatActivity#missingMethod\",\"F:User#missingField\"]}");
+        assertTrue(parsed != null);
+        assertEquals(2, parsed.getMappingMissCount());
+        assertEquals(Arrays.asList("M:ChatActivity#missingMethod", "F:User#missingField"),
+                parsed.getMappingMisses());
+
+        DiagnosticReportBuilder.EnvironmentSnapshot snap = new DiagnosticReportBuilder.EnvironmentSnapshot(
+                "v1.5.2", "LSPosed", "1m", "Telegram", "org.telegram.messenger", "v13.4.6",
+                "Tested OK", "AutoMapping (C:50, M:120, F:90, Miss:2)",
+                "Android 15 (API 35)", "arm64-v8a", "Heap 30/256 MB", "412x915 dp",
+                "Clean · Dark · Lang: en", "en", false, "",
+                Collections.emptyList(), Collections.emptyList(), Collections.emptyList(),
+                Collections.emptyList(), parsed.getMappingMisses());
+        String report = DiagnosticReportBuilder.buildFullReport(snap, false, false);
+        assertTrue(report.contains("AutoMapping (C:50, M:120, F:90, Miss:2)"));
+        assertTrue(report.contains("[DEX Mapping Misses (2)]"));
+        assertTrue(report.contains("M:ChatActivity#missingMethod"));
+        assertTrue(report.contains("F:User#missingField"));
     }
 }
