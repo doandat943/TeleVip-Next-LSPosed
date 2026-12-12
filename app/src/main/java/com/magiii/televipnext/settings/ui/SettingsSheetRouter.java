@@ -475,20 +475,32 @@ final class SettingsSheetRouter {
         } else if (Keys.PrivacyProtectionSettings.equals(headerKey)) {
             bgColor = Color.rgb(88, 86, 214);
             iconType = UiDesign.ICON_VAULT;
+        } else if (Keys.AdsRestrictionsSettings.equals(headerKey)) {
+            bgColor = Color.rgb(244, 63, 94);
+            iconType = UiDesign.ICON_SPARKLES;
         } else if (Keys.MessagesSettings.equals(headerKey)) {
             bgColor = Color.rgb(52, 199, 89);
             iconType = UiDesign.ICON_MESSAGES;
-        } else if (Keys.SendingInteractionSettings.equals(headerKey)) {
-            bgColor = Color.rgb(14, 165, 233);
-            iconType = UiDesign.ICON_TELEGRAM;
         } else if (Keys.MediaSettings.equals(headerKey)) {
             bgColor = Color.rgb(255, 77, 126);
             iconType = UiDesign.ICON_MEDIA;
-        } else if (Keys.DisplayFormattingSettings.equals(headerKey)) {
-            bgColor = Color.rgb(42, 196, 155);
+        } else if (Keys.SendingInteractionSettings.equals(headerKey)) {
+            bgColor = Color.rgb(14, 165, 233);
+            iconType = UiDesign.ICON_TELEGRAM;
+        } else if (Keys.FiltersAutomationSettings.equals(headerKey)) {
+            bgColor = Color.rgb(168, 85, 247);
+            iconType = UiDesign.ICON_SPARKLES;
+        } else if (Keys.NotificationsMuteSettings.equals(headerKey)) {
+            bgColor = Color.rgb(245, 158, 11);
             iconType = UiDesign.ICON_UI;
         } else if (Keys.InterfaceLayoutSettings.equals(headerKey)) {
             bgColor = Color.rgb(175, 82, 222);
+            iconType = UiDesign.ICON_UI;
+        } else if (Keys.DisplayFormattingSettings.equals(headerKey)) {
+            bgColor = Color.rgb(42, 196, 155);
+            iconType = UiDesign.ICON_PALETTE;
+        } else if (Keys.NavigationShortcutsSettings.equals(headerKey)) {
+            bgColor = Color.rgb(59, 130, 246);
             iconType = UiDesign.ICON_STORIES;
         } else if (Keys.ConnectionsSettings.equals(headerKey)) {
             bgColor = Color.rgb(14, 165, 233);
@@ -498,7 +510,7 @@ final class SettingsSheetRouter {
             iconType = UiDesign.ICON_PREMIUM;
         } else {
             bgColor = Color.rgb(255, 138, 52);
-            iconType = UiDesign.ICON_SPARKLES;
+            iconType = UiDesign.ICON_BUG;
         }
         return UiDesign.UiIcons.badgeDrawable(p, bgColor, r, iconType, ContrastGuard.bestOnColor(bgColor));
     }

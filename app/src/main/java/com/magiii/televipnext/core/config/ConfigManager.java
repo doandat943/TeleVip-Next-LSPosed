@@ -301,9 +301,6 @@ public class ConfigManager {
         // =====================================================================
         built.add(new ConfigItem(ConfigItem.HEADER, Keys.PrivacyProtectionSettings));
 
-        privacyShield = new ConfigItem(ConfigItem.TEXT, Keys.PrivacyShield, PrivacyShieldConfig.isEnabled(), PrivacyShieldHooks::init);
-        built.add(privacyShield);
-
         hiddenChatsVault = new ConfigItem(ConfigItem.TEXT, Keys.HiddenChatsVault, HiddenChatsConfig.isEnabled(), HiddenChatsHooks::init);
         if (!HiddenChatsConfig.isStealthHiddenInSettings()) {
             built.add(hiddenChatsVault);
@@ -312,8 +309,21 @@ public class ConfigManager {
         hidePhone = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.HidePhone, false, HidePhone::init));
         built.add(hidePhone);
 
+        privacyShield = new ConfigItem(ConfigItem.TEXT, Keys.PrivacyShield, PrivacyShieldConfig.isEnabled(), PrivacyShieldHooks::init);
+        built.add(privacyShield);
+
         cleanTrackingLinks = new ConfigItem(ConfigItem.TEXT, Keys.CleanTrackingLinks, CleanLinksConfig.isEnabled(), CleanLinksHooks::init);
         built.add(cleanTrackingLinks);
+
+        disableAppLogging = new ConfigItem(ConfigItem.SWITCH, Keys.DisableAppLogging, true,
+                ConfigPreferences.getBoolean(Keys.DisableAppLogging), DisableAppLogging::init);
+        built.add(disableAppLogging);
+        built.add(divider);
+
+        // =====================================================================
+        // TAB 0 — PRIVACY: Ads & Restrictions
+        // =====================================================================
+        built.add(new ConfigItem(ConfigItem.HEADER, Keys.AdsRestrictionsSettings));
 
         List<ConfigItem> childrenBlockAds = new ArrayList<>();
         hideSponsoredAds = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideSponsoredAds,
@@ -336,14 +346,10 @@ public class ConfigManager {
         bypassPlayStoreRestrictions = new ConfigItem(ConfigItem.SWITCH, Keys.BypassPlayStoreRestrictions,
                 ConfigPreferences.getBoolean(Keys.BypassPlayStoreRestrictions), BypassRestrictionsHook::init);
         built.add(bypassPlayStoreRestrictions);
-
-        disableAppLogging = new ConfigItem(ConfigItem.SWITCH, Keys.DisableAppLogging, true,
-                ConfigPreferences.getBoolean(Keys.DisableAppLogging), DisableAppLogging::init);
-        built.add(disableAppLogging);
         built.add(divider);
 
         // =====================================================================
-        // TAB 1 — CHATS: Messages
+        // TAB 1 — CHATS: Messages & History
         // =====================================================================
         built.add(new ConfigItem(ConfigItem.HEADER, Keys.MessagesSettings));
 
@@ -357,15 +363,11 @@ public class ConfigManager {
         saveEditsHistory = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.SaveEditsHistory, ConfigPreferences.getBoolean(Keys.SaveEditsHistory), SaveEditsHistory::init));
         built.add(saveEditsHistory);
 
-        messageFilters = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.MessageFilters, MessageFilterConfig.isEnabled(), MessageFilterHooks::init));
-        built.add(messageFilters);
-
-        filterZalgoText = new ConfigItem(ConfigItem.SWITCH, Keys.FilterZalgoText,
-                ConfigPreferences.getBoolean(Keys.FilterZalgoText), ZalgoFilterHooks::init);
-        built.add(filterZalgoText);
-
         translatorProvider = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.TranslatorProvider, TranslatorConfig.isEnabled(), TranslatorHooks::init));
         built.add(translatorProvider);
+
+        revealSpoilers = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.RevealSpoilers, ConfigPreferences.getBoolean(Keys.RevealSpoilers), RevealSpoilers::init));
+        built.add(revealSpoilers);
 
         List<ConfigItem> childrenMetadata = new ArrayList<>();
         showMessageId = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowMessageID, ConfigPreferences.getBoolean(Keys.ShowMessageID), MessageTimeModifier::init));
@@ -384,44 +386,12 @@ public class ConfigManager {
         built.add(divider);
 
         // =====================================================================
-        // TAB 1 — CHATS: Sending & Interaction
-        // =====================================================================
-        built.add(new ConfigItem(ConfigItem.HEADER, Keys.SendingInteractionSettings));
-
-        built.add(bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ConfirmBeforeSending, ConfirmSendingConfig.isEnabled(), ConfirmSendingHooks::init)));
-
-        autoSplitLongMessages = new ConfigItem(ConfigItem.TEXT, Keys.AutoSplitLongMessages, AutoSplitConfig.isEnabled(), AutoSplitHooks::init);
-        built.add(autoSplitLongMessages);
-
-        built.add(new ConfigItem(ConfigItem.TEXT, Keys.MessageContextMenu, MessageMenuConfig.isEnabled(), null));
-        built.add(new ConfigItem(ConfigItem.TEXT, Keys.KeywordHighlight, KeywordHighlightConfig.isEnabled(), KeywordHighlightHooks::init));
-        built.add(new ConfigItem(ConfigItem.TEXT, Keys.AutoReply, AutoReplyConfig.isEnabled(), AutoReplyHooks::init));
-
-        autoForward = new ConfigItem(ConfigItem.TEXT, Keys.AutoForward, AutoForwardConfig.isEnabled(), AutoForwardHooks::init);
-        built.add(autoForward);
-
-        notificationGuard = new ConfigItem(ConfigItem.TEXT, Keys.NotificationGuard, NotificationGuardConfig.isEnabled(), NotificationGuardHooks::init);
-        built.add(notificationGuard);
-
-        chatUxPack = new ConfigItem(ConfigItem.TEXT, Keys.ChatUxPack, ChatUxConfig.isEnabled(), ChatUxHooks::init);
-        built.add(chatUxPack);
-
-        lockMuteToggle = new ConfigItem(ConfigItem.SWITCH, Keys.LockMuteToggle, ConfigPreferences.getBoolean(Keys.LockMuteToggle), ChatMuteGuardHooks::init);
-        built.add(lockMuteToggle);
-
-        hideBottomMuteBar = new ConfigItem(ConfigItem.SWITCH, Keys.HideBottomMuteBar, ConfigPreferences.getBoolean(Keys.HideBottomMuteBar), ChatMuteGuardHooks::init);
-        built.add(hideBottomMuteBar);
-
-        built.add(bindNative(new ConfigItem(ConfigItem.TEXT, Keys.SayWhereCopyCameFrom, CopyAttributionConfig.isEnabled(), ForwardAsCopyHelper::init)));
-
-        revealSpoilers = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.RevealSpoilers, ConfigPreferences.getBoolean(Keys.RevealSpoilers), RevealSpoilers::init));
-        built.add(revealSpoilers);
-        built.add(divider);
-
-        // =====================================================================
         // TAB 1 — CHATS: Media & Saving
         // =====================================================================
         built.add(new ConfigItem(ConfigItem.HEADER, Keys.MediaSettings));
+
+        removesContentSaving = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.RemovesContentSaving, ConfigPreferences.getBoolean(Keys.RemovesContentSaving), RemovesContentSaving::init));
+        built.add(removesContentSaving);
 
         List<ConfigItem> childrenSecretMedia = new ArrayList<>();
         preventMedia = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.PreventMedia, ConfigPreferences.getBoolean(Keys.PreventMedia), PreventMedia::init));
@@ -433,9 +403,6 @@ public class ConfigManager {
         childrenSecretMedia.add(secretMediaReportViewedKeepLocal);
         built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.SecretMediaGroup, childrenSecretMedia));
 
-        removesContentSaving = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.RemovesContentSaving, ConfigPreferences.getBoolean(Keys.RemovesContentSaving), RemovesContentSaving::init));
-        built.add(removesContentSaving);
-
         List<ConfigItem> childrenExtraSaving = new ArrayList<>();
         enableSavingStories = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.EnableSavingStories, ConfigPreferences.getBoolean(Keys.EnableSavingStories), EnableSavingStories::init));
         enableVoiceMessageSaving = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.EnableVoiceMessageSaving, ConfigPreferences.getBoolean(Keys.EnableVoiceMessageSaving), VoiceToMusicHook::init));
@@ -443,17 +410,69 @@ public class ConfigManager {
         childrenExtraSaving.add(enableVoiceMessageSaving);
         built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.ExtraMediaSavingGroup, childrenExtraSaving));
 
-        built.add(bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ShowMediaFileSize, MediaFileSizeConfig.isEnabled(), ShowMediaFileSize::init)));
-
         playbackPack = new ConfigItem(ConfigItem.TEXT, Keys.PlaybackPack, PlaybackConfig.isEnabled(), PlaybackHooks::init);
         built.add(playbackPack);
+
+        built.add(bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ShowMediaFileSize, MediaFileSizeConfig.isEnabled(), ShowMediaFileSize::init)));
 
         customStoragePath = new ConfigItem(ConfigItem.TEXT, Keys.CustomStoragePath, StoragePathConfig.isEnabled(), StoragePathHooks::init);
         built.add(customStoragePath);
         built.add(divider);
 
         // =====================================================================
-        // TAB 2 — APPEARANCE: Liquid Glass (immediately beneath App Style)
+        // TAB 1 — CHATS: Chat & Sending
+        // =====================================================================
+        built.add(new ConfigItem(ConfigItem.HEADER, Keys.SendingInteractionSettings));
+
+        built.add(bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ConfirmBeforeSending, ConfirmSendingConfig.isEnabled(), ConfirmSendingHooks::init)));
+
+        chatUxPack = new ConfigItem(ConfigItem.TEXT, Keys.ChatUxPack, ChatUxConfig.isEnabled(), ChatUxHooks::init);
+        built.add(chatUxPack);
+
+        built.add(new ConfigItem(ConfigItem.TEXT, Keys.MessageContextMenu, MessageMenuConfig.isEnabled(), null));
+        built.add(bindNative(new ConfigItem(ConfigItem.TEXT, Keys.SayWhereCopyCameFrom, CopyAttributionConfig.isEnabled(), ForwardAsCopyHelper::init)));
+
+        autoSplitLongMessages = new ConfigItem(ConfigItem.TEXT, Keys.AutoSplitLongMessages, AutoSplitConfig.isEnabled(), AutoSplitHooks::init);
+        built.add(autoSplitLongMessages);
+        built.add(divider);
+
+        // =====================================================================
+        // TAB 1 — CHATS: Filters & Automation
+        // =====================================================================
+        built.add(new ConfigItem(ConfigItem.HEADER, Keys.FiltersAutomationSettings));
+
+        messageFilters = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.MessageFilters, MessageFilterConfig.isEnabled(), MessageFilterHooks::init));
+        built.add(messageFilters);
+
+        built.add(new ConfigItem(ConfigItem.TEXT, Keys.KeywordHighlight, KeywordHighlightConfig.isEnabled(), KeywordHighlightHooks::init));
+
+        filterZalgoText = new ConfigItem(ConfigItem.SWITCH, Keys.FilterZalgoText,
+                ConfigPreferences.getBoolean(Keys.FilterZalgoText), ZalgoFilterHooks::init);
+        built.add(filterZalgoText);
+
+        built.add(new ConfigItem(ConfigItem.TEXT, Keys.AutoReply, AutoReplyConfig.isEnabled(), AutoReplyHooks::init));
+
+        autoForward = new ConfigItem(ConfigItem.TEXT, Keys.AutoForward, AutoForwardConfig.isEnabled(), AutoForwardHooks::init);
+        built.add(autoForward);
+        built.add(divider);
+
+        // =====================================================================
+        // TAB 1 — CHATS: Notifications & Mute
+        // =====================================================================
+        built.add(new ConfigItem(ConfigItem.HEADER, Keys.NotificationsMuteSettings));
+
+        notificationGuard = new ConfigItem(ConfigItem.TEXT, Keys.NotificationGuard, NotificationGuardConfig.isEnabled(), NotificationGuardHooks::init);
+        built.add(notificationGuard);
+
+        hideBottomMuteBar = new ConfigItem(ConfigItem.SWITCH, Keys.HideBottomMuteBar, ConfigPreferences.getBoolean(Keys.HideBottomMuteBar), ChatMuteGuardHooks::init);
+        built.add(hideBottomMuteBar);
+
+        lockMuteToggle = new ConfigItem(ConfigItem.SWITCH, Keys.LockMuteToggle, ConfigPreferences.getBoolean(Keys.LockMuteToggle), ChatMuteGuardHooks::init);
+        built.add(lockMuteToggle);
+        built.add(divider);
+
+        // =====================================================================
+        // TAB 2 — APPEARANCE: Liquid Glass (immediately beneath Design Studio)
         // =====================================================================
         liquidGlass = null;
         if (LiquidGlass.isSupported()) {
@@ -464,32 +483,7 @@ public class ConfigManager {
         }
 
         // =====================================================================
-        // TAB 2 — APPEARANCE: Display & Profiles
-        // =====================================================================
-        built.add(new ConfigItem(ConfigItem.HEADER, Keys.DisplayFormattingSettings));
-
-        customAppFont = new ConfigItem(ConfigItem.TEXT, Keys.CustomAppFont, true, CustomFontConfig.isEnabled(), CustomFont::init);
-        built.add(customAppFont);
-
-        showUserID = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowUserID, ConfigPreferences.getBoolean(Keys.ShowUserID), ShowProfileIdDc::init));
-        built.add(showUserID);
-
-        profileIdAtTop = new ConfigItem(ConfigItem.SWITCH, Keys.ProfileIdAtTop,
-                !ConfigPreferences.contains(Keys.ProfileIdAtTop) || ConfigPreferences.getBoolean(Keys.ProfileIdAtTop),
-                ShowProfileIdDc::init);
-        built.add(profileIdAtTop);
-
-        built.add(new ConfigItem(ConfigItem.TEXT, Keys.PeerBadges, PeerBadgesConfig.isEnabled(), PeerBadges::init));
-
-        disableNumberRounding = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNumberRounding, "5.3K -> 5300", ConfigPreferences.getBoolean(Keys.DisableNumberRounding), DisableNumberRounding::init));
-        built.add(disableNumberRounding);
-
-        customCalendar = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.Calendar, true, true, HijriDate::init));
-        built.add(customCalendar);
-        built.add(divider);
-
-        // =====================================================================
-        // TAB 2 — APPEARANCE: Interface & Navigation
+        // TAB 2 — APPEARANCE: Chat List & Layout
         // =====================================================================
         built.add(new ConfigItem(ConfigItem.HEADER, Keys.InterfaceLayoutSettings));
 
@@ -517,6 +511,48 @@ public class ConfigManager {
         childrenHideStories.add(disableStoriesPosting);
         built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.HideStoriesGroup, childrenHideStories));
 
+        hideNewChatButton = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideNewChatButton,
+                ConfigPreferences.getBoolean(Keys.HideNewChatButton), HideNewChatButton::init));
+        built.add(hideNewChatButton);
+
+        hideStoryCameraFab = new ConfigItem(ConfigItem.SWITCH, Keys.HideStoryCameraFab,
+                ConfigPreferences.getBoolean(Keys.HideStoryCameraFab), HideNewChatButton::init);
+        built.add(hideStoryCameraFab);
+
+        hidePinnedMessages = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HidePinnedMessages, ConfigPreferences.getBoolean(Keys.HidePinnedMessages), HidePinnedMessages::init));
+        built.add(hidePinnedMessages);
+        built.add(divider);
+
+        // =====================================================================
+        // TAB 2 — APPEARANCE: Display & Profiles
+        // =====================================================================
+        built.add(new ConfigItem(ConfigItem.HEADER, Keys.DisplayFormattingSettings));
+
+        customAppFont = new ConfigItem(ConfigItem.TEXT, Keys.CustomAppFont, true, CustomFontConfig.isEnabled(), CustomFont::init);
+        built.add(customAppFont);
+
+        showUserID = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowUserID, ConfigPreferences.getBoolean(Keys.ShowUserID), ShowProfileIdDc::init));
+        built.add(showUserID);
+
+        profileIdAtTop = new ConfigItem(ConfigItem.SWITCH, Keys.ProfileIdAtTop,
+                !ConfigPreferences.contains(Keys.ProfileIdAtTop) || ConfigPreferences.getBoolean(Keys.ProfileIdAtTop),
+                ShowProfileIdDc::init);
+        built.add(profileIdAtTop);
+
+        built.add(new ConfigItem(ConfigItem.TEXT, Keys.PeerBadges, PeerBadgesConfig.isEnabled(), PeerBadges::init));
+
+        disableNumberRounding = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNumberRounding, "5.3K -> 5300", ConfigPreferences.getBoolean(Keys.DisableNumberRounding), DisableNumberRounding::init));
+        built.add(disableNumberRounding);
+
+        customCalendar = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.Calendar, true, true, HijriDate::init));
+        built.add(customCalendar);
+        built.add(divider);
+
+        // =====================================================================
+        // TAB 2 — APPEARANCE: Navigation & Shortcuts
+        // =====================================================================
+        built.add(new ConfigItem(ConfigItem.HEADER, Keys.NavigationShortcutsSettings));
+
         List<ConfigItem> childrenGestures = new ArrayList<>();
         disableChannelSwipeBack = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableChannelSwipeBack, ConfigPreferences.getBoolean(Keys.DisableChannelSwipeBack), DisableChannelSwipeBack::init));
         disableProfileSwipeBack = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableProfileSwipeBack, ConfigPreferences.getBoolean(Keys.DisableProfileSwipeBack), DisableProfileSwipeBack::init));
@@ -529,21 +565,10 @@ public class ConfigManager {
         childrenGestures.add(disablePredictiveBack);
         built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.DisableGesturesGroup, childrenGestures));
 
-        hideNewChatButton = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideNewChatButton,
-                ConfigPreferences.getBoolean(Keys.HideNewChatButton), HideNewChatButton::init));
-        built.add(hideNewChatButton);
-
-        hideStoryCameraFab = new ConfigItem(ConfigItem.SWITCH, Keys.HideStoryCameraFab,
-                ConfigPreferences.getBoolean(Keys.HideStoryCameraFab), HideNewChatButton::init);
-        built.add(hideStoryCameraFab);
-
         quickSettingsInMainMenu = new ConfigItem(ConfigItem.SWITCH, Keys.QuickSettingsInMainMenu,
                 !ConfigPreferences.contains(Keys.QuickSettingsInMainMenu) || ConfigPreferences.getBoolean(Keys.QuickSettingsInMainMenu),
                 HideBottomBarTabs::init);
         built.add(quickSettingsInMainMenu);
-
-        hidePinnedMessages = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HidePinnedMessages, ConfigPreferences.getBoolean(Keys.HidePinnedMessages), HidePinnedMessages::init));
-        built.add(hidePinnedMessages);
 
         alwaysShowProxy = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.AlwaysShowProxy, false, AlwaysShowProxy::init));
         built.add(alwaysShowProxy);
@@ -554,7 +579,7 @@ public class ConfigManager {
         built.add(divider);
 
         // =====================================================================
-        // TAB 3 — TOOLS: Connections
+        // TAB 3 — TOOLS: Speed & Network
         // =====================================================================
         built.add(new ConfigItem(ConfigItem.HEADER, Keys.ConnectionsSettings));
 
@@ -584,7 +609,7 @@ public class ConfigManager {
         built.add(divider);
 
         // =====================================================================
-        // TAB 3 — TOOLS: Telegram Premium
+        // TAB 3 — TOOLS: Local Premium
         // =====================================================================
         built.add(new ConfigItem(ConfigItem.HEADER, Keys.PremiumSettings));
 
@@ -599,13 +624,13 @@ public class ConfigManager {
                 ConfigPreferences.getBoolean(Keys.LocalPremiumServerGuard), LocalPremiumServerGuard::init);
         built.add(localPremiumServerGuard);
 
-        customDefaultFolder = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.CustomDefaultFolder,
-                ConfigPreferences.getBoolean(Keys.CustomDefaultFolder), LocalFolderOrder::init));
-        built.add(customDefaultFolder);
-
         unlimitedPinnedChats = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.UnlimitedPinnedChats,
                 ConfigPreferences.getBoolean(Keys.UnlimitedPinnedChats), LocalPinnedChats::init));
         built.add(unlimitedPinnedChats);
+
+        customDefaultFolder = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.CustomDefaultFolder,
+                ConfigPreferences.getBoolean(Keys.CustomDefaultFolder), LocalFolderOrder::init));
+        built.add(customDefaultFolder);
         built.add(divider);
 
         // =====================================================================
@@ -613,20 +638,19 @@ public class ConfigManager {
         // =====================================================================
         built.add(new ConfigItem(ConfigItem.HEADER, Keys.SystemFixesSettings));
 
-        pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, true,
-                ConfigPreferences.getBoolean(Keys.PauseTeleVipHooks), null);
-        built.add(pauseTeleVipHooks);
-
         hideUpdateApp = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideUpdateApp, true, ConfigPreferences.getBoolean(Keys.HideUpdateApp), HideUpdateApp::init));
-        suppressLanguagePopup = new ConfigItem(ConfigItem.SWITCH, Keys.SuppressLanguagePopup,
-                ConfigPreferences.getBoolean(Keys.SuppressLanguagePopup), SuppressLanguagePopup::init);
         fixStuckMentions = new ConfigItem(ConfigItem.SWITCH, Keys.FixStuckMentions,
                 ConfigPreferences.getBoolean(Keys.FixStuckMentions), FixStuckMentions::init);
         fixTLError = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.FixTLError, ConfigPreferences.getBoolean(Keys.FixTLError), FixTLError::init));
+        suppressLanguagePopup = new ConfigItem(ConfigItem.SWITCH, Keys.SuppressLanguagePopup,
+                ConfigPreferences.getBoolean(Keys.SuppressLanguagePopup), SuppressLanguagePopup::init);
+        pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, true,
+                ConfigPreferences.getBoolean(Keys.PauseTeleVipHooks), null);
         built.add(hideUpdateApp);
-        built.add(suppressLanguagePopup);
         built.add(fixStuckMentions);
         built.add(fixTLError);
+        built.add(suppressLanguagePopup);
+        built.add(pauseTeleVipHooks);
         built.add(divider);
 
         // Ensure auto-update check defaults to enabled (controlled in Credits sheet)

@@ -34,13 +34,17 @@ public final class CoreFeatureCatalog {
         Map<String, FeatureSpec.Tab> tabs = new LinkedHashMap<>();
         tabs.put(Keys.GhostModeSettings, FeatureSpec.Tab.PRIVACY);
         tabs.put(Keys.PrivacyProtectionSettings, FeatureSpec.Tab.PRIVACY);
+        tabs.put(Keys.AdsRestrictionsSettings, FeatureSpec.Tab.PRIVACY);
         tabs.put(Keys.MessagesSettings, FeatureSpec.Tab.CHATS);
-        tabs.put(Keys.SendingInteractionSettings, FeatureSpec.Tab.CHATS);
         tabs.put(Keys.MediaSettings, FeatureSpec.Tab.CHATS);
+        tabs.put(Keys.SendingInteractionSettings, FeatureSpec.Tab.CHATS);
+        tabs.put(Keys.FiltersAutomationSettings, FeatureSpec.Tab.CHATS);
+        tabs.put(Keys.NotificationsMuteSettings, FeatureSpec.Tab.CHATS);
         tabs.put(Keys.DesignStudioTitle, FeatureSpec.Tab.APPEARANCE);
         tabs.put(Keys.LiquidGlassSettings, FeatureSpec.Tab.APPEARANCE);
-        tabs.put(Keys.DisplayFormattingSettings, FeatureSpec.Tab.APPEARANCE);
         tabs.put(Keys.InterfaceLayoutSettings, FeatureSpec.Tab.APPEARANCE);
+        tabs.put(Keys.DisplayFormattingSettings, FeatureSpec.Tab.APPEARANCE);
+        tabs.put(Keys.NavigationShortcutsSettings, FeatureSpec.Tab.APPEARANCE);
         tabs.put(Keys.ConnectionsSettings, FeatureSpec.Tab.TOOLS);
         tabs.put(Keys.PremiumSettings, FeatureSpec.Tab.TOOLS);
         tabs.put(Keys.SystemFixesSettings, FeatureSpec.Tab.TOOLS);
@@ -67,7 +71,7 @@ public final class CoreFeatureCatalog {
                     HidePhone::refreshAll));
 
             reg.register(FeatureSpec.liveRefresh(
-                    Keys.MessageFilters, FeatureSpec.Tab.CHATS, Keys.MessagesSettings,
+                    Keys.MessageFilters, FeatureSpec.Tab.CHATS, Keys.FiltersAutomationSettings,
                     MessageFilterHooks::refreshVisibleViews));
 
             reg.register(FeatureSpec.liveRefresh(
@@ -106,11 +110,11 @@ public final class CoreFeatureCatalog {
                     HideNewChatButton::refreshAll));
 
             reg.register(FeatureSpec.liveRefresh(
-                    Keys.AlwaysShowProxy, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
+                    Keys.AlwaysShowProxy, FeatureSpec.Tab.APPEARANCE, Keys.NavigationShortcutsSettings,
                     AlwaysShowProxy::refreshAll));
 
             reg.register(FeatureSpec.liveRefresh(
-                    Keys.AlwaysShowDownloads, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
+                    Keys.AlwaysShowDownloads, FeatureSpec.Tab.APPEARANCE, Keys.NavigationShortcutsSettings,
                     AlwaysShowDownloads::refreshAll));
 
             reg.register(FeatureSpec.liveRefresh(

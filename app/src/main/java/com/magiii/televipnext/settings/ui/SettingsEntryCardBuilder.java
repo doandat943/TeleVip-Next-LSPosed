@@ -6,16 +6,13 @@ import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.core.config.SettingsTierCatalog;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
@@ -307,167 +304,6 @@ final class SettingsEntryCardBuilder {
         assembleEntryRow(host, row, iconBadge, iconLp, textCol, statusPill);
         row.setOnClickListener(v -> AiPlatformSheet.show(host.context, p, refreshStatus));
         card.addView(row);
-        return card;
-    }
-
-    static final class SettingsModeBarHandle {
-        final LinearLayout card;
-        private final TextView labelTv;
-        private final TextView simplePill;
-        private final TextView advPill;
-        private final int hiddenInTab;
-        private final float segmentRadiusPx;
-
-        SettingsModeBarHandle(
-                LinearLayout card,
-                TextView labelTv,
-                TextView simplePill,
-                TextView advPill,
-                int hiddenInTab,
-                float segmentRadiusPx) {
-            this.card = card;
-            this.labelTv = labelTv;
-            this.simplePill = simplePill;
-            this.advPill = advPill;
-            this.hiddenInTab = hiddenInTab;
-            this.segmentRadiusPx = segmentRadiusPx;
-        }
-
-        void updateState(boolean simpleMode, UiDesign.Palette p) {
-            if (p == null) return;
-            labelTv.setText(simpleMode && hiddenInTab > 0
-                    ? Translator.get(Keys.SettingsModeSimpleStatus, hiddenInTab)
-                    : Translator.get(Keys.SettingsModeLabel));
-            labelTv.setTextColor(simpleMode ? p.tokens.accentText : p.textSecondary);
-            applySegmentStyle(simplePill, p, simpleMode, segmentRadiusPx);
-            applySegmentStyle(advPill, p, !simpleMode, segmentRadiusPx);
-        }
-    }
-
-    static SettingsModeBarHandle buildSettingsModeBar(
-            SettingsActivity host,
-            UiDesign.Palette p,
-            boolean simpleMode,
-            int hiddenInTab,
-            Runnable onSelectSimple,
-            Runnable onSelectAdvanced) {
-        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
-        LinearLayout card = host.createSurfaceCard(p);
-
-        LinearLayout row = new LinearLayout(host.context);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(host.dp(14), host.dp(10), host.dp(14), host.dp(10));
-
-        TextView labelTv = new TextView(host.context);
-        labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        labelTv.setTypeface(mediumTf);
-        labelTv.setSingleLine(true);
-        labelTv.setEllipsize(TextUtils.TruncateAt.END);
-        labelTv.setGravity(Gravity.CENTER_VERTICAL | (host.isRtl ? Gravity.RIGHT : Gravity.LEFT));
-        labelTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-
-        LinearLayout segmentTrack = new LinearLayout(host.context);
-        segmentTrack.setOrientation(LinearLayout.HORIZONTAL);
-        segmentTrack.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        segmentTrack.setGravity(Gravity.CENTER_VERTICAL);
-        segmentTrack.setPadding(host.dp(3), host.dp(3), host.dp(3), host.dp(3));
-        GradientDrawable trackBg = new GradientDrawable();
-        trackBg.setColor(p.nativeMutedPillBg);
-        trackBg.setCornerRadius(host.dp(12));
-        segmentTrack.setBackground(trackBg);
-
-        float segmentRadiusPx = host.dp(9);
-        TextView simplePill = createModeSegment(host, p, Translator.get(Keys.SettingsModeSimple), mediumTf);
-        TextView advPill = createModeSegment(host, p, Translator.get(Keys.SettingsModeAdvanced), mediumTf);
-
-        simplePill.setOnClickListener(v -> {
-            if (!SettingsTierCatalog.isSimpleModeEnabled()) {
-                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                if (onSelectSimple != null) onSelectSimple.run();
-            }
-        });
-        advPill.setOnClickListener(v -> {
-            if (SettingsTierCatalog.isSimpleModeEnabled()) {
-                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                if (onSelectAdvanced != null) onSelectAdvanced.run();
-            }
-        });
-
-        LinearLayout.LayoutParams segLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        if (host.isRtl) {
-            segmentTrack.addView(advPill, segLp);
-            segmentTrack.addView(simplePill, segLp);
-        } else {
-            segmentTrack.addView(simplePill, segLp);
-            segmentTrack.addView(advPill, segLp);
-        }
-
-        LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams trackLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        if (host.isRtl) {
-            trackLp.rightMargin = host.dp(10);
-            row.addView(segmentTrack, trackLp);
-            row.addView(labelTv, labelLp);
-        } else {
-            labelLp.rightMargin = host.dp(10);
-            row.addView(labelTv, labelLp);
-            row.addView(segmentTrack, trackLp);
-        }
-
-        card.addView(row);
-        SettingsModeBarHandle handle = new SettingsModeBarHandle(
-                card, labelTv, simplePill, advPill, hiddenInTab, segmentRadiusPx);
-        handle.updateState(simpleMode, p);
-        return handle;
-    }
-
-    private static TextView createModeSegment(
-            SettingsActivity host, UiDesign.Palette p, String label, Typeface tf) {
-        TextView tv = new TextView(host.context);
-        tv.setText(label);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        tv.setTypeface(tf);
-        tv.setSingleLine(true);
-        tv.setGravity(Gravity.CENTER);
-        tv.setPadding(host.dp(12), host.dp(5), host.dp(12), host.dp(5));
-        UiDesign.attachPressScale(tv);
-        return tv;
-    }
-
-    private static void applySegmentStyle(TextView tv, UiDesign.Palette p, boolean selected, float radiusPx) {
-        tv.setTextColor(selected ? p.tokens.accentText : p.textSecondary);
-        if (selected) {
-            GradientDrawable pillBg = new GradientDrawable();
-            pillBg.setColor(p.accentSoft);
-            pillBg.setCornerRadius(radiusPx);
-            tv.setBackground(pillBg);
-        } else {
-            tv.setBackground(UiDesign.createPillRippleOverlay(p.ripple, radiusPx));
-        }
-    }
-
-    static LinearLayout buildShowAllAdvancedFooter(
-            SettingsActivity host, UiDesign.Palette p, int hiddenInTab, Runnable onSwitchAdvanced) {
-        LinearLayout card = host.createSurfaceCard(p);
-        TextView btn = new TextView(host.context);
-        btn.setText(Translator.get(Keys.SettingsModeShowAllBtn, hiddenInTab));
-        btn.setTextColor(p.tokens.accentText);
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        btn.setGravity(Gravity.CENTER);
-        btn.setPadding(host.dp(16), host.dp(13), host.dp(16), host.dp(13));
-        btn.setBackground(UiDesign.createRowRipple(p.ripple));
-        UiDesign.attachPressScale(btn);
-        btn.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            if (onSwitchAdvanced != null) onSwitchAdvanced.run();
-        });
-        card.addView(btn, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return card;
     }
 

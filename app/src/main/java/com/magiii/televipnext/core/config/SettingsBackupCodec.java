@@ -188,7 +188,6 @@ public final class SettingsBackupCodec {
 
         // UI & Appearance
         allow(Keys.DesignEngineData, ValueType.STRING, CAT_APPEARANCE);
-        allow(Keys.SettingsSimpleMode, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ChatListUx, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.ChatListUxData, ValueType.STRING, CAT_APPEARANCE);
         allow(Keys.CustomAppFont, ValueType.BOOLEAN, CAT_APPEARANCE);

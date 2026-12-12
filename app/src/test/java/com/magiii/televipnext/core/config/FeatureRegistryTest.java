@@ -55,8 +55,12 @@ public class FeatureRegistryTest {
         assertEquals(0, registry.size());
 
         assertEquals(FeatureSpec.Tab.PRIVACY.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.GhostModeSettings));
+        assertEquals(FeatureSpec.Tab.PRIVACY.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.AdsRestrictionsSettings));
         assertEquals(FeatureSpec.Tab.CHATS.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.MessagesSettings));
+        assertEquals(FeatureSpec.Tab.CHATS.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.FiltersAutomationSettings));
+        assertEquals(FeatureSpec.Tab.CHATS.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.NotificationsMuteSettings));
         assertEquals(FeatureSpec.Tab.APPEARANCE.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.DesignStudioTitle));
+        assertEquals(FeatureSpec.Tab.APPEARANCE.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.NavigationShortcutsSettings));
         assertEquals(FeatureSpec.Tab.TOOLS.index, CoreFeatureCatalog.resolveTabIndexForSection(Keys.ConnectionsSettings));
         assertEquals(FeatureSpec.Tab.TOOLS.index, CoreFeatureCatalog.resolveTabIndexForSection("UnknownSection"));
     }

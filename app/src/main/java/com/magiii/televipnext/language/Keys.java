@@ -969,9 +969,13 @@ public class Keys {
 
     // Settings Reorganization — Sections, Expandable Groups, and Ghost Options Sheet
     public static final String PrivacyProtectionSettings = "PrivacyProtectionSettings";
+    public static final String AdsRestrictionsSettings = "AdsRestrictionsSettings";
     public static final String SendingInteractionSettings = "SendingInteractionSettings";
+    public static final String FiltersAutomationSettings = "FiltersAutomationSettings";
+    public static final String NotificationsMuteSettings = "NotificationsMuteSettings";
     public static final String DisplayFormattingSettings = "DisplayFormattingSettings";
     public static final String InterfaceLayoutSettings = "InterfaceLayoutSettings";
+    public static final String NavigationShortcutsSettings = "NavigationShortcutsSettings";
     public static final String SystemFixesSettings = "SystemFixesSettings";
 
     public static final String BlockAdsGroup = "BlockAdsGroup";
@@ -1958,14 +1962,6 @@ public class Keys {
     public static final String FullExportEmpty = "FullExportEmpty";
     public static final String FullExportFailed = "FullExportFailed";
     public static final String FullExportCancelled = "FullExportCancelled";
-    public static final String SettingsSimpleMode = "settingsSimpleMode";
-    public static final String SettingsModeLabel = "SettingsModeLabel";
-    public static final String SettingsModeSimple = "SettingsModeSimple";
-    public static final String SettingsModeAdvanced = "SettingsModeAdvanced";
-    public static final String SettingsModeSimpleStatus = "SettingsModeSimpleStatus";
-    public static final String SettingsModeShowAllBtn = "SettingsModeShowAllBtn";
-    public static final String SettingsModeSwitchedSimple = "SettingsModeSwitchedSimple";
-    public static final String SettingsModeSwitchedAdvanced = "SettingsModeSwitchedAdvanced";
     public static final String LauncherSubtitle = "LauncherSubtitle";
     public static final String LauncherInstalledClients = "LauncherInstalledClients";
     public static final String LauncherOpenSettingsBtn = "LauncherOpenSettingsBtn";
