@@ -648,15 +648,21 @@ final class SettingsSheetRouter {
                     + " auto forward redirect channel group mirror rule keyword media caption sender";
         }
         if (Keys.MessageContextMenu.equals(key)) {
-            return Translator.get(Keys.MenuHubChatTools) + " "
+            return Translator.get(Keys.MenuHubTabMain) + " "
+                    + Translator.get(Keys.MenuHubChatTools) + " "
                     + Translator.get(Keys.MenuHubMessageActions) + " "
+                    + Translator.get(Keys.MenuHubMainProxy) + " "
+                    + Translator.get(Keys.ChatUxMyMessages) + " "
+                    + Translator.get(Keys.ChatUxFakeTyping) + " "
+                    + Translator.get(Keys.PlaybackViewLyrics) + " "
+                    + Translator.get(Keys.NotificationGuardDndNow) + " "
                     + Translator.get(Keys.MsgMenuDetails) + " "
                     + Translator.get(Keys.MsgMenuForwardPlainText) + " "
                     + Translator.get(Keys.MsgMenuSaveCoverArt) + " "
                     + Translator.get(Keys.MsgMenuHideForMe) + " "
                     + Translator.get(Keys.MsgMenuSendReadHere) + " "
                     + Translator.get(Keys.BookmarksTitle)
-                    + " menu hub pin tools overflow chat message details inspector json plain text forward cover art thumbnail hide native local read receipt bookmark cache";
+                    + " menu hub pin tools overflow chat list main menu dnd proxy my messages fake typing lyrics message details inspector json plain text forward cover art thumbnail hide native local read receipt bookmark cache";
         }
         if (Keys.ChatUxPack.equals(key)) {
             return Translator.get(Keys.ChatUxMentionById) + " "
@@ -665,8 +671,6 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.ChatUxDisableNextTopic) + " "
                     + Translator.get(Keys.ChatUxHideChannelShare) + " "
                     + Translator.get(Keys.ChatUxHideReactions) + " "
-                    + Translator.get(Keys.ChatUxMyMessages) + " "
-                    + Translator.get(Keys.ChatUxFakeTyping) + " "
                     + Translator.get(Keys.ChatUxDisableDoubleTapReaction) + " "
                     + Translator.get(Keys.ChatUxTurnOffReactionEffects) + " "
                     + Translator.get(Keys.ChatUxHideGreetingStickers) + " "
@@ -678,21 +682,20 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.ChatUxDefaultHideSenderForward) + " "
                     + Translator.get(Keys.ChatUxTextDirectionMenu) + " "
                     + Translator.get(Keys.SpecialContactsBtn)
-                    + " chat composer mention id paste keyboard scroll forum topic share button reactions my messages fake typing double tap effect sticker size time greeting translate bar send as rtl ltr forward crop special contacts";
+                    + " chat composer mention id paste keyboard scroll forum topic share button reactions double tap effect sticker size time greeting translate bar send as rtl ltr forward crop special contacts";
         }
         if (Keys.PlaybackPack.equals(key)) {
             return Translator.get(Keys.PlaybackVoiceOneAtATime) + " "
                     + Translator.get(Keys.PlaybackVoiceQuietLocked) + " "
                     + Translator.get(Keys.PlaybackStartVideosMuted) + " "
                     + Translator.get(Keys.PlaybackDataSaverHold) + " "
-                    + Translator.get(Keys.PlaybackLyricsLookup) + " "
                     + Translator.get(Keys.PlaybackDoubleTapSkipTitle) + " "
                     + Translator.get(Keys.PlaybackVolumeKeysKeepMuted) + " "
                     + Translator.get(Keys.PlaybackBackgroundVideo) + " "
                     + Translator.get(Keys.PlaybackVoiceFullPlayer) + " "
                     + Translator.get(Keys.PlaybackBestQualityMedia) + " "
                     + Translator.get(Keys.PlaybackSequentialDownloads)
-                    + " playback voice audio lock screen muted video background screen off pause double tap skip seek data saver lyrics lrclib volume key hd quality music player sequential download";
+                    + " playback voice audio lock screen muted video background screen off pause double tap skip seek data saver volume key hd quality music player sequential download";
         }
         if (Keys.ChatListUx.equals(key)) {
             return Translator.get(Keys.ChatListUxDisableSwipe) + " "

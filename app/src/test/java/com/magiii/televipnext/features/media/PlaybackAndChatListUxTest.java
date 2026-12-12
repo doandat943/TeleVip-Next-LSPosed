@@ -50,7 +50,7 @@ public class PlaybackAndChatListUxTest {
                 && parsed.sendBestQualityMedia && parsed.sequentialDownloadQueue
                 && parsed.backgroundVideoPlayback);
         assertEquals(5, parsed.doubleTapSkipSeconds);
-        assertEquals("On (11)", PlaybackConfig.formatSummaryLabel(parsed, "On", "Off"));
+        assertEquals("On (10)", PlaybackConfig.formatSummaryLabel(parsed, "On", "Off"));
         assertTrue(PlaybackHooks.shouldKeepVideoPlayingInBackground(parsed));
         parsed.backgroundVideoPlayback = false;
         assertFalse(PlaybackHooks.shouldKeepVideoPlayingInBackground(parsed));

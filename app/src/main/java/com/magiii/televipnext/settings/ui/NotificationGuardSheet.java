@@ -7,6 +7,7 @@ import android.graphics.Typeface;
 import android.widget.LinearLayout;
 
 import com.magiii.televipnext.features.chats.NotificationGuardConfig;
+import com.magiii.televipnext.features.chats.NotificationGuardHooks;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -69,11 +70,6 @@ final class NotificationGuardSheet {
                     Translator.get(Keys.NotificationGuardIgnoreMutedMentionsDesc),
                     () -> state.ignoreMentionsInMuted, v -> { if (v) ensureMasterEnabled.run(); state.ignoreMentionsInMuted = v; },
                     persistAndRefresh, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
-                    Translator.get(Keys.NotificationGuardShowDndMenu),
-                    Translator.get(Keys.NotificationGuardShowDndMenuDesc),
-                    () -> state.showDndInChatListMenu, v -> { if (v) ensureMasterEnabled.run(); state.showDndInChatListMenu = v; },
-                    persistAndRefresh, true);
             content.addView(optionsCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // Quick session-only Do Not Disturb toggle right inside the sheet too!
@@ -86,6 +82,7 @@ final class NotificationGuardSheet {
                     NotificationGuardConfig::isDndActive,
                     v -> {
                         NotificationGuardConfig.setDndActive(v);
+                        if (v) NotificationGuardHooks.init();
                         if (onChanged != null) onChanged.run();
                     },
                     null, true);

@@ -96,6 +96,17 @@ public final class MessageMenuSheet {
         };
         UiSheetComponents.addChipSelectorRow(
                 activity, p, mediumTf, rtl, layoutCard,
+                Translator.get(Keys.MenuHubTabMain),
+                modeLabels,
+                () -> hubState.mainMenuMode,
+                idx -> {
+                    hubState.mainMenuMode = idx;
+                    persistAll.run();
+                },
+                true);
+
+        UiSheetComponents.addChipSelectorRow(
+                activity, p, mediumTf, rtl, layoutCard,
                 Translator.get(Keys.MenuHubTabChat),
                 modeLabels,
                 () -> hubState.chatMenuMode,

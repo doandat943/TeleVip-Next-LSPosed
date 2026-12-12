@@ -190,7 +190,6 @@ public class ConfigManager {
     public static ConfigItem disablePredictiveBack;
     public static ConfigItem hideNewChatButton;
     public static ConfigItem hideStoryCameraFab;
-    public static ConfigItem quickSettingsInMainMenu;
     public static ConfigItem hidePinnedMessages;
     public static ConfigItem alwaysShowProxy;
     public static ConfigItem alwaysShowDownloads;
@@ -550,12 +549,8 @@ public class ConfigManager {
         childrenGestures.add(disablePredictiveBack);
         built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.DisableGesturesGroup, childrenGestures));
 
-        quickSettingsInMainMenu = new ConfigItem(ConfigItem.SWITCH, Keys.QuickSettingsInMainMenu,
-                !ConfigPreferences.contains(Keys.QuickSettingsInMainMenu) || ConfigPreferences.getBoolean(Keys.QuickSettingsInMainMenu),
-                HideBottomBarTabs::init);
-        built.add(quickSettingsInMainMenu);
-
-        alwaysShowProxy = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.AlwaysShowProxy, false, AlwaysShowProxy::init));
+        alwaysShowProxy = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.AlwaysShowProxy,
+                ConfigPreferences.getBoolean(Keys.AlwaysShowProxy), AlwaysShowProxy::init));
         built.add(alwaysShowProxy);
 
         alwaysShowDownloads = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.AlwaysShowDownloads,

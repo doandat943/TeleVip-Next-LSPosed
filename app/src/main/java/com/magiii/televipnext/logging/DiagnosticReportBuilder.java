@@ -28,7 +28,6 @@ import com.magiii.televipnext.features.messages.CopyAttributionConfig;
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
-import com.magiii.televipnext.features.ui.AlwaysShowProxy;
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
 import com.magiii.televipnext.features.ui.LiquidGlass;
 import com.magiii.televipnext.language.Keys;
@@ -799,10 +798,6 @@ public final class DiagnosticReportBuilder {
                 int mode = item.getIntValue();
                 if (mode == DownloadSpeed.MODE_FAST) active.add(key + " (Fast)");
                 else if (mode == DownloadSpeed.MODE_ULTRA) active.add(key + " (Ultra)");
-            } else if (Keys.AlwaysShowProxy.equals(key)) {
-                int mode = item.getIntValue();
-                if (mode == AlwaysShowProxy.MODE_MENU) active.add(key + " (Menu)");
-                else if (mode == AlwaysShowProxy.MODE_TOP_BAR) active.add(key + " (TopBar)");
             } else if (Keys.Calendar.equals(key)) {
                 int mode = item.getIntValue();
                 if (mode > 0) active.add(key + " (" + mode + ")");

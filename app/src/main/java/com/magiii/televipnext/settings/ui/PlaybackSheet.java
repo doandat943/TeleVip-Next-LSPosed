@@ -69,9 +69,6 @@ final class PlaybackSheet {
             UiSheetComponents.addToggleRow(activity, p, null, rtl, audioCard,
                     Translator.get(Keys.PlaybackVoiceFullPlayer), Translator.get(Keys.PlaybackVoiceFullPlayerDesc),
                     () -> state.voiceInFullMusicPlayer, v -> { if (v) ensureMasterEnabled.run(); state.voiceInFullMusicPlayer = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, audioCard,
-                    Translator.get(Keys.PlaybackLyricsLookup), Translator.get(Keys.PlaybackLyricsLookupDesc),
-                    () -> state.enableLyricsLookup, v -> { if (v) ensureMasterEnabled.run(); state.enableLyricsLookup = v; }, persist, true);
             content.addView(audioCard, UiSheetComponents.matchWrap());
 
             // 2. Video & Double-Tap Skip

@@ -407,9 +407,6 @@ public class Keys {
     public static final String ExperimentalSettings = "ExperimentalSettings";
     public static final String AllowNativeClientFeatures = "AllowNativeClientFeatures";
     public static final String AllowNativeClientFeaturesDesc = "AllowNativeClientFeaturesDesc";
-    public static final String ProxyDisplayOff = "ProxyDisplayOff";
-    public static final String ProxyDisplayMenu = "ProxyDisplayMenu";
-    public static final String ProxyDisplayTopBar = "ProxyDisplayTopBar";
     public static final String DownloadMediaForForwardFailed = "DownloadMediaForForwardFailed";
     public static final String DownloadingMediaToForward = "DownloadingMediaToForward";
     public static final String ForwardRestrictedFailed = "ForwardRestrictedFailed";
@@ -1435,7 +1432,6 @@ public class Keys {
     public static final String HideStoryCameraFab = "HideStoryCameraFab";
     public static final String BottomTabsChatsFirst = "BottomTabsChatsFirst";
     public static final String BottomTabsChatsFirstDesc = "BottomTabsChatsFirstDesc";
-    public static final String QuickSettingsInMainMenu = "QuickSettingsInMainMenu";
     public static final String FactoryResetSettings = "FactoryResetSettings";
     public static final String FactoryResetSettingsDesc = "FactoryResetSettingsDesc";
     public static final String FactoryResetConfirmTitle = "FactoryResetConfirmTitle";
@@ -1460,17 +1456,6 @@ public class Keys {
     public static final String CallPeerInfoEndpoint = "CallPeerInfoEndpoint";
     public static final String CallPeerInfoLatency = "CallPeerInfoLatency";
     public static final String CallPeerInfoProtocol = "CallPeerInfoProtocol";
-
-    // Wave 7A — One-Way Contact Check (FR-099)
-    public static final String CheckOneWayContact = "CheckOneWayContact";
-    public static final String OneWayContactMutual = "OneWayContactMutual";
-    public static final String OneWayContactOnlyYou = "OneWayContactOnlyYou";
-    public static final String OneWayContactNotSavedTitle = "OneWayContactNotSavedTitle";
-    public static final String OneWayContactNotSavedPrompt = "OneWayContactNotSavedPrompt";
-    public static final String OneWayContactProbeAction = "OneWayContactProbeAction";
-    public static final String OneWayContactProbeMutual = "OneWayContactProbeMutual";
-    public static final String OneWayContactProbeNo = "OneWayContactProbeNo";
-    public static final String OneWayContactProbeFailed = "OneWayContactProbeFailed";
 
     // Wave 7B — Vault Unlimited & Chat History Exporter (FR-105, FR-107)
     public static final String VaultUnlimitedStorage = "VaultUnlimitedStorage";
@@ -1550,8 +1535,6 @@ public class Keys {
     public static final String NotificationGuardSilenceNonContactsDesc = "NotificationGuardSilenceNonContactsDesc";
     public static final String NotificationGuardIgnoreMutedMentions = "NotificationGuardIgnoreMutedMentions";
     public static final String NotificationGuardIgnoreMutedMentionsDesc = "NotificationGuardIgnoreMutedMentionsDesc";
-    public static final String NotificationGuardShowDndMenu = "NotificationGuardShowDndMenu";
-    public static final String NotificationGuardShowDndMenuDesc = "NotificationGuardShowDndMenuDesc";
     public static final String NotificationGuardDndSection = "NotificationGuardDndSection";
     public static final String NotificationGuardDndNow = "NotificationGuardDndNow";
     public static final String NotificationGuardDndNowDesc = "NotificationGuardDndNowDesc";
@@ -1629,9 +1612,7 @@ public class Keys {
     public static final String ChatUxHideReactions = "ChatUxHideReactions";
     public static final String ChatUxHideReactionsDesc = "ChatUxHideReactionsDesc";
     public static final String ChatUxMyMessages = "ChatUxMyMessages";
-    public static final String ChatUxMyMessagesDesc = "ChatUxMyMessagesDesc";
     public static final String ChatUxFakeTyping = "ChatUxFakeTyping";
-    public static final String ChatUxFakeTypingDesc = "ChatUxFakeTypingDesc";
     public static final String ChatUxStartFakeTyping = "ChatUxStartFakeTyping";
     public static final String ChatUxStopFakeTyping = "ChatUxStopFakeTyping";
     public static final String ChatUxFakeTypingOn = "ChatUxFakeTypingOn";
@@ -1651,8 +1632,6 @@ public class Keys {
     public static final String PlaybackStartVideosMutedDesc = "PlaybackStartVideosMutedDesc";
     public static final String PlaybackDataSaverHold = "PlaybackDataSaverHold";
     public static final String PlaybackDataSaverHoldDesc = "PlaybackDataSaverHoldDesc";
-    public static final String PlaybackLyricsLookup = "PlaybackLyricsLookup";
-    public static final String PlaybackLyricsLookupDesc = "PlaybackLyricsLookupDesc";
     public static final String PlaybackDoubleTapSkipTitle = "PlaybackDoubleTapSkipTitle";
     public static final String PlaybackDoubleTapSkipHint = "PlaybackDoubleTapSkipHint";
     public static final String PlaybackViewLyrics = "PlaybackViewLyrics";
@@ -1888,6 +1867,8 @@ public class Keys {
     public static final String MenuHubMessageActions = "MenuHubMessageActions";
     public static final String MenuHubToolsCount = "MenuHubToolsCount";
     public static final String MenuHubActionsCount = "MenuHubActionsCount";
+    public static final String MenuHubTabMain = "MenuHubTabMain";
+    public static final String MenuHubMainProxy = "MenuHubMainProxy";
     public static final String MenuHubTabChat = "MenuHubTabChat";
     public static final String MenuHubTabMessage = "MenuHubTabMessage";
     public static final String MenuHubLayoutMode = "MenuHubLayoutMode";

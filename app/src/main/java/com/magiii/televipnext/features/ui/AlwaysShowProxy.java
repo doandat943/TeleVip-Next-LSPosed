@@ -16,6 +16,7 @@ import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.settings.NativeFeatureNavigator;
 import com.magiii.televipnext.utils.Utils;
 
 import java.lang.reflect.Field;
@@ -31,10 +32,6 @@ import com.magiii.televipnext.xposed.XposedCompat;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 public class AlwaysShowProxy {
-
-    public static final int MODE_OFF = 0;
-    public static final int MODE_MENU = 1;
-    public static final int MODE_TOP_BAR = 2;
 
     private static final int PROXY_MENU_ITEM_ID = -94301;
     private static final int SEARCH_BUTTON_TAG = -47;
@@ -53,8 +50,6 @@ public class AlwaysShowProxy {
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private static final ThreadLocal<Object> HIDDEN_SUB_ITEM = new ThreadLocal<>();
-    private static final ThreadLocal<Object> MENU_DIALOGS = new ThreadLocal<>();
-    private static final ThreadLocal<Boolean> PROXY_ADDED_IN_MENU = new ThreadLocal<>();
 
     private static Class<?> proxyDrawableCls;
     private static String proxyDrawableField;
@@ -66,10 +61,6 @@ public class AlwaysShowProxy {
     private static String addItemDrawableMethod;
     private static String showOverflowMenuMethod;
     private static String proxySubItemField;
-    private static Class<?> itemOptionsCls;
-    private static String itemOptionsAddGapMethod;
-    private static String itemOptionsAddViewMethod;
-    private static String itemOptionsShowMethod;
 
     private static final class ProxyEntry {
         final View proxyItem;
@@ -83,18 +74,12 @@ public class AlwaysShowProxy {
         }
     }
 
-    public static int getMode() {
-        return ConfigManager.alwaysShowProxy != null
-                ? ConfigManager.alwaysShowProxy.getIntValue()
-                : MODE_OFF;
-    }
-
     public static boolean isEnabled() {
-        return getMode() != MODE_OFF;
+        return ConfigManager.alwaysShowProxy != null && ConfigManager.alwaysShowProxy.isEnable();
     }
 
     /**
-     * Hooks DialogsActivity, ProxyDrawable, and ItemOptions to control where the proxy shortcut appears.
+     * Hooks DialogsActivity and ProxyDrawable to keep the proxy shortcut pinned on the top bar.
      */
     public static void init() {
         if (!loaded) {
@@ -188,7 +173,7 @@ public class AlwaysShowProxy {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
                         ACTIVE_DIALOGS.put(param.thisObject, Boolean.TRUE);
-                        if (getMode() == MODE_TOP_BAR && (CREATED_DIALOGS.containsKey(param.thisObject)
+                        if (isEnabled() && (CREATED_DIALOGS.containsKey(param.thisObject)
                                 || ENTRIES.containsKey(param.thisObject))) {
                             ensureProxyButton(param.thisObject, null);
                         }
@@ -206,7 +191,7 @@ public class AlwaysShowProxy {
     }
 
     /**
-     * Re-applies the active proxy display mode to all tracked DialogsActivity instances on the UI thread.
+     * Re-applies the top-bar proxy icon visibility to all tracked DialogsActivity instances on the UI thread.
      */
     public static void refreshAll() {
         AndroidUtilities.runOnUIThread(() -> {
@@ -238,20 +223,11 @@ public class AlwaysShowProxy {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 ACTIVE_DIALOGS.put(param.thisObject, Boolean.TRUE);
-                int mode = getMode();
+                if (!isEnabled()) return;
                 Object subItem = ReflectHelper.getObjectField(param.thisObject, proxySubItemField);
-                if (mode == MODE_TOP_BAR) {
-                    if (subItem != null) {
-                        HIDDEN_SUB_ITEM.set(subItem);
-                        ReflectHelper.setObjectField(param.thisObject, proxySubItemField, null);
-                    }
-                } else if (mode == MODE_MENU) {
-                    if (subItem instanceof View) {
-                        // Cleared before showOverflowMenu so ItemOptions#show knows the main menu configured it
-                        ((View) subItem).setOnClickListener(null);
-                        MENU_DIALOGS.set(param.thisObject);
-                        PROXY_ADDED_IN_MENU.set(Boolean.FALSE);
-                    }
+                if (subItem != null) {
+                    HIDDEN_SUB_ITEM.set(subItem);
+                    ReflectHelper.setObjectField(param.thisObject, proxySubItemField, null);
                 }
             }
 
@@ -262,44 +238,8 @@ public class AlwaysShowProxy {
                     HIDDEN_SUB_ITEM.remove();
                     ReflectHelper.setObjectField(param.thisObject, proxySubItemField, saved);
                 }
-                MENU_DIALOGS.remove();
-                PROXY_ADDED_IN_MENU.remove();
             }
         });
-
-        if (itemOptionsCls != null
-                && itemOptionsAddViewMethod != null
-                && itemOptionsAddGapMethod != null
-                && itemOptionsShowMethod != null) {
-            if (hasMethodNamed(itemOptionsCls, itemOptionsAddViewMethod)) {
-                XposedCompat.hookAllMethods(itemOptionsCls, itemOptionsAddViewMethod, new BaseMethodHook() {
-                    @Override
-                    protected void afterMethod(MethodHookParam param) {
-                        if (MENU_DIALOGS.get() != null) {
-                            PROXY_ADDED_IN_MENU.set(Boolean.TRUE);
-                        }
-                    }
-                });
-            }
-            if (hasNoArgMethod(itemOptionsCls, itemOptionsShowMethod)
-                    && !itemOptionsShowMethod.equals(itemOptionsAddGapMethod)) {
-                HMethod.hookMethod(itemOptionsCls, itemOptionsShowMethod, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        Object dialogs = MENU_DIALOGS.get();
-                        if (dialogs == null || Boolean.TRUE.equals(PROXY_ADDED_IN_MENU.get())) {
-                            return;
-                        }
-                        Object subItem = ReflectHelper.getObjectField(dialogs, proxySubItemField);
-                        if (subItem instanceof View && ((View) subItem).hasOnClickListeners()) {
-                            PROXY_ADDED_IN_MENU.set(Boolean.TRUE);
-                            ReflectHelper.callMethod(param.thisObject, itemOptionsAddGapMethod);
-                            ReflectHelper.callMethod(param.thisObject, itemOptionsAddViewMethod, subItem);
-                        }
-                    }
-                });
-            }
-        }
     }
 
     private static void resolveSymbols(Class<?> dialogsCls) {
@@ -314,10 +254,6 @@ public class AlwaysShowProxy {
 
         showOverflowMenuMethod = Obfuscate.getMethodName("DialogsActivity", "showOverflowMenu");
         proxySubItemField = Obfuscate.getFieldName("DialogsActivity", "proxySubItem");
-        itemOptionsCls = ClassLoad.getClass(ClassNames.ITEM_OPTIONS, Utils.classLoader, false);
-        itemOptionsAddGapMethod = Obfuscate.getMethodName("ItemOptions", "addGap");
-        itemOptionsAddViewMethod = Obfuscate.getMethodName("ItemOptions", "addViewSubItem");
-        itemOptionsShowMethod = Obfuscate.getMethodName("ItemOptions", "show");
 
         if (proxyDrawableCls == null || ReflectHelper.findFieldIfExists(dialogsCls, proxyDrawableField) == null) {
             Class<?> fallbackDrawableCls = null;
@@ -464,7 +400,7 @@ public class AlwaysShowProxy {
             return;
         }
 
-        if (getMode() != MODE_TOP_BAR) {
+        if (!isEnabled()) {
             return;
         }
 
@@ -705,15 +641,20 @@ public class AlwaysShowProxy {
         }
     }
 
-    private static void openProxyList(Object dialogsActivity) {
+    public static void openProxyList(Object dialogsActivity) {
         try {
             Class<?> proxyListCls = ClassLoad.getClass(ClassNames.PROXY_LIST_ACTIVITY, Utils.classLoader, false);
             if (proxyListCls == null) return;
             Object fragment = ReflectHelper.newInstance(proxyListCls);
-            String presentMethod = Obfuscate.getMethodName("BaseFragment", "presentFragment");
-            ReflectHelper.callMethod(dialogsActivity,
-                    (presentMethod != null && !presentMethod.isEmpty()) ? presentMethod : "presentFragment",
-                    fragment);
+            if (fragment == null) return;
+            if (dialogsActivity != null) {
+                String presentMethod = Obfuscate.getMethodName("BaseFragment", "presentFragment");
+                ReflectHelper.callMethod(dialogsActivity,
+                        (presentMethod != null && !presentMethod.isEmpty()) ? presentMethod : "presentFragment",
+                        fragment);
+                return;
+            }
+            NativeFeatureNavigator.presentFragment(Utils.getCurrentActivity(), fragment, false, false);
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -725,9 +666,9 @@ public class AlwaysShowProxy {
         if (entry == null || entry.proxyItem == null) return;
 
         int oldVis = entry.proxyItem.getVisibility();
-        int mode = getMode();
+        boolean enabled = isEnabled();
         if (entry.isNative) {
-            if (mode != MODE_OFF && !isSearchFieldVisible(dialogsActivity)) {
+            if (enabled && !isSearchFieldVisible(dialogsActivity)) {
                 entry.proxyItem.setVisibility(View.VISIBLE);
             }
             if (entry.proxyItem.getVisibility() != oldVis && entry.proxyItem.getParent() instanceof ViewGroup) {
@@ -740,7 +681,7 @@ public class AlwaysShowProxy {
                 ? (ViewGroup) entry.proxyItem.getParent()
                 : null;
 
-        if (mode != MODE_TOP_BAR) {
+        if (!enabled) {
             entry.proxyItem.setVisibility(View.GONE);
             if (oldVis != View.GONE && menu != null) {
                 requestMenuAndParentLayout(menu);

@@ -104,7 +104,6 @@ public final class NativeMutualExclusionEngine {
     private static boolean isIntBackedTextKey(String key) {
         return Keys.HidePhone.equals(key)
                 || Keys.DownloadSpeed.equals(key)
-                || Keys.AlwaysShowProxy.equals(key)
                 || Keys.Calendar.equals(key)
                 || Keys.LiquidGlass.equals(key);
     }

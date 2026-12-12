@@ -21,14 +21,12 @@ public final class NotificationGuardConfig {
         public boolean enabled = false;
         public boolean silenceNonContacts = false;
         public boolean ignoreMentionsInMuted = false;
-        public boolean showDndInChatListMenu = false;
 
         public State copy() {
             State c = new State();
             c.enabled = this.enabled;
             c.silenceNonContacts = this.silenceNonContacts;
             c.ignoreMentionsInMuted = this.ignoreMentionsInMuted;
-            c.showDndInChatListMenu = this.showDndInChatListMenu;
             return c;
         }
 
@@ -36,7 +34,6 @@ public final class NotificationGuardConfig {
             int n = 0;
             if (silenceNonContacts) n++;
             if (ignoreMentionsInMuted) n++;
-            if (showDndInChatListMenu) n++;
             return n;
         }
     }
@@ -99,7 +96,6 @@ public final class NotificationGuardConfig {
         o.addProperty("enabled", s.enabled);
         o.addProperty("silenceNonContacts", s.silenceNonContacts);
         o.addProperty("ignoreMentionsInMuted", s.ignoreMentionsInMuted);
-        o.addProperty("showDndInChatListMenu", s.showDndInChatListMenu);
         return o.toString();
     }
 
@@ -110,7 +106,6 @@ public final class NotificationGuardConfig {
         s.enabled = JsonConfigStore.optBool(o, "enabled", false);
         s.silenceNonContacts = JsonConfigStore.optBool(o, "silenceNonContacts", false);
         s.ignoreMentionsInMuted = JsonConfigStore.optBool(o, "ignoreMentionsInMuted", false);
-        s.showDndInChatListMenu = JsonConfigStore.optBool(o, "showDndInChatListMenu", false);
         return s;
     }
 
@@ -119,7 +114,7 @@ public final class NotificationGuardConfig {
         if (s == null || !s.enabled) return offLabel;
         int n = s.activeCount();
         if (n <= 0) return offLabel;
-        return onLabel + " (" + n + "/3)";
+        return onLabel + " (" + n + "/2)";
     }
 
     /**

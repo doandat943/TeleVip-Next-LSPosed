@@ -15,7 +15,6 @@ import com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks;
 import com.magiii.televipnext.features.chats.ChatHistoryExporter;
 import com.magiii.televipnext.features.chats.ChatHook;
 import com.magiii.televipnext.features.chats.ChatSenderSearchHelper;
-import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.features.chats.ChatUxHooks;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.ghost.GhostActions;
@@ -196,10 +195,7 @@ public final class ChatMenuHubHooks {
                 MenuHubConfig.CHAT_FAKE_TYPING, -106, MenuHubConfig.GROUP_CHAT_PRIVACY, Keys.ChatUxFakeTyping,
                 new String[]{"msg_edit", "msg_input_attach"},
                 null, UiVectorIcons.ICON_MESSAGES, 0xFFF59E0B,
-                ctx -> {
-                    ChatUxConfig.State cfg = ChatUxConfig.load();
-                    return cfg.enabled && cfg.enableFakeTypingMenu;
-                },
+                ctx -> ctx.dialogId != 0L,
                 ctx -> Translator.get(GhostActions.isFakeTypingActive(ctx.account, ctx.dialogId)
                         ? Keys.ChatUxStopFakeTyping : Keys.ChatUxStartFakeTyping),
                 ctx -> GhostActions.isFakeTypingActive(ctx.account, ctx.dialogId)
@@ -227,10 +223,7 @@ public final class ChatMenuHubHooks {
                 MenuHubConfig.CHAT_MY_MESSAGES, -109, MenuHubConfig.GROUP_CHAT_NAVIGATION, Keys.ChatUxMyMessages,
                 new String[]{"msg_search", "ic_ab_search"},
                 null, UiVectorIcons.ICON_MESSAGES, 0xFF0EA5E9,
-                ctx -> {
-                    ChatUxConfig.State cfg = ChatUxConfig.load();
-                    return cfg.enabled && cfg.showMyMessagesMenu && ctx.dialogId < 0L;
-                },
+                ctx -> ctx.dialogId < 0L,
                 null, null,
                 ctx -> ChatUxHooks.triggerMyMessagesSearch(ctx.chatActivityObj, ctx.account)));
 

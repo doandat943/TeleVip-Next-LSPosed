@@ -184,12 +184,6 @@ final class ChatUxSheet {
             toolsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ChatUxToolsSection),
                     Color.rgb(139, 107, 255), UiDesign.ICON_MESSAGES));
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, toolsCard,
-                    Translator.get(Keys.ChatUxMyMessages), Translator.get(Keys.ChatUxMyMessagesDesc),
-                    () -> state.showMyMessagesMenu, v -> { if (v) ensureMasterEnabled.run(); state.showMyMessagesMenu = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, toolsCard,
-                    Translator.get(Keys.ChatUxFakeTyping), Translator.get(Keys.ChatUxFakeTypingDesc),
-                    () -> state.enableFakeTypingMenu, v -> { if (v) ensureMasterEnabled.run(); state.enableFakeTypingMenu = v; }, persist, true);
 
             final TextView[] specialValRef = new TextView[1];
             specialValRef[0] = UiSheetComponents.addValueRow(

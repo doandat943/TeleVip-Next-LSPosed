@@ -29,6 +29,9 @@ public final class MenuHubConfig {
     // Group identifiers
     // -------------------------------------------------------------------------
 
+    public static final String GROUP_MAIN_TOOLS = "main_tools";
+    public static final String GROUP_MAIN_PRIVACY = "main_privacy";
+
     public static final String GROUP_CHAT_PRIVACY = "chat_privacy";
     public static final String GROUP_CHAT_NAVIGATION = "chat_nav";
     public static final String GROUP_CHAT_TOOLS = "chat_tools";
@@ -36,6 +39,19 @@ public final class MenuHubConfig {
     public static final String GROUP_MSG_SAVE_FORWARD = "msg_save_forward";
     public static final String GROUP_MSG_AI_FILTER = "msg_ai_filter";
     public static final String GROUP_MSG_INSPECT = "msg_inspect";
+
+    // -------------------------------------------------------------------------
+    // 8 Main Menu (Dialogs ⋮) action IDs
+    // -------------------------------------------------------------------------
+
+    public static final String MAIN_TELEVIP_SETTINGS = "main.televip_settings";
+    public static final String MAIN_PROXY = "main.proxy";
+    public static final String MAIN_BOOKMARKS = "main.bookmarks";
+    public static final String MAIN_VAULT = "main.vault";
+    public static final String MAIN_PROXY_SCRAPER = "main.proxy_scraper";
+    public static final String MAIN_DND = "main.dnd";
+    public static final String MAIN_GHOST_MODE = "main.ghost_mode";
+    public static final String MAIN_HIDDEN_CHATS = "main.hidden_chats";
 
     // -------------------------------------------------------------------------
     // 16 Chat ⋮ overflow action IDs
@@ -102,6 +118,9 @@ public final class MenuHubConfig {
         }
     }
 
+    public static final List<ActionMeta> MAIN_ACTION_META;
+    private static final Map<String, ActionMeta> MAIN_META_BY_ID;
+
     public static final List<ActionMeta> CHAT_ACTION_META;
     private static final Map<String, ActionMeta> CHAT_META_BY_ID;
 
@@ -109,6 +128,23 @@ public final class MenuHubConfig {
     private static final Map<String, ActionMeta> MESSAGE_META_BY_ID;
 
     static {
+        List<ActionMeta> main = new ArrayList<>();
+        // Tools & Quick Access
+        main.add(new ActionMeta(MAIN_TELEVIP_SETTINGS, -89, GROUP_MAIN_TOOLS, false, Keys.SettingsTitle));
+        main.add(new ActionMeta(MAIN_PROXY, -87, GROUP_MAIN_TOOLS, false, Keys.MenuHubMainProxy));
+        main.add(new ActionMeta(MAIN_BOOKMARKS, -83, GROUP_MAIN_TOOLS, false, Keys.BookmarksTitle));
+        main.add(new ActionMeta(MAIN_VAULT, -84, GROUP_MAIN_TOOLS, false, Keys.VaultTitle));
+        main.add(new ActionMeta(MAIN_PROXY_SCRAPER, -82, GROUP_MAIN_TOOLS, false, Keys.ProxyScraper));
+        // Privacy & Mode Toggles
+        main.add(new ActionMeta(MAIN_DND, -88, GROUP_MAIN_PRIVACY, false, Keys.NotificationGuardDndNow));
+        main.add(new ActionMeta(MAIN_GHOST_MODE, -86, GROUP_MAIN_PRIVACY, false, Keys.GhostModeSettings));
+        main.add(new ActionMeta(MAIN_HIDDEN_CHATS, -85, GROUP_MAIN_PRIVACY, false, Keys.HiddenChatsVault));
+        MAIN_ACTION_META = Collections.unmodifiableList(main);
+
+        Map<String, ActionMeta> mainMap = new LinkedHashMap<>();
+        for (ActionMeta m : main) mainMap.put(m.id, m);
+        MAIN_META_BY_ID = Collections.unmodifiableMap(mainMap);
+
         List<ActionMeta> chat = new ArrayList<>();
         // Privacy & Status
         chat.add(new ActionMeta(CHAT_GHOST_MODE, -124, GROUP_CHAT_PRIVACY, false, Keys.GhostModeSettings));
@@ -182,15 +218,19 @@ public final class MenuHubConfig {
     }
 
     public static final class State {
+        public int mainMenuMode = MODE_HUB;
         public int chatMenuMode = MODE_HUB;
         public int messageMenuMode = MODE_HUB;
+        public final Set<String> pinnedMainIds = new LinkedHashSet<>();
         public final Set<String> pinnedChatIds = new LinkedHashSet<>();
         public final Map<String, Boolean> messagePinOverrides = new LinkedHashMap<>();
 
         public State copy() {
             State c = new State();
+            c.mainMenuMode = this.mainMenuMode;
             c.chatMenuMode = this.chatMenuMode;
             c.messageMenuMode = this.messageMenuMode;
+            c.pinnedMainIds.addAll(this.pinnedMainIds);
             c.pinnedChatIds.addAll(this.pinnedChatIds);
             c.messagePinOverrides.putAll(this.messagePinOverrides);
             return c;
@@ -225,8 +265,10 @@ public final class MenuHubConfig {
 
     private static void normalizeState(State s) {
         if (s == null) return;
+        s.mainMenuMode = clampMode(s.mainMenuMode);
         s.chatMenuMode = clampMode(s.chatMenuMode);
         s.messageMenuMode = clampMode(s.messageMenuMode);
+        s.pinnedMainIds.removeIf(id -> id == null || !MAIN_META_BY_ID.containsKey(id));
         s.pinnedChatIds.removeIf(id -> id == null || !CHAT_META_BY_ID.containsKey(id));
         s.messagePinOverrides.entrySet().removeIf(e ->
                 e.getKey() == null
@@ -280,17 +322,36 @@ public final class MenuHubConfig {
         }
     }
 
+    private static void setPinnedId(
+            Set<String> target, Map<String, ActionMeta> validMeta, String id, boolean pinned) {
+        if (target == null || id == null || !validMeta.containsKey(id)) return;
+        if (pinned) {
+            target.add(id);
+        } else {
+            target.remove(id);
+        }
+    }
+
+    public static boolean isMainPinned(State s, String id) {
+        return s != null && id != null && s.pinnedMainIds.contains(id);
+    }
+
+    public static void setMainPinned(State s, String id, boolean pinned) {
+        if (s != null) setPinnedId(s.pinnedMainIds, MAIN_META_BY_ID, id, pinned);
+    }
+
+    public static boolean toggleMainPin(State s, String id) {
+        boolean next = !isMainPinned(s, id);
+        setMainPinned(s, id, next);
+        return next;
+    }
+
     public static boolean isChatPinned(State s, String id) {
         return s != null && id != null && s.pinnedChatIds.contains(id);
     }
 
     public static void setChatPinned(State s, String id, boolean pinned) {
-        if (s == null || id == null || !CHAT_META_BY_ID.containsKey(id)) return;
-        if (pinned) {
-            s.pinnedChatIds.add(id);
-        } else {
-            s.pinnedChatIds.remove(id);
-        }
+        if (s != null) setPinnedId(s.pinnedChatIds, CHAT_META_BY_ID, id, pinned);
     }
 
     public static boolean toggleChatPin(State s, String id) {
@@ -323,24 +384,35 @@ public final class MenuHubConfig {
     }
 
     public static int countCustomPinnedOverrides(State s) {
-        return s == null ? 0 : (s.pinnedChatIds.size() + s.messagePinOverrides.size());
+        return s == null ? 0 : (s.pinnedMainIds.size() + s.pinnedChatIds.size() + s.messagePinOverrides.size());
     }
 
     public static void resetPinnedOverrides(State s) {
         if (s == null) return;
+        s.pinnedMainIds.clear();
         s.pinnedChatIds.clear();
         s.messagePinOverrides.clear();
     }
 
+    public static RoutingResult resolveMainRouting(State s, List<String> availableIds) {
+        State st = s != null ? s : new State();
+        return resolvePinBasedRouting(st.mainMenuMode, st.pinnedMainIds, availableIds);
+    }
+
     public static RoutingResult resolveChatRouting(State s, List<String> availableIds) {
         State st = s != null ? s : new State();
-        int mode = clampMode(st.chatMenuMode);
+        return resolvePinBasedRouting(st.chatMenuMode, st.pinnedChatIds, availableIds);
+    }
+
+    private static RoutingResult resolvePinBasedRouting(
+            int rawMode, Set<String> pinnedIds, List<String> availableIds) {
+        int mode = clampMode(rawMode);
         List<String> direct = new ArrayList<>();
         List<String> hub = new ArrayList<>();
         if (availableIds != null) {
             for (String id : availableIds) {
                 if (id == null) continue;
-                if (mode == MODE_FLAT || isChatPinned(st, id)) {
+                if (mode == MODE_FLAT || (pinnedIds != null && pinnedIds.contains(id))) {
                     direct.add(id);
                 } else {
                     hub.add(id);
@@ -379,12 +451,13 @@ public final class MenuHubConfig {
         State s = hubState != null ? hubState : new State();
         String h = (hubLabel != null && !hubLabel.trim().isEmpty()) ? hubLabel.trim() : "Hub";
         String f = (flatLabel != null && !flatLabel.trim().isEmpty()) ? flatLabel.trim() : "Flat";
+        boolean mainHub = clampMode(s.mainMenuMode) == MODE_HUB;
         boolean chatHub = clampMode(s.chatMenuMode) == MODE_HUB;
         boolean msgHub = clampMode(s.messageMenuMode) == MODE_HUB;
         String base;
-        if (chatHub && msgHub) {
+        if (mainHub && chatHub && msgHub) {
             base = h;
-        } else if (!chatHub && !msgHub) {
+        } else if (!mainHub && !chatHub && !msgHub) {
             base = f;
         } else {
             base = h + " / " + f;
@@ -399,8 +472,17 @@ public final class MenuHubConfig {
     public static String serialize(State s) {
         State st = s != null ? s : new State();
         JsonObject o = new JsonObject();
+        o.addProperty("mainMenuMode", clampMode(st.mainMenuMode));
         o.addProperty("chatMenuMode", clampMode(st.chatMenuMode));
         o.addProperty("messageMenuMode", clampMode(st.messageMenuMode));
+
+        JsonArray mainArr = new JsonArray();
+        for (String id : st.pinnedMainIds) {
+            if (id != null && MAIN_META_BY_ID.containsKey(id)) {
+                mainArr.add(id);
+            }
+        }
+        o.add("pinnedMainIds", mainArr);
 
         JsonArray chatArr = new JsonArray();
         for (String id : st.pinnedChatIds) {
@@ -426,9 +508,17 @@ public final class MenuHubConfig {
         State s = new State();
         JsonObject o = JsonConfigStore.parseObject(json);
         if (o == null) return s;
+        s.mainMenuMode = clampMode(JsonConfigStore.optInt(o, "mainMenuMode", MODE_HUB));
         s.chatMenuMode = clampMode(JsonConfigStore.optInt(o, "chatMenuMode", MODE_HUB));
         s.messageMenuMode = clampMode(JsonConfigStore.optInt(o, "messageMenuMode", MODE_HUB));
 
+        if (o.has("pinnedMainIds") && o.get("pinnedMainIds").isJsonArray()) {
+            for (JsonElement el : o.getAsJsonArray("pinnedMainIds")) {
+                if (el != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isString()) {
+                    setMainPinned(s, el.getAsString(), true);
+                }
+            }
+        }
         if (o.has("pinnedChatIds") && o.get("pinnedChatIds").isJsonArray()) {
             for (JsonElement el : o.getAsJsonArray("pinnedChatIds")) {
                 if (el != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isString()) {

@@ -197,7 +197,6 @@ public final class SettingsBackupCodec {
         allow(Keys.BottomTabsSideMenu, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideNewChatButton, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideStoryCameraFab, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.QuickSettingsInMainMenu, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HidePinnedMessages, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisableNextChannel, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisablePredictiveBack, ValueType.BOOLEAN, CAT_APPEARANCE);
@@ -214,7 +213,7 @@ public final class SettingsBackupCodec {
         allow(Keys.PeerBadgesSurfaces, ValueType.INT, CAT_APPEARANCE);
         allow(Keys.ShowTimeSeconds, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisableNumberRounding, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.AlwaysShowProxy + "Int", ValueType.INT, CAT_APPEARANCE);
+        allow(Keys.AlwaysShowProxy, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.AlwaysShowDownloads, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.Calendar + "Int", ValueType.INT, CAT_APPEARANCE);
         allow(Keys.LiquidGlass + "Int", ValueType.INT, CAT_APPEARANCE);

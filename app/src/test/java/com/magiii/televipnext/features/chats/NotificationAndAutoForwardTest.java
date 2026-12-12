@@ -44,7 +44,7 @@ public class NotificationAndAutoForwardTest {
         String json = NotificationGuardConfig.serialize(cfg);
         NotificationGuardConfig.State parsed = NotificationGuardConfig.deserialize(json);
         assertTrue(parsed.enabled && parsed.silenceNonContacts && parsed.ignoreMentionsInMuted);
-        assertEquals("On (2/3)", NotificationGuardConfig.formatSummaryLabel(parsed, "On", "Off", "DND"));
+        assertEquals("On (2/2)", NotificationGuardConfig.formatSummaryLabel(parsed, "On", "Off", "DND"));
         NotificationGuardConfig.setDndActive(true);
         try {
             assertEquals("DND", NotificationGuardConfig.formatSummaryLabel(parsed, "On", "Off", "DND"));

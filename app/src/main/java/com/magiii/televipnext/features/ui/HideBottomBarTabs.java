@@ -3,7 +3,6 @@ package com.magiii.televipnext.features.ui;
 import android.content.Context;
 import android.view.MotionEvent;
 import android.view.View;
-import android.widget.LinearLayout;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -11,9 +10,7 @@ import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
-import com.magiii.televipnext.features.chats.NotificationGuardConfig;
-import com.magiii.televipnext.features.chats.NotificationGuardHooks;
-import com.magiii.televipnext.features.menus.PopupMenuStyler;
+import com.magiii.televipnext.features.menus.MainMenuHubHooks;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -23,7 +20,6 @@ import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.SettingsManager;
 import com.magiii.televipnext.settings.controller.SettingsController;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
 import com.magiii.televipnext.virtuals.messenger.LocaleController;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -119,8 +115,7 @@ public class HideBottomBarTabs {
     private static final ThreadLocal<Object> TEMP_SHOW_CALLS_UC = new ThreadLocal<>();
     private static final ThreadLocal<Object> CURRENT_OVERFLOW_DIALOGS = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> SETTINGS_ADDED_IN_MENU = new ThreadLocal<>();
-    private static final ThreadLocal<Boolean> DND_ADDED_IN_MENU = new ThreadLocal<>();
-    private static final ThreadLocal<Boolean> TELEVIPNEXT_ADDED_IN_MENU = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> MAIN_HUB_ADDED_IN_MENU = new ThreadLocal<>();
 
     private static String tabsField;
     private static String tabsViewField;
@@ -213,11 +208,6 @@ public class HideBottomBarTabs {
     private static boolean shouldApplyBarChanges() {
         return shouldApplyBarChanges(isAnyTabHidden(), isChatsBeforeNewsEnabled(), isCompactBottomBarEnabled())
                 || BottomBarTabsConfig.isCustomized();
-    }
-
-    public static boolean isQuickTeleVipNextInMainMenuEnabled() {
-        return ConfigManager.quickSettingsInMainMenu == null
-                || ConfigManager.quickSettingsInMainMenu.isEnable();
     }
 
     static TabLayout resolveTabLayout(
@@ -548,13 +538,9 @@ public class HideBottomBarTabs {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 boolean ensureSettings = shouldEnsureSettingsInOverflow();
-                boolean quickTeleVipNext = isQuickTeleVipNextInMainMenuEnabled();
-                boolean showDnd = NotificationGuardHooks.isShowDndInChatListMenuEnabled();
-                if (!ensureSettings && !quickTeleVipNext && !showDnd) return;
                 CURRENT_OVERFLOW_DIALOGS.set(param.thisObject);
                 SETTINGS_ADDED_IN_MENU.set(ensureSettings ? Boolean.FALSE : Boolean.TRUE);
-                DND_ADDED_IN_MENU.set(showDnd ? Boolean.FALSE : Boolean.TRUE);
-                TELEVIPNEXT_ADDED_IN_MENU.set(quickTeleVipNext ? Boolean.FALSE : Boolean.TRUE);
+                MAIN_HUB_ADDED_IN_MENU.set(Boolean.FALSE);
                 if (ensureSettings && showCallsTabField != null) {
                     Object uc = resolveUserConfig(param.thisObject);
                     if (uc != null) {
@@ -573,8 +559,7 @@ public class HideBottomBarTabs {
             protected void afterMethod(MethodHookParam param) {
                 CURRENT_OVERFLOW_DIALOGS.remove();
                 SETTINGS_ADDED_IN_MENU.remove();
-                DND_ADDED_IN_MENU.remove();
-                TELEVIPNEXT_ADDED_IN_MENU.remove();
+                MAIN_HUB_ADDED_IN_MENU.remove();
                 Object uc = TEMP_SHOW_CALLS_UC.get();
                 if (uc != null) {
                     TEMP_SHOW_CALLS_UC.remove();
@@ -631,57 +616,17 @@ public class HideBottomBarTabs {
                 if (!Boolean.TRUE.equals(SETTINGS_ADDED_IN_MENU.get())) {
                     SETTINGS_ADDED_IN_MENU.set(Boolean.TRUE);
                     try {
-                        invokeAddIconItem(param.thisObject, iconRes, resolveSettingsLabel(ctx), () -> openSettings(dialogs));
+                        MainMenuHubHooks.invokeAddIconItem(
+                                param.thisObject, addIconItemMethodObj, iconRes,
+                                resolveSettingsLabel(ctx), () -> openSettings(dialogs));
                     } catch (Throwable t) {
                         Logger.e(t);
                     }
                 }
-                boolean needDnd = !Boolean.TRUE.equals(DND_ADDED_IN_MENU.get());
-                boolean needTeleVip = !Boolean.TRUE.equals(TELEVIPNEXT_ADDED_IN_MENU.get());
-                if (needDnd || needTeleVip) {
-                    try {
-                        LinearLayout container = PopupMenuStyler.findItemOptionsContainer(param.thisObject);
-                        if (itemOptionsAddGapMethod != null && !itemOptionsAddGapMethod.isEmpty()
-                                && (container == null || PopupMenuStyler.hasVisibleChildNeedingGapBefore(container))) {
-                            ReflectHelper.callMethod(param.thisObject, itemOptionsAddGapMethod);
-                        }
-                    } catch (Throwable t) {
-                        Logger.e(t);
-                    }
-                }
-                if (needDnd) {
-                    DND_ADDED_IN_MENU.set(Boolean.TRUE);
-                    try {
-                        boolean dndActive = NotificationGuardConfig.isDndActive();
-                        int dndIcon = dndActive
-                                ? SettingsIconResolver.resolveDrawableId("msg_unmute", "notifications_on", "msg_mute")
-                                : SettingsIconResolver.resolveDrawableId("msg_mute", "notifications_off", "msg_silent");
-                        String dndLabel = Translator.get(dndActive
-                                ? Keys.NotificationGuardDndTurnOff
-                                : Keys.NotificationGuardDndTurnOn);
-                        invokeAddIconItem(param.thisObject, dndIcon, dndLabel, NotificationGuardHooks::toggleDndFromMenu);
-                    } catch (Throwable t) {
-                        Logger.e(t);
-                    }
-                }
-                if (needTeleVip) {
-                    TELEVIPNEXT_ADDED_IN_MENU.set(Boolean.TRUE);
-                    try {
-                        String label = Translator.getOrDefault(Keys.SettingsTitle, "TeleVip Next");
-                        invokeAddIconItem(param.thisObject, iconRes, label, () -> {
-                            SettingsController controller = SettingsManager.getSettingsController();
-                            if (controller != null) {
-                                AndroidUtilities.runOnUIThread(controller::openView);
-                            }
-                        });
-                        LinearLayout container = PopupMenuStyler.findItemOptionsContainer(param.thisObject);
-                        if (container != null && container.getChildCount() > 0) {
-                            PopupMenuStyler.decorateHubSubItem(
-                                    container.getChildAt(container.getChildCount() - 1), label, null);
-                        }
-                    } catch (Throwable t) {
-                        Logger.e(t);
-                    }
+                if (!Boolean.TRUE.equals(MAIN_HUB_ADDED_IN_MENU.get())) {
+                    MAIN_HUB_ADDED_IN_MENU.set(Boolean.TRUE);
+                    MainMenuHubHooks.injectIntoItemOptions(
+                            dialogs, param.thisObject, itemOptionsAddGapMethod, addIconItemMethodObj);
                 }
             }
         });
@@ -773,17 +718,6 @@ public class HideBottomBarTabs {
             if (m != null) return m;
         }
         return null;
-    }
-
-    private static void invokeAddIconItem(Object io, int iconRes, String label, Runnable action) throws Throwable {
-        Class<?>[] pt = addIconItemMethodObj.getParameterTypes();
-        if (pt.length == 3) {
-            addIconItemMethodObj.invoke(io, iconRes, label, action);
-        } else if (pt[2] == Runnable.class) {
-            addIconItemMethodObj.invoke(io, iconRes, label, action, false);
-        } else {
-            addIconItemMethodObj.invoke(io, iconRes, label, false, action);
-        }
     }
 
     private static void resolveSymbols() {

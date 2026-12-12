@@ -10,8 +10,6 @@ import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.features.menus.PopupMenuStyler;
-import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.hooks.NotificationsPipeline;
 import com.magiii.televipnext.language.Keys;
@@ -19,35 +17,24 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.SettingsIconResolver;
 import com.magiii.televipnext.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * Runtime hooks for Smart Notification Controls:
  * <ul>
  *     <li>Silences non-contact DM notifications while keeping contacts, bots &amp; login codes audible</li>
  *     <li>Suppresses mention/reply notifications in muted groups and channels</li>
- *     <li>Provides 1-tap Do Not Disturb (DND) toggle in chat list menu ({@code ID_DIALOGS_DND = -110})</li>
+ *     <li>Enforces Do Not Disturb (DND) session suppression controlled from Notification Guard &amp; Main Menu Hub</li>
  * </ul>
  */
 public final class NotificationGuardHooks {
 
-    /** Signed-byte menu ID (-128..-2) for R8 ActionBarMenuItem narrowing compatibility. */
-    public static final int ID_DIALOGS_DND = -110;
-
     private static volatile boolean initialized = false;
-    private static final Set<Class<?>> HOOKED_MENU_CALLBACKS =
-            Collections.synchronizedSet(new HashSet<>());
 
     private static final class MainHandlerHolder {
         static final Handler INSTANCE = new Handler(Looper.getMainLooper());
@@ -55,13 +42,11 @@ public final class NotificationGuardHooks {
 
     private NotificationGuardHooks() {}
 
-    public static boolean isShowDndInChatListMenuEnabled() {
-        NotificationGuardConfig.State cfg = NotificationGuardConfig.load();
-        return cfg.enabled && cfg.showDndInChatListMenu;
-    }
-
     public static void toggleDndFromMenu() {
         boolean nowOn = NotificationGuardConfig.toggleDnd();
+        if (nowOn) {
+            init();
+        }
         MainHandlerHolder.INSTANCE.post(() -> {
             try {
                 Context ctx = Utils.getCurrentActivity();
@@ -82,11 +67,6 @@ public final class NotificationGuardHooks {
         initialized = true;
         try {
             hookNotificationsController();
-            if (HideBottomBarTabs.isSupported()) {
-                HideBottomBarTabs.init();
-            } else {
-                hookDialogsDndMenu();
-            }
         } catch (Throwable t) {
             initialized = false;
             Logger.e(t);
@@ -175,111 +155,6 @@ public final class NotificationGuardHooks {
                 }
             });
         }
-    }
-
-    private static void hookDialogsDndMenu() {
-        Class<?> dialogsCls = ClassLoad.getClass(ClassNames.DIALOGS_ACTIVITY, Utils.classLoader, false);
-        if (dialogsCls == null) return;
-
-        String createViewName = Obfuscate.getMethodName("DialogsActivity", "createView");
-        Method createViewM = ReflectHelper.findMethodInHierarchy(dialogsCls, createViewName, Context.class);
-        if (createViewM == null && !"createView".equals(createViewName)) {
-            createViewM = ReflectHelper.findMethodInHierarchy(dialogsCls, "createView", Context.class);
-        }
-        if (createViewM == null) return;
-
-        HMethod.hookMethod(createViewM, new BaseMethodHook() {
-            @Override
-            protected void afterMethod(MethodHookParam param) {
-                NotificationGuardConfig.State cfg = NotificationGuardConfig.load();
-                if (!cfg.enabled || !cfg.showDndInChatListMenu || param.thisObject == null) return;
-                try {
-                    Object otherItem = findDialogsOverflowMenuItem(param.thisObject);
-                    if (otherItem != null) {
-                        int icon = SettingsIconResolver.resolveDrawableId("msg_mute", "notifications_off", "msg_silent");
-                        String title = Translator.get(NotificationGuardConfig.isDndActive()
-                                ? Keys.NotificationGuardDndTurnOff : Keys.NotificationGuardDndTurnOn);
-                        com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem menuItem =
-                                new com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem(otherItem);
-                        menuItem.lazilyAddSubItem(ID_DIALOGS_DND, icon, title);
-                        PopupMenuStyler.registerActionBarMenu(
-                                otherItem, Collections.singletonList(ID_DIALOGS_DND), 0, null, null);
-                    }
-
-                    Object actionBar = MappedReflect.getObject(param.thisObject, "BaseFragment", "actionBar");
-                    if (actionBar == null) return;
-                    String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
-                    if (ReflectHelper.findFieldIfExists(actionBar.getClass(), cbField) == null) return;
-                    Object listener = ReflectHelper.getObjectField(actionBar, cbField);
-                    if (listener != null) {
-                        hookOverflowClick(listener.getClass());
-                    }
-                } catch (Throwable ignored) {}
-            }
-        });
-    }
-
-    private static Object findDialogsOverflowMenuItem(Object dialogsActivity) {
-        Object item = MappedReflect.getObject(dialogsActivity, "DialogsActivity", "otherItem");
-        if (item != null) return item;
-        item = MappedReflect.getObject(dialogsActivity, "DialogsActivity", "menuItem");
-        if (item != null) return item;
-        try {
-            Class<?> menuItemCls = ClassLoad.getClass(ClassNames.ACTION_BAR_MENU_ITEM, Utils.classLoader, false);
-            if (menuItemCls != null) {
-                for (java.lang.reflect.Field f : dialogsActivity.getClass().getDeclaredFields()) {
-                    if (Modifier.isStatic(f.getModifiers()) || !menuItemCls.isAssignableFrom(f.getType())) continue;
-                    f.setAccessible(true);
-                    Object v = f.get(dialogsActivity);
-                    if (v != null && hasSubMenuSafe(v)) {
-                        return v;
-                    }
-                }
-            }
-        } catch (Throwable ignored) {}
-        return null;
-    }
-
-    private static boolean hasSubMenuSafe(Object menuItemObj) {
-        try {
-            String mapped = Obfuscate.getMethodName("ActionBarMenuItem", "hasSubMenu");
-            for (String n : new String[]{mapped, "hasSubMenu"}) {
-                if (n == null || n.isEmpty()) continue;
-                Method m = ReflectHelper.findMethodInHierarchy(menuItemObj.getClass(), n);
-                if (m != null && m.getReturnType() == boolean.class) {
-                    return Boolean.TRUE.equals(m.invoke(menuItemObj));
-                }
-            }
-            for (java.lang.reflect.Field f : menuItemObj.getClass().getDeclaredFields()) {
-                if (!Modifier.isStatic(f.getModifiers()) && ArrayList.class.isAssignableFrom(f.getType())) {
-                    f.setAccessible(true);
-                    Object val = f.get(menuItemObj);
-                    if (val instanceof ArrayList && !((ArrayList<?>) val).isEmpty()) {
-                        return true;
-                    }
-                }
-            }
-        } catch (Throwable ignored) {}
-        return false;
-    }
-
-    private static void hookOverflowClick(Class<?> listenerCls) {
-        if (!HOOKED_MENU_CALLBACKS.add(listenerCls)) return;
-        String clickName = Obfuscate.getMethodName("ActionBar$ActionBarMenuOnItemClick", "onItemClick");
-        Method m = ReflectHelper.findMethodInHierarchy(listenerCls, clickName, int.class);
-        if (m == null && !"onItemClick".equals(clickName)) {
-            m = ReflectHelper.findMethodInHierarchy(listenerCls, "onItemClick", int.class);
-        }
-        if (m == null) return;
-        HMethod.hookMethod(m, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Integer)) return;
-                if ((Integer) param.args[0] != ID_DIALOGS_DND) return;
-                param.setResult(null);
-                toggleDndFromMenu();
-            }
-        });
     }
 
     public static boolean isDialogMuted(MessagesController mc, long dialogId) {

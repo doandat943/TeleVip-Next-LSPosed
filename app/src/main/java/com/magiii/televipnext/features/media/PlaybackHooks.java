@@ -301,9 +301,7 @@ public final class PlaybackHooks {
     }
 
     public static boolean isLyricsAvailable(Object rawMsgObj) {
-        PlaybackConfig.State cfg = PlaybackConfig.load();
-        return cfg.enabled && cfg.enableLyricsLookup
-                && rawMsgObj != null && extractAudioTitleAndArtist(rawMsgObj) != null;
+        return rawMsgObj != null && extractAudioTitleAndArtist(rawMsgObj) != null;
     }
 
     public static void openLyricsForMessage(Object rawMsgObj) {

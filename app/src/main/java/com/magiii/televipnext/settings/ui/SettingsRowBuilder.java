@@ -450,7 +450,6 @@ final class SettingsRowBuilder {
         String key = item.getKey();
         boolean isCalendar = Keys.Calendar.equals(key);
         boolean isDownloadSpeed = Keys.DownloadSpeed.equals(key);
-        boolean isAlwaysShowProxy = Keys.AlwaysShowProxy.equals(key);
         boolean isHidePhone = Keys.HidePhone.equals(key);
 
         LinearLayout textCol = new LinearLayout(host.context);
@@ -486,7 +485,7 @@ final class SettingsRowBuilder {
             host.nativeChipController.attachNativeHintChip(textCol, null, item, item.getNativeTarget(), p);
         }
 
-        boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
+        boolean isInlinePicker = isCalendar || isDownloadSpeed || isHidePhone;
         boolean isSheetPicker = SettingsSheetRouter.isSheetKey(key);
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
 
@@ -505,18 +504,12 @@ final class SettingsRowBuilder {
                         Translator.get(Keys.SpeedFast),
                         Translator.get(Keys.SpeedUltra)
                 };
-            } else if (isHidePhone) {
+            } else {
                 options = new String[]{
                         Translator.get(Keys.HidePhoneOff),
                         Translator.get(Keys.HidePhoneHide),
                         Translator.get(Keys.HidePhoneSpoiler),
                         Translator.get(Keys.HidePhoneCustom)
-                };
-            } else {
-                options = new String[]{
-                        Translator.get(Keys.ProxyDisplayOff),
-                        Translator.get(Keys.ProxyDisplayMenu),
-                        Translator.get(Keys.ProxyDisplayTopBar)
                 };
             }
             int currentVal = item.getIntValue();

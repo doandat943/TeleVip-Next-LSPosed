@@ -28,28 +28,34 @@ public class MenuHubTest {
     @Test
     public void serializationRoundTripAndMalformedFallbackWork() {
         MenuHubConfig.State s = new MenuHubConfig.State();
+        s.mainMenuMode = MenuHubConfig.MODE_FLAT;
         s.chatMenuMode = MenuHubConfig.MODE_FLAT;
         s.messageMenuMode = MenuHubConfig.MODE_HUB;
+        assertTrue(MenuHubConfig.toggleMainPin(s, MenuHubConfig.MAIN_DND));
         assertTrue(MenuHubConfig.toggleChatPin(s, MenuHubConfig.CHAT_MARK_READ));
         assertTrue(MenuHubConfig.toggleMessagePin(s, MenuHubConfig.MSG_AI_ACTIONS));
         // Unpin a default-pinned contextual message action
         assertFalse(MenuHubConfig.toggleMessagePin(s, MenuHubConfig.MSG_DELETED_INFO));
 
         String json = MenuHubConfig.serialize(s);
+        assertTrue(json.contains("\"pinnedMainIds\""));
         assertTrue(json.contains("\"pinnedChatIds\""));
         assertTrue(json.contains("\"messagePinOverrides\""));
         assertFalse(json.contains("chatPlacements"));
         assertFalse(json.contains("messagePlacements"));
 
         MenuHubConfig.State restored = MenuHubConfig.deserialize(json);
+        assertEquals(MenuHubConfig.MODE_FLAT, restored.mainMenuMode);
         assertEquals(MenuHubConfig.MODE_FLAT, restored.chatMenuMode);
         assertEquals(MenuHubConfig.MODE_HUB, restored.messageMenuMode);
+        assertTrue(MenuHubConfig.isMainPinned(restored, MenuHubConfig.MAIN_DND));
         assertTrue(MenuHubConfig.isChatPinned(restored, MenuHubConfig.CHAT_MARK_READ));
         assertTrue(MenuHubConfig.isMessagePinned(restored, MenuHubConfig.MSG_AI_ACTIONS));
         assertFalse(MenuHubConfig.isMessagePinned(restored, MenuHubConfig.MSG_DELETED_INFO));
-        assertEquals(3, MenuHubConfig.countCustomPinnedOverrides(restored));
+        assertEquals(4, MenuHubConfig.countCustomPinnedOverrides(restored));
 
         MenuHubConfig.State malformed = MenuHubConfig.deserialize("{broken-json");
+        assertEquals(MenuHubConfig.MODE_HUB, malformed.mainMenuMode);
         assertEquals(MenuHubConfig.MODE_HUB, malformed.chatMenuMode);
         assertEquals(MenuHubConfig.MODE_HUB, malformed.messageMenuMode);
         assertEquals(0, MenuHubConfig.countCustomPinnedOverrides(malformed));
@@ -57,8 +63,14 @@ public class MenuHubTest {
 
     @Test
     public void defaultPlacementsMatchSpec() {
-        assertEquals(16, MenuHubConfig.CHAT_ACTION_META.size());
+        assertEquals(8, MenuHubConfig.MAIN_ACTION_META.size());
         MenuHubConfig.State s = new MenuHubConfig.State();
+        for (MenuHubConfig.ActionMeta meta : MenuHubConfig.MAIN_ACTION_META) {
+            assertFalse("Expected unpinned default for " + meta.id, meta.defaultPinned);
+            assertFalse(MenuHubConfig.isMainPinned(s, meta.id));
+        }
+
+        assertEquals(16, MenuHubConfig.CHAT_ACTION_META.size());
         for (MenuHubConfig.ActionMeta meta : MenuHubConfig.CHAT_ACTION_META) {
             assertFalse("Expected unpinned default for " + meta.id, meta.defaultPinned);
             assertFalse(MenuHubConfig.isChatPinned(s, meta.id));
@@ -80,14 +92,55 @@ public class MenuHubTest {
         }
 
         assertEquals(0, MenuHubConfig.countCustomPinnedOverrides(s));
+        MenuHubConfig.setMainPinned(s, MenuHubConfig.MAIN_DND, true);
         MenuHubConfig.setChatPinned(s, MenuHubConfig.CHAT_GHOST_MODE, true);
         MenuHubConfig.setMessagePinned(s, MenuHubConfig.MSG_DELETED_INFO, false);
-        assertEquals(2, MenuHubConfig.countCustomPinnedOverrides(s));
+        assertEquals(3, MenuHubConfig.countCustomPinnedOverrides(s));
 
         MenuHubConfig.resetPinnedOverrides(s);
         assertEquals(0, MenuHubConfig.countCustomPinnedOverrides(s));
+        assertFalse(MenuHubConfig.isMainPinned(s, MenuHubConfig.MAIN_DND));
         assertFalse(MenuHubConfig.isChatPinned(s, MenuHubConfig.CHAT_GHOST_MODE));
         assertTrue(MenuHubConfig.isMessagePinned(s, MenuHubConfig.MSG_DELETED_INFO));
+    }
+
+    @Test
+    public void resolveMainRouting_handlesHubPinAndFlatModes() {
+        List<String> avail = Arrays.asList(
+                MenuHubConfig.MAIN_TELEVIP_SETTINGS,
+                MenuHubConfig.MAIN_PROXY,
+                MenuHubConfig.MAIN_DND,
+                MenuHubConfig.MAIN_GHOST_MODE);
+
+        MenuHubConfig.State s = new MenuHubConfig.State();
+        MenuHubConfig.RoutingResult rHubAll = MenuHubConfig.resolveMainRouting(s, avail);
+        assertTrue(rHubAll.directIds.isEmpty());
+        assertEquals(avail, rHubAll.hubIds);
+        assertTrue(rHubAll.showHubEntry);
+
+        MenuHubConfig.setMainPinned(s, MenuHubConfig.MAIN_DND, true);
+        MenuHubConfig.RoutingResult rMixed = MenuHubConfig.resolveMainRouting(s, avail);
+        assertEquals(Arrays.asList(MenuHubConfig.MAIN_DND), rMixed.directIds);
+        assertEquals(Arrays.asList(
+                MenuHubConfig.MAIN_TELEVIP_SETTINGS,
+                MenuHubConfig.MAIN_PROXY,
+                MenuHubConfig.MAIN_GHOST_MODE), rMixed.hubIds);
+        assertTrue(rMixed.showHubEntry);
+
+        MenuHubConfig.setMainPinned(s, MenuHubConfig.MAIN_TELEVIP_SETTINGS, true);
+        MenuHubConfig.setMainPinned(s, MenuHubConfig.MAIN_PROXY, true);
+        MenuHubConfig.setMainPinned(s, MenuHubConfig.MAIN_GHOST_MODE, true);
+        MenuHubConfig.RoutingResult rAllPinned = MenuHubConfig.resolveMainRouting(s, avail);
+        assertEquals(avail, rAllPinned.directIds);
+        assertTrue(rAllPinned.hubIds.isEmpty());
+        assertFalse(rAllPinned.showHubEntry);
+
+        MenuHubConfig.resetPinnedOverrides(s);
+        s.mainMenuMode = MenuHubConfig.MODE_FLAT;
+        MenuHubConfig.RoutingResult rFlat = MenuHubConfig.resolveMainRouting(s, avail);
+        assertEquals(avail, rFlat.directIds);
+        assertTrue(rFlat.hubIds.isEmpty());
+        assertFalse(rFlat.showHubEntry);
     }
 
     @Test
@@ -182,6 +235,9 @@ public class MenuHubTest {
 
         assertEquals("Hub", MenuHubConfig.formatSummaryLabel(hub, msgCfg, "Hub", "Flat"));
 
+        hub.mainMenuMode = MenuHubConfig.MODE_FLAT;
+        assertEquals("Hub / Flat", MenuHubConfig.formatSummaryLabel(hub, msgCfg, "Hub", "Flat"));
+
         hub.chatMenuMode = MenuHubConfig.MODE_FLAT;
         assertEquals("Hub / Flat", MenuHubConfig.formatSummaryLabel(hub, msgCfg, "Hub", "Flat"));
 
@@ -195,6 +251,23 @@ public class MenuHubTest {
 
     @Test
     public void actionIdsHaveZeroCollisionsAndStayInValidRanges() {
+        Set<String> mainIds = new HashSet<>();
+        Set<Integer> mainMenuIds = new HashSet<>();
+        mainMenuIds.add(MainMenuHubHooks.ID_MAIN_MENU_HUB);
+        assertEquals(-90, MainMenuHubHooks.ID_MAIN_MENU_HUB);
+
+        for (MenuHubConfig.ActionMeta meta : MenuHubConfig.MAIN_ACTION_META) {
+            assertTrue("Duplicate main id: " + meta.id, mainIds.add(meta.id));
+            assertTrue("Duplicate main numericId: " + meta.numericId, mainMenuIds.add(meta.numericId));
+            assertTrue("Signed-byte violation for " + meta.id + ": " + meta.numericId,
+                    meta.numericId >= -128 && meta.numericId <= -2);
+        }
+        assertEquals(8, mainIds.size());
+        assertEquals(9, mainMenuIds.size());
+
+        List<MainMenuHubHooks.MainMenuAction> registeredMain = MainMenuHubHooks.getRegisteredActions();
+        assertEquals(8, registeredMain.size());
+
         Set<String> chatIds = new HashSet<>();
         Set<Integer> chatMenuIds = new HashSet<>();
         chatMenuIds.add(ChatMenuHubHooks.ID_CHAT_MENU_HUB);
@@ -210,6 +283,11 @@ public class MenuHubTest {
         }
         assertEquals(16, chatIds.size());
         assertEquals(18, chatMenuIds.size());
+
+        for (Integer mainMenuId : mainMenuIds) {
+            assertFalse("Main menu ID collides with chat menu ID: " + mainMenuId,
+                    chatMenuIds.contains(mainMenuId));
+        }
 
         List<ChatMenuHubHooks.ChatMenuAction> registeredChat = ChatMenuHubHooks.getRegisteredActions();
         assertEquals(16, registeredChat.size());

@@ -520,7 +520,7 @@ public final class MessageMenuHooks {
         sheet.present(p.light);
     }
 
-    private static void openChatAtMessage(Object currentFragment, long dialogId, int messageId) {
+    public static void openChatAtMessage(Object currentFragment, long dialogId, int messageId) {
         if (dialogId == 0L) return;
         try {
             Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);

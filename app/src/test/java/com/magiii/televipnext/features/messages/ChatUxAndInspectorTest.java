@@ -63,14 +63,12 @@ public class ChatUxAndInspectorTest {
         st.disablePullToNextTopic = true;
         st.hideChannelShareButton = true;
         st.hideReactionsUnderMessages = true;
-        st.enableFakeTypingMenu = true;
         ChatUxConfig.State parsed = ChatUxConfig.deserialize(ChatUxConfig.serialize(st));
         assertTrue(parsed.enabled);
         assertTrue(parsed.useNormalPaste);
         assertTrue(parsed.disablePullToNextTopic);
         assertTrue(parsed.hideChannelShareButton);
         assertTrue(parsed.hideReactionsUnderMessages);
-        assertTrue(parsed.enableFakeTypingMenu);
-        assertEquals("On (8)", ChatUxConfig.formatSummaryLabel(parsed, "On", "Off"));
+        assertEquals("On (6)", ChatUxConfig.formatSummaryLabel(parsed, "On", "Off"));
     }
 }

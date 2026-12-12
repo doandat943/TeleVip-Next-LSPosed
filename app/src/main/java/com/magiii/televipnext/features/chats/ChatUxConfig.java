@@ -48,8 +48,6 @@ public final class ChatUxConfig {
         public boolean disablePullToNextTopic = false;
         public boolean hideChannelShareButton = false;
         public boolean hideReactionsUnderMessages = false;
-        public boolean showMyMessagesMenu = true;
-        public boolean enableFakeTypingMenu = false;
         // Wave 2 Chat & Composer UX
         public boolean disableDoubleTapReaction = false;
         public boolean turnOffReactionEffects = false;
@@ -73,8 +71,6 @@ public final class ChatUxConfig {
             c.disablePullToNextTopic = this.disablePullToNextTopic;
             c.hideChannelShareButton = this.hideChannelShareButton;
             c.hideReactionsUnderMessages = this.hideReactionsUnderMessages;
-            c.showMyMessagesMenu = this.showMyMessagesMenu;
-            c.enableFakeTypingMenu = this.enableFakeTypingMenu;
             c.disableDoubleTapReaction = this.disableDoubleTapReaction;
             c.turnOffReactionEffects = this.turnOffReactionEffects;
             c.hideGreetingStickers = this.hideGreetingStickers;
@@ -98,8 +94,6 @@ public final class ChatUxConfig {
             if (disablePullToNextTopic) n++;
             if (hideChannelShareButton) n++;
             if (hideReactionsUnderMessages) n++;
-            if (showMyMessagesMenu) n++;
-            if (enableFakeTypingMenu) n++;
             if (disableDoubleTapReaction) n++;
             if (turnOffReactionEffects) n++;
             if (hideGreetingStickers) n++;
@@ -205,8 +199,6 @@ public final class ChatUxConfig {
         o.addProperty("disablePullToNextTopic", s.disablePullToNextTopic);
         o.addProperty("hideChannelShareButton", s.hideChannelShareButton);
         o.addProperty("hideReactionsUnderMessages", s.hideReactionsUnderMessages);
-        o.addProperty("showMyMessagesMenu", s.showMyMessagesMenu);
-        o.addProperty("enableFakeTypingMenu", s.enableFakeTypingMenu);
         o.addProperty("disableDoubleTapReaction", s.disableDoubleTapReaction);
         o.addProperty("turnOffReactionEffects", s.turnOffReactionEffects);
         o.addProperty("hideGreetingStickers", s.hideGreetingStickers);
@@ -233,8 +225,6 @@ public final class ChatUxConfig {
         s.disablePullToNextTopic = JsonConfigStore.optBool(o, "disablePullToNextTopic", false);
         s.hideChannelShareButton = JsonConfigStore.optBool(o, "hideChannelShareButton", false);
         s.hideReactionsUnderMessages = JsonConfigStore.optBool(o, "hideReactionsUnderMessages", false);
-        s.showMyMessagesMenu = JsonConfigStore.optBool(o, "showMyMessagesMenu", true);
-        s.enableFakeTypingMenu = JsonConfigStore.optBool(o, "enableFakeTypingMenu", false);
         s.disableDoubleTapReaction = JsonConfigStore.optBool(o, "disableDoubleTapReaction", false);
         s.turnOffReactionEffects = JsonConfigStore.optBool(o, "turnOffReactionEffects", false);
         s.hideGreetingStickers = JsonConfigStore.optBool(o, "hideGreetingStickers", false);

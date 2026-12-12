@@ -100,7 +100,6 @@ public class Wave5UiCalendarTimeTest {
         assertTrue(resetKeys.contains(Keys.ProfileIdAtTop));
         assertTrue(resetKeys.contains(Keys.HideStoryCameraFab));
         assertTrue(resetKeys.contains(Keys.BottomTabsChatsFirst));
-        assertTrue(resetKeys.contains(Keys.QuickSettingsInMainMenu));
         assertFalse(resetKeys.contains(Keys.MessageBookmarksData));
     }
 }

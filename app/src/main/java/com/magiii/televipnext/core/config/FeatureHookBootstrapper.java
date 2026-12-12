@@ -28,6 +28,7 @@ import com.magiii.televipnext.features.media.PlaybackHooks;
 import com.magiii.televipnext.features.media.PreventMedia;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.menus.ChatMenuHubHooks;
+import com.magiii.televipnext.features.menus.MainMenuHubHooks;
 import com.magiii.televipnext.features.menus.MessageMenuHubHooks;
 import com.magiii.televipnext.features.messages.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.AutoSplitHooks;
@@ -41,7 +42,6 @@ import com.magiii.televipnext.features.ui.CopyNameHook;
 import com.magiii.televipnext.features.ui.EditOnlineTextView;
 import com.magiii.televipnext.features.messages.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.chats.LocalPinnedChats;
-import com.magiii.televipnext.features.ui.OneWayContactChecker;
 import com.magiii.televipnext.features.ui.ShowProfileIdDc;
 import com.magiii.televipnext.features.system.SuppressLanguagePopup;
 import com.magiii.televipnext.features.privacy.BypassRestrictionsHook;
@@ -117,6 +117,7 @@ public final class FeatureHookBootstrapper {
         }
         ensureHooked("AlwaysSaveMedia", AlwaysSaveMedia::init);
         ensureHooked("LoginCompatHooks", LoginCompatHooks::init);
+        ensureHooked("MainMenuHubHooks", MainMenuHubHooks::init);
         ensureHooked("ChatMenuHubHooks", ChatMenuHubHooks::init);
         ensureHooked("MessageMenuHubHooks", MessageMenuHubHooks::init);
         if (ClientManager.is(ClientManager.Client.Telegraph)) {
@@ -159,10 +160,7 @@ public final class FeatureHookBootstrapper {
         if (ConfigManager.liquidGlass != null && LiquidGlass.isSupported()) ensureHooked("LiquidGlass", LiquidGlass::init);
         if (ConfigManager.showUserID != null) ensureHooked("ShowProfileIdDc", ShowProfileIdDc::init);
         if (EnableNewsFeed.isSupported()) ensureHooked("EnableNewsFeed", EnableNewsFeed::init);
-        if ((ConfigManager.hideBottomBarTabs != null
-                || (ConfigManager.quickSettingsInMainMenu != null && ConfigManager.quickSettingsInMainMenu.isEnable())
-                || NotificationGuardHooks.isShowDndInChatListMenuEnabled())
-                && HideBottomBarTabs.isSupported()) {
+        if (HideBottomBarTabs.isSupported()) {
             ensureHooked("HideBottomBarTabs", HideBottomBarTabs::init);
         }
         if (ConfigManager.hideNewChatButton != null
@@ -182,7 +180,6 @@ public final class FeatureHookBootstrapper {
         if (ConfigManager.translatorProvider != null) ensureHooked("TranslatorHooks", TranslatorHooks::init);
         if (MediaFileSizeConfig.isEnabled()) ensureHooked("ShowMediaFileSize", ShowMediaFileSize::init);
         if (PeerBadgesConfig.isEnabled()) ensureHooked("PeerBadges", PeerBadges::init);
-        ensureHooked("OneWayContactChecker", OneWayContactChecker::init);
         if (ConfirmSendingConfig.isEnabled()) ensureHooked("ConfirmSendingHooks", ConfirmSendingHooks::init);
         if (AutoSplitConfig.isEnabled()) ensureHooked("AutoSplitHooks", AutoSplitHooks::init);
         if (CleanLinksConfig.isEnabled()) ensureHooked("CleanLinksHooks", CleanLinksHooks::init);

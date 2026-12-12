@@ -24,7 +24,6 @@ public final class PlaybackConfig {
         public boolean startVideosMuted = false;
         public int doubleTapSkipSeconds = DEFAULT_SKIP_SECONDS;
         public boolean holdAutoDownloadOnDataSaver = false;
-        public boolean enableLyricsLookup = true;
         // Wave 2 Playback & Media Quality
         public boolean keepVideosMutedOnVolumeKeys = false;
         public boolean voiceInFullMusicPlayer = false;
@@ -40,7 +39,6 @@ public final class PlaybackConfig {
             c.startVideosMuted = this.startVideosMuted;
             c.doubleTapSkipSeconds = sanitizeSkipSeconds(this.doubleTapSkipSeconds);
             c.holdAutoDownloadOnDataSaver = this.holdAutoDownloadOnDataSaver;
-            c.enableLyricsLookup = this.enableLyricsLookup;
             c.keepVideosMutedOnVolumeKeys = this.keepVideosMutedOnVolumeKeys;
             c.voiceInFullMusicPlayer = this.voiceInFullMusicPlayer;
             c.sendBestQualityMedia = this.sendBestQualityMedia;
@@ -56,7 +54,6 @@ public final class PlaybackConfig {
             if (startVideosMuted) n++;
             if (doubleTapSkipSeconds != DEFAULT_SKIP_SECONDS) n++;
             if (holdAutoDownloadOnDataSaver) n++;
-            if (enableLyricsLookup) n++;
             if (keepVideosMutedOnVolumeKeys) n++;
             if (voiceInFullMusicPlayer) n++;
             if (sendBestQualityMedia) n++;
@@ -132,7 +129,6 @@ public final class PlaybackConfig {
         o.addProperty("startVideosMuted", s.startVideosMuted);
         o.addProperty("doubleTapSkipSeconds", sanitizeSkipSeconds(s.doubleTapSkipSeconds));
         o.addProperty("holdAutoDownloadOnDataSaver", s.holdAutoDownloadOnDataSaver);
-        o.addProperty("enableLyricsLookup", s.enableLyricsLookup);
         o.addProperty("keepVideosMutedOnVolumeKeys", s.keepVideosMutedOnVolumeKeys);
         o.addProperty("voiceInFullMusicPlayer", s.voiceInFullMusicPlayer);
         o.addProperty("sendBestQualityMedia", s.sendBestQualityMedia);
@@ -151,7 +147,6 @@ public final class PlaybackConfig {
         s.startVideosMuted = JsonConfigStore.optBool(o, "startVideosMuted", false);
         s.doubleTapSkipSeconds = sanitizeSkipSeconds(JsonConfigStore.optInt(o, "doubleTapSkipSeconds", DEFAULT_SKIP_SECONDS));
         s.holdAutoDownloadOnDataSaver = JsonConfigStore.optBool(o, "holdAutoDownloadOnDataSaver", false);
-        s.enableLyricsLookup = JsonConfigStore.optBool(o, "enableLyricsLookup", true);
         s.keepVideosMutedOnVolumeKeys = JsonConfigStore.optBool(o, "keepVideosMutedOnVolumeKeys", false);
         s.voiceInFullMusicPlayer = JsonConfigStore.optBool(o, "voiceInFullMusicPlayer", false);
         s.sendBestQualityMedia = JsonConfigStore.optBool(o, "sendBestQualityMedia", false);
