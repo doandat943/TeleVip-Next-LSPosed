@@ -248,6 +248,79 @@ public final class UiVectorIcons {
         };
     }
 
+    public static Drawable chevronUp(int color) {
+        return new VectorDrawable24(color, false) {
+            @Override
+            protected void draw24(Canvas c, Paint fill, Paint stroke) {
+                stroke.setStrokeWidth(2.2f);
+                Path p = new Path();
+                p.moveTo(6.0f, 14.8f);
+                p.lineTo(12.0f, 8.8f);
+                p.lineTo(18.0f, 14.8f);
+                c.drawPath(p, stroke);
+            }
+        };
+    }
+
+    public static Drawable pinIcon(int color, boolean filled) {
+        return new VectorDrawable24(color, false) {
+            @Override
+            protected void draw24(Canvas c, Paint fill, Paint stroke) {
+                c.save();
+                c.rotate(45f, 12f, 12f);
+                Path body = new Path();
+                body.moveTo(8.6f, 4.8f);
+                body.lineTo(15.4f, 4.8f);
+                body.lineTo(14.3f, 6.2f);
+                body.lineTo(14.0f, 10.4f);
+                body.lineTo(16.5f, 13.4f);
+                body.lineTo(7.5f, 13.4f);
+                body.lineTo(10.0f, 10.4f);
+                body.lineTo(9.7f, 6.2f);
+                body.close();
+                if (filled) {
+                    c.drawPath(body, fill);
+                    stroke.setStrokeWidth(1.6f);
+                    c.drawPath(body, stroke);
+                } else {
+                    stroke.setStrokeWidth(1.85f);
+                    c.drawPath(body, stroke);
+                }
+                stroke.setStrokeWidth(2.0f);
+                c.drawLine(12.0f, 13.4f, 12.0f, 20.2f, stroke);
+                c.restore();
+            }
+        };
+    }
+
+    public static Drawable eyeOffIcon(int color) {
+        return new VectorDrawable24(color, false) {
+            @Override
+            protected void draw24(Canvas c, Paint fill, Paint stroke) {
+                stroke.setStrokeWidth(1.9f);
+                Path eye = new Path();
+                eye.moveTo(3.0f, 12.0f);
+                eye.quadTo(12.0f, 5.4f, 21.0f, 12.0f);
+                eye.quadTo(12.0f, 18.6f, 3.0f, 12.0f);
+                eye.close();
+                c.drawPath(eye, stroke);
+                c.drawCircle(12.0f, 12.0f, 2.3f, stroke);
+                c.drawLine(4.5f, 4.5f, 19.5f, 19.5f, stroke);
+            }
+        };
+    }
+
+    public static Drawable plusIcon(int color) {
+        return new VectorDrawable24(color, false) {
+            @Override
+            protected void draw24(Canvas c, Paint fill, Paint stroke) {
+                stroke.setStrokeWidth(2.2f);
+                c.drawLine(12.0f, 5.5f, 12.0f, 18.5f, stroke);
+                c.drawLine(5.5f, 12.0f, 18.5f, 12.0f, stroke);
+            }
+        };
+    }
+
     public static Drawable infoIcon(int color) {
         return new VectorDrawable24(color, false) {
             @Override

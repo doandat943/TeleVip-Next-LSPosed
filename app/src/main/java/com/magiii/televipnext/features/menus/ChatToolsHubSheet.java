@@ -130,17 +130,18 @@ public final class ChatToolsHubSheet {
                 true, 0, 0, countLabel, null);
 
         if (!active.isEmpty()) {
-            List<MenuHubSheetUi.GridActionItem> gridItems = new ArrayList<>(active.size());
+            List<MenuHubSheetUi.HubActionItem> actionItems = new ArrayList<>(active.size());
             for (int i = 0; i < active.size(); i++) {
                 final ChatMenuHubHooks.ChatMenuAction action = active.get(i);
-                gridItems.add(new MenuHubSheetUi.GridActionItem(
+                actionItems.add(new MenuHubSheetUi.HubActionItem(
                         action.resolveLabel(ctx),
                         action.resolveBadge(ctx),
+                        0,
+                        action.resolveIconNames(ctx),
                         action.vectorIcon,
                         action.accentColor,
                         false,
                         false,
-                        editMode[0],
                         i > 0,
                         i + 1 < active.size(),
                         () -> MenuHubConfig.isChatPinned(hubHolder[0], action.id),
@@ -187,22 +188,23 @@ public final class ChatToolsHubSheet {
                         } : null,
                         () -> action.executor.accept(ctx)));
             }
-            MenuHubSheetUi.addActionGrid(activity, sheet, p, mediumTf, rtl, card, gridItems, editMode[0], false);
+            MenuHubSheetUi.addActionList(activity, sheet, p, mediumTf, rtl, card, actionItems, editMode[0], false);
         } else {
             MenuHubSheetUi.addInlineCardHint(activity, card, p, rtl, Translator.get(Keys.MenuHubAllHiddenHint));
         }
 
         if (!hidden.isEmpty()) {
-            List<MenuHubSheetUi.GridActionItem> hiddenGrid = new ArrayList<>(hidden.size());
+            List<MenuHubSheetUi.HubActionItem> hiddenItems = new ArrayList<>(hidden.size());
             for (ChatMenuHubHooks.ChatMenuAction action : hidden) {
-                hiddenGrid.add(new MenuHubSheetUi.GridActionItem(
+                hiddenItems.add(new MenuHubSheetUi.HubActionItem(
                         action.resolveLabel(ctx),
                         action.resolveBadge(ctx),
+                        0,
+                        action.resolveIconNames(ctx),
                         action.vectorIcon,
                         action.accentColor,
                         false,
                         false,
-                        editMode[0],
                         false,
                         false,
                         null, null, null,
@@ -218,11 +220,11 @@ public final class ChatToolsHubSheet {
             MenuHubSheetUi.addInlineDisabledSection(
                     activity, sheet, p, mediumTf, rtl, card,
                     "chat_" + (editMode[0] ? "edit" : "normal"),
-                    hiddenGrid, editMode[0], editMode[0], expandState);
+                    hiddenItems, editMode[0], editMode[0], expandState);
         }
 
         sheet.content.addView(card,
-                hasContentAbove ? UiSheetComponents.topMarginLp(activity, 12) : UiSheetComponents.matchWrap());
+                hasContentAbove ? UiSheetComponents.topMarginLp(activity, 10) : UiSheetComponents.matchWrap());
 
         if (!editMode[0]) {
             MenuHubSheetUi.addPinHintFooter(activity, sheet, p);

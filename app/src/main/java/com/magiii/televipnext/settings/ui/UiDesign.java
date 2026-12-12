@@ -1540,13 +1540,17 @@ public final class UiDesign {
         public static Drawable backArrow(int color) { return UiVectorIcons.backArrow(color); }
         public static Drawable moonIcon(int color) { return UiVectorIcons.moonIcon(color); }
         public static Drawable sunIcon(int color) { return UiVectorIcons.sunIcon(color); }
-        static Drawable restartIcon(int color) { return UiVectorIcons.restartIcon(color); }
+        public static Drawable restartIcon(int color) { return UiVectorIcons.restartIcon(color); }
         public static Drawable closeIcon(int color) { return UiVectorIcons.closeIcon(color); }
         public static Drawable checkIcon(int color) { return UiVectorIcons.checkIcon(color); }
         public static Drawable slidersIcon(int color) { return UiVectorIcons.slidersIcon(color); }
         public static Drawable chevronRight(int color) { return UiVectorIcons.chevronRight(color); }
         public static Drawable chevronRight(int color, boolean rtl) { return UiVectorIcons.chevronRight(color, rtl); }
         public static Drawable chevronDown(int color) { return UiVectorIcons.chevronDown(color); }
+        public static Drawable chevronUp(int color) { return UiVectorIcons.chevronUp(color); }
+        public static Drawable pinIcon(int color, boolean filled) { return UiVectorIcons.pinIcon(color, filled); }
+        public static Drawable eyeOffIcon(int color) { return UiVectorIcons.eyeOffIcon(color); }
+        public static Drawable plusIcon(int color) { return UiVectorIcons.plusIcon(color); }
         public static Drawable infoIcon(int color) { return UiVectorIcons.infoIcon(color); }
         public static Drawable searchIcon(int color) { return UiVectorIcons.searchIcon(color); }
         public static Drawable translateIcon(int color) { return UiVectorIcons.translateIcon(color); }

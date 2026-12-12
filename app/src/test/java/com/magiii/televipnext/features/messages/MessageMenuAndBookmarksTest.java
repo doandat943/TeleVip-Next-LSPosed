@@ -49,14 +49,18 @@ public class MessageMenuAndBookmarksTest {
         assertEquals(2, outHidden.size());
         assertEquals(23, outHidden.get(0).optionId);
         assertEquals("Report", outHidden.get(0).label);
+        assertEquals(123, outHidden.get(0).iconRes);
         assertEquals(14, outHidden.get(1).optionId);
         assertEquals("Unpin", outHidden.get(1).label);
+        assertEquals(114, outHidden.get(1).iconRes);
 
         assertEquals(2, outVisible.size());
         assertEquals(8, outVisible.get(0).optionId);
         assertEquals("Reply", outVisible.get(0).label);
+        assertEquals(108, outVisible.get(0).iconRes);
         assertEquals(29, outVisible.get(1).optionId);
         assertEquals("Translate", outVisible.get(1).label);
+        assertEquals(129, outVisible.get(1).iconRes);
 
         // Captures visible options even when hiddenIds is empty
         List<MessageMenuConfig.CapturedNativeOption> allVis = new ArrayList<>();

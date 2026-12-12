@@ -211,7 +211,7 @@ public final class ChatMenuHubHooks {
 
         list.add(new ChatMenuAction(
                 MenuHubConfig.CHAT_TO_MESSAGE, -118, MenuHubConfig.GROUP_CHAT_NAVIGATION, Keys.ToTheMessage,
-                new String[]{"player_new_order"},
+                new String[]{"player_new_order", "msg_go_up", "msg_search"},
                 null, UiVectorIcons.ICON_MESSAGES, 0xFF3B82F6,
                 ctx -> ChatHook.isNavigationSupported(),
                 null, null,
@@ -227,7 +227,7 @@ public final class ChatMenuHubHooks {
 
         list.add(new ChatMenuAction(
                 MenuHubConfig.CHAT_SEARCH_BY_SENDER, -104, MenuHubConfig.GROUP_CHAT_NAVIGATION, Keys.SearchBySenderTitle,
-                new String[]{"msg_search", "msg_contacts", "ic_ab_search"},
+                new String[]{"msg_contacts", "msg_search", "ic_ab_search"},
                 null, UiVectorIcons.ICON_MESSAGES, 0xFF06B6D4,
                 ctx -> ctx.dialogId < 0L,
                 null, null,

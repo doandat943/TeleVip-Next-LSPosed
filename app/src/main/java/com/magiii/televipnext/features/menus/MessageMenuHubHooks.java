@@ -196,7 +196,7 @@ public final class MessageMenuHubHooks {
         list.add(packAction(
                 MenuHubConfig.MSG_FORWARD_PLAIN_TEXT, MessageMenuHooks.OPTION_FORWARD_PLAIN_TEXT,
                 MenuHubConfig.GROUP_MSG_SAVE_FORWARD, Keys.MsgMenuForwardPlainText,
-                new String[]{"msg_forward", "msg_copy"},
+                new String[]{"msg_share", "msg_forward", "msg_copy"},
                 UiVectorIcons.ICON_MESSAGES, 0xFF0EA5E9, null));
 
         list.add(packAction(
@@ -236,7 +236,7 @@ public final class MessageMenuHubHooks {
         list.add(new MessageMenuAction(
                 MenuHubConfig.MSG_AI_ACTIONS, AiMessageMenuHooks.OPTION_AI_ACTIONS,
                 MenuHubConfig.GROUP_MSG_AI_FILTER, Keys.AiMessageMenuTitle,
-                new String[]{"msg_translate", "msg_stars", "msg_info"},
+                new String[]{"msg_stars", "msg_summary", "msg_translate"},
                 UiVectorIcons.ICON_SPARKLES, 0xFFA855F7, false,
                 ctx -> AiMessageMenuHooks.isAiMessageAvailable(ctx.rawMsgObj, ctx.account, ctx.dialogId),
                 null,
@@ -246,7 +246,7 @@ public final class MessageMenuHubHooks {
         list.add(new MessageMenuAction(
                 MenuHubConfig.MSG_VOICE_STT, AiVoiceSttHooks.OPTION_VOICE_STT,
                 MenuHubConfig.GROUP_MSG_AI_FILTER, Keys.AiVoiceTranscribeMenu,
-                new String[]{"msg_voice_unmuted", "msg_transcribe", "msg_info"},
+                new String[]{"msg_transcribe", "msg_voice_unmuted", "msg_info"},
                 UiVectorIcons.ICON_SPARKLES, 0xFF8B6BFF, false,
                 ctx -> AiVoiceSttHooks.isVoiceMessageAvailable(ctx.rawMsgObj, ctx.account, ctx.dialogId),
                 null,
@@ -338,7 +338,7 @@ public final class MessageMenuHubHooks {
         list.add(packAction(
                 MenuHubConfig.MSG_HIDE_FOR_ME, MessageMenuHooks.OPTION_HIDE_FOR_ME,
                 MenuHubConfig.GROUP_MSG_INSPECT, Keys.MsgMenuHideForMe,
-                new String[]{"msg_block", "msg_delete"},
+                new String[]{"msg_stories_stealth", "msg_block", "msg_delete"},
                 UiVectorIcons.ICON_VAULT, 0xFF6366F1, null));
 
         list.add(new MessageMenuAction(

@@ -4,9 +4,7 @@ import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.text.TextUtils;
-import android.view.HapticFeedbackConstants;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import com.magiii.televipnext.features.ai.actions.AiAction;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
@@ -17,7 +15,6 @@ import com.magiii.televipnext.features.messages.MessageMenuConfig;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.settings.ui.FilterKeywordChips.WrapChipGroup;
 import com.magiii.televipnext.settings.ui.UiBottomSheet;
 import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.settings.ui.UiDialog;
@@ -55,11 +52,12 @@ public final class MessageActionsHubSheet {
             final Map<String, Boolean> expandState = new LinkedHashMap<>();
 
             Map<Integer, String> liveNativeLabels = new LinkedHashMap<>();
+            Map<Integer, Integer> liveNativeIcons = new LinkedHashMap<>();
             for (MessageMenuConfig.CapturedNativeOption opt : ctx.visibleNativeOptions) {
-                recordNativeLabel(liveNativeLabels, opt);
+                recordNativeMeta(liveNativeLabels, liveNativeIcons, opt);
             }
             for (MessageMenuConfig.CapturedNativeOption opt : ctx.hiddenNativeOptions) {
-                recordNativeLabel(liveNativeLabels, opt);
+                recordNativeMeta(liveNativeLabels, liveNativeIcons, opt);
             }
 
             UiBottomSheet sheet = UiBottomSheet.create(
@@ -70,18 +68,26 @@ public final class MessageActionsHubSheet {
 
             renderMessageHub(
                     activity, sheet, p, mediumTf, rtl, subtitle,
-                    ctx, hubHolder, msgHolder, editMode, expandState, liveNativeLabels, false);
+                    ctx, hubHolder, msgHolder, editMode, expandState,
+                    liveNativeLabels, liveNativeIcons, false);
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
     }
 
-    private static void recordNativeLabel(
-            Map<Integer, String> map, MessageMenuConfig.CapturedNativeOption opt) {
-        if (opt == null || TextUtils.isEmpty(opt.label)) return;
+    private static void recordNativeMeta(
+            Map<Integer, String> labelMap,
+            Map<Integer, Integer> iconMap,
+            MessageMenuConfig.CapturedNativeOption opt) {
+        if (opt == null) return;
         int canonical = MessageMenuConfig.canonicalNativeOptionId(opt.optionId);
-        map.putIfAbsent(canonical, opt.label);
+        if (!TextUtils.isEmpty(opt.label)) {
+            labelMap.putIfAbsent(canonical, opt.label);
+        }
+        if (opt.iconRes != 0) {
+            iconMap.putIfAbsent(canonical, opt.iconRes);
+        }
     }
 
     private static void renderMessageHub(
@@ -97,13 +103,15 @@ public final class MessageActionsHubSheet {
             boolean[] editMode,
             Map<String, Boolean> expandState,
             Map<Integer, String> liveNativeLabels,
+            Map<Integer, Integer> liveNativeIcons,
             boolean isReRender) {
         int savedScrollY = isReRender ? sheet.getActiveScrollY() : 0;
         sheet.content.removeAllViews();
 
         final Runnable rerender = () -> renderMessageHub(
                 activity, sheet, p, mediumTf, rtl, normalSubtitle,
-                ctx, hubHolder, msgHolder, editMode, expandState, liveNativeLabels, true);
+                ctx, hubHolder, msgHolder, editMode, expandState,
+                liveNativeLabels, liveNativeIcons, true);
 
         MenuHubSheetUi.configureEditHeader(
                 sheet, p,
@@ -157,9 +165,9 @@ public final class MessageActionsHubSheet {
                         Translator.get(Keys.MenuHubSectionTeleVip),
                         true, 0, 0, tvCountLabel, null);
                 if (!activeEdit.isEmpty()) {
-                    List<MenuHubSheetUi.GridActionItem> tvItems = buildTeleVipGridItems(
+                    List<MenuHubSheetUi.HubActionItem> tvItems = buildTeleVipHubItems(
                             ctx, hubHolder, activeEdit, visibleMsgIds, true, rerender);
-                    MenuHubSheetUi.addActionGrid(
+                    MenuHubSheetUi.addActionList(
                             activity, sheet, p, mediumTf, rtl, tvCard, tvItems, true, false);
                 } else {
                     MenuHubSheetUi.addInlineCardHint(
@@ -167,17 +175,18 @@ public final class MessageActionsHubSheet {
                 }
 
                 if (!hiddenEdit.isEmpty()) {
-                    List<MenuHubSheetUi.GridActionItem> disabledTvItems =
+                    List<MenuHubSheetUi.HubActionItem> disabledTvItems =
                             new ArrayList<>(hiddenEdit.size());
                     for (MessageMenuHubHooks.MessageMenuAction action : hiddenEdit) {
-                        disabledTvItems.add(new MenuHubSheetUi.GridActionItem(
+                        disabledTvItems.add(new MenuHubSheetUi.HubActionItem(
                                 Translator.get(action.titleKey),
                                 null,
+                                0,
+                                action.iconNames,
                                 action.vectorIcon,
                                 action.accentColor,
                                 action.danger,
                                 false,
-                                true,
                                 false,
                                 false,
                                 null, null, null,
@@ -192,7 +201,7 @@ public final class MessageActionsHubSheet {
                             activity, sheet, p, mediumTf, rtl, tvCard,
                             "msg_tv_edit", disabledTvItems, true, true, expandState);
                 }
-                sheet.content.addView(tvCard, UiSheetComponents.topMarginLp(activity, 12));
+                sheet.content.addView(tvCard, UiSheetComponents.topMarginLp(activity, 10));
                 hasContentAbove = true;
             }
 
@@ -227,20 +236,22 @@ public final class MessageActionsHubSheet {
                         Translator.get(Keys.MsgMenuHideNativeHint));
 
                 if (!visibleNativeIds.isEmpty()) {
-                    List<MenuHubSheetUi.GridActionItem> tgItems = new ArrayList<>(visibleNativeIds.size());
+                    List<MenuHubSheetUi.HubActionItem> tgItems = new ArrayList<>(visibleNativeIds.size());
                     for (int i = 0; i < visibleNativeIds.size(); i++) {
                         final int optId = visibleNativeIds.get(i);
                         String label = resolveBestNativeLabel(
                                 activity, optId,
                                 MessageMenuConfig.CUSTOMIZABLE_NATIVE_OPTIONS.get(optId),
                                 liveNativeLabels);
-                        tgItems.add(new MenuHubSheetUi.GridActionItem(
+                        int liveIconRes = resolveBestNativeIcon(optId, liveNativeIcons);
+                        tgItems.add(new MenuHubSheetUi.HubActionItem(
                                 label,
                                 null,
+                                liveIconRes,
+                                MenuHubSheetUi.resolveNativeOptionIconNames(optId),
                                 UiDesign.ICON_TELEGRAM,
                                 MenuHubSheetUi.TELEGRAM_BRAND_BLUE,
                                 false,
-                                true,
                                 true,
                                 i > 0,
                                 i + 1 < visibleNativeIds.size(),
@@ -281,25 +292,27 @@ public final class MessageActionsHubSheet {
                                 },
                                 null));
                     }
-                    MenuHubSheetUi.addActionGrid(
+                    MenuHubSheetUi.addActionList(
                             activity, sheet, p, mediumTf, rtl, tgCard, tgItems, true, false);
                 }
 
                 if (!hiddenNativeIds.isEmpty()) {
-                    List<MenuHubSheetUi.GridActionItem> disabledNativeItems =
+                    List<MenuHubSheetUi.HubActionItem> disabledNativeItems =
                             new ArrayList<>(hiddenNativeIds.size());
                     for (Integer optId : hiddenNativeIds) {
                         String label = resolveBestNativeLabel(
                                 activity, optId,
                                 MessageMenuConfig.CUSTOMIZABLE_NATIVE_OPTIONS.get(optId),
                                 liveNativeLabels);
-                        disabledNativeItems.add(new MenuHubSheetUi.GridActionItem(
+                        int liveIconRes = resolveBestNativeIcon(optId, liveNativeIcons);
+                        disabledNativeItems.add(new MenuHubSheetUi.HubActionItem(
                                 label,
                                 null,
+                                liveIconRes,
+                                MenuHubSheetUi.resolveNativeOptionIconNames(optId),
                                 UiDesign.ICON_TELEGRAM,
                                 MenuHubSheetUi.TELEGRAM_BRAND_BLUE,
                                 false,
-                                true,
                                 true,
                                 false,
                                 false,
@@ -317,7 +330,7 @@ public final class MessageActionsHubSheet {
                 }
 
                 sheet.content.addView(tgCard,
-                        hasContentAbove ? UiSheetComponents.topMarginLp(activity, 12) : UiSheetComponents.matchWrap());
+                        hasContentAbove ? UiSheetComponents.topMarginLp(activity, 10) : UiSheetComponents.matchWrap());
             }
         } else {
             if (AiMessageMenuHooks.isAiMessageAvailable(ctx.rawMsgObj, ctx.account, ctx.dialogId)
@@ -325,45 +338,18 @@ public final class MessageActionsHubSheet {
                 List<AiAction> quickAi = AiMessageMenuHooks.getQuickActionsForMessage(
                         ctx.rawMsgObj, ctx.text, 4);
                 if (!quickAi.isEmpty()) {
-                    LinearLayout aiCard = MenuHubSheetUi.createGroupCard(
-                            activity, p, mediumTf,
-                            Translator.get(Keys.AiMessageMenuTitle),
-                            Color.rgb(168, 85, 247),
-                            UiDesign.ICON_SPARKLES);
-                    WrapChipGroup chipGroup = new WrapChipGroup(activity, 8f, 8f, rtl);
-                    float chipRadius = UiSheetComponents.dp(activity, 14);
-                    for (AiAction aiAction : quickAi) {
-                        TextView chip = MenuHubSheetUi.buildChip(
-                                activity, p, mediumTf,
-                                AiActionRegistry.getDisplayTitle(aiAction),
-                                chipRadius, true);
-                        chip.setOnClickListener(v -> {
-                            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                            sheet.dismiss();
-                            AiMessageMenuHooks.runDirectActionForMessage(
-                                    activity, ctx.chatFrag, ctx.rawMsgObj, ctx.account, ctx.dialogId, aiAction);
-                        });
-                        chipGroup.addView(chip);
+                    List<String> chipLabels = new ArrayList<>(quickAi.size());
+                    List<Runnable> chipActions = new ArrayList<>(quickAi.size());
+                    for (final AiAction aiAction : quickAi) {
+                        chipLabels.add(AiActionRegistry.getDisplayTitle(aiAction));
+                        chipActions.add(() -> AiMessageMenuHooks.runDirectActionForMessage(
+                                activity, ctx.chatFrag, ctx.rawMsgObj, ctx.account, ctx.dialogId, aiAction));
                     }
-                    TextView moreChip = MenuHubSheetUi.buildChip(
-                            activity, p, mediumTf, "\u2026", chipRadius, false);
-                    moreChip.setContentDescription(Translator.get(Keys.AiMessageMenuTitle));
-                    moreChip.setOnClickListener(v -> {
-                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                        sheet.dismiss();
-                        AiMessageMenuHooks.openAiActionsForMessage(
-                                ctx.chatFrag, ctx.rawMsgObj, ctx.account, ctx.dialogId);
-                    });
-                    chipGroup.addView(moreChip);
-
-                    LinearLayout.LayoutParams cLp = UiSheetComponents.matchWrap();
-                    cLp.setMargins(
-                            UiSheetComponents.dp(activity, 14),
-                            UiSheetComponents.dp(activity, 4),
-                            UiSheetComponents.dp(activity, 14),
-                            UiSheetComponents.dp(activity, 14));
-                    aiCard.addView(chipGroup, cLp);
-                    sheet.content.addView(aiCard, UiSheetComponents.matchWrap());
+                    MenuHubSheetUi.addQuickAiStrip(
+                            activity, sheet, p, mediumTf, rtl,
+                            chipLabels, chipActions,
+                            () -> AiMessageMenuHooks.openAiActionsForMessage(
+                                    ctx.chatFrag, ctx.rawMsgObj, ctx.account, ctx.dialogId));
                     hasContentAbove = true;
                 }
             }
@@ -391,25 +377,26 @@ public final class MessageActionsHubSheet {
                         Translator.get(Keys.MenuHubSectionTeleVip),
                         true, 0, 0, tvCountLabel, null);
                 if (!active.isEmpty()) {
-                    List<MenuHubSheetUi.GridActionItem> gridItems = buildTeleVipGridItems(
+                    List<MenuHubSheetUi.HubActionItem> actionItems = buildTeleVipHubItems(
                             ctx, hubHolder, active, visibleIds, false, rerender);
-                    MenuHubSheetUi.addActionGrid(
-                            activity, sheet, p, mediumTf, rtl, tvCard, gridItems, false, false);
+                    MenuHubSheetUi.addActionList(
+                            activity, sheet, p, mediumTf, rtl, tvCard, actionItems, false, false);
                 } else {
                     MenuHubSheetUi.addInlineCardHint(
                             activity, tvCard, p, rtl, Translator.get(Keys.MenuHubAllHiddenHint));
                 }
 
                 if (!hidden.isEmpty()) {
-                    List<MenuHubSheetUi.GridActionItem> disabledGrid = new ArrayList<>(hidden.size());
+                    List<MenuHubSheetUi.HubActionItem> disabledItems = new ArrayList<>(hidden.size());
                     for (MessageMenuHubHooks.MessageMenuAction action : hidden) {
-                        disabledGrid.add(new MenuHubSheetUi.GridActionItem(
+                        disabledItems.add(new MenuHubSheetUi.HubActionItem(
                                 action.resolveLabel(ctx),
                                 null,
+                                0,
+                                action.iconNames,
                                 action.vectorIcon,
                                 action.accentColor,
                                 action.danger,
-                                false,
                                 false,
                                 false,
                                 false,
@@ -419,14 +406,20 @@ public final class MessageActionsHubSheet {
                     }
                     MenuHubSheetUi.addInlineDisabledSection(
                             activity, sheet, p, mediumTf, rtl, tvCard,
-                            "msg_tv_normal", disabledGrid, false, false, expandState);
+                            "msg_tv_normal", disabledItems, false, false, expandState);
                 }
 
                 sheet.content.addView(tvCard,
-                        hasContentAbove ? UiSheetComponents.topMarginLp(activity, 12) : UiSheetComponents.matchWrap());
+                        hasContentAbove ? UiSheetComponents.topMarginLp(activity, 10) : UiSheetComponents.matchWrap());
                 hasContentAbove = true;
             } else if (!hasContentAbove) {
-                MenuHubSheetUi.addEmptyVisibleCard(activity, sheet, p, rtl, false);
+                LinearLayout emptyCard = MenuHubSheetUi.createBrandGroupCard(
+                        activity, p, mediumTf, rtl,
+                        Translator.get(Keys.MenuHubSectionTeleVip),
+                        true, 0, 0, "0", null);
+                MenuHubSheetUi.addInlineCardHint(
+                        activity, emptyCard, p, rtl, Translator.get(Keys.MenuHubAllHiddenHint));
+                sheet.content.addView(emptyCard, UiSheetComponents.matchWrap());
                 hasContentAbove = true;
             }
 
@@ -441,23 +434,27 @@ public final class MessageActionsHubSheet {
                         UiDesign.ICON_TELEGRAM,
                         ctx.hiddenNativeOptions.size(),
                         body -> {
-                            List<MenuHubSheetUi.GridActionItem> nativeGrid =
+                            List<MenuHubSheetUi.HubActionItem> nativeItems =
                                     new ArrayList<>(ctx.hiddenNativeOptions.size());
                             for (MessageMenuConfig.CapturedNativeOption opt : ctx.hiddenNativeOptions) {
+                                int canonicalId = MessageMenuConfig.canonicalNativeOptionId(opt.optionId);
                                 String label = !TextUtils.isEmpty(opt.label)
                                         ? opt.label
                                         : resolveBestNativeLabel(
                                                 activity, opt.optionId,
-                                                MessageMenuConfig.CUSTOMIZABLE_NATIVE_OPTIONS.get(
-                                                        MessageMenuConfig.canonicalNativeOptionId(opt.optionId)),
+                                                MessageMenuConfig.CUSTOMIZABLE_NATIVE_OPTIONS.get(canonicalId),
                                                 liveNativeLabels);
-                                nativeGrid.add(new MenuHubSheetUi.GridActionItem(
+                                int iconRes = opt.iconRes != 0
+                                        ? opt.iconRes
+                                        : resolveBestNativeIcon(opt.optionId, liveNativeIcons);
+                                nativeItems.add(new MenuHubSheetUi.HubActionItem(
                                         label,
                                         null,
+                                        iconRes,
+                                        MenuHubSheetUi.resolveNativeOptionIconNames(opt.optionId),
                                         UiDesign.ICON_TELEGRAM,
                                         MenuHubSheetUi.TELEGRAM_BRAND_BLUE,
                                         false,
-                                        true,
                                         true,
                                         false,
                                         false,
@@ -465,8 +462,8 @@ public final class MessageActionsHubSheet {
                                         null, null, null, null,
                                         () -> MessageMenuHubHooks.executeNativeOption(ctx, opt.optionId)));
                             }
-                            MenuHubSheetUi.addActionGrid(
-                                    activity, sheet, p, mediumTf, rtl, body, nativeGrid, false, true);
+                            MenuHubSheetUi.addActionList(
+                                    activity, sheet, p, mediumTf, rtl, body, nativeItems, false, true);
                         }));
             }
 
@@ -509,25 +506,26 @@ public final class MessageActionsHubSheet {
         }
     }
 
-    private static List<MenuHubSheetUi.GridActionItem> buildTeleVipGridItems(
+    private static List<MenuHubSheetUi.HubActionItem> buildTeleVipHubItems(
             MessageMenuHubHooks.MessageMenuContext ctx,
             MenuHubConfig.State[] hubHolder,
             List<MessageMenuHubHooks.MessageMenuAction> actions,
             List<String> visibleIds,
             boolean editMode,
             Runnable rerender) {
-        List<MenuHubSheetUi.GridActionItem> out = new ArrayList<>(actions.size());
+        List<MenuHubSheetUi.HubActionItem> out = new ArrayList<>(actions.size());
         for (int i = 0; i < actions.size(); i++) {
             final MessageMenuHubHooks.MessageMenuAction action = actions.get(i);
             String label = editMode ? Translator.get(action.titleKey) : action.resolveLabel(ctx);
-            out.add(new MenuHubSheetUi.GridActionItem(
+            out.add(new MenuHubSheetUi.HubActionItem(
                     label,
                     null,
+                    0,
+                    action.iconNames,
                     action.vectorIcon,
                     action.accentColor,
                     action.danger,
                     false,
-                    editMode,
                     i > 0,
                     i + 1 < actions.size(),
                     () -> MenuHubConfig.isMessagePinned(hubHolder[0], action.id),
@@ -569,6 +567,12 @@ public final class MessageActionsHubSheet {
                     () -> action.executor.accept(ctx)));
         }
         return out;
+    }
+
+    private static int resolveBestNativeIcon(int optId, Map<Integer, Integer> liveNativeIcons) {
+        if (liveNativeIcons == null) return 0;
+        Integer res = liveNativeIcons.get(MessageMenuConfig.canonicalNativeOptionId(optId));
+        return res != null ? res : 0;
     }
 
     private static String resolveBestNativeLabel(

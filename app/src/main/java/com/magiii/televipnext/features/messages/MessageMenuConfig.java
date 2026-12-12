@@ -26,10 +26,16 @@ public final class MessageMenuConfig {
     public static final class CapturedNativeOption {
         public final int optionId;
         public final String label;
+        public final int iconRes;
 
         public CapturedNativeOption(int optionId, String label) {
+            this(optionId, label, 0);
+        }
+
+        public CapturedNativeOption(int optionId, String label, int iconRes) {
             this.optionId = optionId;
             this.label = label != null ? label : "";
+            this.iconRes = iconRes;
         }
     }
 
@@ -230,12 +236,14 @@ public final class MessageMenuConfig {
                 if (optId == null) continue;
                 Object rawItem = items.get(i);
                 String label = rawItem != null ? String.valueOf(rawItem).trim() : "";
+                int iconRes = (icons != null && i < icons.size() && icons.get(i) != null)
+                        ? icons.get(i) : 0;
                 if (expanded.contains(optId)) {
                     if (outHidden != null) {
-                        outHidden.add(new CapturedNativeOption(optId, label));
+                        outHidden.add(new CapturedNativeOption(optId, label, iconRes));
                     }
                 } else if (outVisible != null) {
-                    outVisible.add(new CapturedNativeOption(optId, label));
+                    outVisible.add(new CapturedNativeOption(optId, label, iconRes));
                 }
             }
         }
