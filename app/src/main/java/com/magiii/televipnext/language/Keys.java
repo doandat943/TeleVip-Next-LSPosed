@@ -1942,4 +1942,17 @@ public class Keys {
     public static final String LocalPremiumServerGuardDesc = "LocalPremiumServerGuardDesc";
     public static final String LocalPremiumServerOnlyToast = "LocalPremiumServerOnlyToast";
     public static final String LocalPremiumServerErrorToast = "LocalPremiumServerErrorToast";
+    public static final String FullExportTitle = "FullExportTitle";
+    public static final String FullExportSubtitle = "FullExportSubtitle";
+    public static final String FullExportScopeLabel = "FullExportScopeLabel";
+    public static final String FullExportScopeAllAccounts = "FullExportScopeAllAccounts";
+    public static final String FullExportScopeCurrentAccount = "FullExportScopeCurrentAccount";
+    public static final String FullExportIncludeHidden = "FullExportIncludeHidden";
+    public static final String FullExportIncludeHiddenDesc = "FullExportIncludeHiddenDesc";
+    public static final String FullExportAction = "FullExportAction";
+    public static final String FullExportProgress = "FullExportProgress";
+    public static final String FullExportSuccess = "FullExportSuccess";
+    public static final String FullExportEmpty = "FullExportEmpty";
+    public static final String FullExportFailed = "FullExportFailed";
+    public static final String FullExportCancelled = "FullExportCancelled";
 }

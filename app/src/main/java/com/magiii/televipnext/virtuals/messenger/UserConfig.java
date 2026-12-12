@@ -41,6 +41,17 @@ public class UserConfig {
         return new UserConfig(ReflectHelper.callStaticMethod(ClassLoad.getClass(ClassNames.USER_CONFIG), Obfuscate.getMethodName("UserConfig", "getInstance"), num));
     }
 
+    public static int getMaxAccountCount() {
+        try {
+            Class<?> ucCls = ClassLoad.getClass(ClassNames.USER_CONFIG, com.magiii.televipnext.utils.Utils.classLoader, false);
+            if (ucCls != null && ReflectHelper.findFieldIfExists(ucCls, "MAX_ACCOUNT_COUNT") != null) {
+                int count = ReflectHelper.getStaticIntField(ucCls, "MAX_ACCOUNT_COUNT");
+                return Math.max(4, Math.min(32, count));
+            }
+        } catch (Throwable ignored) {}
+        return 4;
+    }
+
     public static UserConfig getUserConfig() {
         return getInstance(getSelectedAccount());
     }

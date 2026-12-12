@@ -409,14 +409,7 @@ public final class LocalPinnedChats {
     }
 
     private static int getMaxAccountCount() {
-        try {
-            Class<?> ucCls = ClassLoad.getClass(ClassNames.USER_CONFIG, Utils.classLoader, false);
-            if (ucCls != null && ReflectHelper.findFieldIfExists(ucCls, "MAX_ACCOUNT_COUNT") != null) {
-                int count = ReflectHelper.getStaticIntField(ucCls, "MAX_ACCOUNT_COUNT");
-                return Math.max(4, Math.min(32, count));
-            }
-        } catch (Throwable ignored) {}
-        return 4;
+        return com.magiii.televipnext.virtuals.messenger.UserConfig.getMaxAccountCount();
     }
 
     private static final String[] LEGACY_LIMIT_FIELD_KEYS = {

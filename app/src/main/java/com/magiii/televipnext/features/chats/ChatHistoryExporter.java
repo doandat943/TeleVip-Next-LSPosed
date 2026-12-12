@@ -250,7 +250,7 @@ public final class ChatHistoryExporter {
         return forumTopic && replyToMsgId == topicId;
     }
 
-    private static List<ExportedMessage> readLocalDialogMessages(
+    public static List<ExportedMessage> readLocalDialogMessages(
             int account, long dialogId, long topicId, int maxMessages) {
         final MessagesStorage ms = MessagesStorage.getInstance(account);
         final MessagesController mc = MessagesController.getInstance(account);

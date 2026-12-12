@@ -32,6 +32,7 @@ import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.features.chats.FullAccountHistoryExporter;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.LiquidGlass;
 import com.magiii.televipnext.language.Keys;
@@ -1091,6 +1092,13 @@ public class SettingsActivity {
                     Translator.get(Keys.SettingsBackupTitle), getTabTitle(TAB_TOOLS),
                     "reset default factory clear preferences khoi phuc mac dinh dat lai",
                     () -> openSettingsBackupSheet(currentPalette != null ? currentPalette : p));
+            searchController.registerActionEntry(
+                    Keys.FullExportTitle, TAB_TOOLS,
+                    Translator.get(Keys.FullExportTitle),
+                    Translator.get(Keys.FullExportSubtitle),
+                    Translator.get(Keys.SettingsBackupTitle), getTabTitle(TAB_TOOLS),
+                    "export all chats accounts zip archive html json sao luu tin nhan",
+                    () -> FullAccountHistoryExporter.showFullExportSheet(context));
         }
 
         indexCreditsSheetEntries();
