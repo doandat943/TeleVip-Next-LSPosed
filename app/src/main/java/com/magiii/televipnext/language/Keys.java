@@ -757,6 +757,8 @@ public class Keys {
     public static final String ConfirmSendPaidReaction = "ConfirmSendPaidReaction";
     public static final String ConfirmSendPaidReactionMessage = "ConfirmSendPaidReactionMessage";
     public static final String ConfirmSendPaidReactionMessageGeneric = "ConfirmSendPaidReactionMessageGeneric";
+    public static final String ConfirmSendReactionPrompt = "ConfirmSendReactionPrompt";
+    public static final String ConfirmSendReactionPromptTo = "ConfirmSendReactionPromptTo";
     public static final String ConfirmSendAction = "ConfirmSendAction";
     public static final String ConfirmSendCallAction = "ConfirmSendCallAction";
     public static final String ConfirmSendStickerPrompt = "ConfirmSendStickerPrompt";

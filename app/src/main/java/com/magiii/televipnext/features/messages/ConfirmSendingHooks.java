@@ -41,6 +41,7 @@ import com.magiii.televipnext.settings.ui.UiDialog;
 import com.magiii.televipnext.settings.ui.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
+import com.magiii.televipnext.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.tgnet.RequestDelegate;
@@ -139,6 +140,8 @@ public final class ConfirmSendingHooks {
     private static final ThreadLocal<Boolean> UI_STICKER_BYPASS = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> UI_GIF_BYPASS = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> CALL_BYPASS = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> MESSAGE_REACTION_BYPASS = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> STORY_REACTION_BYPASS = new ThreadLocal<>();
 
     private static volatile boolean initialized = false;
     private static volatile UiConfirmedSendSlot pendingUiConfirmedSlot = null;
@@ -163,6 +166,8 @@ public final class ConfirmSendingHooks {
             installEnterViewGifHook();
             installSendMessageHook();
             installVoipCallHook();
+            installMessageReactionHook();
+            installStoryReactionHook();
             installPaidReactionHook();
         }
     }
@@ -951,6 +956,12 @@ public final class ConfirmSendingHooks {
                         Translator.get(Keys.ConfirmSendPaidReactionMessageGeneric),
                         stars,
                         recipientName);
+            case ConfirmSendingConfig.KIND_REACTION:
+                return ConfirmSendingConfig.formatReactionPromptMessage(
+                        Translator.get(Keys.ConfirmSendReactionPromptTo),
+                        Translator.get(Keys.ConfirmSendReactionPrompt),
+                        durationText,
+                        recipientName);
             default:
                 return Translator.get(Keys.ConfirmBeforeSending);
         }
@@ -1366,8 +1377,170 @@ public final class ConfirmSendingHooks {
     }
 
     // =========================================================================
-    // 5. Paid Star Reaction layer (OutgoingRpcPipeline -> TL_messages_sendPaidReaction)
+    // 5. Reaction confirmation layer (Message, Story & Paid Star reactions)
     // =========================================================================
+
+    private static void installMessageReactionHook() {
+        try {
+            Class<?> smhCls = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
+            if (smhCls == null) return;
+
+            String mappedName = Obfuscate.getMethodName("SendMessagesHelper", "sendReaction");
+            Method target = findMessageSendReactionMethod(smhCls, mappedName);
+            if (target == null) return;
+
+            XposedCompat.hookMethod(target, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (Boolean.TRUE.equals(MESSAGE_REACTION_BYPASS.get())) return;
+                    ConfirmSendingConfig.Config cfg = ConfirmSendingConfig.load();
+                    if (!cfg.isKindEnabled(ConfirmSendingConfig.KIND_REACTION)) return;
+                    if (param.thisObject == null || param.args == null || param.args.length < 5) return;
+
+                    if (isConfirmDialogShowing()) {
+                        param.setResult(null);
+                        return;
+                    }
+
+                    Activity activity = Utils.getCurrentActivity();
+                    if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                        return;
+                    }
+
+                    Object msgObj = param.args[0];
+                    Object owner = msgObj != null ? readMappedObject(msgObj, "MessageObject", "messageOwner") : null;
+                    long dialogId = MessageObject.resolveDialogId(msgObj, owner);
+                    String emoji = extractReactionEmoji(param.args[2]);
+                    Object helper = param.thisObject;
+                    Object[] argsCopy = param.args.clone();
+                    Method hookedMethod = param.method instanceof Method ? (Method) param.method : target;
+                    param.setResult(null);
+
+                    Runnable prompt = () -> showUiConfirmedPrompt(
+                            activity,
+                            ConfirmSendingConfig.KIND_REACTION,
+                            dialogId,
+                            emoji,
+                            null,
+                            () -> replayMethodWithBypass(MESSAGE_REACTION_BYPASS, hookedMethod, helper, argsCopy),
+                            null);
+                    if (Looper.myLooper() == Looper.getMainLooper()) {
+                        prompt.run();
+                    } else {
+                        MainHandlerHolder.INSTANCE.post(prompt);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void installStoryReactionHook() {
+        try {
+            Class<?> scCls = ClassLoad.getClass(ClassNames.STORIES_CONTROLLER, Utils.classLoader, false);
+            if (scCls == null) return;
+
+            String mappedName = Obfuscate.getMethodName("StoriesController", "sendReaction");
+            Method target = findStorySendReactionMethod(scCls, mappedName);
+            if (target == null) return;
+
+            XposedCompat.hookMethod(target, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    if (Boolean.TRUE.equals(STORY_REACTION_BYPASS.get())) return;
+                    ConfirmSendingConfig.Config cfg = ConfirmSendingConfig.load();
+                    if (!cfg.isKindEnabled(ConfirmSendingConfig.KIND_REACTION)) return;
+                    if (param.thisObject == null || param.args == null || param.args.length < 3) return;
+                    if (!(param.args[0] instanceof Number)) return;
+
+                    if (isConfirmDialogShowing()) {
+                        param.setResult(null);
+                        return;
+                    }
+
+                    Activity activity = Utils.getCurrentActivity();
+                    if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                        return;
+                    }
+
+                    long dialogId = ((Number) param.args[0]).longValue();
+                    String emoji = extractReactionEmoji(param.args[2]);
+                    Object controller = param.thisObject;
+                    Object[] argsCopy = param.args.clone();
+                    Method hookedMethod = param.method instanceof Method ? (Method) param.method : target;
+                    param.setResult(null);
+
+                    Runnable prompt = () -> showUiConfirmedPrompt(
+                            activity,
+                            ConfirmSendingConfig.KIND_REACTION,
+                            dialogId,
+                            emoji,
+                            null,
+                            () -> replayMethodWithBypass(STORY_REACTION_BYPASS, hookedMethod, controller, argsCopy),
+                            null);
+                    if (Looper.myLooper() == Looper.getMainLooper()) {
+                        prompt.run();
+                    } else {
+                        MainHandlerHolder.INSTANCE.post(prompt);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static Method findMessageSendReactionMethod(Class<?> smhCls, String mappedName) {
+        if (smhCls == null) return null;
+        for (Method m : smhCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+            if (!m.getName().equals(mappedName) && !"sendReaction".equals(m.getName())) continue;
+            Class<?>[] p = m.getParameterTypes();
+            if (p.length >= 5
+                    && !p[0].isPrimitive()
+                    && p[1] == ArrayList.class
+                    && !p[2].isPrimitive()
+                    && p[3] == boolean.class
+                    && p[4] == boolean.class) {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    private static Method findStorySendReactionMethod(Class<?> scCls, String mappedName) {
+        if (scCls == null) return null;
+        for (Method m : scCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
+            if (!m.getName().equals(mappedName) && !"sendReaction".equals(m.getName())) continue;
+            Class<?>[] p = m.getParameterTypes();
+            if (p.length == 3 && p[0] == long.class && !p[1].isPrimitive() && !p[2].isPrimitive()) {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    private static String extractReactionEmoji(Object visibleReaction) {
+        if (visibleReaction == null) return "";
+        String emoji = readMappedString(visibleReaction, "VisibleReaction", "emojicon");
+        return emoji != null ? emoji.trim() : "";
+    }
+
+    private static void replayMethodWithBypass(
+            ThreadLocal<Boolean> bypassFlag, Method method, Object receiver, Object[] argsCopy) {
+        if (method == null || receiver == null || argsCopy == null) return;
+        bypassFlag.set(Boolean.TRUE);
+        try {
+            method.setAccessible(true);
+            method.invoke(receiver, argsCopy);
+        } catch (Throwable t) {
+            Logger.e(t);
+        } finally {
+            bypassFlag.remove();
+        }
+    }
 
     private static void installPaidReactionHook() {
         OutgoingRpcPipeline.register("confirm_paid_reaction",

@@ -201,11 +201,23 @@ final class CoreMediaMappingResolver {
         String accInstDesc = null;
 
         String tlMsgDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE);
+        String msgObjParamDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE_OBJECT);
+        String tlSendReactionDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_SEND_REACTION);
         String msgGroupedField = ctx.fieldMap.get("TLRPC$Message#grouped_id");
         String msgMediaField = ctx.fieldMap.get("TLRPC$Message#media");
+        DexScanner.MethodInfo sendReactionMethod = null;
 
         for (DexScanner.MethodInfo m : scanner.getMethods(smhDesc)) {
-            if (!m.isStatic && "I".equals(m.returnDesc) && m.paramDescs.length >= 6
+            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length >= 5
+                    && msgObjParamDesc.equals(m.paramDescs[0])
+                    && "Ljava/util/ArrayList;".equals(m.paramDescs[1])
+                    && m.paramDescs[2].startsWith("L")
+                    && "Z".equals(m.paramDescs[3])
+                    && "Z".equals(m.paramDescs[4])) {
+                if (!scanner.getWrittenFieldsInMethod(smhDesc, m.name, m.paramDescs, tlSendReactionDesc).isEmpty()) {
+                    sendReactionMethod = m;
+                }
+            } else if (!m.isStatic && "I".equals(m.returnDesc) && m.paramDescs.length >= 6
                     && "Ljava/util/ArrayList;".equals(m.paramDescs[0]) && "J".equals(m.paramDescs[1])
                     && "Z".equals(m.paramDescs[2]) && "Z".equals(m.paramDescs[3])) {
                 if (fwdMethod == null || m.getInsnsSize() > fwdMethod.getInsnsSize()) {
@@ -255,6 +267,15 @@ final class CoreMediaMappingResolver {
         if (prepPhoto != null) ctx.addMethod("SendMessagesHelper", "prepareSendingPhoto", prepPhoto.name);
         if (prepDoc != null) ctx.addMethod("SendMessagesHelper", "prepareSendingDocument", prepDoc.name);
         if (prepMedia != null) ctx.addMethod("SendMessagesHelper", "prepareSendingMedia", prepMedia.name);
+        if (sendReactionMethod != null) {
+            ctx.addMethod("SendMessagesHelper", "sendReaction", sendReactionMethod.name);
+            String visibleReactionDesc = sendReactionMethod.paramDescs[2];
+            ctx.addClass(ClassNames.VISIBLE_REACTION, visibleReactionDesc);
+            String emojiField = scanner.findSingleField(visibleReactionDesc, false, "Ljava/lang/String;");
+            if (emojiField != null) {
+                ctx.addField("VisibleReaction", "emojicon", emojiField);
+            }
+        }
 
         String tlEditDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$TL_messages_editMessage");
         String tlEditMsgField = "message";

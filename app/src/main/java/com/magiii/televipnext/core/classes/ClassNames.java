@@ -129,6 +129,7 @@ public class ClassNames {
     public static final String PROXY_LIST_ACTIVITY = "org.telegram.ui.ProxyListActivity";
     public static final String ACTION_BAR_MENU = "org.telegram.ui.ActionBar.ActionBarMenu";
     public static final String ITEM_OPTIONS = "org.telegram.ui.Components.ItemOptions";
+    public static final String VISIBLE_REACTION = "org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble$VisibleReaction";
     public static final String DIALOG_STORIES_CELL = "org.telegram.ui.Stories.DialogStoriesCell";
     public static final String PROFILE_STORIES_VIEW = "org.telegram.ui.Stories.ProfileStoriesView";
     public static final String STORIES_LIST = "org.telegram.ui.Stories.StoriesController$StoriesList";

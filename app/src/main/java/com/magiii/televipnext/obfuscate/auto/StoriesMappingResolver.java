@@ -323,6 +323,13 @@ final class StoriesMappingResolver {
                     if (!scLists.isEmpty()) {
                         ctx.addField("StoriesController", "storyListFields", String.join(",", scLists));
                     }
+                } else if (m.paramDescs.length == 3
+                        && "J".equals(m.paramDescs[0])
+                        && "Lorg/telegram/tgnet/tl/TL_stories$StoryItem;".equals(m.paramDescs[1])
+                        && m.paramDescs[2].startsWith("L")
+                        && !m.paramDescs[2].startsWith("Ljava/")
+                        && !m.paramDescs[2].startsWith("Lorg/telegram/tgnet/")) {
+                    ctx.addMethod("StoriesController", "sendReaction", m.name);
                 } else if (m.paramDescs.length == 1 && m.paramDescs[0].contains("TL_updateStory")) {
                     ctx.addMethod("StoriesController", "processUpdate", m.name);
                 } else if (m.paramDescs.length == 1 && m.paramDescs[0].contains("PeerStories")

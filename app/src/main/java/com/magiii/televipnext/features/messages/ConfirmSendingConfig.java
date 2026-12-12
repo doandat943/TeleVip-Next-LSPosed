@@ -21,6 +21,7 @@ public final class ConfirmSendingConfig {
     public static final int KIND_CALL_VOICE = 5;
     public static final int KIND_CALL_VIDEO = 6;
     public static final int KIND_PAID_REACTION = 7;
+    public static final int KIND_REACTION = 8;
     public static final int TOTAL_TYPES = 6;
 
     private ConfirmSendingConfig() {}
@@ -69,6 +70,7 @@ public final class ConfirmSendingConfig {
                 case KIND_CALL_VIDEO:
                     return call;
                 case KIND_PAID_REACTION:
+                case KIND_REACTION:
                     return paidReaction;
                 default:
                     return false;
@@ -256,6 +258,23 @@ public final class ConfirmSendingConfig {
             return templateGeneric.replace("%d", stars);
         }
         return templateGeneric != null ? templateGeneric : "";
+    }
+
+    /**
+     * Builds the reaction confirmation prompt without using {@code String.format} on chat titles
+     * that may contain literal {@code %}, prepending the emoji when present.
+     */
+    public static String formatReactionPromptMessage(
+            String templateWithRecipient,
+            String fallbackWithoutRecipient,
+            String emoji,
+            String recipientName) {
+        String base = replacePlaceholderOrFallback(templateWithRecipient, fallbackWithoutRecipient, recipientName);
+        String trimmedEmoji = emoji != null ? emoji.trim() : "";
+        if (!trimmedEmoji.isEmpty() && !base.isEmpty()) {
+            return trimmedEmoji + " " + base;
+        }
+        return base;
     }
 
     /**

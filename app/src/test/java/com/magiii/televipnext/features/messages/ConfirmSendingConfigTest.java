@@ -54,6 +54,7 @@ public class ConfirmSendingConfigTest {
         assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_CALL_VOICE));
         assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_CALL_VIDEO));
         assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_PAID_REACTION));
+        assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_REACTION));
         assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_NONE));
 
         ConfirmSendingConfig.Config partial = new ConfirmSendingConfig.Config(
@@ -65,8 +66,13 @@ public class ConfirmSendingConfigTest {
         assertTrue(partial.isKindEnabled(ConfirmSendingConfig.KIND_CALL_VOICE));
         assertTrue(partial.isKindEnabled(ConfirmSendingConfig.KIND_CALL_VIDEO));
         assertFalse(partial.isKindEnabled(ConfirmSendingConfig.KIND_PAID_REACTION));
+        assertFalse(partial.isKindEnabled(ConfirmSendingConfig.KIND_REACTION));
         assertFalse(partial.isKindEnabled(ConfirmSendingConfig.KIND_NONE));
         assertEquals(3, partial.enabledTypeCount());
+        ConfirmSendingConfig.Config reactionOnly = new ConfirmSendingConfig.Config(
+                true, false, false, false, false, false, true);
+        assertTrue(reactionOnly.isKindEnabled(ConfirmSendingConfig.KIND_PAID_REACTION));
+        assertTrue(reactionOnly.isKindEnabled(ConfirmSendingConfig.KIND_REACTION));
     }
 
     @Test
@@ -164,6 +170,20 @@ public class ConfirmSendingConfigTest {
                         "Send %d Star(s) reaction to %s?",
                         "Send %d Star(s) reaction?",
                         0,
+                        "   "));
+
+        // Reaction prompt handles emoji prefix, recipient with %, and custom emoji (no emojicon)
+        assertEquals("❤️ Send this reaction to 100% Group?",
+                ConfirmSendingConfig.formatReactionPromptMessage(
+                        "Send this reaction to %s?",
+                        "Send this reaction?",
+                        "❤️",
+                        "100% Group"));
+        assertEquals("Send this reaction?",
+                ConfirmSendingConfig.formatReactionPromptMessage(
+                        "Send this reaction to %s?",
+                        "Send this reaction?",
+                        "",
                         "   "));
     }
 
