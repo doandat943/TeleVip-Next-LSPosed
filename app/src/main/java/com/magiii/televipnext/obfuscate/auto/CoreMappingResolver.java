@@ -1033,27 +1033,12 @@ final class CoreMappingResolver {
                             && (m.returnDesc.startsWith("Lorg/telegram/messenger/")
                             || (m.returnDesc.startsWith("L") && !m.returnDesc.startsWith("Ljava/") && !m.returnDesc.startsWith("Landroid/")
                             && scanner.isSubclassOf(m.returnDesc, "Ljava/lang/Thread;")))) {
-                        boolean hasDelayedPost = false;
-                        DexScanner.MethodInfo bestPostRun = null;
-                        for (DexScanner.MethodInfo dm : scanner.getMethods(m.returnDesc)) {
-                            if (!dm.isStatic && dm.paramDescs.length == 2
-                                    && "Ljava/lang/Runnable;".equals(dm.paramDescs[0]) && "J".equals(dm.paramDescs[1])
-                                    && ("Z".equals(dm.returnDesc) || "V".equals(dm.returnDesc))) {
-                                hasDelayedPost = true;
-                            } else if (!dm.isStatic && dm.paramDescs.length == 1
-                                    && "Ljava/lang/Runnable;".equals(dm.paramDescs[0])
-                                    && ("Z".equals(dm.returnDesc) || "V".equals(dm.returnDesc))) {
-                                if ("postRunnable".equals(dm.name)) {
-                                    bestPostRun = dm;
-                                } else if (bestPostRun == null || (!"postRunnable".equals(bestPostRun.name) && dm.getInsnsSize() < bestPostRun.getInsnsSize())) {
-                                    bestPostRun = dm;
-                                }
-                            }
-                        }
-                        if (hasDelayedPost && bestPostRun != null) {
+                        String immediatePost = DispatchQueueMappingResolver.resolvePostRunnable(
+                                scanner, m.returnDesc);
+                        if (immediatePost != null) {
                             ctx.addMethod("MessagesStorage", "getStorageQueue", m.name);
                             ctx.addClass("org.telegram.messenger.DispatchQueue", m.returnDesc);
-                            ctx.addMethod("DispatchQueue", "postRunnable", bestPostRun.name);
+                            ctx.addMethod("DispatchQueue", "postRunnable", immediatePost);
                             String utilDesc = DexScanner.javaToDesc(ClassNames.UTILITIES);
                             if (MappingContext.hasFieldNamed(scanner, utilDesc, "stageQueue")) {
                                 ctx.addField("Utilities", "stageQueue", "stageQueue");
@@ -1098,21 +1083,10 @@ final class CoreMappingResolver {
                     });
                     if (dqDesc != null) {
                         ctx.addClass("org.telegram.messenger.DispatchQueue", dqDesc);
-                        DexScanner.MethodInfo bestPostRun = null;
-                        for (DexScanner.MethodInfo dm : scanner.getMethods(dqDesc)) {
-                            if (!dm.isStatic && dm.paramDescs.length == 1 && "Ljava/lang/Runnable;".equals(dm.paramDescs[0])
-                                    && ("Z".equals(dm.returnDesc) || "V".equals(dm.returnDesc))) {
-                                if ("postRunnable".equals(dm.name)) {
-                                    bestPostRun = dm;
-                                    break;
-                                }
-                                if (bestPostRun == null || dm.getInsnsSize() < bestPostRun.getInsnsSize()) {
-                                    bestPostRun = dm;
-                                }
-                            }
-                        }
-                        if (bestPostRun != null) {
-                            ctx.addMethod("DispatchQueue", "postRunnable", bestPostRun.name);
+                        String immediatePost = DispatchQueueMappingResolver.resolvePostRunnable(
+                                scanner, dqDesc);
+                        if (immediatePost != null) {
+                            ctx.addMethod("DispatchQueue", "postRunnable", immediatePost);
                         }
                         String utilDesc = DexScanner.javaToDesc(ClassNames.UTILITIES);
                         if (MappingContext.hasFieldNamed(scanner, utilDesc, "stageQueue")) {
@@ -1138,6 +1112,10 @@ final class CoreMappingResolver {
                     }
                 }
             }
+
+            DispatchQueueMappingResolver.resolveQueueTypes(
+                    ctx, scanner, msgStorageDesc,
+                    DexScanner.javaToDesc(ClassNames.UTILITIES));
 
             msgCtrlDesc = MappingContext.findClassByStringsWithFallback(scanner, "Lorg/telegram/messenger/", baseControllerDesc, "telegramAntispamUserId");
             if (msgCtrlDesc != null) {

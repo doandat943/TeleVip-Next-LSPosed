@@ -30,6 +30,36 @@ public class LocalFolderOrderTest {
         return ids;
     }
 
+    private static class StubTlFilter {}
+    private static final class StubTlFilterVariant extends StubTlFilter {}
+
+    private static final class StubMergedTl {
+        final byte constructorVariant;
+
+        StubMergedTl(byte constructorVariant) {
+            this.constructorVariant = constructorVariant;
+        }
+    }
+
+    @Test
+    public void matchesFolderTlTypeSupportsSubclassesAndRejectsMismatchedR8Variants() {
+        assertTrue(LocalFolderOrder.matchesFolderTlType(
+                new StubTlFilterVariant(), StubTlFilter.class, null));
+        assertFalse(LocalFolderOrder.matchesFolderTlType(
+                new StubTlFilter(), StubMergedTl.class, null));
+        assertFalse(LocalFolderOrder.matchesFolderTlType(
+                null, StubTlFilter.class, null));
+
+        StubMergedTl wanted = new StubMergedTl((byte) 2);
+        StubMergedTl other = new StubMergedTl((byte) 3);
+        assertTrue(LocalFolderOrder.matchesFolderTlType(
+                wanted, StubMergedTl.class, "constructorVariant:2"));
+        assertFalse(LocalFolderOrder.matchesFolderTlType(
+                other, StubMergedTl.class, "constructorVariant:2"));
+        assertFalse(LocalFolderOrder.matchesFolderTlType(
+                wanted, StubMergedTl.class, "constructorVariant:invalid"));
+    }
+
     @Test
     public void findAllChatsIndexDetectsPositionSafely() {
         assertEquals(-1, LocalFolderOrder.findAllChatsIndex(null));

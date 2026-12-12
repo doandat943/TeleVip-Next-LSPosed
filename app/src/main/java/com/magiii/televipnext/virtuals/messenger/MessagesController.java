@@ -11,6 +11,9 @@ import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 
 import com.magiii.televipnext.xposed.ReflectHelper;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+
 public class MessagesController {
     final Object messagesController;
 
@@ -56,8 +59,61 @@ public class MessagesController {
         }
     }
 
+    /** Native helpers can take InputPeer, channel ID, or a cached Chat. */
     public static Object getInputChannel(TLRPC.InputPeer peer) {
-        return ReflectHelper.callStaticMethod(ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER), Obfuscate.getMethodName("MessagesController", "getInputChannel"), peer.getInputPeer());
+        if (peer == null || peer.getInputPeer() == null) return null;
+        Class<?> controller = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
+        Class<?> channelType = ClassLoad.getClass("org.telegram.tgnet.TLRPC$InputChannel");
+        String mapped = Obfuscate.getMethodName("MessagesController", "getInputChannel");
+        Object direct = invokeCompatibleInputChannel(
+                controller, channelType, mapped, peer.getInputPeer());
+        if (direct != null) return direct;
+        return getInputChannel(peer.getChannel_id());
+    }
+
+    public static Object getInputChannel(long channelId) {
+        if (channelId <= 0) return null;
+        Class<?> controller = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
+        Class<?> channelType = ClassLoad.getClass("org.telegram.tgnet.TLRPC$InputChannel");
+        String mapped = Obfuscate.getMethodName("MessagesController", "getInputChannel");
+        Object fromId = invokeCompatibleInputChannel(
+                controller, channelType, mapped, Long.valueOf(channelId));
+        if (fromId != null) return fromId;
+        try {
+            Object chat = getMessagesController().getChat(channelId);
+            return invokeCompatibleInputChannel(controller, channelType, mapped, chat);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    static Object invokeCompatibleInputChannel(
+            Class<?> controller, Class<?> expectedReturn, String mapped, Object argument) {
+        if (controller == null || expectedReturn == null || argument == null) return null;
+        String[] candidates = "getInputChannel".equals(mapped)
+                ? new String[]{"getInputChannel"}
+                : new String[]{mapped, "getInputChannel"};
+        for (String name : candidates) {
+            if (name == null || name.isEmpty()) continue;
+            for (Class<?> type = controller; type != null; type = type.getSuperclass()) {
+                for (Method method : type.getDeclaredMethods()) {
+                    if (!Modifier.isStatic(method.getModifiers())
+                            || !name.equals(method.getName())
+                            || method.getParameterTypes().length != 1
+                            || !expectedReturn.isAssignableFrom(method.getReturnType())) continue;
+                    Class<?> parameter = method.getParameterTypes()[0];
+                    if (!parameter.isInstance(argument)
+                            && !(parameter == long.class && argument instanceof Long)) continue;
+                    try {
+                        method.setAccessible(true);
+                        return method.invoke(null, argument);
+                    } catch (ReflectiveOperationException | SecurityException ignored) {
+                        return null;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     public SparseArray<Object> getDialogMessagesByIds() {
@@ -72,10 +128,6 @@ public class MessagesController {
 
     public static SharedPreferences getGlobalMainSettings() {
         return (SharedPreferences) ReflectHelper.callStaticMethod(ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER), Obfuscate.getMethodName("MessagesController", "getGlobalMainSettings"));
-    }
-
-    public static Object getInputChannel(long id) {
-        return ReflectHelper.callStaticMethod(ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER), Obfuscate.getMethodName("MessagesController", "getInputChannel"), id);
     }
 
     /**
