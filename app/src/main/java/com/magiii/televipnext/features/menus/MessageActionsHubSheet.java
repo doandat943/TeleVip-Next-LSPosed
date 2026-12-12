@@ -26,16 +26,14 @@ import com.magiii.televipnext.virtuals.actionbar.Theme;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Interactive quick-action and in-place customization bottom sheet opened when tapping
- * "TeleVip Next" inside Telegram's message context menu, with unified {@code TeleVip Next Items}
- * and {@code Telegram Items} 2-column grids, brand distinction, position reordering, and
- * collapsible categorized bottom drawers.
+ * "TeleVip Next" inside Telegram's message context menu. Groups enabled and disabled items inside
+ * their respective {@code TeleVip Next Items} and {@code Telegram Items} section cards with clear
+ * visual separation, brand styling, and position reordering.
  */
 public final class MessageActionsHubSheet {
 
@@ -54,7 +52,7 @@ public final class MessageActionsHubSheet {
             final MenuHubConfig.State[] hubHolder = { MenuHubConfig.load() };
             final MessageMenuConfig.State[] msgHolder = { MessageMenuConfig.load() };
             final boolean[] editMode = { false };
-            final Set<String> expandedDrawers = new LinkedHashSet<>();
+            final Map<String, Boolean> expandState = new LinkedHashMap<>();
 
             Map<Integer, String> liveNativeLabels = new LinkedHashMap<>();
             for (MessageMenuConfig.CapturedNativeOption opt : ctx.visibleNativeOptions) {
@@ -72,7 +70,7 @@ public final class MessageActionsHubSheet {
 
             renderMessageHub(
                     activity, sheet, p, mediumTf, rtl, subtitle,
-                    ctx, hubHolder, msgHolder, editMode, expandedDrawers, liveNativeLabels, false);
+                    ctx, hubHolder, msgHolder, editMode, expandState, liveNativeLabels, false);
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
@@ -97,7 +95,7 @@ public final class MessageActionsHubSheet {
             MenuHubConfig.State[] hubHolder,
             MessageMenuConfig.State[] msgHolder,
             boolean[] editMode,
-            Set<String> expandedDrawers,
+            Map<String, Boolean> expandState,
             Map<Integer, String> liveNativeLabels,
             boolean isReRender) {
         int savedScrollY = isReRender ? sheet.getActiveScrollY() : 0;
@@ -105,7 +103,7 @@ public final class MessageActionsHubSheet {
 
         final Runnable rerender = () -> renderMessageHub(
                 activity, sheet, p, mediumTf, rtl, normalSubtitle,
-                ctx, hubHolder, msgHolder, editMode, expandedDrawers, liveNativeLabels, true);
+                ctx, hubHolder, msgHolder, editMode, expandState, liveNativeLabels, true);
 
         MenuHubSheetUi.configureEditHeader(
                 sheet, p,
@@ -135,6 +133,7 @@ public final class MessageActionsHubSheet {
                     });
             hasContentAbove = true;
 
+            // Card 1: TeleVip Next Items (Enabled top + inline Disabled zone inside the same card)
             List<MessageMenuHubHooks.MessageMenuAction> allMsg =
                     MessageMenuHubHooks.resolveOrderedActions(hubHolder[0]);
             List<MessageMenuHubHooks.MessageMenuAction> activeEdit = new ArrayList<>();
@@ -149,18 +148,55 @@ public final class MessageActionsHubSheet {
                 }
             }
 
-            if (!activeEdit.isEmpty()) {
+            if (!allMsg.isEmpty()) {
+                String tvCountLabel = hiddenEdit.isEmpty()
+                        ? String.valueOf(activeEdit.size())
+                        : (activeEdit.size() + "/" + allMsg.size());
                 LinearLayout tvCard = MenuHubSheetUi.createBrandGroupCard(
                         activity, p, mediumTf, rtl,
                         Translator.get(Keys.MenuHubSectionTeleVip),
-                        true, 0, 0, activeEdit.size(), null);
-                List<MenuHubSheetUi.GridActionItem> tvItems = buildTeleVipGridItems(
-                        ctx, hubHolder, activeEdit, visibleMsgIds, true, rerender);
-                MenuHubSheetUi.addActionGrid(activity, sheet, p, mediumTf, rtl, tvCard, tvItems, true);
+                        true, 0, 0, tvCountLabel, null);
+                if (!activeEdit.isEmpty()) {
+                    List<MenuHubSheetUi.GridActionItem> tvItems = buildTeleVipGridItems(
+                            ctx, hubHolder, activeEdit, visibleMsgIds, true, rerender);
+                    MenuHubSheetUi.addActionGrid(
+                            activity, sheet, p, mediumTf, rtl, tvCard, tvItems, true, false);
+                } else {
+                    MenuHubSheetUi.addInlineCardHint(
+                            activity, tvCard, p, rtl, Translator.get(Keys.MenuHubAllHiddenHint));
+                }
+
+                if (!hiddenEdit.isEmpty()) {
+                    List<MenuHubSheetUi.GridActionItem> disabledTvItems =
+                            new ArrayList<>(hiddenEdit.size());
+                    for (MessageMenuHubHooks.MessageMenuAction action : hiddenEdit) {
+                        disabledTvItems.add(new MenuHubSheetUi.GridActionItem(
+                                Translator.get(action.titleKey),
+                                null,
+                                action.vectorIcon,
+                                action.accentColor,
+                                action.danger,
+                                false,
+                                true,
+                                false,
+                                false,
+                                null, null, null,
+                                () -> {
+                                    MenuHubConfig.setMessageHidden(hubHolder[0], action.id, false);
+                                    MenuHubConfig.save(hubHolder[0]);
+                                    rerender.run();
+                                },
+                                null, null, null, null, null));
+                    }
+                    MenuHubSheetUi.addInlineDisabledSection(
+                            activity, sheet, p, mediumTf, rtl, tvCard,
+                            "msg_tv_edit", disabledTvItems, true, true, expandState);
+                }
                 sheet.content.addView(tvCard, UiSheetComponents.topMarginLp(activity, 12));
                 hasContentAbove = true;
             }
 
+            // Card 2: Telegram Items (Enabled top + inline Disabled zone inside the same card)
             List<Integer> orderedNativeIds =
                     MessageMenuConfig.getOrderedCustomizableNativeIds(msgHolder[0]);
             List<Integer> visibleNativeIds = new ArrayList<>();
@@ -178,151 +214,111 @@ public final class MessageActionsHubSheet {
                 }
             }
 
-            if (!visibleNativeIds.isEmpty()) {
+            int totalNative = visibleNativeIds.size() + hiddenNativeIds.size();
+            if (totalNative > 0) {
+                String tgCountLabel = hiddenNativeIds.isEmpty()
+                        ? String.valueOf(visibleNativeIds.size())
+                        : (visibleNativeIds.size() + "/" + totalNative);
                 LinearLayout tgCard = MenuHubSheetUi.createBrandGroupCard(
                         activity, p, mediumTf, rtl,
                         Translator.get(Keys.MenuHubDrawerNativeMenu),
                         false, MenuHubSheetUi.TELEGRAM_BRAND_BLUE, UiDesign.ICON_TELEGRAM,
-                        visibleNativeIds.size(),
+                        tgCountLabel,
                         Translator.get(Keys.MsgMenuHideNativeHint));
-                List<MenuHubSheetUi.GridActionItem> tgItems = new ArrayList<>(visibleNativeIds.size());
-                for (int i = 0; i < visibleNativeIds.size(); i++) {
-                    final int idx = i;
-                    final int optId = visibleNativeIds.get(i);
-                    String label = resolveBestNativeLabel(
-                            activity, optId,
-                            MessageMenuConfig.CUSTOMIZABLE_NATIVE_OPTIONS.get(optId),
-                            liveNativeLabels);
-                    tgItems.add(new MenuHubSheetUi.GridActionItem(
-                            label,
-                            null,
-                            UiDesign.ICON_TELEGRAM,
-                            MenuHubSheetUi.TELEGRAM_BRAND_BLUE,
-                            false,
-                            true,
-                            true,
-                            idx > 0,
-                            idx + 1 < visibleNativeIds.size(),
-                            null, null,
-                            () -> {
-                                msgHolder[0].hiddenNativeOptionIds.add(optId);
-                                MessageMenuConfig.save(msgHolder[0]);
-                                rerender.run();
-                            },
-                            null,
-                            () -> {
-                                if (MessageMenuConfig.moveVisibleNativeOption(
-                                        msgHolder[0], visibleNativeIds, optId, -1)) {
+
+                if (!visibleNativeIds.isEmpty()) {
+                    List<MenuHubSheetUi.GridActionItem> tgItems = new ArrayList<>(visibleNativeIds.size());
+                    for (int i = 0; i < visibleNativeIds.size(); i++) {
+                        final int optId = visibleNativeIds.get(i);
+                        String label = resolveBestNativeLabel(
+                                activity, optId,
+                                MessageMenuConfig.CUSTOMIZABLE_NATIVE_OPTIONS.get(optId),
+                                liveNativeLabels);
+                        tgItems.add(new MenuHubSheetUi.GridActionItem(
+                                label,
+                                null,
+                                UiDesign.ICON_TELEGRAM,
+                                MenuHubSheetUi.TELEGRAM_BRAND_BLUE,
+                                false,
+                                true,
+                                true,
+                                i > 0,
+                                i + 1 < visibleNativeIds.size(),
+                                null, null,
+                                () -> {
+                                    msgHolder[0].hiddenNativeOptionIds.add(optId);
                                     MessageMenuConfig.save(msgHolder[0]);
                                     rerender.run();
-                                }
-                            },
-                            () -> {
-                                if (MessageMenuConfig.moveVisibleNativeOption(
-                                        msgHolder[0], visibleNativeIds, optId, 1)) {
-                                    MessageMenuConfig.save(msgHolder[0]);
-                                    rerender.run();
-                                }
-                            },
-                            () -> {
-                                if (MessageMenuConfig.moveVisibleNativeOption(
-                                        msgHolder[0], visibleNativeIds, optId, Integer.MIN_VALUE)) {
-                                    MessageMenuConfig.save(msgHolder[0]);
-                                    rerender.run();
-                                }
-                            },
-                            () -> {
-                                if (MessageMenuConfig.moveVisibleNativeOption(
-                                        msgHolder[0], visibleNativeIds, optId, Integer.MAX_VALUE)) {
-                                    MessageMenuConfig.save(msgHolder[0]);
-                                    rerender.run();
-                                }
-                            },
-                            null));
+                                },
+                                null,
+                                () -> {
+                                    if (MessageMenuConfig.moveVisibleNativeOption(
+                                            msgHolder[0], visibleNativeIds, optId, -1)) {
+                                        MessageMenuConfig.save(msgHolder[0]);
+                                        rerender.run();
+                                    }
+                                },
+                                () -> {
+                                    if (MessageMenuConfig.moveVisibleNativeOption(
+                                            msgHolder[0], visibleNativeIds, optId, 1)) {
+                                        MessageMenuConfig.save(msgHolder[0]);
+                                        rerender.run();
+                                    }
+                                },
+                                () -> {
+                                    if (MessageMenuConfig.moveVisibleNativeOption(
+                                            msgHolder[0], visibleNativeIds, optId, Integer.MIN_VALUE)) {
+                                        MessageMenuConfig.save(msgHolder[0]);
+                                        rerender.run();
+                                    }
+                                },
+                                () -> {
+                                    if (MessageMenuConfig.moveVisibleNativeOption(
+                                            msgHolder[0], visibleNativeIds, optId, Integer.MAX_VALUE)) {
+                                        MessageMenuConfig.save(msgHolder[0]);
+                                        rerender.run();
+                                    }
+                                },
+                                null));
+                    }
+                    MenuHubSheetUi.addActionGrid(
+                            activity, sheet, p, mediumTf, rtl, tgCard, tgItems, true, false);
                 }
-                MenuHubSheetUi.addActionGrid(activity, sheet, p, mediumTf, rtl, tgCard, tgItems, true);
+
+                if (!hiddenNativeIds.isEmpty()) {
+                    List<MenuHubSheetUi.GridActionItem> disabledNativeItems =
+                            new ArrayList<>(hiddenNativeIds.size());
+                    for (Integer optId : hiddenNativeIds) {
+                        String label = resolveBestNativeLabel(
+                                activity, optId,
+                                MessageMenuConfig.CUSTOMIZABLE_NATIVE_OPTIONS.get(optId),
+                                liveNativeLabels);
+                        disabledNativeItems.add(new MenuHubSheetUi.GridActionItem(
+                                label,
+                                null,
+                                UiDesign.ICON_TELEGRAM,
+                                MenuHubSheetUi.TELEGRAM_BRAND_BLUE,
+                                false,
+                                true,
+                                true,
+                                false,
+                                false,
+                                null, null, null,
+                                () -> {
+                                    msgHolder[0].hiddenNativeOptionIds.remove(optId);
+                                    MessageMenuConfig.save(msgHolder[0]);
+                                    rerender.run();
+                                },
+                                null, null, null, null, null));
+                    }
+                    MenuHubSheetUi.addInlineDisabledSection(
+                            activity, sheet, p, mediumTf, rtl, tgCard,
+                            "msg_tg_edit", disabledNativeItems, true, true, expandState);
+                }
+
                 sheet.content.addView(tgCard,
                         hasContentAbove ? UiSheetComponents.topMarginLp(activity, 12) : UiSheetComponents.matchWrap());
-                hasContentAbove = true;
             }
-
-            List<MenuHubSheetUi.DrawerSection> editDrawers = new ArrayList<>();
-            if (!hiddenEdit.isEmpty()) {
-                editDrawers.add(new MenuHubSheetUi.DrawerSection(
-                        "hidden_televip",
-                        Translator.get(Keys.MenuHubDrawerHiddenTeleVip),
-                        true,
-                        0,
-                        0,
-                        hiddenEdit.size(),
-                        body -> {
-                            List<MenuHubSheetUi.GridActionItem> restoreGrid =
-                                    new ArrayList<>(hiddenEdit.size());
-                            for (MessageMenuHubHooks.MessageMenuAction action : hiddenEdit) {
-                                restoreGrid.add(new MenuHubSheetUi.GridActionItem(
-                                        Translator.get(action.titleKey),
-                                        null,
-                                        action.vectorIcon,
-                                        action.accentColor,
-                                        action.danger,
-                                        false,
-                                        true,
-                                        false,
-                                        false,
-                                        null, null, null,
-                                        () -> {
-                                            MenuHubConfig.setMessageHidden(hubHolder[0], action.id, false);
-                                            MenuHubConfig.save(hubHolder[0]);
-                                            rerender.run();
-                                        },
-                                        null, null, null, null, null));
-                            }
-                            MenuHubSheetUi.addActionGrid(
-                                    activity, sheet, p, mediumTf, rtl, body, restoreGrid, true);
-                        }));
-            }
-
-            if (!hiddenNativeIds.isEmpty()) {
-                editDrawers.add(new MenuHubSheetUi.DrawerSection(
-                        "hidden_native",
-                        Translator.get(Keys.MenuHubDrawerHiddenNative),
-                        false,
-                        MenuHubSheetUi.TELEGRAM_BRAND_BLUE,
-                        UiDesign.ICON_TELEGRAM,
-                        hiddenNativeIds.size(),
-                        body -> {
-                            List<MenuHubSheetUi.GridActionItem> restoreNativeGrid =
-                                    new ArrayList<>(hiddenNativeIds.size());
-                            for (Integer optId : hiddenNativeIds) {
-                                String label = resolveBestNativeLabel(
-                                        activity, optId,
-                                        MessageMenuConfig.CUSTOMIZABLE_NATIVE_OPTIONS.get(optId),
-                                        liveNativeLabels);
-                                restoreNativeGrid.add(new MenuHubSheetUi.GridActionItem(
-                                        label,
-                                        null,
-                                        UiDesign.ICON_TELEGRAM,
-                                        MenuHubSheetUi.TELEGRAM_BRAND_BLUE,
-                                        false,
-                                        true,
-                                        true,
-                                        false,
-                                        false,
-                                        null, null, null,
-                                        () -> {
-                                            msgHolder[0].hiddenNativeOptionIds.remove(optId);
-                                            MessageMenuConfig.save(msgHolder[0]);
-                                            rerender.run();
-                                        },
-                                        null, null, null, null, null));
-                            }
-                            MenuHubSheetUi.addActionGrid(
-                                    activity, sheet, p, mediumTf, rtl, body, restoreNativeGrid, true);
-                        }));
-            }
-
-            MenuHubSheetUi.addExpandableDrawersCard(
-                    activity, sheet, p, mediumTf, rtl, editDrawers, expandedDrawers, hasContentAbove);
         } else {
             if (AiMessageMenuHooks.isAiMessageAvailable(ctx.rawMsgObj, ctx.account, ctx.dialogId)
                     && !MenuHubConfig.isMessageHidden(hubHolder[0], MenuHubConfig.MSG_AI_ACTIONS)) {
@@ -386,14 +382,46 @@ public final class MessageActionsHubSheet {
                 }
             }
 
-            if (!active.isEmpty()) {
+            if (!available.isEmpty()) {
+                String tvCountLabel = hidden.isEmpty()
+                        ? String.valueOf(active.size())
+                        : (active.size() + "/" + available.size());
                 LinearLayout tvCard = MenuHubSheetUi.createBrandGroupCard(
                         activity, p, mediumTf, rtl,
                         Translator.get(Keys.MenuHubSectionTeleVip),
-                        true, 0, 0, active.size(), null);
-                List<MenuHubSheetUi.GridActionItem> gridItems = buildTeleVipGridItems(
-                        ctx, hubHolder, active, visibleIds, false, rerender);
-                MenuHubSheetUi.addActionGrid(activity, sheet, p, mediumTf, rtl, tvCard, gridItems, false);
+                        true, 0, 0, tvCountLabel, null);
+                if (!active.isEmpty()) {
+                    List<MenuHubSheetUi.GridActionItem> gridItems = buildTeleVipGridItems(
+                            ctx, hubHolder, active, visibleIds, false, rerender);
+                    MenuHubSheetUi.addActionGrid(
+                            activity, sheet, p, mediumTf, rtl, tvCard, gridItems, false, false);
+                } else {
+                    MenuHubSheetUi.addInlineCardHint(
+                            activity, tvCard, p, rtl, Translator.get(Keys.MenuHubAllHiddenHint));
+                }
+
+                if (!hidden.isEmpty()) {
+                    List<MenuHubSheetUi.GridActionItem> disabledGrid = new ArrayList<>(hidden.size());
+                    for (MessageMenuHubHooks.MessageMenuAction action : hidden) {
+                        disabledGrid.add(new MenuHubSheetUi.GridActionItem(
+                                action.resolveLabel(ctx),
+                                null,
+                                action.vectorIcon,
+                                action.accentColor,
+                                action.danger,
+                                false,
+                                false,
+                                false,
+                                false,
+                                null, null, null, null,
+                                null, null, null, null,
+                                () -> action.executor.accept(ctx)));
+                    }
+                    MenuHubSheetUi.addInlineDisabledSection(
+                            activity, sheet, p, mediumTf, rtl, tvCard,
+                            "msg_tv_normal", disabledGrid, false, false, expandState);
+                }
+
                 sheet.content.addView(tvCard,
                         hasContentAbove ? UiSheetComponents.topMarginLp(activity, 12) : UiSheetComponents.matchWrap());
                 hasContentAbove = true;
@@ -402,11 +430,12 @@ public final class MessageActionsHubSheet {
                 hasContentAbove = true;
             }
 
-            List<MenuHubSheetUi.DrawerSection> drawers = new ArrayList<>();
+            List<MenuHubSheetUi.DrawerSection> extraCards = new ArrayList<>();
             if (!ctx.hiddenNativeOptions.isEmpty()) {
-                drawers.add(new MenuHubSheetUi.DrawerSection(
-                        "hidden_native",
-                        Translator.get(Keys.MenuHubDrawerHiddenNative),
+                extraCards.add(new MenuHubSheetUi.DrawerSection(
+                        "msg_tg_normal",
+                        Translator.get(Keys.MenuHubDrawerNativeMenu),
+                        Translator.get(Keys.MenuHubDisabledSection),
                         false,
                         MenuHubSheetUi.TELEGRAM_BRAND_BLUE,
                         UiDesign.ICON_TELEGRAM,
@@ -437,45 +466,16 @@ public final class MessageActionsHubSheet {
                                         () -> MessageMenuHubHooks.executeNativeOption(ctx, opt.optionId)));
                             }
                             MenuHubSheetUi.addActionGrid(
-                                    activity, sheet, p, mediumTf, rtl, body, nativeGrid, false);
-                        }));
-            }
-
-            if (!hidden.isEmpty()) {
-                drawers.add(new MenuHubSheetUi.DrawerSection(
-                        "hidden_televip",
-                        Translator.get(Keys.MenuHubDrawerHiddenTeleVip),
-                        true,
-                        0,
-                        0,
-                        hidden.size(),
-                        body -> {
-                            List<MenuHubSheetUi.GridActionItem> hiddenGrid = new ArrayList<>(hidden.size());
-                            for (MessageMenuHubHooks.MessageMenuAction action : hidden) {
-                                hiddenGrid.add(new MenuHubSheetUi.GridActionItem(
-                                        action.resolveLabel(ctx),
-                                        null,
-                                        action.vectorIcon,
-                                        action.accentColor,
-                                        action.danger,
-                                        false,
-                                        true,
-                                        false,
-                                        false,
-                                        null, null, null, null,
-                                        null, null, null, null,
-                                        () -> action.executor.accept(ctx)));
-                            }
-                            MenuHubSheetUi.addActionGrid(
-                                    activity, sheet, p, mediumTf, rtl, body, hiddenGrid, false);
+                                    activity, sheet, p, mediumTf, rtl, body, nativeGrid, false, true);
                         }));
             }
 
             int hiddenMsgCount = LocalHiddenMessagesStore.count();
             if (hiddenMsgCount > 0) {
-                drawers.add(new MenuHubSheetUi.DrawerSection(
+                extraCards.add(new MenuHubSheetUi.DrawerSection(
                         "hidden_messages",
                         Translator.get(Keys.MenuHubDrawerHiddenMessages),
+                        null,
                         false,
                         Color.rgb(99, 102, 241),
                         UiDesign.ICON_VAULT,
@@ -500,7 +500,7 @@ public final class MessageActionsHubSheet {
             }
 
             MenuHubSheetUi.addExpandableDrawersCard(
-                    activity, sheet, p, mediumTf, rtl, drawers, expandedDrawers, hasContentAbove);
+                    activity, sheet, p, mediumTf, rtl, extraCards, expandState, false, hasContentAbove);
             MenuHubSheetUi.addPinHintFooter(activity, sheet, p);
         }
 
@@ -518,7 +518,6 @@ public final class MessageActionsHubSheet {
             Runnable rerender) {
         List<MenuHubSheetUi.GridActionItem> out = new ArrayList<>(actions.size());
         for (int i = 0; i < actions.size(); i++) {
-            final int idx = i;
             final MessageMenuHubHooks.MessageMenuAction action = actions.get(i);
             String label = editMode ? Translator.get(action.titleKey) : action.resolveLabel(ctx);
             out.add(new MenuHubSheetUi.GridActionItem(
@@ -529,8 +528,8 @@ public final class MessageActionsHubSheet {
                     action.danger,
                     false,
                     editMode,
-                    idx > 0,
-                    idx + 1 < actions.size(),
+                    i > 0,
+                    i + 1 < actions.size(),
                     () -> MenuHubConfig.isMessagePinned(hubHolder[0], action.id),
                     () -> {
                         boolean nowPinned = MenuHubConfig.toggleMessagePin(hubHolder[0], action.id);

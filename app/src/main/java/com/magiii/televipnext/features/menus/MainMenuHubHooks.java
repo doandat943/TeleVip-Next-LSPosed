@@ -42,10 +42,8 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -355,7 +353,7 @@ public final class MainMenuHubHooks {
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
             final boolean[] editMode = { false };
-            final Set<String> expandedDrawers = new LinkedHashSet<>();
+            final Map<String, Boolean> expandState = new LinkedHashMap<>();
 
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf,
@@ -363,7 +361,7 @@ public final class MainMenuHubHooks {
                     Translator.get(Keys.MenuHubTabMain),
                     0.82f, 600);
 
-            renderMainHub(activity, sheet, p, mediumTf, rtl, ctx, hubHolder, editMode, expandedDrawers, false);
+            renderMainHub(activity, sheet, p, mediumTf, rtl, ctx, hubHolder, editMode, expandState, false);
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
@@ -395,13 +393,13 @@ public final class MainMenuHubHooks {
             MainMenuContext ctx,
             MenuHubConfig.State[] hubHolder,
             boolean[] editMode,
-            Set<String> expandedDrawers,
+            Map<String, Boolean> expandState,
             boolean isReRender) {
         int savedScrollY = isReRender ? sheet.getActiveScrollY() : 0;
         sheet.content.removeAllViews();
 
         final Runnable rerender = () -> renderMainHub(
-                activity, sheet, p, mediumTf, rtl, ctx, hubHolder, editMode, expandedDrawers, true);
+                activity, sheet, p, mediumTf, rtl, ctx, hubHolder, editMode, expandState, true);
 
         MenuHubSheetUi.configureEditHeader(
                 sheet, p,
@@ -443,14 +441,17 @@ public final class MainMenuHubHooks {
             }
         }
 
+        String countLabel = hidden.isEmpty()
+                ? String.valueOf(active.size())
+                : (active.size() + "/" + available.size());
+        LinearLayout card = MenuHubSheetUi.createBrandGroupCard(
+                activity, p, mediumTf, rtl,
+                Translator.get(Keys.MenuHubSectionTeleVip),
+                true, 0, 0, countLabel, null);
+
         if (!active.isEmpty()) {
-            LinearLayout card = MenuHubSheetUi.createBrandGroupCard(
-                    activity, p, mediumTf, rtl,
-                    Translator.get(Keys.MenuHubSectionTeleVip),
-                    true, 0, 0, active.size(), null);
             List<MenuHubSheetUi.GridActionItem> gridItems = new ArrayList<>(active.size());
             for (int i = 0; i < active.size(); i++) {
-                final int idx = i;
                 final MainMenuAction action = active.get(i);
                 gridItems.add(new MenuHubSheetUi.GridActionItem(
                         action.resolveLabel(ctx),
@@ -460,8 +461,8 @@ public final class MainMenuHubHooks {
                         false,
                         false,
                         editMode[0],
-                        idx > 0,
-                        idx + 1 < active.size(),
+                        i > 0,
+                        i + 1 < active.size(),
                         () -> MenuHubConfig.isMainPinned(hubHolder[0], action.id),
                         () -> {
                             boolean nowPinned = MenuHubConfig.toggleMainPin(hubHolder[0], action.id);
@@ -500,52 +501,41 @@ public final class MainMenuHubHooks {
                         } : null,
                         () -> action.executor.accept(ctx)));
             }
-            MenuHubSheetUi.addActionGrid(activity, sheet, p, mediumTf, rtl, card, gridItems, editMode[0]);
-            sheet.content.addView(card,
-                    hasContentAbove ? UiSheetComponents.topMarginLp(activity, 12) : UiSheetComponents.matchWrap());
-            hasContentAbove = true;
-        } else if (!editMode[0]) {
-            MenuHubSheetUi.addEmptyVisibleCard(activity, sheet, p, rtl, hasContentAbove);
-            hasContentAbove = true;
+            MenuHubSheetUi.addActionGrid(activity, sheet, p, mediumTf, rtl, card, gridItems, editMode[0], false);
+        } else {
+            MenuHubSheetUi.addInlineCardHint(activity, card, p, rtl, Translator.get(Keys.MenuHubAllHiddenHint));
         }
 
         if (!hidden.isEmpty()) {
-            List<MenuHubSheetUi.DrawerSection> drawers = new ArrayList<>(1);
-            drawers.add(new MenuHubSheetUi.DrawerSection(
-                    "hidden_televip",
-                    Translator.get(Keys.MenuHubDrawerHiddenTeleVip),
-                    true,
-                    0,
-                    0,
-                    hidden.size(),
-                    body -> {
-                        List<MenuHubSheetUi.GridActionItem> hiddenGrid = new ArrayList<>(hidden.size());
-                        for (MainMenuAction action : hidden) {
-                            hiddenGrid.add(new MenuHubSheetUi.GridActionItem(
-                                    action.resolveLabel(ctx),
-                                    action.resolveBadge(ctx),
-                                    action.vectorIcon,
-                                    action.accentColor,
-                                    false,
-                                    false,
-                                    true,
-                                    false,
-                                    false,
-                                    null, null, null,
-                                    editMode[0] ? () -> {
-                                        MenuHubConfig.setMainHidden(hubHolder[0], action.id, false);
-                                        MenuHubConfig.save(hubHolder[0]);
-                                        rerender.run();
-                                    } : null,
-                                    null, null, null, null,
-                                    () -> action.executor.accept(ctx)));
-                        }
-                        MenuHubSheetUi.addActionGrid(
-                                activity, sheet, p, mediumTf, rtl, body, hiddenGrid, editMode[0]);
-                    }));
-            MenuHubSheetUi.addExpandableDrawersCard(
-                    activity, sheet, p, mediumTf, rtl, drawers, expandedDrawers, hasContentAbove);
+            List<MenuHubSheetUi.GridActionItem> hiddenGrid = new ArrayList<>(hidden.size());
+            for (MainMenuAction action : hidden) {
+                hiddenGrid.add(new MenuHubSheetUi.GridActionItem(
+                        action.resolveLabel(ctx),
+                        action.resolveBadge(ctx),
+                        action.vectorIcon,
+                        action.accentColor,
+                        false,
+                        false,
+                        editMode[0],
+                        false,
+                        false,
+                        null, null, null,
+                        editMode[0] ? () -> {
+                            MenuHubConfig.setMainHidden(hubHolder[0], action.id, false);
+                            MenuHubConfig.save(hubHolder[0]);
+                            rerender.run();
+                        } : null,
+                        null, null, null, null,
+                        () -> action.executor.accept(ctx)));
+            }
+            MenuHubSheetUi.addInlineDisabledSection(
+                    activity, sheet, p, mediumTf, rtl, card,
+                    "main_" + (editMode[0] ? "edit" : "normal"),
+                    hiddenGrid, editMode[0], editMode[0], expandState);
         }
+
+        sheet.content.addView(card,
+                hasContentAbove ? UiSheetComponents.topMarginLp(activity, 12) : UiSheetComponents.matchWrap());
 
         if (!editMode[0]) {
             MenuHubSheetUi.addPinHintFooter(activity, sheet, p);

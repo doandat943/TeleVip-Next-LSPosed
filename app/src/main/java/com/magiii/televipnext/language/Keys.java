@@ -1887,8 +1887,7 @@ public class Keys {
     public static final String MenuHubFlatModeToast = "MenuHubFlatModeToast";
     public static final String MenuHubResetDoneToast = "MenuHubResetDoneToast";
     public static final String MenuHubAllHiddenHint = "MenuHubAllHiddenHint";
-    public static final String MenuHubDrawerHiddenNative = "MenuHubDrawerHiddenNative";
-    public static final String MenuHubDrawerHiddenTeleVip = "MenuHubDrawerHiddenTeleVip";
+    public static final String MenuHubDisabledSection = "MenuHubDisabledSection";
     public static final String MenuHubDrawerNativeMenu = "MenuHubDrawerNativeMenu";
     public static final String MenuHubDrawerHiddenMessages = "MenuHubDrawerHiddenMessages";
     public static final String MenuHubNativeHiddenToast = "MenuHubNativeHiddenToast";
