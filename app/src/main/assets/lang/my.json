@@ -904,6 +904,8 @@
   "FilterUnbanSender": "ပေးပို့သူ ပိတ်ပင်မှု ဖြုတ်မည်",
   "FilterWhitelistChipsTitle": "ခြွင်းချက် (%d)",
   "FilterWhitelistedChatsTitle": "ချွင်းချက် ချတ်များ",
+  "FilterZalgoText": "Filter Zalgo / Glitch Text",
+  "FilterZalgoTextDesc": "Strips excessive stacked combining marks that cause lag or overflow while preserving Vietnamese, Arabic, Thai, and emoji",
   "FixStuckMentions": "Clear Stuck @ Mention Badges",
   "FixStuckMentionsDesc": "Automatically reconcile stale unread @ mentions when all chat messages are already read (e.g. from Desktop)",
   "FixTLError": "TL Error ဖျောက်ရန်",

@@ -117,6 +117,8 @@ public class Keys {
     public static final String DisableNumberRounding = "DisableNumberRounding";
     public static final String EditsHistory = "EditsHistory";
     public static final String SaveEditsHistory = "SaveEditsHistory";
+    public static final String FilterZalgoText = "FilterZalgoText";
+    public static final String FilterZalgoTextDesc = "FilterZalgoTextDesc";
     public static final String RevealSpoilers = "RevealSpoilers";
     public static final String StoriesSettings = "StoriesSettings";
     public static final String MessagesSettings = "MessagesSettings";

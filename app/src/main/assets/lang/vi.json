@@ -904,6 +904,8 @@
   "FilterUnbanSender": "Bỏ cấm ẩn người gửi",
   "FilterWhitelistChipsTitle": "Ngoại lệ (%d)",
   "FilterWhitelistedChatsTitle": "Đoạn chat ngoại lệ",
+  "FilterZalgoText": "Lọc văn bản Zalgo / lỗi hiển thị",
+  "FilterZalgoTextDesc": "Loại bỏ dấu ghép chồng chéo quá mức gây lag hoặc tràn khung, vẫn giữ nguyên tiếng Việt, Thái, Ả Rập và emoji",
   "FixStuckMentions": "Vá lỗi đọng huy hiệu @ chưa đọc",
   "FixStuckMentionsDesc": "Tự động đồng bộ và xóa huy hiệu @ bị kẹt khi toàn bộ tin nhắn đã đọc trên máy khác (Desktop)",
   "FixTLError": "Ẩn lỗi TL Error",

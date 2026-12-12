@@ -904,6 +904,8 @@
   "FilterUnbanSender": "प्रेषक को अनबैन करें",
   "FilterWhitelistChipsTitle": "अपवाद (%d)",
   "FilterWhitelistedChatsTitle": "अपवाद चैट",
+  "FilterZalgoText": "Filter Zalgo / Glitch Text",
+  "FilterZalgoTextDesc": "Strips excessive stacked combining marks that cause lag or overflow while preserving Vietnamese, Arabic, Thai, and emoji",
   "FixStuckMentions": "Clear Stuck @ Mention Badges",
   "FixStuckMentionsDesc": "Automatically reconcile stale unread @ mentions when all chat messages are already read (e.g. from Desktop)",
   "FixTLError": "TL त्रुटि छिपाएँ",

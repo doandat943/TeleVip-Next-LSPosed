@@ -904,6 +904,8 @@
   "FilterUnbanSender": "取消屏蔽发送者",
   "FilterWhitelistChipsTitle": "白名单 (%d)",
   "FilterWhitelistedChatsTitle": "白名单对话",
+  "FilterZalgoText": "Filter Zalgo / Glitch Text",
+  "FilterZalgoTextDesc": "Strips excessive stacked combining marks that cause lag or overflow while preserving Vietnamese, Arabic, Thai, and emoji",
   "FixStuckMentions": "Clear Stuck @ Mention Badges",
   "FixStuckMentionsDesc": "Automatically reconcile stale unread @ mentions when all chat messages are already read (e.g. from Desktop)",
   "FixTLError": "隐藏 TL Error",

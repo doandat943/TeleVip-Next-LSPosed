@@ -49,6 +49,7 @@ import com.magiii.televipnext.features.messages.RevealSpoilers;
 import com.magiii.televipnext.features.messages.SaveEditsHistory;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
 import com.magiii.televipnext.features.messages.CopyAttributionConfig;
+import com.magiii.televipnext.features.messages.ZalgoFilterHooks;
 import com.magiii.televipnext.features.system.DisableAppLogging;
 import com.magiii.televipnext.features.system.FixTLError;
 import com.magiii.televipnext.features.messages.ForwardAsCopyHelper;
@@ -145,6 +146,7 @@ public class ConfigManager {
     public static ConfigItem showDeletedMessages;
     public static ConfigItem saveEditsHistory;
     public static ConfigItem messageFilters;
+    public static ConfigItem filterZalgoText;
     public static ConfigItem translatorProvider;
     public static ConfigItem showMessageId;
     public static ConfigItem showTimeSeconds;
@@ -353,6 +355,10 @@ public class ConfigManager {
 
         messageFilters = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.MessageFilters, MessageFilterConfig.isEnabled(), MessageFilterHooks::init));
         built.add(messageFilters);
+
+        filterZalgoText = new ConfigItem(ConfigItem.SWITCH, Keys.FilterZalgoText,
+                ConfigPreferences.getBoolean(Keys.FilterZalgoText), ZalgoFilterHooks::init);
+        built.add(filterZalgoText);
 
         translatorProvider = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.TranslatorProvider, TranslatorConfig.isEnabled(), TranslatorHooks::init));
         built.add(translatorProvider);
