@@ -71,6 +71,30 @@ final class UiDialogsAndTabsMappingResolver {
             if (titleFld != null) {
                 ctx.addField("ActionBar", "titleTextView", titleFld);
             }
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    actionBarDesc, "setTitle", new String[]{"Ljava/lang/CharSequence;"}, actionBarDesc)) {
+                if ("V".equals(ref.returnDesc) && ref.paramDescs.length == 2
+                        && "Ljava/lang/CharSequence;".equals(ref.paramDescs[0])) {
+                    ctx.addMethod("ActionBar", "setTitleDrawable", ref.name);
+                    String lastTitleFld = null;
+                    String lastRightDrawableFld = null;
+                    for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                            actionBarDesc, ref.name, ref.paramDescs, actionBarDesc)) {
+                        if (lastTitleFld == null && "Ljava/lang/CharSequence;".equals(wf.typeDesc)) {
+                            lastTitleFld = wf.name;
+                        } else if (lastRightDrawableFld == null && ref.paramDescs[1].equals(wf.typeDesc)) {
+                            lastRightDrawableFld = wf.name;
+                        }
+                    }
+                    if (lastTitleFld != null) {
+                        ctx.addField("ActionBar", "lastTitle", lastTitleFld);
+                    }
+                    if (lastRightDrawableFld != null) {
+                        ctx.addField("ActionBar", "lastRightDrawable", lastRightDrawableFld);
+                    }
+                    break;
+                }
+            }
         }
 
         // 3. ShareAlert + ShareSearchAdapter + ShareDialogsAdapter (also gives us SelectionAdapter superclass!)
@@ -499,6 +523,26 @@ final class UiDialogsAndTabsMappingResolver {
         }
         if (dialogsTypeField != null) {
             ctx.addField("DialogsActivity", "dialogsType", dialogsTypeField);
+        }
+
+        String folderIdField = MappingContext.hasFieldNamed(scanner, dialogsActDesc, "folderId")
+                ? "folderId" : null;
+        if (folderIdField == null) {
+            for (DexScanner.MethodInfo dm : scanner.getMethods(dialogsActDesc)) {
+                if (!dm.isStatic && "Z".equals(dm.returnDesc) && dm.paramDescs.length == 0
+                        && dm.usesString("folderId")) {
+                    DexScanner.FieldInfo fi = scanner.findInstanceFieldWrittenAfterString(
+                            dialogsActDesc, dm.name, dm.paramDescs,
+                            "folderId", dialogsActDesc, "I", 12);
+                    if (fi != null) {
+                        folderIdField = fi.name;
+                        break;
+                    }
+                }
+            }
+        }
+        if (folderIdField != null) {
+            ctx.addField("DialogsActivity", "folderId", folderIdField);
         }
 
         // DialogsActivity#filterTabsView (may be an anonymous subclass of FilterTabsView on R8!)

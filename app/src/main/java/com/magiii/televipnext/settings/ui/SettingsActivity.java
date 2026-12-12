@@ -1073,22 +1073,6 @@ public class SettingsActivity {
             }
         }
 
-        // Quick Setup Presets card at bottom of Privacy tab
-        LinearLayout privacyCol = tabContainers[TAB_PRIVACY];
-        if (privacyCol != null) {
-            searchController.setIndexingContext(
-                    TAB_PRIVACY, getTabTitle(TAB_PRIVACY), Translator.get(Keys.QuickPresetsSection));
-            LinearLayout presetsCard = SettingsEntryCardBuilder.buildQuickPresetsCard(this, p);
-            String presetsExtra = Translator.get(Keys.QuickPresetQuietBtn) + " "
-                    + Translator.get(Keys.QuickPresetPrivacyBtn)
-                    + " preset quick setup bundle quiet privacy fortress";
-            searchController.registerSearchEntry(Keys.QuickPresetsSection, presetsCard,
-                    Translator.get(Keys.QuickPresetsSection),
-                    Translator.get(Keys.QuickPresetsHint),
-                    null, presetsExtra);
-            privacyCol.addView(presetsCard, marginLp(hMargin, 0, hMargin, bMargin));
-        }
-
         // Settings Backup & Restore card above bottom standalone actions in Tools tab
         LinearLayout toolsCol = tabContainers[TAB_TOOLS];
         if (toolsCol != null) {
@@ -1098,11 +1082,8 @@ public class SettingsActivity {
             String backupExtra = Translator.get(Keys.SettingsBackupExportFile) + " "
                     + Translator.get(Keys.SettingsBackupImportFile) + " "
                     + Translator.get(Keys.SettingsBackupCopyJson) + " "
-                    + Translator.get(Keys.SettingsBackupPasteJson) + " "
-                    + Translator.get(Keys.QuickPresetsSection) + " "
-                    + Translator.get(Keys.QuickPresetQuietBtn) + " "
-                    + Translator.get(Keys.QuickPresetPrivacyBtn)
-                    + " settings config backup restore export import json clipboard profile preset quick setup sao luu khoi phuc cau hinh";
+                    + Translator.get(Keys.SettingsBackupPasteJson)
+                    + " settings config backup restore export import json clipboard sao luu khoi phuc cau hinh";
             searchController.registerSearchEntry(Keys.SettingsBackupTitle, settingsBackupCard,
                     Translator.get(Keys.SettingsBackupTitle),
                     Translator.get(Keys.SettingsBackupSubtitle),

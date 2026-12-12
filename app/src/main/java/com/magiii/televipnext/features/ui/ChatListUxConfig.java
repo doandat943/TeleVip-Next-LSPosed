@@ -7,9 +7,9 @@ import com.magiii.televipnext.language.Keys;
 
 /**
  * Configuration store for Chat List &amp; Navigation UX enhancements:
- * swipe/haptics guards, folder tab counters, custom title/emoji, long-press settings shortcut,
- * disable pull-to-archive, hide "Your contacts on Telegram", quiet contacts permission nag,
- * styled Unicode name search, chat preview buttons, launch folder, and local peer nicknames.
+ * swipe/haptics guards, folder tab counters, custom main-header title/emoji,
+ * long-press settings shortcut, disable pull-to-archive, hide "Your contacts on Telegram",
+ * quiet contacts permission nag, styled Unicode name search, chat preview buttons, and unread pinning.
  */
 public final class ChatListUxConfig {
 
@@ -31,8 +31,6 @@ public final class ChatListUxConfig {
         public boolean findStyledUnicodeNames = false;
         public boolean chatPreviewActionButtons = false;
         public boolean pinUnreadChatsOnTop = false;
-        /** Telegram DialogFilter ID to open at launch (0 = All Chats). */
-        public int launchFolderId = 0;
 
         public State copy() {
             State c = new State();
@@ -49,7 +47,6 @@ public final class ChatListUxConfig {
             c.findStyledUnicodeNames = this.findStyledUnicodeNames;
             c.chatPreviewActionButtons = this.chatPreviewActionButtons;
             c.pinUnreadChatsOnTop = this.pinUnreadChatsOnTop;
-            c.launchFolderId = Math.max(0, this.launchFolderId);
             return c;
         }
 
@@ -66,7 +63,6 @@ public final class ChatListUxConfig {
             if (findStyledUnicodeNames) n++;
             if (chatPreviewActionButtons) n++;
             if (pinUnreadChatsOnTop) n++;
-            if (launchFolderId > 0) n++;
             return n;
         }
     }
@@ -119,6 +115,16 @@ public final class ChatListUxConfig {
         return t.length() > MAX_EMOJI_LEN ? t.substring(0, MAX_EMOJI_LEN) : t;
     }
 
+    public static boolean hasCustomHeaderTitle(State cfg) {
+        return cfg != null && cfg.enabled && (!cfg.customTitle.isEmpty() || !cfg.titleEmoji.isEmpty());
+    }
+
+    public static boolean isTransientHeaderTitle(CharSequence title) {
+        if (title == null || title.length() == 0) return false;
+        String s = title.toString();
+        return s.contains("...") || s.contains("\u2026");
+    }
+
     public static String formatCustomChatListTitle(State cfg, String originalTitle) {
         String orig = originalTitle != null ? originalTitle : "Telegram";
         if (cfg == null || !cfg.enabled) return orig;
@@ -127,24 +133,6 @@ public final class ChatListUxConfig {
             return base + " " + cfg.titleEmoji;
         }
         return base;
-    }
-
-    public static long parseOpenByDialogId(String input) {
-        if (input == null) return 0L;
-        String s = input.trim();
-        if (s.startsWith("#")) s = s.substring(1).trim();
-        if (s.isEmpty()) return 0L;
-        try {
-            long val = Long.parseLong(s);
-            if (val == 0L) return 0L;
-            if (s.startsWith("-100") && s.length() > 4) {
-                long channelId = Long.parseLong(s.substring(4));
-                return channelId > 0L ? -channelId : 0L;
-            }
-            return val;
-        } catch (NumberFormatException ignored) {
-            return 0L;
-        }
     }
 
     public static String serialize(State s) {
@@ -163,7 +151,6 @@ public final class ChatListUxConfig {
         o.addProperty("findStyledUnicodeNames", s.findStyledUnicodeNames);
         o.addProperty("chatPreviewActionButtons", s.chatPreviewActionButtons);
         o.addProperty("pinUnreadChatsOnTop", s.pinUnreadChatsOnTop);
-        o.addProperty("launchFolderId", Math.max(0, s.launchFolderId));
         return o.toString();
     }
 
@@ -184,7 +171,6 @@ public final class ChatListUxConfig {
         s.findStyledUnicodeNames = JsonConfigStore.optBool(o, "findStyledUnicodeNames", false);
         s.chatPreviewActionButtons = JsonConfigStore.optBool(o, "chatPreviewActionButtons", false);
         s.pinUnreadChatsOnTop = JsonConfigStore.optBool(o, "pinUnreadChatsOnTop", false);
-        s.launchFolderId = Math.max(0, JsonConfigStore.optInt(o, "launchFolderId", 0));
         return s;
     }
 

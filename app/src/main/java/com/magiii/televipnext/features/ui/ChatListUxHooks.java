@@ -12,8 +12,8 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
+import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -48,10 +48,10 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
  * Runtime hooks for Chat List &amp; Navigation UX enhancements:
@@ -64,9 +64,8 @@ import java.util.Set;
  *     <li>Hide "Your contacts on Telegram" section in short chat lists</li>
  *     <li>Quiet Contacts permission nag after first decline</li>
  *     <li>Find names written in styled Unicode letters via {@link StyledTextNormalizer}</li>
- *     <li>Open a chosen Telegram folder automatically on launch &amp; 1-tap Folders by Chat Type</li>
+ *     <li>Pin unmuted unread chats on top &amp; Chat Preview action buttons</li>
  *     <li>Edge-swipe right Side Menu drawer on modern tab-only Telegram clients</li>
- *     <li>Open Chat by Numeric ID &amp; Local Peer Nicknames</li>
  * </ul>
  */
 public final class ChatListUxHooks {
@@ -78,9 +77,16 @@ public final class ChatListUxHooks {
     private static final String PREF_CONTACTS_PROMPT_SEEN = "televipnext_contacts_prompt_seen";
 
     private static volatile boolean initialized = false;
-    private static volatile boolean launchFolderApplied = false;
     private static final Set<Class<?>> HOOKED_SWIPE_VIEW_CLASSES =
             Collections.synchronizedSet(new HashSet<>());
+    private static final Map<Object, Boolean> ACTIVE_MAIN_DIALOGS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Boolean> MAIN_STORIES_CELLS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Boolean> CUSTOM_APPLIED_STORIES_CELLS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, CharSequence> ORIGINAL_ACTION_BAR_TITLES =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private ChatListUxHooks() {}
 
@@ -91,11 +97,11 @@ public final class ChatListUxHooks {
             hookDisableSwipeActions();
             hookDisableHaptics();
             hookDialogsUxAndShortcuts();
+            hookDialogStoriesTitle();
             hookFolderTabCounters();
             hookHideContactsOnTelegram();
             hookQuietContactsNag();
             hookStyledUnicodeSearch();
-            hookLocalPeerAliasDisplay();
             hookChatPreviewActionButtons();
         } catch (Throwable t) {
             initialized = false;
@@ -177,15 +183,18 @@ public final class ChatListUxHooks {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
                     if (param.thisObject == null) return;
-                    ChatListUxConfig.State cfg = ChatListUxConfig.load();
                     try {
                         Object actionBar = MappedReflect.getObject(param.thisObject, "BaseFragment", "actionBar");
-                        if (actionBar != null) {
-                            if (cfg.enabled && (!cfg.customTitle.isEmpty() || !cfg.titleEmoji.isEmpty())) {
-                                String curTitle = readActionBarTitle(actionBar);
-                                String custom = ChatListUxConfig.formatCustomChatListTitle(cfg, curTitle);
-                                applyActionBarTitle(actionBar, custom);
+                        if (isMainDialogsActivity(param.thisObject)) {
+                            ACTIVE_MAIN_DIALOGS.put(param.thisObject, Boolean.TRUE);
+                            Object storiesCell = findDialogStoriesCell(param.thisObject);
+                            if (storiesCell != null) {
+                                MAIN_STORIES_CELLS.put(storiesCell, Boolean.TRUE);
                             }
+                            captureOriginalActionBarTitle(actionBar);
+                            applyHeaderTitleToDialogs(param.thisObject, false);
+                        }
+                        if (actionBar != null) {
                             bindDialogsTitleLongPressTargets(param.thisObject, actionBar);
                         }
                         // Edge-swipe Side Menu for tab-bar Telegram (checked live on touch, never clobbers OnTouchListener)
@@ -197,7 +206,7 @@ public final class ChatListUxHooks {
             });
         }
 
-        // 3. Launch directly into user-chosen folder once per cold launch
+        // 3. Re-apply custom home header title on resume & overlay clearance ("Connecting..." -> "Telegram")
         String onResumeName = Obfuscate.getMethodName("DialogsActivity", "onResume");
         Method onResumeM = ReflectHelper.findMethodInHierarchy(dialogsCls, onResumeName);
         if (onResumeM == null && !"onResume".equals(onResumeName)) {
@@ -207,17 +216,34 @@ public final class ChatListUxHooks {
             HMethod.hookMethod(onResumeM, new BaseMethodHook() {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
-                    if (launchFolderApplied || param.thisObject == null) return;
-                    ChatListUxConfig.State cfg = ChatListUxConfig.load();
-                    if (!cfg.enabled || cfg.launchFolderId <= 0) return;
-                    int dialogsType = MappedReflect.getInt(param.thisObject, "DialogsActivity", "dialogsType", 0);
-                    if (dialogsType != 0) return;
-                    launchFolderApplied = true;
-                    final Object target = param.thisObject;
-                    final int folderId = cfg.launchFolderId;
-                    Object fragView = MappedReflect.getObject(target, "BaseFragment", "fragmentView");
-                    if (fragView instanceof View) {
-                        ((View) fragView).postDelayed(() -> scrollToFolderById(target, folderId), 220L);
+                    if (!isMainDialogsActivity(param.thisObject)) return;
+                    ACTIVE_MAIN_DIALOGS.put(param.thisObject, Boolean.TRUE);
+                    if (ChatListUxConfig.hasCustomHeaderTitle(ChatListUxConfig.load())) {
+                        applyHeaderTitleToDialogs(param.thisObject, false);
+                    }
+                }
+            });
+        }
+
+        String overlayName = Obfuscate.getMethodName("DialogsActivity", "setTitleOverlayText");
+        Method overlayM = ReflectHelper.findMethodInHierarchy(
+                dialogsCls, overlayName, String.class, int.class, Runnable.class);
+        if (overlayM == null && !"setTitleOverlayText".equals(overlayName)) {
+            overlayM = ReflectHelper.findMethodInHierarchy(
+                    dialogsCls, "setTitleOverlayText", String.class, int.class, Runnable.class);
+        }
+        if (overlayM != null) {
+            HMethod.hookMethod(overlayM, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (param.thisObject == null
+                            || !dialogsCls.isInstance(param.thisObject)
+                            || !isMainDialogsActivity(param.thisObject)) {
+                        return;
+                    }
+                    ACTIVE_MAIN_DIALOGS.put(param.thisObject, Boolean.TRUE);
+                    if (param.args == null || param.args.length == 0 || param.args[0] == null) {
+                        applyHeaderTitleToDialogs(param.thisObject, true);
                     }
                 }
             });
@@ -225,6 +251,30 @@ public final class ChatListUxHooks {
 
         // 4. Pin unmuted unread chats on top (preserving folder rows & pinned chats first)
         hookPinUnreadChats(dialogsCls);
+    }
+
+    private static void hookDialogStoriesTitle() {
+        Class<?> dscCls = ClassLoad.getClass(ClassNames.DIALOG_STORIES_CELL, Utils.classLoader, false);
+        if (dscCls == null) return;
+        String updName = Obfuscate.getMethodName("DialogStoriesCell", "updateItems");
+        Method updM = ReflectHelper.findMethodExactIfExists(dscCls, updName, boolean.class, boolean.class);
+        if (updM == null && !"updateItems".equals(updName)) {
+            updM = ReflectHelper.findMethodExactIfExists(dscCls, "updateItems", boolean.class, boolean.class);
+        }
+        if (updM == null) return;
+        HMethod.hookMethod(updM, new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                if (!isMainStoriesCell(param.thisObject)) return;
+                ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                if (!ChatListUxConfig.hasCustomHeaderTitle(cfg)) {
+                    CUSTOM_APPLIED_STORIES_CELLS.remove(param.thisObject);
+                    return;
+                }
+                boolean animated = param.args != null && param.args.length > 0 && Boolean.TRUE.equals(param.args[0]);
+                applyStoriesCellHeaderTitle(param.thisObject, cfg, animated);
+            }
+        });
     }
 
     @FunctionalInterface
@@ -317,31 +367,6 @@ public final class ChatListUxHooks {
                 }
             }
         });
-    }
-
-    private static void scrollToFolderById(Object dialogsActivity, int folderId) {
-        try {
-            String scrollName = Obfuscate.getMethodName("DialogsActivity", "scrollToFolder");
-            Method m = ReflectHelper.findMethodExactIfExists(dialogsActivity.getClass(), scrollName, int.class);
-            if (m == null && !"scrollToFolder".equals(scrollName)) {
-                m = ReflectHelper.findMethodExactIfExists(dialogsActivity.getClass(), "scrollToFolder", int.class);
-            }
-            if (m != null) {
-                m.setAccessible(true);
-                m.invoke(dialogsActivity, folderId);
-                return;
-            }
-            // Fallback: FilterTabsView#selectTabWithId(int, float)
-            Object tabsView = MappedReflect.getObject(dialogsActivity, "DialogsActivity", "filterTabsView");
-            if (tabsView != null) {
-                Method sel = ReflectHelper.findMethodExactIfExists(
-                        tabsView.getClass(), "selectTabWithId", int.class, float.class);
-                if (sel != null) {
-                    sel.setAccessible(true);
-                    sel.invoke(tabsView, folderId, 1.0f);
-                }
-            }
-        } catch (Throwable ignored) {}
     }
 
     private static void hookHideContactsOnTelegram() {
@@ -450,39 +475,6 @@ public final class ChatListUxHooks {
         });
     }
 
-    private static void hookLocalPeerAliasDisplay() {
-        Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
-        if (chatCls == null) return;
-        String createViewName = Obfuscate.getMethodName("ChatActivity", "createView");
-        Method m = ReflectHelper.findMethodInHierarchy(chatCls, createViewName, Context.class);
-        if (m == null && !"createView".equals(createViewName)) {
-            m = ReflectHelper.findMethodInHierarchy(chatCls, "createView", Context.class);
-        }
-        if (m == null) return;
-        HMethod.hookMethod(m, new BaseMethodHook() {
-            @Override
-            protected void afterMethod(MethodHookParam param) {
-                if (param.thisObject == null) return;
-                try {
-                    com.magiii.televipnext.virtuals.ui.ChatActivity chat =
-                            new com.magiii.televipnext.virtuals.ui.ChatActivity(param.thisObject);
-                    long did = chat.getDialogId();
-                    String alias = LocalPeerAliasStore.getAlias(did);
-                    if (alias == null || alias.isEmpty()) return;
-                    Object avatarContainer = MappedReflect.getObject(param.thisObject, "ChatActivity", "avatarContainer");
-                    if (avatarContainer != null) {
-                        Method setTitle = ReflectHelper.findMethodExactIfExists(
-                                avatarContainer.getClass(), "setTitle", CharSequence.class);
-                        if (setTitle != null) {
-                            setTitle.setAccessible(true);
-                            setTitle.invoke(avatarContainer, alias);
-                        }
-                    }
-                } catch (Throwable ignored) {}
-            }
-        });
-    }
-
     /**
      * Unified title long-press handler shared by {@link ChatListUxHooks} and {@link HiddenChatsHooks}
      * so neither clobbers the other and toggling either feature OFF takes effect immediately.
@@ -538,27 +530,13 @@ public final class ChatListUxHooks {
             } catch (Throwable ignored) {}
         }
         // Telegram 13.4+: DialogStoriesCell owns the visible title text on DialogsActivity
-        if (dialogsActivity != null) {
+        Object storiesCell = findDialogStoriesCell(dialogsActivity);
+        if (storiesCell instanceof View) {
             try {
-                Object storiesCell = MappedReflect.getObject(dialogsActivity, "DialogsActivity", "dialogStoriesCell");
-                if (storiesCell == null) {
-                    for (Field f : dialogsActivity.getClass().getDeclaredFields()) {
-                        if (Modifier.isStatic(f.getModifiers()) || !View.class.isAssignableFrom(f.getType())) continue;
-                        String sn = f.getType().getSimpleName();
-                        if (sn.contains("DialogStoriesCell")) {
-                            f.setAccessible(true);
-                            storiesCell = f.get(dialogsActivity);
-                            if (storiesCell != null) break;
-                        }
-                    }
-                }
-                if (storiesCell instanceof View) {
-                    View storiesView = (View) storiesCell;
-                    attachUnifiedTitleLongPress(storiesView);
-                    Object storiesTitle = MappedReflect.getObject(storiesCell, "DialogStoriesCell", "titleView");
-                    if (storiesTitle instanceof View) {
-                        attachUnifiedTitleLongPress((View) storiesTitle);
-                    }
+                attachUnifiedTitleLongPress((View) storiesCell);
+                Object storiesTitle = MappedReflect.getObject(storiesCell, "DialogStoriesCell", "titleView");
+                if (storiesTitle instanceof View) {
+                    attachUnifiedTitleLongPress((View) storiesTitle);
                 }
             } catch (Throwable ignored) {}
         }
@@ -666,7 +644,7 @@ public final class ChatListUxHooks {
             long did = chat.getDialogId();
             Activity act = Utils.getCurrentActivity();
             if (did != 0L && act != null) {
-                openChatById(act, String.valueOf(did));
+                openDialogById(act, did);
             }
         } catch (Throwable ignored) {}
     }
@@ -772,7 +750,7 @@ public final class ChatListUxHooks {
             savedBtn.setOnClickListener(v -> {
                 sheet.dismiss();
                 long selfId = UserConfig.getInstance(UserConfig.getSelectedAccount()).getClientUserId();
-                if (selfId > 0L) openChatById(activity, String.valueOf(selfId));
+                if (selfId > 0L) openDialogById(activity, selfId);
             });
             list.addView(savedBtn, UiSheetComponents.matchWrap());
 
@@ -790,101 +768,8 @@ public final class ChatListUxHooks {
         } catch (Throwable ignored) {}
     }
 
-    /**
-     * Lists existing Telegram DialogFilter folders as (folderId -> title) for the Launch Folder picker.
-     */
-    public static Map<Integer, String> listTelegramFolders() {
-        Map<Integer, String> out = new LinkedHashMap<>();
-        try {
-            MessagesController mc = MessagesController.getInstance(UserConfig.getSelectedAccount());
-            if (mc == null || mc.getMessagesControllerObject() == null) return out;
-            Object filtersObj = ReflectHelper.getObjectField(mc.getMessagesControllerObject(), "dialogFilters");
-            if (!(filtersObj instanceof List<?>)) return out;
-            for (Object f : (List<?>) filtersObj) {
-                if (f == null) continue;
-                int id = ReflectHelper.getIntField(f, "id");
-                if (id <= 0) continue;
-                Object nameObj = ReflectHelper.getObjectField(f, "name");
-                String name = nameObj != null ? nameObj.toString().trim() : ("Folder " + id);
-                if (!name.isEmpty()) {
-                    out.put(id, name);
-                }
-            }
-        } catch (Throwable ignored) {}
-        return out;
-    }
-
-    /**
-     * Creates Telegram's 4 standard chat-type folders (Private, Groups, Channels, Bots) if missing.
-     * Uses Telegram's native {@code DialogFilter} flags so folders sync across devices.
-     */
-    public static int createFoldersByChatType() {
-        int created = 0;
-        try {
-            MessagesController mc = MessagesController.getInstance(UserConfig.getSelectedAccount());
-            if (mc == null || mc.getMessagesControllerObject() == null) return 0;
-            Object rawMc = mc.getMessagesControllerObject();
-
-            // Telegram DialogFilter flags: CONTACTS=1, NON_CONTACTS=2, GROUPS=4, CHANNELS=8, BOTS=16
-            String[][] specs = new String[][]{
-                    {"Private", "3"},
-                    {"Groups", "4"},
-                    {"Channels", "8"},
-                    {"Bots", "16"}
-            };
-            Map<Integer, String> existing = listTelegramFolders();
-            int nextId = 2;
-            for (int id : existing.keySet()) {
-                if (id >= nextId) nextId = id + 1;
-            }
-
-            Class<?> filterCls = ClassLoad.getClass("org.telegram.messenger.MessagesController$DialogFilter", Utils.classLoader, false);
-            if (filterCls == null) return 0;
-            Method addFilterM = null;
-            for (Method m : rawMc.getClass().getDeclaredMethods()) {
-                if ("addFilter".equals(m.getName()) && m.getParameterCount() >= 1
-                        && filterCls.isAssignableFrom(m.getParameterTypes()[0])) {
-                    addFilterM = m;
-                    break;
-                }
-            }
-            if (addFilterM == null) return 0;
-            addFilterM.setAccessible(true);
-
-            for (String[] spec : specs) {
-                boolean already = false;
-                for (String ex : existing.values()) {
-                    if (spec[0].equalsIgnoreCase(ex)) {
-                        already = true;
-                        break;
-                    }
-                }
-                if (already) continue;
-                Object filter = ReflectHelper.newInstance(filterCls);
-                if (filter == null) continue;
-                ReflectHelper.setIntField(filter, "id", nextId++);
-                ReflectHelper.setObjectField(filter, "name", spec[0]);
-                ReflectHelper.setIntField(filter, "flags", Integer.parseInt(spec[1]));
-                if (addFilterM.getParameterCount() == 2) {
-                    addFilterM.invoke(rawMc, filter, true);
-                } else {
-                    addFilterM.invoke(rawMc, filter);
-                }
-                created++;
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
-        return created;
-    }
-
-    public static boolean openChatById(Activity activity, String rawInput) {
-        if (activity == null || activity.isFinishing()) return false;
-        long dialogId = ChatListUxConfig.parseOpenByDialogId(rawInput);
-        if (dialogId == 0L) {
-            Toast.makeText(activity, Translator.get(Keys.ChatListUxOpenByIdInvalid), Toast.LENGTH_SHORT).show();
-            return false;
-        }
+    public static boolean openDialogById(Activity activity, long dialogId) {
+        if (activity == null || activity.isFinishing() || dialogId == 0L) return false;
         try {
             Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
             if (chatCls == null) return false;
@@ -905,6 +790,276 @@ public final class ChatListUxHooks {
         return false;
     }
 
+    public static void refreshLiveDialogsHeaderTitle() {
+        AndroidUtilities.runOnUIThread(() -> {
+            List<Object> snapshot;
+            synchronized (ACTIVE_MAIN_DIALOGS) {
+                snapshot = new ArrayList<>(ACTIVE_MAIN_DIALOGS.keySet());
+            }
+            for (Object d : snapshot) {
+                if (d == null || !isMainDialogsActivity(d)) continue;
+                try {
+                    applyHeaderTitleToDialogs(d, true);
+                } catch (Throwable t) {
+                    Logger.e(t);
+                }
+            }
+        });
+    }
+
+    private static boolean isMainDialogsActivity(Object dialogsActivity) {
+        if (dialogsActivity == null) return false;
+        if (MappedReflect.getInt(dialogsActivity, "DialogsActivity", "dialogsType", 0) != 0) {
+            return false;
+        }
+        if (MappedReflect.getInt(dialogsActivity, "DialogsActivity", "folderId", 0) != 0) {
+            return false;
+        }
+        Object argsObj = MappedReflect.getObject(dialogsActivity, "BaseFragment", "arguments");
+        if (argsObj instanceof Bundle) {
+            Bundle b = (Bundle) argsObj;
+            if (b.getInt("dialogsType", 0) != 0
+                    || b.getInt("folderId", 0) != 0
+                    || b.getBoolean("onlySelect", false)
+                    || b.getLong("bot_id", 0L) != 0L
+                    || b.getLong("savedDialogId", 0L) != 0L
+                    || b.getLong("monoforumDialogId", 0L) != 0L) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isMainStoriesCell(Object storiesCell) {
+        if (storiesCell == null) return false;
+        if (MAIN_STORIES_CELLS.containsKey(storiesCell)) return true;
+        Object parent = MappedReflect.getObject(storiesCell, "DialogStoriesCell", "parentFragment");
+        if (parent != null && isMainDialogsActivity(parent)) {
+            MAIN_STORIES_CELLS.put(storiesCell, Boolean.TRUE);
+            return true;
+        }
+        return false;
+    }
+
+    private static Object findDialogStoriesCell(Object dialogsActivity) {
+        if (dialogsActivity == null) return null;
+        try {
+            Object storiesCell = MappedReflect.getObject(dialogsActivity, "DialogsActivity", "dialogStoriesCell");
+            if (storiesCell != null) return storiesCell;
+            for (Field f : dialogsActivity.getClass().getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) || !View.class.isAssignableFrom(f.getType())) continue;
+                if (f.getType().getSimpleName().contains("DialogStoriesCell")) {
+                    f.setAccessible(true);
+                    Object v = f.get(dialogsActivity);
+                    if (v != null) return v;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static boolean isActionBarInOverlayMode(Object actionBar) {
+        if (actionBar == null) return false;
+        try {
+            Object actionMode = MappedReflect.invoke(actionBar, "ActionBar", "getActionMode");
+            if (actionMode instanceof View && ((View) actionMode).getVisibility() == View.VISIBLE
+                    && ((View) actionMode).getAlpha() > 0.1f) {
+                return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private static void captureOriginalActionBarTitle(Object actionBar) {
+        if (actionBar == null || ORIGINAL_ACTION_BAR_TITLES.containsKey(actionBar)) return;
+        try {
+            Object lastTitle = MappedReflect.getObject(actionBar, "ActionBar", "lastTitle");
+            if (lastTitle instanceof CharSequence) {
+                ORIGINAL_ACTION_BAR_TITLES.put(actionBar, (CharSequence) lastTitle);
+                return;
+            }
+            String title = readActionBarTitle(actionBar);
+            if (title != null && !ChatListUxConfig.isTransientHeaderTitle(title)) {
+                ORIGINAL_ACTION_BAR_TITLES.put(actionBar, title);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void applyHeaderTitleToDialogs(Object dialogsActivity, boolean animated) {
+        if (dialogsActivity == null) return;
+        ChatListUxConfig.State cfg = ChatListUxConfig.load();
+        boolean active = ChatListUxConfig.hasCustomHeaderTitle(cfg);
+
+        Object actionBar = MappedReflect.getObject(dialogsActivity, "BaseFragment", "actionBar");
+        if (actionBar != null && !isActionBarInOverlayMode(actionBar)) {
+            captureOriginalActionBarTitle(actionBar);
+            if (active) {
+                String cur = readActionBarTitle(actionBar);
+                if (!ChatListUxConfig.isTransientHeaderTitle(cur)) {
+                    String custom = ChatListUxConfig.formatCustomChatListTitle(cfg, "Telegram");
+                    applyActionBarTitlePreservingRightDrawable(actionBar, custom);
+                }
+            } else {
+                CharSequence orig = ORIGINAL_ACTION_BAR_TITLES.get(actionBar);
+                if (orig != null) {
+                    applyActionBarTitlePreservingRightDrawable(actionBar, orig);
+                }
+            }
+        }
+
+        Object storiesCell = findDialogStoriesCell(dialogsActivity);
+        if (storiesCell != null) {
+            MAIN_STORIES_CELLS.put(storiesCell, Boolean.TRUE);
+            if (active) {
+                applyStoriesCellHeaderTitle(storiesCell, cfg, animated);
+            } else {
+                clearStoriesCellCustomTitle(storiesCell, animated);
+            }
+        }
+    }
+
+    private static void applyStoriesCellHeaderTitle(
+            Object storiesCell, ChatListUxConfig.State cfg, boolean animated) {
+        if (storiesCell == null) return;
+        try {
+            if (MappedReflect.getBoolean(storiesCell, "DialogStoriesCell", "hasOverlayText", false)) {
+                return;
+            }
+            Object curObj = MappedReflect.getObject(storiesCell, "DialogStoriesCell", "currentTitle");
+            if (curObj instanceof CharSequence && ChatListUxConfig.isTransientHeaderTitle((CharSequence) curObj)) {
+                return;
+            }
+            String custom = ChatListUxConfig.formatCustomChatListTitle(cfg, "Telegram");
+            CUSTOM_APPLIED_STORIES_CELLS.put(storiesCell, Boolean.TRUE);
+            Object titleView = MappedReflect.getObject(storiesCell, "DialogStoriesCell", "titleView");
+            if (curObj instanceof CharSequence && custom.contentEquals((CharSequence) curObj) && titleView != null) {
+                Method getTextM = ReflectHelper.findMethodInHierarchy(titleView.getClass(), "getText");
+                Object tvText = getTextM != null ? getTextM.invoke(titleView) : null;
+                if (tvText instanceof CharSequence && custom.contentEquals((CharSequence) tvText)) {
+                    return;
+                }
+            }
+            MappedReflect.setObject(storiesCell, "DialogStoriesCell", "currentTitle", custom);
+            if (titleView != null) {
+                invokeAnimatedTextSetText(titleView, custom, animated, true);
+            }
+            Object animFloat = MappedReflect.getObject(storiesCell, "DialogStoriesCell", "titleAnimatedFloat");
+            if (animFloat != null) {
+                invokeBoolAnimatorSetValue(animFloat, true, animated);
+            }
+            if (storiesCell instanceof View) {
+                ((View) storiesCell).invalidate();
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void clearStoriesCellCustomTitle(Object storiesCell, boolean animated) {
+        if (storiesCell == null || !CUSTOM_APPLIED_STORIES_CELLS.containsKey(storiesCell)) return;
+        CUSTOM_APPLIED_STORIES_CELLS.remove(storiesCell);
+        try {
+            if (MappedReflect.getBoolean(storiesCell, "DialogStoriesCell", "hasOverlayText", false)) {
+                return;
+            }
+            MappedReflect.setObject(storiesCell, "DialogStoriesCell", "currentTitle", null);
+            String updName = Obfuscate.getMethodName("DialogStoriesCell", "updateItems");
+            Method updM = ReflectHelper.findMethodExactIfExists(
+                    storiesCell.getClass(), updName, boolean.class, boolean.class);
+            if (updM == null && !"updateItems".equals(updName)) {
+                updM = ReflectHelper.findMethodExactIfExists(
+                        storiesCell.getClass(), "updateItems", boolean.class, boolean.class);
+            }
+            if (updM != null) {
+                updM.setAccessible(true);
+                updM.invoke(storiesCell, animated, true);
+                return;
+            }
+            Object titleView = MappedReflect.getObject(storiesCell, "DialogStoriesCell", "titleView");
+            if (titleView != null) {
+                invokeAnimatedTextSetText(titleView, null, animated, true);
+            }
+            Object animFloat = MappedReflect.getObject(storiesCell, "DialogStoriesCell", "titleAnimatedFloat");
+            if (animFloat != null) {
+                invokeBoolAnimatorSetValue(animFloat, false, animated);
+            }
+            if (storiesCell instanceof View) {
+                ((View) storiesCell).invalidate();
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void invokeAnimatedTextSetText(
+            Object titleView, CharSequence text, boolean animated, boolean cancel) {
+        try {
+            String mName = Obfuscate.getMethodName("AnimatedTextView", "setText");
+            Method m = ReflectHelper.findMethodInHierarchy(
+                    titleView.getClass(), mName, CharSequence.class, boolean.class, boolean.class);
+            if (m == null && !"setText".equals(mName)) {
+                m = ReflectHelper.findMethodInHierarchy(
+                        titleView.getClass(), "setText", CharSequence.class, boolean.class, boolean.class);
+            }
+            if (m != null) {
+                m.setAccessible(true);
+                m.invoke(titleView, text, animated, cancel);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void invokeBoolAnimatorSetValue(Object animFloat, boolean value, boolean animated) {
+        try {
+            String mName = Obfuscate.getMethodName("BoolAnimator", "setValue");
+            Method m = ReflectHelper.findMethodInHierarchy(
+                    animFloat.getClass(), mName, boolean.class, boolean.class);
+            if (m == null && !"setValue".equals(mName)) {
+                m = ReflectHelper.findMethodInHierarchy(
+                        animFloat.getClass(), "setValue", boolean.class, boolean.class);
+            }
+            if (m != null) {
+                m.setAccessible(true);
+                m.invoke(animFloat, value, animated);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void applyActionBarTitlePreservingRightDrawable(Object actionBar, CharSequence title) {
+        if (actionBar == null || title == null) return;
+        try {
+            Object curLast = MappedReflect.getObject(actionBar, "ActionBar", "lastTitle");
+            if (curLast == title || (curLast != null && title.equals(curLast))) {
+                return;
+            }
+            Method setTd = findActionBarSetTitleDrawable(actionBar.getClass());
+            if (setTd != null) {
+                Object rightDrawable = MappedReflect.getObject(actionBar, "ActionBar", "lastRightDrawable");
+                Object safeDrawable = (rightDrawable != null && setTd.getParameterTypes()[1].isInstance(rightDrawable))
+                        ? rightDrawable : null;
+                setTd.setAccessible(true);
+                setTd.invoke(actionBar, title, safeDrawable);
+                return;
+            }
+            Method m = ReflectHelper.findMethodExactIfExists(
+                    actionBar.getClass(), "setTitle", CharSequence.class);
+            if (m != null) {
+                m.setAccessible(true);
+                m.invoke(actionBar, title);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static Method findActionBarSetTitleDrawable(Class<?> abClass) {
+        String setTdName = Obfuscate.getMethodName("ActionBar", "setTitleDrawable");
+        for (Class<?> c = abClass; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Method m : c.getDeclaredMethods()) {
+                if (m.getParameterCount() != 2) continue;
+                Class<?>[] p = m.getParameterTypes();
+                if (p[0] == CharSequence.class && !p[1].isPrimitive()
+                        && (m.getName().equals(setTdName) || "setTitle".equals(m.getName()))) {
+                    return m;
+                }
+            }
+        }
+        return null;
+    }
+
     private static void openTeleVipNextSettings() {
         try {
             SettingsController ctrl = SettingsManager.getSettingsController();
@@ -923,17 +1078,7 @@ public final class ChatListUxHooks {
                 if (r instanceof CharSequence) return r.toString();
             }
         } catch (Throwable ignored) {}
-        return "Telegram";
-    }
-
-    private static void applyActionBarTitle(Object actionBar, String title) {
-        try {
-            Method m = ReflectHelper.findMethodExactIfExists(actionBar.getClass(), "setTitle", CharSequence.class);
-            if (m != null) {
-                m.setAccessible(true);
-                m.invoke(actionBar, title);
-            }
-        } catch (Throwable ignored) {}
+        return null;
     }
 
     private static View findActionBarTitleView(Object actionBar) {

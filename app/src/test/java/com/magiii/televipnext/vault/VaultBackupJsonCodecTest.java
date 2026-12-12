@@ -45,7 +45,6 @@ public class VaultBackupJsonCodecTest {
                 Collections.singletonList(new ChatRefItem(555L, "VIP Group")),
                 "{\"bookmarks\":[]}",
                 "{\"contacts\":[]}",
-                "{\"aliases\":{}}",
                 "{\"hidden\":[]}");
 
         ChatNote note = new ChatNote(

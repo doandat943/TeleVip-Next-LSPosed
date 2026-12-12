@@ -497,10 +497,12 @@ final class StoriesMappingResolver {
         if (dscDesc != null) {
             ctx.addClass(ClassNames.DIALOG_STORIES_CELL, dscDesc);
             String dscSetOverscroll = null;
+            String dscUpdateItems = null;
             for (DexScanner.MethodInfo m : scanner.getMethods(dscDesc)) {
                 if (m.isStatic) continue;
                 if ("V".equals(m.returnDesc) && m.paramDescs.length == 2
                         && "Z".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1]) && m.getInsnsSize() > 200) {
+                    dscUpdateItems = m.name;
                     ctx.addMethod("DialogStoriesCell", "updateItems", m.name);
                 } else if ("V".equals(m.returnDesc) && m.paramDescs.length == 1 && "F".equals(m.paramDescs[0])) {
                     if ("setOverscroll".equals(m.name)) {
@@ -517,6 +519,86 @@ final class StoriesMappingResolver {
             String daJava = ctx.classMap.get(ClassNames.DIALOGS_ACTIVITY);
             if (daJava == null) daJava = ClassNames.DIALOGS_ACTIVITY;
             String daDesc = DexScanner.javaToDesc(daJava);
+
+            String parentFragFld = scanner.findSingleField(dscDesc, false, daDesc);
+            if (parentFragFld != null) {
+                ctx.addField("DialogStoriesCell", "parentFragment", parentFragFld);
+            }
+            if (dscUpdateItems != null) {
+                String currentTitleFld = MappingContext.hasFieldNamed(scanner, dscDesc, "currentTitle")
+                        ? "currentTitle" : null;
+                if (currentTitleFld == null) {
+                    for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                            dscDesc, dscUpdateItems, new String[]{"Z", "Z"}, dscDesc)) {
+                        if ("Ljava/lang/CharSequence;".equals(wf.typeDesc)) {
+                            currentTitleFld = wf.name;
+                            break;
+                        }
+                    }
+                }
+                if (currentTitleFld != null) {
+                    ctx.addField("DialogStoriesCell", "currentTitle", currentTitleFld);
+                }
+
+                String titleViewFld = MappingContext.hasFieldNamed(scanner, dscDesc, "titleView")
+                        ? "titleView" : null;
+                String animSetValueMethod = null;
+                String animFloatFld = null;
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                        dscDesc, dscUpdateItems, new String[]{"Z", "Z"}, null)) {
+                    if (dscDesc.equals(mr.ownerDesc)) continue;
+                    if ("V".equals(mr.returnDesc) && mr.paramDescs.length == 3
+                            && "Ljava/lang/CharSequence;".equals(mr.paramDescs[0])
+                            && "Z".equals(mr.paramDescs[1])
+                            && "Z".equals(mr.paramDescs[2])) {
+                        ctx.addMethod("AnimatedTextView", "setText", mr.name);
+                        if (titleViewFld == null) {
+                            titleViewFld = scanner.findSingleField(dscDesc, false, mr.ownerDesc);
+                        }
+                    } else if (animFloatFld == null && "V".equals(mr.returnDesc)
+                            && mr.paramDescs.length == 2
+                            && "Z".equals(mr.paramDescs[0])
+                            && "Z".equals(mr.paramDescs[1])) {
+                        String candFld = scanner.findSingleField(dscDesc, false, mr.ownerDesc);
+                        if (candFld != null) {
+                            animFloatFld = candFld;
+                            animSetValueMethod = mr.name;
+                        }
+                    }
+                }
+                if (titleViewFld != null) {
+                    ctx.addField("DialogStoriesCell", "titleView", titleViewFld);
+                }
+                if (animFloatFld != null && animSetValueMethod != null) {
+                    ctx.addField("DialogStoriesCell", "titleAnimatedFloat", animFloatFld);
+                    ctx.addMethod("BoolAnimator", "setValue", animSetValueMethod);
+                }
+
+                String hasOverlayFld = MappingContext.hasFieldNamed(scanner, dscDesc, "hasOverlayText")
+                        ? "hasOverlayText" : null;
+                if (hasOverlayFld == null) {
+                    for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                            daDesc, "setTitleOverlayText",
+                            new String[]{"Ljava/lang/String;", "I", "Ljava/lang/Runnable;"}, dscDesc)) {
+                        if ("Z".equals(wf.typeDesc)) {
+                            hasOverlayFld = wf.name;
+                            break;
+                        }
+                    }
+                }
+                if (hasOverlayFld == null) {
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            dscDesc, dscUpdateItems, new String[]{"Z", "Z"}, dscDesc)) {
+                        if ("Z".equals(rf.typeDesc)) {
+                            hasOverlayFld = rf.name;
+                            break;
+                        }
+                    }
+                }
+                if (hasOverlayFld != null) {
+                    ctx.addField("DialogStoriesCell", "hasOverlayText", hasOverlayFld);
+                }
+            }
             for (DexScanner.FieldInfo f : scanner.getFields(daDesc)) {
                 if (!f.isStatic && scanner.isSubclassOf(f.typeDesc, dscDesc)) {
                     String daDscField = f.name;

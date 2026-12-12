@@ -30,7 +30,6 @@ import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.ui.ChatListUxConfig;
 import com.magiii.televipnext.features.ui.CustomFontConfig;
 import com.magiii.televipnext.features.ui.LiquidGlass;
-import com.magiii.televipnext.features.ui.LocalPeerAliasStore;
 import com.magiii.televipnext.features.ui.PeerBadgesConfig;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -85,21 +84,6 @@ public final class SettingsBackupManager {
     }
 
     /**
-     * Applies one of the built-in one-tap {@link QuickSetupPresets.Preset} bundles cleanly without
-     * touching personal Vault, Hidden Chats, or existing Duress PIN state.
-     */
-    public static int applyQuickPreset(QuickSetupPresets.Preset preset) {
-        if (preset == null || !ConfigPreferences.isInitialized()) return 0;
-        Map<String, Object> current = ConfigPreferences.getAllSnapshot();
-        Map<String, Object> values = QuickSetupPresets.buildPresetValues(preset, current);
-        if (values.isEmpty()) return 0;
-        boolean written = ConfigPreferences.applyBatch(values, null);
-        if (!written) return 0;
-        reloadAllInMemoryConfigs();
-        return values.size();
-    }
-
-    /**
      * Resets all TeleVip Next settings back to clean defaults (FR-058) while keeping personal
      * account data (Vault SQLite database, Bookmarks, Hidden Chats Vault, Pinned Chats) untouched.
      */
@@ -147,7 +131,6 @@ public final class SettingsBackupManager {
         safeRun(StoragePathConfig::invalidateCache);
         safeRun(PlaybackConfig::invalidateCache);
         safeRun(ChatListUxConfig::invalidateCache);
-        safeRun(LocalPeerAliasStore::invalidateCache);
         safeRun(MessageBookmarksStore::invalidateCache);
         safeRun(MessageMenuConfig::invalidateCache);
         safeRun(MenuHubConfig::invalidateCache);

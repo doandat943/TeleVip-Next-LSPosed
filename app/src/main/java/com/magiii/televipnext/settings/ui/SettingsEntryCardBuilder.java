@@ -1,6 +1,5 @@
 package com.magiii.televipnext.settings.ui;
 
-import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -15,8 +14,6 @@ import android.widget.TextView;
 
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.core.config.QuickSetupPresets;
-import com.magiii.televipnext.core.config.SettingsBackupManager;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
@@ -40,67 +37,12 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Package-internal builders for top-level entry cards, quick-setup presets, standalone action cards,
+ * Package-internal builders for top-level entry cards, standalone action cards,
  * and safe-mode banners rendered by {@link SettingsActivity}.
  */
 final class SettingsEntryCardBuilder {
 
     private SettingsEntryCardBuilder() {}
-
-    static LinearLayout buildQuickPresetsCard(SettingsActivity host, UiDesign.Palette p) {
-        Activity hostAct = host.context instanceof Activity
-                ? (Activity) host.context
-                : Utils.getCurrentActivity();
-        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
-        LinearLayout card = host.createSurfaceCard(p);
-        card.addView(UiSheetComponents.createSectionHeaderRow(
-                hostAct, p, mediumTf,
-                Translator.get(Keys.QuickPresetsSection),
-                Color.rgb(52, 199, 89), UiDesign.ICON_PALETTE));
-
-        UiSheetComponents.addCardHint(host.context, p, host.isRtl, card, Translator.get(Keys.QuickPresetsHint));
-
-        LinearLayout btnRow = new LinearLayout(host.context);
-        btnRow.setOrientation(LinearLayout.HORIZONTAL);
-        btnRow.setLayoutDirection(host.isRtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        btnRow.setPadding(host.dp(16), host.dp(2), host.dp(16), host.dp(14));
-
-        TextView quietBtn = UiSheetComponents.createActionButton(
-                host.context, p, mediumTf, Translator.get(Keys.QuickPresetQuietBtn), UiSheetComponents.BUTTON_SECONDARY);
-        TextView privacyBtn = UiSheetComponents.createActionButton(
-                host.context, p, mediumTf, Translator.get(Keys.QuickPresetPrivacyBtn), UiSheetComponents.BUTTON_PRIMARY);
-
-        quietBtn.setOnClickListener(v -> confirmAndApplyQuickPreset(
-                host, QuickSetupPresets.Preset.QUIET_AND_CLEAN, Translator.get(Keys.QuickPresetQuietBtn)));
-        privacyBtn.setOnClickListener(v -> confirmAndApplyQuickPreset(
-                host, QuickSetupPresets.Preset.PRIVACY_FORTRESS, Translator.get(Keys.QuickPresetPrivacyBtn)));
-
-        LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        b1.setMarginEnd(host.dp(8));
-        btnRow.addView(quietBtn, b1);
-        btnRow.addView(privacyBtn, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        card.addView(btnRow, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        return card;
-    }
-
-    private static void confirmAndApplyQuickPreset(
-            SettingsActivity host, QuickSetupPresets.Preset preset, String label) {
-        new UiDialog.Builder(host.context)
-                .setTitle(label)
-                .setMessage(Translator.get(Keys.QuickPresetsHint))
-                .setPositiveButton(Translator.get(Keys.SettingsBackupApplyBtn), () -> {
-                    int applied = SettingsBackupManager.applyQuickPreset(preset);
-                    if (applied > 0) {
-                        host.onDesignChanged();
-                        host.showFloatingToast(Translator.get(Keys.QuickPresetAppliedToast, label), 2200L);
-                    }
-                })
-                .setNegativeButton(Translator.get(Keys.Cancel), null)
-                .show();
-    }
 
     static LinearLayout buildActionsCard(SettingsActivity host, List<ConfigItem> actions, UiDesign.Palette p) {
         LinearLayout card = host.createSurfaceCard(p);

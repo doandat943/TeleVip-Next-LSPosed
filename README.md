@@ -49,7 +49,7 @@ Take full control of Telegram — more privacy, AI tools, cleaner menus, fewer l
 
 ### 🎨 Design Studio, UI & Localization
 - **Design Studio & Custom Themes** — switch between `Clean`, `Liquid Glass`, and `Neon Aurora`, import/export custom theme packs, tune **Liquid Glass** (Android 13+, Telegram 13.2.2+), and toggle seasonal Atmosphere visuals
-- **Categorized Settings & Instant Search** — categorized tabs, Quick Setup Presets (`Quiet & Clean`, `Privacy Fortress`), search history/category chips, live restart-required banner, and **Safe Mode** crash recovery
+- **Categorized Settings & Instant Search** — categorized tabs, search history/category chips, live restart-required banner, and **Safe Mode** crash recovery
 - **Chat UX & Profile Enhancements** — configurable bottom bar tabs, mutual contact badges, hide ads/promo banners/proxy sponsors/new-chat button, timestamps with seconds, **Show ID & DC + estimated account creation date**, unrounded counters, custom calendar (`Gregorian` / `Hijri` / `Jalali`), and **42 languages** with RTL support
 
 ### 🛠️ System & Diagnostics

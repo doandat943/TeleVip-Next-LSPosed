@@ -1669,7 +1669,6 @@ public class Keys {
     public static final String ChatListUxData = "ChatListUxData";
     public static final String ChatListUxHint = "ChatListUxHint";
     public static final String ChatListUxControlsSection = "ChatListUxControlsSection";
-    public static final String ChatListUxToolsSection = "ChatListUxToolsSection";
     public static final String ChatListUxDisableSwipe = "ChatListUxDisableSwipe";
     public static final String ChatListUxDisableSwipeDesc = "ChatListUxDisableSwipeDesc";
     public static final String ChatListUxDisableHaptics = "ChatListUxDisableHaptics";
@@ -1681,14 +1680,8 @@ public class Keys {
     public static final String ChatListUxCustomTitleBtn = "ChatListUxCustomTitleBtn";
     public static final String ChatListUxCustomTitleHint = "ChatListUxCustomTitleHint";
     public static final String ChatListUxTitleEmojiHint = "ChatListUxTitleEmojiHint";
-    public static final String ChatListUxOpenByIdBtn = "ChatListUxOpenByIdBtn";
-    public static final String ChatListUxOpenByIdHint = "ChatListUxOpenByIdHint";
-    public static final String ChatListUxOpenByIdInvalid = "ChatListUxOpenByIdInvalid";
-    public static final String ChatListUxRenameLocalBtn = "ChatListUxRenameLocalBtn";
-    public static final String ChatListUxRenameLocalHint = "ChatListUxRenameLocalHint";
-    public static final String LocalPeerAliasesData = "LocalPeerAliasesData";
 
-    // Proxy VPN Guard, Safe Mode (Pause TeleVip) & Quick Setup Presets
+    // Proxy VPN Guard & Safe Mode (Pause TeleVip)
     public static final String ProxyPauseOnVpn = "ProxyPauseOnVpn";
     public static final String PauseTeleVipHooks = "PauseTeleVipHooks";
     public static final String SafeModeActiveTitle = "SafeModeActiveTitle";
@@ -1698,11 +1691,6 @@ public class Keys {
     public static final String SafeModeConfirmTitle = "SafeModeConfirmTitle";
     public static final String SafeModeConfirmMessage = "SafeModeConfirmMessage";
     public static final String SafeModeConfirmEnable = "SafeModeConfirmEnable";
-    public static final String QuickPresetsSection = "QuickPresetsSection";
-    public static final String QuickPresetsHint = "QuickPresetsHint";
-    public static final String QuickPresetQuietBtn = "QuickPresetQuietBtn";
-    public static final String QuickPresetPrivacyBtn = "QuickPresetPrivacyBtn";
-    public static final String QuickPresetAppliedToast = "QuickPresetAppliedToast";
 
     // Atmosphere & Appearance Wave 2 (Title Hat, Chat Background Particles, AMOLED Black, Premium Clutter)
     public static final String DesignAtmosphereTitleHat = "DesignAtmosphereTitleHat";
@@ -1746,11 +1734,6 @@ public class Keys {
     public static final String ChatListUxStyledSearchDesc = "ChatListUxStyledSearchDesc";
     public static final String ChatListUxPreviewButtons = "ChatListUxPreviewButtons";
     public static final String ChatListUxPreviewButtonsDesc = "ChatListUxPreviewButtonsDesc";
-    public static final String ChatListUxLaunchFolderBtn = "ChatListUxLaunchFolderBtn";
-    public static final String ChatListUxLaunchFolderAll = "ChatListUxLaunchFolderAll";
-    public static final String ChatListUxTypeFoldersBtn = "ChatListUxTypeFoldersBtn";
-    public static final String ChatListUxTypeFoldersCreated = "ChatListUxTypeFoldersCreated";
-    public static final String ChatListUxTypeFoldersHint = "ChatListUxTypeFoldersHint";
     public static final String BottomTabsCompact = "BottomTabsCompact";
     public static final String BottomTabsCompactDesc = "BottomTabsCompactDesc";
     public static final String BottomTabsSideMenu = "BottomTabsSideMenu";

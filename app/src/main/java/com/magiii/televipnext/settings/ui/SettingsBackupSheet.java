@@ -25,7 +25,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import com.magiii.televipnext.core.config.QuickSetupPresets;
 import com.magiii.televipnext.core.config.SettingsBackupCodec;
 import com.magiii.televipnext.core.config.SettingsBackupManager;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
@@ -189,82 +188,6 @@ public final class SettingsBackupSheet {
             importCard.addView(importBtnRow, matchWrap());
             content.addView(importCard, imCardLp);
 
-            // 4. Quick Setup Presets Card (Quiet & Clean / Privacy Fortress)
-            LinearLayout presetCard = createCard(activity, p);
-            LinearLayout.LayoutParams prCardLp = matchWrap();
-            prCardLp.topMargin = dp(activity, 12);
-
-            TextView presetHeader = createSectionCaption(activity, p, mediumTf, rtl,
-                    Translator.get(Keys.QuickPresetsSection));
-            presetHeader.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 4));
-            presetCard.addView(presetHeader, matchWrap());
-
-            TextView presetHintTv = new TextView(activity);
-            presetHintTv.setText(Translator.get(Keys.QuickPresetsHint));
-            presetHintTv.setTextColor(p.textSecondary);
-            presetHintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            presetHintTv.setLineSpacing(dp(activity, 1.8f), 1f);
-            presetHintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            presetHintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            presetHintTv.setPadding(dp(activity, 16), dp(activity, 2), dp(activity, 16), dp(activity, 4));
-            presetCard.addView(presetHintTv, matchWrap());
-
-            LinearLayout presetBtnRow = new LinearLayout(activity);
-            presetBtnRow.setOrientation(LinearLayout.HORIZONTAL);
-            presetBtnRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-            presetBtnRow.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 14));
-
-            TextView quietPresetBtn = createActionPill(activity, p, mediumTf,
-                    Translator.get(Keys.QuickPresetQuietBtn), false);
-            TextView privacyPresetBtn = createActionPill(activity, p, mediumTf,
-                    Translator.get(Keys.QuickPresetPrivacyBtn), true);
-
-            quietPresetBtn.setOnClickListener(v -> {
-                if (ioBusy.get()) return;
-                String label = Translator.get(Keys.QuickPresetQuietBtn);
-                new UiDialog.Builder(activity)
-                        .setTitle(label)
-                        .setMessage(Translator.get(Keys.QuickPresetsHint))
-                        .setPositiveButton(Translator.get(Keys.SettingsBackupApplyBtn), () -> {
-                            if (dismissed.get() || ioBusy.get()) return;
-                            int applied = SettingsBackupManager.applyQuickPreset(QuickSetupPresets.Preset.QUIET_AND_CLEAN);
-                            if (applied > 0) {
-                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                        Translator.get(Keys.QuickPresetAppliedToast, label));
-                                if (onSettingsRestored != null) onSettingsRestored.run();
-                            }
-                        })
-                        .setNegativeButton(Translator.get(Keys.Cancel), null)
-                        .show();
-            });
-            privacyPresetBtn.setOnClickListener(v -> {
-                if (ioBusy.get()) return;
-                String label = Translator.get(Keys.QuickPresetPrivacyBtn);
-                new UiDialog.Builder(activity)
-                        .setTitle(label)
-                        .setMessage(Translator.get(Keys.QuickPresetsHint))
-                        .setPositiveButton(Translator.get(Keys.SettingsBackupApplyBtn), () -> {
-                            if (dismissed.get() || ioBusy.get()) return;
-                            int applied = SettingsBackupManager.applyQuickPreset(QuickSetupPresets.Preset.PRIVACY_FORTRESS);
-                            if (applied > 0) {
-                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                        Translator.get(Keys.QuickPresetAppliedToast, label));
-                                if (onSettingsRestored != null) onSettingsRestored.run();
-                            }
-                        })
-                        .setNegativeButton(Translator.get(Keys.Cancel), null)
-                        .show();
-            });
-
-            LinearLayout.LayoutParams pb1Lp = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            pb1Lp.setMarginEnd(dp(activity, 8));
-            presetBtnRow.addView(quietPresetBtn, pb1Lp);
-            presetBtnRow.addView(privacyPresetBtn, new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            presetCard.addView(presetBtnRow, matchWrap());
-            content.addView(presetCard, prCardLp);
-
             final Runnable syncBusy = () -> {
                 boolean busy = ioBusy.get();
                 float alpha = busy ? 0.55f : 1f;
@@ -272,14 +195,10 @@ public final class SettingsBackupSheet {
                 copyJsonBtn.setEnabled(!busy);
                 importFileBtn.setEnabled(!busy);
                 pasteJsonBtn.setEnabled(!busy);
-                quietPresetBtn.setEnabled(!busy);
-                privacyPresetBtn.setEnabled(!busy);
                 exportFileBtn.setAlpha(alpha);
                 copyJsonBtn.setAlpha(alpha);
                 importFileBtn.setAlpha(alpha);
                 pasteJsonBtn.setAlpha(alpha);
-                quietPresetBtn.setAlpha(alpha);
-                privacyPresetBtn.setAlpha(alpha);
             };
 
             // Wire Export .json to Downloads

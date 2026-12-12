@@ -67,7 +67,6 @@ import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.HideNewChatButton;
 import com.magiii.televipnext.features.ui.HideSponsoredAds;
 import com.magiii.televipnext.features.ui.LiquidGlass;
-import com.magiii.televipnext.features.ui.LocalPeerAliasStore;
 import com.magiii.televipnext.features.ui.PeerBadges;
 import com.magiii.televipnext.features.ui.PeerBadgesConfig;
 import com.magiii.televipnext.features.ui.TelegramAtmosphereHook;
@@ -195,11 +194,7 @@ public final class FeatureHookBootstrapper {
         if (AutoForwardConfig.isEnabled()) ensureHooked("AutoForwardHooks", AutoForwardHooks::init);
         if (ChatUxConfig.isEnabled()) ensureHooked("ChatUxHooks", ChatUxHooks::init);
         if (PlaybackConfig.isEnabled()) ensureHooked("PlaybackHooks", PlaybackHooks::init);
-        if (ChatListUxConfig.isEnabled()
-                || BottomBarTabsConfig.isSwipeSideMenu()
-                || !LocalPeerAliasStore.getAllSnapshot().isEmpty()) {
-            ensureHooked("ChatListUxHooks", ChatListUxHooks::init);
-        }
+        ensureHooked("ChatListUxHooks", ChatListUxHooks::init);
         if (ProxyVpnGuard.isEnabled()) ensureHooked("ProxyVpnGuard", ProxyVpnGuard::init);
         if (CustomFontConfig.isEnabled()) ensureHooked("CustomFont", CustomFont::init);
         if (StoragePathConfig.isEnabled()) ensureHooked("StoragePathHooks", StoragePathHooks::init);

@@ -7,6 +7,7 @@ import com.magiii.televipnext.features.ghost.HidePhone;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.ui.AlwaysShowDownloads;
 import com.magiii.televipnext.features.ui.AlwaysShowProxy;
+import com.magiii.televipnext.features.ui.ChatListUxHooks;
 import com.magiii.televipnext.features.ui.CustomFont;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.HideNewChatButton;
@@ -111,6 +112,10 @@ public final class CoreFeatureCatalog {
             reg.register(FeatureSpec.liveRefresh(
                     Keys.AlwaysShowDownloads, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
                     AlwaysShowDownloads::refreshAll));
+
+            reg.register(FeatureSpec.liveRefresh(
+                    Keys.ChatListUx, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
+                    ChatListUxHooks::refreshLiveDialogsHeaderTitle));
 
             registered = true;
         }

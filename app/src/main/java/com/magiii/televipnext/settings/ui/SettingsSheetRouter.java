@@ -767,15 +767,14 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.ChatListUxDisableHaptics) + " "
                     + Translator.get(Keys.ChatListUxHideFolderCounters) + " "
                     + Translator.get(Keys.ChatListUxLongPressTitle) + " "
-                    + Translator.get(Keys.ChatListUxOpenByIdBtn) + " "
-                    + Translator.get(Keys.ChatListUxRenameLocalBtn) + " "
+                    + Translator.get(Keys.ChatListUxCustomTitleBtn) + " "
                     + Translator.get(Keys.ChatListUxDisablePullArchive) + " "
                     + Translator.get(Keys.ChatListUxHideContactsRow) + " "
                     + Translator.get(Keys.ChatListUxQuietContactsNag) + " "
                     + Translator.get(Keys.ChatListUxStyledSearch) + " "
-                    + Translator.get(Keys.ChatListUxLaunchFolderBtn) + " "
-                    + Translator.get(Keys.ChatListUxTypeFoldersBtn)
-                    + " chat list swipe haptic vibration folder tab counter unread title emoji open by id nickname alias rename pull archive styled unicode search launch folder compact bottom bar side menu";
+                    + Translator.get(Keys.ChatListUxPreviewButtons) + " "
+                    + Translator.get(Keys.ChatListUxPinUnreadTop)
+                    + " chat list swipe haptic vibration folder tab counter unread pin title emoji pull archive styled unicode search preview buttons compact bottom bar side menu";
         }
         if (Keys.CustomAppFont.equals(key)) {
             return Translator.get(Keys.CustomFontSlotRegular) + " "

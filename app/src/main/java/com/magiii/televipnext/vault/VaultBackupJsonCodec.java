@@ -391,7 +391,6 @@ final class VaultBackupJsonCodec {
                 new ArrayList<>(cleanWhitelist.values()),
                 sanitizeJsonBlob(state.messageBookmarksJson),
                 sanitizeJsonBlob(state.specialContactsJson),
-                sanitizeJsonBlob(state.localPeerAliasesJson),
                 sanitizeJsonBlob(state.localHiddenMessagesJson));
     }
 
@@ -477,9 +476,6 @@ final class VaultBackupJsonCodec {
         if (!state.specialContactsJson.isEmpty()) {
             jw.name("special_contacts_json").value(state.specialContactsJson);
         }
-        if (!state.localPeerAliasesJson.isEmpty()) {
-            jw.name("local_peer_aliases_json").value(state.localPeerAliasesJson);
-        }
         if (!state.localHiddenMessagesJson.isEmpty()) {
             jw.name("local_hidden_messages_json").value(state.localHiddenMessagesJson);
         }
@@ -547,12 +543,11 @@ final class VaultBackupJsonCodec {
 
         String messageBookmarksJson = getString(obj, "message_bookmarks_json", "");
         String specialContactsJson = getString(obj, "special_contacts_json", "");
-        String localPeerAliasesJson = getString(obj, "local_peer_aliases_json", "");
         String localHiddenMessagesJson = getString(obj, "local_hidden_messages_json", "");
 
         return sanitizeAccountState(new AccountState(
                 pins, allIdx, excluded, bans, whitelist,
-                messageBookmarksJson, specialContactsJson, localPeerAliasesJson, localHiddenMessagesJson));
+                messageBookmarksJson, specialContactsJson, localHiddenMessagesJson));
     }
 
     private static String stripUtf8Bom(String s) {

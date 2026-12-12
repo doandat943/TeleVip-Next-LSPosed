@@ -369,26 +369,24 @@ public class VaultTest {
                 Collections.emptyList(),
                 "{\"items\":[{\"dialogId\":10,\"msgId\":20}]}",
                 "{\"tracked\":[{\"id\":99,\"name\":\"VIP\"}]}",
-                "{\"aliases\":{\"99\":\"Boss\"}}",
                 "{\"hidden\":{\"10\":[21,22]}}");
 
         ByteArrayOutputStream zipOut = new ByteArrayOutputStream();
         VaultBackupCodec.ExportResult exp = VaultBackupCodec.exportToZip(
                 zipOut, Collections.emptyList(), Collections.emptyList(), false, state, 42L, "Tester");
-        // 1 pin + 4 extended JSON stores = 5
-        assertEquals(5, exp.accountStateCount);
+        // 1 pin + 3 extended JSON stores = 4
+        assertEquals(4, exp.accountStateCount);
 
         byte[] zipBytes = zipOut.toByteArray();
         VaultBackupCodec.BackupSummary summary = VaultBackupCodec.inspectFromStream(new ByteArrayInputStream(zipBytes));
         assertTrue(summary.validFormat);
-        assertEquals(5, summary.accountStateCount);
+        assertEquals(4, summary.accountStateCount);
 
         VaultBackupCodec.ImportBundle imported = VaultBackupCodec.importFromStream(
                 new ByteArrayInputStream(zipBytes), 0, null);
         assertTrue(imported.validFormat);
         assertEquals("{\"items\":[{\"dialogId\":10,\"msgId\":20}]}", imported.accountState.messageBookmarksJson);
         assertEquals("{\"tracked\":[{\"id\":99,\"name\":\"VIP\"}]}", imported.accountState.specialContactsJson);
-        assertEquals("{\"aliases\":{\"99\":\"Boss\"}}", imported.accountState.localPeerAliasesJson);
         assertEquals("{\"hidden\":{\"10\":[21,22]}}", imported.accountState.localHiddenMessagesJson);
     }
 

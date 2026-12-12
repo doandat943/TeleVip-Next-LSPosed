@@ -5,7 +5,6 @@ import android.view.KeyEvent;
 
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
 import com.magiii.televipnext.features.ui.ChatListUxConfig;
-import com.magiii.televipnext.features.ui.LocalPeerAliasStore;
 import com.magiii.televipnext.features.ui.StyledTextNormalizer;
 
 import org.junit.Test;
@@ -68,24 +67,34 @@ public class PlaybackAndChatListUxTest {
     }
 
     @Test
-    public void chatListUxTitleDialogIdAndLocalAliases() {
+    public void chatListUxHeaderTitleAndConfigRoundTrip() {
         ChatListUxConfig.State st = new ChatListUxConfig.State();
+        assertFalse(ChatListUxConfig.hasCustomHeaderTitle(st));
         st.enabled = true;
+        assertFalse(ChatListUxConfig.hasCustomHeaderTitle(st));
         st.customTitle = "My TeleVip";
         st.titleEmoji = "⚡";
+        assertTrue(ChatListUxConfig.hasCustomHeaderTitle(st));
         assertEquals("My TeleVip ⚡", ChatListUxConfig.formatCustomChatListTitle(st, "Telegram"));
 
-        assertEquals(123456L, ChatListUxConfig.parseOpenByDialogId("123456"));
-        assertEquals(-1234567890L, ChatListUxConfig.parseOpenByDialogId("-1001234567890"));
-        assertEquals(-98765L, ChatListUxConfig.parseOpenByDialogId("-98765"));
-        assertEquals(0L, ChatListUxConfig.parseOpenByDialogId("invalid"));
+        ChatListUxConfig.State emojiOnly = new ChatListUxConfig.State();
+        emojiOnly.enabled = true;
+        emojiOnly.titleEmoji = "✨";
+        assertTrue(ChatListUxConfig.hasCustomHeaderTitle(emojiOnly));
+        assertEquals("Telegram ✨", ChatListUxConfig.formatCustomChatListTitle(emojiOnly, "Telegram"));
 
-        LocalPeerAliasStore.State a = new LocalPeerAliasStore.State();
-        a.aliases.put(555L, "Boss");
-        a.aliases.put(-100999L, "Work Group");
-        LocalPeerAliasStore.State restored = LocalPeerAliasStore.deserialize(LocalPeerAliasStore.serialize(a));
-        assertEquals("Boss", restored.aliases.get(555L));
-        assertEquals("Work Group", restored.aliases.get(-100999L));
+        ChatListUxConfig.State disabled = st.copy();
+        disabled.enabled = false;
+        assertFalse(ChatListUxConfig.hasCustomHeaderTitle(disabled));
+        assertEquals("Telegram", ChatListUxConfig.formatCustomChatListTitle(disabled, "Telegram"));
+
+        assertTrue(ChatListUxConfig.isTransientHeaderTitle("Connecting..."));
+        assertTrue(ChatListUxConfig.isTransientHeaderTitle("Waiting for network..."));
+        assertTrue(ChatListUxConfig.isTransientHeaderTitle("Uploading\u2026"));
+        assertFalse(ChatListUxConfig.isTransientHeaderTitle("Telegram"));
+        assertFalse(ChatListUxConfig.isTransientHeaderTitle("My TeleVip ⚡"));
+        assertFalse(ChatListUxConfig.isTransientHeaderTitle(""));
+        assertFalse(ChatListUxConfig.isTransientHeaderTitle(null));
 
         st.disablePullToArchive = true;
         st.hideContactsOnTelegram = true;
@@ -93,7 +102,6 @@ public class PlaybackAndChatListUxTest {
         st.findStyledUnicodeNames = true;
         st.chatPreviewActionButtons = true;
         st.pinUnreadChatsOnTop = true;
-        st.launchFolderId = 3;
         ChatListUxConfig.State restoredUx = ChatListUxConfig.deserialize(ChatListUxConfig.serialize(st));
         assertTrue(restoredUx.disablePullToArchive);
         assertTrue(restoredUx.hideContactsOnTelegram);
@@ -101,7 +109,6 @@ public class PlaybackAndChatListUxTest {
         assertTrue(restoredUx.findStyledUnicodeNames);
         assertTrue(restoredUx.chatPreviewActionButtons);
         assertTrue(restoredUx.pinUnreadChatsOnTop);
-        assertEquals(3, restoredUx.launchFolderId);
     }
 
     @Test

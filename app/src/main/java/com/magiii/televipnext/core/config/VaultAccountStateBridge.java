@@ -8,7 +8,6 @@ import com.magiii.televipnext.features.messages.LocalHiddenMessagesStore;
 import com.magiii.televipnext.features.messages.MessageBookmarksStore;
 import com.magiii.televipnext.features.chats.LocalFolderOrder;
 import com.magiii.televipnext.features.chats.LocalPinnedChats;
-import com.magiii.televipnext.features.ui.LocalPeerAliasStore;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.vault.VaultModels;
@@ -26,7 +25,7 @@ import java.util.Set;
  * Runtime bridge connecting the pure {@code vault} package with account-scoped personal state
  * ({@link LocalPinnedChats}, {@link LocalFolderOrder}, {@link DeletedMessagesConfig} exclusions,
  * {@link MessageFilterConfig} shadow-bans/whitelisted chats, {@link MessageBookmarksStore},
- * {@link SpecialContactsStore}, {@link LocalPeerAliasStore}, and {@link LocalHiddenMessagesStore})
+ * {@link SpecialContactsStore}, and {@link LocalHiddenMessagesStore})
  * as well as Telegram account owner metadata. Keeping this bridge outside
  * {@code com.magiii.televipnext.vault} preserves strict package layering and zero feature imports
  * in {@code vault}.
@@ -183,25 +182,6 @@ public final class VaultAccountStateBridge {
             Logger.e(t);
         }
 
-        // Keys.LocalPeerAliasesData
-        String peerAliasesJson = "";
-        try {
-            Map<Long, String> aliases = LocalPeerAliasStore.getAllSnapshot();
-            if (!aliases.isEmpty()) {
-                LocalPeerAliasStore.State aliasState = new LocalPeerAliasStore.State();
-                for (Map.Entry<Long, String> e : aliases.entrySet()) {
-                    if (e.getKey() != null && !concealed.contains(e.getKey())) {
-                        aliasState.aliases.put(e.getKey(), e.getValue());
-                    }
-                }
-                if (!aliasState.aliases.isEmpty()) {
-                    peerAliasesJson = LocalPeerAliasStore.serialize(aliasState);
-                }
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
-
         // Keys.LocalHiddenMessagesData (scoped to this account)
         String hiddenMessagesJson = "";
         try {
@@ -234,7 +214,7 @@ public final class VaultAccountStateBridge {
 
         return new VaultModels.AccountState(
                 pins, allIdx > 0 ? allIdx : -1, excluded, bans, whitelist,
-                bookmarksJson, specialContactsJson, peerAliasesJson, hiddenMessagesJson);
+                bookmarksJson, specialContactsJson, hiddenMessagesJson);
     }
 
     /**
@@ -369,23 +349,6 @@ public final class VaultAccountStateBridge {
                     String username = snap != null ? snap.username : "";
                     if (SpecialContactsStore.toggleTracked(uid, name, username)) {
                         applied++;
-                    }
-                }
-            } catch (Throwable t) {
-                Logger.e(t);
-            }
-        }
-
-        // Merge Local Peer Aliases
-        if (!state.localPeerAliasesJson.isEmpty()) {
-            try {
-                LocalPeerAliasStore.State incoming = LocalPeerAliasStore.deserialize(state.localPeerAliasesJson);
-                for (Map.Entry<Long, String> e : incoming.aliases.entrySet()) {
-                    if (e.getKey() != null && e.getKey() != 0L
-                            && e.getValue() != null && !e.getValue().trim().isEmpty()) {
-                        if (LocalPeerAliasStore.setAlias(e.getKey(), e.getValue())) {
-                            applied++;
-                        }
                     }
                 }
             } catch (Throwable t) {

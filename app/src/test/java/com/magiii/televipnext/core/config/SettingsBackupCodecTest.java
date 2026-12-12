@@ -459,16 +459,5 @@ public class SettingsBackupCodecTest {
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.MessageContextMenu));
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.KeywordHighlight));
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.AutoReply));
-
-        // 6. Privacy Fortress Quick Setup preset preserves existing duressPinHash & pausedAccountMask
-        Map<String, Object> presetVals = QuickSetupPresets.buildPresetValues(
-                QuickSetupPresets.Preset.PRIVACY_FORTRESS, src);
-        PrivacyShieldConfig.State fortressPs = GSON.fromJson(
-                (String) presetVals.get(Keys.PrivacyShieldData),
-                PrivacyShieldConfig.State.class);
-        assertTrue(fortressPs.enabled);
-        assertTrue(fortressPs.suppressScreenshotNotice);
-        assertEquals("deadbeef_secret_hash_1234", fortressPs.duressPinHash);
-        assertEquals(0x05, fortressPs.pausedAccountMask);
     }
 }

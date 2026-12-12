@@ -85,7 +85,7 @@ public class ChatHook {
         if (linkedId != 0L) {
             Activity activity = Utils.getCurrentActivity();
             if (activity != null && !activity.isFinishing()) {
-                ChatListUxHooks.openChatById(activity, String.valueOf(-Math.abs(linkedId)));
+                ChatListUxHooks.openDialogById(activity, -Math.abs(linkedId));
             }
         }
     }
