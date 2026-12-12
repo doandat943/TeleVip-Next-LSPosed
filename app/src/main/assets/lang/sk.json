@@ -1739,6 +1739,8 @@
   "TranslatorBeforeSendRestored": "Pôvodný koncept obnovený",
   "TranslatorBeforeSendReview": "Two-Step Review",
   "TranslatorBeforeSendReviewDesc": "Replace draft first; tap Send again to dispatch",
+  "TranslatorBeforeSendSelection": "Translate Selected Text",
+  "TranslatorBeforeSendSelectionToast": "Translated selection to %s",
   "TranslatorBeforeSendToast": "Translated (%s) · Tap Send again",
   "TranslatorBeforeSendUndo": "Obnoviť pôvodný koncept",
   "TranslatorBilingualMode": "Bilingual Display",

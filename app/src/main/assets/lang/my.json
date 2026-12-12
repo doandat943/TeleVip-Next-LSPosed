@@ -1739,6 +1739,8 @@
   "TranslatorBeforeSendRestored": "မူရင်းစာကြမ်းကို ပြန်ယူပြီးပါပြီ",
   "TranslatorBeforeSendReview": "Two-Step Review",
   "TranslatorBeforeSendReviewDesc": "Replace draft first; tap Send again to dispatch",
+  "TranslatorBeforeSendSelection": "Translate Selected Text",
+  "TranslatorBeforeSendSelectionToast": "Translated selection to %s",
   "TranslatorBeforeSendToast": "Translated (%s) · Tap Send again",
   "TranslatorBeforeSendUndo": "မူရင်းစာကြမ်းကို ပြန်ယူမည်",
   "TranslatorBilingualMode": "Bilingual Display",

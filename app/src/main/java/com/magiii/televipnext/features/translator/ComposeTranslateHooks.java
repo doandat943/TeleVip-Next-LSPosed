@@ -460,9 +460,20 @@ public final class ComposeTranslateHooks {
                     activity, p, mediumTf, Translator.get(Keys.TranslatorBeforeSendDraft),
                     Color.rgb(14, 165, 233), UiDesign.ICON_MESSAGES));
 
+            EditText initialEt = findComposerEditTextForFragment(chatFrag);
+            if (initialEt == null) initialEt = findComposerEditText(dialogId);
+            Editable initialEditable = initialEt != null ? initialEt.getText() : null;
+            String initialDraft = initialEditable != null ? initialEditable.toString() : "";
+            final int[] capturedRange = initialEt != null
+                    ? normalizeSelectionRange(initialDraft, initialEt.getSelectionStart(), initialEt.getSelectionEnd())
+                    : null;
+            final String draftActionKey = capturedRange != null
+                    ? Keys.TranslatorBeforeSendSelection
+                    : Keys.TranslatorBeforeSendDraft;
+
             final TextView[] draftRowRef = new TextView[1];
             draftRowRef[0] = UiSheetComponents.addActionRow(activity, p, mediumTf, rtl, draftCard,
-                    Translator.get(Keys.TranslatorBeforeSendDraft) + " (" + langRef[0].toUpperCase(Locale.US) + ")",
+                    Translator.get(draftActionKey) + " (" + langRef[0].toUpperCase(Locale.US) + ")",
                     p.accentBlue, true, () -> {
                         EditText et = findComposerEditTextForFragment(chatFrag);
                         if (et == null) et = findComposerEditText(dialogId);
@@ -472,13 +483,13 @@ public final class ComposeTranslateHooks {
                             showShortToast(Translator.get(Keys.TranslatorBeforeSendEmpty));
                             return;
                         }
-                        translateDraftInPlace(chatFrag, et, account, dialogId, langRef[0], sheet::dismiss, null);
+                        translateDraftInPlace(chatFrag, et, account, dialogId, langRef[0],
+                                capturedRange, sheet::dismiss, null);
                     });
 
-            EditText sheetEt = findComposerEditTextForFragment(chatFrag);
-            if (sheetEt == null) sheetEt = findComposerEditText(dialogId);
-            Editable sheetEditable = sheetEt != null ? sheetEt.getText() : null;
-            String sheetDraft = sheetEditable != null ? sheetEditable.toString() : "";
+            EditText sheetEt = initialEt;
+            Editable sheetEditable = initialEditable;
+            String sheetDraft = initialDraft;
             DraftUndoEntry sheetUndo = LAST_DRAFT_UNDO.get(dialogId);
             if (sheetEt != null && isUndoMatchingDraft(sheetUndo, sheetDraft)) {
                 final EditText undoEt = sheetEt;
@@ -545,7 +556,7 @@ public final class ComposeTranslateHooks {
                         langRef[0] = code;
                         setChatConfig(dialogId, autoRef[0], langRef[0]);
                         if (draftRowRef[0] != null) {
-                            draftRowRef[0].setText(Translator.get(Keys.TranslatorBeforeSendDraft)
+                            draftRowRef[0].setText(Translator.get(draftActionKey)
                                     + " (" + langRef[0].toUpperCase(Locale.US) + ")");
                         }
                         refreshComposerBadgeForDialog(dialogId);
@@ -570,10 +581,16 @@ public final class ComposeTranslateHooks {
 
     private static void setComposerTextClamped(EditText editText, String text) {
         if (editText == null || text == null) return;
+        setComposerTextWithCaret(editText, text, text.length());
+    }
+
+    private static void setComposerTextWithCaret(EditText editText, String text, int caretPos) {
+        if (editText == null || text == null) return;
         editText.setText(text);
         Editable cur = editText.getText();
         int actualLen = cur != null ? cur.length() : 0;
-        editText.setSelection(Math.min(text.length(), actualLen));
+        int safeCaret = Math.max(0, Math.min(Math.min(caretPos, text.length()), actualLen));
+        editText.setSelection(safeCaret);
     }
 
     private static void pruneDeadChatFragments() {
@@ -887,6 +904,31 @@ public final class ComposeTranslateHooks {
         return maxExtent;
     }
 
+    static int[] normalizeSelectionRange(String fullText, int selStart, int selEnd) {
+        if (fullText == null || fullText.isEmpty() || selStart < 0 || selEnd < 0 || selStart == selEnd) {
+            return null;
+        }
+        int len = fullText.length();
+        int start = Math.max(0, Math.min(Math.min(selStart, selEnd), len));
+        int end = Math.max(0, Math.min(Math.max(selStart, selEnd), len));
+        if (end <= start || (start == 0 && end == len)) {
+            return null;
+        }
+        if (fullText.substring(start, end).trim().isEmpty()) {
+            return null;
+        }
+        return new int[]{start, end};
+    }
+
+    static String spliceTranslatedSelection(String fullText, int start, int end, String translatedSlice) {
+        if (fullText == null) return translatedSlice != null ? translatedSlice : "";
+        int len = fullText.length();
+        int s = Math.max(0, Math.min(start, len));
+        int e = Math.max(s, Math.min(end, len));
+        String rep = translatedSlice != null ? translatedSlice : "";
+        return fullText.substring(0, s) + rep + fullText.substring(e);
+    }
+
     private static boolean translateDraftInPlace(
             Object chatFrag,
             EditText et,
@@ -895,12 +937,35 @@ public final class ComposeTranslateHooks {
             String targetLang,
             Runnable onBeforeStart,
             Runnable onFinishUi) {
+        return translateDraftInPlace(chatFrag, et, account, dialogId, targetLang, null, onBeforeStart, onFinishUi);
+    }
+
+    private static boolean translateDraftInPlace(
+            Object chatFrag,
+            EditText et,
+            int account,
+            long dialogId,
+            String targetLang,
+            int[] explicitSelection,
+            Runnable onBeforeStart,
+            Runnable onFinishUi) {
         Editable editable = et != null ? et.getText() : null;
         String draft = editable != null ? editable.toString() : "";
         if (draft.trim().isEmpty()) {
             showShortToast(Translator.get(Keys.TranslatorBeforeSendEmpty));
             return false;
         }
+        final int[] range;
+        if (explicitSelection != null && explicitSelection.length >= 2) {
+            range = normalizeSelectionRange(draft, explicitSelection[0], explicitSelection[1]);
+        } else if (et != null) {
+            range = normalizeSelectionRange(draft, et.getSelectionStart(), et.getSelectionEnd());
+        } else {
+            range = null;
+        }
+        final boolean partial = range != null;
+        final String sourceText = partial ? draft.substring(range[0], range[1]) : draft;
+
         State rawSt = TranslatorConfig.getMutableCopy();
         rawSt.targetLangOverride = targetLang;
         final State safeSt = TranslatorHooks.preparePrivacySafeState(account, dialogId, rawSt);
@@ -911,17 +976,26 @@ public final class ComposeTranslateHooks {
         if (onBeforeStart != null) onBeforeStart.run();
         EXECUTOR.execute(() -> {
             try {
-                TranslationResponse res = TranslatorEngine.translateSingle(safeSt, draft, targetLang);
+                TranslationResponse res = TranslatorEngine.translateSingle(safeSt, sourceText, targetLang);
                 String translated = res.texts != null && !res.texts.isEmpty() ? res.texts.get(0) : "";
                 if (translated != null && !translated.trim().isEmpty()) {
                     postMain(() -> {
-                        LAST_TRANSLATED_DRAFT.put(dialogId, translated);
-                        LAST_DRAFT_UNDO.put(dialogId, new DraftUndoEntry(draft, translated, targetLang));
-                        setComposerTextClamped(et, translated);
+                        String updatedFull = partial
+                                ? spliceTranslatedSelection(draft, range[0], range[1], translated)
+                                : translated;
+                        int caretPos = partial
+                                ? range[0] + translated.length()
+                                : updatedFull.length();
+                        LAST_TRANSLATED_DRAFT.put(dialogId, updatedFull);
+                        LAST_DRAFT_UNDO.put(dialogId, new DraftUndoEntry(draft, updatedFull, targetLang));
+                        setComposerTextWithCaret(et, updatedFull, caretPos);
                         refreshComposerBadgeForDialog(dialogId);
+                        String toastKey = partial
+                                ? Keys.TranslatorBeforeSendSelectionToast
+                                : Keys.TranslatorBeforeSendToast;
                         showShortToast(String.format(
                                 Locale.getDefault(),
-                                Translator.get(Keys.TranslatorBeforeSendToast),
+                                Translator.get(toastKey),
                                 targetLang.toUpperCase(Locale.US)));
                     });
                 }

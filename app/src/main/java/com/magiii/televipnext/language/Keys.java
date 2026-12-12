@@ -1043,6 +1043,8 @@ public class Keys {
     public static final String TranslatorBeforeSendReviewDesc = "TranslatorBeforeSendReviewDesc";
     public static final String TranslatorBeforeSendAuto = "TranslatorBeforeSendAuto";
     public static final String TranslatorBeforeSendDraft = "TranslatorBeforeSendDraft";
+    public static final String TranslatorBeforeSendSelection = "TranslatorBeforeSendSelection";
+    public static final String TranslatorBeforeSendSelectionToast = "TranslatorBeforeSendSelectionToast";
     public static final String TranslatorBeforeSendLang = "TranslatorBeforeSendLang";
     public static final String TranslatorBeforeSendToast = "TranslatorBeforeSendToast";
     public static final String TranslatorBeforeSendEmpty = "TranslatorBeforeSendEmpty";

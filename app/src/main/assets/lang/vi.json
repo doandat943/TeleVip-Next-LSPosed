@@ -1739,6 +1739,8 @@
   "TranslatorBeforeSendRestored": "Đã khôi phục bản nháp gốc",
   "TranslatorBeforeSendReview": "Xem lại 2 bước",
   "TranslatorBeforeSendReviewDesc": "Thay bản dịch vào ô nhập để kiểm tra; nhấn Gửi lần nữa để gửi đi",
+  "TranslatorBeforeSendSelection": "Dịch đoạn văn bản đã chọn",
+  "TranslatorBeforeSendSelectionToast": "Đã dịch đoạn đã chọn sang %s",
   "TranslatorBeforeSendToast": "Đã dịch (%s) · Nhấn Gửi lại để gửi",
   "TranslatorBeforeSendUndo": "Khôi phục bản nháp gốc",
   "TranslatorBilingualMode": "Hiển thị song ngữ",

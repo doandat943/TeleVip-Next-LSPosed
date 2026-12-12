@@ -1739,6 +1739,8 @@
   "TranslatorBeforeSendRestored": "已恢复原始草稿",
   "TranslatorBeforeSendReview": "两步预览确认",
   "TranslatorBeforeSendReviewDesc": "先将译文替换进输入框核对，再点一次发送发出",
+  "TranslatorBeforeSendSelection": "Translate Selected Text",
+  "TranslatorBeforeSendSelectionToast": "Translated selection to %s",
   "TranslatorBeforeSendToast": "已翻译 (%s) · 再点一次发送",
   "TranslatorBeforeSendUndo": "恢复原始草稿",
   "TranslatorBilingualMode": "双语对照显示",

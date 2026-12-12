@@ -1739,6 +1739,8 @@
   "TranslatorBeforeSendRestored": "Rasimu ya awali imerejeshwa",
   "TranslatorBeforeSendReview": "Two-Step Review",
   "TranslatorBeforeSendReviewDesc": "Replace draft first; tap Send again to dispatch",
+  "TranslatorBeforeSendSelection": "Translate Selected Text",
+  "TranslatorBeforeSendSelectionToast": "Translated selection to %s",
   "TranslatorBeforeSendToast": "Translated (%s) · Tap Send again",
   "TranslatorBeforeSendUndo": "Rejesha rasimu ya awali",
   "TranslatorBilingualMode": "Bilingual Display",

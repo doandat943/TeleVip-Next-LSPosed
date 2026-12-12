@@ -1739,6 +1739,8 @@
   "TranslatorBeforeSendRestored": "Исходный черновик восстановлен",
   "TranslatorBeforeSendReview": "Проверка в 2 шага",
   "TranslatorBeforeSendReviewDesc": "Сначала подставить перевод в поле ввода; повторное нажатие отправит",
+  "TranslatorBeforeSendSelection": "Translate Selected Text",
+  "TranslatorBeforeSendSelectionToast": "Translated selection to %s",
   "TranslatorBeforeSendToast": "Переведено (%s) · Нажмите Отправить ещё раз",
   "TranslatorBeforeSendUndo": "Восстановить исходный черновик",
   "TranslatorBilingualMode": "Двуязычный режим",

@@ -1739,6 +1739,8 @@
   "TranslatorBeforeSendRestored": "元の下書きに戻しました",
   "TranslatorBeforeSendReview": "Two-Step Review",
   "TranslatorBeforeSendReviewDesc": "Replace draft first; tap Send again to dispatch",
+  "TranslatorBeforeSendSelection": "Translate Selected Text",
+  "TranslatorBeforeSendSelectionToast": "Translated selection to %s",
   "TranslatorBeforeSendToast": "Translated (%s) · Tap Send again",
   "TranslatorBeforeSendUndo": "元の下書きに戻す",
   "TranslatorBilingualMode": "Bilingual Display",
