@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -32,6 +33,8 @@ public final class ProxyScraperConfig {
     public static final int MODE_SEQUENTIAL = 1;
 
     private static final int MAX_CACHED_PEERS = 32;
+    public static final int SOFT_PRUNE_STRIKE_LIMIT = 3;
+    private static final Map<String, Integer> SOFT_EMPTY_STRIKES = new ConcurrentHashMap<>();
 
     private static final Pattern CHANNEL_USERNAME_PATTERN = Pattern.compile("^[A-Za-z][A-Za-z0-9_]{3,31}$");
     private static final Pattern EMBEDDED_CHANNEL_PATTERN = Pattern.compile(
@@ -45,6 +48,34 @@ public final class ProxyScraperConfig {
     )));
 
     private ProxyScraperConfig() {}
+
+    /**
+     * Records a successful scrape that yielded zero proxies for {@code channel} and returns
+     * {@code true} only after {@link #SOFT_PRUNE_STRIKE_LIMIT} consecutive empty scrapes.
+     */
+    public static boolean recordSoftMissAndShouldPrune(String channel) {
+        String cleaned = normalizeChannelToken(channel);
+        if (cleaned == null) return false;
+        String key = cleaned.toLowerCase(Locale.US);
+        int strikes = SOFT_EMPTY_STRIKES.merge(key, 1, Integer::sum);
+        if (strikes >= SOFT_PRUNE_STRIKE_LIMIT) {
+            SOFT_EMPTY_STRIKES.remove(key);
+            return true;
+        }
+        return false;
+    }
+
+    /** Clears any accumulated soft-miss strikes once a channel yields proxies again. */
+    public static void clearSoftMisses(String channel) {
+        String cleaned = normalizeChannelToken(channel);
+        if (cleaned == null) return;
+        SOFT_EMPTY_STRIKES.remove(cleaned.toLowerCase(Locale.US));
+    }
+
+    /** Clears accumulated soft-miss strike counters (for unit tests). */
+    public static void resetSoftMissesForTest() {
+        SOFT_EMPTY_STRIKES.clear();
+    }
 
     /**
      * Outcome of merging user-entered channel tokens into an existing configured channel list.

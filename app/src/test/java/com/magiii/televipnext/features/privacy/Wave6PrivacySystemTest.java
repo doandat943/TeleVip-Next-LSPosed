@@ -74,5 +74,10 @@ public class Wave6PrivacySystemTest {
         assertEquals(1, relay.endpoints.size());
         assertEquals("149.154.167.91:1400", relay.endpoints.get(0));
         assertEquals("88 ms", relay.latencyMs);
+
+        // Explicit p2p: true wins even when relay candidates appear in debug output
+        String mixedP2p = "tgcalls 2.4.4\nrelay candidates: 2\np2p: true\n203.0.113.55:40000";
+        CallPeerInfoHook.CallInfo mixed = CallPeerInfoHook.parseDebugInfo(mixedP2p);
+        assertTrue(mixed.isP2p);
     }
 }

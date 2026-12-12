@@ -3,8 +3,7 @@ package com.magiii.televipnext.settings.ui;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Typeface;
-import android.os.Handler;
-import android.os.Looper;
+import android.text.InputType;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -33,7 +32,6 @@ public final class AutoReplySheet {
         try {
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
-            Handler mainHandler = new Handler(Looper.getMainLooper());
             AutoReplyConfig.State state = AutoReplyConfig.load();
 
             UiBottomSheet sheet = UiBottomSheet.create(
@@ -41,8 +39,6 @@ public final class AutoReplySheet {
                     Translator.get(Keys.AutoReply),
                     null, 0.86f, 680).setFixedHeight(true);
             sheet.enableKeyboardInsets();
-            TextView toastView = sheet.attachToastOverlay();
-            final Runnable[] hideToast = new Runnable[1];
 
             LinearLayout masterCard = UiSheetComponents.createCard(activity, p);
             LinearLayout subOptCard = UiSheetComponents.createCard(activity, p);
@@ -111,25 +107,36 @@ public final class AutoReplySheet {
             replyEt.setMaxLines(4);
             replyEt.setText(state.replyText);
             LinearLayout.LayoutParams rlp = UiSheetComponents.matchWrap();
-            rlp.setMargins(pad, 0, pad, UiSheetComponents.dp(activity, 10));
+            rlp.setMargins(pad, 0, pad, UiSheetComponents.dp(activity, 8));
             msgCard.addView(replyEt, rlp);
+
+            EditText kwEt = UiSheetComponents.createInput(
+                    activity, p, rtl, Translator.get(Keys.AutoReplyKeywordHint));
+            kwEt.setInputType(InputType.TYPE_CLASS_TEXT);
+            kwEt.setSingleLine(true);
+            kwEt.setText(state.keywordFilter);
+            LinearLayout.LayoutParams kwLp = UiSheetComponents.matchWrap();
+            kwLp.setMargins(pad, 0, pad, UiSheetComponents.dp(activity, 10));
+            msgCard.addView(kwEt, kwLp);
 
             TextView saveMsgBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
                     Translator.get(Keys.Done), UiSheetComponents.BUTTON_PRIMARY);
             saveMsgBtn.setOnClickListener(v -> {
                 state.replyText = replyEt.getText() != null ? replyEt.getText().toString().trim() : "";
-                if (!state.replyText.isEmpty()) {
+                state.keywordFilter = kwEt.getText() != null ? kwEt.getText().toString().trim() : "";
+                if (!state.replyText.isEmpty() || !state.keywordFilter.isEmpty()) {
                     ensureMasterEnabled.run();
                 }
                 persist.run();
                 replyEt.clearFocus();
+                kwEt.clearFocus();
                 try {
                     InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
                     if (imm != null && replyEt.getWindowToken() != null) {
                         imm.hideSoftInputFromWindow(replyEt.getWindowToken(), 0);
                     }
                 } catch (Throwable ignored) {}
-                UiBottomSheet.showToast(toastView, mainHandler, hideToast, Translator.get(Keys.Done));
+                sheet.showToast(Translator.get(Keys.Done));
             });
             LinearLayout.LayoutParams sblp = UiSheetComponents.matchWrap();
             sblp.setMargins(pad, 0, pad, pad);
@@ -184,10 +191,13 @@ public final class AutoReplySheet {
             sheet.content.addView(exCard, UiSheetComponents.matchWrap());
 
             sheet.dialog.setOnDismissListener(d -> {
-                String latest = replyEt.getText() != null ? replyEt.getText().toString().trim() : "";
-                String prev = state.replyText != null ? state.replyText : "";
-                if (!latest.equals(prev)) {
-                    state.replyText = latest;
+                String latestReply = replyEt.getText() != null ? replyEt.getText().toString().trim() : "";
+                String prevReply = state.replyText != null ? state.replyText : "";
+                String latestKw = kwEt.getText() != null ? kwEt.getText().toString().trim() : "";
+                String prevKw = state.keywordFilter != null ? state.keywordFilter : "";
+                if (!latestReply.equals(prevReply) || !latestKw.equals(prevKw)) {
+                    state.replyText = latestReply;
+                    state.keywordFilter = latestKw;
                     persist.run();
                 }
             });

@@ -255,6 +255,10 @@ final class AutoForwardSheet {
                 parentSheet.showToast(Translator.get(Keys.AutoForwardInvalidChats));
                 return;
             }
+            if (AutoForwardConfig.wouldCreateCycle(state.rules, draft, existing)) {
+                parentSheet.showToast(Translator.get(Keys.AutoForwardCycleError));
+                return;
+            }
             draft.keywordFilter = kwEdit.getText() != null ? kwEdit.getText().toString().trim() : "";
             if (existing != null) {
                 int idx = state.rules.indexOf(existing);

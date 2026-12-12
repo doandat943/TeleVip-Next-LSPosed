@@ -19,8 +19,10 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -31,10 +33,13 @@ import java.util.Set;
 public final class AutoForwardHooks {
 
     private static final int MAX_DEDUP_ENTRIES = 512;
+    private static final int MAX_COPY_FINGERPRINTS = 128;
+    private static final long COPY_FINGERPRINT_TTL_MS = 60_000L;
     private static volatile boolean initialized = false;
     private static final AutoForwardConfig.RateLimiter RATE_LIMITER =
             new AutoForwardConfig.RateLimiter(AutoForwardConfig.MAX_FORWARDS_PER_MINUTE);
     private static final Set<String> PROCESSED_KEYS = Collections.synchronizedSet(new LinkedHashSet<>());
+    private static final Map<String, Long> RECENT_COPY_FINGERPRINTS = new LinkedHashMap<>(64, 0.75f, true);
 
     private static final class MainHandlerHolder {
         static final Handler INSTANCE = new Handler(Looper.getMainLooper());
@@ -69,6 +74,7 @@ public final class AutoForwardHooks {
                                 if (msgDateSec > 0 && Math.abs((nowMs / 1000L) - msgDateSec) > 120L) continue;
 
                                 boolean isOut = MappedReflect.getBoolean(owner, "TLRPC$Message", "out", false);
+                                if (isServiceMessage(owner)) continue;
                                 long sourceDid = resolveDialogId(rawMsgObj, owner);
                                 int msgId = MappedReflect.getInt(owner, "TLRPC$Message", "id", 0);
                                 if (sourceDid == 0L || msgId <= 0) continue;
@@ -80,16 +86,24 @@ public final class AutoForwardHooks {
                                 boolean fwdFromSelf = isForwardedFromSelf(owner, selfId);
                                 boolean hasMedia = hasNonEmptyMedia(owner);
                                 String text = MappedReflect.getString(owner, "TLRPC$Message", "message");
+                                if (isRecentCopyFingerprint(account, sourceDid, text, nowMs)) continue;
 
                                 List<AutoForwardConfig.Rule> rules = AutoForwardConfig.matchRules(
                                         cfg, selfId, sourceDid, isOut, fwdFromSelf, hasMedia, text);
                                 if (rules.isEmpty()) continue;
 
                                 for (AutoForwardConfig.Rule rule : rules) {
+                                    if (com.magiii.televipnext.core.privacy.PrivacyContext.isHiddenDialog(account, rule.targetDialogId)
+                                            || com.magiii.televipnext.core.privacy.PrivacyContext.isEncryptedDialog(rule.targetDialogId)) {
+                                        continue;
+                                    }
                                     String dedupKey = account + ":" + sourceDid + ":" + msgId + "->" + rule.targetDialogId;
                                     if (!markProcessedOnce(dedupKey)) continue;
                                     if (!RATE_LIMITER.tryAcquire(nowMs)) break;
 
+                                    if (rule.hideSenderName) {
+                                        recordCopyFingerprint(account, rule.targetDialogId, text, nowMs);
+                                    }
                                     final Object fMsg = rawMsgObj;
                                     final int fAcc = account;
                                     final long fTarget = rule.targetDialogId;
@@ -126,6 +140,51 @@ public final class AutoForwardHooks {
 
     static void clearProcessedKeysForTest() {
         PROCESSED_KEYS.clear();
+        synchronized (RECENT_COPY_FINGERPRINTS) {
+            RECENT_COPY_FINGERPRINTS.clear();
+        }
+    }
+
+    private static boolean isServiceMessage(Object owner) {
+        if (owner == null) return true;
+        if (MappedReflect.getObject(owner, "TLRPC$Message", "action") != null) return true;
+        return owner.getClass().getSimpleName().contains("MessageService");
+    }
+
+    private static String buildCopyFingerprintKey(int account, long dialogId, String text) {
+        if (text == null) return null;
+        String trimmed = text.trim();
+        if (trimmed.isEmpty()) return null;
+        return account + ":" + dialogId + ":" + trimmed.hashCode();
+    }
+
+    private static void recordCopyFingerprint(int account, long targetDialogId, String text, long nowMs) {
+        String fp = buildCopyFingerprintKey(account, targetDialogId, text);
+        if (fp == null) return;
+        synchronized (RECENT_COPY_FINGERPRINTS) {
+            if (RECENT_COPY_FINGERPRINTS.size() >= MAX_COPY_FINGERPRINTS) {
+                Iterator<Map.Entry<String, Long>> it = RECENT_COPY_FINGERPRINTS.entrySet().iterator();
+                if (it.hasNext()) {
+                    it.next();
+                    it.remove();
+                }
+            }
+            RECENT_COPY_FINGERPRINTS.put(fp, nowMs);
+        }
+    }
+
+    private static boolean isRecentCopyFingerprint(int account, long sourceDialogId, String text, long nowMs) {
+        String fp = buildCopyFingerprintKey(account, sourceDialogId, text);
+        if (fp == null) return false;
+        synchronized (RECENT_COPY_FINGERPRINTS) {
+            Long ts = RECENT_COPY_FINGERPRINTS.get(fp);
+            if (ts == null) return false;
+            if (nowMs - ts > COPY_FINGERPRINT_TTL_MS) {
+                RECENT_COPY_FINGERPRINTS.remove(fp);
+                return false;
+            }
+            return true;
+        }
     }
 
     private static void dispatchForward(

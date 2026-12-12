@@ -28,7 +28,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.concurrent.CountDownLatch;
 
 /**
  * Runtime hooks for Smart Notification Controls:
@@ -72,7 +71,12 @@ public final class NotificationGuardHooks {
                 NotificationsPipeline.PRIORITY_NOTIFICATION_GUARD,
                 ctx -> {
                     if (NotificationGuardConfig.isDndActive()) {
-                        ctx.suppressAllNotifications();
+                        ctx.suppressNotificationMatching(msgObj -> {
+                            if (msgObj == null) return true;
+                            Object owner = MappedReflect.getObject(msgObj, "MessageObject", "messageOwner");
+                            long did = owner != null ? resolveDialogId(msgObj, owner) : 0L;
+                            return NotificationGuardConfig.shouldSuppressUnderDnd(true, did);
+                        });
                         return;
                     }
                     NotificationGuardConfig.State cfg = NotificationGuardConfig.load();
@@ -182,15 +186,6 @@ public final class NotificationGuardHooks {
                 } catch (Throwable ignored) {}
             }
         });
-    }
-
-    static void releaseCountDownLatch(Object[] args) {
-        if (args == null) return;
-        for (Object arg : args) {
-            if (arg instanceof CountDownLatch) {
-                ((CountDownLatch) arg).countDown();
-            }
-        }
     }
 
     private static Object findDialogsOverflowMenuItem(Object dialogsActivity) {

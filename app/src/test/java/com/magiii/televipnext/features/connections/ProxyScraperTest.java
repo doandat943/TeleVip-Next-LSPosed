@@ -395,4 +395,22 @@ public class ProxyScraperTest {
         assertFalse(ProxyScraper.isViewIntListenerInterface(LongClickIntViewObf.class, void.class));
         assertFalse(ProxyScraper.isViewIntListenerInterface(UnrelatedTwoMethodIface.class, void.class));
     }
+
+    @Test
+    public void softMissPruneRequiresThreeConsecutiveStrikesAndResetsOnSuccess() {
+        ProxyScraperConfig.resetSoftMissesForTest();
+        try {
+            assertFalse(ProxyScraperConfig.recordSoftMissAndShouldPrune("@SoftChan"));
+            assertFalse(ProxyScraperConfig.recordSoftMissAndShouldPrune("softchan"));
+            assertTrue(ProxyScraperConfig.recordSoftMissAndShouldPrune("https://t.me/SoftChan"));
+
+            // Recovery resets counter cleanly
+            assertFalse(ProxyScraperConfig.recordSoftMissAndShouldPrune("SoftChan"));
+            assertFalse(ProxyScraperConfig.recordSoftMissAndShouldPrune("SoftChan"));
+            ProxyScraperConfig.clearSoftMisses("@softchan");
+            assertFalse(ProxyScraperConfig.recordSoftMissAndShouldPrune("SoftChan"));
+        } finally {
+            ProxyScraperConfig.resetSoftMissesForTest();
+        }
+    }
 }

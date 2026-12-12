@@ -1507,7 +1507,13 @@ public final class ProxyScraper {
                 // Extract plenty per channel so already-saved proxies don't starve fresh ones
                 int extractCap = Math.max(task.session.maxCount * 2, 60);
                 List<ScrapedProxy> scraped = ProxyScraperParser.extractProxiesFromMessages(messages, extractCap);
-                task.settle(scraped, true, scraped.isEmpty());
+                boolean shouldPrune = false;
+                if (scraped.isEmpty()) {
+                    shouldPrune = ProxyScraperConfig.recordSoftMissAndShouldPrune(task.username);
+                } else {
+                    ProxyScraperConfig.clearSoftMisses(task.username);
+                }
+                task.settle(scraped, true, shouldPrune);
             });
             int reqId = ProxyScraperMtproto.sendMtprotoRequest(task.session.connMgr, req, delegate);
             if (reqId < 0) {

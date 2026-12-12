@@ -1413,6 +1413,7 @@ public class Keys {
     public static final String AutoReplyCooldownLabel = "AutoReplyCooldownLabel";
     public static final String AutoReplyExcludedChats = "AutoReplyExcludedChats";
     public static final String AutoReplyExcludedChatsDesc = "AutoReplyExcludedChatsDesc";
+    public static final String AutoReplyKeywordHint = "AutoReplyKeywordHint";
 
     // Wave 4 — Message Filter Super-Pack (FR-067, FR-068, FR-064, FR-063)
     public static final String FilterOptQuoteMask = "FilterOptQuoteMask";
@@ -1488,6 +1489,10 @@ public class Keys {
     public static final String ExportChatHistorySuccess = "ExportChatHistorySuccess";
     public static final String ExportChatHistoryEmpty = "ExportChatHistoryEmpty";
     public static final String ExportChatHistoryFailed = "ExportChatHistoryFailed";
+    public static final String ExportChatHistoryLimitLabel = "ExportChatHistoryLimitLabel";
+    public static final String ExportChatHistoryLimitAll = "ExportChatHistoryLimitAll";
+    public static final String ExportChatHistoryTopicOnly = "ExportChatHistoryTopicOnly";
+    public static final String ExportChatHistoryStart = "ExportChatHistoryStart";
 
     // Privacy Shield, Anti-Telemetry & Anti-Clutter Suite
     public static final String PrivacyShield = "PrivacyShield";
@@ -1581,6 +1586,7 @@ public class Keys {
     public static final String AutoForwardHideSender = "AutoForwardHideSender";
     public static final String AutoForwardHideCaption = "AutoForwardHideCaption";
     public static final String AutoForwardInvalidChats = "AutoForwardInvalidChats";
+    public static final String AutoForwardCycleError = "AutoForwardCycleError";
 
     // Message Menu Pack Expansion & Message Inspector / Raw JSON
     public static final String LocalHiddenMessagesData = "LocalHiddenMessagesData";

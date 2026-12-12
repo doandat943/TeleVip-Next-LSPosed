@@ -937,18 +937,29 @@ public final class ChatUxHooks {
             ChatUxConfig.State cfg = ChatUxConfig.load();
             if (!cfg.enabled || !cfg.defaultHideSenderForward) return;
             Object req = ctx.request;
-            String fwdClsName = Obfuscate.getClassName(ClassNames.TL_MESSAGES_FORWARD_MESSAGES);
-            String rn = req.getClass().getName();
-            if (!rn.equals(fwdClsName) && !rn.contains("TL_messages_forwardMessages")) return;
+            if (!ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_FORWARD_MESSAGES, "TL_messages_forwardMessages")) {
+                return;
+            }
             try {
-                // Keep sender name when forwarding to Saved Messages (InputPeerSelf)
-                Object toPeer = ReflectHelper.getObjectField(req, "to_peer");
-                if (toPeer != null && toPeer.getClass().getSimpleName().contains("Self")) {
+                // Keep sender name when forwarding to Saved Messages (InputPeerSelf or own user_id)
+                Object toPeer = MappedReflect.getObject(req, "TL_messages_forwardMessages", "to_peer");
+                if (toPeer != null && (toPeer.getClass().getSimpleName().contains("Self")
+                        || isSelfInputPeer(ctx.account, toPeer))) {
                     return;
                 }
-                ReflectHelper.setBooleanField(req, "drop_author", true);
+                MappedReflect.setBoolean(req, "TL_messages_forwardMessages", "drop_author", true);
             } catch (Throwable ignored) {}
         });
+    }
+
+    private static boolean isSelfInputPeer(int account, Object toPeer) {
+        try {
+            long selfId = com.magiii.televipnext.virtuals.messenger.UserConfig.getInstance(account).getClientUserId();
+            if (selfId <= 0L) return false;
+            return MappedReflect.getLong(toPeer, "TLRPC$InputPeer", "user_id", 0L) == selfId;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static void hookComposerTextDirectionMenu() {

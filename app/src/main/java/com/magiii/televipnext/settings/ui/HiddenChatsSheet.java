@@ -5,8 +5,6 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -136,50 +134,18 @@ public final class HiddenChatsSheet {
                 return;
             }
 
-            // Decoy mode: convincing empty Vault with zero access to real chats or real PIN settings
+            // Decoy mode: convincing empty Vault with full interactive surface and zero access to real chats/PINs
             if (decoyMode) {
-                LinearLayout emptyCard = createCard(activity, p);
-                emptyCard.setPadding(CreditsSheet.dp(activity, 18), CreditsSheet.dp(activity, 28),
-                        CreditsSheet.dp(activity, 18), CreditsSheet.dp(activity, 28));
-                TextView emptyTv = new TextView(activity);
-                emptyTv.setText(Translator.get(Keys.HiddenChatsEmpty));
-                emptyTv.setTextColor(p.textSecondary);
-                emptyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-                emptyTv.setGravity(Gravity.CENTER);
-                emptyCard.addView(emptyTv, matchWrap());
-                content.addView(emptyCard, matchWrap());
-                sheet.present(p.light);
+                renderDecoyVault(activity, sheet, p, mediumTf, rtl, account);
                 return;
             }
 
             // --- REAL UNLOCKED VAULT ---
             sheet.setFixedHeight(true);
-            Handler mainHandler = new Handler(Looper.getMainLooper());
-            TextView toastView = sheet.attachToastOverlay();
-            final Runnable[] hideToast = new Runnable[1];
 
             // 1. Top Actions Bar (+ Add Chats | Lock Now)
-            LinearLayout topActions = new LinearLayout(activity);
-            topActions.setOrientation(LinearLayout.HORIZONTAL);
-            topActions.setGravity(Gravity.CENTER_VERTICAL);
-
-            TextView addChatsBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
-                    "+ " + Translator.get(Keys.HiddenChatsAddChats), UiSheetComponents.BUTTON_PRIMARY);
-            TextView lockNowBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
-                    Translator.get(Keys.HiddenChatsLockNow), UiSheetComponents.BUTTON_SECONDARY);
-            lockNowBtn.setOnClickListener(v -> {
-                UiBottomSheet.showToast(toastView, mainHandler, hideToast, Translator.get(Keys.HiddenChatsLockedToast));
-                HiddenChatsSession.lockNow();
-                sheet.dismiss();
-            });
-
-            LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f);
-            aLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
-            topActions.addView(addChatsBtn, aLp);
-            topActions.addView(lockNowBtn, new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            content.addView(topActions, matchWrap());
+            TextView[] topBtns = buildTopActionsBar(activity, sheet, p, mediumTf);
+            TextView addChatsBtn = topBtns[0];
 
             // 2. Hidden Chats List Container
             LinearLayout chatsContainer = new LinearLayout(activity);
@@ -191,16 +157,7 @@ public final class HiddenChatsSheet {
                 chatsContainer.removeAllViews();
                 Set<Long> hiddenIds = HiddenChatsConfig.getHiddenSet(account);
                 if (hiddenIds.isEmpty()) {
-                    LinearLayout emptyCard = createCard(activity, p);
-                    emptyCard.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 22),
-                            CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 22));
-                    TextView emptyTv = new TextView(activity);
-                    emptyTv.setText(Translator.get(Keys.HiddenChatsEmpty));
-                    emptyTv.setTextColor(p.textSecondary);
-                    emptyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-                    emptyTv.setGravity(Gravity.CENTER);
-                    emptyCard.addView(emptyTv, matchWrap());
-                    chatsContainer.addView(emptyCard, matchWrap());
+                    chatsContainer.addView(buildEmptyVaultCard(activity, p, 16, 22), matchWrap());
                     return;
                 }
 
@@ -213,74 +170,13 @@ public final class HiddenChatsSheet {
                     String title = LocalDialogCatalog.resolvePeerTitle(did);
                     if (title == null || title.trim().isEmpty()) title = "Chat " + did;
                     int unread = LocalDialogCatalog.getDialogUnreadCount(account, did);
-
-                    LinearLayout row = new LinearLayout(activity);
-                    row.setOrientation(LinearLayout.HORIZONTAL);
-                    row.setGravity(Gravity.CENTER_VERTICAL);
-                    int padH = UiSheetComponents.dp(activity, 14);
-                    int padV = UiSheetComponents.dp(activity, 10);
-                    row.setPadding(padH, padV, padH, padV);
-                    row.setBackground(UiDesign.createRowRipple(p.ripple));
-
-                    TextView titleTv = new TextView(activity);
-                    titleTv.setText(title);
-                    titleTv.setTextColor(p.textPrimary);
-                    titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-                    titleTv.setTypeface(mediumTf);
-                    titleTv.setSingleLine(true);
-                    titleTv.setEllipsize(TextUtils.TruncateAt.END);
-                    titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-                    titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                    row.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-                    if (unread > 0) {
-                        TextView badge = new TextView(activity);
-                        badge.setText(unread > 999 ? "999+" : String.valueOf(unread));
-                        badge.setTextColor(p.tokens.onAccentText);
-                        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-                        badge.setTypeface(mediumTf);
-                        badge.setPadding(UiSheetComponents.dp(activity, 8), UiSheetComponents.dp(activity, 2),
-                                UiSheetComponents.dp(activity, 8), UiSheetComponents.dp(activity, 2));
-                        GradientDrawable bbg = new GradientDrawable();
-                        bbg.setCornerRadius(UiSheetComponents.dp(activity, 10));
-                        bbg.setColor(p.accentBlue);
-                        badge.setBackground(bbg);
-                        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                        blp.setMarginStart(UiSheetComponents.dp(activity, 8));
-                        blp.setMarginEnd(UiSheetComponents.dp(activity, 6));
-                        row.addView(badge, blp);
-                    }
-
-                    TextView unhideBtn = new TextView(activity);
-                    unhideBtn.setText(Translator.get(Keys.HiddenChatsUnhideAction));
-                    unhideBtn.setTextColor(p.tokens.dangerRed);
-                    unhideBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-                    unhideBtn.setTypeface(mediumTf);
-                    unhideBtn.setGravity(Gravity.CENTER);
-                    unhideBtn.setMinimumWidth(UiSheetComponents.dp(activity, 40));
-                    unhideBtn.setMinimumHeight(UiSheetComponents.dp(activity, 40));
-                    unhideBtn.setPadding(UiSheetComponents.dp(activity, 10), UiSheetComponents.dp(activity, 8),
-                            UiSheetComponents.dp(activity, 10), UiSheetComponents.dp(activity, 8));
-                    unhideBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, UiSheetComponents.dp(activity, 10)));
-                    UiDesign.attachPressScale(unhideBtn);
-                    unhideBtn.setOnClickListener(v -> {
+                    listCard.addView(buildHiddenChatRow(activity, sheet, p, mediumTf, rtl, title, unread, did, () -> {
                         HiddenChatsConfig.setDialogHidden(account, did, false);
                         HiddenChatsHooks.refreshVisibleDialogsLists();
                         renderChats[0].run();
-                        UiBottomSheet.showToast(toastView, mainHandler, hideToast,
-                                Translator.get(Keys.HiddenChatsChatUnhiddenToast));
+                        sheet.showToast(Translator.get(Keys.HiddenChatsChatUnhiddenToast));
                         if (onChanged != null) onChanged.run();
-                    });
-                    LinearLayout.LayoutParams ulp = UiSheetComponents.wrapWrap();
-                    ulp.setMarginStart(UiSheetComponents.dp(activity, 6));
-                    row.addView(unhideBtn, ulp);
-
-                    row.setOnClickListener(v -> {
-                        sheet.dismiss();
-                        ChatNotesHooks.openChat(activity, did);
-                    });
-                    listCard.addView(row, matchWrap());
+                    }), matchWrap());
                 }
                 chatsContainer.addView(listCard, matchWrap());
             };
@@ -310,10 +206,6 @@ public final class HiddenChatsSheet {
 
             // 3. Security & Stealth Settings Card
             LinearLayout secCard = createCard(activity, p);
-            secCard.addView(CreditsSheet.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.HiddenChatsSecuritySection),
-                    Color.rgb(139, 107, 255), UiDesign.ICON_GHOST));
-
             final Runnable[] refreshNotifChips = new Runnable[1];
             final Runnable[] refreshLockChips = new Runnable[1];
             Runnable persistSettings = () -> {
@@ -326,62 +218,13 @@ public final class HiddenChatsSheet {
                 latest.stealthHideSettingsEntry = state.stealthHideSettingsEntry;
                 latest.flagSecureEnabled = state.flagSecureEnabled;
                 HiddenChatsConfig.save(activity, latest);
-                if (sheet.dialog != null && sheet.dialog.getWindow() != null) {
-                    if (state.flagSecureEnabled) {
-                        sheet.dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-                    } else {
-                        sheet.dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
-                    }
-                }
+                syncSheetFlagSecure(sheet, state.flagSecureEnabled);
                 if (refreshNotifChips[0] != null) refreshNotifChips[0].run();
                 if (refreshLockChips[0] != null) refreshLockChips[0].run();
                 if (onChanged != null) onChanged.run();
             };
 
-            addToggleRow(activity, p, rtl, secCard,
-                    Keys.HiddenChatsBiometric, Keys.HiddenChatsBiometricDesc,
-                    () -> state.biometricEnabled, v -> state.biometricEnabled = v, persistSettings);
-
-            // Notification mode chips
-            String[] notifLabels = {
-                    Translator.get(Keys.HiddenChatsNotifSuppress),
-                    Translator.get(Keys.HiddenChatsNotifMasked),
-                    Translator.get(Keys.HiddenChatsNotifNormal)
-            };
-            refreshNotifChips[0] = addChipRow(activity, p, mediumTf, rtl, secCard,
-                    Translator.get(Keys.HiddenChatsNotifModeTitle), notifLabels,
-                    () -> state.notificationMode, idx -> {
-                        state.notificationMode = idx;
-                        persistSettings.run();
-                    });
-
-            // Auto-lock timer chips
-            String[] lockLabels = {
-                    Translator.get(Keys.HiddenChatsAutoLockNow), "30s", "1m", "5m"
-            };
-            refreshLockChips[0] = addChipRow(activity, p, mediumTf, rtl, secCard,
-                    Translator.get(Keys.HiddenChatsAutoLockTitle), lockLabels,
-                    () -> indexOfInt(HiddenChatsConfig.AUTO_LOCK_PRESETS, state.autoLockSeconds, 0),
-                    idx -> {
-                        state.autoLockSeconds = HiddenChatsConfig.AUTO_LOCK_PRESETS[idx];
-                        persistSettings.run();
-                    });
-
-            addToggleRow(activity, p, rtl, secCard,
-                    Keys.HiddenChatsTriggerSearch, Keys.HiddenChatsTriggerSearchDesc,
-                    () -> state.triggerSearchLongPress, v -> state.triggerSearchLongPress = v, persistSettings);
-
-            addToggleRow(activity, p, rtl, secCard,
-                    Keys.HiddenChatsTriggerTitle, Keys.HiddenChatsTriggerTitleDesc,
-                    () -> state.triggerTitleLongPress, v -> state.triggerTitleLongPress = v, persistSettings);
-
-            addToggleRow(activity, p, rtl, secCard,
-                    Keys.HiddenChatsFlagSecure, Keys.HiddenChatsFlagSecureDesc,
-                    () -> state.flagSecureEnabled, v -> state.flagSecureEnabled = v, persistSettings);
-
-            addToggleRow(activity, p, rtl, secCard,
-                    Keys.HiddenChatsStealthSettings, Keys.HiddenChatsStealthSettingsDesc,
-                    () -> state.stealthHideSettingsEntry, v -> state.stealthHideSettingsEntry = v, persistSettings);
+            addSecurityControls(activity, p, mediumTf, rtl, secCard, state, persistSettings, refreshNotifChips, refreshLockChips);
 
             // PIN & Decoy PIN Actions
             secCard.addView(CreditsSheet.createDivider(activity, p));
@@ -392,8 +235,7 @@ public final class HiddenChatsSheet {
                         latest.pinHash = hs[0];
                         latest.pinSalt = hs[1];
                         HiddenChatsConfig.save(activity, latest);
-                        UiBottomSheet.showToast(toastView, mainHandler, hideToast,
-                                Translator.get(Keys.HiddenChatsPinUpdated));
+                        sheet.showToast(Translator.get(Keys.HiddenChatsPinUpdated));
                     }));
 
             secCard.addView(CreditsSheet.createDivider(activity, p));
@@ -416,8 +258,7 @@ public final class HiddenChatsSheet {
                                         if (decoyRowRef[0] != null) {
                                             decoyRowRef[0].setText(Translator.get(Keys.HiddenChatsSetDecoyPin));
                                         }
-                                        UiBottomSheet.showToast(toastView, mainHandler, hideToast,
-                                                Translator.get(Keys.HiddenChatsDecoyRemoved));
+                                        sheet.showToast(Translator.get(Keys.HiddenChatsDecoyRemoved));
                                     })
                                     .setNegativeButton(Translator.get(Keys.Cancel), null)
                                     .show();
@@ -425,8 +266,7 @@ public final class HiddenChatsSheet {
                             HiddenChatsAuth.promptCreatePin(activity, Translator.get(Keys.HiddenChatsSetDecoyPin), null, decoyPin -> {
                                 HiddenChatsConfig.State cur = HiddenChatsConfig.load(activity).copy();
                                 if (HiddenChatsConfig.verifyPinHash(decoyPin, cur.pinHash, cur.pinSalt)) {
-                                    UiBottomSheet.showToast(toastView, mainHandler, hideToast,
-                                            Translator.get(Keys.HiddenChatsDecoySameError));
+                                    sheet.showToast(Translator.get(Keys.HiddenChatsDecoySameError));
                                     return;
                                 }
                                 String[] hs = HiddenChatsConfig.hashPin(decoyPin);
@@ -438,8 +278,7 @@ public final class HiddenChatsSheet {
                                 if (decoyRowRef[0] != null) {
                                     decoyRowRef[0].setText(Translator.get(Keys.HiddenChatsRemoveDecoyPin));
                                 }
-                                UiBottomSheet.showToast(toastView, mainHandler, hideToast,
-                                        Translator.get(Keys.HiddenChatsDecoySaved));
+                                sheet.showToast(Translator.get(Keys.HiddenChatsDecoySaved));
                             });
                         }
                     });
@@ -455,7 +294,7 @@ public final class HiddenChatsSheet {
                                         HiddenChatsConfig.save(activity, fresh);
                                         HiddenChatsSession.lockNow();
                                         HiddenChatsHooks.refreshVisibleDialogsLists();
-                                        UiBottomSheet.showToast(toastView, mainHandler, hideToast, Translator.get(Keys.HiddenChatsDisabledToast));
+                                        sheet.showToast(Translator.get(Keys.HiddenChatsDisabledToast));
                                         sheet.dismiss();
                                         if (onChanged != null) onChanged.run();
                                     })
@@ -470,6 +309,280 @@ public final class HiddenChatsSheet {
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
+        }
+    }
+
+    private static void renderDecoyVault(
+            Activity activity,
+            UiBottomSheet sheet,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            int account) {
+        sheet.setFixedHeight(true);
+        LinearLayout content = sheet.content;
+        final Map<Long, String> decoySelected = new LinkedHashMap<>();
+        final HiddenChatsConfig.State decoyState = new HiddenChatsConfig.State();
+
+        TextView[] topBtns = buildTopActionsBar(activity, sheet, p, mediumTf);
+        TextView addChatsBtn = topBtns[0];
+
+        LinearLayout chatsContainer = new LinearLayout(activity);
+        chatsContainer.setOrientation(LinearLayout.VERTICAL);
+        content.addView(chatsContainer, topMarginLp(activity, 12));
+
+        final Runnable[] renderDecoyChats = new Runnable[1];
+        renderDecoyChats[0] = () -> {
+            chatsContainer.removeAllViews();
+            if (decoySelected.isEmpty()) {
+                chatsContainer.addView(buildEmptyVaultCard(activity, p, 16, 22), matchWrap());
+                return;
+            }
+            LinearLayout listCard = createCard(activity, p);
+            List<Map.Entry<Long, String>> entries = new ArrayList<>(decoySelected.entrySet());
+            for (int i = 0; i < entries.size(); i++) {
+                final long did = entries.get(i).getKey();
+                if (i > 0) listCard.addView(CreditsSheet.createDivider(activity, p));
+                String rawTitle = entries.get(i).getValue();
+                String title = (rawTitle != null && !rawTitle.trim().isEmpty())
+                        ? rawTitle : LocalDialogCatalog.resolvePeerTitle(did);
+                if (title == null || title.trim().isEmpty()) title = "Chat " + did;
+                int unread = LocalDialogCatalog.getDialogUnreadCount(account, did);
+                listCard.addView(buildHiddenChatRow(activity, sheet, p, mediumTf, rtl, title, unread, did, () -> {
+                    decoySelected.remove(did);
+                    renderDecoyChats[0].run();
+                    sheet.showToast(Translator.get(Keys.HiddenChatsChatUnhiddenToast));
+                }), matchWrap());
+            }
+            chatsContainer.addView(listCard, matchWrap());
+        };
+
+        addChatsBtn.setOnClickListener(v -> UiChatPickerPage.open(
+                activity, sheet, p, mediumTf, rtl,
+                Translator.get(Keys.HiddenChatsAddChats),
+                UiChatPickerPage.forMap(decoySelected),
+                renderDecoyChats[0]));
+
+        LinearLayout secCard = createCard(activity, p);
+        final Runnable[] refreshNotifChips = new Runnable[1];
+        final Runnable[] refreshLockChips = new Runnable[1];
+        Runnable applyInMemoryOnly = () -> {
+            syncSheetFlagSecure(sheet, decoyState.flagSecureEnabled);
+            if (refreshNotifChips[0] != null) refreshNotifChips[0].run();
+            if (refreshLockChips[0] != null) refreshLockChips[0].run();
+        };
+
+        addSecurityControls(activity, p, mediumTf, rtl, secCard, decoyState, applyInMemoryOnly, refreshNotifChips, refreshLockChips);
+
+        secCard.addView(CreditsSheet.createDivider(activity, p));
+        addActionRow(activity, p, mediumTf, rtl, secCard, Translator.get(Keys.HiddenChatsChangePin), p.tokens.accentText, () ->
+                HiddenChatsAuth.promptCreatePin(activity, Translator.get(Keys.HiddenChatsChangePin), null,
+                        newPin -> sheet.showToast(Translator.get(Keys.HiddenChatsPinUpdated))));
+
+        secCard.addView(CreditsSheet.createDivider(activity, p));
+        addActionRow(activity, p, mediumTf, rtl, secCard, Translator.get(Keys.HiddenChatsSetDecoyPin), p.textPrimary, () ->
+                HiddenChatsAuth.promptCreatePin(activity, Translator.get(Keys.HiddenChatsSetDecoyPin), null,
+                        decoyPin -> sheet.showToast(Translator.get(Keys.HiddenChatsDecoySaved))));
+
+        secCard.addView(CreditsSheet.createDivider(activity, p));
+        addActionRow(activity, p, mediumTf, rtl, secCard,
+                Translator.get(Keys.HiddenChatsDisableVault), p.tokens.dangerRed, () ->
+                        new UiDialog.Builder(activity)
+                                .setTitle(Translator.get(Keys.HiddenChatsDisableVault))
+                                .setMessage(Translator.get(Keys.HiddenChatsVaultDesc))
+                                .setPositiveButton(Translator.get(Keys.HiddenChatsDisableVault), () -> {
+                                    HiddenChatsSession.lockNow();
+                                    sheet.dismiss();
+                                })
+                                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                                .show());
+
+        content.addView(secCard, topMarginLp(activity, 12));
+
+        renderDecoyChats[0].run();
+        refreshNotifChips[0].run();
+        refreshLockChips[0].run();
+        sheet.present(p.light);
+    }
+
+    private static TextView[] buildTopActionsBar(
+            Activity activity, UiBottomSheet sheet, UiDesign.Palette p, Typeface mediumTf) {
+        LinearLayout topActions = new LinearLayout(activity);
+        topActions.setOrientation(LinearLayout.HORIZONTAL);
+        topActions.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView addChatsBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
+                "+ " + Translator.get(Keys.HiddenChatsAddChats), UiSheetComponents.BUTTON_PRIMARY);
+        TextView lockNowBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
+                Translator.get(Keys.HiddenChatsLockNow), UiSheetComponents.BUTTON_SECONDARY);
+        lockNowBtn.setOnClickListener(v -> {
+            sheet.showToast(Translator.get(Keys.HiddenChatsLockedToast));
+            HiddenChatsSession.lockNow();
+            sheet.dismiss();
+        });
+
+        LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f);
+        aLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
+        topActions.addView(addChatsBtn, aLp);
+        topActions.addView(lockNowBtn, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        sheet.content.addView(topActions, matchWrap());
+        return new TextView[]{addChatsBtn, lockNowBtn};
+    }
+
+    private static LinearLayout buildEmptyVaultCard(Activity activity, UiDesign.Palette p, int padH, int padV) {
+        LinearLayout emptyCard = createCard(activity, p);
+        emptyCard.setPadding(CreditsSheet.dp(activity, padH), CreditsSheet.dp(activity, padV),
+                CreditsSheet.dp(activity, padH), CreditsSheet.dp(activity, padV));
+        TextView emptyTv = new TextView(activity);
+        emptyTv.setText(Translator.get(Keys.HiddenChatsEmpty));
+        emptyTv.setTextColor(p.textSecondary);
+        emptyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        emptyTv.setGravity(Gravity.CENTER);
+        emptyCard.addView(emptyTv, matchWrap());
+        return emptyCard;
+    }
+
+    private static LinearLayout buildHiddenChatRow(
+            Activity activity,
+            UiBottomSheet sheet,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            String title,
+            int unread,
+            long did,
+            Runnable onUnhide) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        int padH = UiSheetComponents.dp(activity, 14);
+        int padV = UiSheetComponents.dp(activity, 10);
+        row.setPadding(padH, padV, padH, padV);
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
+
+        TextView titleTv = new TextView(activity);
+        titleTv.setText(title);
+        titleTv.setTextColor(p.textPrimary);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+        titleTv.setTypeface(mediumTf);
+        titleTv.setSingleLine(true);
+        titleTv.setEllipsize(TextUtils.TruncateAt.END);
+        titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        row.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        if (unread > 0) {
+            TextView badge = new TextView(activity);
+            badge.setText(unread > 999 ? "999+" : String.valueOf(unread));
+            badge.setTextColor(p.tokens.onAccentText);
+            badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            badge.setTypeface(mediumTf);
+            badge.setPadding(UiSheetComponents.dp(activity, 8), UiSheetComponents.dp(activity, 2),
+                    UiSheetComponents.dp(activity, 8), UiSheetComponents.dp(activity, 2));
+            GradientDrawable bbg = new GradientDrawable();
+            bbg.setCornerRadius(UiSheetComponents.dp(activity, 10));
+            bbg.setColor(p.accentBlue);
+            badge.setBackground(bbg);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            blp.setMarginStart(UiSheetComponents.dp(activity, 8));
+            blp.setMarginEnd(UiSheetComponents.dp(activity, 6));
+            row.addView(badge, blp);
+        }
+
+        TextView unhideBtn = new TextView(activity);
+        unhideBtn.setText(Translator.get(Keys.HiddenChatsUnhideAction));
+        unhideBtn.setTextColor(p.tokens.dangerRed);
+        unhideBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        unhideBtn.setTypeface(mediumTf);
+        unhideBtn.setGravity(Gravity.CENTER);
+        unhideBtn.setMinimumWidth(UiSheetComponents.dp(activity, 40));
+        unhideBtn.setMinimumHeight(UiSheetComponents.dp(activity, 40));
+        unhideBtn.setPadding(UiSheetComponents.dp(activity, 10), UiSheetComponents.dp(activity, 8),
+                UiSheetComponents.dp(activity, 10), UiSheetComponents.dp(activity, 8));
+        unhideBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, UiSheetComponents.dp(activity, 10)));
+        UiDesign.attachPressScale(unhideBtn);
+        unhideBtn.setOnClickListener(v -> {
+            if (onUnhide != null) onUnhide.run();
+        });
+        LinearLayout.LayoutParams ulp = UiSheetComponents.wrapWrap();
+        ulp.setMarginStart(UiSheetComponents.dp(activity, 6));
+        row.addView(unhideBtn, ulp);
+
+        row.setOnClickListener(v -> {
+            sheet.dismiss();
+            ChatNotesHooks.openChat(activity, did);
+        });
+        return row;
+    }
+
+    private static void addSecurityControls(
+            Activity activity,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            LinearLayout secCard,
+            HiddenChatsConfig.State targetState,
+            Runnable onMutated,
+            Runnable[] refreshNotifChips,
+            Runnable[] refreshLockChips) {
+        secCard.addView(CreditsSheet.createSectionHeaderRow(
+                activity, p, mediumTf, Translator.get(Keys.HiddenChatsSecuritySection),
+                Color.rgb(139, 107, 255), UiDesign.ICON_GHOST));
+
+        addToggleRow(activity, p, rtl, secCard,
+                Keys.HiddenChatsBiometric, Keys.HiddenChatsBiometricDesc,
+                () -> targetState.biometricEnabled, v -> targetState.biometricEnabled = v, onMutated);
+
+        String[] notifLabels = {
+                Translator.get(Keys.HiddenChatsNotifSuppress),
+                Translator.get(Keys.HiddenChatsNotifMasked),
+                Translator.get(Keys.HiddenChatsNotifNormal)
+        };
+        refreshNotifChips[0] = addChipRow(activity, p, mediumTf, rtl, secCard,
+                Translator.get(Keys.HiddenChatsNotifModeTitle), notifLabels,
+                () -> targetState.notificationMode, idx -> {
+                    targetState.notificationMode = idx;
+                    if (onMutated != null) onMutated.run();
+                });
+
+        String[] lockLabels = {
+                Translator.get(Keys.HiddenChatsAutoLockNow), "30s", "1m", "5m"
+        };
+        refreshLockChips[0] = addChipRow(activity, p, mediumTf, rtl, secCard,
+                Translator.get(Keys.HiddenChatsAutoLockTitle), lockLabels,
+                () -> indexOfInt(HiddenChatsConfig.AUTO_LOCK_PRESETS, targetState.autoLockSeconds, 0),
+                idx -> {
+                    targetState.autoLockSeconds = HiddenChatsConfig.AUTO_LOCK_PRESETS[idx];
+                    if (onMutated != null) onMutated.run();
+                });
+
+        addToggleRow(activity, p, rtl, secCard,
+                Keys.HiddenChatsTriggerSearch, Keys.HiddenChatsTriggerSearchDesc,
+                () -> targetState.triggerSearchLongPress, v -> targetState.triggerSearchLongPress = v, onMutated);
+
+        addToggleRow(activity, p, rtl, secCard,
+                Keys.HiddenChatsTriggerTitle, Keys.HiddenChatsTriggerTitleDesc,
+                () -> targetState.triggerTitleLongPress, v -> targetState.triggerTitleLongPress = v, onMutated);
+
+        addToggleRow(activity, p, rtl, secCard,
+                Keys.HiddenChatsFlagSecure, Keys.HiddenChatsFlagSecureDesc,
+                () -> targetState.flagSecureEnabled, v -> targetState.flagSecureEnabled = v, onMutated);
+
+        addToggleRow(activity, p, rtl, secCard,
+                Keys.HiddenChatsStealthSettings, Keys.HiddenChatsStealthSettingsDesc,
+                () -> targetState.stealthHideSettingsEntry, v -> targetState.stealthHideSettingsEntry = v, onMutated);
+    }
+
+    private static void syncSheetFlagSecure(UiBottomSheet sheet, boolean enabled) {
+        if (sheet.dialog != null && sheet.dialog.getWindow() != null) {
+            if (enabled) {
+                sheet.dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            } else {
+                sheet.dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            }
         }
     }
 

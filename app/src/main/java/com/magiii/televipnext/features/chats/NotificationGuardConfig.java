@@ -144,4 +144,12 @@ public final class NotificationGuardConfig {
         if (cfg == null || !cfg.enabled || !cfg.ignoreMentionsInMuted) return false;
         return dialogId < 0L && isDialogMuted && isMentionOrReply;
     }
+
+    /**
+     * Pure-Java decision: Do Not Disturb suppresses notifications while always preserving
+     * Telegram's official {@code 777000} login code service messages.
+     */
+    public static boolean shouldSuppressUnderDnd(boolean dndActive, long dialogId) {
+        return dndActive && dialogId != TELEGRAM_SERVICE_UID;
+    }
 }

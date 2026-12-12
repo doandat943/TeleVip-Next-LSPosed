@@ -2,6 +2,9 @@ package com.magiii.televipnext.features.chats;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Typeface;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import com.google.gson.stream.JsonWriter;
@@ -15,9 +18,12 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.messages.MessageStorage;
-import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.settings.ui.UiBottomSheet;
+import com.magiii.televipnext.settings.ui.UiDesign;
+import com.magiii.televipnext.settings.ui.UiSheetComponents;
 import com.magiii.televipnext.utils.DownloadsFileWriter;
 import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.messenger.DispatchQueue;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
@@ -27,7 +33,6 @@ import com.magiii.televipnext.virtuals.sqlite.SQLiteDatabase;
 import com.magiii.televipnext.virtuals.tgnet.NativeByteBuffer;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.virtuals.ui.ChatActivity;
-import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -36,14 +41,15 @@ import java.io.OutputStreamWriter;
 import java.io.StringWriter;
 import java.io.Writer;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -59,6 +65,7 @@ public final class ChatHistoryExporter {
 
     public static final String FORMAT_ID = "televipnext_chat_export";
     public static final int MAX_LOCAL_EXPORT_MESSAGES = 50_000;
+    public static final int[] EXPORT_LIMIT_PRESETS = {100, 500, 2000, MAX_LOCAL_EXPORT_MESSAGES};
     private static final long STORAGE_QUERY_TIMEOUT_SEC = 30L;
     private static final int STREAM_BUF_CHARS = 16 * 1024;
 
@@ -112,21 +119,93 @@ public final class ChatHistoryExporter {
             });
             return;
         }
+        final long topicId = ca.getTopicId();
         final String chatTitle = resolveDialogTitle(account, dialogId);
+        showExportPickerSheet(activity, account, dialogId, topicId, chatTitle);
+    }
+
+    private static void showExportPickerSheet(
+            Activity activity,
+            int account,
+            long dialogId,
+            long topicId,
+            String chatTitle) {
+        try {
+            UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
+            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            boolean rtl = Translator.isRtl();
+            String subtitle = topicId > 0L ? (chatTitle + " \u00B7 #" + topicId) : chatTitle;
+            UiBottomSheet sheet = UiBottomSheet.create(
+                    activity, p, mediumTf, Translator.get(Keys.ExportChatHistory), subtitle, 0.72f, 520);
+
+            LinearLayout optionsCard = UiSheetComponents.createCard(activity, p);
+            final int[] selIdx = {2}; // default: 2,000 latest messages
+            final boolean[] topicOnly = {topicId > 0L};
+            String[] limitLabels = {
+                    "100",
+                    "500",
+                    "2,000",
+                    Translator.get(Keys.ExportChatHistoryLimitAll)
+            };
+            UiSheetComponents.addChipSelectorRow(
+                    activity, p, mediumTf, rtl, optionsCard,
+                    Translator.get(Keys.ExportChatHistoryLimitLabel),
+                    limitLabels,
+                    () -> selIdx[0],
+                    idx -> selIdx[0] = idx,
+                    false);
+            if (topicId > 0L) {
+                UiSheetComponents.addToggleRow(
+                        activity, p, null, rtl, optionsCard,
+                        Translator.get(Keys.ExportChatHistoryTopicOnly),
+                        null,
+                        () -> topicOnly[0],
+                        v -> topicOnly[0] = v,
+                        null,
+                        true);
+            }
+            sheet.content.addView(optionsCard, UiSheetComponents.matchWrap());
+
+            TextView startBtn = UiSheetComponents.createActionButton(
+                    activity, p, mediumTf,
+                    Translator.get(Keys.ExportChatHistoryStart),
+                    UiSheetComponents.BUTTON_PRIMARY);
+            startBtn.setOnClickListener(v -> {
+                sheet.dismiss();
+                long chosenTopicId = (topicId > 0L && topicOnly[0]) ? topicId : 0L;
+                int limit = EXPORT_LIMIT_PRESETS[selIdx[0]];
+                runExportAsync(activity, account, dialogId, chosenTopicId, chatTitle, limit);
+            });
+            sheet.content.addView(startBtn, UiSheetComponents.topMarginLp(activity, 12));
+            sheet.present(p.light);
+        } catch (Throwable t) {
+            Logger.e(t);
+            runExportAsync(activity, account, dialogId, topicId, chatTitle, EXPORT_LIMIT_PRESETS[2]);
+        }
+    }
+
+    private static void runExportAsync(
+            Activity activity,
+            int account,
+            long dialogId,
+            long topicId,
+            String chatTitle,
+            int maxMessages) {
         final Context appCtx = activity.getApplicationContext();
         final WeakReference<Activity> activityRef = new WeakReference<>(activity);
+        final String effectiveTitle = topicId > 0L ? (chatTitle + " (Topic #" + topicId + ")") : chatTitle;
 
         Toast.makeText(activity, Translator.get(Keys.ExportChatHistoryWorking), Toast.LENGTH_SHORT).show();
 
         MessageStorage.getStorage().post(() -> {
             try {
-                List<ExportedMessage> messages = readLocalDialogMessages(account, dialogId);
+                List<ExportedMessage> messages = readLocalDialogMessages(account, dialogId, topicId, maxMessages);
                 if (messages.isEmpty()) {
                     showExportToast(activityRef, appCtx, Translator.get(Keys.ExportChatHistoryEmpty), Toast.LENGTH_SHORT);
                     return;
                 }
-                String fileName = buildArchiveFileName(chatTitle, dialogId, System.currentTimeMillis());
-                String savedTarget = writeZipToDownloads(appCtx, fileName, chatTitle, dialogId, messages);
+                String fileName = buildArchiveFileName(effectiveTitle, dialogId, System.currentTimeMillis());
+                String savedTarget = writeZipToDownloads(appCtx, fileName, effectiveTitle, dialogId, messages);
                 if (savedTarget != null) {
                     String msg = String.format(Locale.getDefault(),
                             Translator.get(Keys.ExportChatHistorySuccess), messages.size(), savedTarget);
@@ -152,7 +231,27 @@ public final class ChatHistoryExporter {
         });
     }
 
-    private static List<ExportedMessage> readLocalDialogMessages(int account, long dialogId) {
+    public static int clampExportLimit(int requested) {
+        if (requested <= 0 || requested > MAX_LOCAL_EXPORT_MESSAGES) {
+            return MAX_LOCAL_EXPORT_MESSAGES;
+        }
+        return requested;
+    }
+
+    public static String buildSelectMessagesSql(String table, long dialogId, int limit) {
+        return "SELECT data, mid, date, out FROM " + table + " WHERE uid = " + dialogId
+                + " ORDER BY date DESC, mid DESC LIMIT " + clampExportLimit(limit);
+    }
+
+    public static boolean matchesTopicId(
+            int msgId, int replyToTopId, int replyToMsgId, boolean forumTopic, long topicId) {
+        if (topicId <= 0L || msgId == topicId) return true;
+        if (replyToTopId > 0) return replyToTopId == topicId;
+        return forumTopic && replyToMsgId == topicId;
+    }
+
+    private static List<ExportedMessage> readLocalDialogMessages(
+            int account, long dialogId, long topicId, int maxMessages) {
         final MessagesStorage ms = MessagesStorage.getInstance(account);
         final MessagesController mc = MessagesController.getInstance(account);
         if (ms == null) return Collections.emptyList();
@@ -162,59 +261,92 @@ public final class ChatHistoryExporter {
             return Collections.emptyList();
         }
 
+        final int targetLimit = clampExportLimit(maxMessages);
+        final int scanLimit = topicId > 0L ? MAX_LOCAL_EXPORT_MESSAGES : targetLimit;
         final Object outLock = new Object();
         final List<ExportedMessage> out = new ArrayList<>();
         final CountDownLatch latch = new CountDownLatch(1);
 
         // Always execute Telegram MessagesStorage SQLite queries on Telegram's own storageQueue
         storageQueue.postRunnable(() -> {
-            SQLiteCursor cursor = null;
+            Set<Integer> seenMids = new HashSet<>();
+            String[] tables = topicId > 0L
+                    ? new String[]{"messages_topics", "messages_v2"}
+                    : new String[]{"messages_v2", "messages_topics"};
             try {
                 SQLiteDatabase db = ms.getDatabase();
                 if (db == null) return;
-                String query = "SELECT data, mid, date, out FROM messages_v2 WHERE uid = " + dialogId
-                        + " ORDER BY date ASC, mid ASC LIMIT " + MAX_LOCAL_EXPORT_MESSAGES;
-                cursor = db.queryFinalized(query, new Object[]{});
-                if (cursor == null) return;
-                while (cursor.next()) {
-                    NativeByteBuffer data = null;
-                    try {
-                        data = cursor.byteBufferValue(0);
-                        int mid = cursor.intValue(1);
-                        int date = cursor.intValue(2);
-                        boolean isOut = cursor.intValue(3) != 0;
-                        if (data == null || data.nativeByteBuffer == null) continue;
-                        int ctor = data.readInt32(false);
-                        TLRPC.Message msg = TLRPC.Message.TLdeserialize(data, ctor, false);
-                        if (msg == null || msg.get_Message() == null) continue;
-
-                        Object raw = msg.get_Message();
-                        String text = MappedReflect.getString(raw, "TLRPC$Message", "message");
-                        long senderId = extractSenderId(raw);
-                        String senderName = resolveSenderName(mc, senderId, isOut);
-                        boolean deleted = (msg.getFlags() & ShowDeletedMessages.FLAG_DELETED) != 0;
-                        String mediaLabel = extractMediaLabel(raw);
-                        if ((text == null || text.isEmpty()) && mediaLabel.isEmpty()) {
-                            continue;
+                for (String table : tables) {
+                    synchronized (outLock) {
+                        if (out.size() >= targetLimit || (topicId <= 0L && !out.isEmpty())) {
+                            break;
                         }
-                        ExportedMessage item = new ExportedMessage(
-                                mid, senderId, senderName, date, text, mediaLabel, isOut, deleted);
-                        synchronized (outLock) {
-                            out.add(item);
+                    }
+                    SQLiteCursor cursor = null;
+                    try {
+                        String query = buildSelectMessagesSql(table, dialogId, scanLimit);
+                        cursor = db.queryFinalized(query, new Object[]{});
+                        if (cursor == null) continue;
+                        while (cursor.next()) {
+                            NativeByteBuffer data = null;
+                            try {
+                                data = cursor.byteBufferValue(0);
+                                int mid = cursor.intValue(1);
+                                int date = cursor.intValue(2);
+                                boolean isOut = cursor.intValue(3) != 0;
+                                if (!seenMids.add(mid)) continue;
+                                if (data == null || data.nativeByteBuffer == null) continue;
+                                data.position(0);
+                                int ctor = data.readInt32(false);
+                                TLRPC.Message msg = TLRPC.Message.TLdeserialize(data, ctor, false);
+                                if (msg == null || msg.get_Message() == null) continue;
+
+                                Object raw = msg.get_Message();
+                                if (topicId > 0L) {
+                                    Object replyTo = MappedReflect.getObject(raw, "TLRPC$Message", "reply_to");
+                                    int replyTop = replyTo != null
+                                            ? MappedReflect.getInt(replyTo, "TLRPC$MessageReplyHeader", "reply_to_top_id", 0) : 0;
+                                    int replyMsg = replyTo != null
+                                            ? MappedReflect.getInt(replyTo, "TLRPC$MessageReplyHeader", "reply_to_msg_id", 0) : 0;
+                                    boolean forumTopic = replyTo != null
+                                            && MappedReflect.getBoolean(replyTo, "TLRPC$MessageReplyHeader", "forum_topic", false);
+                                    if (!matchesTopicId(mid, replyTop, replyMsg, forumTopic, topicId)) {
+                                        continue;
+                                    }
+                                }
+                                String text = MappedReflect.getString(raw, "TLRPC$Message", "message");
+                                long senderId = extractSenderId(raw);
+                                String senderName = resolveSenderName(mc, senderId, isOut);
+                                boolean deleted = (msg.getFlags() & ShowDeletedMessages.FLAG_DELETED) != 0;
+                                String mediaLabel = extractMediaLabel(raw);
+                                if ((text == null || text.isEmpty()) && mediaLabel.isEmpty()) {
+                                    continue;
+                                }
+                                ExportedMessage item = new ExportedMessage(
+                                        mid, senderId, senderName, date, text, mediaLabel, isOut, deleted);
+                                synchronized (outLock) {
+                                    out.add(item);
+                                    if (out.size() >= targetLimit) {
+                                        break;
+                                    }
+                                }
+                            } catch (Throwable ignored) {
+                            } finally {
+                                if (data != null) {
+                                    try { data.reuse(); } catch (Throwable ignored) {}
+                                }
+                            }
                         }
                     } catch (Throwable ignored) {
                     } finally {
-                        if (data != null) {
-                            try { data.reuse(); } catch (Throwable ignored) {}
+                        if (cursor != null) {
+                            try { cursor.dispose(); } catch (Throwable ignored) {}
                         }
                     }
                 }
             } catch (Throwable t) {
                 Logger.e(t);
             } finally {
-                if (cursor != null) {
-                    try { cursor.dispose(); } catch (Throwable ignored) {}
-                }
                 latch.countDown();
             }
         });
@@ -226,9 +358,13 @@ public final class ChatHistoryExporter {
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
         }
+        List<ExportedMessage> result;
         synchronized (outLock) {
-            return new ArrayList<>(out);
+            result = new ArrayList<>(out);
         }
+        // Reverse DESC latest-N rows into chronological (oldest -> newest) order
+        Collections.reverse(result);
+        return result;
     }
 
     private static long extractSenderId(Object rawMsg) {

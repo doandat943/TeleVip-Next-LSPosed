@@ -15,6 +15,7 @@ import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.ui.UiDialog;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -125,12 +126,20 @@ public final class CallPeerInfoHook {
         }
 
         String lower = debugString.toLowerCase(Locale.ROOT);
-        boolean isP2p = (lower.contains("p2p") && !lower.contains("p2p: false") && !lower.contains("p2p=false"))
-                || lower.contains("peer_reflexive")
-                || lower.contains("direct")
-                || (lower.contains("prflx") || lower.contains("srflx"));
-        if (lower.contains("relay") && !lower.contains("direct") && !lower.contains("prflx")) {
+        boolean isP2p;
+        if (lower.contains("p2p: true") || lower.contains("p2p=true")) {
+            isP2p = true;
+        } else if (lower.contains("p2p: false") || lower.contains("p2p=false")) {
             isP2p = false;
+        } else {
+            isP2p = lower.contains("p2p")
+                    || lower.contains("peer_reflexive")
+                    || lower.contains("direct")
+                    || lower.contains("prflx")
+                    || lower.contains("srflx");
+            if (lower.contains("relay") && !lower.contains("direct") && !lower.contains("prflx")) {
+                isP2p = false;
+            }
         }
 
         Set<String> seen = new LinkedHashSet<>();
@@ -191,10 +200,14 @@ public final class CallPeerInfoHook {
     }
 
     private static Method findGetDebugStringMethod(Class<?> voipCls) {
-        Method m = ReflectHelper.findMethodExactIfExists(voipCls, "getDebugString");
-        if (m != null && m.getReturnType() == String.class) {
-            m.setAccessible(true);
-            return m;
+        String mapped = Obfuscate.getMethodName("VoIPService", "getDebugString");
+        for (String name : new String[]{mapped, "getDebugString"}) {
+            if (name == null || name.isEmpty()) continue;
+            Method m = ReflectHelper.findMethodExactIfExists(voipCls, name);
+            if (m != null && m.getReturnType() == String.class) {
+                m.setAccessible(true);
+                return m;
+            }
         }
         return null;
     }

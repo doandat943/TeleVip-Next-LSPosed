@@ -20,6 +20,7 @@ public final class AutoReplyConfig {
     public static final class State {
         public boolean enabled = false;
         public String replyText = DEFAULT_REPLY_TEXT;
+        public String keywordFilter = "";
         public int cooldownMinutes = DEFAULT_COOLDOWN_MINUTES;
         public boolean privateChatsOnly = true;
         public boolean ignoreBots = true;
@@ -29,6 +30,7 @@ public final class AutoReplyConfig {
             State c = new State();
             c.enabled = this.enabled;
             c.replyText = this.replyText;
+            c.keywordFilter = this.keywordFilter != null ? this.keywordFilter : "";
             c.cooldownMinutes = this.cooldownMinutes;
             c.privateChatsOnly = this.privateChatsOnly;
             c.ignoreBots = this.ignoreBots;
@@ -95,11 +97,27 @@ public final class AutoReplyConfig {
         return true;
     }
 
+    /**
+     * Evaluates incoming message content against service-message suppression, anti-ping-pong
+     * self-reply matching, and optional CSV keyword filters (including {@code -word} exclusions).
+     */
+    public static boolean matchesIncomingMessage(State s, String incomingText, boolean isServiceMessage) {
+        if (s == null || !s.enabled || isServiceMessage) return false;
+        if (incomingText != null && s.replyText != null) {
+            String trimmedReply = s.replyText.trim();
+            if (!trimmedReply.isEmpty() && incomingText.trim().equalsIgnoreCase(trimmedReply)) {
+                return false;
+            }
+        }
+        return AutoForwardConfig.matchesKeywordFilter(incomingText, s.keywordFilter);
+    }
+
     public static String serialize(State s) {
         if (s == null) s = new State();
         JsonObject o = new JsonObject();
         o.addProperty("enabled", s.enabled);
         o.addProperty("replyText", s.replyText != null ? s.replyText : "");
+        o.addProperty("keywordFilter", s.keywordFilter != null ? s.keywordFilter : "");
         o.addProperty("cooldownMinutes", Math.max(1, Math.min(1440, s.cooldownMinutes)));
         o.addProperty("privateChatsOnly", s.privateChatsOnly);
         o.addProperty("ignoreBots", s.ignoreBots);
@@ -120,6 +138,7 @@ public final class AutoReplyConfig {
         if (o == null) return s;
         s.enabled = JsonConfigStore.optBool(o, "enabled", false);
         s.replyText = JsonConfigStore.optString(o, "replyText", DEFAULT_REPLY_TEXT);
+        s.keywordFilter = JsonConfigStore.optString(o, "keywordFilter", "");
         s.cooldownMinutes = Math.max(1, Math.min(1440, JsonConfigStore.optInt(o, "cooldownMinutes", DEFAULT_COOLDOWN_MINUTES)));
         s.privateChatsOnly = JsonConfigStore.optBool(o, "privateChatsOnly", true);
         s.ignoreBots = JsonConfigStore.optBool(o, "ignoreBots", true);

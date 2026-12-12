@@ -59,6 +59,45 @@ public class ChatActivity {
         return com.magiii.televipnext.virtuals.messenger.UserConfig.getSelectedAccount();
     }
 
+    public long getTopicId() {
+        if (chatActivity == null) return 0L;
+        try {
+            String mapped = Obfuscate.getMethodName("ChatActivity", "getTopicId");
+            for (String mName : new String[]{mapped, "getTopicId"}) {
+                if (mName == null || mName.isEmpty()) continue;
+                Method m = ReflectHelper.findMethodInHierarchy(chatActivity.getClass(), mName);
+                if (m != null && m.getParameterCount() == 0) {
+                    m.setAccessible(true);
+                    Object r = m.invoke(chatActivity);
+                    if (r instanceof Number) {
+                        long v = ((Number) r).longValue();
+                        if (v > 0L) return v;
+                    }
+                }
+            }
+            String topicFld = Obfuscate.getFieldName("ChatActivity", "topic_id");
+            for (String fName : new String[]{topicFld, "topic_id"}) {
+                if (fName == null || fName.isEmpty()) continue;
+                if (ReflectHelper.findFieldIfExists(chatActivity.getClass(), fName) != null) {
+                    long v = ReflectHelper.getLongField(chatActivity, fName);
+                    if (v > 0L) return v;
+                }
+            }
+            String threadFld = Obfuscate.getFieldName("ChatActivity", "threadMessageObject");
+            for (String fName : new String[]{threadFld, "threadMessageObject"}) {
+                if (fName == null || fName.isEmpty()) continue;
+                if (ReflectHelper.findFieldIfExists(chatActivity.getClass(), fName) != null) {
+                    Object mo = ReflectHelper.getObjectField(chatActivity, fName);
+                    if (mo != null) {
+                        int tid = new MessageObject(mo).getMessageOwner().getId();
+                        if (tid > 0) return tid;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return 0L;
+    }
+
     public View getPinnedMessageView() {
         return (View) ReflectHelper.getObjectField(chatActivity, Obfuscate.getFieldName("ChatActivity", "pinnedMessageView"));
     }

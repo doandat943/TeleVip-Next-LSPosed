@@ -7,9 +7,15 @@ import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.language.Keys;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -195,21 +201,82 @@ public final class AutoForwardConfig {
             if (r.sourceDialogId != sourceDialogId) continue;
             if (r.targetDialogId == 0L || r.targetDialogId == sourceDialogId) continue;
             if (r.mediaOnly && !hasMedia) continue;
-            if (r.keywordFilter != null && !r.keywordFilter.trim().isEmpty()) {
-                if (!matchesAnyKeyword(lowerText, r.keywordFilter)) continue;
-            }
+            if (!matchesKeywordFilter(text, r.keywordFilter)) continue;
             matched.add(r);
         }
         return matched;
     }
 
-    private static boolean matchesAnyKeyword(String lowerText, String csvKeywords) {
-        if (lowerText.isEmpty()) return false;
+    /**
+     * Evaluates comma-separated keyword filters supporting both positive terms ({@code release})
+     * and {@code -word} exclusions ({@code -ad, -promo}). Blank filter matches everything.
+     */
+    public static boolean matchesKeywordFilter(String text, String csvKeywords) {
+        if (csvKeywords == null || csvKeywords.trim().isEmpty()) return true;
+        List<String> inclusions = new ArrayList<>();
+        List<String> exclusions = new ArrayList<>();
         String[] parts = csvKeywords.split(",");
         for (String p : parts) {
-            String kw = p.trim().toLowerCase(Locale.ROOT);
-            if (!kw.isEmpty() && lowerText.contains(kw)) {
+            String tok = p.trim().toLowerCase(Locale.ROOT);
+            if (tok.isEmpty()) continue;
+            if (tok.startsWith("-") && tok.length() > 1) {
+                String ex = tok.substring(1).trim();
+                if (!ex.isEmpty()) exclusions.add(ex);
+            } else if (!"-".equals(tok)) {
+                inclusions.add(tok);
+            }
+        }
+        String lowerText = text != null ? text.toLowerCase(Locale.ROOT) : "";
+        for (String ex : exclusions) {
+            if (lowerText.contains(ex)) return false;
+        }
+        if (inclusions.isEmpty()) return true;
+        if (lowerText.isEmpty()) return false;
+        for (String inc : inclusions) {
+            if (lowerText.contains(inc)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Detects 1-hop and N-hop forwarding cycles ({@code A -> B -> ... -> A}) before saving a rule.
+     */
+    public static boolean wouldCreateCycle(List<Rule> existingRules, Rule candidate, Rule editingExisting) {
+        if (candidate == null || candidate.sourceDialogId == 0L || candidate.targetDialogId == 0L) {
+            return false;
+        }
+        if (candidate.sourceDialogId == candidate.targetDialogId) {
+            return true;
+        }
+        Map<Long, List<Long>> adj = new HashMap<>();
+        String editId = editingExisting != null ? editingExisting.id : null;
+        if (existingRules != null) {
+            for (Rule r : existingRules) {
+                if (r == null || !r.enabled || r.sourceDialogId == 0L || r.targetDialogId == 0L) continue;
+                if (editingExisting != null && (r == editingExisting
+                        || (editId != null && !editId.isEmpty() && editId.equals(r.id)))) {
+                    continue;
+                }
+                adj.computeIfAbsent(r.sourceDialogId, k -> new ArrayList<>()).add(r.targetDialogId);
+            }
+        }
+        adj.computeIfAbsent(candidate.sourceDialogId, k -> new ArrayList<>()).add(candidate.targetDialogId);
+
+        Set<Long> visited = new HashSet<>();
+        Deque<Long> queue = new ArrayDeque<>();
+        queue.add(candidate.targetDialogId);
+        visited.add(candidate.targetDialogId);
+        while (!queue.isEmpty()) {
+            long cur = queue.poll();
+            if (cur == candidate.sourceDialogId) {
                 return true;
+            }
+            List<Long> nexts = adj.get(cur);
+            if (nexts == null) continue;
+            for (long nxt : nexts) {
+                if (visited.add(nxt)) {
+                    queue.add(nxt);
+                }
             }
         }
         return false;

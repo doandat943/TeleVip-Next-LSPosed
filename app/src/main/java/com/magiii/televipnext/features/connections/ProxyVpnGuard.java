@@ -19,6 +19,11 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * Automatically pauses Telegram's MTProto/SOCKS proxy while an Android system VPN is connected
@@ -31,6 +36,11 @@ public final class ProxyVpnGuard {
         PAUSE_PROXY,
         RESTORE_PROXY
     }
+
+    private static final String RUNTIME_PREFS = "televipnext_runtime";
+    private static final String KEY_PAUSED_BY_VPN = "proxy_paused_by_vpn";
+    private static final Set<Network> ACTIVE_VPN_NETWORKS =
+            Collections.synchronizedSet(new HashSet<>());
 
     private static volatile boolean initialized = false;
     private static volatile boolean pausedByVpn = false;
@@ -67,6 +77,7 @@ public final class ProxyVpnGuard {
                 initialized = false;
                 return;
             }
+            pausedByVpn = readPersistedPausedByVpn(ctx);
             ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
             if (cm == null) return;
 
@@ -79,11 +90,17 @@ public final class ProxyVpnGuard {
             cm.registerNetworkCallback(req, new ConnectivityManager.NetworkCallback() {
                 @Override
                 public void onAvailable(Network network) {
+                    if (network != null) {
+                        ACTIVE_VPN_NETWORKS.add(network);
+                    }
                     reconcileVpnState(true);
                 }
 
                 @Override
                 public void onLost(Network network) {
+                    if (network != null) {
+                        ACTIVE_VPN_NETWORKS.remove(network);
+                    }
                     reconcileVpnState(isAnyVpnActive(cm));
                 }
             });
@@ -110,14 +127,38 @@ public final class ProxyVpnGuard {
             Transition tr = computeTransition(isEnabled(), vpnActive, curProxy, pausedByVpn);
             if (tr == Transition.PAUSE_PROXY) {
                 pausedByVpn = true;
+                writePersistedPausedByVpn(true);
                 applyProxyEnabled(false);
             } else if (tr == Transition.RESTORE_PROXY) {
                 pausedByVpn = false;
+                writePersistedPausedByVpn(false);
                 applyProxyEnabled(true);
             }
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static boolean readPersistedPausedByVpn(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            return ctx.getSharedPreferences(RUNTIME_PREFS, Context.MODE_PRIVATE)
+                    .getBoolean(KEY_PAUSED_BY_VPN, false);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void writePersistedPausedByVpn(boolean paused) {
+        try {
+            Context ctx = ApplicationLoaderHook.getApplicationContext();
+            if (ctx != null) {
+                ctx.getSharedPreferences(RUNTIME_PREFS, Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean(KEY_PAUSED_BY_VPN, paused)
+                        .apply();
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static boolean isAnyVpnActive(ConnectivityManager cm) {
@@ -128,6 +169,18 @@ public final class ProxyVpnGuard {
                 if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
                     return true;
                 }
+            }
+            List<Network> tracked;
+            synchronized (ACTIVE_VPN_NETWORKS) {
+                tracked = new ArrayList<>(ACTIVE_VPN_NETWORKS);
+            }
+            for (Network n : tracked) {
+                if (n == null) continue;
+                NetworkCapabilities caps = cm.getNetworkCapabilities(n);
+                if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                    return true;
+                }
+                ACTIVE_VPN_NETWORKS.remove(n);
             }
         } catch (Throwable ignored) {}
         return false;

@@ -62,5 +62,15 @@ public class Wave3FeaturesTest {
         assertFalse(AutoReplyConfig.shouldAutoReply(s, 999L, 111L, false, false, 0L, now)); // excluded
         assertFalse(AutoReplyConfig.shouldAutoReply(s, 12345L, 111L, false, false, now - 10 * 60_000L, now)); // within 30m
         assertTrue(AutoReplyConfig.shouldAutoReply(s, 12345L, 111L, false, false, now - 31 * 60_000L, now)); // expired
+
+        // Smart message matching: service skip, anti-ping-pong, and CSV keyword + -word exclusions
+        s.keywordFilter = "urgent, -spam";
+        assertFalse(AutoReplyConfig.matchesIncomingMessage(s, "urgent ping", true)); // service msg skipped
+        assertFalse(AutoReplyConfig.matchesIncomingMessage(s, "  AWAY RIGHT NOW ", false)); // ping-pong skipped
+        assertFalse(AutoReplyConfig.matchesIncomingMessage(s, "urgent spam alert", false)); // excluded keyword
+        assertTrue(AutoReplyConfig.matchesIncomingMessage(s, "Need urgent help", false));
+
+        AutoReplyConfig.State roundTrip = AutoReplyConfig.deserialize(AutoReplyConfig.serialize(s));
+        assertEquals("urgent, -spam", roundTrip.keywordFilter);
     }
 }

@@ -82,4 +82,21 @@ public class ChatHistoryExporterTest {
         assertTrue(zipName.startsWith("TeleVipNext_Dev_Chat_"));
         assertTrue(zipName.endsWith(".zip"));
     }
+
+    @Test
+    public void buildsDescendingLatestSqlAndFiltersForumTopicsCleanly() {
+        String sql = ChatHistoryExporter.buildSelectMessagesSql("messages_v2", -100555L, 500);
+        assertEquals("SELECT data, mid, date, out FROM messages_v2 WHERE uid = -100555 ORDER BY date DESC, mid DESC LIMIT 500", sql);
+
+        String clampedSql = ChatHistoryExporter.buildSelectMessagesSql("messages_topics", 42L, 999999);
+        assertTrue(clampedSql.endsWith("LIMIT " + ChatHistoryExporter.MAX_LOCAL_EXPORT_MESSAGES));
+
+        // Topic matching rules
+        assertTrue(ChatHistoryExporter.matchesTopicId(120, 0, 0, false, 0L));
+        assertTrue(ChatHistoryExporter.matchesTopicId(77, 0, 0, false, 77L));
+        assertTrue(ChatHistoryExporter.matchesTopicId(150, 77, 149, true, 77L));
+        assertTrue(ChatHistoryExporter.matchesTopicId(151, 0, 77, true, 77L));
+        assertFalse(ChatHistoryExporter.matchesTopicId(152, 0, 77, false, 77L));
+        assertFalse(ChatHistoryExporter.matchesTopicId(153, 88, 77, true, 77L));
+    }
 }

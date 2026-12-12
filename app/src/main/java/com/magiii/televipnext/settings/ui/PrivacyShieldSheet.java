@@ -9,12 +9,18 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.privacy.PrivacyShieldHooks;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.virtuals.tgnet.TLRPC;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Bottom sheet for configuring TeleVip Next's Privacy Shield &amp; Anti-Telemetry suite.
@@ -168,11 +174,24 @@ final class PrivacyShieldSheet {
                 hp.bottomMargin = UiSheetComponents.dp(activity, 4);
                 powerHint.setLayoutParams(hp);
             }
+            List<AccountSlotInfo> slotsToRender = new ArrayList<>();
             for (int slot = 0; slot < 4; slot++) {
-                final int accountSlot = slot;
+                AccountSlotInfo info = resolveAccountSlotInfo(slot);
+                if (info.active || ((state.pausedAccountMask & (1 << slot)) != 0)) {
+                    slotsToRender.add(info);
+                }
+            }
+            if (slotsToRender.isEmpty()) {
+                for (int slot = 0; slot < 4; slot++) {
+                    String slotLabel = Translator.get(Keys.PrivacyShieldAccountSlot, String.valueOf(slot + 1));
+                    slotsToRender.add(new AccountSlotInfo(slot, false, slotLabel, null));
+                }
+            }
+            for (AccountSlotInfo slotInfo : slotsToRender) {
+                final int accountSlot = slotInfo.slot;
                 UiSheetComponents.addToggleRow(activity, p, null, rtl, safetyCard,
-                        Translator.get(Keys.PrivacyShieldAccountSlot, String.valueOf(slot + 1)),
-                        null,
+                        slotInfo.title,
+                        slotInfo.subtitle,
                         () -> (state.pausedAccountMask & (1 << accountSlot)) != 0,
                         v -> {
                             if (v) ensureMasterEnabled.run();
@@ -256,5 +275,47 @@ final class PrivacyShieldSheet {
             builder.setNeutralButton(Translator.get(Keys.ClearAction), confirmClear);
         }
         builder.show();
+    }
+
+    private static final class AccountSlotInfo {
+        final int slot;
+        final boolean active;
+        final String title;
+        final String subtitle;
+
+        AccountSlotInfo(int slot, boolean active, String title, String subtitle) {
+            this.slot = slot;
+            this.active = active;
+            this.title = title;
+            this.subtitle = subtitle;
+        }
+    }
+
+    private static AccountSlotInfo resolveAccountSlotInfo(int slot) {
+        String slotLabel = Translator.get(Keys.PrivacyShieldAccountSlot, String.valueOf(slot + 1));
+        try {
+            UserConfig uc = UserConfig.getInstance(slot);
+            if (uc.getUserConfig() == null || uc.getClientUserId() <= 0L) {
+                return new AccountSlotInfo(slot, false, slotLabel, null);
+            }
+            TLRPC.User user = uc.getCurrentUser();
+            Object rawUser = user.getUser();
+            String first = rawUser != null ? MappedReflect.getString(rawUser, "TLRPC$User", "first_name") : null;
+            String last = rawUser != null ? MappedReflect.getString(rawUser, "TLRPC$User", "last_name") : null;
+            String username = rawUser != null ? MappedReflect.getString(rawUser, "TLRPC$User", "username") : null;
+            String displayName = ((first != null ? first : "") + " " + (last != null ? last : "")).trim();
+            String handle = (username != null && !username.isEmpty()) ? ("@" + username) : "";
+
+            String title = !displayName.isEmpty() ? displayName : (!handle.isEmpty() ? handle : slotLabel);
+            String subtitle;
+            if (!displayName.isEmpty()) {
+                subtitle = !handle.isEmpty() ? (slotLabel + " \u00B7 " + handle) : slotLabel;
+            } else {
+                subtitle = !handle.isEmpty() ? slotLabel : null;
+            }
+            return new AccountSlotInfo(slot, true, title, subtitle);
+        } catch (Throwable ignored) {
+            return new AccountSlotInfo(slot, false, slotLabel, null);
+        }
     }
 }

@@ -16,10 +16,9 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Hooks {@code NotificationsController#processNewMessages} to send an automatic Out-of-Office
@@ -27,10 +26,17 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class AutoReplyHooks {
 
+    private static final int MAX_COOLDOWN_CACHE = 512;
+
     private static final class MainHandlerHolder {
         static final Handler INSTANCE = new Handler(Looper.getMainLooper());
     }
-    private static final Map<String, Long> LAST_REPLY_MS = new ConcurrentHashMap<>();
+    private static final Map<String, Long> LAST_REPLY_MS = new LinkedHashMap<String, Long>(64, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
+            return size() > MAX_COOLDOWN_CACHE;
+        }
+    };
     private static volatile boolean initialized = false;
 
     private AutoReplyHooks() {}
@@ -68,13 +74,26 @@ public final class AutoReplyHooks {
                                 int msgDateSec = MappedReflect.getInt(owner, "TLRPC$Message", "date", 0);
                                 if (msgDateSec > 0 && Math.abs((now / 1000L) - msgDateSec) > 90L) continue;
 
+                                boolean isService = MappedReflect.getObject(owner, "TLRPC$Message", "action") != null
+                                        || owner.getClass().getSimpleName().contains("MessageService");
+                                String incomingText = MappedReflect.getString(owner, "TLRPC$Message", "message");
+                                if (!AutoReplyConfig.matchesIncomingMessage(cfg, incomingText, isService)) {
+                                    continue;
+                                }
+
                                 boolean isBot = dialogId > 0L && isBotUser(account, dialogId);
                                 String key = account + ":" + dialogId;
-                                long lastTs = LAST_REPLY_MS.getOrDefault(key, 0L);
+                                long lastTs;
+                                synchronized (LAST_REPLY_MS) {
+                                    Long val = LAST_REPLY_MS.get(key);
+                                    lastTs = val != null ? val : 0L;
+                                }
                                 if (!AutoReplyConfig.shouldAutoReply(cfg, dialogId, selfId, isOut, isBot, lastTs, now)) {
                                     continue;
                                 }
-                                LAST_REPLY_MS.put(key, now);
+                                synchronized (LAST_REPLY_MS) {
+                                    LAST_REPLY_MS.put(key, now);
+                                }
                                 final String reply = cfg.replyText.trim();
                                 final int fAcc = account;
                                 final long fDid = dialogId;

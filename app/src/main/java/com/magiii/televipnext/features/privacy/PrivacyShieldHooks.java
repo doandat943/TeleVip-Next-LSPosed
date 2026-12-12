@@ -424,7 +424,7 @@ public final class PrivacyShieldHooks {
         } catch (Throwable ignored) {}
     }
 
-    static boolean isDuressActive() {
+    public static boolean isDuressActive() {
         return duressSessionActive;
     }
 

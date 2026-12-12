@@ -4,8 +4,8 @@ import org.junit.Test;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -100,15 +100,45 @@ public class NotificationAndAutoForwardTest {
     }
 
     @Test
-    public void notificationGuardReleasesCountDownLatchOnCancel() {
-        CountDownLatch latch = new CountDownLatch(1);
-        Object[] args = new Object[]{new ArrayList<>(), Boolean.TRUE, Boolean.FALSE, latch};
-        NotificationGuardHooks.releaseCountDownLatch(args);
-        assertEquals(0L, latch.getCount());
+    public void dndExemptsTelegramServiceLoginCodesAndDetectsAutoForwardKeywordsAndCycles() {
+        assertFalse(NotificationGuardConfig.shouldSuppressUnderDnd(true, NotificationGuardConfig.TELEGRAM_SERVICE_UID));
+        assertTrue(NotificationGuardConfig.shouldSuppressUnderDnd(true, 123456L));
+        assertFalse(NotificationGuardConfig.shouldSuppressUnderDnd(false, 123456L));
 
-        // Safe on null or args without a latch
-        NotificationGuardHooks.releaseCountDownLatch(null);
-        NotificationGuardHooks.releaseCountDownLatch(new Object[]{"x", 123});
+        // Keyword filter supports positive terms, exclusion-only (-ad), and mixed (release, -beta)
+        assertTrue(AutoForwardConfig.matchesKeywordFilter("Anything goes", ""));
+        assertTrue(AutoForwardConfig.matchesKeywordFilter("Fresh RELEASE build", "release, alert"));
+        assertFalse(AutoForwardConfig.matchesKeywordFilter("Sponsored ad here", "-ad, -promo"));
+        assertTrue(AutoForwardConfig.matchesKeywordFilter("Normal announcement", "-ad, -promo"));
+        assertTrue(AutoForwardConfig.matchesKeywordFilter("Production release ready", "release, -beta"));
+        assertFalse(AutoForwardConfig.matchesKeywordFilter("Beta release ready", "release, -beta"));
+
+        // Cyclic forwarding rule graph detection
+        AutoForwardConfig.Rule ab = new AutoForwardConfig.Rule();
+        ab.sourceDialogId = 100L;
+        ab.targetDialogId = 200L;
+        AutoForwardConfig.Rule bc = new AutoForwardConfig.Rule();
+        bc.sourceDialogId = 200L;
+        bc.targetDialogId = 300L;
+        List<AutoForwardConfig.Rule> rules = Arrays.asList(ab, bc);
+
+        // 2-hop / 3-hop cycles detected
+        AutoForwardConfig.Rule ba = new AutoForwardConfig.Rule();
+        ba.sourceDialogId = 200L;
+        ba.targetDialogId = 100L;
+        assertTrue(AutoForwardConfig.wouldCreateCycle(rules, ba, null));
+
+        AutoForwardConfig.Rule ca = new AutoForwardConfig.Rule();
+        ca.sourceDialogId = 300L;
+        ca.targetDialogId = 100L;
+        assertTrue(AutoForwardConfig.wouldCreateCycle(rules, ca, null));
+
+        // Acyclic chain 300 -> 400 allowed, and re-saving existing rule ab does not self-conflict
+        AutoForwardConfig.Rule cd = new AutoForwardConfig.Rule();
+        cd.sourceDialogId = 300L;
+        cd.targetDialogId = 400L;
+        assertFalse(AutoForwardConfig.wouldCreateCycle(rules, cd, null));
+        assertFalse(AutoForwardConfig.wouldCreateCycle(rules, ab.copy(), ab));
     }
 
     @SuppressWarnings("unused")
