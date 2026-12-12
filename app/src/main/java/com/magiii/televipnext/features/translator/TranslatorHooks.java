@@ -285,7 +285,8 @@ public final class TranslatorHooks {
                 EncodedText enc = encodedList.get(i);
                 String translatedRaw = i < res.texts.size() && res.texts.get(i) != null
                         ? res.texts.get(i) : orig.text;
-                DecodedText decoded = TranslationEntityCodec.decode(translatedRaw, enc.indexedSpans);
+                DecodedText decoded = TranslationEntityCodec.decode(
+                        translatedRaw, enc.indexedSpans, orig.text);
                 if (isChatBatch && effectiveState.bilingualMode) {
                     finalPayloads.add(TranslationEntityCodec.buildBilingual(
                             orig.text, orig.entities, decoded.plainText, decoded.spans));

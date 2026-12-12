@@ -83,4 +83,31 @@ public class MessageBubblePipelineTest {
         assertTrue("Night Dark Blue outgoing", MessageBubblePipeline.isColorDarkForForeground(0xFF2B5278));
         assertTrue("Custom purple gradient outgoing", MessageBubblePipeline.isColorDarkForForeground(0xFF7048E8));
     }
+
+    @Test
+    public void classifyBubblePathAlignmentDetectsDirectOffsetAndStaleNinePatch() {
+        float tol = 45f; // ~18dp at 2.5x density
+
+        // Direct match (within tail/shadow tolerance of drawable bounds)
+        assertEquals(MessageBubblePipeline.PATH_MODE_DIRECT,
+                MessageBubblePipeline.classifyBubblePathAlignment(
+                        120f, 40f, 680f, 200f,
+                        120, 40, 680, 200, tol));
+        assertEquals(MessageBubblePipeline.PATH_MODE_DIRECT,
+                MessageBubblePipeline.classifyBubblePathAlignment(
+                        130f, 42f, 678f, 198f,
+                        120, 40, 680, 200, tol));
+
+        // Same bubble dimensions, but local (0, 0) coordinate origin -> shift via OFFSET
+        assertEquals(MessageBubblePipeline.PATH_MODE_OFFSET,
+                MessageBubblePipeline.classifyBubblePathAlignment(
+                        0f, 0f, 560f, 160f,
+                        120, 40, 680, 200, tol));
+
+        // Telegraph stale 9-patch template path (~48dp strip at x=0) vs real wide bubble -> FALLBACK_RECT
+        assertEquals(MessageBubblePipeline.PATH_MODE_FALLBACK_RECT,
+                MessageBubblePipeline.classifyBubblePathAlignment(
+                        0f, 0f, 120f, 160f,
+                        140, 40, 850, 200, tol));
+    }
 }

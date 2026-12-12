@@ -317,4 +317,39 @@ public class TranslatorEngineTest {
         assertEquals(27, ComposeTranslateHooks.computeComposeButtonBottomMargin(120, 65, 22));
         assertEquals(22, ComposeTranslateHooks.computeComposeButtonBottomMargin(0, 65, 22));
     }
+
+    @Test
+    public void entityCodecRecoversMangledFullWidthTagsAndStrippedVerbatimLinks() {
+        String original = "Check https://example.com/a and @televipnext now";
+        List<TranslationEntityCodec.EntitySpan> spans = Arrays.asList(
+                new TranslationEntityCodec.EntitySpan(6, "https://example.com/a".length(), null, "url"),
+                new TranslationEntityCodec.EntitySpan(32, "@televipnext".length(), null, "mention"));
+        TranslationEntityCodec.EncodedText encoded = TranslationEntityCodec.encode(original, spans);
+
+        // 1. Spaced, uppercase, and full-width CJK tag brackets inserted by translation engines
+        String cjkMangled = "查看 ＜e0＞https://example.com/a＜／e0＞ 和 < E1 >@televipnext< / e1 >";
+        TranslationEntityCodec.DecodedText decMangled =
+                TranslationEntityCodec.decode(cjkMangled, encoded.indexedSpans, original);
+        assertEquals("查看 https://example.com/a 和 @televipnext", decMangled.plainText);
+        assertEquals(2, decMangled.spans.size());
+        assertEquals("https://example.com/a", decMangled.plainText.substring(
+                decMangled.spans.get(0).offset,
+                decMangled.spans.get(0).offset + decMangled.spans.get(0).length));
+        assertEquals("@televipnext", decMangled.plainText.substring(
+                decMangled.spans.get(1).offset,
+                decMangled.spans.get(1).offset + decMangled.spans.get(1).length));
+
+        // 2. Engine strips tags completely around verbatim URL & @mention
+        String stripped = "Hãy xem https://example.com/a và @televipnext ngay";
+        TranslationEntityCodec.DecodedText decRecovered =
+                TranslationEntityCodec.decode(stripped, encoded.indexedSpans, original);
+        assertEquals(stripped, decRecovered.plainText);
+        assertEquals(2, decRecovered.spans.size());
+        assertEquals("https://example.com/a", decRecovered.plainText.substring(
+                decRecovered.spans.get(0).offset,
+                decRecovered.spans.get(0).offset + decRecovered.spans.get(0).length));
+        assertEquals("@televipnext", decRecovered.plainText.substring(
+                decRecovered.spans.get(1).offset,
+                decRecovered.spans.get(1).offset + decRecovered.spans.get(1).length));
+    }
 }

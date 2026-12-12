@@ -1,6 +1,7 @@
 package com.magiii.televipnext.ui;
 
 import android.app.Activity;
+import android.app.ActivityOptions;
 import android.app.Dialog;
 import android.app.PendingIntent;
 import android.content.ClipData;
@@ -111,6 +112,9 @@ public class UpdateInstallerActivity extends Activity {
         overridePendingTransition(0, 0);
         initMessagesFromIntent(getIntent());
 
+        Intent incoming = getIntent();
+        boolean isSessionCallback = incoming != null
+                && ACTION_INSTALL_SESSION_STATUS.equals(incoming.getAction());
         if (savedInstanceState != null) {
             String savedPath = savedInstanceState.getString(STATE_PENDING_APK_PATH);
             if (savedPath != null && !savedPath.isEmpty()) {
@@ -119,22 +123,29 @@ public class UpdateInstallerActivity extends Activity {
             waitingUnknownSourcesPerm = savedInstanceState.getBoolean(STATE_WAITING_UNKNOWN_PERM, false);
         } else {
             File persisted = readPersistedPendingApk();
-            Intent incoming = getIntent();
             boolean hasFreshInput = incoming != null
                     && (incoming.getData() != null
                     || trimToNull(incoming.getStringExtra(EXTRA_DOWNLOAD_URL)) != null);
-            if (persisted != null && !hasFreshInput) {
+            if (isSessionCallback) {
+                if (persisted != null) {
+                    pendingApkFile = persisted;
+                }
+            } else if (persisted != null && !hasFreshInput) {
                 pendingApkFile = persisted;
                 waitingUnknownSourcesPerm = true;
             }
         }
 
+        if (isSessionCallback) {
+            handleSessionStatusIntent(incoming);
+            return;
+        }
         if (waitingUnknownSourcesPerm && pendingApkFile != null && pendingApkFile.isFile()) {
             restoredPendingUnknownPerm = true;
             return;
         }
         waitingUnknownSourcesPerm = false;
-        handleIncomingIntent(getIntent());
+        handleIncomingIntent(incoming);
     }
 
     @Override
@@ -526,7 +537,13 @@ public class UpdateInstallerActivity extends Activity {
                 statusIntent.setAction(ACTION_INSTALL_SESSION_STATUS);
                 int piFlags = PendingIntent.FLAG_UPDATE_CURRENT
                         | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0);
-                PendingIntent sender = PendingIntent.getActivity(this, sessionId, statusIntent, piFlags);
+                PendingIntent sender = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                        ? PendingIntent.getActivity(this, sessionId, statusIntent, piFlags,
+                                ActivityOptions.makeBasic()
+                                        .setPendingIntentBackgroundActivityStartMode(
+                                                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                                        .toBundle())
+                        : PendingIntent.getActivity(this, sessionId, statusIntent, piFlags);
                 session.commit(sender.getIntentSender());
                 session.close();
                 session = null;

@@ -152,17 +152,13 @@ public final class LocalFolderOrder {
                 if (!isEnabled()) return;
                 Object req = ctx.request;
 
-                Class<?> updateOrderCls = ClassLoad.getClass(
-                        ClassNames.TL_MESSAGES_UPDATE_DIALOG_FILTERS_ORDER, Utils.classLoader, false);
-                if (updateOrderCls != null && updateOrderCls.isInstance(req)) {
+                if (isFolderTlInstance(req, ClassNames.TL_MESSAGES_UPDATE_DIALOG_FILTERS_ORDER)) {
                     recordUpdatedOrder(ctx.account, req);
                     return;
                 }
 
-                Class<?> getFiltersCls = ClassLoad.getClass(
-                        ClassNames.TL_MESSAGES_GET_DIALOG_FILTERS, Utils.classLoader, false);
                 Object origDelegate = ctx.getDelegate();
-                if (getFiltersCls != null && getFiltersCls.isInstance(req)
+                if (isFolderTlInstance(req, ClassNames.TL_MESSAGES_GET_DIALOG_FILTERS)
                         && origDelegate != null && loadAllChatsIndex(ctx.account) > 0
                         && !isRealServerPremium(ctx.account)) {
                     Object wrapped = wrapDialogFiltersDelegate(origDelegate, ctx.account);
@@ -178,7 +174,11 @@ public final class LocalFolderOrder {
 
     @SuppressWarnings("unchecked")
     private static void recordUpdatedOrder(int account, Object req) {
-        Object orderObj = ReflectHelper.getObjectField(req, "order");
+        String orderField = Obfuscate.getFieldName("TLRPC$TL_messages_updateDialogFiltersOrder", "order");
+        Object orderObj = ReflectHelper.getObjectField(req, orderField);
+        if (orderObj == null && !"order".equals(orderField)) {
+            orderObj = ReflectHelper.getObjectField(req, "order");
+        }
         if (!(orderObj instanceof List<?>)) return;
 
         int idx = findAllChatsIndex((List<?>) orderObj);
@@ -227,8 +227,13 @@ public final class LocalFolderOrder {
                         int savedIndex = loadAllChatsIndex(account);
                         if (response != null && isEnabled() && savedIndex > 0
                                 && !isRealServerPremium(account)
-                                && dialogFiltersRespCls.isInstance(response)) {
-                            Object filtersObj = ReflectHelper.getObjectField(response, "filters");
+                                && isFolderTlInstance(response, ClassNames.TL_MESSAGES_DIALOG_FILTERS)) {
+                            String filtersField = Obfuscate.getFieldName(
+                                    "TLRPC$TL_messages_dialogFilters", "filters");
+                            Object filtersObj = ReflectHelper.getObjectField(response, filtersField);
+                            if (filtersObj == null && !"filters".equals(filtersField)) {
+                                filtersObj = ReflectHelper.getObjectField(response, "filters");
+                            }
                             if (filtersObj instanceof List<?>) {
                                 applyAllChatsIndex(
                                         (List<Object>) filtersObj,
@@ -242,10 +247,20 @@ public final class LocalFolderOrder {
     }
 
     private static boolean isDefaultFilter(Object filter) {
-        if (filter == null) return false;
-        Class<?> defaultFilterCls = ClassLoad.getClass(
-                ClassNames.TL_DIALOG_FILTER_DEFAULT, Utils.classLoader, false);
-        return defaultFilterCls != null && defaultFilterCls.isInstance(filter);
+        return isFolderTlInstance(filter, ClassNames.TL_DIALOG_FILTER_DEFAULT);
+    }
+
+    private static boolean isFolderTlInstance(Object obj, String className) {
+        if (obj == null || className == null) return false;
+        Class<?> mapped = ClassLoad.getClass(className, Utils.classLoader, false);
+        return matchesFolderTlType(obj, mapped, Obfuscate.getTlDiscriminator(className));
+    }
+
+    static boolean matchesFolderTlType(Object obj, Class<?> mapped, String discriminator) {
+        if (obj == null || mapped == null || !mapped.isInstance(obj)) {
+            return false;
+        }
+        return discriminator == null || ClassLoad.matchesTlDiscriminator(obj, mapped, discriminator);
     }
 
     private static Method findMethodWithFallback(

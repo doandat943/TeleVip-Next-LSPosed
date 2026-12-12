@@ -18,8 +18,10 @@ public final class TranslationEntityCodec {
 
     public static final String BILINGUAL_SEPARATOR = "\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n";
 
-    private static final Pattern TAG_TOKEN_RE = Pattern.compile("<(/?)e(\\d+)>");
-    private static final Pattern LEFTOVER_TAG_RE = Pattern.compile("</?e\\d+>");
+    private static final Pattern TAG_TOKEN_RE =
+            Pattern.compile("[<\uFF1C]\\s*([/\uFF0F]?)\\s*[eE]\\s*(\\d+)\\s*[>\uFF1E]");
+    private static final Pattern LEFTOVER_TAG_RE =
+            Pattern.compile("[<\uFF1C]\\s*[/\uFF0F]?\\s*[eE]\\s*\\d+\\s*[>\uFF1E]");
 
     private TranslationEntityCodec() {}
 
@@ -152,6 +154,17 @@ public final class TranslationEntityCodec {
      * repositioned {@link EntitySpan} offsets. Safely strips any stray or unmatched tags.
      */
     public static DecodedText decode(String markedText, List<EntitySpan> indexedSpans) {
+        return decode(markedText, indexedSpans, null);
+    }
+
+    /**
+     * Decodes a translated string containing {@code <eN>...</eN>} tags (including whitespace,
+     * uppercase, or full-width CJK bracket variants inserted by translation engines) back into
+     * plain text + repositioned {@link EntitySpan} offsets. When {@code originalText} is provided,
+     * verbatim URL/mention/hashtag tokens whose wrapper tags were stripped are also recovered.
+     */
+    public static DecodedText decode(
+            String markedText, List<EntitySpan> indexedSpans, String originalText) {
         if (markedText == null || markedText.isEmpty()) {
             return new DecodedText("", Collections.emptyList());
         }
@@ -161,6 +174,7 @@ public final class TranslationEntityCodec {
 
         int n = indexedSpans.size();
         int[] openPos = new int[n];
+        boolean[] recovered = new boolean[n];
         for (int i = 0; i < n; i++) openPos[i] = -1;
 
         StringBuilder plain = new StringBuilder(markedText.length());
@@ -172,7 +186,8 @@ public final class TranslationEntityCodec {
                 plain.append(markedText, cursor, m.start());
             }
             cursor = m.end();
-            boolean isClose = "/".equals(m.group(1));
+            String slash = m.group(1);
+            boolean isClose = slash != null && !slash.isEmpty();
             int id;
             try {
                 id = Integer.parseInt(m.group(2));
@@ -191,6 +206,7 @@ public final class TranslationEntityCodec {
                 openPos[id] = -1;
                 if (spanLen > 0) {
                     out.add(indexedSpans.get(id).withRange(start, spanLen));
+                    recovered[id] = true;
                 }
             }
         }
@@ -203,11 +219,87 @@ public final class TranslationEntityCodec {
         for (int i = 0; i < n; i++) {
             if (openPos[i] >= 0 && openPos[i] < totalLen) {
                 out.add(indexedSpans.get(i).withRange(openPos[i], totalLen - openPos[i]));
+                recovered[i] = true;
             }
         }
 
         String finalPlain = stripLeftoverTags(plain.toString());
+        if (originalText != null && !originalText.isEmpty() && !finalPlain.isEmpty()) {
+            boolean recoveredVerbatim = false;
+            for (int i = 0; i < n; i++) {
+                if (recovered[i]) continue;
+                EntitySpan s = indexedSpans.get(i);
+                if (s == null || s.length <= 0 || s.offset < 0
+                        || s.offset + s.length > originalText.length()) {
+                    continue;
+                }
+                String slice = originalText.substring(s.offset, s.offset + s.length);
+                if (!isRecoverableVerbatimToken(s, slice)) continue;
+                int matchPos = findNonOverlappingVerbatim(finalPlain, slice, s, out);
+                if (matchPos >= 0) {
+                    out.add(s.withRange(matchPos, slice.length()));
+                    recovered[i] = true;
+                    recoveredVerbatim = true;
+                }
+            }
+            if (recoveredVerbatim && out.size() > 1) {
+                out.sort((a, b) -> {
+                    if (a.offset != b.offset) return Integer.compare(a.offset, b.offset);
+                    return Integer.compare(b.length, a.length);
+                });
+            }
+        }
         return new DecodedText(finalPlain, out);
+    }
+
+    private static boolean isRecoverableVerbatimToken(EntitySpan span, String slice) {
+        if (slice == null || slice.length() < 3 || slice.trim().isEmpty()) {
+            return false;
+        }
+        String lower = slice.toLowerCase(java.util.Locale.ROOT);
+        if (lower.startsWith("http://") || lower.startsWith("https://")
+                || lower.startsWith("t.me/") || lower.startsWith("www.")
+                || lower.startsWith("mailto:")) {
+            return true;
+        }
+        if ((slice.startsWith("@") || slice.startsWith("#")) && slice.indexOf(' ') < 0) {
+            return true;
+        }
+        if (slice.indexOf('@') > 0 && slice.indexOf('.', slice.indexOf('@')) > slice.indexOf('@') + 1
+                && slice.indexOf(' ') < 0) {
+            return true;
+        }
+        String kindLower = span.kind != null ? span.kind.toLowerCase(java.util.Locale.ROOT) : "";
+        return slice.length() >= 4
+                && (kindLower.contains("url") || kindLower.contains("mention")
+                || kindLower.contains("hashtag") || kindLower.contains("email"));
+    }
+
+    private static int findNonOverlappingVerbatim(
+            String plain, String slice, EntitySpan candidate, List<EntitySpan> existing) {
+        int from = 0;
+        int len = slice.length();
+        while (from <= plain.length() - len) {
+            int pos = plain.indexOf(slice, from);
+            if (pos < 0) return -1;
+            int end = pos + len;
+            boolean conflicts = false;
+            for (EntitySpan other : existing) {
+                int otherEnd = other.offset + other.length;
+                if (pos < otherEnd && end > other.offset) {
+                    boolean sameTemplate = candidate.templateEntity != null
+                            && candidate.templateEntity == other.templateEntity;
+                    boolean sameKind = candidate.kind.equals(other.kind);
+                    if (sameTemplate || (candidate.templateEntity == null && other.templateEntity == null && sameKind)) {
+                        conflicts = true;
+                        break;
+                    }
+                }
+            }
+            if (!conflicts) return pos;
+            from = pos + 1;
+        }
+        return -1;
     }
 
     /**

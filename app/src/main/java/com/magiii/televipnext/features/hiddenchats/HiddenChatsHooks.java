@@ -609,7 +609,7 @@ public final class HiddenChatsHooks {
                 });
             }
 
-            // 2. Harmonized title long-press (ActionBar titleTextView + TG 13.4+ DialogStoriesCell)
+            // 2. Harmonized title long-press (ActionBar titleTextView only)
             com.magiii.televipnext.features.ui.ChatListUxHooks.bindDialogsTitleLongPressTargets(
                     dialogsActivityObj, actionBar);
         } catch (Throwable ignored) {}

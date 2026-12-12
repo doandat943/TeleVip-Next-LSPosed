@@ -214,18 +214,8 @@ final class CoreControllersMappingResolver {
                         ? "markMessagesAsDeleted"
                         : scanner.findSingleMethod(msgStorageDesc, false, "Ljava/util/ArrayList;",
                         "J", "Ljava/util/ArrayList;", "Z", "Z", "I", "I"));
-        String markMaxId = null;
-        int markMaxIdCount = 0;
-        for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
-            if (!m.isStatic && m.paramDescs.length == 4
-                    && "J".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])
-                    && "Z".equals(m.paramDescs[2]) && "Z".equals(m.paramDescs[3])
-                    && m.getInsnsSize() <= 60) {
-                markMaxId = m.name;
-                markMaxIdCount++;
-            }
-        }
-        if (markMaxIdCount == 1 && markMaxId != null) {
+        String markMaxId = resolveMarkMessagesAsDeletedMaxId(scanner, msgStorageDesc);
+        if (markMaxId != null) {
             ctx.addMethod("MessagesStorage", "markMessagesAsDeletedMaxId", markMaxId);
         }
         CorePrivacyAndStorageMappingResolver.resolveMessagesStorageSecretMediaCleanup(ctx, scanner, msgStorageDesc);
@@ -900,5 +890,52 @@ final class CoreControllersMappingResolver {
             ctx.addMethod("ContactsController", "getInstance", found[1]);
             ctx.addField("ContactsController", "contactsDict", found[2]);
         }
+    }
+
+    static String resolveMarkMessagesAsDeletedMaxId(DexScanner scanner, String msgStorageDesc) {
+        if (scanner == null || msgStorageDesc == null) return null;
+        List<DexScanner.MethodInfo> methods = scanner.getMethods(msgStorageDesc);
+        for (DexScanner.MethodInfo m : methods) {
+            if (!m.isStatic && m.codeOff != 0
+                    && "markMessagesAsDeleted".equals(m.name)
+                    && m.paramDescs.length == 4
+                    && "J".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1])
+                    && "Z".equals(m.paramDescs[2]) && "Z".equals(m.paramDescs[3])) {
+                return "markMessagesAsDeleted";
+            }
+        }
+        String matched = null;
+        int matchCount = 0;
+        for (DexScanner.MethodInfo m : methods) {
+            if (m.isStatic || m.codeOff == 0 || m.paramDescs.length != 4
+                    || !"J".equals(m.paramDescs[0]) || !"I".equals(m.paramDescs[1])
+                    || !"Z".equals(m.paramDescs[2]) || !"Z".equals(m.paramDescs[3])
+                    || m.getInsnsSize() > 60) {
+                continue;
+            }
+            if (m.usesStringContaining("unread_reactions") || m.usesStringContaining("unread_poll_votes")) {
+                continue;
+            }
+            boolean hasDeleteEvidence = m.usesStringContaining("DELETE FROM messages_v2");
+            if (!hasDeleteEvidence) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        msgStorageDesc, m.name, m.paramDescs, msgStorageDesc)) {
+                    for (DexScanner.MethodInfo callee : methods) {
+                        if (callee.codeOff != 0 && callee.name.equals(ref.name)
+                                && java.util.Arrays.equals(callee.paramDescs, ref.paramDescs)
+                                && callee.usesStringContaining("DELETE FROM messages_v2")) {
+                            hasDeleteEvidence = true;
+                            break;
+                        }
+                    }
+                    if (hasDeleteEvidence) break;
+                }
+            }
+            if (hasDeleteEvidence) {
+                matched = m.name;
+                matchCount++;
+            }
+        }
+        return matchCount == 1 ? matched : null;
     }
 }

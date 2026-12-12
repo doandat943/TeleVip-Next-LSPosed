@@ -239,6 +239,7 @@ public final class MessageBubblePipeline {
         boolean needShape;
         boolean drewDecor;
         final BubbleSurface surface = new BubbleSurface();
+        final Path scratchPath = new Path();
 
         void reset() {
             active = false;
@@ -249,6 +250,7 @@ public final class MessageBubblePipeline {
             needShape = false;
             drewDecor = false;
             surface.reset();
+            scratchPath.reset();
         }
     }
 
@@ -486,16 +488,8 @@ public final class MessageBubblePipeline {
                 break;
             }
         }
-        String getPathName = Obfuscate.getMethodName("MessageDrawable", "getPath");
-        Method getPathMethod = getPathName != null
-                ? ReflectHelper.findMethodExactIfExists(mdCls, getPathName)
-                : null;
-        if (getPathMethod == null || getPathMethod.getReturnType() != Path.class) {
-            getPathMethod = ReflectHelper.findMethodExactIfExists(mdCls, "getPath");
-            if (getPathMethod != null && getPathMethod.getReturnType() != Path.class) {
-                getPathMethod = null;
-            }
-        }
+        Method getPathMethod = findUniquePathGetter(
+                mdCls, Obfuscate.getMethodName("MessageDrawable", "getPath"));
         if (getPathMethod != null) {
             getPathMethod.setAccessible(true);
         }
@@ -578,7 +572,6 @@ public final class MessageBubblePipeline {
                     boolean runDecor = ctx.needDecorate && !ctx.drewDecor;
                     boolean runShape = ctx.needShape;
                     if (!runDecor && !runShape) return;
-                    if (mGetPath == null && fPath == null) return;
 
                     try {
                         if (!(param.thisObject instanceof Drawable)) return;
@@ -604,16 +597,40 @@ public final class MessageBubblePipeline {
                         if ((path == null || path.isEmpty()) && fPath != null) {
                             path = (Path) fPath.get(param.thisObject);
                         }
-                        if (path == null || path.isEmpty()) return;
 
                         BubbleSurface surface = ctx.surface;
-                        path.computeBounds(surface.bounds, true);
-                        if (surface.bounds.width() < dp(androidCtx, 32f)
-                                || surface.bounds.height() < dp(androidCtx, 16f)) {
+                        RectF pathBounds = surface.bounds;
+                        int alignMode;
+                        if (path != null && !path.isEmpty()) {
+                            path.computeBounds(pathBounds, true);
+                            alignMode = classifyBubblePathAlignment(
+                                    pathBounds.left, pathBounds.top, pathBounds.right, pathBounds.bottom,
+                                    b.left, b.top, b.right, b.bottom,
+                                    dpf(androidCtx, 18f));
+                        } else {
+                            alignMode = PATH_MODE_FALLBACK_RECT;
+                        }
+                        if (alignMode == PATH_MODE_OFFSET) {
+                            ctx.scratchPath.set(path);
+                            ctx.scratchPath.offset(b.left - pathBounds.left, b.top - pathBounds.top);
+                            ctx.scratchPath.computeBounds(pathBounds, true);
+                            path = ctx.scratchPath;
+                        } else if (alignMode == PATH_MODE_FALLBACK_RECT) {
+                            float inset = Math.min(dpf(androidCtx, 2f), Math.min(b.width(), b.height()) * 0.1f);
+                            pathBounds.set(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset);
+                            float rw = pathBounds.width();
+                            float rh = pathBounds.height();
+                            float radius = Math.min(dpf(androidCtx, 16f), Math.min(rw, rh) * 0.45f);
+                            ctx.scratchPath.reset();
+                            ctx.scratchPath.addRoundRect(pathBounds, radius, radius, Path.Direction.CW);
+                            path = ctx.scratchPath;
+                        }
+                        if (path == null || pathBounds.width() < dp(androidCtx, 32f)
+                                || pathBounds.height() < dp(androidCtx, 16f)) {
                             return;
                         }
-                        if (surface.bounds.left < -tol || surface.bounds.top < -tol
-                                || surface.bounds.right > cw + tol || surface.bounds.bottom > ch + tol) {
+                        if (pathBounds.left < -tol || pathBounds.top < -tol
+                                || pathBounds.right > cw + tol || pathBounds.bottom > ch + tol) {
                             return;
                         }
 
@@ -652,6 +669,56 @@ public final class MessageBubblePipeline {
             mdHookSummary = null;
         }
         return mdHookSummary;
+    }
+
+    static final int PATH_MODE_DIRECT = 0;
+    static final int PATH_MODE_OFFSET = 1;
+    static final int PATH_MODE_FALLBACK_RECT = 2;
+
+    static int classifyBubblePathAlignment(
+            float pathLeft, float pathTop, float pathRight, float pathBottom,
+            int drawLeft, int drawTop, int drawRight, int drawBottom,
+            float tolPx) {
+        if (Math.abs(pathLeft - drawLeft) <= tolPx
+                && Math.abs(pathTop - drawTop) <= tolPx
+                && Math.abs(pathRight - drawRight) <= tolPx
+                && Math.abs(pathBottom - drawBottom) <= tolPx) {
+            return PATH_MODE_DIRECT;
+        }
+        float pw = pathRight - pathLeft;
+        float ph = pathBottom - pathTop;
+        float dw = drawRight - drawLeft;
+        float dh = drawBottom - drawTop;
+        if (Math.abs(pw - dw) <= tolPx && Math.abs(ph - dh) <= tolPx) {
+            return PATH_MODE_OFFSET;
+        }
+        return PATH_MODE_FALLBACK_RECT;
+    }
+
+    private static Method findUniquePathGetter(Class<?> mdCls, String mappedName) {
+        if (mappedName != null && !mappedName.isEmpty()) {
+            Method m = ReflectHelper.findMethodExactIfExists(mdCls, mappedName);
+            if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == Path.class) {
+                return m;
+            }
+        }
+        if (!"getPath".equals(mappedName)) {
+            Method m = ReflectHelper.findMethodExactIfExists(mdCls, "getPath");
+            if (m != null && !Modifier.isStatic(m.getModifiers()) && m.getReturnType() == Path.class) {
+                return m;
+            }
+        }
+        Method unique = null;
+        int count = 0;
+        for (Method m : mdCls.getDeclaredMethods()) {
+            if (!Modifier.isStatic(m.getModifiers())
+                    && m.getParameterCount() == 0
+                    && m.getReturnType() == Path.class) {
+                unique = m;
+                count++;
+            }
+        }
+        return count == 1 ? unique : null;
     }
 
     // -------------------------------------------------------------------------

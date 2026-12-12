@@ -906,62 +906,85 @@ final class CoreChatCellMappingResolver {
         CoreLiquidGlassMappingResolver.resolveChatMessageCellBgDrawMethods(ctx, scanner, chatMsgCellDesc);
     }
 
-    private static void resolveChatMessageCellDelegate(
+    static void resolveChatMessageCellDelegate(
             MappingContext ctx, DexScanner scanner, String chatActDesc, String chatMsgCellDesc) {
-        boolean resolvedDelegateImpl = false;
-        for (int pass = 0; pass < 2 && !resolvedDelegateImpl; pass++) {
+        if (scanner == null || chatMsgCellDesc == null) return;
+        for (int pass = 0; pass < 2; pass++) {
+            if (chatActDesc == null) break;
+            for (DexScanner.FieldInfo f : scanner.getFields(chatActDesc)) {
+                if (f.isStatic || f.typeDesc.startsWith("[") || f.typeDesc.length() <= 2) continue;
+                boolean pkgOk = pass == 0
+                        ? (f.typeDesc.startsWith("Lorg/telegram/ui/")
+                           && !f.typeDesc.startsWith("Lorg/telegram/ui/Cells/")
+                           && !f.typeDesc.startsWith("Lorg/telegram/ui/Components/")
+                           && !f.typeDesc.startsWith("Lorg/telegram/ui/ActionBar/"))
+                        : (!f.typeDesc.startsWith("Ljava/") && !f.typeDesc.startsWith("Landroid/"));
+                if (!pkgOk) continue;
+                DexScanner.MethodInfo bestMethod = findConcreteDidPressImageMethod(
+                        scanner.getMethods(f.typeDesc), chatMsgCellDesc);
+                if (bestMethod != null) {
+                    ctx.addClass(ClassNames.CHAT_MESSAGE_CELL_DELEGATE, f.typeDesc);
+                    ctx.addMethod("ChatActivity$ChatMessageCellDelegate", "didPressImage", bestMethod.name);
+                    return;
+                }
+            }
+        }
+        String[] best = resolveConcreteDelegateByScan(scanner, chatActDesc, chatMsgCellDesc, "Lorg/telegram/ui/");
+        if (best == null) {
+            best = resolveConcreteDelegateByScan(scanner, chatActDesc, chatMsgCellDesc, null);
+        }
+        if (best != null) {
+            ctx.addClass(ClassNames.CHAT_MESSAGE_CELL_DELEGATE, best[0]);
+            ctx.addMethod("ChatActivity$ChatMessageCellDelegate", "didPressImage", best[1]);
+        }
+    }
+
+    private static String[] resolveConcreteDelegateByScan(
+            DexScanner scanner, String chatActDesc, String chatMsgCellDesc, String pkgPrefix) {
+        final String[] bestDesc = {null};
+        final String[] bestMethod = {null};
+        final int[] bestInsns = {0};
+        scanner.findClassByPredicate(pkgPrefix, (desc, fields, methods) -> {
             if (chatActDesc != null) {
-                for (DexScanner.FieldInfo f : scanner.getFields(chatActDesc)) {
-                    if (f.isStatic || f.typeDesc.startsWith("[") || f.typeDesc.length() <= 2) continue;
-                    boolean pkgOk = pass == 0
-                            ? (f.typeDesc.startsWith("Lorg/telegram/ui/")
-                               && !f.typeDesc.startsWith("Lorg/telegram/ui/Cells/")
-                               && !f.typeDesc.startsWith("Lorg/telegram/ui/Components/")
-                               && !f.typeDesc.startsWith("Lorg/telegram/ui/ActionBar/"))
-                            : (!f.typeDesc.startsWith("Ljava/") && !f.typeDesc.startsWith("Landroid/"));
-                    if (!pkgOk) continue;
-                    for (DexScanner.MethodInfo m : scanner.getMethods(f.typeDesc)) {
-                        if (!m.isStatic && "V".equals(m.returnDesc) && m.getInsnsSize() > 500
-                                && ((m.paramDescs.length == 4
-                                        && chatMsgCellDesc.equals(m.paramDescs[0]) && "F".equals(m.paramDescs[1])
-                                        && "F".equals(m.paramDescs[2]) && "Z".equals(m.paramDescs[3]))
-                                    || (m.paramDescs.length == 3
-                                        && chatMsgCellDesc.equals(m.paramDescs[0]) && "F".equals(m.paramDescs[1])
-                                        && "F".equals(m.paramDescs[2])))) {
-                            ctx.addClass(ClassNames.CHAT_MESSAGE_CELL_DELEGATE, f.typeDesc);
-                            ctx.addMethod("ChatActivity$ChatMessageCellDelegate", "didPressImage", m.name);
-                            resolvedDelegateImpl = true;
-                            break;
-                        }
+                boolean hasChatActField = false;
+                for (DexScanner.FieldInfo f : fields) {
+                    if (!f.isStatic && chatActDesc.equals(f.typeDesc)) {
+                        hasChatActField = true;
+                        break;
                     }
-                    if (resolvedDelegateImpl) break;
                 }
+                if (!hasChatActField) return false;
+            }
+            DexScanner.MethodInfo m = findConcreteDidPressImageMethod(methods, chatMsgCellDesc);
+            if (m != null && m.getInsnsSize() > bestInsns[0]) {
+                bestInsns[0] = m.getInsnsSize();
+                bestDesc[0] = desc;
+                bestMethod[0] = m.name;
+            }
+            return false;
+        });
+        return bestDesc[0] != null ? new String[]{bestDesc[0], bestMethod[0]} : null;
+    }
+
+    private static DexScanner.MethodInfo findConcreteDidPressImageMethod(
+            List<DexScanner.MethodInfo> methods, String chatMsgCellDesc) {
+        DexScanner.MethodInfo best = null;
+        int bestSize = 0;
+        for (DexScanner.MethodInfo m : methods) {
+            if (m.isStatic || m.codeOff == 0 || !"V".equals(m.returnDesc)) continue;
+            int insns = m.getInsnsSize();
+            if (insns <= 500) continue;
+            boolean sigMatches = (m.paramDescs.length == 4
+                    && chatMsgCellDesc.equals(m.paramDescs[0]) && "F".equals(m.paramDescs[1])
+                    && "F".equals(m.paramDescs[2]) && "Z".equals(m.paramDescs[3]))
+                    || (m.paramDescs.length == 3
+                    && chatMsgCellDesc.equals(m.paramDescs[0]) && "F".equals(m.paramDescs[1])
+                    && "F".equals(m.paramDescs[2]));
+            if (sigMatches && insns > bestSize) {
+                bestSize = insns;
+                best = m;
             }
         }
-        if (!resolvedDelegateImpl) {
-            for (int pass = 0; pass < 2 && !resolvedDelegateImpl; pass++) {
-                for (DexScanner.FieldInfo f : scanner.getFields(chatMsgCellDesc)) {
-                    if (f.isStatic || f.typeDesc.startsWith("[") || f.typeDesc.length() <= 2) continue;
-                    boolean pkgOk = pass == 0
-                            ? (f.typeDesc.startsWith("Lorg/telegram/ui/")
-                               && !f.typeDesc.startsWith("Lorg/telegram/ui/Cells/")
-                               && !f.typeDesc.startsWith("Lorg/telegram/ui/Components/")
-                               && !f.typeDesc.startsWith("Lorg/telegram/ui/ActionBar/"))
-                            : (!f.typeDesc.startsWith("Ljava/") && !f.typeDesc.startsWith("Landroid/"));
-                    if (!pkgOk) continue;
-                    for (DexScanner.MethodInfo m : scanner.getMethods(f.typeDesc)) {
-                        if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 4
-                                && chatMsgCellDesc.equals(m.paramDescs[0]) && "F".equals(m.paramDescs[1])
-                                && "F".equals(m.paramDescs[2]) && "Z".equals(m.paramDescs[3])) {
-                            ctx.addClass(ClassNames.CHAT_MESSAGE_CELL_DELEGATE, f.typeDesc);
-                            ctx.addMethod("ChatActivity$ChatMessageCellDelegate", "didPressImage", m.name);
-                            resolvedDelegateImpl = true;
-                            break;
-                        }
-                    }
-                    if (resolvedDelegateImpl) break;
-                }
-            }
-        }
+        return best;
     }
 }

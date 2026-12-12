@@ -494,8 +494,9 @@ public final class ChatListUxHooks {
     }
 
     /**
-     * Binds the unified title long-press trigger to ActionBar title view(s) AND Telegram 13.4+
-     * {@code DialogStoriesCell} title views.
+     * Binds the unified title long-press trigger to ActionBar title view(s) ONLY.
+     * Never attach long-click listeners to {@code DialogStoriesCell} or its {@code titleView},
+     * which are {@code MATCH_PARENT}-width overlays sitting above {@code ActionBar} in Telegram 13.4+.
      */
     public static void bindDialogsTitleLongPressTargets(Object dialogsActivity, Object actionBar) {
         if (actionBar != null) {
@@ -512,24 +513,15 @@ public final class ChatListUxHooks {
                 if (tf != null) {
                     tf.setAccessible(true);
                     Object tvObj = tf.get(actionBar);
-                    if (tvObj instanceof View) {
+                    if (tvObj instanceof View && tvObj != actionBar) {
                         attachUnifiedTitleLongPress((View) tvObj);
                     } else if (tvObj instanceof Object[]) {
                         for (Object el : (Object[]) tvObj) {
-                            if (el instanceof View) attachUnifiedTitleLongPress((View) el);
+                            if (el instanceof View && el != actionBar) {
+                                attachUnifiedTitleLongPress((View) el);
+                            }
                         }
                     }
-                }
-            } catch (Throwable ignored) {}
-        }
-        // Telegram 13.4+: DialogStoriesCell owns the visible title text on DialogsActivity
-        Object storiesCell = findDialogStoriesCell(dialogsActivity);
-        if (storiesCell instanceof View) {
-            try {
-                attachUnifiedTitleLongPress((View) storiesCell);
-                Object storiesTitle = MappedReflect.getObject(storiesCell, "DialogStoriesCell", "titleView");
-                if (storiesTitle instanceof View) {
-                    attachUnifiedTitleLongPress((View) storiesTitle);
                 }
             } catch (Throwable ignored) {}
         }

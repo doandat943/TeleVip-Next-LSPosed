@@ -29,7 +29,7 @@ public class ClientManager {
         ForkgramClassic("org.forkgram.classic", "Forkgram Classic", false, null, false, "", "13.3.1.0"),
         Telegraph("ir.ilmili.telegraph", "Telegraph", false, null, false, "", "13.4.6.0"),
         Momogram("momo.gram", "Momogram", false, com.magiii.televipnext.clients.Momogram.class, false, "", "13.2.2-2"),
-        Nekogram("tw.nekomimi.nekogram", "Nekogram", true, null, false, "", "13.4.4"),
+        Nekogram("tw.nekomimi.nekogram", "Nekogram", true, null, false, "", "13.4.6"),
         Cherrygram("uz.unnarsx.cherrygram", "Cherrygram", true, null, false, "", "13.2.2"),
         Turrit("org.telegram.group", "Turrit", false, null, false, "", "1.9.0.5.0"),
         NagramXF("fork.risin42.nagramx", "Nagram X Fork", false, null, false, "", "13.4.4"),
@@ -190,7 +190,11 @@ public class ClientManager {
         int bestPrefixLen = -1;
         for (Client client : Client.values()) {
             String base = client.pkg.toLowerCase(Locale.ROOT);
-            if ((lower.startsWith(base + ".") || lower.startsWith(base + "_"))
+            if (lower.startsWith(base)
+                    && lower.length() > base.length()
+                    && (lower.charAt(base.length()) == '.'
+                        || lower.charAt(base.length()) == '_'
+                        || isNumericCloneSuffix(lower, base.length()))
                     && base.length() > bestPrefixLen) {
                 bestPrefixLen = base.length();
                 bestPrefixMatch = client;
@@ -207,6 +211,19 @@ public class ClientManager {
             }
         }
         return null;
+    }
+
+    private static boolean isNumericCloneSuffix(String lower, int start) {
+        int len = lower.length();
+        if (start >= len) return false;
+        int i = start;
+        while (i < len) {
+            char c = lower.charAt(i);
+            if (c < '0' || c > '9') break;
+            i++;
+        }
+        if (i == start) return false;
+        return i == len || lower.charAt(i) == '.' || lower.charAt(i) == '_';
     }
 
     public static boolean isTgnetObfuscated() {

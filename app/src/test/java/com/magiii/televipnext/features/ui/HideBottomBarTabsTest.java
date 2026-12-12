@@ -264,4 +264,26 @@ public class HideBottomBarTabsTest {
         assertFalse(ChatListUxHooks.isSafeSideMenuSwipeStart(1080 - 20f * density, 1080, density, true));
         assertTrue(ChatListUxHooks.isSafeSideMenuSwipeStart(1080 - 45f * density, 1080, density, true));
     }
+
+    @SuppressWarnings("unused")
+    private static final class FakeMainTabsWithOptional {
+        void checkOptionalTabs() {}
+    }
+
+    @Test
+    public void computeHasFeedFirstSignal_ignoresSixTabUnobfuscatedClientWithoutCheckOptionalTabs() {
+        FakeLegacyMainTabs sixTabNoOptional = new FakeLegacyMainTabs();
+        assertFalse(HideBottomBarTabs.computeHasFeedFirstSignal(
+                sixTabNoOptional, 6, false, null, false));
+        assertFalse(HideBottomBarTabs.computeHasFeedFirstSignal(
+                sixTabNoOptional, 6, false, "checkOptionalTabs", false));
+
+        FakeMainTabsWithOptional sixTabWithOptional = new FakeMainTabsWithOptional();
+        assertTrue(HideBottomBarTabs.computeHasFeedFirstSignal(
+                sixTabWithOptional, 6, false, "checkOptionalTabs", false));
+        assertFalse(HideBottomBarTabs.computeHasFeedFirstSignal(
+                sixTabWithOptional, 6, false, "checkOptionalTabs", true));
+        assertTrue(HideBottomBarTabs.computeHasFeedFirstSignal(
+                sixTabNoOptional, 6, true, null, true));
+    }
 }

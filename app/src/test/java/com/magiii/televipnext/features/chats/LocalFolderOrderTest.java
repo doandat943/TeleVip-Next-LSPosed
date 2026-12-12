@@ -73,4 +73,25 @@ public class LocalFolderOrderTest {
         assertFalse(LocalFolderOrder.applyAllChatsIndex(shorter, 0, f -> f.id == 0));
         assertFalse(LocalFolderOrder.applyAllChatsIndex(shorter, 2, f -> f.id == 0));
     }
+
+    private static final class MockMergedFilter {
+        final int $r8$classId;
+
+        MockMergedFilter(int classId) {
+            this.$r8$classId = classId;
+        }
+    }
+
+    @Test
+    public void matchesFolderTlTypeRespectsR8DiscriminatorAndNullMappings() {
+        MockMergedFilter defaultFilter = new MockMergedFilter(3);
+        MockMergedFilter customFilter = new MockMergedFilter(1);
+
+        assertTrue(LocalFolderOrder.matchesFolderTlType(defaultFilter, MockMergedFilter.class, "$r8$classId:3"));
+        assertFalse(LocalFolderOrder.matchesFolderTlType(customFilter, MockMergedFilter.class, "$r8$classId:3"));
+        assertTrue(LocalFolderOrder.matchesFolderTlType(customFilter, MockMergedFilter.class, null));
+        assertFalse(LocalFolderOrder.matchesFolderTlType(new StubFilter(0, "All"), MockMergedFilter.class, null));
+        assertFalse(LocalFolderOrder.matchesFolderTlType(null, MockMergedFilter.class, "$r8$classId:3"));
+        assertFalse(LocalFolderOrder.matchesFolderTlType(defaultFilter, null, "$r8$classId:3"));
+    }
 }

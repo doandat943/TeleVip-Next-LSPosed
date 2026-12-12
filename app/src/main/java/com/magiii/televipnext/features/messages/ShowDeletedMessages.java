@@ -825,6 +825,9 @@ public class ShowDeletedMessages {
                         || !(param.args[1] instanceof Integer)) {
                     return;
                 }
+                if (Boolean.TRUE.equals(param.args[2])) {
+                    return;
+                }
                 long rawId = (Long) param.args[0];
                 long channelId = Math.abs(rawId);
                 int maxId = (Integer) param.args[1];

@@ -40,4 +40,23 @@ public class EditOnlineTextViewTest {
         assertEquals(EditOnlineTextView.STATUS_USE_OFFLINE_FALLBACK,
                 EditOnlineTextView.decideStatusResolution("TL_userStatusUnknown", 0, now));
     }
+
+    @Test
+    public void recordedOfflineTimestampResolvesPerAccountAndRejectsFutureValues() {
+        EditOnlineTextView.clearRecordedOfflineTimestampsForTest();
+        try {
+            long now = 1_796_480_000L;
+            assertEquals(0, EditOnlineTextView.resolveRecordedOfflineEpoch(0, now));
+
+            EditOnlineTextView.recordOfflineTimestamp(0, (int) (now - 120));
+            EditOnlineTextView.recordOfflineTimestamp(1, (int) (now + 600));
+            EditOnlineTextView.recordOfflineTimestamp(2, 0);
+
+            assertEquals((int) (now - 120), EditOnlineTextView.resolveRecordedOfflineEpoch(0, now));
+            assertEquals(0, EditOnlineTextView.resolveRecordedOfflineEpoch(1, now));
+            assertEquals(0, EditOnlineTextView.resolveRecordedOfflineEpoch(2, now));
+        } finally {
+            EditOnlineTextView.clearRecordedOfflineTimestampsForTest();
+        }
+    }
 }

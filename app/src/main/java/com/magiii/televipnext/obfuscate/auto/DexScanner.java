@@ -173,6 +173,11 @@ public class DexScanner {
             return idx >= 0 && dex.methodUsesString(codeOff, idx);
         }
 
+        public boolean usesStringContaining(String needle) {
+            if (codeOff == 0 || needle == null || needle.isEmpty()) return false;
+            return dex.methodUsesStringContaining(codeOff, needle);
+        }
+
         public int countDistinctTlConstructors() {
             int insnsSize = validInsnsSize(dex, codeOff);
             if (insnsSize == 0) return 0;
@@ -652,6 +657,25 @@ public class DexScanner {
                 int op = buf.getShort(insnsOff + i * 2) & 0xFF;
                 if (readConstStringIdx(this, insnsOff, i, insnsSize, op) == strIdx) {
                     return true;
+                }
+                i += insnWidth(buf, insnsOff, i, insnsSize);
+            }
+            return false;
+        }
+
+        boolean methodUsesStringContaining(int codeOff, String needle) {
+            int insnsSize = validInsnsSize(this, codeOff);
+            if (insnsSize == 0) return false;
+            int insnsOff = codeOff + 16;
+            int i = 0;
+            while (i < insnsSize) {
+                int op = buf.getShort(insnsOff + i * 2) & 0xFF;
+                int idx = readConstStringIdx(this, insnsOff, i, insnsSize, op);
+                if (idx >= 0) {
+                    String s = getString(idx);
+                    if (s != null && s.contains(needle)) {
+                        return true;
+                    }
                 }
                 i += insnWidth(buf, insnsOff, i, insnsSize);
             }

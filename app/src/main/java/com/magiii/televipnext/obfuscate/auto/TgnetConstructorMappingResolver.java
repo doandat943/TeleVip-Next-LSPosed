@@ -163,6 +163,10 @@ final class TgnetConstructorMappingResolver {
         ctorTargets.put(0xb08f922a, ClassNames.TL_MESSAGES_DELETE_HISTORY);
         ctorTargets.put(0xf836aa95, ClassNames.TL_CHANNELS_LEAVE_CHANNEL);
         ctorTargets.put(0x71bd134c, ClassNames.TLRPC_TL_DIALOG_FOLDER);
+        ctorTargets.put(0xefd48c89, ClassNames.TL_MESSAGES_GET_DIALOG_FILTERS);
+        ctorTargets.put(0xc563c1e4, ClassNames.TL_MESSAGES_UPDATE_DIALOG_FILTERS_ORDER);
+        ctorTargets.put(0x2ad93719, ClassNames.TL_MESSAGES_DIALOG_FILTERS);
+        ctorTargets.put(0x363293ae, ClassNames.TL_DIALOG_FILTER_DEFAULT);
 
         // Peer, InputPeer, Dialog, Document, UserFull, Photo, ReplyHeader, InputUser & Entity concrete subtypes
         final String PEER_USER_KEY = "_TL_peerUser";
@@ -649,11 +653,26 @@ final class TgnetConstructorMappingResolver {
             if (!ctx.classMap.containsKey(pair[0])) continue;
             String sendDesc = found.get(pair[0]);
             if (sendDesc == null || MappingContext.hasFieldNamed(scanner, sendDesc, "peer")) continue;
-            for (DexScanner.FieldInfo f : scanner.getFields(sendDesc)) {
-                if (!f.isStatic && resolvedInputPeerForSend.equals(f.typeDesc)) {
-                    ctx.addField(pair[1], "peer", f.name);
-                    break;
-                }
+            String peerField = resolveFirstSerializeFieldByType(
+                    scanner, sendDesc, targetMatchedCtor.get(pair[0]),
+                    ctx.tlDiscriminatorMap.containsKey(pair[0]), resolvedInputPeerForSend);
+            if (peerField != null) {
+                ctx.addField(pair[1], "peer", peerField);
+            }
+        }
+        String[][] folderListTargets = {
+                {ClassNames.TL_MESSAGES_UPDATE_DIALOG_FILTERS_ORDER, "TLRPC$TL_messages_updateDialogFiltersOrder", "order"},
+                {ClassNames.TL_MESSAGES_DIALOG_FILTERS, "TLRPC$TL_messages_dialogFilters", "filters"}
+        };
+        for (String[] pair : folderListTargets) {
+            if (!ctx.classMap.containsKey(pair[0])) continue;
+            String folderDesc = found.get(pair[0]);
+            if (folderDesc == null || MappingContext.hasFieldNamed(scanner, folderDesc, pair[2])) continue;
+            String listField = resolveFirstSerializeFieldByType(
+                    scanner, folderDesc, targetMatchedCtor.get(pair[0]),
+                    ctx.tlDiscriminatorMap.containsKey(pair[0]), "Ljava/util/ArrayList;");
+            if (listField != null) {
+                ctx.addField(pair[1], pair[2], listField);
             }
         }
         // Resolve TLRPC$Dialog and TLRPC$Document base classes from concrete TL subtypes
@@ -1915,6 +1934,68 @@ final class TgnetConstructorMappingResolver {
         if (periodField != null) {
             ctx.addField("TL_stories$TL_stories_sendStory", "period", periodField);
         }
+    }
+
+    private static String resolveFirstSerializeFieldByType(
+            DexScanner scanner,
+            String classDesc,
+            Integer ctorId,
+            boolean isMerged,
+            String targetTypeDesc) {
+        if (scanner == null || classDesc == null || targetTypeDesc == null) return null;
+        DexScanner.MethodInfo serMethod = findSerializeToStreamMethod(scanner, classDesc, ctorId);
+        if (serMethod != null) {
+            if (isMerged && ctorId != null) {
+                Map<String, String> fieldTypes = new HashMap<>();
+                for (DexScanner.FieldInfo f : scanner.getFields(classDesc)) {
+                    if (!f.isStatic) {
+                        fieldTypes.put(f.name, f.typeDesc);
+                    }
+                }
+                for (String fname : scanner.getReadObjectFieldsAfterConstInt(
+                        classDesc, serMethod.name, serMethod.paramDescs, classDesc, ctorId, 6)) {
+                    if (targetTypeDesc.equals(fieldTypes.get(fname))) {
+                        return fname;
+                    }
+                }
+            } else {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        classDesc, serMethod.name, serMethod.paramDescs, classDesc)) {
+                    if (targetTypeDesc.equals(rf.typeDesc)) {
+                        return rf.name;
+                    }
+                }
+            }
+        }
+        return scanner.findSingleField(classDesc, false, targetTypeDesc);
+    }
+
+    private static DexScanner.MethodInfo findSerializeToStreamMethod(
+            DexScanner scanner, String classDesc, Integer ctorId) {
+        DexScanner.MethodInfo named = null;
+        DexScanner.MethodInfo byCtor = null;
+        DexScanner.MethodInfo uniqueOneArg = null;
+        int oneArgCount = 0;
+        for (DexScanner.MethodInfo m : scanner.getMethods(classDesc)) {
+            if (m.codeOff == 0 || m.isStatic || !"V".equals(m.returnDesc)
+                    || m.paramDescs.length != 1 || m.name.startsWith("<")) {
+                continue;
+            }
+            if ("serializeToStream".equals(m.name)) {
+                named = m;
+                if (ctorId == null || m.containsConstInt(ctorId)) {
+                    return m;
+                }
+            }
+            if (byCtor == null && ctorId != null && m.containsConstInt(ctorId)) {
+                byCtor = m;
+            }
+            if (oneArgCount == 0) uniqueOneArg = m;
+            oneArgCount++;
+        }
+        if (byCtor != null) return byCtor;
+        if (named != null) return named;
+        return oneArgCount == 1 ? uniqueOneArg : null;
     }
 
     private static String findNthReadFieldInSerialize(

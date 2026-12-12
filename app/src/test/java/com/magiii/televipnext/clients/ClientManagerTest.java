@@ -59,7 +59,7 @@ public class ClientManagerTest {
         assertEquals("13.4.3.0", ClientManager.Client.TelegramPlus.getMaxTestedVersion());
         assertEquals("13.2.2", ClientManager.Client.Nagram.getMaxTestedVersion());
         assertEquals("13.2.2", ClientManager.Client.Cherrygram.getMaxTestedVersion());
-        assertEquals("13.4.4", ClientManager.Client.Nekogram.getMaxTestedVersion());
+        assertEquals("13.4.6", ClientManager.Client.Nekogram.getMaxTestedVersion());
         assertEquals("13.4.6.0", ClientManager.Client.Telegraph.getMaxTestedVersion());
         assertEquals("13.2.3.0", ClientManager.Client.forkgram.getMaxTestedVersion());
         assertEquals("13.4.7.0", ClientManager.Client.forkgramBeta.getMaxTestedVersion());
@@ -97,6 +97,18 @@ public class ClientManagerTest {
                 ClientManager.findClient("org.telegram.messenger_clone"));
         assertEquals(ClientManager.Client.NagramX,
                 ClientManager.findClient("com.dual.nu.gpu.nagram"));
+        assertEquals(ClientManager.Client.NagramX,
+                ClientManager.findClient("nu.gpu.nagram1"));
+        assertEquals(ClientManager.Client.NagramX,
+                ClientManager.findClient("nu.gpu.nagram2"));
+        assertEquals(ClientManager.Client.NagramX,
+                ClientManager.findClient("nu.gpu.nagram1.clone"));
+        assertEquals(ClientManager.Client.Telegram,
+                ClientManager.findClient("org.telegram.messenger2"));
+        assertEquals(ClientManager.Client.TelegramWeb,
+                ClientManager.findClient("org.telegram.messenger.web1"));
+        assertNull(ClientManager.findClient("nu.gpu.nagramfoo"));
+        assertNull(ClientManager.findClient("nu.gpu.nagram1a"));
         assertTrue(ClientManager.is(ClientManager.Client.NagramX, "nu.gpu.nagram.clone"));
         assertNull(ClientManager.findClient("com.example.unknown"));
         assertNull(ClientManager.findClient(""));

@@ -6,8 +6,8 @@ import android.view.View;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.features.ghost.GhostPolicy;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -26,6 +26,7 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class EditOnlineTextView {
     public static boolean isEnable = false;
@@ -35,6 +36,26 @@ public class EditOnlineTextView {
     static final int STATUS_USE_OFFLINE_FALLBACK = 3;
 
     private static final ThreadLocal<Boolean> IN_APPLY = new ThreadLocal<>();
+    private static final ConcurrentHashMap<Integer, Integer> LAST_KNOWN_OFFLINE_SEC =
+            new ConcurrentHashMap<>();
+
+    public static void recordOfflineTimestamp(int account, int epochSec) {
+        if (epochSec > 0) {
+            LAST_KNOWN_OFFLINE_SEC.put(account, epochSec);
+        }
+    }
+
+    static int resolveRecordedOfflineEpoch(int account, long nowSec) {
+        Integer v = LAST_KNOWN_OFFLINE_SEC.get(account);
+        if (v == null || v <= 0 || v > nowSec) {
+            return 0;
+        }
+        return v;
+    }
+
+    static void clearRecordedOfflineTimestampsForTest() {
+        LAST_KNOWN_OFFLINE_SEC.clear();
+    }
 
     private static volatile boolean mcMethodSearched;
     private static Method cachedGetMessagesControllerMethod;
@@ -85,7 +106,7 @@ public class EditOnlineTextView {
         if (profileObj == null || Boolean.TRUE.equals(IN_APPLY.get())) return;
         IN_APPLY.set(Boolean.TRUE);
         try {
-            if (ConfigManager.hideOnline == null || !ConfigManager.hideOnline.isEnable()) {
+            if (!GhostPolicy.shouldHideOnline()) {
                 return;
             }
             final ProfileActivity profileActivity = new ProfileActivity(profileObj);
@@ -236,6 +257,14 @@ public class EditOnlineTextView {
             if (formatted != null) return formatted;
         }
 
+        int recordedSec = resolveRecordedOfflineEpoch(currentAccount, nowSec);
+        if (recordedSec > 0) {
+            String recordedText = LocaleController.formatDateOnline(recordedSec);
+            if (recordedText != null && !recordedText.isEmpty()) {
+                return recordedText;
+            }
+        }
+
         return Translator.get(Keys.UserOffline);
     }
 
@@ -246,9 +275,16 @@ public class EditOnlineTextView {
 
         int expires = readStatusExpires(status);
         int action;
+        boolean isOnlineClass = false;
         if (ClassLoad.isTlInstance(status, ClassNames.TL_USER_STATUS_OFFLINE, "TL_userStatusOffline")) {
-            action = expires > 0 ? STATUS_USE_DATE_ONLINE : STATUS_USE_OFFLINE_FALLBACK;
+            if (expires > 0) {
+                recordOfflineTimestamp(currentAccount, expires);
+                action = STATUS_USE_DATE_ONLINE;
+            } else {
+                action = STATUS_USE_OFFLINE_FALLBACK;
+            }
         } else if (ClassLoad.isTlInstance(status, ClassNames.TL_USER_STATUS_ONLINE, "TL_userStatusOnline")) {
+            isOnlineClass = true;
             action = (expires > 0 && expires <= nowSec)
                     ? STATUS_USE_DATE_ONLINE
                     : STATUS_USE_OFFLINE_FALLBACK;
@@ -261,7 +297,8 @@ public class EditOnlineTextView {
             if (formatted != null && !formatted.isEmpty()) {
                 return formatted;
             }
-        } else if (action == STATUS_USE_FORMAT_USER_STATUS) {
+        } else if (action == STATUS_USE_FORMAT_USER_STATUS
+                || (!isOnlineClass && action == STATUS_USE_OFFLINE_FALLBACK)) {
             boolean[] isOnline = new boolean[1];
             String formatted = LocaleController.formatUserStatus(currentAccount, tlUser, isOnline);
             if (!isOnline[0] && formatted != null && !formatted.isEmpty()) {

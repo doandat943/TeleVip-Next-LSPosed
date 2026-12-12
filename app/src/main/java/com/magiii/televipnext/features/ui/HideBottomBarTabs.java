@@ -285,10 +285,9 @@ public class HideBottomBarTabs {
         boolean hasFeedFlagField = mainTabsShowFeedTabField != null
                 && mainTabs != null
                 && ReflectHelper.findFieldIfExists(mainTabs.getClass(), mainTabsShowFeedTabField) != null;
-        boolean hasFeedFirstSignal = hasFeedFlagField
-                || (tabsLength >= 6
-                && !ClientManager.is(ClientManager.Client.Nagram)
-                && checkOptionalTabsMethod != null && !checkOptionalTabsMethod.isEmpty());
+        boolean hasFeedFirstSignal = computeHasFeedFirstSignal(
+                mainTabs, tabsLength, hasFeedFlagField,
+                checkOptionalTabsMethod, ClientManager.is(ClientManager.Client.Nagram));
         TabLayout base = resolveTabLayout(
                 tabsLength,
                 hasFeedFirstSignal,
@@ -304,6 +303,22 @@ public class HideBottomBarTabs {
         int posCallsOrSettings = invokeIndexToPosition(mainTabs, base.idxSettings, base.posCallsOrSettings);
         int posProfile = invokeIndexToPosition(mainTabs, base.idxProfile, base.posProfile);
         return resolveDynamicPositions(base, posChats, posContacts, posCallsOrSettings, posProfile);
+    }
+
+    static boolean computeHasFeedFirstSignal(
+            Object mainTabs,
+            int tabsLength,
+            boolean hasFeedFlagField,
+            String optionalTabsMethodName,
+            boolean isNagram) {
+        if (hasFeedFlagField) {
+            return true;
+        }
+        if (tabsLength < 6 || isNagram || mainTabs == null
+                || optionalTabsMethodName == null || optionalTabsMethodName.isEmpty()) {
+            return false;
+        }
+        return ReflectHelper.findMethodInHierarchy(mainTabs.getClass(), optionalTabsMethodName) != null;
     }
 
     private static boolean isPositionHidden(Object mainTabs, int pos) {
@@ -757,7 +772,9 @@ public class HideBottomBarTabs {
         mainTabsShowCallsTabField = resolveExistingFieldName(
                 mainTabsCls, Obfuscate.getFieldName("MainTabsActivity", "showCallsTab"),
                 "callsTabShown", "showCallsTab");
-        checkOptionalTabsMethod = Obfuscate.getMethodName("MainTabsActivity", "checkOptionalTabs");
+        checkOptionalTabsMethod = resolveExistingNoArgMethodName(
+                mainTabsCls, Obfuscate.getMethodName("MainTabsActivity", "checkOptionalTabs"),
+                "checkOptionalTabs");
 
         checkUiCallTabVisibleMethod = Obfuscate.getMethodName("MainTabsActivity", "checkUi_callTabVisible");
         selectTabMethod = Obfuscate.getMethodName("MainTabsActivity", "selectTab");
