@@ -57,7 +57,7 @@ public class MenuHubTest {
 
     @Test
     public void defaultPlacementsMatchSpec() {
-        assertEquals(14, MenuHubConfig.CHAT_ACTION_META.size());
+        assertEquals(15, MenuHubConfig.CHAT_ACTION_META.size());
         MenuHubConfig.State s = new MenuHubConfig.State();
         for (MenuHubConfig.ActionMeta meta : MenuHubConfig.CHAT_ACTION_META) {
             assertFalse("Expected unpinned default for " + meta.id, meta.defaultPinned);
@@ -208,11 +208,11 @@ public class MenuHubTest {
             assertTrue("Signed-byte violation for " + meta.id + ": " + meta.numericId,
                     meta.numericId >= -128 && meta.numericId <= -2);
         }
-        assertEquals(14, chatIds.size());
-        assertEquals(16, chatMenuIds.size());
+        assertEquals(15, chatIds.size());
+        assertEquals(17, chatMenuIds.size());
 
         List<ChatMenuHubHooks.ChatMenuAction> registeredChat = ChatMenuHubHooks.getRegisteredActions();
-        assertEquals(14, registeredChat.size());
+        assertEquals(15, registeredChat.size());
 
         Set<String> msgIds = new HashSet<>();
         Set<Integer> msgOptIds = new HashSet<>();

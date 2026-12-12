@@ -3,9 +3,11 @@ package com.magiii.televipnext.obfuscate.auto;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.obfuscate.MappingKeys;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -544,6 +546,140 @@ final class CorePhotoAndChatMappingResolver {
         UiMappingResolver.resolveChatForwardPanelTargets(ctx, scanner, chatActDesc);
         UiMappingResolver.resolveChatPullUpTargets(ctx, scanner, chatActDesc, baseFragmentDesc);
         CoreChatCellMappingResolver.resolveChatActivityFeedAdapter(ctx, scanner, chatActDesc);
+        resolveChatActivityThemeDelegate(ctx, scanner, chatActDesc);
+    }
+
+    static void resolveChatActivityThemeDelegate(
+            MappingContext ctx,
+            DexScanner scanner,
+            String chatActDesc) {
+        Map<String, List<String>> candidateFields = new LinkedHashMap<>();
+        for (DexScanner.FieldInfo f : scanner.getFields(chatActDesc)) {
+            if (f.isStatic || f.typeDesc == null || !f.typeDesc.startsWith("L")) continue;
+            if (f.typeDesc.startsWith("Ljava/") || f.typeDesc.startsWith("Landroid/")
+                    || f.typeDesc.startsWith("Lorg/telegram/tgnet/")) {
+                continue;
+            }
+            candidateFields.computeIfAbsent(f.typeDesc, k -> new ArrayList<>()).add(f.name);
+        }
+
+        String tdDesc = null;
+        String thisFld = null;
+        String curWpFld = null;
+        String wpFld = null;
+        String getDrawableM = null;
+        String setBgM = null;
+        String loadWpM = null;
+        String themeFldType = null;
+
+        for (String cand : candidateFields.keySet()) {
+            String fThis = scanner.findSingleField(cand, false, chatActDesc);
+            String fCurWp = scanner.findSingleField(cand, false, "Landroid/graphics/drawable/Drawable;");
+            String fWp = scanner.findSingleField(cand, false, "Lorg/telegram/tgnet/TLRPC$WallPaper;");
+            if (fThis == null || fCurWp == null || fWp == null) continue;
+
+            String mGet = MappingContext.hasZeroArgMethodNamed(scanner, cand, "getWallpaperDrawable")
+                    ? "getWallpaperDrawable"
+                    : scanner.findSingleMethod(cand, false, "Landroid/graphics/drawable/Drawable;");
+            String mSet = scanner.findSingleMethod(cand, false, "V", "Landroid/graphics/drawable/Drawable;");
+            if (mGet == null || mSet == null) continue;
+
+            DexScanner.MethodInfo loadM = null;
+            int loadCount = 0;
+            for (DexScanner.MethodInfo m : scanner.getMethods(cand)) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 3
+                        && "Lorg/telegram/tgnet/TLRPC$WallPaper;".equals(m.paramDescs[1])
+                        && "Z".equals(m.paramDescs[2])) {
+                    loadM = m;
+                    loadCount++;
+                }
+            }
+            if (loadCount != 1 || loadM == null) continue;
+
+            tdDesc = cand;
+            thisFld = fThis;
+            curWpFld = fCurWp;
+            wpFld = fWp;
+            getDrawableM = mGet;
+            setBgM = mSet;
+            loadWpM = loadM.name;
+            themeFldType = loadM.paramDescs[0];
+            break;
+        }
+
+        if (tdDesc == null) return;
+
+        ctx.addClass(ClassNames.CHAT_ACTIVITY_THEME_DELEGATE, tdDesc);
+        ctx.addField("ChatActivity$ThemeDelegate", "this$0", thisFld);
+        ctx.addField("ChatActivity$ThemeDelegate", "currentWallpaper", curWpFld);
+        ctx.addField("ChatActivity$ThemeDelegate", "wallpaper", wpFld);
+        ctx.addMethod("ChatActivity$ThemeDelegate", "getWallpaperDrawable", getDrawableM);
+        ctx.addMethod("ChatActivity$ThemeDelegate", "setBackgroundDrawable", setBgM);
+        ctx.addMethod("ChatActivity$ThemeDelegate", "loadWallpaper", loadWpM);
+
+        if (themeFldType != null && themeFldType.startsWith("L")) {
+            String curThemeFld = scanner.findSingleField(tdDesc, false, themeFldType);
+            if (curThemeFld != null) {
+                ctx.addField("ChatActivity$ThemeDelegate", "currentTheme", curThemeFld);
+            }
+        }
+
+        String themeDesc = DexScanner.javaToDesc(ClassNames.THEME);
+        String cachedWpM = ctx.methodMap.get("Theme#getCachedWallpaper");
+        String reloadM = null;
+        if (MappingContext.hasZeroArgMethodNamed(scanner, tdDesc, "reloadWallpaper")) {
+            reloadM = "reloadWallpaper";
+        } else {
+            for (DexScanner.MethodInfo m : scanner.getMethods(tdDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+                boolean callsSetBg = false;
+                boolean callsCachedWp = false;
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(tdDesc, m.name, m.paramDescs, null)) {
+                    if (tdDesc.equals(ref.ownerDesc) && setBgM.equals(ref.name)
+                            && ref.paramDescs.length == 1
+                            && "Landroid/graphics/drawable/Drawable;".equals(ref.paramDescs[0])) {
+                        callsSetBg = true;
+                    } else if (themeDesc.equals(ref.ownerDesc)
+                            && ((cachedWpM != null && cachedWpM.equals(ref.name))
+                                    || ("Landroid/graphics/drawable/Drawable;".equals(ref.returnDesc)
+                                            && ref.paramDescs.length == 0))) {
+                        callsCachedWp = true;
+                    }
+                }
+                if (callsSetBg && callsCachedWp) {
+                    reloadM = m.name;
+                    break;
+                }
+            }
+        }
+        if (reloadM != null) {
+            ctx.addMethod("ChatActivity$ThemeDelegate", "reloadWallpaper", reloadM);
+        }
+
+        List<String> caFields = candidateFields.get(tdDesc);
+        if (caFields != null && !caFields.isEmpty()) {
+            String chosenField = null;
+            if (caFields.contains("themeDelegate")) {
+                chosenField = "themeDelegate";
+            } else if (caFields.size() == 1) {
+                chosenField = caFields.get(0);
+            } else {
+                Set<String> readInSetBg = new HashSet<>();
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        tdDesc, setBgM, new String[]{"Landroid/graphics/drawable/Drawable;"}, chatActDesc)) {
+                    readInSetBg.add(rf.name);
+                }
+                for (String fName : caFields) {
+                    if (!readInSetBg.contains(fName)) {
+                        chosenField = fName;
+                        break;
+                    }
+                }
+            }
+            if (chosenField != null) {
+                ctx.addField("ChatActivity", "themeDelegate", chosenField);
+            }
+        }
     }
 
     private static void resolvePhotoViewerProvider(

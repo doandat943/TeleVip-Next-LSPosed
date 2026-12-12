@@ -201,6 +201,7 @@ public class ClassNames {
     public static final String TL_ERROR = "org.telegram.tgnet.TLRPC$TL_error";
     public static final String CHAT_PULLING_DOWN_DRAWABLE = "org.telegram.ui.ChatPullingDownDrawable";
     public static final String CHAT_LAYOUT_MANAGER = "org.telegram.ui.ChatActivity$ChatLayoutManager";
+    public static final String CHAT_ACTIVITY_THEME_DELEGATE = "org.telegram.ui.ChatActivity$ThemeDelegate";
     public static final String TLRPC_MESSAGE_MEDIA = "org.telegram.tgnet.TLRPC$MessageMedia";
     public static final String TLRPC_MESSAGE_MEDIA_EMPTY = "org.telegram.tgnet.TLRPC$TL_messageMediaEmpty";
     public static final String TLRPC_MESSAGE_MEDIA_WEBPAGE = "org.telegram.tgnet.TLRPC$TL_messageMediaWebPage";

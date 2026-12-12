@@ -644,4 +644,95 @@ public class AutoResolverBugRegressionTest {
     private static short[] constIntMethod(int val) {
         return new short[]{0x0014, (short) (val & 0xFFFF), (short) ((val >>> 16) & 0xFFFF), 0x000e};
     }
+
+    @Test
+    public void resolveChatActivityThemeDelegateResolvesR8FieldsAndMethods() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String chatActDesc = "Lvr1;";
+        String tdDesc = "Ltr1;";
+        String wpDesc = "Lorg/telegram/tgnet/TLRPC$WallPaper;";
+        String emojiThemesDesc = "Lnu3;";
+        String drawableDesc = "Landroid/graphics/drawable/Drawable;";
+        String themeDesc = "Lorg/telegram/ui/ActionBar/Theme;";
+
+        fix.addClass(wpDesc, "Ljava/lang/Object;", 0x0001);
+        fix.addClass(emojiThemesDesc, "Ljava/lang/Object;", 0x0001);
+        fix.addClass(drawableDesc, "Ljava/lang/Object;", 0x0001);
+
+        ClassSpec themeCls = fix.addClass(themeDesc, "Ljava/lang/Object;", 0x0001);
+        MethodSpec cachedWp = new MethodSpec(
+                themeDesc, "s0", new ProtoSpec(drawableDesc), 0x0009, new short[]{0x0012, 0x0011}, 2, 0);
+        themeCls.methods.add(cachedWp);
+
+        ClassSpec ca = fix.addClass(chatActDesc, "Ljava/lang/Object;", 0x0001);
+        ca.fields.add(new FieldSpec(chatActDesc, "Ba", tdDesc, 0x0001)); // parentThemeDelegate (read inside setBg)
+        ca.fields.add(new FieldSpec(chatActDesc, "Da", tdDesc, 0x0001)); // themeDelegate (actual!)
+
+        ClassSpec td = fix.addClass(tdDesc, "Ljava/lang/Object;", 0x0001);
+        td.fields.add(new FieldSpec(tdDesc, "G", chatActDesc, 0x0010));
+        td.fields.add(new FieldSpec(tdDesc, "f", emojiThemesDesc, 0x0001));
+        td.fields.add(new FieldSpec(tdDesc, "g", wpDesc, 0x0001));
+        td.fields.add(new FieldSpec(tdDesc, "h", drawableDesc, 0x0001));
+
+        MethodSpec getM = new MethodSpec(tdDesc, "m", new ProtoSpec(drawableDesc), 0x0001, null, 2, 1);
+        MethodSpec setBgM = new MethodSpec(tdDesc, "p", new ProtoSpec("V", drawableDesc), 0x0001, null, 3, 2);
+        MethodSpec loadM = new MethodSpec(tdDesc, "s", new ProtoSpec("V", emojiThemesDesc, wpDesc, "Z"), 0x0001, null, 4, 4);
+        MethodSpec reloadM = new MethodSpec(tdDesc, "t", new ProtoSpec("V"), 0x0001, null, 2, 1);
+        td.methods.add(getM);
+        td.methods.add(setBgM);
+        td.methods.add(loadM);
+        td.methods.add(reloadM);
+
+        List<MethodSpec> mList = new ArrayList<>();
+        List<short[]> cList = new ArrayList<>();
+        fix.delayedCode.add(() -> {
+            int fThis = fix.fieldIdx.get(tdDesc + "#G:" + chatActDesc);
+            int fParent = fix.fieldIdx.get(chatActDesc + "#Ba:" + tdDesc);
+            int mSetBgIdx = fix.methIdx.get(tdDesc + "#p" + TinyDexFixture.protoKey(setBgM.proto));
+            int mCachedWpIdx = fix.methIdx.get(themeDesc + "#s0" + TinyDexFixture.protoKey(cachedWp.proto));
+
+            mList.add(cachedWp);
+            cList.add(cachedWp.insns);
+
+            mList.add(getM);
+            cList.add(new short[]{0x0012, 0x0011});
+
+            // setBackgroundDrawable reads this$0.Ba (parentThemeDelegate)
+            mList.add(setBgM);
+            cList.add(new short[]{
+                    0x1054, (short) fThis,
+                    0x0054, (short) fParent,
+                    0x000e
+            });
+
+            mList.add(loadM);
+            cList.add(new short[]{0x000e});
+
+            // reloadWallpaper calls Theme.s0() and this.p(drawable)
+            mList.add(reloadM);
+            cList.add(new short[]{
+                    0x0071, (short) mCachedWpIdx, 0x0000,
+                    0x000c,
+                    0x106e, (short) mSetBgIdx, 0x0001,
+                    0x000e
+            });
+        });
+
+        DexScanner scanner = fix.buildAndOpen(mList, cList);
+        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        ctx.addMethod("Theme", "getCachedWallpaper", "s0");
+
+        CorePhotoAndChatMappingResolver.resolveChatActivityThemeDelegate(ctx, scanner, chatActDesc);
+
+        assertEquals("tr1", ctx.classMap.get(ClassNames.CHAT_ACTIVITY_THEME_DELEGATE));
+        assertEquals("Da", ctx.fieldMap.get("ChatActivity#themeDelegate"));
+        assertEquals("G", ctx.fieldMap.get("ChatActivity$ThemeDelegate#this$0"));
+        assertEquals("h", ctx.fieldMap.get("ChatActivity$ThemeDelegate#currentWallpaper"));
+        assertEquals("g", ctx.fieldMap.get("ChatActivity$ThemeDelegate#wallpaper"));
+        assertEquals("f", ctx.fieldMap.get("ChatActivity$ThemeDelegate#currentTheme"));
+        assertEquals("m", ctx.methodMap.get("ChatActivity$ThemeDelegate#getWallpaperDrawable"));
+        assertEquals("p", ctx.methodMap.get("ChatActivity$ThemeDelegate#setBackgroundDrawable"));
+        assertEquals("s", ctx.methodMap.get("ChatActivity$ThemeDelegate#loadWallpaper"));
+        assertEquals("t", ctx.methodMap.get("ChatActivity$ThemeDelegate#reloadWallpaper"));
+    }
 }

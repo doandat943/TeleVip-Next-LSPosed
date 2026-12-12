@@ -1910,4 +1910,15 @@ public class Keys {
     public static final String MenuHubUnpinnedToast = "MenuHubUnpinnedToast";
     public static final String RestartPendingBanner = "RestartPendingBanner";
     public static final String SearchPopularLabel = "SearchPopularLabel";
+    public static final String PerChatWallpapersData = "PerChatWallpapersData";
+    public static final String PerChatWallpaperTitle = "PerChatWallpaperTitle";
+    public static final String PerChatWallpaperSubtitle = "PerChatWallpaperSubtitle";
+    public static final String PerChatWallpaperDefault = "PerChatWallpaperDefault";
+    public static final String PerChatWallpaperPickPhoto = "PerChatWallpaperPickPhoto";
+    public static final String PerChatWallpaperReset = "PerChatWallpaperReset";
+    public static final String PerChatWallpaperActiveBadge = "PerChatWallpaperActiveBadge";
+    public static final String DesignWallpaperOverrideGroupThemes = "DesignWallpaperOverrideGroupThemes";
+    public static final String DesignWallpaperOverrideGroupThemesDesc = "DesignWallpaperOverrideGroupThemesDesc";
+    public static final String DesignPerChatWallpapersClearAll = "DesignPerChatWallpapersClearAll";
+    public static final String DesignPerChatWallpapersClearedToast = "DesignPerChatWallpapersClearedToast";
 }

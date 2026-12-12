@@ -36,13 +36,18 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
+import com.magiii.televipnext.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -72,6 +77,7 @@ public final class ChatWallpaperEngine {
         t.setDaemon(true);
         return t;
     });
+    private static final int MAX_PER_CHAT_CACHE = 6;
     private static volatile Handler mainHandler;
     private static volatile boolean initialized = false;
     private static String cachedKey = "";
@@ -79,6 +85,9 @@ public final class ChatWallpaperEngine {
     private static Bitmap cachedBitmap = null;
     private static BitmapDrawable cachedDrawable = null;
     private static String inFlightKey = "";
+    private static final Map<String, BitmapDrawable> perChatDrawableCache =
+            new LinkedHashMap<>(8, 0.75f, true);
+    private static String inFlightPerChatKey = "";
 
     private ChatWallpaperEngine() {}
 
@@ -90,12 +99,300 @@ public final class ChatWallpaperEngine {
         }
         try {
             Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
-            if (themeCls == null) return;
-
-            hookWallpaperGetter(themeCls, "getCachedWallpaper");
-            hookWallpaperGetter(themeCls, "getCachedWallpaperNonBlocking");
+            if (themeCls != null) {
+                hookWallpaperGetter(themeCls, "getCachedWallpaper");
+                hookWallpaperGetter(themeCls, "getCachedWallpaperNonBlocking");
+            }
+            hookChatActivityThemeDelegate();
         } catch (Throwable t) {
             Logger.e(t);
+        }
+    }
+
+    private static void hookChatActivityThemeDelegate() {
+        try {
+            Class<?> tdCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY_THEME_DELEGATE, Utils.classLoader, false);
+            if (tdCls == null) return;
+
+            String getMName = Obfuscate.getMethodName("ChatActivity$ThemeDelegate", "getWallpaperDrawable");
+            Method getM = ReflectHelper.findMethodExactIfExists(tdCls, getMName);
+            if (getM != null && !Modifier.isStatic(getM.getModifiers())) {
+                HMethod.hookMethod(getM, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        BitmapDrawable hit = resolveEffectiveChatDrawable(param.thisObject, false);
+                        if (hit != null) {
+                            param.setResult(hit);
+                        }
+                    }
+
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        BitmapDrawable hit = resolveEffectiveChatDrawable(param.thisObject, false);
+                        if (hit != null && param.getResult() != hit) {
+                            param.setResult(hit);
+                        }
+                    }
+                });
+            }
+
+            String setBgName = Obfuscate.getMethodName("ChatActivity$ThemeDelegate", "setBackgroundDrawable");
+            Method setBgM = ReflectHelper.findMethodExactIfExists(tdCls, setBgName, android.graphics.drawable.Drawable.class);
+            if (setBgM != null && !Modifier.isStatic(setBgM.getModifiers())) {
+                HMethod.hookMethod(setBgM, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (param.args == null || param.args.length == 0) return;
+                        BitmapDrawable hit = resolveEffectiveChatDrawable(param.thisObject, false);
+                        if (hit != null && param.args[0] != hit) {
+                            param.args[0] = hit;
+                            writeCurrentWallpaperField(param.thisObject, hit);
+                        }
+                    }
+                });
+            }
+
+            String loadWpName = Obfuscate.getMethodName("ChatActivity$ThemeDelegate", "loadWallpaper");
+            Method loadWpM = findInstanceMethodByName(tdCls, loadWpName, 3);
+            if (loadWpM != null) {
+                HMethod.hookMethod(loadWpM, new BaseMethodHook() {
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        BitmapDrawable hit = resolveEffectiveChatDrawable(param.thisObject, false);
+                        if (hit != null) {
+                            writeCurrentWallpaperField(param.thisObject, hit);
+                            invokeSetBackgroundDrawable(param.thisObject, hit);
+                        }
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static Method findInstanceMethodByName(Class<?> cls, String name, int paramCount) {
+        if (cls == null || name == null || name.isEmpty()) return null;
+        for (Method m : cls.getDeclaredMethods()) {
+            if (!Modifier.isStatic(m.getModifiers()) && name.equals(m.getName()) && m.getParameterCount() == paramCount) {
+                m.setAccessible(true);
+                return m;
+            }
+        }
+        return null;
+    }
+
+    private static Object resolveChatActivityFromDelegate(Object themeDelegate) {
+        if (themeDelegate == null) return null;
+        String thisFld = Obfuscate.getFieldName("ChatActivity$ThemeDelegate", "this$0");
+        try {
+            if (ReflectHelper.findFieldIfExists(themeDelegate.getClass(), thisFld) != null) {
+                return ReflectHelper.getObjectField(themeDelegate, thisFld);
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static void writeCurrentWallpaperField(Object themeDelegate, Object drawable) {
+        if (themeDelegate == null) return;
+        String fld = Obfuscate.getFieldName("ChatActivity$ThemeDelegate", "currentWallpaper");
+        try {
+            if (ReflectHelper.findFieldIfExists(themeDelegate.getClass(), fld) != null) {
+                ReflectHelper.setObjectField(themeDelegate, fld, drawable);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void invokeSetBackgroundDrawable(Object themeDelegate, Object drawable) {
+        if (themeDelegate == null) return;
+        String setBgName = Obfuscate.getMethodName("ChatActivity$ThemeDelegate", "setBackgroundDrawable");
+        try {
+            Method m = ReflectHelper.findMethodExactIfExists(
+                    themeDelegate.getClass(), setBgName, android.graphics.drawable.Drawable.class);
+            if (m != null) {
+                m.setAccessible(true);
+                m.invoke(themeDelegate, drawable);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static BitmapDrawable resolveEffectiveChatDrawable(Object themeDelegate, boolean allowBlockingBuild) {
+        Object caObj = resolveChatActivityFromDelegate(themeDelegate);
+        if (caObj == null) return null;
+        ChatActivity ca = new ChatActivity(caObj);
+        long dialogId = ca.getDialogId();
+        if (dialogId == 0L) return null;
+        int account = ca.getCurrentAccount();
+
+        ChatWallpaperConfig.ChatOverride ov = ChatWallpaperConfig.getOverride(account, dialogId);
+        if (ov != null) {
+            return resolvePerChatDrawable(themeDelegate, account, dialogId, ov, allowBlockingBuild);
+        }
+        DesignConfig.State st = DesignConfig.getState();
+        if (ChatWallpaperConfig.isOverrideGroupThemeWallpapers() && isCustomWallpaperModeActive(st)) {
+            boolean isDark = !Theme.isLight();
+            return resolveWallpaperDrawable(st, isDark, allowBlockingBuild);
+        }
+        return null;
+    }
+
+    private static BitmapDrawable resolvePerChatDrawable(
+            Object themeDelegate,
+            int account,
+            long dialogId,
+            ChatWallpaperConfig.ChatOverride ov,
+            boolean allowBlockingBuild) {
+        final Context ctx = resolveContext(null);
+        final Resources res = ctx != null ? ctx.getResources() : Resources.getSystem();
+        final boolean isDark = !Theme.isLight();
+        final DesignConfig.State st = DesignConfig.getState();
+        final ColorTokens tokens = PaletteEngine.resolve(!isDark);
+        final AtmospherePack pack = AtmosphereEngine.resolveActivePack();
+        final boolean amoled = st.amoledBlackTelegram && isDark;
+        final String mode = ov.mode;
+        final String cacheKey = account + ":" + dialogId + "|"
+                + buildCacheKey(mode, isDark, amoled, tokens, pack, ov.imageVersion);
+
+        synchronized (CACHE_LOCK) {
+            BitmapDrawable hit = perChatDrawableCache.get(cacheKey);
+            if (hit != null && hit.getBitmap() != null && !hit.getBitmap().isRecycled()) {
+                return hit;
+            }
+            if (!allowBlockingBuild) {
+                if (!cacheKey.equals(inFlightPerChatKey)) {
+                    inFlightPerChatKey = cacheKey;
+                    final WeakReference<Object> tdRef = new WeakReference<>(themeDelegate);
+                    final File customFile = ChatWallpaperConfig.getPerChatWallpaperFile(ctx, account, dialogId);
+                    RENDER_EXECUTOR.execute(() -> buildPerChatAsync(
+                            res, mode, customFile, tokens, pack, isDark, amoled, cacheKey, tdRef));
+                }
+                return null;
+            }
+        }
+
+        File customFile = ChatWallpaperConfig.getPerChatWallpaperFile(ctx, account, dialogId);
+        Bitmap bmp = buildWallpaperBitmapForSource(mode, customFile, tokens, pack, isDark, amoled);
+        if (bmp == null) return null;
+        BitmapDrawable drawable = new BitmapDrawable(res, bmp);
+        putPerChatCache(cacheKey, drawable, true);
+        return drawable;
+    }
+
+    private static void buildPerChatAsync(
+            Resources res,
+            String mode,
+            File customFile,
+            ColorTokens tokens,
+            AtmospherePack pack,
+            boolean isDark,
+            boolean amoled,
+            String cacheKey,
+            WeakReference<Object> tdRef) {
+        try {
+            Bitmap bmp = buildWallpaperBitmapForSource(mode, customFile, tokens, pack, isDark, amoled);
+            if (bmp == null) {
+                synchronized (CACHE_LOCK) {
+                    if (cacheKey.equals(inFlightPerChatKey)) inFlightPerChatKey = "";
+                }
+                return;
+            }
+            BitmapDrawable drawable = new BitmapDrawable(res, bmp);
+            putPerChatCache(cacheKey, drawable, false);
+            getMainHandler().post(() -> {
+                Object td = tdRef != null ? tdRef.get() : null;
+                if (td != null) {
+                    writeCurrentWallpaperField(td, drawable);
+                    invokeSetBackgroundDrawable(td, drawable);
+                }
+                Theme.reloadWallpaper();
+            });
+        } catch (Throwable t) {
+            synchronized (CACHE_LOCK) {
+                if (cacheKey.equals(inFlightPerChatKey)) inFlightPerChatKey = "";
+            }
+            Logger.e(t);
+        }
+    }
+
+    private static void putPerChatCache(String cacheKey, BitmapDrawable drawable, boolean clearMatching) {
+        synchronized (CACHE_LOCK) {
+            perChatDrawableCache.put(cacheKey, drawable);
+            while (perChatDrawableCache.size() > MAX_PER_CHAT_CACHE) {
+                Iterator<Map.Entry<String, BitmapDrawable>> it = perChatDrawableCache.entrySet().iterator();
+                if (it.hasNext()) {
+                    it.next();
+                    it.remove();
+                } else {
+                    break;
+                }
+            }
+            if (clearMatching || cacheKey.equals(inFlightPerChatKey)) {
+                inFlightPerChatKey = "";
+            }
+        }
+    }
+
+    /**
+     * Re-applies or clears the effective wallpaper directly onto an open {@code ChatActivity}'s
+     * {@code ThemeDelegate} so changes from {@link PerChatWallpaperSheet} appear immediately.
+     */
+    public static void applyLiveToChatActivity(Object chatActivityObj) {
+        if (chatActivityObj == null) return;
+        invalidateCache();
+        try {
+            String tdFld = Obfuscate.getFieldName("ChatActivity", "themeDelegate");
+            if (ReflectHelper.findFieldIfExists(chatActivityObj.getClass(), tdFld) == null) {
+                Theme.reloadWallpaper();
+                return;
+            }
+            Object td = ReflectHelper.getObjectField(chatActivityObj, tdFld);
+            if (td == null) {
+                Theme.reloadWallpaper();
+                return;
+            }
+
+            BitmapDrawable effective = resolveEffectiveChatDrawable(td, false);
+            if (effective != null) {
+                writeCurrentWallpaperField(td, effective);
+                invokeSetBackgroundDrawable(td, effective);
+                Theme.reloadWallpaper();
+                return;
+            }
+
+            // Override removed or reverting to chat theme / global Telegram wallpaper
+            ChatActivity ca = new ChatActivity(chatActivityObj);
+            long dialogId = ca.getDialogId();
+            int account = ca.getCurrentAccount();
+            if (dialogId != 0L && ChatWallpaperConfig.getOverride(account, dialogId) != null) {
+                // Async render in progress; buildPerChatAsync will trigger reloadWallpaper once ready
+                return;
+            }
+
+            writeCurrentWallpaperField(td, null);
+            String curThemeFld = Obfuscate.getFieldName("ChatActivity$ThemeDelegate", "currentTheme");
+            String wpFld = Obfuscate.getFieldName("ChatActivity$ThemeDelegate", "wallpaper");
+            String loadWpName = Obfuscate.getMethodName("ChatActivity$ThemeDelegate", "loadWallpaper");
+            Object curTheme = ReflectHelper.findFieldIfExists(td.getClass(), curThemeFld) != null
+                    ? ReflectHelper.getObjectField(td, curThemeFld)
+                    : null;
+            Object nativeWp = ReflectHelper.findFieldIfExists(td.getClass(), wpFld) != null
+                    ? ReflectHelper.getObjectField(td, wpFld)
+                    : null;
+            Method loadM = findInstanceMethodByName(td.getClass(), loadWpName, 3);
+            if (loadM != null && (curTheme != null || nativeWp != null)) {
+                loadM.invoke(td, curTheme, nativeWp, false);
+            } else {
+                String reloadName = Obfuscate.getMethodName("ChatActivity$ThemeDelegate", "reloadWallpaper");
+                Method reloadM = ReflectHelper.findMethodExactIfExists(td.getClass(), reloadName);
+                if (reloadM != null) {
+                    reloadM.setAccessible(true);
+                    reloadM.invoke(td);
+                }
+            }
+            Theme.reloadWallpaper();
+        } catch (Throwable t) {
+            Logger.e(t);
+            Theme.reloadWallpaper();
         }
     }
 
@@ -235,6 +532,23 @@ public final class ChatWallpaperEngine {
             cachedBitmap = null;
             cachedDrawable = null;
             inFlightKey = "";
+            perChatDrawableCache.clear();
+            inFlightPerChatKey = "";
+        }
+    }
+
+    public static void invalidatePerChatCache(int account, long dialogId) {
+        String prefix = Math.max(0, account) + ":" + dialogId + "|";
+        synchronized (CACHE_LOCK) {
+            Iterator<String> it = perChatDrawableCache.keySet().iterator();
+            while (it.hasNext()) {
+                if (it.next().startsWith(prefix)) {
+                    it.remove();
+                }
+            }
+            if (inFlightPerChatKey.startsWith(prefix)) {
+                inFlightPerChatKey = "";
+            }
         }
     }
 
@@ -249,6 +563,49 @@ public final class ChatWallpaperEngine {
         return f != null && f.isFile() && f.length() > 0;
     }
 
+    public static boolean hasPerChatWallpaper(Context ctx, int account, long dialogId) {
+        Context app = resolveContext(ctx);
+        File f = ChatWallpaperConfig.getPerChatWallpaperFile(app, account, dialogId);
+        return f != null && f.isFile() && f.length() > 0;
+    }
+
+    public static void clearPerChatWallpaper(Context ctx, int account, long dialogId) {
+        try {
+            Context app = resolveContext(ctx);
+            File f = ChatWallpaperConfig.getPerChatWallpaperFile(app, account, dialogId);
+            if (f != null && f.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            }
+            invalidatePerChatCache(account, dialogId);
+        } catch (Throwable ignored) {}
+    }
+
+    public static void clearAllPerChatWallpapers(Context ctx) {
+        try {
+            Context app = resolveContext(ctx);
+            File dir = ChatWallpaperConfig.getWallpaperDir(app);
+            if (dir != null && dir.isDirectory()) {
+                File[] files = dir.listFiles();
+                if (files != null) {
+                    for (File f : files) {
+                        //noinspection ResultOfMethodCallIgnored
+                        if (f != null && f.isFile()) f.delete();
+                    }
+                }
+            }
+            invalidateCache();
+        } catch (Throwable ignored) {}
+    }
+
+    public static boolean savePerChatWallpaperFromUri(Context ctx, int account, long dialogId, Uri uri) {
+        Context app = resolveContext(ctx);
+        File outFile = ChatWallpaperConfig.getPerChatWallpaperFile(app, account, dialogId);
+        if (!saveImageUriToFile(app, uri, outFile)) return false;
+        invalidatePerChatCache(account, dialogId);
+        return true;
+    }
+
     /**
      * Decodes a gallery photo safely with {@code inSampleSize}, applies EXIF orientation rotation,
      * scales to &lt;= 1440px edge, and saves atomically as compressed WebP into app-private storage
@@ -256,7 +613,15 @@ public final class ChatWallpaperEngine {
      */
     public static boolean saveCustomWallpaperFromUri(Context ctx, Uri uri) {
         Context app = resolveContext(ctx);
-        if (app == null || uri == null) return false;
+        File outFile = getCustomWallpaperFile(app);
+        if (!saveImageUriToFile(app, uri, outFile)) return false;
+        invalidateCache();
+        return true;
+    }
+
+    private static boolean saveImageUriToFile(Context ctx, Uri uri, File outFile) {
+        Context app = resolveContext(ctx);
+        if (app == null || uri == null || outFile == null) return false;
         Bitmap decoded = null;
         Bitmap oriented = null;
         Bitmap scaled = null;
@@ -299,9 +664,12 @@ public final class ChatWallpaperEngine {
                 scaled = oriented;
             }
 
-            File outFile = getCustomWallpaperFile(app);
-            if (outFile == null) return false;
-            tmp = new File(outFile.getParentFile(), CUSTOM_WALLPAPER_FILE + ".tmp");
+            File parent = outFile.getParentFile();
+            if (parent != null && !parent.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                parent.mkdirs();
+            }
+            tmp = new File(parent, outFile.getName() + ".tmp");
             Bitmap.CompressFormat fmt = Build.VERSION.SDK_INT >= 30
                     ? Bitmap.CompressFormat.WEBP_LOSSY
                     : Bitmap.CompressFormat.WEBP;
@@ -317,7 +685,6 @@ public final class ChatWallpaperEngine {
                     return false;
                 }
             }
-            invalidateCache();
             return true;
         } catch (Throwable t) {
             Logger.e(t);
@@ -540,10 +907,19 @@ public final class ChatWallpaperEngine {
             AtmospherePack pack,
             boolean isDark,
             boolean amoled) {
+        return buildWallpaperBitmapForSource(mode, getCustomWallpaperFile(ctx), tokens, pack, isDark, amoled);
+    }
+
+    private static Bitmap buildWallpaperBitmapForSource(
+            String mode,
+            File customFile,
+            ColorTokens tokens,
+            AtmospherePack pack,
+            boolean isDark,
+            boolean amoled) {
         if (DesignConfig.WALLPAPER_MODE_IMAGE.equals(mode)) {
-            File f = getCustomWallpaperFile(ctx);
-            if (f != null && f.isFile() && f.length() > 0) {
-                Bitmap photo = BitmapFactory.decodeFile(f.getAbsolutePath());
+            if (customFile != null && customFile.isFile() && customFile.length() > 0) {
+                Bitmap photo = BitmapFactory.decodeFile(customFile.getAbsolutePath());
                 if (photo != null) {
                     return photo;
                 }

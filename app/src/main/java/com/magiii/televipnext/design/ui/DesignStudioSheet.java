@@ -23,6 +23,7 @@ import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
 import com.magiii.televipnext.design.tokens.PaletteSource;
+import com.magiii.televipnext.features.ui.ChatWallpaperConfig;
 import com.magiii.televipnext.features.ui.ChatWallpaperEngine;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -565,6 +566,33 @@ public final class DesignStudioSheet {
             wpWrap.addView(photoActions, paLp);
         }
         tgThemeCard.addView(wpWrap);
+
+        UiSheetComponents.addToggleRow(
+                activity, p, null, rtl, tgThemeCard,
+                Translator.get(Keys.DesignWallpaperOverrideGroupThemes),
+                Translator.get(Keys.DesignWallpaperOverrideGroupThemesDesc),
+                ChatWallpaperConfig::isOverrideGroupThemeWallpapers,
+                v -> {
+                    ChatWallpaperConfig.setOverrideGroupThemeWallpapers(v);
+                    ChatWallpaperEngine.invalidateCache();
+                },
+                notifyAndRebind,
+                true);
+
+        int perChatCount = ChatWallpaperConfig.countOverrides();
+        if (perChatCount > 0) {
+            UiSheetComponents.addActionRow(
+                    activity, p, mediumTf, rtl, tgThemeCard,
+                    Translator.get(Keys.DesignPerChatWallpapersClearAll, perChatCount),
+                    0xFFEF4444,
+                    true,
+                    () -> {
+                        ChatWallpaperConfig.clearAllOverrides();
+                        ChatWallpaperEngine.clearAllPerChatWallpapers(activity);
+                        showSheetToast.accept(Translator.get(Keys.DesignPerChatWallpapersClearedToast));
+                        notifyAndRebind.run();
+                    });
+        }
 
         // Chat Wallpaper Dimming slider (always active, independent of theme colors)
         tgThemeCard.addView(UiSheetComponents.createDivider(activity, p));

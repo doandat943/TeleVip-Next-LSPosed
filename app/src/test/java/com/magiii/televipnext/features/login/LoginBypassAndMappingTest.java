@@ -73,7 +73,7 @@ public class LoginBypassAndMappingTest {
     public void loginSchemaAndClassNamesRegistered() throws Exception {
         Field schemaField = AutoMappingResolver.class.getDeclaredField("SCHEMA_VERSION");
         schemaField.setAccessible(true);
-        assertEquals(180, schemaField.getInt(null));
+        assertEquals(181, schemaField.getInt(null));
         assertEquals("org.telegram.ui.LoginActivity", ClassNames.LOGIN_ACTIVITY);
         assertEquals("org.telegram.ui.LoginActivity$PhoneView", ClassNames.LOGIN_PHONE_VIEW);
         assertEquals("org.telegram.ui.LoginActivity$LoginPayView", ClassNames.LOGIN_PAY_VIEW);

@@ -27,6 +27,7 @@ import com.magiii.televipnext.features.messages.MessageMenuConfig;
 import com.magiii.televipnext.features.messages.MessageMenuHooks;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
 import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
+import com.magiii.televipnext.features.ui.PerChatWallpaperSheet;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -296,6 +297,15 @@ public final class ChatMenuHubHooks {
                 ctx -> true,
                 null, null,
                 ctx -> ChatHistoryExporter.startExportForChat(ctx.chatActivityObj)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_WALLPAPER, -105, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.PerChatWallpaperTitle,
+                new String[]{"msg_photos", "msg_theme", "msg_background"},
+                null, UiVectorIcons.ICON_UI, 0xFF8B5CF6,
+                ctx -> ctx.dialogId != 0L,
+                null,
+                ctx -> PerChatWallpaperSheet.badgeLabelForChat(null, ctx.account, ctx.dialogId),
+                ctx -> PerChatWallpaperSheet.show(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
 
         ACTIONS = Collections.unmodifiableList(list);
         List<Integer> canonicalIds = new ArrayList<>(list.size());
