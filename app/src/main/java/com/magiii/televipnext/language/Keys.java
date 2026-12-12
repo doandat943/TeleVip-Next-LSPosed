@@ -1963,4 +1963,19 @@ public class Keys {
     public static final String SettingsModeShowAllBtn = "SettingsModeShowAllBtn";
     public static final String SettingsModeSwitchedSimple = "SettingsModeSwitchedSimple";
     public static final String SettingsModeSwitchedAdvanced = "SettingsModeSwitchedAdvanced";
+    public static final String LauncherSubtitle = "LauncherSubtitle";
+    public static final String LauncherInstalledClients = "LauncherInstalledClients";
+    public static final String LauncherOpenSettingsBtn = "LauncherOpenSettingsBtn";
+    public static final String LauncherSafeModeBtn = "LauncherSafeModeBtn";
+    public static final String LauncherNormalModeBtn = "LauncherNormalModeBtn";
+    public static final String LauncherNoClientsTitle = "LauncherNoClientsTitle";
+    public static final String LauncherNoClientsDesc = "LauncherNoClientsDesc";
+    public static final String LauncherShowIconTitle = "LauncherShowIconTitle";
+    public static final String LauncherShowIconDesc = "LauncherShowIconDesc";
+    public static final String LauncherHideIconConfirmTitle = "LauncherHideIconConfirmTitle";
+    public static final String LauncherHideIconConfirmMsg = "LauncherHideIconConfirmMsg";
+    public static final String LauncherLspTip = "LauncherLspTip";
+    public static final String LauncherLaunchFailed = "LauncherLaunchFailed";
+    public static final String LauncherSafeModeEnabledToast = "LauncherSafeModeEnabledToast";
+    public static final String LauncherSafeModeDisabledToast = "LauncherSafeModeDisabledToast";
 }
