@@ -1070,6 +1070,7 @@
   "HidePhone": "Ascunde numărul de telefon",
   "HidePhoneCustom": "Custom",
   "HidePhoneCustomHint": "e.g. +1 000 000 0000 or Hidden",
+  "HidePhoneCustomRandomBtn": "Aleatoriu",
   "HidePhoneCustomTitle": "Custom Phone Display",
   "HidePhoneDesc": "Ascunde propriul număr de telefon în toată aplicația, util pentru capturi de ecran",
   "HidePhoneHide": "Ascunde",

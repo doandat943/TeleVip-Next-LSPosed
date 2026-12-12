@@ -1070,6 +1070,7 @@
   "HidePhone": "Telefonszám elrejtése",
   "HidePhoneCustom": "Custom",
   "HidePhoneCustomHint": "e.g. +1 000 000 0000 or Hidden",
+  "HidePhoneCustomRandomBtn": "Véletlen",
   "HidePhoneCustomTitle": "Custom Phone Display",
   "HidePhoneDesc": "Elrejti a saját telefonszámodat az egész alkalmazásban, hasznos képernyőképekhez",
   "HidePhoneHide": "Elrejtés",

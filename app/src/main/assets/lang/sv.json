@@ -1070,6 +1070,7 @@
   "HidePhone": "Dölj telefonnumret",
   "HidePhoneCustom": "Custom",
   "HidePhoneCustomHint": "e.g. +1 000 000 0000 or Hidden",
+  "HidePhoneCustomRandomBtn": "Slumpa",
   "HidePhoneCustomTitle": "Custom Phone Display",
   "HidePhoneDesc": "Döljer ditt eget telefonnummer i hela appen, praktiskt vid skärmdumpar",
   "HidePhoneHide": "Dölj",

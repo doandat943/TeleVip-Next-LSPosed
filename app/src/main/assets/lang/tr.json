@@ -1070,6 +1070,7 @@
   "HidePhone": "'Telefon' numarasını gizle",
   "HidePhoneCustom": "Custom",
   "HidePhoneCustomHint": "e.g. +1 000 000 0000 or Hidden",
+  "HidePhoneCustomRandomBtn": "Rastgele",
   "HidePhoneCustomTitle": "Custom Phone Display",
   "HidePhoneDesc": "Telefon numaranızı uygulama genelinde gizler, ekran görüntüleri alırken kullanışlıdır",
   "HidePhoneHide": "Gizle",

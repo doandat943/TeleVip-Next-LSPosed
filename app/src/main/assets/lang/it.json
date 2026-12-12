@@ -1070,6 +1070,7 @@
   "HidePhone": "Nascondi il numero di telefono",
   "HidePhoneCustom": "Custom",
   "HidePhoneCustomHint": "e.g. +1 000 000 0000 or Hidden",
+  "HidePhoneCustomRandomBtn": "Casuale",
   "HidePhoneCustomTitle": "Custom Phone Display",
   "HidePhoneDesc": "Nasconde il tuo numero di telefono in tutta l'app, utile per gli screenshot",
   "HidePhoneHide": "Nascondi",

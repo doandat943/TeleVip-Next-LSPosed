@@ -1070,6 +1070,7 @@
   "HidePhone": "Приховувати номер телефону",
   "HidePhoneCustom": "Custom",
   "HidePhoneCustomHint": "e.g. +1 000 000 0000 or Hidden",
+  "HidePhoneCustomRandomBtn": "Випадковий",
   "HidePhoneCustomTitle": "Custom Phone Display",
   "HidePhoneDesc": "Приховує ваш номер телефону в усьому застосунку — зручно для скриншотів",
   "HidePhoneHide": "Приховати",

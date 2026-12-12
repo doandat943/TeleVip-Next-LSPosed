@@ -1070,6 +1070,7 @@
   "HidePhone": "Skrýt telefonní číslo",
   "HidePhoneCustom": "Custom",
   "HidePhoneCustomHint": "e.g. +1 000 000 0000 or Hidden",
+  "HidePhoneCustomRandomBtn": "Náhodné",
   "HidePhoneCustomTitle": "Custom Phone Display",
   "HidePhoneDesc": "Skryje vaše telefonní číslo v celé aplikaci, užitečné pro snímky obrazovky",
   "HidePhoneHide": "Úplně skrýt",

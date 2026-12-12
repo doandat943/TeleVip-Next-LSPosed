@@ -1070,6 +1070,7 @@
   "HidePhone": "مخفی کردن شماره تلفن",
   "HidePhoneCustom": "Custom",
   "HidePhoneCustomHint": "e.g. +1 000 000 0000 or Hidden",
+  "HidePhoneCustomRandomBtn": "تصادفی",
   "HidePhoneCustomTitle": "Custom Phone Display",
   "HidePhoneDesc": "شماره تلفن شما را در کل برنامه پنهان می‌کند، مناسب برای اسکرین‌شات",
   "HidePhoneHide": "پنهان کردن کامل",

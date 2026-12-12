@@ -3,10 +3,15 @@ package com.magiii.televipnext.features.ghost;
 import org.junit.Test;
 
 import java.lang.reflect.Field;
+import java.util.HashSet;
+import java.util.Random;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 public class HidePhoneTest {
 
@@ -105,5 +110,25 @@ public class HidePhoneTest {
         assertEquals(HidePhone.DEFAULT_CUSTOM_PHONE, HidePhone.resolveCustomDisplayPhone(""));
         assertEquals(HidePhone.DEFAULT_CUSTOM_PHONE, HidePhone.resolveCustomDisplayPhone(null));
         assertEquals("Hidden", HidePhone.resolveCustomDisplayPhone(" Hidden "));
+    }
+
+    @Test
+    public void generateRandomFakePhone_producesRealisticDiverseNumbers() {
+        String a = HidePhone.generateRandomFakePhone(new Random(42L));
+        String b = HidePhone.generateRandomFakePhone(new Random(42L));
+        assertEquals(a, b);
+        assertTrue(a.startsWith("+"));
+        assertFalse(a.contains("X"));
+        assertTrue(a.length() >= 8 && a.length() <= 40);
+
+        Set<String> seen = new HashSet<>();
+        Random seq = new Random(12345L);
+        for (int i = 0; i < 20; i++) {
+            String p = HidePhone.generateRandomFakePhone(seq);
+            assertTrue(p.startsWith("+"));
+            assertFalse(p.contains("X"));
+            seen.add(p);
+        }
+        assertTrue(seen.size() >= 10);
     }
 }

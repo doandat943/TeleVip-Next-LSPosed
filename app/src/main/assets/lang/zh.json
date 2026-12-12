@@ -1070,6 +1070,7 @@
   "HidePhone": "隐藏 '电话' 号码",
   "HidePhoneCustom": "Custom",
   "HidePhoneCustomHint": "e.g. +1 000 000 0000 or Hidden",
+  "HidePhoneCustomRandomBtn": "随机",
   "HidePhoneCustomTitle": "Custom Phone Display",
   "HidePhoneDesc": "在应用内隐藏您的手机号码，方便截图",
   "HidePhoneHide": "完全隐藏",

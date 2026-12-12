@@ -31,8 +31,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Random;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Hides or spoilers the signed-in user's own phone number across SettingsActivity
@@ -46,6 +48,15 @@ public class HidePhone {
     public static final int MODE_CUSTOM = 3;
     public static final String DEFAULT_CUSTOM_PHONE = "+00 000 000 0000";
     private static final int MAX_CUSTOM_PHONE_LEN = 40;
+    private static final String[] FAKE_PHONE_TEMPLATES = {
+            "+1 555 XXX XXXX",
+            "+44 7700 9XXXXX",
+            "+84 9XX XXX XXX",
+            "+49 15X XXXXXXXX",
+            "+81 90 XXXX XXXX",
+            "+33 6 XX XX XX XX",
+            "+61 4XX XXX XXX"
+    };
 
     /** Returns true when {@code view} carries a phone spoiler managed by TeleVip's HidePhone feature. */
     public static boolean isSpoilerView(View view) {
@@ -115,6 +126,21 @@ public class HidePhone {
     public static String resolveCustomDisplayPhone(String raw) {
         String s = sanitizeCustomPhone(raw);
         return s.isEmpty() ? DEFAULT_CUSTOM_PHONE : s;
+    }
+
+    public static String generateRandomFakePhone() {
+        return generateRandomFakePhone(ThreadLocalRandom.current());
+    }
+
+    static String generateRandomFakePhone(Random rng) {
+        Random r = rng != null ? rng : ThreadLocalRandom.current();
+        String tpl = FAKE_PHONE_TEMPLATES[r.nextInt(FAKE_PHONE_TEMPLATES.length)];
+        StringBuilder sb = new StringBuilder(tpl.length());
+        for (int i = 0; i < tpl.length(); i++) {
+            char c = tpl.charAt(i);
+            sb.append(c == 'X' ? (char) ('0' + r.nextInt(10)) : c);
+        }
+        return sanitizeCustomPhone(sb.toString());
     }
 
     public static void init() {

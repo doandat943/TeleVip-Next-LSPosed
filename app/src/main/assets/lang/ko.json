@@ -1070,6 +1070,7 @@
   "HidePhone": "'전화번호' 숨기기",
   "HidePhoneCustom": "Custom",
   "HidePhoneCustomHint": "e.g. +1 000 000 0000 or Hidden",
+  "HidePhoneCustomRandomBtn": "무작위",
   "HidePhoneCustomTitle": "Custom Phone Display",
   "HidePhoneDesc": "앱 전체에서 내 전화번호를 숨깁니다. 스크린샷에 유용합니다",
   "HidePhoneHide": "완전히 숨기기",

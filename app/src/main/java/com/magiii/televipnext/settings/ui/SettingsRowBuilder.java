@@ -572,11 +572,53 @@ final class SettingsRowBuilder {
                             host.context,
                             Translator.get(Keys.HidePhoneCustomHint),
                             InputType.TYPE_CLASS_TEXT);
-                    input.setText(HidePhone.getCustomPhone());
-                    input.setSelection(input.getText() != null ? input.getText().length() : 0);
+                    String initialPhone = HidePhone.generateRandomFakePhone();
+                    input.setText(initialPhone);
+                    input.setSelection(initialPhone.length());
+
+                    TextView randomBtn = new TextView(host.context);
+                    randomBtn.setText(Translator.get(Keys.HidePhoneCustomRandomBtn));
+                    randomBtn.setTextColor(p.tokens.accentText);
+                    randomBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+                    randomBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                    randomBtn.setGravity(Gravity.CENTER);
+                    randomBtn.setSingleLine(true);
+                    randomBtn.setPadding(host.dp(13), host.dp(11), host.dp(13), host.dp(11));
+                    float pillR = host.dp(p.usesFloatingChrome ? 14f : 10f);
+                    GradientDrawable rndBg = new GradientDrawable();
+                    rndBg.setColor(p.accentSoft);
+                    rndBg.setCornerRadius(pillR);
+                    randomBtn.setBackground(rndBg);
+                    randomBtn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, pillR));
+                    UiDesign.attachPressScale(randomBtn);
+                    randomBtn.setOnClickListener(btn -> {
+                        btn.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                        String nextPhone = HidePhone.generateRandomFakePhone();
+                        input.setText(nextPhone);
+                        input.setSelection(nextPhone.length());
+                    });
+
+                    LinearLayout inputRow = new LinearLayout(host.context);
+                    inputRow.setOrientation(LinearLayout.HORIZONTAL);
+                    inputRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                    inputRow.setGravity(Gravity.CENTER_VERTICAL);
+                    LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(
+                            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                    LinearLayout.LayoutParams rndLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    if (host.isRtl) {
+                        rndLp.rightMargin = host.dp(8);
+                        inputRow.addView(randomBtn, rndLp);
+                        inputRow.addView(input, etLp);
+                    } else {
+                        etLp.rightMargin = host.dp(8);
+                        inputRow.addView(input, etLp);
+                        inputRow.addView(randomBtn, rndLp);
+                    }
+
                     new UiDialog.Builder(host.context)
                             .setTitle(Translator.get(Keys.HidePhoneCustomTitle))
-                            .setView(input)
+                            .setView(inputRow)
                             .setPositiveButton(Translator.get(Keys.Done), () -> {
                                 String cleaned = HidePhone.sanitizeCustomPhone(
                                         input.getText() != null ? input.getText().toString() : "");

@@ -1070,6 +1070,7 @@
   "HidePhone": "'फ़ोन' नंबर छिपाएँ",
   "HidePhoneCustom": "Custom",
   "HidePhoneCustomHint": "e.g. +1 000 000 0000 or Hidden",
+  "HidePhoneCustomRandomBtn": "रैंडम",
   "HidePhoneCustomTitle": "Custom Phone Display",
   "HidePhoneDesc": "पूरे ऐप में आपका फ़ोन नंबर छिपाता है, स्क्रीनशॉट के लिए उपयोगी",
   "HidePhoneHide": "पूर्णतः छिपाएँ",

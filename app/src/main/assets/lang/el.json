@@ -1070,6 +1070,7 @@
   "HidePhone": "Απόκρυψη αριθμού τηλεφώνου",
   "HidePhoneCustom": "Custom",
   "HidePhoneCustomHint": "e.g. +1 000 000 0000 or Hidden",
+  "HidePhoneCustomRandomBtn": "Τυχαίο",
   "HidePhoneCustomTitle": "Custom Phone Display",
   "HidePhoneDesc": "Κρύβει τον αριθμό τηλεφώνου σας σε όλη την εφαρμογή, χρήσιμο για στιγμιότυπα οθόνης",
   "HidePhoneHide": "Πλήρης απόκρυψη",

@@ -1070,6 +1070,7 @@
   "HidePhone": "«Telefon» nömrəsini gizlət",
   "HidePhoneCustom": "Custom",
   "HidePhoneCustomHint": "e.g. +1 000 000 0000 or Hidden",
+  "HidePhoneCustomRandomBtn": "Təsadüfi",
   "HidePhoneCustomTitle": "Custom Phone Display",
   "HidePhoneDesc": "Telefon nömrənizi bütün tətbiqdə gizlədir, ekran görüntüləri üçün faydalıdır",
   "HidePhoneHide": "Tam gizlət",
