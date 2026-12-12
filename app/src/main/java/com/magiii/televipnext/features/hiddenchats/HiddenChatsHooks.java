@@ -17,11 +17,14 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.features.ghost.GhostPeerResolver;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.hooks.NotificationsPipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.MappingKeys;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.ui.HiddenChatsSheet;
 import com.magiii.televipnext.utils.Utils;
@@ -848,10 +851,10 @@ public final class HiddenChatsHooks {
         if (item instanceof Long) return (Long) item;
         Class<?> cls = item.getClass();
 
-        // 1. TLRPC$Dialog -> id (long)
+        // 1. TLRPC$Dialog -> id (long) or peer
         Class<?> dialogCls = ClassLoad.getClass(ClassNames.TLRPC_DIALOG, Utils.classLoader, false);
         if (dialogCls != null && dialogCls.isInstance(item)) {
-            return readLongFieldMapped(item, "TLRPC$Dialog", "id");
+            return extractDialogIdFromDialogObj(item);
         }
         // 2. TLRPC$User -> id (positive long)
         Class<?> userCls = ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
@@ -880,7 +883,7 @@ public final class HiddenChatsHooks {
                 }
                 if (dialogCls != null && dialogCls.isAssignableFrom(f.getType())) {
                     Object d = f.get(item);
-                    if (d != null) return readLongFieldMapped(d, "TLRPC$Dialog", "id");
+                    if (d != null) return extractDialogIdFromDialogObj(d);
                 }
                 if (userCls != null && userCls.isAssignableFrom(f.getType())) {
                     Object u = f.get(item);
@@ -896,6 +899,14 @@ public final class HiddenChatsHooks {
             } catch (Throwable ignored) {}
         }
         return 0L;
+    }
+
+    private static long extractDialogIdFromDialogObj(Object dialog) {
+        if (dialog == null) return 0L;
+        long did = MappedReflect.getLong(dialog, MappingKeys.OWNER_TLRPC_DIALOG, MappingKeys.FIELD_ID, 0L);
+        if (did != 0L) return did;
+        return GhostPeerResolver.dialogIdFromPeer(
+                MappedReflect.getObject(dialog, MappingKeys.OWNER_TLRPC_DIALOG, MappingKeys.FIELD_PEER));
     }
 
     private static long readLongFieldMapped(Object obj, String clsKey, String rawName) {

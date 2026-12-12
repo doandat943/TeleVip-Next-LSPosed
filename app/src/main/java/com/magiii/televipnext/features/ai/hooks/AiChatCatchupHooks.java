@@ -27,6 +27,7 @@ import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.MappingKeys;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.ui.AiResponseSheet;
 import com.magiii.televipnext.settings.ui.CreditsSheet;
@@ -109,7 +110,7 @@ public final class AiChatCatchupHooks {
         try {
             Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
             if (chatCls != null) {
-                String onResumeName = Obfuscate.getMethodName("ChatActivity", "onResume");
+                String onResumeName = Obfuscate.getMethodName(MappingKeys.OWNER_BASE_FRAGMENT, MappingKeys.METHOD_ON_RESUME);
                 if (onResumeName == null || onResumeName.isEmpty()) onResumeName = "onResume";
                 XposedCompat.hookAllMethods(chatCls, onResumeName, new BaseMethodHook() {
                     @Override

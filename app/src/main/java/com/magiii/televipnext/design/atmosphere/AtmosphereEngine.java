@@ -1,6 +1,7 @@
 package com.magiii.televipnext.design.atmosphere;
 
 import android.content.Context;
+import android.os.SystemClock;
 import android.provider.Settings;
 
 import com.magiii.televipnext.design.custom.CustomThemeSpec;
@@ -21,6 +22,10 @@ public final class AtmosphereEngine {
     public static final String MODE_AUTO = "auto";
     public static final String MODE_PACK = "pack";
     public static final String MODE_OFF = "off";
+
+    private static final long SYSTEM_MOTION_TTL_MS = 5000L;
+    private static volatile boolean cachedSystemReducedMotion;
+    private static volatile long cachedSystemReducedMotionAtMs = Long.MIN_VALUE;
 
     private AtmosphereEngine() {}
 
@@ -82,12 +87,28 @@ public final class AtmosphereEngine {
         DesignConfig.State st = DesignConfig.getState();
         if (st != null && st.reducedMotion) return true;
         if (ctx == null) return false;
+        long now = safeUptimeMillis();
+        long last = cachedSystemReducedMotionAtMs;
+        if (last != Long.MIN_VALUE && now >= last && (now - last) < SYSTEM_MOTION_TTL_MS) {
+            return cachedSystemReducedMotion;
+        }
+        boolean reduced = false;
         try {
             float scale = Settings.Global.getFloat(
                     ctx.getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1.0f);
-            return scale <= 0.01f;
+            reduced = scale <= 0.01f;
         } catch (Throwable ignored) {
-            return false;
+        }
+        cachedSystemReducedMotion = reduced;
+        cachedSystemReducedMotionAtMs = now;
+        return reduced;
+    }
+
+    private static long safeUptimeMillis() {
+        try {
+            return SystemClock.uptimeMillis();
+        } catch (Throwable ignored) {
+            return 0L;
         }
     }
 

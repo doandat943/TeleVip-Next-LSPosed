@@ -31,6 +31,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Displays media file sizes in chat messages and albums:
@@ -54,10 +57,27 @@ public class ShowMediaFileSize {
     private static final float REACTIONS_BELOW_MIN_GAP_DP = 24f;
 
     private static final CachedMediaInfo NONE = new CachedMediaInfo(null, 0, false);
+    private static final CachedMediaInfo PENDING = new CachedMediaInfo(null, 0, false);
     private static final Map<Object, CachedMediaInfo> SIZE_CACHE =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, DurationPatch> PATCHED_DURATIONS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ExecutorService MEDIA_IO_EXEC = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "TeleVip-MediaSizeIO");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private static final class FieldRef {
+        final Field field;
+
+        FieldRef(Field field) {
+            this.field = field;
+        }
+    }
+
+    private static final FieldRef MISSING_FIELD_REF = new FieldRef(null);
+    private static final ConcurrentHashMap<String, FieldRef> FIELD_LOOKUP_CACHE = new ConcurrentHashMap<>();
 
     private static final Paint BG_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final TextPaint TEXT_PAINT = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -369,8 +389,8 @@ public class ShowMediaFileSize {
         Object msgObj = readMessageObject(cell);
         if (msgObj == null) return;
 
-        CachedMediaInfo info = getOrResolveMediaInfo(msgObj);
-        if (info == NONE || info.label == null
+        CachedMediaInfo info = getOrResolveMediaInfo(msgObj, (View) cell);
+        if (info == NONE || info == PENDING || info.label == null
                 || !MediaFileSizeConfig.isOverlayBadgeKind(info.kind)
                 || !cfg.isKindEnabled(info.kind)) {
             return;
@@ -460,14 +480,18 @@ public class ShowMediaFileSize {
         canvas.restore();
     }
 
-    private static CachedMediaInfo getOrResolveMediaInfo(Object msgObj) {
+    private static CachedMediaInfo getOrResolveMediaInfo(Object msgObj, View invalidateTarget) {
         CachedMediaInfo info;
         synchronized (SIZE_CACHE) {
             info = SIZE_CACHE.get(msgObj);
         }
         if (info == null) {
-            info = resolveMediaInfo(msgObj);
+            info = resolveMediaInfo(msgObj, invalidateTarget);
             synchronized (SIZE_CACHE) {
+                CachedMediaInfo existing = SIZE_CACHE.get(msgObj);
+                if (existing != null) {
+                    return existing;
+                }
                 SIZE_CACHE.put(msgObj, info);
             }
         }
@@ -971,7 +995,7 @@ public class ShowMediaFileSize {
         return 0;
     }
 
-    private static CachedMediaInfo resolveMediaInfo(Object msgObj) {
+    private static CachedMediaInfo resolveMediaInfo(Object msgObj, View invalidateTarget) {
         try {
             ensureMessageObjectReflection(msgObj);
             Object owner = messageOwnerField != null ? messageOwnerField.get(msgObj) : null;
@@ -1000,22 +1024,23 @@ public class ShowMediaFileSize {
 
             Object photo = readNamedObjectField(media, "photo");
             if (photo != null && !photo.getClass().getSimpleName().contains("Empty")) {
-                long size = extractPhotoSize(photo, owner);
-                if (size > 0) {
+                long size = extractInMemoryPhotoSize(photo);
+                if (size > 0L) {
                     return new CachedMediaInfo(MediaFileSizeConfig.formatFileSize(size), KIND_PHOTO, false);
                 }
+                return scheduleAsyncAttachSize(msgObj, invalidateTarget, owner, null, KIND_PHOTO, false);
             }
 
             Object document = readNamedObjectField(media, "document");
             if (document != null && !document.getClass().getSimpleName().contains("Empty")) {
-                return resolveDocumentInfo(msgObj, owner, document);
+                return resolveDocumentInfo(msgObj, owner, document, invalidateTarget);
             }
         } catch (Throwable ignored) {
         }
         return NONE;
     }
 
-    private static long extractPhotoSize(Object photo, Object owner) {
+    private static long extractInMemoryPhotoSize(Object photo) {
         long bestArea = -1L;
         Object bestPs = null;
 
@@ -1058,10 +1083,11 @@ public class ShowMediaFileSize {
             }
         }
 
-        return readAttachFileSize(owner, null);
+        return 0L;
     }
 
-    private static CachedMediaInfo resolveDocumentInfo(Object msgObj, Object owner, Object document) {
+    private static CachedMediaInfo resolveDocumentInfo(
+            Object msgObj, Object owner, Object document, View invalidateTarget) {
         String mimeType = readStringField(document, "mime_type");
         boolean isSticker = "application/x-tgsticker".equals(mimeType);
         boolean isCustomEmoji = false;
@@ -1119,10 +1145,11 @@ public class ShowMediaFileSize {
         boolean hasThumb = (thumbsObj instanceof ArrayList<?> && !((ArrayList<?>) thumbsObj).isEmpty())
                 || isVideo || isGif;
 
-        long size = extractDocumentSizeBytes(msgObj, owner, document);
-        if (size <= 0L) return NONE;
-
-        return new CachedMediaInfo(MediaFileSizeConfig.formatFileSize(size), kind, hasThumb);
+        long size = extractInMemoryDocumentSizeBytes(msgObj, document);
+        if (size > 0L) {
+            return new CachedMediaInfo(MediaFileSizeConfig.formatFileSize(size), kind, hasThumb);
+        }
+        return scheduleAsyncAttachSize(msgObj, invalidateTarget, owner, document, kind, hasThumb);
     }
 
     private static boolean callBoolMethod(Method m, Object target) {
@@ -1146,8 +1173,8 @@ public class ShowMediaFileSize {
 
         Object msgObj = readMessageObject(cell);
         if (msgObj == null) return;
-        CachedMediaInfo info = getOrResolveMediaInfo(msgObj);
-        if (!MediaFileSizeConfig.isInlineDurationKind(info.kind)) return;
+        CachedMediaInfo info = getOrResolveMediaInfo(msgObj, cell instanceof View ? (View) cell : null);
+        if (info == NONE || info == PENDING || !MediaFileSizeConfig.isInlineDurationKind(info.kind)) return;
 
         DurationPatch prevPatch;
         synchronized (PATCHED_DURATIONS) {
@@ -1214,7 +1241,7 @@ public class ShowMediaFileSize {
                 .build();
     }
 
-    private static long extractDocumentSizeBytes(Object msgObj, Object owner, Object document) {
+    private static long extractInMemoryDocumentSizeBytes(Object msgObj, Object document) {
         long size = 0L;
         if (msgGetSizeMethod != null) {
             try {
@@ -1231,28 +1258,60 @@ public class ShowMediaFileSize {
                 size = ((Number) sizeVal).longValue();
             }
         }
-        if (size <= 0L && owner != null) {
-            size = readAttachFileSize(owner, document);
-        }
         return size;
     }
 
-    private static long readAttachFileSize(Object owner, Object document) {
-        if (ownerAttachPathField != null) {
+    private static CachedMediaInfo scheduleAsyncAttachSize(
+            Object msgObj, View invalidateTarget, Object owner, Object document, int kind, boolean hasThumb) {
+        String attachPath = null;
+        if (ownerAttachPathField != null && owner != null) {
             try {
                 Object val = ownerAttachPathField.get(owner);
                 if (val instanceof String && !TextUtils.isEmpty((String) val)) {
-                    File f = new File((String) val);
-                    if (f.exists() && f.length() > 0) return f.length();
+                    attachPath = (String) val;
                 }
             } catch (Throwable ignored) {
             }
         }
-        if (document != null) {
-            String localPath = readStringField(document, "localPath");
-            if (!TextUtils.isEmpty(localPath)) {
-                File f = new File(localPath);
-                if (f.exists() && f.length() > 0) return f.length();
+        String localPath = document != null ? readStringField(document, "localPath") : null;
+        if (TextUtils.isEmpty(attachPath) && TextUtils.isEmpty(localPath)) {
+            return NONE;
+        }
+        final WeakReference<Object> msgRef = new WeakReference<>(msgObj);
+        final WeakReference<View> viewRef = invalidateTarget != null ? new WeakReference<>(invalidateTarget) : null;
+        final String candAttach = attachPath;
+        final String candLocal = localPath;
+        MEDIA_IO_EXEC.execute(() -> {
+            long size = readFirstFileSize(candAttach, candLocal);
+            CachedMediaInfo resolved = size > 0L
+                    ? new CachedMediaInfo(MediaFileSizeConfig.formatFileSize(size), kind, hasThumb)
+                    : NONE;
+            Object curMsg = msgRef.get();
+            if (curMsg != null) {
+                synchronized (SIZE_CACHE) {
+                    SIZE_CACHE.put(curMsg, resolved);
+                }
+            }
+            if (resolved != NONE && viewRef != null) {
+                View v = viewRef.get();
+                if (v != null && v.isAttachedToWindow()) {
+                    v.postInvalidate();
+                }
+            }
+        });
+        return PENDING;
+    }
+
+    private static long readFirstFileSize(String... paths) {
+        for (String p : paths) {
+            if (TextUtils.isEmpty(p)) continue;
+            try {
+                File f = new File(p);
+                if (f.exists()) {
+                    long len = f.length();
+                    if (len > 0L) return len;
+                }
+            } catch (Throwable ignored) {
             }
         }
         return 0L;
@@ -1261,8 +1320,15 @@ public class ShowMediaFileSize {
     private static Object readNamedObjectField(Object target, String name) {
         if (target == null) return null;
         try {
-            Field f = ReflectHelper.findFieldIfExists(target.getClass(), name);
-            return f != null ? f.get(target) : null;
+            Class<?> cls = target.getClass();
+            String cacheKey = cls.getName() + "#" + name;
+            FieldRef ref = FIELD_LOOKUP_CACHE.get(cacheKey);
+            if (ref == null) {
+                Field found = ReflectHelper.findFieldIfExists(cls, name);
+                ref = found != null ? new FieldRef(found) : MISSING_FIELD_REF;
+                FIELD_LOOKUP_CACHE.putIfAbsent(cacheKey, ref);
+            }
+            return ref.field != null ? ref.field.get(target) : null;
         } catch (Throwable ignored) {
             return null;
         }

@@ -1,6 +1,7 @@
 package com.magiii.televipnext.obfuscate.auto;
 
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.obfuscate.MappingKeys;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -35,6 +36,12 @@ final class TgnetMappingResolver {
             }
         }
         if (bestSendReq == null) return null;
+        String cmGetInst = MappingContext.hasMethodNamed(scanner, cmDesc, MappingKeys.METHOD_GET_INSTANCE)
+                ? MappingKeys.METHOD_GET_INSTANCE
+                : scanner.findSingleMethod(cmDesc, true, cmDesc, "I");
+        if (cmGetInst != null) {
+            ctx.addMethod(MappingKeys.OWNER_CONNECTIONS_MANAGER, MappingKeys.METHOD_GET_INSTANCE, cmGetInst);
+        }
         ctx.addMethod("ConnectionsManager", "sendRequestInternal", bestSendReq.name);
         ctx.addClass(ClassNames.TL_OBJECT, bestSendReq.paramDescs[0]);
         ctx.addClass(ClassNames.REQUEST_DELEGATE, bestSendReq.paramDescs[1]);
@@ -441,12 +448,16 @@ final class TgnetMappingResolver {
                 boolean candidate = "<clinit>".equals(m.name)
                         || (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1);
                 if (!candidate) continue;
-                for (int i = 0; i < n; i++) {
-                    if (result[i] == null && m.containsConstInt(ctorConsts[i])) {
-                        result[i] = desc;
-                        if (--left[0] == 0) return true;
+                m.forEachConstInt(val -> {
+                    if (left[0] == 0) return;
+                    for (int i = 0; i < n; i++) {
+                        if (result[i] == null && val == ctorConsts[i]) {
+                            result[i] = desc;
+                            left[0]--;
+                        }
                     }
-                }
+                });
+                if (left[0] == 0) return true;
             }
             return false;
         });

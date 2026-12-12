@@ -1,6 +1,8 @@
 package com.magiii.televipnext.obfuscate.auto;
 
 
+import com.magiii.televipnext.obfuscate.MappingKeys;
+
 import java.util.HashMap;
 import java.util.Map;
 
@@ -37,13 +39,13 @@ final class MappingContext {
 
     void addMethod(String simpleClass, String originalMethod, String resolvedMethod) {
         if (simpleClass != null && originalMethod != null && resolvedMethod != null) {
-            methodMap.put(simpleClass + "#" + originalMethod, resolvedMethod);
+            methodMap.put(MappingKeys.memberKey(simpleClass, originalMethod), resolvedMethod);
         }
     }
 
     void addField(String simpleClass, String originalField, String resolvedField) {
         if (simpleClass != null && originalField != null && resolvedField != null) {
-            fieldMap.put(simpleClass + "#" + originalField, resolvedField);
+            fieldMap.put(MappingKeys.memberKey(simpleClass, originalField), resolvedField);
         }
     }
 

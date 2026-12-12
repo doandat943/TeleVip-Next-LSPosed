@@ -1,6 +1,7 @@
 package com.magiii.televipnext.obfuscate.auto;
 
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.obfuscate.MappingKeys;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -66,6 +67,12 @@ final class CoreControllersMappingResolver {
         String msgCtrlDesc = null;
 
         if (baseControllerDesc != null) {
+            String bcAcc = MappingContext.hasFieldNamed(scanner, baseControllerDesc, MappingKeys.FIELD_CURRENT_ACCOUNT)
+                    ? MappingKeys.FIELD_CURRENT_ACCOUNT
+                    : scanner.findSingleField(baseControllerDesc, false, "I");
+            if (bcAcc != null) {
+                ctx.addField(MappingKeys.OWNER_BASE_CONTROLLER, MappingKeys.FIELD_CURRENT_ACCOUNT, bcAcc);
+            }
             String tlEncChatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_ENCRYPTED_CHAT);
             String tlMessageDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE);
 
@@ -724,6 +731,12 @@ final class CoreControllersMappingResolver {
         if (notifCtrlDesc == null) return;
 
         ctx.addClass(ClassNames.NOTIFICATIONS_CONTROLLER, notifCtrlDesc);
+        String ncGetInst = MappingContext.hasMethodNamed(scanner, notifCtrlDesc, MappingKeys.METHOD_GET_INSTANCE)
+                ? MappingKeys.METHOD_GET_INSTANCE
+                : scanner.findSingleMethod(notifCtrlDesc, true, notifCtrlDesc, "I");
+        if (ncGetInst != null) {
+            ctx.addMethod(MappingKeys.OWNER_NOTIFICATIONS_CONTROLLER, MappingKeys.METHOD_GET_INSTANCE, ncGetInst);
+        }
         String lsaDesc = ctx.classMap.get(ClassNames.LONG_SPARES_ARRAY) != null
                 ? DexScanner.javaToDesc(ctx.classMap.get(ClassNames.LONG_SPARES_ARRAY))
                 : null;

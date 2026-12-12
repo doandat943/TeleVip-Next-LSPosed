@@ -43,6 +43,20 @@ public final class AtmosphereArtwork {
 
     private AtmosphereArtwork() {}
 
+    private static final class EmblemScratch {
+        final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Path path1 = new Path();
+        final Path path2 = new Path();
+        final Path starPath = new Path();
+        final RectF rect1 = new RectF();
+        final LinearGradient nonLaGradient = new LinearGradient(
+                -7f, -6f, 7f, 2f, 0xFFFEF08A, 0xFFD9942A, Shader.TileMode.CLAMP);
+    }
+
+    private static final ThreadLocal<EmblemScratch> EMBLEM_SCRATCH =
+            ThreadLocal.withInitial(EmblemScratch::new);
+
     /**
      * Draws the active pack's emblem hat/accessory in 24x24 virtual coordinates centered at
      * {@code (cx, brimY)} with uniform {@code scale}.
@@ -54,9 +68,14 @@ public final class AtmosphereArtwork {
             float brimY,
             float scale) {
         if (canvas == null || style == null || style == AtmospherePack.EmblemHatStyle.NONE) return;
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        EmblemScratch s = EMBLEM_SCRATCH.get();
+        Paint p = s.fill;
+        p.reset();
+        p.setFlags(Paint.ANTI_ALIAS_FLAG);
         p.setStyle(Paint.Style.FILL);
-        Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Paint stroke = s.stroke;
+        stroke.reset();
+        stroke.setFlags(Paint.ANTI_ALIAS_FLAG);
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeCap(Paint.Cap.ROUND);
         stroke.setStrokeJoin(Paint.Join.ROUND);
@@ -67,13 +86,13 @@ public final class AtmosphereArtwork {
 
         switch (style) {
             case NON_LA:
-                drawNonLa(canvas, p, stroke);
+                drawNonLa(canvas, p, stroke, s);
                 break;
             case SANTA_HAT:
-                drawSantaHat(canvas, p, stroke);
+                drawSantaHat(canvas, p, stroke, s);
                 break;
             case LANTERN_CROWN:
-                drawLanternCrown(canvas, p, stroke);
+                drawLanternCrown(canvas, p, stroke, s);
                 break;
             case MOON_HALO:
                 drawMoonHalo(canvas, p);
@@ -82,13 +101,13 @@ public final class AtmosphereArtwork {
                 drawSakuraCrown(canvas, p);
                 break;
             case MAPLE_CROWN:
-                drawMapleCrown(canvas, p);
+                drawMapleCrown(canvas, p, s);
                 break;
             case WITCH_HAT:
-                drawWitchHat(canvas, p);
+                drawWitchHat(canvas, p, s);
                 break;
             case PARTY_HAT:
-                drawPartyHat(canvas, p);
+                drawPartyHat(canvas, p, s);
                 break;
             default:
                 break;
@@ -97,12 +116,13 @@ public final class AtmosphereArtwork {
     }
 
     /** Iconic Vietnamese conical straw hat (Nón Lá) with woven ribs, crimson chin ribbon &amp; gold star glint. */
-    private static void drawNonLa(Canvas canvas, Paint fill, Paint stroke) {
+    private static void drawNonLa(Canvas canvas, Paint fill, Paint stroke, EmblemScratch s) {
         canvas.rotate(-6f);
         // Subtle crimson chin-ribbon loops tucked under the rim
         stroke.setColor(0xFFD62828);
         stroke.setStrokeWidth(0.75f);
-        Path strap = new Path();
+        Path strap = s.path1;
+        strap.reset();
         strap.moveTo(-4.8f, 0.3f);
         strap.quadTo(-3.4f, 2.2f, -2.0f, 1.3f);
         strap.moveTo(4.8f, 0.3f);
@@ -110,27 +130,29 @@ public final class AtmosphereArtwork {
         canvas.drawPath(strap, stroke);
 
         // Conical straw body with warm sunlit gradient
-        Path cone = new Path();
+        Path cone = s.path2;
+        cone.reset();
         cone.moveTo(0f, -6.5f);
         cone.lineTo(7.6f, 0.75f);
         cone.quadTo(0f, 2.2f, -7.6f, 0.75f);
         cone.close();
-        fill.setShader(new LinearGradient(-7f, -6f, 7f, 2f, 0xFFFEF08A, 0xFFD9942A, Shader.TileMode.CLAMP));
+        fill.setShader(s.nonLaGradient);
         canvas.drawPath(cone, fill);
         fill.setShader(null);
 
         // Woven bamboo horizontal rings & subtle highlight
         stroke.setColor(0x99925C16);
         stroke.setStrokeWidth(0.48f);
-        Path rib1 = new Path();
-        rib1.moveTo(-4.7f, -1.9f);
-        rib1.quadTo(0f, -1.0f, 4.7f, -1.9f);
-        canvas.drawPath(rib1, stroke);
+        Path rib = s.path1;
+        rib.reset();
+        rib.moveTo(-4.7f, -1.9f);
+        rib.quadTo(0f, -1.0f, 4.7f, -1.9f);
+        canvas.drawPath(rib, stroke);
 
-        Path rib2 = new Path();
-        rib2.moveTo(-2.6f, -3.9f);
-        rib2.quadTo(0f, -3.3f, 2.6f, -3.9f);
-        canvas.drawPath(rib2, stroke);
+        rib.reset();
+        rib.moveTo(-2.6f, -3.9f);
+        rib.quadTo(0f, -3.3f, 2.6f, -3.9f);
+        canvas.drawPath(rib, stroke);
 
         // Outer rim accent
         stroke.setColor(0xFFB46914);
@@ -145,13 +167,15 @@ public final class AtmosphereArtwork {
     }
 
     /** Flagship crimson Santa hat with glossy fold highlight, tilted fluffy cuff &amp; rim-stroked pom-pom. */
-    private static void drawSantaHat(Canvas canvas, Paint fill, Paint stroke) {
+    private static void drawSantaHat(Canvas canvas, Paint fill, Paint stroke, EmblemScratch s) {
         // Subtle shadow directly under brim so white cuff separates cleanly on light themes
         fill.setColor(Color.argb(46, 0, 20, 40));
-        canvas.drawOval(new RectF(-6.0f, -0.3f, 5.4f, 1.55f), fill);
+        s.rect1.set(-6.0f, -0.3f, 5.4f, 1.55f);
+        canvas.drawOval(s.rect1, fill);
 
         // Main crimson cap curving jauntily to the right
-        Path cap = new Path();
+        Path cap = s.path1;
+        cap.reset();
         cap.moveTo(-5.4f, -0.2f);
         cap.cubicTo(-4.6f, -4.6f, -1.2f, -6.9f, 2.3f, -5.6f);
         cap.cubicTo(4.6f, -4.7f, 6.2f, -3.1f, 6.9f, -1.7f);
@@ -164,7 +188,8 @@ public final class AtmosphereArtwork {
         // Inner glossy highlight stroke along top-left fold
         stroke.setStrokeWidth(1.05f);
         stroke.setColor(Color.argb(120, 255, 165, 160));
-        Path shine = new Path();
+        Path shine = s.path2;
+        shine.reset();
         shine.moveTo(-3.4f, -1.6f);
         shine.quadTo(-1.4f, -4.7f, 1.7f, -4.4f);
         canvas.drawPath(shine, stroke);
@@ -172,12 +197,12 @@ public final class AtmosphereArtwork {
         // Fluffy white brim (tilted slightly for charm)
         canvas.save();
         canvas.rotate(-3.5f);
-        RectF brim = new RectF(-6.0f, -1.35f, 5.3f, 1.05f);
+        s.rect1.set(-6.0f, -1.35f, 5.3f, 1.05f);
         fill.setColor(Color.WHITE);
-        canvas.drawRoundRect(brim, 1.25f, 1.25f, fill);
+        canvas.drawRoundRect(s.rect1, 1.25f, 1.25f, fill);
         stroke.setStrokeWidth(0.45f);
         stroke.setColor(Color.argb(85, 148, 178, 210));
-        canvas.drawRoundRect(brim, 1.25f, 1.25f, stroke);
+        canvas.drawRoundRect(s.rect1, 1.25f, 1.25f, stroke);
         canvas.restore();
 
         // Plump white pom-pom at drooping tail tip
@@ -190,9 +215,10 @@ public final class AtmosphereArtwork {
         canvas.drawCircle(7.05f, -1.25f, 1.75f, stroke);
     }
 
-    private static void drawLanternCrown(Canvas canvas, Paint fill, Paint stroke) {
+    private static void drawLanternCrown(Canvas canvas, Paint fill, Paint stroke, EmblemScratch s) {
         fill.setColor(0xFFD62828);
-        canvas.drawOval(new RectF(-3.4f, -5.5f, 3.4f, 0.3f), fill);
+        s.rect1.set(-3.4f, -5.5f, 3.4f, 0.3f);
+        canvas.drawOval(s.rect1, fill);
         fill.setColor(0xFFFBBF24);
         canvas.drawRect(-1.4f, -6.1f, 1.4f, -5.1f, fill);
         canvas.drawRect(-1.4f, 0.0f, 1.4f, 0.9f, fill);
@@ -218,10 +244,11 @@ public final class AtmosphereArtwork {
         drawFivePetalFlower(canvas, fill, 3.8f, -1.2f, 2.0f, 0xFFF472B6, 0xFFBE185D);
     }
 
-    private static void drawMapleCrown(Canvas canvas, Paint fill) {
+    private static void drawMapleCrown(Canvas canvas, Paint fill, EmblemScratch s) {
         canvas.rotate(-8f);
         fill.setColor(0xFFEA580C);
-        Path leaf = new Path();
+        Path leaf = s.path1;
+        leaf.reset();
         leaf.moveTo(0f, -6.2f);
         leaf.lineTo(1.5f, -2.6f);
         leaf.lineTo(4.8f, -2.2f);
@@ -238,10 +265,11 @@ public final class AtmosphereArtwork {
         canvas.drawCircle(4.2f, -0.2f, 1.3f, fill);
     }
 
-    private static void drawWitchHat(Canvas canvas, Paint fill) {
+    private static void drawWitchHat(Canvas canvas, Paint fill, EmblemScratch s) {
         canvas.rotate(-10f);
         fill.setColor(0xFF4C1D95);
-        Path cone = new Path();
+        Path cone = s.path1;
+        cone.reset();
         cone.moveTo(-4.4f, 0.2f);
         cone.lineTo(0.8f, -6.8f);
         cone.lineTo(4.4f, 0.2f);
@@ -250,13 +278,15 @@ public final class AtmosphereArtwork {
         fill.setColor(0xFFFB923C);
         canvas.drawRect(-3.6f, -1.3f, 3.6f, -0.2f, fill);
         fill.setColor(0xFF3B0764);
-        canvas.drawOval(new RectF(-6.4f, -0.5f, 6.4f, 1.7f), fill);
+        s.rect1.set(-6.4f, -0.5f, 6.4f, 1.7f);
+        canvas.drawOval(s.rect1, fill);
     }
 
-    private static void drawPartyHat(Canvas canvas, Paint fill) {
+    private static void drawPartyHat(Canvas canvas, Paint fill, EmblemScratch s) {
         canvas.rotate(-10f);
         fill.setColor(0xFF2563EB);
-        Path cone = new Path();
+        Path cone = s.path1;
+        cone.reset();
         cone.moveTo(-4.2f, 0.8f);
         cone.lineTo(0f, -6.4f);
         cone.lineTo(4.2f, 0.8f);
@@ -270,7 +300,8 @@ public final class AtmosphereArtwork {
     }
 
     static void drawMiniStar(Canvas canvas, Paint p, float cx, float cy, float r) {
-        Path star = new Path();
+        Path star = EMBLEM_SCRATCH.get().starPath;
+        star.reset();
         for (int i = 0; i < 10; i++) {
             double a = Math.toRadians(i * 36.0 - 90.0);
             float rad = (i % 2 == 0) ? r : r * 0.44f;
@@ -389,14 +420,22 @@ public final class AtmosphereArtwork {
                     && !this.pack.customBannerBase64.isEmpty()) {
                 if (!this.pack.customBannerBase64.equals(decodedBannerKey)) {
                     decodedBannerKey = this.pack.customBannerBase64;
-                    decodedBanner = CustomThemeCodec.decodeBase64Bitmap(decodedBannerKey);
+                    setDecodedBanner(CustomThemeCodec.decodeBase64Bitmap(decodedBannerKey));
                 }
             } else {
                 decodedBannerKey = "";
-                decodedBanner = null;
+                setDecodedBanner(null);
             }
             setVisibility(this.pack.headerMotif != AtmospherePack.HeaderMotif.NONE ? VISIBLE : GONE);
             invalidate();
+        }
+
+        private void setDecodedBanner(Bitmap next) {
+            Bitmap prev = decodedBanner;
+            decodedBanner = next;
+            if (prev != null && prev != next && !prev.isRecycled()) {
+                prev.recycle();
+            }
         }
 
         @Override
@@ -424,6 +463,15 @@ public final class AtmosphereArtwork {
             super.onWindowVisibilityChanged(visibility);
             windowVisible = (visibility == VISIBLE);
             if (attached && windowVisible && pack.headerMotif != AtmospherePack.HeaderMotif.NONE) {
+                postInvalidateOnAnimation();
+            }
+        }
+
+        @Override
+        protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            if (visibility == VISIBLE && attached && windowVisible && isShown()
+                    && pack.headerMotif != AtmospherePack.HeaderMotif.NONE) {
                 postInvalidateOnAnimation();
             }
         }
@@ -931,6 +979,15 @@ public final class AtmosphereArtwork {
             super.onWindowVisibilityChanged(visibility);
             visibleInWindow = (visibility == VISIBLE);
             if (attached && visibleInWindow && pack.isActive() && !AtmosphereEngine.isReducedMotion(getContext())) {
+                postInvalidateOnAnimation();
+            }
+        }
+
+        @Override
+        protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            if (visibility == VISIBLE && attached && visibleInWindow && isShown()
+                    && pack.isActive() && !AtmosphereEngine.isReducedMotion(getContext())) {
                 postInvalidateOnAnimation();
             }
         }

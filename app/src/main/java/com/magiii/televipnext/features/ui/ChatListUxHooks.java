@@ -20,12 +20,14 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.chats.NotificationGuardHooks;
+import com.magiii.televipnext.features.ghost.GhostPeerResolver;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsHooks;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.MappingKeys;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.NativeFeatureNavigator;
 import com.magiii.televipnext.settings.SettingsManager;
@@ -291,7 +293,11 @@ public final class ChatListUxHooks {
                     boolean hasUnread = MappedReflect.getInt(dialog, "TLRPC$Dialog", "unread_count", 0) > 0
                             || MappedReflect.getBoolean(dialog, "TLRPC$Dialog", "unread_mark", false);
                     if (!hasUnread) return 2;
-                    long did = MappedReflect.getLong(dialog, "TLRPC$Dialog", "id", 0L);
+                    long did = MappedReflect.getLong(dialog, MappingKeys.OWNER_TLRPC_DIALOG, MappingKeys.FIELD_ID, 0L);
+                    if (did == 0L) {
+                        did = GhostPeerResolver.dialogIdFromPeer(
+                                MappedReflect.getObject(dialog, MappingKeys.OWNER_TLRPC_DIALOG, MappingKeys.FIELD_PEER));
+                    }
                     if (did != 0L && NotificationGuardHooks.isDialogMuted(mc, did)) {
                         return 2;
                     }

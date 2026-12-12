@@ -13,6 +13,7 @@ import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.MappingKeys;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
@@ -555,9 +556,7 @@ public class ForwardAsCopyHelper {
             if (did != 0L) return did;
         } catch (Throwable ignored) {}
         if (owner != null) {
-            long did = MappedReflect.getLong(owner, "Message", "dialog_id", 0L);
-            if (did != 0L) return did;
-            did = MappedReflect.getLong(owner, "TLRPC$Message", "dialog_id", 0L);
+            long did = MappedReflect.getLong(owner, MappingKeys.OWNER_TLRPC_MESSAGE, MappingKeys.FIELD_DIALOG_ID, 0L);
             if (did != 0L) return did;
             Object peerId = MappedReflect.getObject(owner, "TLRPC$Message", "peer_id");
             if (peerId != null) {

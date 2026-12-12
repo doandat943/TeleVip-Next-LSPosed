@@ -19,6 +19,7 @@ import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.MappingKeys;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.ui.AiResponseSheet;
 import com.magiii.televipnext.utils.Utils;
@@ -327,16 +328,14 @@ public final class AiVoiceSttHooks {
                 for (Object a : (List<?>) attrs) {
                     if (a == null) continue;
                     if (videoAttrCls != null && videoAttrCls.isInstance(a)) {
-                        if (MappedReflect.getBoolean(a, "TLRPC$DocumentAttribute", "round_message")
-                                || MappedReflect.getBoolean(a, "TLRPC$TL_documentAttributeVideo", "round_message")
-                                || readBooleanAny(a, "round_message")) {
+                        if (MappedReflect.getBoolean(a, MappingKeys.OWNER_TLRPC_DOCUMENT_ATTRIBUTE, MappingKeys.FIELD_ROUND_MESSAGE)
+                                || readBooleanAny(a, MappingKeys.FIELD_ROUND_MESSAGE)) {
                             return true;
                         }
                     }
                     if (audioAttrCls != null && audioAttrCls.isInstance(a)) {
-                        if (MappedReflect.getBoolean(a, "TLRPC$DocumentAttribute", "voice")
-                                || MappedReflect.getBoolean(a, "TLRPC$TL_documentAttributeAudio", "voice")
-                                || readBooleanAny(a, "voice")) {
+                        if (MappedReflect.getBoolean(a, MappingKeys.OWNER_TLRPC_DOCUMENT_ATTRIBUTE, MappingKeys.FIELD_VOICE)
+                                || readBooleanAny(a, MappingKeys.FIELD_VOICE)) {
                             return true;
                         }
                     }

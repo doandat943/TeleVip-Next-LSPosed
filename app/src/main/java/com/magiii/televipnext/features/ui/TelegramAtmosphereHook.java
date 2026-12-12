@@ -33,6 +33,7 @@ import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.MappingKeys;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 
@@ -223,13 +224,7 @@ public final class TelegramAtmosphereHook {
             });
         }
 
-        Method onResume = MappedReflect.resolveMethod(chatCls, "ChatActivity", "onResume");
-        if (onResume == null) {
-            Class<?> baseFragCls = ClassLoad.getClass(ClassNames.BASE_FRAGMENT, Utils.classLoader, false);
-            if (baseFragCls != null) {
-                onResume = MappedReflect.resolveMethod(baseFragCls, "BaseFragment", "onResume");
-            }
-        }
+        Method onResume = MappedReflect.resolveMethod(chatCls, MappingKeys.OWNER_BASE_FRAGMENT, MappingKeys.METHOD_ON_RESUME);
         if (onResume != null) {
             HMethod.hookMethod(onResume, new BaseMethodHook() {
                 @Override

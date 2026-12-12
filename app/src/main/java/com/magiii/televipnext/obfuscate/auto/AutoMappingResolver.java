@@ -2,6 +2,7 @@ package com.magiii.televipnext.obfuscate.auto;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 
 import com.magiii.televipnext.logging.Logger;
@@ -10,7 +11,9 @@ import com.magiii.televipnext.obfuscate.struct.ClientObfuscationData;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public class AutoMappingResolver {
@@ -19,7 +22,7 @@ public class AutoMappingResolver {
     private static final String KEY_VERSION_CODE = "versionCode";
     private static final String KEY_SCHEMA_VER = "schemaVersion";
     private static final String KEY_MAPPING_JSON = "mappingJson";
-    private static final int SCHEMA_VERSION = 175;
+    private static final int SCHEMA_VERSION = 176;
 
     private final Map<String, String> classMap = new HashMap<>();
     private final Map<String, String> fieldMap = new HashMap<>();
@@ -48,7 +51,9 @@ public class AutoMappingResolver {
         long t0 = System.currentTimeMillis();
         try {
             AutoMappingResolver resolver = new AutoMappingResolver();
-            String json = resolver.buildMapping(sourceDir, classLoader);
+            String[] apkPaths = collectApkPaths(context, sourceDir);
+            ClientObfuscationData data = resolver.resolveData(apkPaths, classLoader);
+            String json = resolver.serializeToJson();
             if (json != null) {
                 prefs.edit()
                         .putLong(KEY_VERSION_CODE, versionCode)
@@ -59,12 +64,31 @@ public class AutoMappingResolver {
                         + resolver.methodMap.size() + " methods, " + resolver.fieldMap.size()
                         + " fields, " + resolver.tlDiscriminatorMap.size() + " tlDiscriminators in "
                         + (System.currentTimeMillis() - t0) + "ms (v=" + versionCode + ")");
-                return ClientObfuscationData.parse(json);
             }
+            return data;
         } catch (Throwable t) {
             Logger.e(t);
         }
         return null;
+    }
+
+    private static String[] collectApkPaths(Context context, String sourceDir) {
+        List<String> paths = new ArrayList<>();
+        if (sourceDir != null && !sourceDir.isEmpty()) {
+            paths.add(sourceDir);
+        }
+        try {
+            ApplicationInfo ai = context.getApplicationInfo();
+            if (ai != null && ai.splitSourceDirs != null) {
+                for (String split : ai.splitSourceDirs) {
+                    if (split != null && !split.isEmpty() && !paths.contains(split)) {
+                        paths.add(split);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return paths.toArray(new String[0]);
     }
 
     private static long getVersionCode(Context context) {
@@ -77,12 +101,14 @@ public class AutoMappingResolver {
     }
 
 
-    private String buildMapping(String sourceDir, ClassLoader classLoader) throws Exception {
-        DexScanner scanner = new DexScanner(sourceDir);
+    private ClientObfuscationData resolveData(String[] apkPaths, ClassLoader classLoader) throws Exception {
+        DexScanner scanner = new DexScanner(apkPaths);
         MappingContext ctx = new MappingContext(classMap, fieldMap, methodMap, tlDiscriminatorMap);
         CoreMappingResolver.resolveAll(ctx, scanner, classLoader);
+        return ClientObfuscationData.fromMaps(classMap, fieldMap, methodMap, tlDiscriminatorMap);
+    }
 
-        // Serialize to JSON
+    private String serializeToJson() throws Exception {
         JSONObject root = new JSONObject();
         JSONArray clsArr = new JSONArray();
         for (Map.Entry<String, String> e : classMap.entrySet()) {

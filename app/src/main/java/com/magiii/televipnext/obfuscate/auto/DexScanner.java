@@ -1,16 +1,21 @@
 package com.magiii.televipnext.obfuscate.auto;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntConsumer;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -136,6 +141,30 @@ public class DexScanner {
                 k += insnWidth(dex.buf, insnsOff, k, insnsSize);
             }
             return false;
+        }
+
+        public void forEachConstInt(IntConsumer consumer) {
+            if (consumer == null) return;
+            int insnsSize = validInsnsSize(dex, codeOff);
+            if (insnsSize == 0) return;
+            int insnsOff = codeOff + 16;
+            int k = 0;
+            while (k < insnsSize) {
+                int unit = dex.buf.getShort(insnsOff + k * 2) & 0xFFFF;
+                int op = unit & 0xFF;
+                if (op == 0x12) {
+                    int val = (unit >> 12) & 0xF;
+                    if (val >= 8) val -= 16;
+                    consumer.accept(val);
+                } else if (op == 0x13 && k + 1 < insnsSize) {
+                    consumer.accept(dex.buf.getShort(insnsOff + (k + 1) * 2));
+                } else if (op == 0x14 && k + 2 < insnsSize) {
+                    consumer.accept(dex.buf.getInt(insnsOff + (k + 1) * 2));
+                } else if (op == 0x15 && k + 1 < insnsSize) {
+                    consumer.accept((dex.buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF) << 16);
+                }
+                k += insnWidth(dex.buf, insnsOff, k, insnsSize);
+            }
         }
 
         public boolean usesString(String target) {
@@ -482,7 +511,7 @@ public class DexScanner {
         final int fieldSz, fieldOff;
         final int methSz, methOff;
         final int clsSz, clsOff;
-        final Map<Integer, String> strCache = new HashMap<>();
+        final String[] strCache;
         final Map<String, Integer> strIndexCache = new HashMap<>();
         final String[] typeCache;
         final String[] protoRetCache;
@@ -490,7 +519,8 @@ public class DexScanner {
         final String[] clsDescs;
         final int[] priorityClsIdxs;
         final int[] sdkClsIdxs;
-        final Map<String, Integer> classDefMap = new HashMap<>();
+        final Object[] fieldsCache;
+        final Object[] methodsCache;
 
         DexPart(byte[] data) {
             this.data = data;
@@ -507,10 +537,13 @@ public class DexScanner {
             this.methOff = buf.getInt(92);
             this.clsSz = buf.getInt(96);
             this.clsOff = buf.getInt(100);
+            this.strCache = new String[Math.max(strSz, 0)];
             this.typeCache = new String[Math.max(typeSz, 0)];
             this.protoRetCache = new String[Math.max(protoSz, 0)];
             this.protoParamsCache = new String[Math.max(protoSz, 0)][];
             this.clsDescs = new String[Math.max(clsSz, 0)];
+            this.fieldsCache = new Object[Math.max(clsSz, 0)];
+            this.methodsCache = new Object[Math.max(clsSz, 0)];
 
             int[] tmpPriority = new int[Math.max(clsSz, 0)];
             int[] tmpSdk = new int[Math.max(clsSz, 0)];
@@ -520,27 +553,26 @@ public class DexScanner {
                 int cIdx = buf.getInt(clsOff + i * 32);
                 String desc = getType(cIdx);
                 clsDescs[i] = desc;
-                classDefMap.put(desc, i);
                 if (isThirdPartySdkDesc(desc)) {
                     tmpSdk[sCount++] = i;
                 } else {
                     tmpPriority[pCount++] = i;
                 }
             }
-            this.priorityClsIdxs = java.util.Arrays.copyOf(tmpPriority, pCount);
-            this.sdkClsIdxs = java.util.Arrays.copyOf(tmpSdk, sCount);
+            this.priorityClsIdxs = Arrays.copyOf(tmpPriority, pCount);
+            this.sdkClsIdxs = Arrays.copyOf(tmpSdk, sCount);
         }
 
         String getString(int idx) {
             if (idx < 0 || idx >= strSz) return null;
-            String cached = strCache.get(idx);
+            String cached = strCache[idx];
             if (cached != null) return cached;
             int off = buf.getInt(strOff + idx * 4);
             int[] pos = new int[]{off};
             int utf16Len = readUleb128(data, pos);
             int start = pos[0];
             String s = decodeMutf8(data, start, utf16Len);
-            strCache.put(idx, s);
+            strCache[idx] = s;
             return s;
         }
 
@@ -666,11 +698,18 @@ public class DexScanner {
             return false;
         }
 
+        @SuppressWarnings("unchecked")
         List<FieldInfo> getFields(int clsDefIdx) {
-            List<FieldInfo> out = new ArrayList<>();
+            if (clsDefIdx < 0 || clsDefIdx >= fieldsCache.length) return Collections.emptyList();
+            Object cached = fieldsCache[clsDefIdx];
+            if (cached != null) return (List<FieldInfo>) cached;
             int classDataOff = buf.getInt(clsOff + clsDefIdx * 32 + 24);
-            if (classDataOff == 0) return out;
-            String ownerDesc = getType(buf.getInt(clsOff + clsDefIdx * 32));
+            if (classDataOff == 0) {
+                fieldsCache[clsDefIdx] = Collections.emptyList();
+                return Collections.emptyList();
+            }
+            List<FieldInfo> out = new ArrayList<>();
+            String ownerDesc = clsDescs[clsDefIdx];
             int[] pos = new int[]{classDataOff};
             int sf = readUleb128(data, pos);
             int inf = readUleb128(data, pos);
@@ -693,13 +732,22 @@ public class DexScanner {
                 int nIdx = buf.getInt(fieldOff + idx * 8 + 4);
                 out.add(new FieldInfo(false, getString(nIdx), getType(tIdx), ownerDesc));
             }
-            return out;
+            List<FieldInfo> immutable = Collections.unmodifiableList(out);
+            fieldsCache[clsDefIdx] = immutable;
+            return immutable;
         }
 
+        @SuppressWarnings("unchecked")
         List<MethodInfo> getMethods(int clsDefIdx) {
-            List<MethodInfo> out = new ArrayList<>();
+            if (clsDefIdx < 0 || clsDefIdx >= methodsCache.length) return Collections.emptyList();
+            Object cached = methodsCache[clsDefIdx];
+            if (cached != null) return (List<MethodInfo>) cached;
             int classDataOff = buf.getInt(clsOff + clsDefIdx * 32 + 24);
-            if (classDataOff == 0) return out;
+            if (classDataOff == 0) {
+                methodsCache[clsDefIdx] = Collections.emptyList();
+                return Collections.emptyList();
+            }
+            List<MethodInfo> out = new ArrayList<>();
             int[] pos = new int[]{classDataOff};
             int sf = readUleb128(data, pos);
             int inf = readUleb128(data, pos);
@@ -722,7 +770,9 @@ public class DexScanner {
                     out.add(new MethodInfo(this, isStatic, getString(nIdx), getProtoParams(pIdx), getProtoReturn(pIdx), codeOff));
                 }
             }
-            return out;
+            List<MethodInfo> immutable = Collections.unmodifiableList(out);
+            methodsCache[clsDefIdx] = immutable;
+            return immutable;
         }
 
         private static final String[] EMPTY_STRINGS = new String[0];
@@ -830,50 +880,137 @@ public class DexScanner {
         }
     }
 
+    private static final class PackedList {
+        int[] partIdxs = new int[4];
+        int[] clsIdxs = new int[4];
+        int size = 0;
+
+        void add(int partIdx, int clsIdx) {
+            if (size == partIdxs.length) {
+                int next = partIdxs.length << 1;
+                partIdxs = Arrays.copyOf(partIdxs, next);
+                clsIdxs = Arrays.copyOf(clsIdxs, next);
+            }
+            partIdxs[size] = partIdx;
+            clsIdxs[size] = clsIdx;
+            size++;
+        }
+    }
+
     private final List<DexPart> parts = new ArrayList<>();
+    private final Map<String, Long> classIndex = new HashMap<>();
+    private final Map<String, PackedList> superPriorityIndex = new HashMap<>();
+    private final Map<String, PackedList> superSdkIndex = new HashMap<>();
 
     public DexScanner(String apkPath) throws Exception {
-        try (ZipFile zf = new ZipFile(apkPath)) {
-            Enumeration<? extends ZipEntry> entries = zf.entries();
-            while (entries.hasMoreElements()) {
-                ZipEntry e = entries.nextElement();
-                String name = e.getName();
-                if (name.startsWith("classes") && name.endsWith(".dex") && !name.contains("/")) {
-                    try (InputStream is = zf.getInputStream(e)) {
-                        ByteArrayOutputStream bos = new ByteArrayOutputStream((int) Math.max(e.getSize(), 65536));
-                        byte[] tmp = new byte[16384];
-                        int r;
-                        while ((r = is.read(tmp)) != -1) {
-                            bos.write(tmp, 0, r);
+        this(new String[]{apkPath});
+    }
+
+    public DexScanner(String... apkPaths) throws Exception {
+        if (apkPaths == null) return;
+        Set<String> uniquePaths = new LinkedHashSet<>();
+        for (String path : apkPaths) {
+            if (path != null && !path.isEmpty()) {
+                uniquePaths.add(path);
+            }
+        }
+        for (String path : uniquePaths) {
+            try (ZipFile zf = new ZipFile(path)) {
+                Enumeration<? extends ZipEntry> entries = zf.entries();
+                while (entries.hasMoreElements()) {
+                    ZipEntry e = entries.nextElement();
+                    String name = e.getName();
+                    if (name.startsWith("classes") && name.endsWith(".dex") && !name.contains("/")) {
+                        try (InputStream is = zf.getInputStream(e)) {
+                            parts.add(new DexPart(readEntryBytes(is, e.getSize())));
                         }
-                        parts.add(new DexPart(bos.toByteArray()));
                     }
                 }
             }
         }
+        for (int p = 0; p < parts.size(); p++) {
+            DexPart part = parts.get(p);
+            for (int cidx : part.priorityClsIdxs) {
+                indexClassEntry(p, part, cidx, true);
+            }
+            for (int cidx : part.sdkClsIdxs) {
+                indexClassEntry(p, part, cidx, false);
+            }
+        }
+    }
+
+    private void indexClassEntry(int partIdx, DexPart part, int cidx, boolean priority) {
+        String desc = part.clsDescs[cidx];
+        if (desc == null) return;
+        long packed = (((long) partIdx) << 32) | (cidx & 0xFFFFFFFFL);
+        classIndex.putIfAbsent(desc, packed);
+        String sup = part.getSuper(cidx);
+        if (sup != null) {
+            Map<String, PackedList> target = priority ? superPriorityIndex : superSdkIndex;
+            PackedList list = target.get(sup);
+            if (list == null) {
+                list = new PackedList();
+                target.put(sup, list);
+            }
+            list.add(partIdx, cidx);
+        }
+    }
+
+    private static byte[] readEntryBytes(InputStream is, long declaredSize) throws IOException {
+        if (declaredSize > 0L && declaredSize <= Integer.MAX_VALUE) {
+            int expected = (int) declaredSize;
+            byte[] exact = new byte[expected];
+            int offset = 0;
+            while (offset < expected) {
+                int r = is.read(exact, offset, expected - offset);
+                if (r == -1) {
+                    return Arrays.copyOf(exact, offset);
+                }
+                offset += r;
+            }
+            int extraByte = is.read();
+            if (extraByte == -1) {
+                return exact;
+            }
+            ByteArrayOutputStream bos = new ByteArrayOutputStream(expected + 65536);
+            bos.write(exact, 0, offset);
+            bos.write(extraByte);
+            byte[] tmp = new byte[16384];
+            int r;
+            while ((r = is.read(tmp)) != -1) {
+                bos.write(tmp, 0, r);
+            }
+            return bos.toByteArray();
+        }
+        ByteArrayOutputStream bos = new ByteArrayOutputStream(65536);
+        byte[] tmp = new byte[16384];
+        int r;
+        while ((r = is.read(tmp)) != -1) {
+            bos.write(tmp, 0, r);
+        }
+        return bos.toByteArray();
     }
 
     public String findClassByStrings(String pkgPrefix, String superDesc, String... requiredStrings) {
         int[][] cachedIndices = new int[parts.size()][];
+        if (superDesc != null) {
+            boolean[] partChecked = new boolean[parts.size()];
+            String match = findClassByStringsInIndex(
+                    superPriorityIndex.get(superDesc), cachedIndices, partChecked, pkgPrefix, requiredStrings);
+            if (match != null) return match;
+            return findClassByStringsInIndex(
+                    superSdkIndex.get(superDesc), cachedIndices, partChecked, pkgPrefix, requiredStrings);
+        }
+
         for (int p = 0; p < parts.size(); p++) {
             DexPart part = parts.get(p);
-            int[] sIdx = new int[requiredStrings.length];
-            boolean allPresent = true;
-            for (int i = 0; i < requiredStrings.length; i++) {
-                int idx = part.findStringIndex(requiredStrings[i]);
-                if (idx < 0) {
-                    allPresent = false;
-                    break;
-                }
-                sIdx[i] = idx;
-            }
-            if (!allPresent) continue;
+            int[] sIdx = resolveRequiredStrings(part, requiredStrings);
+            if (sIdx == null) continue;
             cachedIndices[p] = sIdx;
 
             for (int cidx : part.priorityClsIdxs) {
                 String desc = part.clsDescs[cidx];
                 if (pkgPrefix != null && !desc.startsWith(pkgPrefix)) continue;
-                if (superDesc != null && !superDesc.equals(part.getSuper(cidx))) continue;
                 if (part.classUsesAllStrings(cidx, sIdx)) {
                     return desc;
                 }
@@ -887,7 +1024,6 @@ public class DexScanner {
             for (int cidx : part.sdkClsIdxs) {
                 String desc = part.clsDescs[cidx];
                 if (pkgPrefix != null && !desc.startsWith(pkgPrefix)) continue;
-                if (superDesc != null && !superDesc.equals(part.getSuper(cidx))) continue;
                 if (part.classUsesAllStrings(cidx, sIdx)) {
                     return desc;
                 }
@@ -896,20 +1032,53 @@ public class DexScanner {
         return null;
     }
 
-    public List<FieldInfo> getFields(String classDesc) {
-        for (DexPart part : parts) {
-            Integer idx = part.classDefMap.get(classDesc);
-            if (idx != null) return part.getFields(idx);
+    private String findClassByStringsInIndex(
+            PackedList list,
+            int[][] cachedIndices,
+            boolean[] partChecked,
+            String pkgPrefix,
+            String[] requiredStrings) {
+        if (list == null || list.size == 0) return null;
+        for (int i = 0; i < list.size; i++) {
+            int p = list.partIdxs[i];
+            int cidx = list.clsIdxs[i];
+            DexPart part = parts.get(p);
+            String desc = part.clsDescs[cidx];
+            if (pkgPrefix != null && !desc.startsWith(pkgPrefix)) continue;
+            if (!partChecked[p]) {
+                partChecked[p] = true;
+                cachedIndices[p] = resolveRequiredStrings(part, requiredStrings);
+            }
+            int[] sIdx = cachedIndices[p];
+            if (sIdx != null && part.classUsesAllStrings(cidx, sIdx)) {
+                return desc;
+            }
         }
-        return new ArrayList<>();
+        return null;
+    }
+
+    private static int[] resolveRequiredStrings(DexPart part, String[] requiredStrings) {
+        int[] sIdx = new int[requiredStrings.length];
+        for (int i = 0; i < requiredStrings.length; i++) {
+            int idx = part.findStringIndex(requiredStrings[i]);
+            if (idx < 0) return null;
+            sIdx[i] = idx;
+        }
+        return sIdx;
+    }
+
+    public List<FieldInfo> getFields(String classDesc) {
+        if (classDesc == null) return Collections.emptyList();
+        Long packed = classIndex.get(classDesc);
+        if (packed == null) return Collections.emptyList();
+        return parts.get((int) (packed >>> 32)).getFields((int) (long) packed);
     }
 
     public List<MethodInfo> getMethods(String classDesc) {
-        for (DexPart part : parts) {
-            Integer idx = part.classDefMap.get(classDesc);
-            if (idx != null) return part.getMethods(idx);
-        }
-        return new ArrayList<>();
+        if (classDesc == null) return Collections.emptyList();
+        Long packed = classIndex.get(classDesc);
+        if (packed == null) return Collections.emptyList();
+        return parts.get((int) (packed >>> 32)).getMethods((int) (long) packed);
     }
 
     public String findSingleMethod(String classDesc, Boolean isStatic, String returnDesc, String... paramDescs) {
@@ -980,12 +1149,25 @@ public class DexScanner {
 
     public String findClassByPredicate(String pkgPrefix, String superDesc, ClassPredicate pred) {
         boolean includeSdk = pkgPrefix != null && isThirdPartySdkDesc(pkgPrefix);
+        if (superDesc != null) {
+            PackedList list = (includeSdk ? superSdkIndex : superPriorityIndex).get(superDesc);
+            if (list == null) return null;
+            for (int i = 0; i < list.size; i++) {
+                DexPart part = parts.get(list.partIdxs[i]);
+                int cidx = list.clsIdxs[i];
+                String desc = part.clsDescs[cidx];
+                if (pkgPrefix != null && !desc.startsWith(pkgPrefix)) continue;
+                if (pred.test(desc, part.getFields(cidx), part.getMethods(cidx))) {
+                    return desc;
+                }
+            }
+            return null;
+        }
         for (DexPart part : parts) {
             int[] indices = includeSdk ? part.sdkClsIdxs : part.priorityClsIdxs;
             for (int cidx : indices) {
                 String desc = part.clsDescs[cidx];
                 if (pkgPrefix != null && !desc.startsWith(pkgPrefix)) continue;
-                if (superDesc != null && !superDesc.equals(part.getSuper(cidx))) continue;
                 if (pred.test(desc, part.getFields(cidx), part.getMethods(cidx))) {
                     return desc;
                 }
@@ -1143,11 +1325,9 @@ public class DexScanner {
 
     public String getSuperClass(String classDesc) {
         if (classDesc == null) return null;
-        for (DexPart part : parts) {
-            Integer idx = part.classDefMap.get(classDesc);
-            if (idx != null) return part.getSuper(idx);
-        }
-        return null;
+        Long packed = classIndex.get(classDesc);
+        if (packed == null) return null;
+        return parts.get((int) (packed >>> 32)).getSuper((int) (long) packed);
     }
 
     public boolean isSubclassOf(String classDesc, String targetSuperDesc) {

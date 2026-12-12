@@ -16,6 +16,7 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.messages.MessageStorage;
+import com.magiii.televipnext.obfuscate.MappingKeys;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.vault.VaultDatabase;
@@ -595,7 +596,7 @@ public class SaveEditsHistory {
             if (did != 0L) return did;
         } catch (Throwable ignored) {}
 
-        long did = getLongField(rawMsg, Obfuscate.getFieldName("Message", "dialog_id"));
+        long did = getLongField(rawMsg, Obfuscate.getFieldName(MappingKeys.OWNER_TLRPC_MESSAGE, MappingKeys.FIELD_DIALOG_ID));
         if (did != 0L) return did;
 
         Object peerId = getMsgPeerId(rawMsg);

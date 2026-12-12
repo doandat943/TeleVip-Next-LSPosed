@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.magiii.televipnext.obfuscate.MappingKeys;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -14,6 +15,28 @@ public class ClientObfuscationData {
     private final Map<String, String> fieldMap = new HashMap<>();
     private final Map<String, String> methodMap = new HashMap<>();
     private final Map<String, String> tlDiscriminatorMap = new HashMap<>();
+
+    public static ClientObfuscationData fromMaps(
+            Map<String, String> classes,
+            Map<String, String> fields,
+            Map<String, String> methods,
+            Map<String, String> tlDiscriminators) {
+        ClientObfuscationData data = new ClientObfuscationData();
+        copyValidEntries(classes, data.classMap);
+        copyValidEntries(fields, data.fieldMap);
+        copyValidEntries(methods, data.methodMap);
+        copyValidEntries(tlDiscriminators, data.tlDiscriminatorMap);
+        return data;
+    }
+
+    private static void copyValidEntries(Map<String, String> src, Map<String, String> dest) {
+        if (src == null || src.isEmpty()) return;
+        for (Map.Entry<String, String> e : src.entrySet()) {
+            if (e.getKey() != null && e.getValue() != null) {
+                dest.put(e.getKey(), e.getValue());
+            }
+        }
+    }
 
     public static ClientObfuscationData parse(String clientJson) {
         if (clientJson == null || clientJson.trim().isEmpty()) {
@@ -71,7 +94,7 @@ public class ClientObfuscationData {
             String original = optString(o, "o");
             String resolved = optString(o, "r");
             if (className != null && original != null && resolved != null) {
-                target.put(className + "#" + original, resolved);
+                target.put(MappingKeys.memberKey(className, original), resolved);
             }
         }
     }
@@ -81,11 +104,11 @@ public class ClientObfuscationData {
     }
 
     public String resolveMethod(String className, String original) {
-        return methodMap.getOrDefault(className + "#" + original, original);
+        return methodMap.getOrDefault(MappingKeys.memberKey(className, original), original);
     }
 
     public String resolveField(String className, String original) {
-        return fieldMap.getOrDefault(className + "#" + original, original);
+        return fieldMap.getOrDefault(MappingKeys.memberKey(className, original), original);
     }
 
     /** Returns {@code fieldName:intValue} for R8-merged TL classes, or {@code null} if unmerged. */

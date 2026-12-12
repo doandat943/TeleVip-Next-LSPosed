@@ -12,6 +12,7 @@ import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.MappingKeys;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.SettingsManager;
 import com.magiii.televipnext.settings.controller.SettingsController;
@@ -372,11 +373,7 @@ public class HideBottomBarTabs {
 
             resolveSymbols();
 
-            String mtCreateView = Obfuscate.getMethodName("MainTabsActivity", "createView");
-            if (mtCreateView == null || "createView".equals(mtCreateView)) {
-                String bfCreate = Obfuscate.getMethodName("BaseFragment", "createView");
-                if (bfCreate != null && !"createView".equals(bfCreate)) mtCreateView = bfCreate;
-            }
+            String mtCreateView = Obfuscate.getMethodName(MappingKeys.OWNER_BASE_FRAGMENT, MappingKeys.METHOD_CREATE_VIEW);
             Method createViewM = ReflectHelper.findMethodInHierarchy(mainTabsCls, mtCreateView, Context.class);
             if (createViewM == null && !"createView".equals(mtCreateView)) {
                 createViewM = ReflectHelper.findMethodInHierarchy(mainTabsCls, "createView", Context.class);

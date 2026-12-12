@@ -47,6 +47,7 @@ public final class ParticleOverlayView extends View {
     private final boolean[] variantBloom = new boolean[MAX_PARTICLES];
 
     private AtmospherePack pack = AtmospherePacks.NONE;
+    private final int[] fallbackPalette = new int[1];
     private boolean light = false;
     private float densityScale = 1.0f;
     private int requestedCount = 0;
@@ -128,6 +129,15 @@ public final class ParticleOverlayView extends View {
         }
     }
 
+    @Override
+    protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility == VISIBLE && attached && windowVisible && isShown() && requestedCount > 0) {
+            lastFrameMs = 0L;
+            postInvalidateOnAnimation();
+        }
+    }
+
     private void seedParticles(int w, int h) {
         Random rnd = new Random(0x54565032L ^ pack.id.hashCode());
         boolean compact = h < density * 180f;
@@ -197,7 +207,8 @@ public final class ParticleOverlayView extends View {
 
         int[] palette = light ? pack.particleColorsLight : pack.particleColorsDark;
         if (palette == null || palette.length == 0) {
-            palette = new int[]{light ? pack.accentLight : pack.accentDark};
+            fallbackPalette[0] = light ? pack.accentLight : pack.accentDark;
+            palette = fallbackPalette;
         }
 
         float tSec = now * 0.001f;

@@ -9,6 +9,7 @@ import com.magiii.televipnext.features.ghost.GhostPolicy;
 import com.magiii.televipnext.features.ghost.HideSeen;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.MappingKeys;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
@@ -52,7 +53,7 @@ public final class FixStuckMentions {
                 return;
             }
 
-            String onResumeName = Obfuscate.getMethodName("ChatActivity", "onResume");
+            String onResumeName = Obfuscate.getMethodName(MappingKeys.OWNER_BASE_FRAGMENT, MappingKeys.METHOD_ON_RESUME);
             Method onResume = ReflectHelper.findMethodInHierarchy(chatCls, onResumeName);
             if (onResume == null && !"onResume".equals(onResumeName)) {
                 onResume = ReflectHelper.findMethodInHierarchy(chatCls, "onResume");

@@ -123,6 +123,70 @@ public class LiquidGlass {
 
     private static final ThreadLocal<Boolean> IN_SHADER_VALIDATION = new ThreadLocal<>();
     private static volatile int shaderPatchSupport = 0; // 0 = unknown, 1 = supported, -1 = disabled
+    private static volatile TuningSnapshot cachedSnapshot;
+
+    private static final class TuningSnapshot {
+        final int mode;
+        final int opacity;
+        final int intensity;
+        final int thickness;
+        final int refractIndex;
+        final int chromatic;
+        final int bubbleOpacity;
+        final boolean expandAll;
+        final boolean defaultTuning;
+        final boolean hasActiveOverride;
+
+        TuningSnapshot(
+                int mode,
+                int opacity,
+                int intensity,
+                int thickness,
+                int refractIndex,
+                int chromatic,
+                int bubbleOpacity,
+                boolean expandAll) {
+            this.mode = mode;
+            this.opacity = opacity;
+            this.intensity = intensity;
+            this.thickness = thickness;
+            this.refractIndex = refractIndex;
+            this.chromatic = chromatic;
+            this.bubbleOpacity = bubbleOpacity;
+            this.expandAll = expandAll;
+            this.defaultTuning = isDefaultTuning(
+                    opacity, intensity, thickness, refractIndex, chromatic, bubbleOpacity, expandAll);
+            this.hasActiveOverride = hasActiveOverride(mode, this.defaultTuning);
+        }
+    }
+
+    private static TuningSnapshot getSnapshot() {
+        TuningSnapshot s = cachedSnapshot;
+        if (s == null) {
+            s = readSnapshotFromPrefs();
+            cachedSnapshot = s;
+        }
+        return s;
+    }
+
+    private static TuningSnapshot readSnapshotFromPrefs() {
+        return new TuningSnapshot(
+                readRawMode(),
+                readIntPref(PREF_OPACITY, DEFAULT_OPACITY, OPACITY_MIN, OPACITY_MAX),
+                readIntPref(PREF_INTENSITY, DEFAULT_INTENSITY, INTENSITY_MIN, INTENSITY_MAX),
+                readIntPref(PREF_THICKNESS, DEFAULT_THICKNESS, THICKNESS_MIN, THICKNESS_MAX),
+                readIntPref(PREF_REFRACT_INDEX, DEFAULT_REFRACT_INDEX, REFRACT_INDEX_MIN, REFRACT_INDEX_MAX),
+                readIntPref(PREF_CHROMATIC, DEFAULT_CHROMATIC, CHROMATIC_MIN, CHROMATIC_MAX),
+                readIntPref(PREF_BUBBLE_OPACITY, DEFAULT_BUBBLE_OPACITY, BUBBLE_OPACITY_MIN, BUBBLE_OPACITY_MAX),
+                ConfigPreferences.isInitialized() && ConfigPreferences.getBoolean(PREF_EXPAND_ALL));
+    }
+
+    private static int readRawMode() {
+        if (ConfigManager.liquidGlass != null) {
+            return ConfigManager.liquidGlass.getIntValue();
+        }
+        return ConfigPreferences.isInitialized() ? ConfigPreferences.getInt(PREF_MODE) : MODE_DEFAULT;
+    }
 
     // --- Pure-Java unit-testable optical & flag helpers ---
 
@@ -286,10 +350,7 @@ public class LiquidGlass {
     // --- Preferences accessors ---
 
     public static int getMode() {
-        if (ConfigManager.liquidGlass != null) {
-            return ConfigManager.liquidGlass.getIntValue();
-        }
-        return ConfigPreferences.isInitialized() ? ConfigPreferences.getInt(PREF_MODE) : MODE_DEFAULT;
+        return getSnapshot().mode;
     }
 
     public static void setMode(int mode) {
@@ -300,6 +361,7 @@ public class LiquidGlass {
             ConfigPreferences.putInt(PREF_MODE, normalized);
         }
         if (!loaded) {
+            cachedSnapshot = null;
             init();
         } else {
             bumpAndRefresh();
@@ -314,7 +376,7 @@ public class LiquidGlass {
     }
 
     public static int getOpacity() {
-        return readIntPref(PREF_OPACITY, DEFAULT_OPACITY, OPACITY_MIN, OPACITY_MAX);
+        return getSnapshot().opacity;
     }
 
     public static void setOpacity(int opacity) {
@@ -324,7 +386,7 @@ public class LiquidGlass {
     }
 
     public static int getIntensity() {
-        return readIntPref(PREF_INTENSITY, DEFAULT_INTENSITY, INTENSITY_MIN, INTENSITY_MAX);
+        return getSnapshot().intensity;
     }
 
     public static void setIntensity(int intensity) {
@@ -334,7 +396,7 @@ public class LiquidGlass {
     }
 
     public static int getThickness() {
-        return readIntPref(PREF_THICKNESS, DEFAULT_THICKNESS, THICKNESS_MIN, THICKNESS_MAX);
+        return getSnapshot().thickness;
     }
 
     public static void setThickness(int thickness) {
@@ -344,7 +406,7 @@ public class LiquidGlass {
     }
 
     public static int getRefractIndex() {
-        return readIntPref(PREF_REFRACT_INDEX, DEFAULT_REFRACT_INDEX, REFRACT_INDEX_MIN, REFRACT_INDEX_MAX);
+        return getSnapshot().refractIndex;
     }
 
     public static void setRefractIndex(int refractIndexX100) {
@@ -354,7 +416,7 @@ public class LiquidGlass {
     }
 
     public static int getChromatic() {
-        return readIntPref(PREF_CHROMATIC, DEFAULT_CHROMATIC, CHROMATIC_MIN, CHROMATIC_MAX);
+        return getSnapshot().chromatic;
     }
 
     public static void setChromatic(int chromatic) {
@@ -364,7 +426,7 @@ public class LiquidGlass {
     }
 
     public static int getBubbleOpacity() {
-        return readIntPref(PREF_BUBBLE_OPACITY, DEFAULT_BUBBLE_OPACITY, BUBBLE_OPACITY_MIN, BUBBLE_OPACITY_MAX);
+        return getSnapshot().bubbleOpacity;
     }
 
     public static void setBubbleOpacity(int bubbleOpacity) {
@@ -374,7 +436,7 @@ public class LiquidGlass {
     }
 
     public static boolean isExpandAll() {
-        return ConfigPreferences.isInitialized() && ConfigPreferences.getBoolean(PREF_EXPAND_ALL);
+        return getSnapshot().expandAll;
     }
 
     public static void setExpandAll(boolean expand) {
@@ -421,7 +483,7 @@ public class LiquidGlass {
             ConfigPreferences.putInt(PREF_CHROMATIC, chromatic);
             ConfigPreferences.putInt(PREF_BUBBLE_OPACITY, bubbleOpacity);
         }
-        if (presetId != PRESET_DEFAULT && getMode() == MODE_DEFAULT) {
+        if (presetId != PRESET_DEFAULT && readRawMode() == MODE_DEFAULT) {
             if (ConfigManager.liquidGlass != null) {
                 ConfigManager.liquidGlass.setIntValue(MODE_ON);
             } else if (ConfigPreferences.isInitialized()) {
@@ -445,17 +507,17 @@ public class LiquidGlass {
     }
 
     public static int detectActivePreset() {
+        TuningSnapshot s = getSnapshot();
         return detectActivePreset(
-                getOpacity(), getIntensity(), getThickness(), getRefractIndex(), getChromatic(), getBubbleOpacity());
+                s.opacity, s.intensity, s.thickness, s.refractIndex, s.chromatic, s.bubbleOpacity);
     }
 
     public static boolean isDefaultTuning() {
-        return isDefaultTuning(
-                getOpacity(), getIntensity(), getThickness(), getRefractIndex(),
-                getChromatic(), getBubbleOpacity(), isExpandAll());
+        return getSnapshot().defaultTuning;
     }
 
     public static void reloadFromPrefs() {
+        cachedSnapshot = null;
         if (isSupported()) {
             bumpAndRefresh();
         }
@@ -498,6 +560,7 @@ public class LiquidGlass {
     }
 
     public static void init() {
+        cachedSnapshot = readSnapshotFromPrefs();
         if (!loaded) {
             loaded = true;
             installHooks();
@@ -511,7 +574,7 @@ public class LiquidGlass {
         try {
             int gen = configGeneration;
             Integer last = lastResumedActivityGen == 0 ? null : lastResumedActivityGen;
-            if (!shouldRefreshOnResume(hasActiveOverride(), last, gen)) {
+            if (!shouldRefreshOnResume(getSnapshot().hasActiveOverride, last, gen)) {
                 return;
             }
             if (startupRefreshedGen == 0) {
@@ -523,10 +586,6 @@ public class LiquidGlass {
         } catch (Throwable t) {
             Logger.e(t);
         }
-    }
-
-    private static boolean hasActiveOverride() {
-        return hasActiveOverride(getMode(), isDefaultTuning());
     }
 
     private static void installHooks() {
@@ -587,7 +646,7 @@ public class LiquidGlass {
         try {
             int gen = configGeneration;
             Integer last = FRAGMENT_APPLIED_GEN.get(fragment);
-            if (!shouldRefreshOnResume(hasActiveOverride(), last, gen)) {
+            if (!shouldRefreshOnResume(getSnapshot().hasActiveOverride, last, gen)) {
                 return;
             }
             if (startupRefreshedGen == 0) {
@@ -760,7 +819,8 @@ public class LiquidGlass {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 if (param.args == null || param.args.length < 12) return;
-                int mode = getMode();
+                TuningSnapshot snap = getSnapshot();
+                int mode = snap.mode;
                 if (mode != MODE_OFF && mode != MODE_NO_BLUR) {
                     if (param.args[0] instanceof Float && param.args[1] instanceof Float
                             && param.args[8] instanceof Float) {
@@ -768,16 +828,16 @@ public class LiquidGlass {
                                 (Float) param.args[8],
                                 (Float) param.args[0],
                                 (Float) param.args[1],
-                                getThickness());
+                                snap.thickness);
                     }
                     if (param.args[9] instanceof Float) {
-                        param.args[9] = computeIntensity((Float) param.args[9], getIntensity());
+                        param.args[9] = computeIntensity((Float) param.args[9], snap.intensity);
                     }
                     if (param.args[10] instanceof Float) {
-                        param.args[10] = computeRefractIndex((Float) param.args[10], getRefractIndex());
+                        param.args[10] = computeRefractIndex((Float) param.args[10], snap.refractIndex);
                     }
                     if (param.args[11] instanceof Integer) {
-                        param.args[11] = scaleTintAlpha((Integer) param.args[11], getOpacity());
+                        param.args[11] = scaleTintAlpha((Integer) param.args[11], snap.opacity);
                     }
                 }
 
@@ -798,7 +858,7 @@ public class LiquidGlass {
                                 }
                             }
                             if (effectF != null) effectF.set(target, null);
-                            float chrom = getChromatic() / 100f;
+                            float chrom = snap.chromatic / 100f;
                             for (Field sf : sFields) {
                                 Object shaderObj = sf.get(target);
                                 if (shaderObj instanceof RuntimeShader && PATCHED_SHADERS.containsKey(shaderObj)) {
@@ -876,8 +936,9 @@ public class LiquidGlass {
                         orig = currentVal;
                         BBD_ORIG_ALLOWED.put(target, orig);
                     }
-                    int mode = getMode();
-                    boolean forceExpand = isExpandAll() && mode != MODE_OFF && mode != MODE_NO_BLUR;
+                    TuningSnapshot snap = getSnapshot();
+                    int mode = snap.mode;
+                    boolean forceExpand = snap.expandAll && mode != MODE_OFF && mode != MODE_NO_BLUR;
                     boolean desired = forceExpand || orig;
                     boolean allowedChanged = currentVal != desired;
                     if (allowedChanged) {
@@ -921,11 +982,12 @@ public class LiquidGlass {
 
     private static String hookMessageDrawable() {
         return MessageBubblePipeline.registerBubblePaintModifier(() -> {
-            int mode = getMode();
+            TuningSnapshot snap = getSnapshot();
+            int mode = snap.mode;
             if (mode == MODE_OFF || mode == MODE_NO_BLUR) {
                 return DEFAULT_BUBBLE_OPACITY;
             }
-            return getBubbleOpacity();
+            return snap.bubbleOpacity;
         });
     }
 
@@ -976,6 +1038,7 @@ public class LiquidGlass {
     }
 
     public static void refreshAll() {
+        cachedSnapshot = readSnapshotFromPrefs();
         refreshAll(null);
     }
 

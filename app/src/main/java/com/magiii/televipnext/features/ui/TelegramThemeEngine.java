@@ -277,7 +277,9 @@ public final class TelegramThemeEngine {
     private static volatile boolean hookedApplyCommon = false;
     private static volatile boolean hookedGetColorFromTable = false;
     private static volatile Map<Integer, String> cachedIdToName;
+    private static volatile Map<String, Integer> cachedNameToId;
     private static volatile Field cachedCurrentColorsField;
+    private static volatile boolean currentColorsFieldLookupDone;
     private static volatile SparseIntArray cachedCurrentColorsRef;
     private static volatile SparseIntArray activeOverrideMap;
     private static volatile boolean activeOverrideIsDark = false;
@@ -310,6 +312,16 @@ public final class TelegramThemeEngine {
             ColorTokens tokens,
             DesignConfig.State state,
             boolean isDark) {
+        return resolveColorOverrideWithSurface(keyName, originalColor, tokens, state, isDark, null);
+    }
+
+    private static Integer resolveColorOverrideWithSurface(
+            String keyName,
+            int originalColor,
+            ColorTokens tokens,
+            DesignConfig.State state,
+            boolean isDark,
+            SurfacePalette precomputedSp) {
         if (keyName == null || keyName.isEmpty() || state == null) return null;
         int alpha = (originalColor >>> 24) & 0xFF;
         if (alpha == 0) return null;
@@ -335,7 +347,7 @@ public final class TelegramThemeEngine {
             return null;
         }
 
-        SurfacePalette sp = computeSurfacePalette(tokens, isDark, amoledActive);
+        SurfacePalette sp = precomputedSp != null ? precomputedSp : computeSurfacePalette(tokens, isDark, amoledActive);
 
         // 2. Material Tonal Surfaces
         if (state.telegramThemeSurfaces) {
@@ -906,15 +918,11 @@ public final class TelegramThemeEngine {
         try {
             Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
             if (themeCls == null) return fallback;
-            Map<Integer, String> idToName = getOrBuildKeyMap(themeCls);
-            int keyId = Integer.MIN_VALUE;
-            for (Map.Entry<Integer, String> e : idToName.entrySet()) {
-                if (keyName.equals(e.getValue())) {
-                    keyId = e.getKey();
-                    break;
-                }
-            }
-            if (keyId == Integer.MIN_VALUE) return fallback;
+            getOrBuildKeyMap(themeCls);
+            Map<String, Integer> nameToId = cachedNameToId;
+            Integer keyObj = nameToId != null ? nameToId.get(keyName) : null;
+            if (keyObj == null) return fallback;
+            int keyId = keyObj;
             int color = Theme.getColor(keyId, 0);
             if (((color >>> 24) & 0xFF) == 0xFF) {
                 return color;
@@ -1000,6 +1008,9 @@ public final class TelegramThemeEngine {
             if (idToName.isEmpty() || curColors == null) return;
 
             ColorTokens tokens = st.applyThemeToTelegram ? PaletteEngine.resolve(!isDark) : null;
+            boolean amoledActive = st.amoledBlackTelegram && isDark;
+            boolean themeActive = st.applyThemeToTelegram && tokens != null;
+            SurfacePalette sp = themeActive ? computeSurfacePalette(tokens, isDark, amoledActive) : null;
             SparseIntArray newMap = new SparseIntArray(idToName.size());
             SparseIntArray backupVals = new SparseIntArray(idToName.size());
             Set<Integer> inserted = new HashSet<>();
@@ -1022,7 +1033,7 @@ public final class TelegramThemeEngine {
                     // In Dark mode, Theme.getDefaultColor reads static Day defaults; use dark baselines for missing keys.
                     orig = isOptionalGradientKey(keyName) ? 0 : fallbackBaselineColor(keyName, true);
                 }
-                Integer target = resolveColorOverride(keyName, orig, tokens, st, isDark);
+                Integer target = resolveColorOverrideWithSurface(keyName, orig, tokens, st, isDark, sp);
                 if (target != null) {
                     if (hadExisting) {
                         backupVals.put(keyId, orig);
@@ -1101,7 +1112,7 @@ public final class TelegramThemeEngine {
     private static SparseIntArray resolveCurrentColorsArray(Class<?> themeCls) {
         try {
             Field f = cachedCurrentColorsField;
-            if (f == null) {
+            if (f == null && !currentColorsFieldLookupDone) {
                 String mapped = Obfuscate.getFieldName("Theme", "currentColors");
                 if (mapped != null) {
                     f = ReflectHelper.findFieldIfExists(themeCls, mapped);
@@ -1120,10 +1131,15 @@ public final class TelegramThemeEngine {
             if (f != null) {
                 Object val = f.get(null);
                 if (val instanceof SparseIntArray) {
+                    currentColorsFieldLookupDone = true;
                     return (SparseIntArray) val;
                 }
             }
+            if (currentColorsFieldLookupDone) {
+                return null;
+            }
             // Fallback: pick largest SparseIntArray whose entries actually hold opaque ARGB colors
+            Field bestField = null;
             SparseIntArray best = null;
             for (Field cand : themeCls.getDeclaredFields()) {
                 if (!Modifier.isStatic(cand.getModifiers())
@@ -1139,8 +1155,13 @@ public final class TelegramThemeEngine {
                 }
                 if (best == null || arr.size() > best.size()) {
                     best = arr;
+                    bestField = cand;
                 }
             }
+            if (bestField != null) {
+                cachedCurrentColorsField = bestField;
+            }
+            currentColorsFieldLookupDone = true;
             return best;
         } catch (Throwable ignored) {
             return null;
@@ -1211,6 +1232,11 @@ public final class TelegramThemeEngine {
         }
 
         if (!built.isEmpty()) {
+            Map<String, Integer> reverse = new HashMap<>(built.size());
+            for (Map.Entry<Integer, String> e : built.entrySet()) {
+                reverse.putIfAbsent(e.getValue(), e.getKey());
+            }
+            cachedNameToId = reverse;
             cachedIdToName = built;
         }
         return built;

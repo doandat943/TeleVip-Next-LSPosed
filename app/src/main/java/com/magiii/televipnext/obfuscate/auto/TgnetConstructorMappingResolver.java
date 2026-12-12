@@ -1,6 +1,7 @@
 package com.magiii.televipnext.obfuscate.auto;
 
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.obfuscate.MappingKeys;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -244,17 +245,17 @@ final class TgnetConstructorMappingResolver {
                 if (hasNamedSerialize && !"serializeToStream".equals(m.name)) {
                     continue;
                 }
-                for (Map.Entry<Integer, String> e : ctorTargets.entrySet()) {
-                    if (m.containsConstInt(e.getKey())) {
-                        String target = e.getValue();
+                m.forEachConstInt(val -> {
+                    String target = ctorTargets.get(val);
+                    if (target != null) {
                         found.putIfAbsent(target, desc);
-                        targetMatchedCtor.putIfAbsent(target, e.getKey());
+                        targetMatchedCtor.putIfAbsent(target, val);
                         List<String> list = descToTargets.computeIfAbsent(desc, k -> new ArrayList<>());
                         if (!list.contains(target)) {
                             list.add(target);
                         }
                     }
-                }
+                });
             }
             return false;
         });
@@ -660,6 +661,14 @@ final class TgnetConstructorMappingResolver {
         String dialogBase = findTlBaseClass(scanner, dialogSubDesc, tlObjectDesc);
         if (dialogBase != null) {
             ctx.addClass("org.telegram.tgnet.TLRPC$Dialog", dialogBase);
+            if (MappingContext.hasFieldNamed(scanner, dialogBase, MappingKeys.FIELD_ID)) {
+                ctx.addField(MappingKeys.OWNER_TLRPC_DIALOG, MappingKeys.FIELD_ID, MappingKeys.FIELD_ID);
+            } else {
+                String dialogIdField = scanner.findSingleField(dialogBase, false, "J");
+                if (dialogIdField != null) {
+                    ctx.addField(MappingKeys.OWNER_TLRPC_DIALOG, MappingKeys.FIELD_ID, dialogIdField);
+                }
+            }
             if (peerDesc != null && !MappingContext.hasFieldNamed(scanner, dialogBase, "peer")) {
                 String dialogPeer = scanner.findSingleField(dialogBase, false, peerDesc);
                 if (dialogPeer != null) {

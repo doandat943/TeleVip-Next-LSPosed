@@ -1,6 +1,7 @@
 package com.magiii.televipnext.obfuscate.auto;
 
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.obfuscate.MappingKeys;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -250,6 +251,26 @@ final class CorePhotoAndChatMappingResolver {
 
     private static void resolveMessageObject(MappingContext ctx, DexScanner scanner, String msgObjDesc) {
         ctx.addClass(ClassNames.MESSAGE_OBJECT, msgObjDesc);
+        String tlMessageDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE);
+        if (MappingContext.hasFieldNamed(scanner, msgObjDesc, MappingKeys.FIELD_CURRENT_ACCOUNT)) {
+            ctx.addField(MappingKeys.OWNER_MESSAGE_OBJECT, MappingKeys.FIELD_CURRENT_ACCOUNT, MappingKeys.FIELD_CURRENT_ACCOUNT);
+        } else {
+            for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
+                if (!m.isStatic && "<init>".equals(m.name) && m.paramDescs.length >= 2
+                        && "I".equals(m.paramDescs[0]) && tlMessageDesc.equals(m.paramDescs[1])) {
+                    for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                            msgObjDesc, "<init>", m.paramDescs, msgObjDesc)) {
+                        if ("I".equals(wf.typeDesc)) {
+                            ctx.addField(MappingKeys.OWNER_MESSAGE_OBJECT, MappingKeys.FIELD_CURRENT_ACCOUNT, wf.name);
+                            break;
+                        }
+                    }
+                    if (ctx.fieldMap.containsKey(MappingKeys.memberKey(MappingKeys.OWNER_MESSAGE_OBJECT, MappingKeys.FIELD_CURRENT_ACCOUNT))) {
+                        break;
+                    }
+                }
+            }
+        }
         ctx.addField("MessageObject", "messageOwner",
                 scanner.findSingleField(msgObjDesc, false, DexScanner.javaToDesc(ClassNames.MESSAGE)));
 
