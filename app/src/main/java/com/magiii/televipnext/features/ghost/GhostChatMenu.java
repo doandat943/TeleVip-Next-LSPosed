@@ -42,8 +42,10 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -67,13 +69,15 @@ public final class GhostChatMenu {
     private static final int GHOST_CHAT_HEADER_ITEM_ID = -94311;
     private static final int TAG_CHAT_HEADER_BADGE = 0x54564742;
     private static final int TAG_MENU_LAYOUT_LISTENER = 0x5456474C;
-    private static final int TAG_AVATAR_LAYOUT_LISTENER = 0x54564741;
-    private static final int TAG_ORIG_RIGHT_MARGIN = 0x54564752;
 
     private static volatile boolean initialized = false;
     private static final Map<Integer, Long> ACTIVE_DIALOGS = new ConcurrentHashMap<>();
     private static final Map<Object, HeaderBadgeEntry> HEADER_BADGES =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, HeaderBadgeEntry> AVATAR_ENTRIES =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Set<Method> HOOKED_AVATAR_MEASURE_METHODS =
+            Collections.synchronizedSet(new HashSet<>());
 
     private static final class HeaderBadgeEntry {
         final int account;
@@ -82,6 +86,7 @@ public final class GhostChatMenu {
         final GhostStatusIconDrawable drawable;
         final View headerAnchor;
         final ViewGroup menu;
+        View avatarContainer;
 
         HeaderBadgeEntry(
                 int account,
@@ -205,6 +210,7 @@ public final class GhostChatMenu {
                 HeaderBadgeEntry entry = new HeaderBadgeEntry(
                         account, dialogId, existing, (GhostStatusIconDrawable) existingDrawable, headerView, menu);
                 HEADER_BADGES.put(chatActivityObj, entry);
+                ensureAvatarContainerBound(entry);
                 attachMenuLayoutSync(menu, entry);
                 syncHeaderBadge(entry);
                 return;
@@ -241,6 +247,7 @@ public final class GhostChatMenu {
 
         HeaderBadgeEntry entry = new HeaderBadgeEntry(account, dialogId, badgeItem, drawable, headerView, menu);
         HEADER_BADGES.put(chatActivityObj, entry);
+        ensureAvatarContainerBound(entry);
         attachMenuLayoutSync(menu, entry);
         syncHeaderBadge(entry);
     }
@@ -261,12 +268,15 @@ public final class GhostChatMenu {
                 entry.badgeView.post(() -> {
                     if (entry.badgeView.getVisibility() != targetVis) {
                         entry.badgeView.setVisibility(targetVis);
-                        syncAvatarContainerMargin(entry, wantVisible);
+                        requestAvatarRelayout(entry);
                         GhostQuickToggle.requestLayoutUp(menu);
                     }
                 });
-            } else {
-                syncAvatarContainerMargin(entry, wantVisible);
+            } else if (wantVisible && ((right - left) != (oldRight - oldLeft) || entry.avatarContainer == null)) {
+                View avatar = ensureAvatarContainerBound(entry);
+                if (avatar != null) {
+                    avatar.post(avatar::requestLayout);
+                }
             }
         };
         menu.setTag(TAG_MENU_LAYOUT_LISTENER, listener);
@@ -294,9 +304,11 @@ public final class GhostChatMenu {
                 || (entry.headerAnchor.getVisibility() == View.VISIBLE && entry.headerAnchor.getAlpha() > 0.05f);
         if (!shouldDisplayBadge(entry) || !anchorShown) {
             entry.badgeView.setVisibility(View.GONE);
-            syncAvatarContainerMargin(entry, false);
-            if (oldVis != View.GONE && entry.menu != null) {
-                GhostQuickToggle.requestLayoutUp(entry.menu);
+            if (oldVis != View.GONE) {
+                requestAvatarRelayout(entry);
+                if (entry.menu != null) {
+                    GhostQuickToggle.requestLayoutUp(entry.menu);
+                }
             }
             return;
         }
@@ -333,105 +345,161 @@ public final class GhostChatMenu {
             entry.drawable.setColorFilter(badgeImg.getColorFilter());
         }
 
-        syncAvatarContainerMargin(entry, true);
+        boolean wasAttached = entry.avatarContainer != null;
+        ensureAvatarContainerBound(entry);
+        if (oldVis != View.VISIBLE || !wasAttached) {
+            requestAvatarRelayout(entry);
+        }
         if (oldVis != View.VISIBLE && entry.menu != null) {
             GhostQuickToggle.requestLayoutUp(entry.menu);
         }
     }
 
     /**
-     * Adjusts {@code ChatAvatarContainer}'s rightMargin by our Ghost button's net width so long
-     * chat titles ellipsize cleanly inside Telegram's center title area (both Liquid Glass and
-     * Classic ActionBar) and never collide with the Ghost button.
+     * Clamps {@code ChatAvatarContainer}'s measure width spec directly inside {@code onMeasure} so
+     * long titles + mute/verified icons ellipsize inside Telegram's center title capsule (both
+     * Liquid Glass and Classic ActionBar) without fighting {@code SizeNotifierFrameLayout.onMeasure}'s
+     * per-pass {@code rightMargin} resets.
      */
-    private static void syncAvatarContainerMargin(HeaderBadgeEntry entry, boolean badgeVisible) {
-        if (entry == null || entry.menu == null || !(entry.menu.getParent() instanceof ViewGroup)) return;
+    private static View ensureAvatarContainerBound(HeaderBadgeEntry entry) {
+        if (entry == null || entry.menu == null || !(entry.menu.getParent() instanceof ViewGroup)) {
+            return null;
+        }
         ViewGroup actionBar = (ViewGroup) entry.menu.getParent();
+        View existing = entry.avatarContainer;
+        if (existing != null && existing.getParent() == actionBar) {
+            AVATAR_ENTRIES.put(existing, entry);
+            ensureAvatarMeasureHooked(existing);
+            return existing;
+        }
         Context ctx = actionBar.getContext();
-        if (ctx == null) return;
+        if (ctx == null) return null;
 
         View avatarContainer = findChatAvatarContainer(actionBar, entry.menu, ctx);
+        if (avatarContainer == null) return null;
+        entry.avatarContainer = avatarContainer;
+        AVATAR_ENTRIES.put(avatarContainer, entry);
+        ensureAvatarMeasureHooked(avatarContainer);
+        return avatarContainer;
+    }
+
+    private static void ensureAvatarMeasureHooked(View avatarContainer) {
         if (avatarContainer == null) return;
-        attachAvatarLayoutSync(avatarContainer, entry);
-        ViewGroup.LayoutParams rawLp = avatarContainer.getLayoutParams();
-        if (!(rawLp instanceof ViewGroup.MarginLayoutParams)) return;
-        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) rawLp;
+        Method onMeasure = ReflectHelper.findMethodInHierarchy(
+                avatarContainer.getClass(), "onMeasure", int.class, int.class);
+        if (onMeasure == null || !HOOKED_AVATAR_MEASURE_METHODS.add(onMeasure)) return;
+        HMethod.hookMethod(onMeasure, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                clampAvatarMeasureSpec(param);
+            }
+        });
+    }
 
-        Integer origTag = avatarContainer.getTag(TAG_ORIG_RIGHT_MARGIN) instanceof Integer
-                ? (Integer) avatarContainer.getTag(TAG_ORIG_RIGHT_MARGIN)
-                : null;
-        if (origTag == null) {
-            origTag = lp.rightMargin;
-            avatarContainer.setTag(TAG_ORIG_RIGHT_MARGIN, origTag);
+    private static void clampAvatarMeasureSpec(BaseMethodHook.MethodHookParam param) {
+        try {
+            if (!(param.thisObject instanceof View) || param.args == null || param.args.length < 1
+                    || !(param.args[0] instanceof Integer)) {
+                return;
+            }
+            View avatar = (View) param.thisObject;
+            HeaderBadgeEntry entry = AVATAR_ENTRIES.get(avatar);
+            if (entry == null || entry.badgeView == null || entry.badgeView.getVisibility() != View.VISIBLE) {
+                return;
+            }
+            if (!(avatar.getParent() instanceof ViewGroup)) return;
+            ViewGroup actionBar = (ViewGroup) avatar.getParent();
+            Context ctx = actionBar.getContext();
+            if (ctx == null) return;
+
+            int widthSpec = (Integer) param.args[0];
+            int passedMode = View.MeasureSpec.getMode(widthSpec);
+            int passedSize = View.MeasureSpec.getSize(widthSpec);
+            int actionBarW = actionBar.getMeasuredWidth();
+            if (actionBarW <= 0) actionBarW = actionBar.getWidth();
+
+            int leftMargin = 0;
+            ViewGroup.LayoutParams lp = avatar.getLayoutParams();
+            if (lp instanceof ViewGroup.MarginLayoutParams) {
+                leftMargin = Math.max(0, ((ViewGroup.MarginLayoutParams) lp).leftMargin);
+            }
+
+            int menuOccupiedW = computeVisibleMenuOccupiedWidth(entry.menu);
+            if (menuOccupiedW <= 0) {
+                menuOccupiedW = dp(ctx, 88);
+            }
+
+            int clampedWidth = clampAvatarContainerWidth(
+                    passedSize, actionBarW, leftMargin, menuOccupiedW, dp(ctx, 14), dp(ctx, 110));
+            if (clampedWidth < passedSize) {
+                int targetMode = (passedMode == View.MeasureSpec.EXACTLY)
+                        ? View.MeasureSpec.EXACTLY : View.MeasureSpec.AT_MOST;
+                param.args[0] = View.MeasureSpec.makeMeasureSpec(clampedWidth, targetMode);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    static int clampAvatarContainerWidth(
+            int passedWidth,
+            int actionBarWidth,
+            int leftMargin,
+            int menuOccupiedWidth,
+            int extraGapPx,
+            int minWidthPx) {
+        if (passedWidth <= 0 || actionBarWidth <= 0 || menuOccupiedWidth <= 0) {
+            return passedWidth;
         }
+        int maxAllowed = actionBarWidth - Math.max(0, leftMargin) - menuOccupiedWidth - Math.max(0, extraGapPx);
+        int floor = Math.min(passedWidth, Math.max(0, minWidthPx));
+        int clamped = Math.max(floor, maxAllowed);
+        return Math.min(passedWidth, clamped);
+    }
 
-        int extraPx = 0;
-        if (badgeVisible) {
-            int netW = entry.badgeView.getWidth();
-            if (netW <= 0) {
-                netW = entry.badgeView.getMeasuredWidth();
+    static int computeVisibleMenuOccupiedWidth(ViewGroup menu) {
+        if (menu == null) return 0;
+        int cursor = menu.getPaddingLeft();
+        int minLeft = Integer.MAX_VALUE;
+        int maxRight = Integer.MIN_VALUE;
+        int visibleCount = 0;
+        int count = menu.getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = menu.getChildAt(i);
+            if (child == null || child.getVisibility() == View.GONE) continue;
+            int w = child.getMeasuredWidth();
+            if (w <= 0) w = child.getWidth();
+            int leftM = 0;
+            int rightM = 0;
+            ViewGroup.LayoutParams clp = child.getLayoutParams();
+            if (clp instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams ml = (ViewGroup.MarginLayoutParams) clp;
+                leftM = ml.leftMargin;
+                rightM = ml.rightMargin;
             }
-            if (netW > 0) {
-                ViewGroup.LayoutParams blp = entry.badgeView.getLayoutParams();
-                if (blp instanceof ViewGroup.MarginLayoutParams) {
-                    ViewGroup.MarginLayoutParams bml = (ViewGroup.MarginLayoutParams) blp;
-                    netW += bml.leftMargin + bml.rightMargin;
-                }
-                extraPx = Math.max(dp(ctx, 40), Math.min(dp(ctx, 56), netW + dp(ctx, 6)));
-            } else {
-                extraPx = dp(ctx, 44);
-            }
+            cursor += leftM;
+            int childLeft = cursor;
+            int childRight = childLeft + w;
+            if (childLeft < minLeft) minLeft = childLeft;
+            if (childRight > maxRight) maxRight = childRight;
+            cursor = childRight + rightM;
+            visibleCount++;
         }
+        int span = (visibleCount > 0 && maxRight > minLeft) ? (maxRight - minLeft) : 0;
+        int menuW = Math.max(menu.getMeasuredWidth(), menu.getWidth());
+        int menuRightMargin = 0;
+        ViewGroup.LayoutParams mlp = menu.getLayoutParams();
+        if (mlp instanceof ViewGroup.MarginLayoutParams) {
+            menuRightMargin = Math.max(0, ((ViewGroup.MarginLayoutParams) mlp).rightMargin);
+        }
+        return Math.max(menuW, span) + menuRightMargin;
+    }
 
-        final int desiredRightMargin = origTag + extraPx;
-        if (lp.rightMargin == desiredRightMargin) return;
-
-        Runnable apply = () -> {
-            ViewGroup.LayoutParams cur = avatarContainer.getLayoutParams();
-            if (cur instanceof ViewGroup.MarginLayoutParams) {
-                ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) cur;
-                if (mlp.rightMargin != desiredRightMargin) {
-                    mlp.rightMargin = desiredRightMargin;
-                    avatarContainer.setLayoutParams(mlp);
-                }
-            }
-        };
-        if (actionBar.isInLayout() || avatarContainer.isInLayout()) {
-            avatarContainer.post(apply);
+    private static void requestAvatarRelayout(HeaderBadgeEntry entry) {
+        View avatar = ensureAvatarContainerBound(entry);
+        if (avatar == null) return;
+        if (avatar.isInLayout()) {
+            avatar.post(avatar::requestLayout);
         } else {
-            apply.run();
-        }
-    }
-
-    /**
-     * Re-applies {@code ChatAvatarContainer}'s rightMargin whenever Telegram replaces its
-     * {@code LayoutParams} (e.g. {@code ChatActivity#setInPreviewMode} right after {@code createView}).
-     */
-    private static void attachAvatarLayoutSync(View avatarContainer, HeaderBadgeEntry entry) {
-        if (avatarContainer == null || entry == null) return;
-        Object prev = avatarContainer.getTag(TAG_AVATAR_LAYOUT_LISTENER);
-        if (prev instanceof AvatarLayoutListener && ((AvatarLayoutListener) prev).entry == entry) {
-            return;
-        }
-        if (prev instanceof View.OnLayoutChangeListener) {
-            avatarContainer.removeOnLayoutChangeListener((View.OnLayoutChangeListener) prev);
-        }
-        AvatarLayoutListener listener = new AvatarLayoutListener(entry);
-        avatarContainer.setTag(TAG_AVATAR_LAYOUT_LISTENER, listener);
-        avatarContainer.addOnLayoutChangeListener(listener);
-    }
-
-    private static final class AvatarLayoutListener implements View.OnLayoutChangeListener {
-        final HeaderBadgeEntry entry;
-
-        AvatarLayoutListener(HeaderBadgeEntry entry) {
-            this.entry = entry;
-        }
-
-        @Override
-        public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
-            boolean wantVisible = entry.badgeView != null && entry.badgeView.getVisibility() == View.VISIBLE;
-            syncAvatarContainerMargin(entry, wantVisible);
+            avatar.requestLayout();
         }
     }
 

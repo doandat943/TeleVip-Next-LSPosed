@@ -500,4 +500,28 @@ public class GhostUnifiedTest {
         assertEquals(3, GhostConfig.getVisibleOverrideCount(Collections.emptySet()));
         assertEquals(2, GhostConfig.getVisibleOverrideCount(Collections.singleton(1002L)));
     }
+
+    @Test
+    public void avatarContainerWidthClamp_preventsOverflowInLiquidGlassAndClassicActionBars() {
+        // Liquid Glass 2-icon [Ghost + ⋮] on 1080px (432dp @ 2.5x) screen:
+        // passed = 820, actionBarW = 1080, leftMargin = 130, menu = 215, gap = 35 -> 700
+        assertEquals(700, GhostChatMenu.clampAvatarContainerWidth(820, 1080, 130, 215, 35, 275));
+
+        // Liquid Glass 3-icon [Call + Ghost + ⋮]: menu = 310 -> 605
+        assertEquals(605, GhostChatMenu.clampAvatarContainerWidth(820, 1080, 130, 310, 35, 275));
+
+        // Classic ActionBar 2-icon: passed = 800, actionBarW = 1080, leftMargin = 140, menu = 240, gap = 35 -> 665
+        assertEquals(665, GhostChatMenu.clampAvatarContainerWidth(800, 1080, 140, 240, 35, 275));
+
+        // Never widens beyond passedWidth when Telegram already gave a tighter spec
+        assertEquals(500, GhostChatMenu.clampAvatarContainerWidth(500, 1080, 130, 215, 35, 275));
+
+        // Honors minWidthPx floor on ultra-narrow split-screen panes
+        assertEquals(275, GhostChatMenu.clampAvatarContainerWidth(300, 400, 130, 215, 35, 275));
+
+        // Invalid dimensions pass through untouched
+        assertEquals(0, GhostChatMenu.clampAvatarContainerWidth(0, 1080, 130, 215, 35, 275));
+        assertEquals(820, GhostChatMenu.clampAvatarContainerWidth(820, 0, 130, 215, 35, 275));
+        assertEquals(820, GhostChatMenu.clampAvatarContainerWidth(820, 1080, 130, 0, 35, 275));
+    }
 }
