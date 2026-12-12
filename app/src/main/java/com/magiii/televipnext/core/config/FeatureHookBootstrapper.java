@@ -33,8 +33,6 @@ import com.magiii.televipnext.features.messages.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
-import com.magiii.televipnext.features.messages.KeywordHighlightConfig;
-import com.magiii.televipnext.features.messages.KeywordHighlightHooks;
 import com.magiii.televipnext.features.messages.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
@@ -162,7 +160,8 @@ public final class FeatureHookBootstrapper {
         if (ConfigManager.showUserID != null) ensureHooked("ShowProfileIdDc", ShowProfileIdDc::init);
         if (EnableNewsFeed.isSupported()) ensureHooked("EnableNewsFeed", EnableNewsFeed::init);
         if ((ConfigManager.hideBottomBarTabs != null
-                || (ConfigManager.quickSettingsInMainMenu != null && ConfigManager.quickSettingsInMainMenu.isEnable()))
+                || (ConfigManager.quickSettingsInMainMenu != null && ConfigManager.quickSettingsInMainMenu.isEnable())
+                || NotificationGuardHooks.isShowDndInChatListMenuEnabled())
                 && HideBottomBarTabs.isSupported()) {
             ensureHooked("HideBottomBarTabs", HideBottomBarTabs::init);
         }
@@ -197,7 +196,6 @@ public final class FeatureHookBootstrapper {
         if (CustomFontConfig.isEnabled()) ensureHooked("CustomFont", CustomFont::init);
         if (StoragePathConfig.isEnabled()) ensureHooked("StoragePathHooks", StoragePathHooks::init);
         ensureHooked("ForwardAsCopyHelper", ForwardAsCopyHelper::init);
-        if (KeywordHighlightConfig.isEnabled()) ensureHooked("KeywordHighlightHooks", KeywordHighlightHooks::init);
         if (AutoReplyConfig.isEnabled()) ensureHooked("AutoReplyHooks", AutoReplyHooks::init);
         if (ChatMuteGuardHooks.isLockMuteEnabled() || ChatMuteGuardHooks.isHideBottomMuteBarEnabled()) {
             ensureHooked("ChatMuteGuardHooks", ChatMuteGuardHooks::init);

@@ -31,8 +31,6 @@ import com.magiii.televipnext.features.chats.NotificationGuardConfig;
 import com.magiii.televipnext.features.chats.NotificationGuardHooks;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
-import com.magiii.televipnext.features.messages.KeywordHighlightConfig;
-import com.magiii.televipnext.features.messages.KeywordHighlightHooks;
 import com.magiii.televipnext.features.messages.MessageMenuConfig;
 import com.magiii.televipnext.features.messages.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
@@ -86,7 +84,6 @@ final class SettingsSheetRouter {
                 || Keys.ConfirmBeforeSending.equals(key)
                 || Keys.AutoSplitLongMessages.equals(key)
                 || Keys.MessageContextMenu.equals(key)
-                || Keys.KeywordHighlight.equals(key)
                 || Keys.AutoReply.equals(key)
                 || Keys.AutoForward.equals(key)
                 || Keys.NotificationGuard.equals(key)
@@ -171,11 +168,6 @@ final class SettingsSheetRouter {
                     MessageMenuConfig.load(),
                     Translator.get(Keys.MenuHubSummaryHub),
                     Translator.get(Keys.MenuHubSummaryFlat));
-        }
-        if (Keys.KeywordHighlight.equals(key)) {
-            return KeywordHighlightConfig.formatSummaryLabel(
-                    KeywordHighlightConfig.load(),
-                    Translator.get(Keys.CopyAttrOff));
         }
         if (Keys.AutoReply.equals(key)) {
             return AutoReplyConfig.formatSummaryLabel(
@@ -356,13 +348,6 @@ final class SettingsSheetRouter {
                 MessageMenuConfig.State st = MessageMenuConfig.load();
                 item.setEnable(st.enabled);
                 cb.onLabelChanged(resolveSummaryLabel(context, key));
-            });
-        } else if (Keys.KeywordHighlight.equals(key)) {
-            KeywordHighlightSheet.show(context, p, () -> {
-                boolean enabled = KeywordHighlightConfig.isEnabled();
-                item.setEnable(enabled);
-                cb.onLabelChanged(resolveSummaryLabel(context, key));
-                if (enabled) KeywordHighlightHooks.init();
             });
         } else if (Keys.AutoReply.equals(key)) {
             AutoReplySheet.show(context, p, () -> {
@@ -547,12 +532,6 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.BottomTabsSettings) + " "
                     + Translator.get(Keys.BottomTabsHide)
                     + " bottom navigation bar tabs hide customize contacts calls settings";
-        }
-        if (Keys.KeywordHighlight.equals(key)) {
-            return Translator.get(Keys.KeywordHighlightTintBubble) + " "
-                    + Translator.get(Keys.KeywordHighlightCaseSensitive) + " "
-                    + Translator.get(Keys.KeywordHighlightInputHint)
-                    + " keyword highlight watch alert color word bubble tint mention";
         }
         if (Keys.AutoReply.equals(key)) {
             return Translator.get(Keys.AutoReplyPrivateOnly) + " "

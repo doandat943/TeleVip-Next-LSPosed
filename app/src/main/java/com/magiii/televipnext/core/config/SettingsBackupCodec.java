@@ -140,8 +140,6 @@ public final class SettingsBackupCodec {
         allow(Keys.MessageContextMenu, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.MessageMenuData, ValueType.STRING, CAT_MESSAGES);
         allow(Keys.MenuHubData, ValueType.STRING, CAT_MESSAGES);
-        allow(Keys.KeywordHighlight, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.KeywordHighlightData, ValueType.STRING, CAT_MESSAGES);
         allow(Keys.AutoReply, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.AutoReplyData, ValueType.STRING, CAT_MESSAGES);
         allow(Keys.AutoForward, ValueType.BOOLEAN, CAT_MESSAGES);

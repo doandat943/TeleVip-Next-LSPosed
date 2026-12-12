@@ -40,8 +40,6 @@ import com.magiii.televipnext.features.messages.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.ForwardedMessageDate;
-import com.magiii.televipnext.features.messages.KeywordHighlightConfig;
-import com.magiii.televipnext.features.messages.KeywordHighlightHooks;
 import com.magiii.televipnext.features.messages.MessageMenuConfig;
 import com.magiii.televipnext.features.messages.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
@@ -424,16 +422,17 @@ public class ConfigManager {
         // =====================================================================
         built.add(new ConfigItem(ConfigItem.HEADER, Keys.SendingInteractionSettings));
 
+        built.add(bindNative(new ConfigItem(ConfigItem.TEXT, Keys.SayWhereCopyCameFrom, CopyAttributionConfig.isEnabled(), ForwardAsCopyHelper::init)));
+
+        autoSplitLongMessages = new ConfigItem(ConfigItem.TEXT, Keys.AutoSplitLongMessages, AutoSplitConfig.isEnabled(), AutoSplitHooks::init);
+        built.add(autoSplitLongMessages);
+
         built.add(bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ConfirmBeforeSending, ConfirmSendingConfig.isEnabled(), ConfirmSendingHooks::init)));
 
         chatUxPack = new ConfigItem(ConfigItem.TEXT, Keys.ChatUxPack, ChatUxConfig.isEnabled(), ChatUxHooks::init);
         built.add(chatUxPack);
 
         built.add(new ConfigItem(ConfigItem.TEXT, Keys.MessageContextMenu, MessageMenuConfig.isEnabled(), null));
-        built.add(bindNative(new ConfigItem(ConfigItem.TEXT, Keys.SayWhereCopyCameFrom, CopyAttributionConfig.isEnabled(), ForwardAsCopyHelper::init)));
-
-        autoSplitLongMessages = new ConfigItem(ConfigItem.TEXT, Keys.AutoSplitLongMessages, AutoSplitConfig.isEnabled(), AutoSplitHooks::init);
-        built.add(autoSplitLongMessages);
         built.add(divider);
 
         // =====================================================================
@@ -443,8 +442,6 @@ public class ConfigManager {
 
         messageFilters = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.MessageFilters, MessageFilterConfig.isEnabled(), MessageFilterHooks::init));
         built.add(messageFilters);
-
-        built.add(new ConfigItem(ConfigItem.TEXT, Keys.KeywordHighlight, KeywordHighlightConfig.isEnabled(), KeywordHighlightHooks::init));
 
         filterZalgoText = new ConfigItem(ConfigItem.SWITCH, Keys.FilterZalgoText,
                 ConfigPreferences.getBoolean(Keys.FilterZalgoText), ZalgoFilterHooks::init);
@@ -528,9 +525,6 @@ public class ConfigManager {
         // =====================================================================
         built.add(new ConfigItem(ConfigItem.HEADER, Keys.DisplayFormattingSettings));
 
-        customAppFont = new ConfigItem(ConfigItem.TEXT, Keys.CustomAppFont, true, CustomFontConfig.isEnabled(), CustomFont::init);
-        built.add(customAppFont);
-
         showUserID = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowUserID, ConfigPreferences.getBoolean(Keys.ShowUserID), ShowProfileIdDc::init));
         built.add(showUserID);
 
@@ -546,6 +540,9 @@ public class ConfigManager {
 
         customCalendar = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.Calendar, true, true, HijriDate::init));
         built.add(customCalendar);
+
+        customAppFont = new ConfigItem(ConfigItem.TEXT, Keys.CustomAppFont, true, CustomFontConfig.isEnabled(), CustomFont::init);
+        built.add(customAppFont);
         built.add(divider);
 
         // =====================================================================

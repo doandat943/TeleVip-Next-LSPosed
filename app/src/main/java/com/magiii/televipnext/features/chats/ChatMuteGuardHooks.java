@@ -17,6 +17,7 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.ui.UiDialog;
 import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.messenger.LocaleController;
 import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -40,6 +41,15 @@ public final class ChatMuteGuardHooks {
     private static final ThreadLocal<Boolean> BYPASS_MUTE_LOCK = new ThreadLocal<>();
     private static volatile boolean initialized = false;
 
+    private static final String[] MUTE_LOCALE_KEYS = {
+            "ChannelMute",
+            "ChannelUnmute",
+            "ChannelMuteNotifications",
+            "ChannelUnmuteNotifications",
+            "MuteNotifications",
+            "UnmuteNotifications"
+    };
+
     private ChatMuteGuardHooks() {}
 
     public static void init() {
@@ -61,11 +71,32 @@ public final class ChatMuteGuardHooks {
         return ConfigManager.hideBottomMuteBar != null && ConfigManager.hideBottomMuteBar.isEnable();
     }
 
+    /** Strips Object Replacement Characters and normalizes whitespace/case for bottom overlay labels. */
+    static String normalizeOverlayLabel(CharSequence text) {
+        if (text == null) return "";
+        String raw = text.toString().replace('\uFFFC', ' ').trim();
+        if (raw.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder(raw.length());
+        boolean prevSpace = false;
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (Character.isWhitespace(c)) {
+                if (!prevSpace) {
+                    sb.append(' ');
+                    prevSpace = true;
+                }
+            } else {
+                sb.append(c);
+                prevSpace = false;
+            }
+        }
+        return sb.toString().trim().toLowerCase(Locale.ROOT);
+    }
+
     /** Pure-Java classifier identifying Mute/Unmute button labels across major languages. */
     public static boolean isMuteBarLabel(CharSequence text) {
-        if (text == null) return false;
-        String s = text.toString().trim().toLowerCase(Locale.ROOT);
-        if (s.isEmpty() || s.length() > 32) return false;
+        String s = normalizeOverlayLabel(text);
+        if (s.isEmpty() || s.length() > 36) return false;
         return s.equals("mute") || s.equals("unmute")
                 || s.equals("mute notifications") || s.equals("unmute notifications")
                 || s.equals("tắt tiếng") || s.equals("bật tiếng")
@@ -76,6 +107,36 @@ public final class ChatMuteGuardHooks {
                 || s.equals("ミュート") || s.equals("ミュート解除")
                 || s.equals("silenciar") || s.equals("activar sonido")
                 || s.equals("stummschalten") || s.equals("ton an");
+    }
+
+    /** Pure-Java helper matching a candidate label against live localized mute strings. */
+    public static boolean matchesLocalizedMuteLabel(CharSequence candidate, String... localizedTargets) {
+        String normCandidate = normalizeOverlayLabel(candidate);
+        if (normCandidate.isEmpty() || normCandidate.length() > 48 || localizedTargets == null) {
+            return false;
+        }
+        for (String target : localizedTargets) {
+            String normTarget = normalizeOverlayLabel(target);
+            if (!normTarget.isEmpty() && normCandidate.equals(normTarget)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isMuteBarLabelForContext(Context ctx, CharSequence text) {
+        if (isMuteBarLabel(text)) return true;
+        String normCandidate = normalizeOverlayLabel(text);
+        if (normCandidate.isEmpty() || normCandidate.length() > 48 || ctx == null) {
+            return false;
+        }
+        for (String key : MUTE_LOCALE_KEYS) {
+            String localized = LocaleController.getString(ctx, key);
+            if (matchesLocalizedMuteLabel(normCandidate, localized)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void hookMuteLock() {
@@ -192,28 +253,48 @@ public final class ChatMuteGuardHooks {
     private static void applyBottomMuteBarHide(Object chatActivity) {
         if (chatActivity == null) return;
         try {
-            // Check known field names first, then scan FrameLayout/View overlay fields
-            for (String fname : new String[]{"bottomOverlay", "bottomOverlayChat"}) {
-                Field f = ReflectHelper.findFieldIfExists(chatActivity.getClass(), fname);
-                if (f != null) {
-                    f.setAccessible(true);
-                    Object v = f.get(chatActivity);
-                    if (v instanceof View && containsMuteLabel((View) v)) {
-                        ((View) v).setVisibility(View.GONE);
+            Context ctx = Utils.getCurrentActivity();
+            View overlayView = resolveFieldView(chatActivity,
+                    Obfuscate.getFieldName("ChatActivity", "bottomOverlay"),
+                    "bottomOverlay", "bottomOverlayChat");
+            View overlayTextView = resolveFieldView(chatActivity,
+                    Obfuscate.getFieldName("ChatActivity", "bottomOverlayChatText"),
+                    "bottomOverlayChatText");
+
+            if (ctx == null) {
+                if (overlayView != null) ctx = overlayView.getContext();
+                else if (overlayTextView != null) ctx = overlayTextView.getContext();
+            }
+
+            if (overlayTextView != null) {
+                CharSequence label = extractViewText(overlayTextView);
+                if (isMuteBarLabelForContext(ctx, label)) {
+                    if (overlayView != null) {
+                        overlayView.setVisibility(View.GONE);
+                        return;
+                    }
+                    if (overlayTextView.getParent() instanceof View) {
+                        ((View) overlayTextView.getParent()).setVisibility(View.GONE);
                         return;
                     }
                 }
             }
-            // R8 fallback: inspect ChatActivity's direct View fields with small bottom-bar height
+
+            if (overlayView != null && containsMuteLabel(ctx, overlayView)) {
+                overlayView.setVisibility(View.GONE);
+                return;
+            }
+
+            // Last-resort scan for small visible bottom-bar containers when overlay field is unresolved
             for (Field f : chatActivity.getClass().getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers())) continue;
-                if (!View.class.isAssignableFrom(f.getType())) continue;
+                if (!ViewGroup.class.isAssignableFrom(f.getType())) continue;
                 f.setAccessible(true);
                 Object obj = f.get(chatActivity);
                 if (!(obj instanceof ViewGroup)) continue;
                 ViewGroup vg = (ViewGroup) obj;
                 if (vg.getVisibility() != View.VISIBLE) continue;
-                if (vg.getChildCount() >= 1 && vg.getChildCount() <= 4 && containsMuteLabel(vg)) {
+                if (vg.getChildCount() >= 1 && vg.getChildCount() <= 4 && containsMuteLabel(ctx, vg)) {
                     vg.setVisibility(View.GONE);
                     return;
                 }
@@ -221,15 +302,67 @@ public final class ChatMuteGuardHooks {
         } catch (Throwable ignored) {}
     }
 
-    private static boolean containsMuteLabel(View view) {
-        if (view == null) return false;
+    private static View resolveFieldView(Object target, String... fieldNames) {
+        if (target == null || fieldNames == null) return null;
+        for (String fname : fieldNames) {
+            if (fname == null || fname.isEmpty()) continue;
+            Field f = ReflectHelper.findFieldIfExists(target.getClass(), fname);
+            if (f != null) {
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(target);
+                    if (v instanceof View) return (View) v;
+                } catch (Throwable ignored) {}
+            }
+        }
+        return null;
+    }
+
+    private static CharSequence extractViewText(View view) {
+        if (view == null) return null;
         if (view instanceof TextView) {
-            return isMuteBarLabel(((TextView) view).getText());
+            return ((TextView) view).getText();
+        }
+        CharSequence cd = view.getContentDescription();
+        if (cd != null && cd.length() > 0) {
+            return cd;
+        }
+        try {
+            Method getTextM = ReflectHelper.findMethodInHierarchy(view.getClass(), "getText");
+            if (getTextM != null && CharSequence.class.isAssignableFrom(getTextM.getReturnType())) {
+                Object res = getTextM.invoke(view);
+                if (res instanceof CharSequence && ((CharSequence) res).length() > 0) {
+                    return (CharSequence) res;
+                }
+            }
+        } catch (Throwable ignored) {}
+        for (Class<?> c = view.getClass(); c != null && c != View.class && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                if (CharSequence.class.isAssignableFrom(f.getType())) {
+                    try {
+                        f.setAccessible(true);
+                        Object v = f.get(view);
+                        if (v instanceof CharSequence && ((CharSequence) v).length() > 0) {
+                            return (CharSequence) v;
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean containsMuteLabel(Context ctx, View view) {
+        if (view == null) return false;
+        CharSequence text = extractViewText(view);
+        if (isMuteBarLabelForContext(ctx, text)) {
+            return true;
         }
         if (view instanceof ViewGroup) {
             ViewGroup vg = (ViewGroup) view;
             for (int i = 0; i < vg.getChildCount(); i++) {
-                if (containsMuteLabel(vg.getChildAt(i))) return true;
+                if (containsMuteLabel(ctx, vg.getChildAt(i))) return true;
             }
         }
         return false;

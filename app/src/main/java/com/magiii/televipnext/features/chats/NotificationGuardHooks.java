@@ -11,6 +11,7 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.menus.PopupMenuStyler;
+import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.hooks.NotificationsPipeline;
 import com.magiii.televipnext.language.Keys;
@@ -54,12 +55,38 @@ public final class NotificationGuardHooks {
 
     private NotificationGuardHooks() {}
 
+    public static boolean isShowDndInChatListMenuEnabled() {
+        NotificationGuardConfig.State cfg = NotificationGuardConfig.load();
+        return cfg.enabled && cfg.showDndInChatListMenu;
+    }
+
+    public static void toggleDndFromMenu() {
+        boolean nowOn = NotificationGuardConfig.toggleDnd();
+        MainHandlerHolder.INSTANCE.post(() -> {
+            try {
+                Context ctx = Utils.getCurrentActivity();
+                if (ctx == null) ctx = ApplicationLoaderHook.getApplicationContext();
+                if (ctx != null) {
+                    Toast.makeText(ctx,
+                            Translator.get(nowOn
+                                    ? Keys.NotificationGuardDndToastOn
+                                    : Keys.NotificationGuardDndToastOff),
+                            Toast.LENGTH_SHORT).show();
+                }
+            } catch (Throwable ignored) {}
+        });
+    }
+
     public static void init() {
         if (initialized) return;
         initialized = true;
         try {
             hookNotificationsController();
-            hookDialogsDndMenu();
+            if (HideBottomBarTabs.isSupported()) {
+                HideBottomBarTabs.init();
+            } else {
+                hookDialogsDndMenu();
+            }
         } catch (Throwable t) {
             initialized = false;
             Logger.e(t);
@@ -250,20 +277,7 @@ public final class NotificationGuardHooks {
                 if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof Integer)) return;
                 if ((Integer) param.args[0] != ID_DIALOGS_DND) return;
                 param.setResult(null);
-                boolean nowOn = NotificationGuardConfig.toggleDnd();
-                MainHandlerHolder.INSTANCE.post(() -> {
-                    try {
-                        Context ctx = Utils.getCurrentActivity();
-                        if (ctx == null) ctx = ApplicationLoaderHook.getApplicationContext();
-                        if (ctx != null) {
-                            Toast.makeText(ctx,
-                                    Translator.get(nowOn
-                                            ? Keys.NotificationGuardDndToastOn
-                                            : Keys.NotificationGuardDndToastOff),
-                                    Toast.LENGTH_SHORT).show();
-                        }
-                    } catch (Throwable ignored) {}
-                });
+                toggleDndFromMenu();
             }
         });
     }

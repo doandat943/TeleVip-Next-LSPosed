@@ -11,14 +11,19 @@ import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.features.chats.NotificationGuardConfig;
+import com.magiii.televipnext.features.chats.NotificationGuardHooks;
 import com.magiii.televipnext.features.menus.PopupMenuStyler;
 import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.MappingKeys;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.SettingsManager;
 import com.magiii.televipnext.settings.controller.SettingsController;
 import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.SettingsIconResolver;
 import com.magiii.televipnext.virtuals.messenger.LocaleController;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -114,6 +119,7 @@ public class HideBottomBarTabs {
     private static final ThreadLocal<Object> TEMP_SHOW_CALLS_UC = new ThreadLocal<>();
     private static final ThreadLocal<Object> CURRENT_OVERFLOW_DIALOGS = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> SETTINGS_ADDED_IN_MENU = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> DND_ADDED_IN_MENU = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> TELEVIPNEXT_ADDED_IN_MENU = new ThreadLocal<>();
 
     private static String tabsField;
@@ -543,9 +549,11 @@ public class HideBottomBarTabs {
             protected void beforeMethod(MethodHookParam param) {
                 boolean ensureSettings = shouldEnsureSettingsInOverflow();
                 boolean quickTeleVipNext = isQuickTeleVipNextInMainMenuEnabled();
-                if (!ensureSettings && !quickTeleVipNext) return;
+                boolean showDnd = NotificationGuardHooks.isShowDndInChatListMenuEnabled();
+                if (!ensureSettings && !quickTeleVipNext && !showDnd) return;
                 CURRENT_OVERFLOW_DIALOGS.set(param.thisObject);
                 SETTINGS_ADDED_IN_MENU.set(ensureSettings ? Boolean.FALSE : Boolean.TRUE);
+                DND_ADDED_IN_MENU.set(showDnd ? Boolean.FALSE : Boolean.TRUE);
                 TELEVIPNEXT_ADDED_IN_MENU.set(quickTeleVipNext ? Boolean.FALSE : Boolean.TRUE);
                 if (ensureSettings && showCallsTabField != null) {
                     Object uc = resolveUserConfig(param.thisObject);
@@ -565,6 +573,7 @@ public class HideBottomBarTabs {
             protected void afterMethod(MethodHookParam param) {
                 CURRENT_OVERFLOW_DIALOGS.remove();
                 SETTINGS_ADDED_IN_MENU.remove();
+                DND_ADDED_IN_MENU.remove();
                 TELEVIPNEXT_ADDED_IN_MENU.remove();
                 Object uc = TEMP_SHOW_CALLS_UC.get();
                 if (uc != null) {
@@ -627,23 +636,45 @@ public class HideBottomBarTabs {
                         Logger.e(t);
                     }
                 }
-                if (!Boolean.TRUE.equals(TELEVIPNEXT_ADDED_IN_MENU.get())) {
-                    TELEVIPNEXT_ADDED_IN_MENU.set(Boolean.TRUE);
+                boolean needDnd = !Boolean.TRUE.equals(DND_ADDED_IN_MENU.get());
+                boolean needTeleVip = !Boolean.TRUE.equals(TELEVIPNEXT_ADDED_IN_MENU.get());
+                if (needDnd || needTeleVip) {
                     try {
                         LinearLayout container = PopupMenuStyler.findItemOptionsContainer(param.thisObject);
                         if (itemOptionsAddGapMethod != null && !itemOptionsAddGapMethod.isEmpty()
                                 && (container == null || PopupMenuStyler.hasVisibleChildNeedingGapBefore(container))) {
                             ReflectHelper.callMethod(param.thisObject, itemOptionsAddGapMethod);
                         }
-                        String label = com.magiii.televipnext.language.Translator.getOrDefault(
-                                com.magiii.televipnext.language.Keys.SettingsTitle, "TeleVip Next");
+                    } catch (Throwable t) {
+                        Logger.e(t);
+                    }
+                }
+                if (needDnd) {
+                    DND_ADDED_IN_MENU.set(Boolean.TRUE);
+                    try {
+                        boolean dndActive = NotificationGuardConfig.isDndActive();
+                        int dndIcon = dndActive
+                                ? SettingsIconResolver.resolveDrawableId("msg_unmute", "notifications_on", "msg_mute")
+                                : SettingsIconResolver.resolveDrawableId("msg_mute", "notifications_off", "msg_silent");
+                        String dndLabel = Translator.get(dndActive
+                                ? Keys.NotificationGuardDndTurnOff
+                                : Keys.NotificationGuardDndTurnOn);
+                        invokeAddIconItem(param.thisObject, dndIcon, dndLabel, NotificationGuardHooks::toggleDndFromMenu);
+                    } catch (Throwable t) {
+                        Logger.e(t);
+                    }
+                }
+                if (needTeleVip) {
+                    TELEVIPNEXT_ADDED_IN_MENU.set(Boolean.TRUE);
+                    try {
+                        String label = Translator.getOrDefault(Keys.SettingsTitle, "TeleVip Next");
                         invokeAddIconItem(param.thisObject, iconRes, label, () -> {
                             SettingsController controller = SettingsManager.getSettingsController();
                             if (controller != null) {
                                 AndroidUtilities.runOnUIThread(controller::openView);
                             }
                         });
-                        container = PopupMenuStyler.findItemOptionsContainer(param.thisObject);
+                        LinearLayout container = PopupMenuStyler.findItemOptionsContainer(param.thisObject);
                         if (container != null && container.getChildCount() > 0) {
                             PopupMenuStyler.decorateHubSubItem(
                                     container.getChildAt(container.getChildCount() - 1), label, null);

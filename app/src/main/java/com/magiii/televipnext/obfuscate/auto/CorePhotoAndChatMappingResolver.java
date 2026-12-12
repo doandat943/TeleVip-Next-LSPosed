@@ -546,8 +546,82 @@ final class CorePhotoAndChatMappingResolver {
         UiMappingResolver.resolveChatForwardPanelTargets(ctx, scanner, chatActDesc);
         UiMappingResolver.resolveChatPullUpTargets(ctx, scanner, chatActDesc, baseFragmentDesc);
         CoreChatCellMappingResolver.resolveChatActivityFeedAdapter(ctx, scanner, chatActDesc);
+        resolveChatActivityBottomOverlayTargets(ctx, scanner, chatActDesc);
         resolveChatActivityThemeDelegate(ctx, scanner, chatActDesc);
         resolveChatActivitySearchMethods(ctx, scanner, chatActDesc);
+    }
+
+    private static void resolveChatActivityBottomOverlayTargets(
+            MappingContext ctx,
+            DexScanner scanner,
+            String chatActDesc) {
+        String updateBottomOverlay = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+            if (!m.isStatic && "updateBottomOverlay".equals(m.name)
+                    && "V".equals(m.returnDesc) && m.paramDescs.length == 1 && "Z".equals(m.paramDescs[0])) {
+                updateBottomOverlay = "updateBottomOverlay";
+                break;
+            }
+        }
+        if (updateBottomOverlay == null) {
+            updateBottomOverlay = scanner.findMethodByString(
+                    chatActDesc, "dialog_join_requested_time_", false, "V", "Z");
+        }
+        if (updateBottomOverlay == null) {
+            updateBottomOverlay = scanner.findMethodByString(
+                    chatActDesc, "_muted", false, "V", "Z");
+        }
+        if (updateBottomOverlay != null) {
+            ctx.addMethod("ChatActivity", "updateBottomOverlay", updateBottomOverlay);
+        }
+
+        String literalBottomOverlay = null;
+        String literalBottomOverlayChat = null;
+        String literalBottomOverlayChatText = null;
+        for (DexScanner.FieldInfo fi : scanner.getFields(chatActDesc)) {
+            if (fi.isStatic) continue;
+            if ("bottomOverlay".equals(fi.name)) literalBottomOverlay = "bottomOverlay";
+            else if ("bottomOverlayChat".equals(fi.name)) literalBottomOverlayChat = "bottomOverlayChat";
+            else if ("bottomOverlayChatText".equals(fi.name)) literalBottomOverlayChatText = "bottomOverlayChatText";
+        }
+
+        String resolvedOverlay = literalBottomOverlay != null ? literalBottomOverlay : literalBottomOverlayChat;
+        String resolvedOverlayText = literalBottomOverlayChatText;
+
+        if (resolvedOverlay == null || resolvedOverlayText == null) {
+            for (DexScanner.FieldInfo fi : scanner.getFields(chatActDesc)) {
+                if (fi.isStatic || fi.typeDesc == null || !fi.typeDesc.startsWith("L")) continue;
+                if (fi.typeDesc.startsWith("Ljava/") || fi.typeDesc.startsWith("Landroid/")) continue;
+                if (resolvedOverlay == null && hasMethodInSuperChain(scanner, fi.typeDesc, "setCenterMenuVisible")) {
+                    resolvedOverlay = fi.name;
+                }
+                if (resolvedOverlayText == null && hasMethodInSuperChain(scanner, fi.typeDesc, "setTextInfo")) {
+                    resolvedOverlayText = fi.name;
+                }
+                if (resolvedOverlay != null && resolvedOverlayText != null) break;
+            }
+        }
+
+        if (resolvedOverlay != null) {
+            ctx.addField("ChatActivity", "bottomOverlay", resolvedOverlay);
+        }
+        if (resolvedOverlayText != null) {
+            ctx.addField("ChatActivity", "bottomOverlayChatText", resolvedOverlayText);
+        }
+    }
+
+    private static boolean hasMethodInSuperChain(DexScanner scanner, String typeDesc, String methodName) {
+        String cur = typeDesc;
+        for (int hop = 0; cur != null && hop < 5; hop++) {
+            if (cur.startsWith("Ljava/") || cur.startsWith("Landroid/")) break;
+            for (DexScanner.MethodInfo m : scanner.getMethods(cur)) {
+                if (!m.isStatic && methodName.equals(m.name)) {
+                    return true;
+                }
+            }
+            cur = scanner.getSuperClass(cur);
+        }
+        return false;
     }
 
     static void resolveChatActivitySearchMethods(

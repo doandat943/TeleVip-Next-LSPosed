@@ -1395,12 +1395,6 @@ public class Keys {
     public static final String LockMuteConfirmMsg = "LockMuteConfirmMsg";
     public static final String LockMuteConfirmGeneric = "LockMuteConfirmGeneric";
     public static final String HideBottomMuteBar = "HideBottomMuteBar";
-    public static final String KeywordHighlight = "KeywordHighlight";
-    public static final String KeywordHighlightDesc = "KeywordHighlightDesc";
-    public static final String KeywordHighlightData = "KeywordHighlightData";
-    public static final String KeywordHighlightTintBubble = "KeywordHighlightTintBubble";
-    public static final String KeywordHighlightCaseSensitive = "KeywordHighlightCaseSensitive";
-    public static final String KeywordHighlightInputHint = "KeywordHighlightInputHint";
     public static final String AutoReply = "AutoReply";
     public static final String AutoReplyDesc = "AutoReplyDesc";
     public static final String AutoReplyData = "AutoReplyData";

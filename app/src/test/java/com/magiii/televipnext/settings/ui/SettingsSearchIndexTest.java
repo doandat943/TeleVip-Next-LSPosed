@@ -117,7 +117,6 @@ public class SettingsSearchIndexTest {
                 Keys.ConfirmBeforeSending,
                 Keys.AutoSplitLongMessages,
                 Keys.MessageContextMenu,
-                Keys.KeywordHighlight,
                 Keys.AutoReply,
                 Keys.AutoForward,
                 Keys.NotificationGuard,
@@ -151,8 +150,6 @@ public class SettingsSearchIndexTest {
                         null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.ShowMediaFileSize)),
                 entry(Keys.HideBottomBarTabs, 2, "Bottom Bar", "", "Layout", "Appearance",
                         null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.HideBottomBarTabs)),
-                entry(Keys.KeywordHighlight, 1, "Keyword Highlight", "", "Messages", "Messages",
-                        null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.KeywordHighlight)),
                 entry(Keys.AutoReply, 1, "Auto Reply", "", "Sending", "Messages",
                         null, SettingsSheetRouter.resolveExtraSearchTerms(Keys.AutoReply)),
                 entry(Keys.CustomMessageTimeFormat, 2, "Message Time", "", "Formatting", "Appearance",
@@ -164,7 +161,6 @@ public class SettingsSearchIndexTest {
         assertEquals(Keys.SayWhereCopyCameFrom, SettingsSearchIndex.search(index, "forward source").get(0).key);
         assertEquals(Keys.ShowMediaFileSize, SettingsSearchIndex.search(index, "kb mb gb").get(0).key);
         assertEquals(Keys.HideBottomBarTabs, SettingsSearchIndex.search(index, "bottom navigation").get(0).key);
-        assertEquals(Keys.KeywordHighlight, SettingsSearchIndex.search(index, "bubble tint").get(0).key);
         assertEquals(Keys.AutoReply, SettingsSearchIndex.search(index, "afk cooldown").get(0).key);
         assertEquals(Keys.CustomMessageTimeFormat, SettingsSearchIndex.search(index, "timezone utc").get(0).key);
         assertEquals(Keys.PeerBadges, SettingsSearchIndex.search(index, "mutual contact").get(0).key);
