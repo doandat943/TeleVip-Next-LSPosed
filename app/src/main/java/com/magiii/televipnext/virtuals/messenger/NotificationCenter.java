@@ -23,6 +23,7 @@ public class NotificationCenter {
 
     private static int messagesDeleted = -1;
     private static int tlSchemeParseException = -1;
+    private static int dialogsNeedReload = -1;
     private static volatile Class<?> cachedAccountLookupClass;
     private static volatile Field cachedCurrentAccountField;
     private static volatile Field cachedInstanceArrayField;
@@ -139,6 +140,39 @@ public class NotificationCenter {
         return tlSchemeParseException;
     }
 
+    public static int getDialogsNeedReload() {
+        if (dialogsNeedReload == -1) {
+            try {
+                Class<?> cls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER, com.magiii.televipnext.utils.Utils.classLoader, false);
+                if (cls != null) {
+                    String mapped = Obfuscate.getFieldName("NotificationCenter", "dialogsNeedReload");
+                    String fieldName = (mapped != null && !mapped.isEmpty() && ReflectHelper.findFieldIfExists(cls, mapped) != null)
+                            ? mapped : "dialogsNeedReload";
+                    dialogsNeedReload = ReflectHelper.findFieldIfExists(cls, fieldName) != null
+                            ? ReflectHelper.getStaticIntField(cls, fieldName)
+                            : -2;
+                }
+            } catch (Throwable ignored) {
+                dialogsNeedReload = -2;
+            }
+        }
+        return dialogsNeedReload;
+    }
+
+    /**
+     * Posts Telegram's {@code dialogsNeedReload} notification on the main thread to refresh unread badges.
+     */
+    public static void postDialogsNeedReload(int account) {
+        int notifId = getDialogsNeedReload();
+        if (notifId < 0) return;
+        Runnable task = () -> postNotificationOnCurrentThread(account, notifId, new Object[0]);
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            task.run();
+        } else {
+            new Handler(Looper.getMainLooper()).post(task);
+        }
+    }
+
     /**
      * Posts Telegram's {@code messagesDeleted} notification on the main thread so open chats drop local messages.
      */
@@ -148,44 +182,49 @@ public class NotificationCenter {
         if (notifId < 0) return;
 
         new Handler(Looper.getMainLooper()).post(() -> {
-            try {
-                Class<?> cls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER, Utils.classLoader, false);
-                if (cls == null) return;
-                String getInst = Obfuscate.getMethodName("NotificationCenter", "getInstance");
-                Object instance = null;
-                if (getInst != null && ReflectHelper.findMethodExactIfExists(cls, getInst, int.class) != null) {
-                    instance = ReflectHelper.callStaticMethod(cls, getInst, account);
-                } else if (ReflectHelper.findMethodExactIfExists(cls, "getInstance", int.class) != null) {
-                    instance = ReflectHelper.callStaticMethod(cls, "getInstance", account);
-                }
-                if (instance == null) return;
-
-                String postName = Obfuscate.getMethodName("NotificationCenter", "postNotificationName");
-                Object[] payload = new Object[]{msgIds, channelId, Boolean.FALSE, Boolean.FALSE, Boolean.FALSE, 0};
-                Method postMethod = postName != null
-                        ? ReflectHelper.findMethodExactIfExists(cls, postName, int.class, Object[].class)
-                        : null;
-                boolean reversed = false;
-                if (postMethod == null && postName != null) {
-                    postMethod = ReflectHelper.findMethodExactIfExists(cls, postName, Object[].class, int.class);
-                    if (postMethod != null) {
-                        reversed = true;
-                    }
-                }
-                if (postMethod == null && !"postNotificationName".equals(postName)) {
-                    postMethod = ReflectHelper.findMethodExactIfExists(cls, "postNotificationName", int.class, Object[].class);
-                }
-                if (postMethod == null) return;
-                ShowDeletedMessages.allowLocalDeleteIds(msgIds, 3000L);
-                postMethod.setAccessible(true);
-                if (reversed) {
-                    postMethod.invoke(instance, (Object) payload, notifId);
-                } else {
-                    postMethod.invoke(instance, notifId, (Object) payload);
-                }
-            } catch (Throwable t) {
-                Logger.e(t);
-            }
+            ShowDeletedMessages.allowLocalDeleteIds(msgIds, 3000L);
+            postNotificationOnCurrentThread(account, notifId,
+                    new Object[]{msgIds, channelId, Boolean.FALSE, Boolean.FALSE, Boolean.FALSE, 0});
         });
+    }
+
+    private static void postNotificationOnCurrentThread(int account, int notifId, Object[] payload) {
+        try {
+            Class<?> cls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER, Utils.classLoader, false);
+            if (cls == null) return;
+            String getInst = Obfuscate.getMethodName("NotificationCenter", "getInstance");
+            Object instance = null;
+            if (getInst != null && ReflectHelper.findMethodExactIfExists(cls, getInst, int.class) != null) {
+                instance = ReflectHelper.callStaticMethod(cls, getInst, account);
+            } else if (ReflectHelper.findMethodExactIfExists(cls, "getInstance", int.class) != null) {
+                instance = ReflectHelper.callStaticMethod(cls, "getInstance", account);
+            }
+            if (instance == null) return;
+
+            String postName = Obfuscate.getMethodName("NotificationCenter", "postNotificationName");
+            Method postMethod = postName != null
+                    ? ReflectHelper.findMethodExactIfExists(cls, postName, int.class, Object[].class)
+                    : null;
+            boolean reversed = false;
+            if (postMethod == null && postName != null) {
+                postMethod = ReflectHelper.findMethodExactIfExists(cls, postName, Object[].class, int.class);
+                if (postMethod != null) {
+                    reversed = true;
+                }
+            }
+            if (postMethod == null && !"postNotificationName".equals(postName)) {
+                postMethod = ReflectHelper.findMethodExactIfExists(cls, "postNotificationName", int.class, Object[].class);
+            }
+            if (postMethod == null) return;
+            postMethod.setAccessible(true);
+            Object[] safePayload = payload != null ? payload : new Object[0];
+            if (reversed) {
+                postMethod.invoke(instance, (Object) safePayload, notifId);
+            } else {
+                postMethod.invoke(instance, notifId, (Object) safePayload);
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
     }
 }

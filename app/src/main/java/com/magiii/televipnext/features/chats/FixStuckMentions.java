@@ -13,6 +13,7 @@ import com.magiii.televipnext.obfuscate.MappingKeys;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.virtuals.messenger.NotificationCenter;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.virtuals.tgnet.ConnectionsManager;
 import com.magiii.televipnext.virtuals.tgnet.RequestDelegate;
@@ -85,8 +86,33 @@ public final class FixStuckMentions {
             int unreadMentionsCount,
             long lastClearedMs,
             long nowMs) {
+        return shouldAutoClearStaleCounter(
+                featureEnabled, isGhostBlockingReads, unreadCount, unreadMentionsCount, lastClearedMs, nowMs);
+    }
+
+    /**
+     * Pure-Java decision logic for clearing stale unread reaction badges.
+     */
+    public static boolean shouldAutoClearStaleReactions(
+            boolean featureEnabled,
+            boolean isGhostBlockingReads,
+            int unreadCount,
+            int unreadReactionsCount,
+            long lastClearedMs,
+            long nowMs) {
+        return shouldAutoClearStaleCounter(
+                featureEnabled, isGhostBlockingReads, unreadCount, unreadReactionsCount, lastClearedMs, nowMs);
+    }
+
+    private static boolean shouldAutoClearStaleCounter(
+            boolean featureEnabled,
+            boolean isGhostBlockingReads,
+            int unreadCount,
+            int staleBadgeCount,
+            long lastClearedMs,
+            long nowMs) {
         if (!featureEnabled || isGhostBlockingReads) return false;
-        if (unreadCount != 0 || unreadMentionsCount <= 0) return false;
+        if (unreadCount != 0 || staleBadgeCount <= 0) return false;
         return lastClearedMs <= 0L || (nowMs - lastClearedMs) >= CLEAR_COOLDOWN_MS;
     }
 
@@ -106,37 +132,58 @@ public final class FixStuckMentions {
 
             int unreadCount = MappedReflect.getInt(dialogObj, "TLRPC$Dialog", "unread_count");
             int unreadMentions = MappedReflect.getInt(dialogObj, "TLRPC$Dialog", "unread_mentions_count");
-            String key = account + ":" + dialogId;
+            int unreadReactions = MappedReflect.getInt(dialogObj, "TLRPC$Dialog", "unread_reactions_count");
             long now = System.currentTimeMillis();
-            Long last = LAST_CLEAR_MS.get(key);
-            if (!shouldAutoClearStaleMentions(
-                    isEnabled(), ghostBlocking, unreadCount, unreadMentions,
-                    last != null ? last : 0L, now)) {
+            boolean enabled = isEnabled();
+
+            String mentionsKey = account + ":" + dialogId + ":m";
+            Long lastMentions = LAST_CLEAR_MS.get(mentionsKey);
+            boolean clearMentions = shouldAutoClearStaleMentions(
+                    enabled, ghostBlocking, unreadCount, unreadMentions,
+                    lastMentions != null ? lastMentions : 0L, now);
+
+            String reactionsKey = account + ":" + dialogId + ":r";
+            Long lastReactions = LAST_CLEAR_MS.get(reactionsKey);
+            boolean clearReactions = shouldAutoClearStaleReactions(
+                    enabled, ghostBlocking, unreadCount, unreadReactions,
+                    lastReactions != null ? lastReactions : 0L, now);
+
+            if (!clearMentions && !clearReactions) {
                 return;
             }
 
-            LAST_CLEAR_MS.put(key, now);
-            // 1. Zero local stale mention counter immediately
-            MappedReflect.setInt(dialogObj, "TLRPC$Dialog", "unread_mentions_count", 0);
-
-            // 2. Dispatch TL_messages_readMentions so server clears the stale badge across devices
             Object inputPeer = mc.getInputPeer(dialogId);
-            if (inputPeer == null) return;
-            Object req = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_READ_MENTIONS);
-            if (req == null) return;
-
-            if (!assignInputPeer(req, inputPeer)) return;
-            if (HideSeen.isHideSeenEnabled()) {
-                HideSeen.markAllowedReadRequest(req);
+            if (clearMentions) {
+                LAST_CLEAR_MS.put(mentionsKey, now);
+                MappedReflect.setInt(dialogObj, "TLRPC$Dialog", "unread_mentions_count", 0);
+                dispatchReadRequest(
+                        account, inputPeer, ClassNames.TL_MESSAGES_READ_MENTIONS, "TLRPC$TL_messages_readMentions");
             }
-            ConnectionsManager cm = ConnectionsManager.getInstance(account);
-            if (cm != null) {
-                cm.sendRequest(req, RequestDelegate.run((res, err) -> {
-                    // Best-effort reconciliation; no toast needed.
-                }));
+            if (clearReactions) {
+                LAST_CLEAR_MS.put(reactionsKey, now);
+                MappedReflect.setInt(dialogObj, "TLRPC$Dialog", "unread_reactions_count", 0);
+                dispatchReadRequest(
+                        account, inputPeer, ClassNames.TL_MESSAGES_READ_REACTIONS, "TLRPC$TL_messages_readReactions");
             }
+            NotificationCenter.postDialogsNeedReload(account);
         } catch (Throwable t) {
             Logger.e(t);
+        }
+    }
+
+    private static void dispatchReadRequest(int account, Object inputPeer, String tlClassName, String tlClassKey) {
+        if (inputPeer == null) return;
+        Object req = ClassLoad.newTlInstance(tlClassName);
+        if (req == null) return;
+        if (!assignInputPeer(req, tlClassKey, inputPeer)) return;
+        if (HideSeen.isHideSeenEnabled()) {
+            HideSeen.markAllowedReadRequest(req);
+        }
+        ConnectionsManager cm = ConnectionsManager.getInstance(account);
+        if (cm != null) {
+            cm.sendRequest(req, RequestDelegate.run((res, err) -> {
+                // Best-effort reconciliation; no toast needed.
+            }));
         }
     }
 
@@ -156,9 +203,9 @@ public final class FixStuckMentions {
         return null;
     }
 
-    private static boolean assignInputPeer(Object req, Object inputPeer) {
+    private static boolean assignInputPeer(Object req, String tlClassKey, Object inputPeer) {
         try {
-            String peerField = Obfuscate.getFieldName("TLRPC$TL_messages_readMentions", "peer");
+            String peerField = Obfuscate.getFieldName(tlClassKey, "peer");
             Field f = ReflectHelper.findFieldIfExists(req.getClass(), peerField);
             if (f == null && !"peer".equals(peerField)) {
                 f = ReflectHelper.findFieldIfExists(req.getClass(), "peer");
