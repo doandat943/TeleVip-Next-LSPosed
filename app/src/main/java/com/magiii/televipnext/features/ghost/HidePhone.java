@@ -12,7 +12,6 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
-import com.magiii.televipnext.features.notes.ChatNotesProfileHook;
 import com.magiii.televipnext.features.ui.ShowProfileIdDc;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
@@ -491,7 +490,6 @@ public class HidePhone {
             }
             profileRowCountField.setInt(profileObj, rc - 1);
             ShowProfileIdDc.onRowRemoved(profileObj, removedPos);
-            ChatNotesProfileHook.onRowRemoved(profileObj, removedPos);
         } catch (Throwable t) {
             Logger.e(t);
         }

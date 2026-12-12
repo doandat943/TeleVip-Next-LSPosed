@@ -16,8 +16,6 @@ import android.widget.TextView;
 import com.magiii.televipnext.core.config.VaultAccountStateBridge;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
-import com.magiii.televipnext.features.notes.ChatNotesHooks;
-import com.magiii.televipnext.features.notes.ChatNotesProfileHook;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -69,7 +67,6 @@ final class VaultManageTabPage {
         final boolean[] includeEdited = {true};
         final boolean[] includeMedia = {true};
         final boolean[] includeAccountState = {true};
-        final boolean[] includeChatNotes = {true};
         final AtomicBoolean ioBusy = new AtomicBoolean(false);
 
         // 1. Storage Overview Card
@@ -87,7 +84,6 @@ final class VaultManageTabPage {
 
         final TextView delStatVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultTabDeleted), "0");
         final TextView editStatVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultTabEdited), "0");
-        final TextView notesStatVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.PrivateChatNotes), "0");
         final TextView accStateStatVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultAccountState), "0");
         final TextView dbSizeVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultStorageDb), "0 KB");
         final TextView mediaSizeVal = addStatRow(activity, statsWrap, p, mediumTf, rtl, Translator.get(Keys.VaultStorageMedia), "0 KB");
@@ -161,14 +157,6 @@ final class VaultManageTabPage {
                 Translator.get(Keys.VaultIncludeAccountStateDesc),
                 () -> includeAccountState[0],
                 v -> includeAccountState[0] = v,
-                null,
-                true);
-        UiSheetComponents.addToggleRow(
-                activity, p, mediumTf, rtl, backupCard,
-                Translator.get(Keys.VaultIncludeChatNotes),
-                Translator.get(Keys.VaultIncludeChatNotesDesc),
-                () -> includeChatNotes[0],
-                v -> includeChatNotes[0] = v,
                 null,
                 true);
         syncMediaRow.run();
@@ -355,7 +343,6 @@ final class VaultManageTabPage {
                         + ")")
                         : String.valueOf(st.editedMessageCount);
                 editStatVal.setText(editSummary);
-                notesStatVal.setText(String.valueOf(st.notesCount));
                 accStateStatVal.setText(String.valueOf(accState.totalItemCount()));
                 dbSizeVal.setText(VaultSheet.formatSize(st.dbBytes));
                 mediaSizeVal.setText(VaultSheet.formatSize(st.mediaBytes));
@@ -378,8 +365,7 @@ final class VaultManageTabPage {
             final boolean incEdit = includeEdited[0];
             final boolean incMedia = includeMedia[0] && incDel;
             final boolean incAccState = includeAccountState[0];
-            final boolean incNotes = includeChatNotes[0];
-            if (!incDel && !incEdit && !incAccState && !incNotes) {
+            if (!incDel && !incEdit && !incAccState) {
                 UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, Translator.get(Keys.VaultExportEmpty));
                 return;
             }
@@ -397,14 +383,11 @@ final class VaultManageTabPage {
                     List<VaultModels.EditedRecord> editedList = (db != null && incEdit)
                             ? db.listAllEditRecords(account, 0L, exportLimit, concealed)
                             : Collections.emptyList();
-                    List<VaultModels.ChatNote> notesList = (db != null && incNotes)
-                            ? db.listNotes(account, false, null, concealed)
-                            : Collections.emptyList();
                     VaultModels.AccountState accState = incAccState
                             ? VaultAccountStateBridge.captureForAccount(account)
                             : VaultModels.AccountState.empty();
 
-                    if (deletedList.isEmpty() && editedList.isEmpty() && accState.isEmpty() && notesList.isEmpty()) {
+                    if (deletedList.isEmpty() && editedList.isEmpty() && accState.isEmpty()) {
                         mainHandler.post(() -> {
                             ioBusy.set(false);
                             syncIoButtons.run();
@@ -421,7 +404,7 @@ final class VaultManageTabPage {
                             + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".zip";
                     ExportWriteOutcome outcome = writeVaultZipToDownloads(
                             activity, fileName, deletedList, editedList, incMedia,
-                            accState, owner.userId, owner.displayLabel, notesList);
+                            accState, owner.userId, owner.displayLabel);
 
                     mainHandler.post(() -> {
                         ioBusy.set(false);
@@ -438,11 +421,6 @@ final class VaultManageTabPage {
                                 sb.append(" \u00B7 ").append(String.format(Locale.getDefault(),
                                         Translator.get(Keys.VaultAccountStateCount),
                                         outcome.result.accountStateCount));
-                            }
-                            if (outcome.result.chatNotesCount > 0) {
-                                sb.append(" \u00B7 ").append(String.format(Locale.getDefault(),
-                                        Translator.get(Keys.ChatNotesCountFormat),
-                                        outcome.result.chatNotesCount));
                             }
                             UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, sb.toString());
                         } else {
@@ -540,13 +518,12 @@ final class VaultManageTabPage {
             boolean includeMedia,
             VaultModels.AccountState accountState,
             long ownerUserId,
-            String ownerLabel,
-            List<VaultModels.ChatNote> chatNotes) {
+            String ownerLabel) {
         DownloadsFileWriter.WriteResult<VaultBackupCodec.ExportResult> wr = DownloadsFileWriter.writeStream(
                 ctx, fileName, "application/zip",
                 os -> VaultBackupCodec.exportToZip(
                         os, deletedList, editedList, includeMedia,
-                        accountState, ownerUserId, ownerLabel, chatNotes));
+                        accountState, ownerUserId, ownerLabel));
         if (wr == null || wr.payload == null) return null;
         return new ExportWriteOutcome(wr.displayPath, wr.payload);
     }
@@ -652,7 +629,7 @@ final class VaultManageTabPage {
         boolean notified = false;
         try {
             final VaultDatabase db = VaultDatabase.getInstance();
-            final int[] counts = new int[3]; // delSaved, editSaved, notesSaved
+            final int[] counts = new int[2]; // delSaved, editSaved
             VaultBackupCodec.ImportBundle bundle = null;
             try (InputStream is = activity.getContentResolver().openInputStream(uri)) {
                 if (is != null) {
@@ -664,7 +641,6 @@ final class VaultManageTabPage {
                                 if (db != null) {
                                     counts[0] = db.saveDeletedEntriesBatchSync(stagedBundle.deletedEntries);
                                     counts[1] = db.saveImportedEditRecordsBatchSync(stagedBundle.editedRecords);
-                                    counts[2] = db.saveImportedNotesBatchSync(stagedBundle.chatNotes);
                                 }
                                 return true;
                             });
@@ -682,14 +658,9 @@ final class VaultManageTabPage {
 
             int delSaved = counts[0];
             int editSaved = counts[1];
-            int notesSaved = counts[2];
 
             VaultAccountStateBridge.ApplyOutcome accOutcome =
                     VaultAccountStateBridge.applyForAccount(account, bundle.accountState);
-            if (notesSaved > 0) {
-                ChatNotesHooks.refreshAllBanners();
-                ChatNotesProfileHook.refreshVisibleProfiles();
-            }
 
             StringBuilder msgSb = new StringBuilder();
             msgSb.append(String.format(Locale.getDefault(),
@@ -698,10 +669,6 @@ final class VaultManageTabPage {
             if (accOutcome.itemsApplied > 0) {
                 msgSb.append(" \u00B7 ").append(String.format(Locale.getDefault(),
                         Translator.get(Keys.VaultAccountStateCount), accOutcome.itemsApplied));
-            }
-            if (notesSaved > 0) {
-                msgSb.append(" \u00B7 ").append(String.format(Locale.getDefault(),
-                        Translator.get(Keys.ChatNotesCountFormat), notesSaved));
             }
 
             final String finalMsg = msgSb.toString();

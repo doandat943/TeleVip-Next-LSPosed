@@ -48,7 +48,6 @@ import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.RevealSpoilers;
 import com.magiii.televipnext.features.messages.SaveEditsHistory;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
-import com.magiii.televipnext.features.notes.ChatNotesHooks;
 import com.magiii.televipnext.features.messages.CopyAttributionConfig;
 import com.magiii.televipnext.features.system.DisableAppLogging;
 import com.magiii.televipnext.features.system.FixTLError;
@@ -357,8 +356,6 @@ public class ConfigManager {
 
         translatorProvider = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.TranslatorProvider, TranslatorConfig.isEnabled(), TranslatorHooks::init));
         built.add(translatorProvider);
-
-        built.add(new ConfigItem(ConfigItem.TEXT, Keys.PrivateChatNotes, false, ChatNotesHooks::init));
 
         List<ConfigItem> childrenMetadata = new ArrayList<>();
         showMessageId = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowMessageID, ConfigPreferences.getBoolean(Keys.ShowMessageID), MessageTimeModifier::init));

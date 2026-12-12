@@ -3,8 +3,6 @@ package com.magiii.televipnext.settings.ui;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
-import android.os.Handler;
-import android.os.Looper;
 
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
@@ -57,12 +55,7 @@ import com.magiii.televipnext.features.ui.PeerBadges;
 import com.magiii.televipnext.features.ui.PeerBadgesConfig;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.messages.MessageStorage;
-import com.magiii.televipnext.vault.VaultDatabase;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
-
-import java.util.Locale;
-import java.util.function.Consumer;
 
 /**
  * Single dispatch table for Settings sheet rows: summary pill labels, sheet launchers,
@@ -77,47 +70,7 @@ final class SettingsSheetRouter {
         void onRefreshNativeChips();
     }
 
-    private static volatile Handler mainHandler;
-    private static volatile int cachedNotesAccount = Integer.MIN_VALUE;
-    private static volatile int cachedNotesCount = -1;
-
     private SettingsSheetRouter() {}
-
-    private static void postToMain(Runnable r) {
-        Handler h = mainHandler;
-        if (h == null) {
-            h = new Handler(Looper.getMainLooper());
-            mainHandler = h;
-        }
-        h.post(r);
-    }
-
-    static boolean isAsyncSummaryKey(String key) {
-        return Keys.PrivateChatNotes.equals(key);
-    }
-
-    static void loadSummaryLabelAsync(Context context, String key, Consumer<String> onReady) {
-        if (onReady == null || key == null) return;
-        if (!Keys.PrivateChatNotes.equals(key)) {
-            onReady.accept(resolveSummaryLabel(context, key));
-            return;
-        }
-        final int account = UserConfig.getSelectedAccount();
-        MessageStorage.getStorage().post(() -> {
-            VaultDatabase db = VaultDatabase.getInstance();
-            int count = db != null ? db.countNotes(account, HiddenChatsSession.getConcealedDialogs(account)) : 0;
-            cachedNotesAccount = account;
-            cachedNotesCount = Math.max(0, count);
-            final String label = formatNotesCount(cachedNotesCount);
-            postToMain(() -> onReady.accept(label));
-        });
-    }
-
-    private static String formatNotesCount(int count) {
-        return count <= 0
-                ? "0"
-                : String.format(Locale.getDefault(), Translator.get(Keys.ChatNotesCountFormat), count);
-    }
 
     static boolean isSheetKey(String key) {
         if (key == null) return false;
@@ -140,7 +93,6 @@ final class SettingsSheetRouter {
                 || Keys.ChatUxPack.equals(key)
                 || Keys.CustomMessageTimeFormat.equals(key)
                 || Keys.PeerBadges.equals(key)
-                || Keys.PrivateChatNotes.equals(key)
                 || Keys.CleanTrackingLinks.equals(key)
                 || Keys.PrivacyShield.equals(key)
                 || Keys.CustomAppFont.equals(key)
@@ -261,11 +213,6 @@ final class SettingsSheetRouter {
                     PeerBadgesConfig.load(),
                     Translator.get(Keys.MediaFileSizeOn),
                     Translator.get(Keys.MediaFileSizeOff));
-        }
-        if (Keys.PrivateChatNotes.equals(key)) {
-            int account = UserConfig.getSelectedAccount();
-            int count = (cachedNotesAccount == account && cachedNotesCount >= 0) ? cachedNotesCount : 0;
-            return formatNotesCount(count);
         }
         if (Keys.CleanTrackingLinks.equals(key)) {
             return CleanLinksConfig.formatSummaryLabel(
@@ -404,8 +351,6 @@ final class SettingsSheetRouter {
                 cb.onLabelChanged(resolveSummaryLabel(context, key));
                 if (enabled) AutoSplitHooks.init();
             });
-        } else if (Keys.PrivateChatNotes.equals(key)) {
-            ChatNotesSheet.show(context, p, () -> loadSummaryLabelAsync(context, key, cb::onLabelChanged));
         } else if (Keys.MessageContextMenu.equals(key)) {
             MessageMenuSheet.show(context, p, () -> {
                 MessageMenuConfig.State st = MessageMenuConfig.load();
@@ -664,12 +609,6 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.AutoSplitReplyFirstOnly) + " "
                     + Translator.get(Keys.AutoSplitSilentFollowUp)
                     + " split long message chunk 4096 markdown paragraph";
-        }
-        if (Keys.PrivateChatNotes.equals(key)) {
-            return Translator.get(Keys.PrivateChatNote) + " "
-                    + Translator.get(Keys.ChatNotePinBanner) + " "
-                    + Translator.get(Keys.ChatNotesShowBanner)
-                    + " private note memo reminder chat profile pin banner";
         }
         if (Keys.CleanTrackingLinks.equals(key)) {
             return Translator.get(Keys.CleanLinksIncoming) + " "

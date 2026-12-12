@@ -51,8 +51,8 @@ public final class MessageMenuConfig {
             case 10: return Keys.MsgMenuOptSaveToDownloads;
             case 11: return Keys.MsgMenuOptAddToGifs;
             case 9: return Keys.MsgMenuOptAddToStickers;
-            case 12: return Keys.ChatNoteEdit;
-            case 1: return Keys.ChatNoteDelete;
+            case 12: return Keys.AutoForwardEditRule;
+            case 1: return Keys.AutoForwardDeleteRule;
             case 6: return Keys.MsgMenuOptShare;
             case 27: return Keys.MsgMenuOptViewReplies;
             case 30: return Keys.MsgMenuOptTranscribe;

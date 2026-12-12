@@ -1,7 +1,6 @@
 package com.magiii.televipnext.vault;
 
 import com.magiii.televipnext.vault.VaultModels.AccountState;
-import com.magiii.televipnext.vault.VaultModels.ChatNote;
 import com.magiii.televipnext.vault.VaultModels.DeletedEntry;
 import com.magiii.televipnext.vault.VaultModels.EditedRecord;
 
@@ -49,7 +48,6 @@ public final class VaultBackupCodec {
     public static final int MAX_UNLIMITED_JSON_BYTES = 128 * 1024 * 1024;
     public static final int MAX_EXPORT_RAW_BYTES = 64 * 1024;
     public static final int MAX_ZIP_ENTRIES = 5000;
-    public static final int MAX_CHAT_NOTE_LENGTH = 8192;
     private static final int COPY_BUF_BYTES = 16 * 1024;
 
     private static int effectiveMaxZipEntries(boolean unlimitedStorage) {
@@ -73,19 +71,16 @@ public final class VaultBackupCodec {
         public final int editedCount;
         public final int mediaFilesPacked;
         public final int accountStateCount;
-        public final int chatNotesCount;
 
         public ExportResult(
                 int deletedCount,
                 int editedCount,
                 int mediaFilesPacked,
-                int accountStateCount,
-                int chatNotesCount) {
+                int accountStateCount) {
             this.deletedCount = deletedCount;
             this.editedCount = editedCount;
             this.mediaFilesPacked = mediaFilesPacked;
             this.accountStateCount = accountStateCount;
-            this.chatNotesCount = Math.max(0, chatNotesCount);
         }
     }
 
@@ -102,7 +97,6 @@ public final class VaultBackupCodec {
         public final int deletedCount;
         public final int editedCount;
         public final int accountStateCount;
-        public final int chatNotesCount;
 
         public BackupSummary(
                 boolean validFormat,
@@ -112,8 +106,7 @@ public final class VaultBackupCodec {
                 long exportedAtMs,
                 int deletedCount,
                 int editedCount,
-                int accountStateCount,
-                int chatNotesCount) {
+                int accountStateCount) {
             this.validFormat = validFormat;
             this.isSettingsBackup = isSettingsBackup;
             this.ownerUserId = Math.max(0L, ownerUserId);
@@ -122,15 +115,14 @@ public final class VaultBackupCodec {
             this.deletedCount = deletedCount;
             this.editedCount = editedCount;
             this.accountStateCount = accountStateCount;
-            this.chatNotesCount = Math.max(0, chatNotesCount);
         }
 
         public static BackupSummary invalid(boolean isSettingsBackup) {
-            return new BackupSummary(false, isSettingsBackup, 0L, "", 0L, 0, 0, 0, 0);
+            return new BackupSummary(false, isSettingsBackup, 0L, "", 0L, 0, 0, 0);
         }
 
         public int totalEntries() {
-            return deletedCount + editedCount + accountStateCount + chatNotesCount;
+            return deletedCount + editedCount + accountStateCount;
         }
     }
 
@@ -142,7 +134,6 @@ public final class VaultBackupCodec {
         public final long ownerUserId;
         public final String ownerLabel;
         public final AccountState accountState;
-        public final List<ChatNote> chatNotes;
 
         public ImportBundle(
                 boolean validFormat,
@@ -151,8 +142,7 @@ public final class VaultBackupCodec {
                 int mediaRestoredCount,
                 long ownerUserId,
                 String ownerLabel,
-                AccountState accountState,
-                List<ChatNote> chatNotes) {
+                AccountState accountState) {
             this.validFormat = validFormat;
             this.deletedEntries = deletedEntries != null ? deletedEntries : Collections.emptyList();
             this.editedRecords = editedRecords != null ? editedRecords : Collections.emptyList();
@@ -160,16 +150,15 @@ public final class VaultBackupCodec {
             this.ownerUserId = Math.max(0L, ownerUserId);
             this.ownerLabel = ownerLabel != null ? ownerLabel : "";
             this.accountState = accountState != null ? accountState : AccountState.empty();
-            this.chatNotes = chatNotes != null ? chatNotes : Collections.emptyList();
         }
 
         public static ImportBundle invalid() {
             return new ImportBundle(false, Collections.emptyList(), Collections.emptyList(), 0,
-                    0L, "", AccountState.empty(), Collections.emptyList());
+                    0L, "", AccountState.empty());
         }
 
         public int totalEntries() {
-            return deletedEntries.size() + editedRecords.size() + accountState.totalItemCount() + chatNotes.size();
+            return deletedEntries.size() + editedRecords.size() + accountState.totalItemCount();
         }
     }
 
@@ -267,8 +256,7 @@ public final class VaultBackupCodec {
                         committedCount,
                         bundle.ownerUserId,
                         bundle.ownerLabel,
-                        bundle.accountState,
-                        bundle.chatNotes);
+                        bundle.accountState);
             } finally {
                 close();
             }
@@ -313,20 +301,8 @@ public final class VaultBackupCodec {
             AccountState accountState,
             long ownerUserId,
             String ownerLabel) {
-        return serializeToJson(deletedEntries, editedRecords, includeMediaRefs,
-                accountState, ownerUserId, ownerLabel, null);
-    }
-
-    public static String serializeToJson(
-            List<DeletedEntry> deletedEntries,
-            List<EditedRecord> editedRecords,
-            boolean includeMediaRefs,
-            AccountState accountState,
-            long ownerUserId,
-            String ownerLabel,
-            List<ChatNote> chatNotes) {
         return VaultBackupJsonCodec.serializeToJson(
-                deletedEntries, editedRecords, includeMediaRefs, accountState, ownerUserId, ownerLabel, chatNotes);
+                deletedEntries, editedRecords, includeMediaRefs, accountState, ownerUserId, ownerLabel);
     }
 
     /**
@@ -353,20 +329,7 @@ public final class VaultBackupCodec {
             long ownerUserId,
             String ownerLabel) throws IOException {
         return exportToZip(out, deletedEntries, editedRecords, includeMedia,
-                accountState, ownerUserId, ownerLabel, null);
-    }
-
-    public static ExportResult exportToZip(
-            OutputStream out,
-            List<DeletedEntry> deletedEntries,
-            List<EditedRecord> editedRecords,
-            boolean includeMedia,
-            AccountState accountState,
-            long ownerUserId,
-            String ownerLabel,
-            List<ChatNote> chatNotes) throws IOException {
-        return exportToZip(out, deletedEntries, editedRecords, includeMedia,
-                accountState, ownerUserId, ownerLabel, chatNotes,
+                accountState, ownerUserId, ownerLabel,
                 VaultMediaStore.isUnlimitedStorageEnabled());
     }
 
@@ -378,7 +341,6 @@ public final class VaultBackupCodec {
             AccountState accountState,
             long ownerUserId,
             String ownerLabel,
-            List<ChatNote> chatNotes,
             boolean unlimitedStorage) throws IOException {
         if (out == null) throw new IOException("Output stream is null");
 
@@ -395,7 +357,6 @@ public final class VaultBackupCodec {
             }
         }
         AccountState safeState = VaultBackupJsonCodec.sanitizeAccountState(accountState);
-        List<ChatNote> safeNotes = VaultBackupJsonCodec.sanitizeChatNotes(chatNotes);
 
         long maxFile = effectiveMaxFileBytes(unlimitedStorage);
         long maxTotal = effectiveMaxTotalMediaBytes(unlimitedStorage);
@@ -409,7 +370,7 @@ public final class VaultBackupCodec {
             BufferedWriter bw = new BufferedWriter(
                     new OutputStreamWriter(zos, StandardCharsets.UTF_8), COPY_BUF_BYTES);
             VaultBackupJsonCodec.writeManifestJson(
-                    bw, safeDel, safeEdit, includeMedia, safeState, ownerUserId, ownerLabel, safeNotes, maxFile);
+                    bw, safeDel, safeEdit, includeMedia, safeState, ownerUserId, ownerLabel, maxFile);
             bw.write('\n');
             bw.flush();
             zos.closeEntry();
@@ -447,7 +408,7 @@ public final class VaultBackupCodec {
             zos.finish();
         }
 
-        return new ExportResult(safeDel.size(), safeEdit.size(), packedMedia, safeState.totalItemCount(), safeNotes.size());
+        return new ExportResult(safeDel.size(), safeEdit.size(), packedMedia, safeState.totalItemCount());
     }
 
     // =========================================================================
@@ -707,8 +668,7 @@ public final class VaultBackupCodec {
                     0,
                     parsed.ownerUserId,
                     parsed.ownerLabel,
-                    parsed.accountState,
-                    parsed.chatNotes);
+                    parsed.accountState);
             return new StagedImport(noMedia, null, Collections.emptyList());
         }
 
@@ -760,8 +720,7 @@ public final class VaultBackupCodec {
                 plannedCount,
                 parsed.ownerUserId,
                 parsed.ownerLabel,
-                parsed.accountState,
-                parsed.chatNotes);
+                parsed.accountState);
         return new StagedImport(plannedBundle, stagingDir, plannedMoves);
     }
 

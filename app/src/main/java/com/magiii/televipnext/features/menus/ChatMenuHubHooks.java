@@ -26,7 +26,6 @@ import com.magiii.televipnext.features.messages.MessageBookmarksStore;
 import com.magiii.televipnext.features.messages.MessageMenuConfig;
 import com.magiii.televipnext.features.messages.MessageMenuHooks;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
-import com.magiii.televipnext.features.notes.ChatNotesHooks;
 import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
@@ -256,15 +255,6 @@ public final class ChatMenuHubHooks {
                 ctx -> ComposeTranslateHooks.isTranslateDraftAvailable(ctx.account, ctx.dialogId),
                 null, null,
                 ctx -> ComposeTranslateHooks.openOutgoingTranslateForChat(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
-
-        list.add(new ChatMenuAction(
-                MenuHubConfig.CHAT_PRIVATE_NOTE, -125, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.PrivateChatNote,
-                new String[]{"msg_edit", "msg_log", "msg_list", "msg_info"},
-                null, UiVectorIcons.ICON_MESSAGES, 0xFFD99B00,
-                ctx -> true,
-                null,
-                ctx -> ChatNotesHooks.hasNoteForChat(ctx.account, ctx.dialogId) ? "\u2022" : null,
-                ctx -> ChatNotesHooks.openNoteEditorForChat(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
 
         list.add(new ChatMenuAction(
                 MenuHubConfig.CHAT_BOOKMARKS, -114, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.BookmarksTitle,

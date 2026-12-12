@@ -38,7 +38,6 @@ import com.magiii.televipnext.features.messages.KeywordHighlightHooks;
 import com.magiii.televipnext.features.messages.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
-import com.magiii.televipnext.features.notes.ChatNotesHooks;
 import com.magiii.televipnext.features.media.AlwaysSaveMedia;
 import com.magiii.televipnext.features.ui.CopyNameHook;
 import com.magiii.televipnext.features.ui.EditOnlineTextView;
@@ -111,7 +110,6 @@ public final class FeatureHookBootstrapper {
         baseHooksInstalled = true;
         ensureHooked("GhostMode", GhostMode::init);
         ensureHooked("OutgoingReadTimeHook", OutgoingReadTimeHook::init);
-        ensureHooked("ChatNotesHooks", ChatNotesHooks::init);
         ensureHooked("HiddenChatsHooks", HiddenChatsHooks::init);
         ensureHooked("EditOnlineTextView", EditOnlineTextView::init);
         if (!ClientManager.is(ClientManager.Client.Telegraph)

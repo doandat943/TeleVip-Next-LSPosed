@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -82,6 +83,31 @@ public final class NativeFeatureNavigator {
             task.run();
         } else {
             MAIN_HANDLER.post(task);
+        }
+    }
+
+    public static boolean openChat(Activity activity, long dialogId) {
+        if (activity == null || activity.isFinishing() || dialogId == 0L) return false;
+        try {
+            Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+            if (chatCls == null) return false;
+            Constructor<?> ctor = chatCls.getDeclaredConstructor(Bundle.class);
+            ctor.setAccessible(true);
+            Bundle args = new Bundle();
+            if (dialogId > 0L) {
+                if ((dialogId & 0x4000000000000000L) != 0L) {
+                    args.putInt("enc_id", (int) (dialogId & 0xFFFFFFFFL));
+                } else {
+                    args.putLong("user_id", dialogId);
+                }
+            } else {
+                args.putLong("chat_id", -dialogId);
+            }
+            Object fragment = ctor.newInstance(args);
+            return presentFragment(activity, fragment, false, false);
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
         }
     }
 

@@ -38,7 +38,7 @@ public final class MenuHubConfig {
     public static final String GROUP_MSG_INSPECT = "msg_inspect";
 
     // -------------------------------------------------------------------------
-    // 15 Chat ⋮ overflow action IDs
+    // 14 Chat ⋮ overflow action IDs
     // -------------------------------------------------------------------------
 
     public static final String CHAT_GHOST_MODE = "chat.ghost_mode";
@@ -51,7 +51,6 @@ public final class MenuHubConfig {
     public static final String CHAT_LINKED_CHANNEL = "chat.linked_channel";
     public static final String CHAT_AI_CATCHUP = "chat.ai_catchup";
     public static final String CHAT_TRANSLATE_DRAFT = "chat.translate_draft";
-    public static final String CHAT_PRIVATE_NOTE = "chat.private_note";
     public static final String CHAT_BOOKMARKS = "chat.bookmarks";
     public static final String CHAT_VAULT = "chat.vault";
     public static final String CHAT_MESSAGE_FILTERS = "chat.message_filters";
@@ -120,7 +119,6 @@ public final class MenuHubConfig {
         // Tools & Data
         chat.add(new ActionMeta(CHAT_AI_CATCHUP, -115, GROUP_CHAT_TOOLS, false, Keys.AiCatchupTitle));
         chat.add(new ActionMeta(CHAT_TRANSLATE_DRAFT, -116, GROUP_CHAT_TOOLS, false, Keys.TranslatorBeforeSendDraft));
-        chat.add(new ActionMeta(CHAT_PRIVATE_NOTE, -125, GROUP_CHAT_TOOLS, false, Keys.PrivateChatNote));
         chat.add(new ActionMeta(CHAT_BOOKMARKS, -114, GROUP_CHAT_TOOLS, false, Keys.BookmarksTitle));
         chat.add(new ActionMeta(CHAT_VAULT, -120, GROUP_CHAT_TOOLS, false, Keys.VaultTitle));
         chat.add(new ActionMeta(CHAT_MESSAGE_FILTERS, -119, GROUP_CHAT_TOOLS, false, Keys.MessageFilters));

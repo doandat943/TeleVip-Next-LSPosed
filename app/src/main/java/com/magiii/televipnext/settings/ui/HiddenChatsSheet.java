@@ -18,10 +18,10 @@ import com.magiii.televipnext.features.hiddenchats.HiddenChatsAuth;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsHooks;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
-import com.magiii.televipnext.features.notes.ChatNotesHooks;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.settings.NativeFeatureNavigator;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog;
@@ -513,7 +513,7 @@ public final class HiddenChatsSheet {
 
         row.setOnClickListener(v -> {
             sheet.dismiss();
-            ChatNotesHooks.openChat(activity, did);
+            NativeFeatureNavigator.openChat(activity, did);
         });
         return row;
     }

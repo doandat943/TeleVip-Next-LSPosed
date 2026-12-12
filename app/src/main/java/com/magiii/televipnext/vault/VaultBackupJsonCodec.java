@@ -7,7 +7,6 @@ import com.google.gson.stream.JsonWriter;
 import com.magiii.televipnext.vault.VaultBackupCodec.BackupSummary;
 import com.magiii.televipnext.vault.VaultBackupCodec.ImportBundle;
 import com.magiii.televipnext.vault.VaultModels.AccountState;
-import com.magiii.televipnext.vault.VaultModels.ChatNote;
 import com.magiii.televipnext.vault.VaultModels.ChatRefItem;
 import com.magiii.televipnext.vault.VaultModels.DeletedEntry;
 import com.magiii.televipnext.vault.VaultModels.EditedRecord;
@@ -39,8 +38,7 @@ final class VaultBackupJsonCodec {
             boolean includeMediaRefs,
             AccountState accountState,
             long ownerUserId,
-            String ownerLabel,
-            List<ChatNote> chatNotes) {
+            String ownerLabel) {
         StringWriter sw = new StringWriter();
         try {
             writeManifestJson(
@@ -51,7 +49,6 @@ final class VaultBackupJsonCodec {
                     accountState,
                     ownerUserId,
                     ownerLabel,
-                    chatNotes,
                     VaultMediaStore.getEffectiveMaxFileBytes());
             sw.write('\n');
         } catch (IOException ignored) {}
@@ -66,7 +63,6 @@ final class VaultBackupJsonCodec {
             AccountState accountState,
             long ownerUserId,
             String ownerLabel,
-            List<ChatNote> chatNotes,
             long maxMediaFileBytes) throws IOException {
         JsonWriter jw = new JsonWriter(out);
         jw.setIndent("  ");
@@ -145,22 +141,6 @@ final class VaultBackupJsonCodec {
             writeAccountState(jw, cleanState);
         }
 
-        List<ChatNote> cleanNotes = sanitizeChatNotes(chatNotes);
-        if (!cleanNotes.isEmpty()) {
-            jw.name("chat_notes").beginArray();
-            for (ChatNote n : cleanNotes) {
-                jw.beginObject();
-                jw.name("dialog_id").value(n.dialogId);
-                jw.name("dialog_title").value(n.dialogTitle);
-                jw.name("note_text").value(n.noteText);
-                jw.name("pinned").value(n.pinned);
-                jw.name("created_at").value(n.createdAtMs);
-                jw.name("updated_at").value(n.updatedAtMs);
-                jw.endObject();
-            }
-            jw.endArray();
-        }
-
         jw.endObject();
         jw.endObject();
         jw.flush();
@@ -202,8 +182,7 @@ final class VaultBackupJsonCodec {
                 exportedAt,
                 parsed.deletedEntries.size(),
                 parsed.editedRecords.size(),
-                parsed.accountState.totalItemCount(),
-                parsed.chatNotes.size());
+                parsed.accountState.totalItemCount());
     }
 
     static ImportBundle parseFromJson(
@@ -314,30 +293,8 @@ final class VaultBackupJsonCodec {
         long ownerUserId = Math.max(0L, getLong(root, "owner_user_id", 0L));
         String ownerLabel = getString(root, "owner_label", "");
         AccountState accountState = parseAccountState(modules.get("account_state"));
-        List<ChatNote> chatNotes = parseChatNotes(modules.get("chat_notes"), targetAccount);
 
-        return new ImportBundle(true, deletedOut, editedOut, 0, ownerUserId, ownerLabel, accountState, chatNotes);
-    }
-
-    static List<ChatNote> sanitizeChatNotes(List<ChatNote> notes) {
-        if (notes == null || notes.isEmpty()) return Collections.emptyList();
-        LinkedHashMap<Long, ChatNote> dedup = new LinkedHashMap<>();
-        for (ChatNote n : notes) {
-            if (n == null || n.dialogId == 0L) continue;
-            String text = n.noteText != null ? n.noteText.trim() : "";
-            if (text.isEmpty()) continue;
-            if (text.length() > VaultBackupCodec.MAX_CHAT_NOTE_LENGTH) {
-                text = text.substring(0, VaultBackupCodec.MAX_CHAT_NOTE_LENGTH);
-            }
-            String title = n.dialogTitle != null ? n.dialogTitle.trim() : "";
-            ChatNote clean = new ChatNote(
-                    n.account, n.dialogId, title, text, n.pinned, n.createdAtMs, n.updatedAtMs);
-            ChatNote prev = dedup.get(clean.dialogId);
-            if (prev == null || clean.updatedAtMs >= prev.updatedAtMs) {
-                dedup.put(clean.dialogId, clean);
-            }
-        }
-        return new ArrayList<>(dedup.values());
+        return new ImportBundle(true, deletedOut, editedOut, 0, ownerUserId, ownerLabel, accountState);
     }
 
     static AccountState sanitizeAccountState(AccountState state) {
@@ -392,32 +349,6 @@ final class VaultBackupJsonCodec {
                 sanitizeJsonBlob(state.messageBookmarksJson),
                 sanitizeJsonBlob(state.specialContactsJson),
                 sanitizeJsonBlob(state.localHiddenMessagesJson));
-    }
-
-    private static List<ChatNote> parseChatNotes(JsonElement el, int targetAccount) {
-        if (el == null || !el.isJsonArray()) return Collections.emptyList();
-        LinkedHashMap<Long, ChatNote> dedup = new LinkedHashMap<>();
-        long now = System.currentTimeMillis();
-        for (JsonElement item : el.getAsJsonArray()) {
-            if (item == null || !item.isJsonObject()) continue;
-            JsonObject obj = item.getAsJsonObject();
-            long dialogId = getLong(obj, "dialog_id", 0L);
-            String text = getString(obj, "note_text", "").trim();
-            if (dialogId == 0L || text.isEmpty()) continue;
-            if (text.length() > VaultBackupCodec.MAX_CHAT_NOTE_LENGTH) {
-                text = text.substring(0, VaultBackupCodec.MAX_CHAT_NOTE_LENGTH);
-            }
-            String title = getString(obj, "dialog_title", "").trim();
-            boolean pinned = getBoolean(obj, "pinned", false);
-            long created = Math.max(0L, getLong(obj, "created_at", now));
-            long updated = Math.max(created, getLong(obj, "updated_at", created));
-            ChatNote note = new ChatNote(targetAccount, dialogId, title, text, pinned, created, updated);
-            ChatNote prev = dedup.get(dialogId);
-            if (prev == null || note.updatedAtMs >= prev.updatedAtMs) {
-                dedup.put(dialogId, note);
-            }
-        }
-        return new ArrayList<>(dedup.values());
     }
 
     private static String sanitizeJsonBlob(String raw) {

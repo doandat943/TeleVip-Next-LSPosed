@@ -57,7 +57,7 @@ public class MenuHubTest {
 
     @Test
     public void defaultPlacementsMatchSpec() {
-        assertEquals(15, MenuHubConfig.CHAT_ACTION_META.size());
+        assertEquals(14, MenuHubConfig.CHAT_ACTION_META.size());
         MenuHubConfig.State s = new MenuHubConfig.State();
         for (MenuHubConfig.ActionMeta meta : MenuHubConfig.CHAT_ACTION_META) {
             assertFalse("Expected unpinned default for " + meta.id, meta.defaultPinned);
@@ -95,7 +95,7 @@ public class MenuHubTest {
         List<String> avail = Arrays.asList(
                 MenuHubConfig.CHAT_GHOST_MODE,
                 MenuHubConfig.CHAT_MARK_READ,
-                MenuHubConfig.CHAT_PRIVATE_NOTE,
+                MenuHubConfig.CHAT_BOOKMARKS,
                 MenuHubConfig.CHAT_EXPORT_HISTORY);
 
         // 1. Default HUB: all 4 in hub, 0 direct
@@ -111,13 +111,13 @@ public class MenuHubTest {
         assertEquals(Arrays.asList(MenuHubConfig.CHAT_MARK_READ), rMixed.directIds);
         assertEquals(Arrays.asList(
                 MenuHubConfig.CHAT_GHOST_MODE,
-                MenuHubConfig.CHAT_PRIVATE_NOTE,
+                MenuHubConfig.CHAT_BOOKMARKS,
                 MenuHubConfig.CHAT_EXPORT_HISTORY), rMixed.hubIds);
         assertTrue(rMixed.showHubEntry);
 
         // 3. All pinned -> hub entry omitted cleanly
         MenuHubConfig.setChatPinned(s, MenuHubConfig.CHAT_GHOST_MODE, true);
-        MenuHubConfig.setChatPinned(s, MenuHubConfig.CHAT_PRIVATE_NOTE, true);
+        MenuHubConfig.setChatPinned(s, MenuHubConfig.CHAT_BOOKMARKS, true);
         MenuHubConfig.setChatPinned(s, MenuHubConfig.CHAT_EXPORT_HISTORY, true);
         MenuHubConfig.RoutingResult rAllPinned = MenuHubConfig.resolveChatRouting(s, avail);
         assertEquals(avail, rAllPinned.directIds);
@@ -206,11 +206,11 @@ public class MenuHubTest {
             assertTrue("Signed-byte violation for " + meta.id + ": " + meta.numericId,
                     meta.numericId >= -128 && meta.numericId <= -2);
         }
-        assertEquals(15, chatIds.size());
-        assertEquals(16, chatMenuIds.size());
+        assertEquals(14, chatIds.size());
+        assertEquals(15, chatMenuIds.size());
 
         List<ChatMenuHubHooks.ChatMenuAction> registeredChat = ChatMenuHubHooks.getRegisteredActions();
-        assertEquals(15, registeredChat.size());
+        assertEquals(14, registeredChat.size());
 
         Set<String> msgIds = new HashSet<>();
         Set<Integer> msgOptIds = new HashSet<>();

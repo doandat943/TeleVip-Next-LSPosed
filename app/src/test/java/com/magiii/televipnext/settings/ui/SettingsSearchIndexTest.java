@@ -124,7 +124,6 @@ public class SettingsSearchIndexTest {
                 Keys.ChatUxPack,
                 Keys.CustomMessageTimeFormat,
                 Keys.PeerBadges,
-                Keys.PrivateChatNotes,
                 Keys.CleanTrackingLinks,
                 Keys.PrivacyShield,
                 Keys.CustomAppFont,
@@ -169,12 +168,5 @@ public class SettingsSearchIndexTest {
         assertEquals(Keys.AutoReply, SettingsSearchIndex.search(index, "afk cooldown").get(0).key);
         assertEquals(Keys.CustomMessageTimeFormat, SettingsSearchIndex.search(index, "timezone utc").get(0).key);
         assertEquals(Keys.PeerBadges, SettingsSearchIndex.search(index, "mutual contact").get(0).key);
-    }
-
-    @Test
-    public void sheetRouterMarksPrivateChatNotesSummaryAsAsync() {
-        assertTrue(SettingsSheetRouter.isAsyncSummaryKey(Keys.PrivateChatNotes));
-        assertFalse(SettingsSheetRouter.isAsyncSummaryKey(Keys.ProxyScraper));
-        assertFalse(SettingsSheetRouter.isAsyncSummaryKey(null));
     }
 }

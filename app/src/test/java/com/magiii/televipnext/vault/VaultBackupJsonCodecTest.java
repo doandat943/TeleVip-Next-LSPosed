@@ -3,7 +3,6 @@ package com.magiii.televipnext.vault;
 import com.magiii.televipnext.vault.VaultBackupCodec.BackupSummary;
 import com.magiii.televipnext.vault.VaultBackupCodec.ImportBundle;
 import com.magiii.televipnext.vault.VaultModels.AccountState;
-import com.magiii.televipnext.vault.VaultModels.ChatNote;
 import com.magiii.televipnext.vault.VaultModels.ChatRefItem;
 import com.magiii.televipnext.vault.VaultModels.DeletedEntry;
 import com.magiii.televipnext.vault.VaultModels.EditedRecord;
@@ -47,17 +46,13 @@ public class VaultBackupJsonCodecTest {
                 "{\"contacts\":[]}",
                 "{\"hidden\":[]}");
 
-        ChatNote note = new ChatNote(
-                2, 555L, "VIP Group", "Pinned private reminder", true, 1700000100000L, 1700000200000L);
-
         String json = VaultBackupJsonCodec.serializeToJson(
                 Collections.singletonList(del),
                 Collections.singletonList(edit),
                 false,
                 acctState,
                 1234567L,
-                "@owner",
-                Collections.singletonList(note));
+                "@owner");
 
         assertNotNull(json);
         assertTrue(json.contains("\"format\": \"televipnext_vault\""));
@@ -70,7 +65,6 @@ public class VaultBackupJsonCodecTest {
         assertEquals("@owner", summary.ownerLabel);
         assertEquals(1, summary.deletedCount);
         assertEquals(1, summary.editedCount);
-        assertEquals(1, summary.chatNotesCount);
         assertTrue(summary.accountStateCount > 0);
 
         ImportBundle parsed = VaultBackupJsonCodec.parseFromJson("\uFEFF" + json, 4, Collections.emptyMap());
@@ -91,9 +85,6 @@ public class VaultBackupJsonCodecTest {
         assertEquals("Draft text", parsedEdit.oldText);
         assertEquals("Final text", parsedEdit.currentText);
 
-        assertEquals(1, parsed.chatNotes.size());
-        assertEquals("Pinned private reminder", parsed.chatNotes.get(0).noteText);
-        assertTrue(parsed.chatNotes.get(0).pinned);
         assertEquals(Arrays.asList(-100111L, 222L), parsed.accountState.localPinnedDialogs);
         assertEquals(3, parsed.accountState.localAllChatsIndex);
         assertEquals("Muted Room", parsed.accountState.deletedExcludedChats.get(-100999L));
@@ -125,23 +116,7 @@ public class VaultBackupJsonCodecTest {
     }
 
     @Test
-    public void sanitizesDuplicateBlankAndOversizedChatNotesAndNullAccountState() {
-        StringBuilder oversized = new StringBuilder();
-        for (int i = 0; i < VaultBackupCodec.MAX_CHAT_NOTE_LENGTH + 50; i++) {
-            oversized.append('x');
-        }
-        List<ChatNote> cleaned = VaultBackupJsonCodec.sanitizeChatNotes(Arrays.asList(
-                null,
-                new ChatNote(0, 0L, "NoDialog", "txt", false, 1L, 1L),
-                new ChatNote(0, 10L, "Blank", "   ", false, 1L, 1L),
-                new ChatNote(0, 20L, " Older ", "first", false, 10L, 100L),
-                new ChatNote(0, 20L, " Newer ", oversized.toString(), true, 10L, 200L)
-        ));
-
-        assertEquals(1, cleaned.size());
-        assertEquals(20L, cleaned.get(0).dialogId);
-        assertEquals("Newer", cleaned.get(0).dialogTitle);
-        assertEquals(VaultBackupCodec.MAX_CHAT_NOTE_LENGTH, cleaned.get(0).noteText.length());
+    public void sanitizesNullAccountState() {
         assertTrue(VaultBackupJsonCodec.sanitizeAccountState(null).isEmpty());
     }
 }

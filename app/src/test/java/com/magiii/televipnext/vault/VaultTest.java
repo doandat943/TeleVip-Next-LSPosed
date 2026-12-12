@@ -421,7 +421,7 @@ public class VaultTest {
             ByteArrayOutputStream zipOut = new ByteArrayOutputStream();
             VaultBackupCodec.exportToZip(
                     zipOut, Collections.singletonList(entry), Collections.emptyList(),
-                    true, null, 0L, null, null, true);
+                    true, null, 0L, null, true);
             byte[] zipBytes = zipOut.toByteArray();
 
             // 1. If DB commit returns false, live mediaDir MUST NOT be mutated and stale staging dir is swept

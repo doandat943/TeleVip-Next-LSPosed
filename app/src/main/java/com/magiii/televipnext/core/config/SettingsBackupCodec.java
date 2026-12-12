@@ -152,7 +152,6 @@ public final class SettingsBackupCodec {
         allow(Keys.CustomMessageTimeFormat, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.MessageTimeFormatData, ValueType.STRING, CAT_MESSAGES);
         allow(Keys.VaultUnlimitedStorage, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.ChatNotesShowBanner, ValueType.BOOLEAN, CAT_MESSAGES);
 
         // Media & File Size
         allow(Keys.SecretMediaSave, ValueType.BOOLEAN, CAT_MEDIA);

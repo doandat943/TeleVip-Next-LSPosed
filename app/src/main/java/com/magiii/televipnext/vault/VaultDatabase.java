@@ -8,7 +8,6 @@ import android.os.Looper;
 
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.messages.MessageStorage;
-import com.magiii.televipnext.vault.VaultModels.ChatNote;
 import com.magiii.televipnext.vault.VaultModels.DeletedEntry;
 import com.magiii.televipnext.vault.VaultModels.DialogSummary;
 import com.magiii.televipnext.vault.VaultModels.EditedMessageSummary;
@@ -28,15 +27,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * <ul>
  *     <li>{@code deleted_messages} — deleted message snapshots, timestamps, raw TL payloads, and media paths</li>
  *     <li>{@code edited_messages} — ordered edit transitions with sender/chat metadata and timestamps</li>
- *     <li>{@code chat_notes} — private per-chat notes</li>
  * </ul>
  */
 public final class VaultDatabase extends SQLiteOpenHelper {
 
-    public static final int DB_VERSION = 1;
+    public static final int DB_VERSION = 2;
     static final String TABLE_DELETED = "deleted_messages";
     static final String TABLE_EDITED = "edited_messages";
-    static final String TABLE_CHAT_NOTES = "chat_notes";
     private static final int MAX_CACHE_ENTRIES = 8192;
     private static final int MAX_SQL_BIND_ARGS = 500;
     static final Object EDIT_WRITE_LOCK = new Object();
@@ -48,9 +45,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     static final ConcurrentHashMap<String, Long> DELETED_AT_CACHE = new ConcurrentHashMap<>();
     // Lock-free UI-thread lookup: "account:dialogId:msgId" -> message has recorded edit history
     static final Set<String> EDITED_KEYS_CACHE = ConcurrentHashMap.newKeySet();
-    // Lock-free UI-thread lookup: "account:dialogId" -> private ChatNote
-    static final ConcurrentHashMap<String, ChatNote> NOTES_CACHE = new ConcurrentHashMap<>();
-    private static volatile boolean notesCacheWarmed = false;
 
     public VaultDatabase(Context context) {
         super(context, VaultPaths.getDatabasePath(), null, DB_VERSION);
@@ -112,22 +106,11 @@ public final class VaultDatabase extends SQLiteOpenHelper {
                 + ");");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_vault_edit_acc_at ON " + TABLE_EDITED + " (account, edited_at DESC);");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_vault_edit_acc_dialog ON " + TABLE_EDITED + " (account, dialog_id, edited_at DESC);");
-
-        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_CHAT_NOTES + " ("
-                + "account INTEGER NOT NULL, "
-                + "dialog_id INTEGER NOT NULL, "
-                + "dialog_title TEXT DEFAULT '', "
-                + "note_text TEXT NOT NULL DEFAULT '', "
-                + "pinned INTEGER DEFAULT 0, "
-                + "created_at INTEGER NOT NULL, "
-                + "updated_at INTEGER NOT NULL, "
-                + "PRIMARY KEY (account, dialog_id)"
-                + ");");
-        db.execSQL("CREATE INDEX IF NOT EXISTS idx_vault_notes_acc_upd ON " + TABLE_CHAT_NOTES + " (account, pinned DESC, updated_at DESC);");
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        db.execSQL("DROP TABLE IF EXISTS chat_notes;");
         onCreate(db);
     }
 
@@ -144,7 +127,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
                 if (db == null) return;
                 if (db.loadRecentTimestampsIntoCache()) {
                     db.loadEditedKeysIntoCache();
-                    db.loadChatNotesIntoCache();
                     cacheWarmed = true;
                 }
             });
@@ -184,26 +166,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         }
     }
 
-    private void loadChatNotesIntoCache() {
-        Cursor c = null;
-        try {
-            SQLiteDatabase db = getReadableDatabase();
-            c = db.rawQuery("SELECT account, dialog_id, dialog_title, note_text, pinned, created_at, updated_at FROM "
-                    + TABLE_CHAT_NOTES, null);
-            while (c.moveToNext()) {
-                ChatNote note = VaultNotesStore.readChatNote(c);
-                if (!note.noteText.isEmpty()) {
-                    NOTES_CACHE.put(noteCacheKey(note.account, note.dialogId), note);
-                }
-            }
-            notesCacheWarmed = true;
-        } catch (Throwable t) {
-            logWarn("VaultDatabase.loadChatNotesIntoCache failed", t);
-        } finally {
-            closeQuietly(c);
-        }
-    }
-
     private static boolean isMainThread() {
         try {
             Looper main = Looper.getMainLooper();
@@ -217,30 +179,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         try {
             Logger.w(msg + (t != null && t.getMessage() != null ? ": " + t.getMessage() : ""));
         } catch (Throwable ignored) {}
-    }
-
-    static String noteCacheKey(int account, long dialogId) {
-        return account + ":" + dialogId;
-    }
-
-    public static ChatNote getNoteFast(int account, long dialogId) {
-        if (dialogId == 0L) return null;
-        String key = noteCacheKey(account, dialogId);
-        ChatNote cached = NOTES_CACHE.get(key);
-        if (cached != null) return cached;
-        if (notesCacheWarmed) return null;
-        warmCacheAsync();
-        if (isMainThread()) {
-            // Never open SQLite synchronously on the UI thread during cold start
-            return null;
-        }
-        VaultDatabase db = getInstance();
-        if (db == null) return null;
-        ChatNote loaded = db.getNoteSync(account, dialogId);
-        if (loaded != null && !loaded.noteText.isEmpty()) {
-            NOTES_CACHE.put(key, loaded);
-        }
-        return loaded;
     }
 
     /**
@@ -447,42 +385,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     // =========================================================================
-    // MODULE 3: PRIVATE CHAT NOTES (NEVER WIPED BY TTL PRUNE OR CLEAR ALL)
-    // =========================================================================
-
-    public ChatNote getNoteSync(int account, long dialogId) {
-        return VaultNotesStore.getNoteSync(this, account, dialogId);
-    }
-
-    public boolean saveNoteSync(ChatNote note) {
-        return VaultNotesStore.saveNoteSync(this, note);
-    }
-
-    public int saveImportedNotesBatchSync(List<ChatNote> notes) {
-        return VaultNotesStore.saveImportedNotesBatchSync(this, notes);
-    }
-
-    public int deleteNoteSync(int account, long dialogId) {
-        return VaultNotesStore.deleteNoteSync(this, account, dialogId);
-    }
-
-    public List<ChatNote> listNotes(int account, boolean pinnedOnly, String searchQuery) {
-        return listNotes(account, pinnedOnly, searchQuery, null);
-    }
-
-    public List<ChatNote> listNotes(int account, boolean pinnedOnly, String searchQuery, Set<Long> excludedDialogIds) {
-        return VaultNotesStore.listNotes(this, account, pinnedOnly, searchQuery, excludedDialogIds);
-    }
-
-    public int countNotes(int account) {
-        return countNotes(account, null);
-    }
-
-    public int countNotes(int account, Set<Long> excludedDialogIds) {
-        return VaultNotesStore.countNotes(this, account, excludedDialogIds);
-    }
-
-    // =========================================================================
     // UNIFIED VAULT STATS, TTL CLEANUP & CLEAR ALL
     // =========================================================================
 
@@ -496,7 +398,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         int editMsgs = 0;
         int editVers = 0;
         int editDialogs = 0;
-        int notesCount = 0;
         Cursor c = null;
         try {
             SQLiteDatabase db = getReadableDatabase();
@@ -533,17 +434,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             if (c.moveToFirst()) {
                 editMsgs = c.getInt(0);
             }
-            closeQuietly(c);
-            c = null;
-
-            StringBuilder q4 = new StringBuilder("SELECT COUNT(*) FROM " + TABLE_CHAT_NOTES + " WHERE account = ?");
-            List<String> a4 = new ArrayList<>();
-            a4.add(String.valueOf(account));
-            appendExcludedDialogsClause(q4, a4, excludedDialogIds);
-            c = db.rawQuery(q4.toString(), a4.toArray(new String[0]));
-            if (c.moveToFirst()) {
-                notesCount = c.getInt(0);
-            }
         } catch (Throwable t) {
             Logger.e(t);
         } finally {
@@ -552,7 +442,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
 
         long dbBytes = VaultPaths.getDatabaseFootprintBytes();
         long mediaBytes = VaultMediaStore.getTotalMediaBytes();
-        return new VaultStats(delCount, delDialogs, editMsgs, editVers, editDialogs, notesCount, dbBytes, mediaBytes);
+        return new VaultStats(delCount, delDialogs, editMsgs, editVers, editDialogs, dbBytes, mediaBytes);
     }
 
     static void appendExcludedDialogsClause(StringBuilder sql, List<String> args, Set<Long> excludedDialogIds) {

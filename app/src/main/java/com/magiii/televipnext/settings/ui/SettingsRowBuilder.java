@@ -583,13 +583,6 @@ final class SettingsRowBuilder {
             valTv.setPadding(host.dp(10), host.dp(4), host.dp(10), host.dp(4));
 
             valTv.setText(SettingsSheetRouter.resolveSummaryLabel(host.context, key));
-            if (SettingsSheetRouter.isAsyncSummaryKey(key)) {
-                SettingsSheetRouter.loadSummaryLabelAsync(host.context, key, label -> {
-                    if (host.isViewAttached() && valTv.isAttachedToWindow()) {
-                        valTv.setText(label);
-                    }
-                });
-            }
 
             if (host.isRtl) {
                 LinearLayout.LayoutParams valLp = new LinearLayout.LayoutParams(
@@ -603,17 +596,8 @@ final class SettingsRowBuilder {
                 row.addView(valTv);
             }
 
-            final Runnable syncSheetLabel = () -> {
-                if (SettingsSheetRouter.isAsyncSummaryKey(key)) {
-                    SettingsSheetRouter.loadSummaryLabelAsync(host.context, key, label -> {
-                        if (host.isViewAttached() && valTv.isAttachedToWindow()) {
-                            valTv.setText(label);
-                        }
-                    });
-                } else {
+            final Runnable syncSheetLabel = () ->
                     valTv.setText(SettingsSheetRouter.resolveSummaryLabel(host.context, key));
-                }
-            };
             if (key != null) {
                 host.rowUiSyncRunners.put(key, syncSheetLabel);
             }
