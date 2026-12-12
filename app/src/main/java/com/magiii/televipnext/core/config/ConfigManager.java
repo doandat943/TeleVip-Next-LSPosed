@@ -80,6 +80,7 @@ import com.magiii.televipnext.features.ui.CustomFontConfig;
 import com.magiii.televipnext.features.ui.DisableChannelSwipeBack;
 import com.magiii.televipnext.features.ui.DisableNextChannel;
 import com.magiii.televipnext.features.ui.DisableNumberRounding;
+import com.magiii.televipnext.features.ui.DisablePredictiveBack;
 import com.magiii.televipnext.features.ui.DisableProfileSwipeBack;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.HideNewChatButton;
@@ -192,6 +193,7 @@ public class ConfigManager {
     public static ConfigItem disableChannelSwipeBack;
     public static ConfigItem disableProfileSwipeBack;
     public static ConfigItem disableNextChannel;
+    public static ConfigItem disablePredictiveBack;
     public static ConfigItem hideNewChatButton;
     public static ConfigItem hideStoryCameraFab;
     public static ConfigItem quickSettingsInMainMenu;
@@ -517,9 +519,12 @@ public class ConfigManager {
         disableChannelSwipeBack = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableChannelSwipeBack, ConfigPreferences.getBoolean(Keys.DisableChannelSwipeBack), DisableChannelSwipeBack::init));
         disableProfileSwipeBack = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableProfileSwipeBack, ConfigPreferences.getBoolean(Keys.DisableProfileSwipeBack), DisableProfileSwipeBack::init));
         disableNextChannel = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNextChannel, ConfigPreferences.getBoolean(Keys.DisableNextChannel), DisableNextChannel::init));
+        disablePredictiveBack = new ConfigItem(ConfigItem.SWITCH, Keys.DisablePredictiveBack, true,
+                ConfigPreferences.getBoolean(Keys.DisablePredictiveBack), DisablePredictiveBack::init);
         childrenGestures.add(disableChannelSwipeBack);
         childrenGestures.add(disableProfileSwipeBack);
         childrenGestures.add(disableNextChannel);
+        childrenGestures.add(disablePredictiveBack);
         built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.DisableGesturesGroup, childrenGestures));
 
         hideNewChatButton = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideNewChatButton,

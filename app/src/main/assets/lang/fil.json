@@ -749,6 +749,8 @@
   "DisableNextChannelDesc": "Pinipigilan ang paghila pataas sa dulo ng channel para lumipat sa susunod",
   "DisableNumberRounding": "I-disable ang Pag-round ng mga Numero",
   "DisableNumberRoundingDesc": "Ipinapakita ang eksaktong bilang, halimbawa 5300 sa halip na 5.3K",
+  "DisablePredictiveBack": "Disable Predictive Back Gesture",
+  "DisablePredictiveBackDesc": "Disables Android 14+ predictive back slide animations when navigating back in Telegram (requires restart)",
   "DisableProfileSwipeBack": "I-disable ang Pag-swipe Pabalik sa Profile",
   "DisableProfileSwipeBackDesc": "Pumipigil sa mga aksidenteng pag-swipe pabalik sa mga profile screen",
   "DisableStoriesPosting": "I-disable ang pag-post ng story",

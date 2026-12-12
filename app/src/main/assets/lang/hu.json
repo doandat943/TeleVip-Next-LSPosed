@@ -749,6 +749,8 @@
   "DisableNextChannelDesc": "Megakadályozza a felfelé húzást a csatorna alján a következő csatornára ugráshoz",
   "DisableNumberRounding": "Számkerekítés letiltása",
   "DisableNumberRoundingDesc": "Pontos számokat mutat, például 5300 az 5,3K helyett",
+  "DisablePredictiveBack": "Disable Predictive Back Gesture",
+  "DisablePredictiveBackDesc": "Disables Android 14+ predictive back slide animations when navigating back in Telegram (requires restart)",
   "DisableProfileSwipeBack": "Profilok visszacsúsztásának letiltása",
   "DisableProfileSwipeBackDesc": "Megakadályozza a véletlen visszacsúsztó mozdulatokat a profilképernyőkön",
   "DisableStoriesPosting": "Történetek közzétételének letiltása",

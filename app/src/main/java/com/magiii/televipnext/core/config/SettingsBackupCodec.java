@@ -205,6 +205,7 @@ public final class SettingsBackupCodec {
         allow(Keys.DisableChannelSwipeBack, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisableProfileSwipeBack, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisableNextChannel, ValueType.BOOLEAN, CAT_APPEARANCE);
+        allow(Keys.DisablePredictiveBack, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideProxySponsor, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideSponsoredAds, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HidePromoBanners, ValueType.BOOLEAN, CAT_APPEARANCE);

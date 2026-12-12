@@ -140,6 +140,8 @@ public class Keys {
     public static final String DisableChannelSwipeBack = "DisableChannelSwipeBack";
     public static final String DisableProfileSwipeBack = "DisableProfileSwipeBack";
     public static final String DisableNextChannel = "DisableNextChannel";
+    public static final String DisablePredictiveBack = "DisablePredictiveBack";
+    public static final String DisablePredictiveBackDesc = "DisablePredictiveBackDesc";
     public static final String SecretMediaSave = "SecretMediaSave";
     public static final String MarkAsViewed = "MarkAsViewed";
     public static final String MarkedAsViewed = "MarkedAsViewed";

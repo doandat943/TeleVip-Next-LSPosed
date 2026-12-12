@@ -749,6 +749,8 @@
   "DisableNextChannelDesc": "চ্যানেলের নিচে উপরে টেনে পরবর্তী চ্যানেলে যাওয়া প্রতিরোধ করে",
   "DisableNumberRounding": "সংখ্যা রাউন্ডিং বন্ধ করুন",
   "DisableNumberRoundingDesc": "সঠিক সংখ্যা দেখায়, যেমন 5.3K-এর বদলে 5300",
+  "DisablePredictiveBack": "Disable Predictive Back Gesture",
+  "DisablePredictiveBackDesc": "Disables Android 14+ predictive back slide animations when navigating back in Telegram (requires restart)",
   "DisableProfileSwipeBack": "প্রোফাইল সোয়াইপ ব্যাক বন্ধ করুন",
   "DisableProfileSwipeBackDesc": "প্রোফাইল স্ক্রিনে ভুল করে সোয়াইপ-ব্যাক জেসচার আটকায়",
   "DisableStoriesPosting": "স্টোরি পোস্ট করা বন্ধ করুন",

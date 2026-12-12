@@ -749,6 +749,8 @@
   "DisableNextChannelDesc": "Спречава повлачење нагоре на дну канала за прелазак на следећи канал",
   "DisableNumberRounding": "Онемогући заокруживање бројева",
   "DisableNumberRoundingDesc": "Приказује тачне бројеве, на пример 5300 уместо 5,3К",
+  "DisablePredictiveBack": "Disable Predictive Back Gesture",
+  "DisablePredictiveBackDesc": "Disables Android 14+ predictive back slide animations when navigating back in Telegram (requires restart)",
   "DisableProfileSwipeBack": "Онемогући превлачење у профилима",
   "DisableProfileSwipeBackDesc": "Спречава случајне гестове повратка на екранима профила",
   "DisableStoriesPosting": "Онемогући објављивање прича",

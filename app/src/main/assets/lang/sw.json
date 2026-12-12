@@ -749,6 +749,8 @@
   "DisableNextChannelDesc": "Huzuia kuvuta juu chini ya chaneli ili kuruka hadi chaneli inayofuata",
   "DisableNumberRounding": "Zima Ukadiriaji wa Nambari",
   "DisableNumberRoundingDesc": "Huonyesha idadi kamili, kwa mfano 5300 badala ya 5.3K",
+  "DisablePredictiveBack": "Disable Predictive Back Gesture",
+  "DisablePredictiveBackDesc": "Disables Android 14+ predictive back slide animations when navigating back in Telegram (requires restart)",
   "DisableProfileSwipeBack": "Zima Kusogeza kwa Wasifu",
   "DisableProfileSwipeBackDesc": "Huzuia ishara za kusogeza kurudi kwa bahati mbaya kwenye skrini za wasifu",
   "DisableStoriesPosting": "Zima Kutuma Hadithi",

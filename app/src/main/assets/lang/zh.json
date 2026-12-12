@@ -749,6 +749,8 @@
   "DisableNextChannelDesc": "防止在频道底部上拉以跳转到下一个频道",
   "DisableNumberRounding": "禁用数字四舍五入",
   "DisableNumberRoundingDesc": "显示精确数字，例如显示 5300 而不是 5.3K",
+  "DisablePredictiveBack": "Disable Predictive Back Gesture",
+  "DisablePredictiveBackDesc": "Disables Android 14+ predictive back slide animations when navigating back in Telegram (requires restart)",
   "DisableProfileSwipeBack": "禁用个人资料滑动返回",
   "DisableProfileSwipeBackDesc": "防止在个人资料页面误触滑动返回",
   "DisableStoriesPosting": "禁止发布动态",

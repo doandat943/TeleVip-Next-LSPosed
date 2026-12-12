@@ -17,6 +17,7 @@ import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.login.LoginCompatHooks;
 import com.magiii.televipnext.features.system.DisableAppLogging;
 import com.magiii.televipnext.features.ui.CustomFont;
+import com.magiii.televipnext.features.ui.DisablePredictiveBack;
 import com.magiii.televipnext.features.ui.LiquidGlass;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
@@ -68,6 +69,9 @@ public final class HookEntry {
                 Activity act = (Activity) param.thisObject;
                 Utils.setCurrentActivity(act);
                 UpdateManager.init(act);
+                if (!isPausedEarly(act)) {
+                    DisablePredictiveBack.initForActivity(act);
+                }
                 if (!isStart) {
                     TeleVipNext.startHook();
                     isStart = true;

@@ -749,6 +749,8 @@
   "DisableNextChannelDesc": "Ngăn thao tác kéo lên ở cuối kênh để chuyển sang kênh tiếp theo",
   "DisableNumberRounding": "Tắt làm tròn số",
   "DisableNumberRoundingDesc": "Hiển thị số chính xác thay vì làm tròn, ví dụ 5.3K → 5300",
+  "DisablePredictiveBack": "Tắt cử chỉ quay lại dự đoán",
+  "DisablePredictiveBackDesc": "Tắt hiệu ứng vuốt quay lại dự đoán trên Android 14+ trong Telegram (cần khởi động lại)",
   "DisableProfileSwipeBack": "Tắt vuốt quay lại ở trang cá nhân",
   "DisableProfileSwipeBackDesc": "Ngăn vuốt nhầm quay lại khi đang xem trang cá nhân",
   "DisableStoriesPosting": "Tắt đăng Tin",
