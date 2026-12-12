@@ -15,7 +15,6 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsAuth;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
@@ -169,9 +168,9 @@ public final class HiddenChatsSheet {
             TextView lockNowBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
                     Translator.get(Keys.HiddenChatsLockNow), UiSheetComponents.BUTTON_SECONDARY);
             lockNowBtn.setOnClickListener(v -> {
-                sheet.dismiss();
+                UiBottomSheet.showToast(toastView, mainHandler, hideToast, Translator.get(Keys.HiddenChatsLockedToast));
                 HiddenChatsSession.lockNow();
-                Toast.makeText(activity, Translator.get(Keys.HiddenChatsLockedToast), Toast.LENGTH_SHORT).show();
+                sheet.dismiss();
             });
 
             LinearLayout.LayoutParams aLp = new LinearLayout.LayoutParams(
@@ -456,9 +455,9 @@ public final class HiddenChatsSheet {
                                         HiddenChatsConfig.save(activity, fresh);
                                         HiddenChatsSession.lockNow();
                                         HiddenChatsHooks.refreshVisibleDialogsLists();
+                                        UiBottomSheet.showToast(toastView, mainHandler, hideToast, Translator.get(Keys.HiddenChatsDisabledToast));
                                         sheet.dismiss();
                                         if (onChanged != null) onChanged.run();
-                                        Toast.makeText(activity, Translator.get(Keys.HiddenChatsDisabledToast), Toast.LENGTH_SHORT).show();
                                     })
                                     .setNegativeButton(Translator.get(Keys.Cancel), null)
                                     .show());

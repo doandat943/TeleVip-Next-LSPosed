@@ -41,6 +41,7 @@ final class AutoSplitSheet {
                     activity, p, mediumTf, Translator.get(Keys.AutoSplitOptionsSection),
                     Color.rgb(0, 122, 255), UiDesign.ICON_MESSAGES));
 
+            final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             final Runnable[] refreshChips = new Runnable[2];
             Runnable persistAndRefresh = () -> {
                 AutoSplitConfig.save(state);
@@ -49,8 +50,14 @@ final class AutoSplitSheet {
                 if (refreshChips[1] != null) refreshChips[1].run();
                 if (onChanged != null) onChanged.run();
             };
+            Runnable ensureMasterEnabled = () -> {
+                if (!state.enabled) {
+                    state.enabled = true;
+                    if (masterSwRef[0] != null) masterSwRef[0].setChecked(true, true);
+                }
+            };
 
-            UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, toggleCard,
+            masterSwRef[0] = UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, toggleCard,
                     Translator.get(Keys.AutoSplitLongMessages), null,
                     () -> state.enabled, v -> state.enabled = v, persistAndRefresh, false);
             UiSheetComponents.addCardHint(activity, p, rtl, toggleCard,
@@ -70,6 +77,7 @@ final class AutoSplitSheet {
                     () -> indexOfInt(AutoSplitConfig.CHUNK_SIZE_PRESETS, state.maxChunkLength, 3),
                     idx -> {
                         state.maxChunkLength = AutoSplitConfig.CHUNK_SIZE_PRESETS[idx];
+                        ensureMasterEnabled.run();
                         persistAndRefresh.run();
                     },
                     true);
@@ -88,18 +96,19 @@ final class AutoSplitSheet {
                     () -> indexOfInt(AutoSplitConfig.DELAY_MS_PRESETS, state.chunkDelayMs, 1),
                     idx -> {
                         state.chunkDelayMs = AutoSplitConfig.DELAY_MS_PRESETS[idx];
+                        ensureMasterEnabled.run();
                         persistAndRefresh.run();
                     },
                     true);
 
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.AutoSplitReplyFirstOnly), Translator.get(Keys.AutoSplitReplyFirstOnlyDesc),
-                    () -> state.replyFirstChunkOnly, v -> state.replyFirstChunkOnly = v,
+                    () -> state.replyFirstChunkOnly, v -> { if (v) ensureMasterEnabled.run(); state.replyFirstChunkOnly = v; },
                     persistAndRefresh, true);
 
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.AutoSplitSilentFollowUp), Translator.get(Keys.AutoSplitSilentFollowUpDesc),
-                    () -> state.silentFollowUpChunks, v -> state.silentFollowUpChunks = v,
+                    () -> state.silentFollowUpChunks, v -> { if (v) ensureMasterEnabled.run(); state.silentFollowUpChunks = v; },
                     persistAndRefresh, true);
 
             content.addView(optionsCard, UiSheetComponents.topMarginLp(activity, 12));

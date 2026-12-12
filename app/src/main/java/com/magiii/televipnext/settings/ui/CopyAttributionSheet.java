@@ -118,6 +118,7 @@ final class CopyAttributionSheet {
             final LinearLayout styleCard = new LinearLayout(activity);
             final List<Runnable> syncTasks = new ArrayList<>();
 
+            final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             Runnable renderUi = () -> {
                 for (Runnable r : syncTasks) {
                     r.run();
@@ -134,6 +135,12 @@ final class CopyAttributionSheet {
                     onChanged.run();
                 }
             };
+            Runnable ensureMasterEnabled = () -> {
+                if (!CopyAttributionConfig.isEnabled()) {
+                    CopyAttributionConfig.setEnabled(true);
+                    if (masterSwRef[0] != null) masterSwRef[0].setChecked(true, true);
+                }
+            };
 
             // 2. Master Toggle Card (Off / On)
             LinearLayout toggleCard = new LinearLayout(activity);
@@ -141,7 +148,7 @@ final class CopyAttributionSheet {
             toggleCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
             toggleCard.setClipToOutline(true);
 
-            addToggleRow(activity, p, rtl, toggleCard, Keys.SayWhereCopyCameFrom,
+            masterSwRef[0] = addToggleRow(activity, p, rtl, toggleCard, Keys.SayWhereCopyCameFrom,
                     CopyAttributionConfig::isEnabled, CopyAttributionConfig::setEnabled, refreshAll, false);
 
             TextView hintTv = new TextView(activity);
@@ -170,17 +177,17 @@ final class CopyAttributionSheet {
                     Color.rgb(42, 133, 255), UiDesign.ICON_MESSAGES));
 
             addToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrSender,
-                    CopyAttributionConfig::getShowSender, CopyAttributionConfig::setShowSender, refreshAll);
+                    CopyAttributionConfig::getShowSender, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowSender(v); }, refreshAll);
             addToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrChat,
-                    CopyAttributionConfig::getShowChat, CopyAttributionConfig::setShowChat, refreshAll);
+                    CopyAttributionConfig::getShowChat, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowChat(v); }, refreshAll);
             addToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrMessageId,
-                    CopyAttributionConfig::getShowMsgId, CopyAttributionConfig::setShowMsgId, refreshAll);
+                    CopyAttributionConfig::getShowMsgId, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowMsgId(v); }, refreshAll);
             addToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrDate,
-                    CopyAttributionConfig::getShowDate, CopyAttributionConfig::setShowDate, refreshAll);
+                    CopyAttributionConfig::getShowDate, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowDate(v); }, refreshAll);
             addToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrTime,
-                    CopyAttributionConfig::getShowTime, CopyAttributionConfig::setShowTime, refreshAll);
+                    CopyAttributionConfig::getShowTime, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowTime(v); }, refreshAll);
             addToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrLinks,
-                    CopyAttributionConfig::getClickableLinks, CopyAttributionConfig::setClickableLinks, refreshAll);
+                    CopyAttributionConfig::getClickableLinks, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setClickableLinks(v); }, refreshAll);
 
             LinearLayout.LayoutParams contentLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -211,7 +218,7 @@ final class CopyAttributionSheet {
                             CopyAttributionFormatter.PREFIX_NONE
                     },
                     CopyAttributionConfig::getPrefixStyle,
-                    CopyAttributionConfig::setPrefixStyle,
+                    val -> { ensureMasterEnabled.run(); CopyAttributionConfig.setPrefixStyle(val); },
                     refreshAll));
 
             styleCard.addView(CreditsSheet.createDivider(activity, p));
@@ -230,7 +237,7 @@ final class CopyAttributionSheet {
                             CopyAttributionFormatter.STYLE_PLAIN
                     },
                     CopyAttributionConfig::getTextStyle,
-                    CopyAttributionConfig::setTextStyle,
+                    val -> { ensureMasterEnabled.run(); CopyAttributionConfig.setTextStyle(val); },
                     refreshAll));
 
             styleCard.addView(CreditsSheet.createDivider(activity, p));
@@ -245,7 +252,7 @@ final class CopyAttributionSheet {
                             CopyAttributionFormatter.POS_BOTTOM
                     },
                     CopyAttributionConfig::getPosition,
-                    CopyAttributionConfig::setPosition,
+                    val -> { ensureMasterEnabled.run(); CopyAttributionConfig.setPosition(val); },
                     refreshAll));
 
             styleCard.addView(CreditsSheet.createDivider(activity, p));
@@ -260,7 +267,7 @@ final class CopyAttributionSheet {
                             CopyAttributionFormatter.SPACING_NEWLINE
                     },
                     CopyAttributionConfig::getSpacing,
-                    CopyAttributionConfig::setSpacing,
+                    val -> { ensureMasterEnabled.run(); CopyAttributionConfig.setSpacing(val); },
                     refreshAll));
 
             LinearLayout.LayoutParams styleLp = new LinearLayout.LayoutParams(
@@ -327,7 +334,7 @@ final class CopyAttributionSheet {
         tv.setText(ssb);
     }
 
-    private static void addToggleRow(
+    private static UiDesign.PillSwitchView addToggleRow(
             Activity activity,
             UiDesign.Palette p,
             boolean rtl,
@@ -336,10 +343,10 @@ final class CopyAttributionSheet {
             BoolGetter getter,
             BoolSetter setter,
             Runnable onUpdate) {
-        addToggleRow(activity, p, rtl, card, titleKey, getter, setter, onUpdate, true);
+        return addToggleRow(activity, p, rtl, card, titleKey, getter, setter, onUpdate, true);
     }
 
-    private static void addToggleRow(
+    private static UiDesign.PillSwitchView addToggleRow(
             Activity activity,
             UiDesign.Palette p,
             boolean rtl,
@@ -349,7 +356,7 @@ final class CopyAttributionSheet {
             BoolSetter setter,
             Runnable onUpdate,
             boolean withDivider) {
-        UiSheetComponents.addToggleRow(activity, p, null, rtl, card,
+        return UiSheetComponents.addToggleRow(activity, p, null, rtl, card,
                 Translator.get(titleKey), null, getter::get, setter::set, onUpdate, withDivider);
     }
 

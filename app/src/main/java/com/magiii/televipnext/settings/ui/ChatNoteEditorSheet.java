@@ -19,7 +19,6 @@ import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -188,10 +187,8 @@ public final class ChatNoteEditorSheet {
                     VaultDatabase db = VaultDatabase.getInstance();
                     if (db != null) db.deleteNoteSync(account, dialogId);
                     mainHandler.post(() -> {
+                        sheet.showToast(Translator.get(Keys.ChatNoteDeleted));
                         sheet.dismiss();
-                        if (!activity.isFinishing()) {
-                            Toast.makeText(activity, Translator.get(Keys.ChatNoteDeleted), Toast.LENGTH_SHORT).show();
-                        }
                         if (onSaved != null) onSaved.run();
                     });
                 });
@@ -223,10 +220,8 @@ public final class ChatNoteEditorSheet {
                         db.saveNoteSync(updated);
                     }
                     mainHandler.post(() -> {
+                        sheet.showToast(Translator.get(Keys.ChatNoteSaved));
                         sheet.dismiss();
-                        if (!activity.isFinishing()) {
-                            Toast.makeText(activity, Translator.get(Keys.ChatNoteSaved), Toast.LENGTH_SHORT).show();
-                        }
                         if (onSaved != null) onSaved.run();
                     });
                 });
@@ -241,7 +236,7 @@ public final class ChatNoteEditorSheet {
                         try {
                             ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
                             if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("private_note", txt));
-                            Toast.makeText(activity, Translator.get(Keys.ChatNoteCopied), Toast.LENGTH_SHORT).show();
+                            sheet.showToast(Translator.get(Keys.ChatNoteCopied));
                         } catch (Throwable ignored) {}
                     }
                 });

@@ -24,7 +24,6 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.core.config.QuickSetupPresets;
 import com.magiii.televipnext.core.config.SettingsBackupCodec;
@@ -741,8 +740,6 @@ public final class SettingsBackupSheet {
                                         () -> RestartTrampolineActivity.restartHost(activity))
                                 .setNegativeButton(Translator.get(Keys.RestartLater), null)
                                 .show();
-                    } else {
-                        Toast.makeText(activity, Translator.get(Keys.SettingsBackupAppliedTitle), Toast.LENGTH_SHORT).show();
                     }
                 })
                 .setNegativeButton(Translator.get(Keys.Cancel), null)

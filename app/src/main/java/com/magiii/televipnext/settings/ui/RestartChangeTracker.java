@@ -23,7 +23,11 @@ public final class RestartChangeTracker {
     }
 
     public boolean hasPendingChanges(List<ConfigItem> items) {
-        return hasChangedItem(items);
+        return countPendingChanges(items) > 0;
+    }
+
+    public int countPendingChanges(List<ConfigItem> items) {
+        return countChangedItems(items);
     }
 
     private void recordItems(List<ConfigItem> items) {
@@ -40,22 +44,21 @@ public final class RestartChangeTracker {
         }
     }
 
-    private boolean hasChangedItem(List<ConfigItem> items) {
-        if (items == null) return false;
+    private int countChangedItems(List<ConfigItem> items) {
+        if (items == null) return 0;
+        int count = 0;
         for (ConfigItem item : items) {
             if (item == null) continue;
             if (item.isRestartRequired() && item.getKey() != null) {
                 Object val = readValue(item);
                 if (val != null && baselineValues.containsKey(item.getKey())
                         && !Objects.equals(baselineValues.get(item.getKey()), val)) {
-                    return true;
+                    count++;
                 }
             }
-            if (hasChangedItem(item.getChildren())) {
-                return true;
-            }
+            count += countChangedItems(item.getChildren());
         }
-        return false;
+        return count;
     }
 
     private static Object readValue(ConfigItem item) {

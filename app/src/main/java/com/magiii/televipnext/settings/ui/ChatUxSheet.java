@@ -9,7 +9,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.features.chats.SpecialContactsStore;
@@ -53,6 +52,7 @@ final class ChatUxSheet {
             LinearLayout reactStickersCard = UiSheetComponents.createCard(activity, p);
             LinearLayout chatUiCard = UiSheetComponents.createCard(activity, p);
 
+            final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             Runnable persist = () -> {
                 ChatUxConfig.save(state);
                 float alpha = state.enabled ? 1.0f : 0.55f;
@@ -61,8 +61,14 @@ final class ChatUxSheet {
                 chatUiCard.setAlpha(alpha);
                 if (onChanged != null) onChanged.run();
             };
+            Runnable ensureMasterEnabled = () -> {
+                if (!state.enabled) {
+                    state.enabled = true;
+                    if (masterSwRef[0] != null) masterSwRef[0].setChecked(true, true);
+                }
+            };
 
-            UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
+            masterSwRef[0] = UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
                     Translator.get(Keys.ChatUxPack), null,
                     () -> state.enabled, v -> state.enabled = v, persist, false);
             UiSheetComponents.addCardHint(activity, p, rtl, masterCard,
@@ -75,25 +81,25 @@ final class ChatUxSheet {
                     Color.rgb(14, 165, 233), UiDesign.ICON_TELEGRAM));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, composerCard,
                     Translator.get(Keys.ChatUxMentionById), Translator.get(Keys.ChatUxMentionByIdDesc),
-                    () -> state.mentionById, v -> state.mentionById = v, persist, true);
+                    () -> state.mentionById, v -> { if (v) ensureMasterEnabled.run(); state.mentionById = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, composerCard,
                     Translator.get(Keys.ChatUxNormalPaste), Translator.get(Keys.ChatUxNormalPasteDesc),
-                    () -> state.useNormalPaste, v -> state.useNormalPaste = v, persist, true);
+                    () -> state.useNormalPaste, v -> { if (v) ensureMasterEnabled.run(); state.useNormalPaste = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, composerCard,
                     Translator.get(Keys.ChatUxTextDirectionMenu), Translator.get(Keys.ChatUxTextDirectionMenuDesc),
-                    () -> state.composerTextDirectionMenu, v -> state.composerTextDirectionMenu = v, persist, true);
+                    () -> state.composerTextDirectionMenu, v -> { if (v) ensureMasterEnabled.run(); state.composerTextDirectionMenu = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, composerCard,
                     Translator.get(Keys.ChatUxDefaultHideSenderForward), Translator.get(Keys.ChatUxDefaultHideSenderForwardDesc),
-                    () -> state.defaultHideSenderForward, v -> state.defaultHideSenderForward = v, persist, true);
+                    () -> state.defaultHideSenderForward, v -> { if (v) ensureMasterEnabled.run(); state.defaultHideSenderForward = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, composerCard,
                     Translator.get(Keys.ChatUxCropCaptionGuard), Translator.get(Keys.ChatUxCropCaptionGuardDesc),
-                    () -> state.guardPhotoCropAndCaptions, v -> state.guardPhotoCropAndCaptions = v, persist, true);
+                    () -> state.guardPhotoCropAndCaptions, v -> { if (v) ensureMasterEnabled.run(); state.guardPhotoCropAndCaptions = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, composerCard,
                     Translator.get(Keys.ChatUxHideKeyboardScroll), Translator.get(Keys.ChatUxHideKeyboardScrollDesc),
-                    () -> state.hideKeyboardOnScroll, v -> state.hideKeyboardOnScroll = v, persist, true);
+                    () -> state.hideKeyboardOnScroll, v -> { if (v) ensureMasterEnabled.run(); state.hideKeyboardOnScroll = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, composerCard,
                     Translator.get(Keys.ChatUxDisableNextTopic), Translator.get(Keys.ChatUxDisableNextTopicDesc),
-                    () -> state.disablePullToNextTopic, v -> state.disablePullToNextTopic = v, persist, true);
+                    () -> state.disablePullToNextTopic, v -> { if (v) ensureMasterEnabled.run(); state.disablePullToNextTopic = v; }, persist, true);
             content.addView(composerCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // 2. Reactions & Stickers
@@ -102,19 +108,19 @@ final class ChatUxSheet {
                     Color.rgb(255, 138, 52), UiDesign.ICON_SPARKLES));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, reactStickersCard,
                     Translator.get(Keys.ChatUxDisableDoubleTapReaction), Translator.get(Keys.ChatUxDisableDoubleTapReactionDesc),
-                    () -> state.disableDoubleTapReaction, v -> state.disableDoubleTapReaction = v, persist, true);
+                    () -> state.disableDoubleTapReaction, v -> { if (v) ensureMasterEnabled.run(); state.disableDoubleTapReaction = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, reactStickersCard,
                     Translator.get(Keys.ChatUxTurnOffReactionEffects), Translator.get(Keys.ChatUxTurnOffReactionEffectsDesc),
-                    () -> state.turnOffReactionEffects, v -> state.turnOffReactionEffects = v, persist, true);
+                    () -> state.turnOffReactionEffects, v -> { if (v) ensureMasterEnabled.run(); state.turnOffReactionEffects = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, reactStickersCard,
                     Translator.get(Keys.ChatUxHideReactions), Translator.get(Keys.ChatUxHideReactionsDesc),
-                    () -> state.hideReactionsUnderMessages, v -> state.hideReactionsUnderMessages = v, persist, true);
+                    () -> state.hideReactionsUnderMessages, v -> { if (v) ensureMasterEnabled.run(); state.hideReactionsUnderMessages = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, reactStickersCard,
                     Translator.get(Keys.ChatUxHideTimeOnStickers), Translator.get(Keys.ChatUxHideTimeOnStickersDesc),
-                    () -> state.hideTimeOnStickers, v -> state.hideTimeOnStickers = v, persist, true);
+                    () -> state.hideTimeOnStickers, v -> { if (v) ensureMasterEnabled.run(); state.hideTimeOnStickers = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, reactStickersCard,
                     Translator.get(Keys.ChatUxKeepStickersCache), Translator.get(Keys.ChatUxKeepStickersCacheDesc),
-                    () -> state.keepDownloadedStickers, v -> state.keepDownloadedStickers = v, persist, true);
+                    () -> state.keepDownloadedStickers, v -> { if (v) ensureMasterEnabled.run(); state.keepDownloadedStickers = v; }, persist, true);
 
             String[] scaleLabels = new String[ChatUxConfig.STICKER_SCALE_PRESETS.length];
             for (int i = 0; i < scaleLabels.length; i++) {
@@ -134,6 +140,7 @@ final class ChatUxSheet {
                     idx -> {
                         if (idx >= 0 && idx < ChatUxConfig.STICKER_SCALE_PRESETS.length) {
                             state.stickerScalePercent = ChatUxConfig.STICKER_SCALE_PRESETS[idx];
+                            ensureMasterEnabled.run();
                             persist.run();
                         }
                     },
@@ -146,25 +153,25 @@ final class ChatUxSheet {
                     Color.rgb(139, 107, 255), UiDesign.ICON_MESSAGES));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, chatUiCard,
                     Translator.get(Keys.ChatUxHideGreetingStickers), Translator.get(Keys.ChatUxHideGreetingStickersDesc),
-                    () -> state.hideGreetingStickers, v -> state.hideGreetingStickers = v, persist, true);
+                    () -> state.hideGreetingStickers, v -> { if (v) ensureMasterEnabled.run(); state.hideGreetingStickers = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, chatUiCard,
                     Translator.get(Keys.ChatUxHideTranslateBar), Translator.get(Keys.ChatUxHideTranslateBarDesc),
-                    () -> state.hideTranslateBar, v -> state.hideTranslateBar = v, persist, true);
+                    () -> state.hideTranslateBar, v -> { if (v) ensureMasterEnabled.run(); state.hideTranslateBar = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, chatUiCard,
                     Translator.get(Keys.ChatUxHideChannelShare), Translator.get(Keys.ChatUxHideChannelShareDesc),
-                    () -> state.hideChannelShareButton, v -> state.hideChannelShareButton = v, persist, true);
+                    () -> state.hideChannelShareButton, v -> { if (v) ensureMasterEnabled.run(); state.hideChannelShareButton = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, chatUiCard,
                     Translator.get(Keys.ChatUxHideChannelBarButtons), Translator.get(Keys.ChatUxHideChannelBarButtonsDesc),
-                    () -> state.hideChannelBarButtons, v -> state.hideChannelBarButtons = v, persist, true);
+                    () -> state.hideChannelBarButtons, v -> { if (v) ensureMasterEnabled.run(); state.hideChannelBarButtons = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, chatUiCard,
                     Translator.get(Keys.ChatUxHideSendAs), Translator.get(Keys.ChatUxHideSendAsDesc),
-                    () -> state.hideSendAsButton, v -> state.hideSendAsButton = v, persist, true);
+                    () -> state.hideSendAsButton, v -> { if (v) ensureMasterEnabled.run(); state.hideSendAsButton = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, chatUiCard,
                     Translator.get(Keys.ChatUxMyMessages), Translator.get(Keys.ChatUxMyMessagesDesc),
-                    () -> state.showMyMessagesMenu, v -> state.showMyMessagesMenu = v, persist, true);
+                    () -> state.showMyMessagesMenu, v -> { if (v) ensureMasterEnabled.run(); state.showMyMessagesMenu = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, chatUiCard,
                     Translator.get(Keys.ChatUxFakeTyping), Translator.get(Keys.ChatUxFakeTypingDesc),
-                    () -> state.enableFakeTypingMenu, v -> state.enableFakeTypingMenu = v, persist, true);
+                    () -> state.enableFakeTypingMenu, v -> { if (v) ensureMasterEnabled.run(); state.enableFakeTypingMenu = v; }, persist, true);
 
             TextView specialBtn = UiSheetComponents.createActionButton(
                     activity, p, mediumTf,
@@ -241,7 +248,7 @@ final class ChatUxSheet {
                             .setMessage(Translator.get(Keys.SpecialContactsBtn))
                             .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
                                 SpecialContactsStore.clearEvents();
-                                Toast.makeText(activity, Translator.get(Keys.Done), Toast.LENGTH_SHORT).show();
+                                sheet.showToast(Translator.get(Keys.Done));
                             })
                             .setNegativeButton(Translator.get(Keys.Cancel), null)
                             .show());
@@ -267,7 +274,7 @@ final class ChatUxSheet {
             @Override public boolean isSelected(long dialogId) { return picked.containsKey(dialogId); }
             @Override public void setSelected(long dialogId, String title, boolean selected) {
                 if (dialogId <= 0L) {
-                    Toast.makeText(activity, Translator.get(Keys.AutoReplyPrivateOnly), Toast.LENGTH_SHORT).show();
+                    sheet.showToast(Translator.get(Keys.AutoReplyPrivateOnly));
                     return;
                 }
                 if (selected) {
@@ -277,13 +284,13 @@ final class ChatUxSheet {
                         SpecialContactsStore.toggleTracked(dialogId, clean, username != null ? username : "");
                     }
                     picked.put(dialogId, clean);
-                    Toast.makeText(activity, Translator.get(Keys.SpecialContactsTrackedToast), Toast.LENGTH_SHORT).show();
+                    sheet.showToast(Translator.get(Keys.SpecialContactsTrackedToast));
                 } else {
                     if (SpecialContactsStore.isTracked(dialogId)) {
                         SpecialContactsStore.toggleTracked(dialogId, "", "");
                     }
                     picked.remove(dialogId);
-                    Toast.makeText(activity, Translator.get(Keys.SpecialContactsUntrackedToast), Toast.LENGTH_SHORT).show();
+                    sheet.showToast(Translator.get(Keys.SpecialContactsUntrackedToast));
                 }
                 btnRef.setText(Translator.get(Keys.SpecialContactsBtn)
                         + " (" + getVisibleSpecialContactsCount() + ")");

@@ -8,7 +8,6 @@ import android.text.InputType;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.features.ui.ChatListUxConfig;
 import com.magiii.televipnext.features.ui.ChatListUxHooks;
@@ -49,13 +48,20 @@ final class ChatListUxSheet {
             LinearLayout togglesCard = UiSheetComponents.createCard(activity, p);
             LinearLayout toolsCard = UiSheetComponents.createCard(activity, p);
 
+            final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             Runnable persist = () -> {
                 ChatListUxConfig.save(state);
                 togglesCard.setAlpha(state.enabled ? 1.0f : 0.55f);
                 if (onChanged != null) onChanged.run();
             };
+            Runnable ensureMasterEnabled = () -> {
+                if (!state.enabled) {
+                    state.enabled = true;
+                    if (masterSwRef[0] != null) masterSwRef[0].setChecked(true, true);
+                }
+            };
 
-            UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
+            masterSwRef[0] = UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
                     Translator.get(Keys.ChatListUx), null,
                     () -> state.enabled, v -> state.enabled = v, persist, false);
             UiSheetComponents.addCardHint(activity, p, rtl, masterCard,
@@ -67,38 +73,43 @@ final class ChatListUxSheet {
                     Color.rgb(175, 82, 222), UiDesign.ICON_UI));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
                     Translator.get(Keys.ChatListUxDisableSwipe), Translator.get(Keys.ChatListUxDisableSwipeDesc),
-                    () -> state.disableChatSwipeActions, v -> state.disableChatSwipeActions = v, persist, true);
+                    () -> state.disableChatSwipeActions, v -> { if (v) ensureMasterEnabled.run(); state.disableChatSwipeActions = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
                     Translator.get(Keys.ChatListUxDisablePullArchive), Translator.get(Keys.ChatListUxDisablePullArchiveDesc),
-                    () -> state.disablePullToArchive, v -> state.disablePullToArchive = v, persist, true);
+                    () -> state.disablePullToArchive, v -> { if (v) ensureMasterEnabled.run(); state.disablePullToArchive = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
                     Translator.get(Keys.ChatListUxDisableHaptics), Translator.get(Keys.ChatListUxDisableHapticsDesc),
-                    () -> state.disableHapticFeedback, v -> state.disableHapticFeedback = v, persist, true);
+                    () -> state.disableHapticFeedback, v -> { if (v) ensureMasterEnabled.run(); state.disableHapticFeedback = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
                     Translator.get(Keys.ChatListUxHideFolderCounters), Translator.get(Keys.ChatListUxHideFolderCountersDesc),
-                    () -> state.hideFolderTabCounters, v -> state.hideFolderTabCounters = v, persist, true);
+                    () -> state.hideFolderTabCounters, v -> { if (v) ensureMasterEnabled.run(); state.hideFolderTabCounters = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
                     Translator.get(Keys.ChatListUxHideContactsRow), Translator.get(Keys.ChatListUxHideContactsRowDesc),
-                    () -> state.hideContactsOnTelegram, v -> state.hideContactsOnTelegram = v, persist, true);
+                    () -> state.hideContactsOnTelegram, v -> { if (v) ensureMasterEnabled.run(); state.hideContactsOnTelegram = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
                     Translator.get(Keys.ChatListUxQuietContactsNag), Translator.get(Keys.ChatListUxQuietContactsNagDesc),
-                    () -> state.quietContactsNag, v -> state.quietContactsNag = v, persist, true);
+                    () -> state.quietContactsNag, v -> { if (v) ensureMasterEnabled.run(); state.quietContactsNag = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
                     Translator.get(Keys.ChatListUxStyledSearch), Translator.get(Keys.ChatListUxStyledSearchDesc),
-                    () -> state.findStyledUnicodeNames, v -> state.findStyledUnicodeNames = v, persist, true);
+                    () -> state.findStyledUnicodeNames, v -> { if (v) ensureMasterEnabled.run(); state.findStyledUnicodeNames = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
                     Translator.get(Keys.ChatListUxPreviewButtons), Translator.get(Keys.ChatListUxPreviewButtonsDesc),
-                    () -> state.chatPreviewActionButtons, v -> state.chatPreviewActionButtons = v, persist, true);
+                    () -> state.chatPreviewActionButtons, v -> { if (v) ensureMasterEnabled.run(); state.chatPreviewActionButtons = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
                     Translator.get(Keys.ChatListUxPinUnreadTop), Translator.get(Keys.ChatListUxPinUnreadTopDesc),
-                    () -> state.pinUnreadChatsOnTop, v -> state.pinUnreadChatsOnTop = v, persist, true);
+                    () -> state.pinUnreadChatsOnTop, v -> { if (v) ensureMasterEnabled.run(); state.pinUnreadChatsOnTop = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
                     Translator.get(Keys.ChatListUxLongPressTitle), Translator.get(Keys.ChatListUxLongPressTitleDesc),
-                    () -> state.longPressTitleOpensSettings, v -> state.longPressTitleOpensSettings = v, persist, true);
+                    () -> state.longPressTitleOpensSettings, v -> { if (v) ensureMasterEnabled.run(); state.longPressTitleOpensSettings = v; }, persist, true);
 
             TextView titleBtn = UiSheetComponents.createActionButton(
                     activity, p, mediumTf, Translator.get(Keys.ChatListUxCustomTitleBtn), UiSheetComponents.BUTTON_SECONDARY);
-            titleBtn.setOnClickListener(v -> showCustomTitleDialog(activity, p, state, persist));
+            titleBtn.setOnClickListener(v -> showCustomTitleDialog(activity, p, state, () -> {
+                if (!state.customTitle.isEmpty() || !state.titleEmoji.isEmpty()) {
+                    ensureMasterEnabled.run();
+                }
+                persist.run();
+            }));
             LinearLayout.LayoutParams tlp = UiSheetComponents.matchWrap();
             tlp.setMargins(pad, UiSheetComponents.dp(activity, 8), pad, UiSheetComponents.dp(activity, 8));
             togglesCard.addView(titleBtn, tlp);
@@ -107,7 +118,12 @@ final class ChatListUxSheet {
                     activity, p, mediumTf,
                     formatLaunchFolderLabel(state.launchFolderId),
                     UiSheetComponents.BUTTON_SECONDARY);
-            launchFolderBtn.setOnClickListener(v -> showLaunchFolderDialog(activity, state, launchFolderBtn, persist));
+            launchFolderBtn.setOnClickListener(v -> showLaunchFolderDialog(activity, state, launchFolderBtn, () -> {
+                if (state.launchFolderId > 0) {
+                    ensureMasterEnabled.run();
+                }
+                persist.run();
+            }));
             LinearLayout.LayoutParams flp = UiSheetComponents.matchWrap();
             flp.setMargins(pad, 0, pad, pad);
             togglesCard.addView(launchFolderBtn, flp);
@@ -138,9 +154,7 @@ final class ChatListUxSheet {
                     activity, p, mediumTf, Translator.get(Keys.ChatListUxTypeFoldersBtn), UiSheetComponents.BUTTON_SECONDARY);
             typeFoldersBtn.setOnClickListener(v -> {
                 int created = ChatListUxHooks.createFoldersByChatType();
-                Toast.makeText(activity,
-                        Translator.get(Keys.ChatListUxTypeFoldersCreated, String.valueOf(created)),
-                        Toast.LENGTH_SHORT).show();
+                sheet.showToast(Translator.get(Keys.ChatListUxTypeFoldersCreated, String.valueOf(created)));
             });
             toolBtns.addView(typeFoldersBtn, UiSheetComponents.topMarginLp(activity, 8));
 
@@ -288,7 +302,7 @@ final class ChatListUxSheet {
                                     LocalPeerAliasStore.setAlias(did, nick);
                                     btnRef.setText(Translator.get(Keys.ChatListUxRenameLocalBtn)
                                             + " (" + LocalPeerAliasStore.getAllSnapshot().size() + ")");
-                                    Toast.makeText(activity, Translator.get(Keys.Done), Toast.LENGTH_SHORT).show();
+                                    sheet.showToast(Translator.get(Keys.Done));
                                 })
                                 .setNegativeButton(Translator.get(Keys.Cancel), null)
                                 .show();

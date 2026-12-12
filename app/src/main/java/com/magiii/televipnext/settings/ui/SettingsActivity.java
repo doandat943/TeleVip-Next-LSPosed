@@ -28,6 +28,8 @@ import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.config.CoreFeatureCatalog;
 import com.magiii.televipnext.core.config.FeatureHookBootstrapper;
 import com.magiii.televipnext.core.config.NativeFeatureTarget;
+import com.magiii.televipnext.core.config.QuickSetupPresets;
+import com.magiii.televipnext.core.config.SettingsBackupManager;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
@@ -95,6 +97,8 @@ public class SettingsActivity {
     private Runnable hideToastRunnable;
     private final RestartChangeTracker restartTracker = new RestartChangeTracker();
     private ImageView headerRestartBtn;
+    private LinearLayout headerRestartBanner;
+    private TextView headerRestartBannerText;
     private Runnable onBackClick;
     private Runnable onWelcomeUnlocked;
     private WelcomeGate welcomeGate;
@@ -314,6 +318,8 @@ public class SettingsActivity {
         tabBar = null;
         tabPager = null;
         headerRestartBtn = null;
+        headerRestartBanner = null;
+        headerRestartBannerText = null;
         floatingToastView = null;
         normalHeader = null;
         rowUiSyncRunners.clear();
@@ -646,11 +652,23 @@ public class SettingsActivity {
             actionPill.setGravity(Gravity.CENTER_VERTICAL);
             actionPill.setBackground(UiDesign.createPillDrawable(p, dp(21)));
 
+            ImageView searchBtn = new ImageView(context);
+            searchBtn.setImageDrawable(UiDesign.UiIcons.searchIcon(p.textPrimary));
+            searchBtn.setContentDescription(Translator.get(Keys.SearchSettingsHint));
+            searchBtn.setScaleType(ImageView.ScaleType.CENTER);
+            searchBtn.setPadding(dp(9), dp(10), dp(9), dp(10));
+            searchBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(21)));
+            UiDesign.attachPressScale(searchBtn);
+            searchBtn.setOnClickListener(v -> searchController.openSearch());
+
+            View searchThemeDivider = new View(context);
+            searchThemeDivider.setBackgroundColor(p.divider);
+
             ImageView themeBtn = new ImageView(context);
             themeBtn.setImageDrawable(themeIcon);
             themeBtn.setContentDescription(p.light ? "Dark mode" : "Light mode");
             themeBtn.setScaleType(ImageView.ScaleType.CENTER);
-            themeBtn.setPadding(dp(10), dp(10), dp(10), dp(10));
+            themeBtn.setPadding(dp(9), dp(10), dp(9), dp(10));
             themeBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(21)));
             UiDesign.attachPressScale(themeBtn);
             themeBtn.setOnClickListener(v -> toggleTheme(v));
@@ -660,7 +678,7 @@ public class SettingsActivity {
 
             ImageView restartBtn = new ImageView(context);
             restartBtn.setScaleType(ImageView.ScaleType.CENTER);
-            restartBtn.setPadding(dp(10), dp(10), dp(10), dp(10));
+            restartBtn.setPadding(dp(9), dp(10), dp(9), dp(10));
             restartBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(21)));
             UiDesign.attachPressScale(restartBtn);
             headerRestartBtn = restartBtn;
@@ -669,17 +687,21 @@ public class SettingsActivity {
             restartBtn.setOnClickListener(v -> restartHostApp(v));
 
             if (isRtl) {
-                actionPill.addView(restartBtn, new LinearLayout.LayoutParams(dp(40), dp(42)));
+                actionPill.addView(restartBtn, new LinearLayout.LayoutParams(dp(38), dp(42)));
                 actionPill.addView(actionDivider, new LinearLayout.LayoutParams(Math.max(1, dp(0.75f)), dp(18)));
-                actionPill.addView(themeBtn, new LinearLayout.LayoutParams(dp(40), dp(42)));
+                actionPill.addView(themeBtn, new LinearLayout.LayoutParams(dp(38), dp(42)));
+                actionPill.addView(searchThemeDivider, new LinearLayout.LayoutParams(Math.max(1, dp(0.75f)), dp(18)));
+                actionPill.addView(searchBtn, new LinearLayout.LayoutParams(dp(38), dp(42)));
 
                 topBar.addView(actionPill);
                 topBar.addView(brandSlot, brandSlotLp);
                 topBar.addView(backBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
             } else {
-                actionPill.addView(themeBtn, new LinearLayout.LayoutParams(dp(40), dp(42)));
+                actionPill.addView(searchBtn, new LinearLayout.LayoutParams(dp(38), dp(42)));
+                actionPill.addView(searchThemeDivider, new LinearLayout.LayoutParams(Math.max(1, dp(0.75f)), dp(18)));
+                actionPill.addView(themeBtn, new LinearLayout.LayoutParams(dp(38), dp(42)));
                 actionPill.addView(actionDivider, new LinearLayout.LayoutParams(Math.max(1, dp(0.75f)), dp(18)));
-                actionPill.addView(restartBtn, new LinearLayout.LayoutParams(dp(40), dp(42)));
+                actionPill.addView(restartBtn, new LinearLayout.LayoutParams(dp(38), dp(42)));
 
                 topBar.addView(backBtn, new LinearLayout.LayoutParams(dp(42), dp(42)));
                 topBar.addView(brandSlot, brandSlotLp);
@@ -770,6 +792,10 @@ public class SettingsActivity {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.CENTER_VERTICAL | (isRtl ? Gravity.RIGHT : Gravity.LEFT)));
 
+            ImageView searchBtn = createBorderlessIconButton(p, UiDesign.UiIcons.searchIcon(p.textSecondary));
+            searchBtn.setContentDescription(Translator.get(Keys.SearchSettingsHint));
+            searchBtn.setOnClickListener(v -> searchController.openSearch());
+
             ImageView themeBtn = createBorderlessIconButton(p, themeIcon);
             themeBtn.setContentDescription(p.light ? "Dark mode" : "Light mode");
             themeBtn.setOnClickListener(v -> toggleTheme(v));
@@ -798,12 +824,14 @@ public class SettingsActivity {
                 topBar.addView(infoSlot, iconLp);
                 topBar.addView(restartBtn, iconLp);
                 topBar.addView(themeBtn, iconLp);
+                topBar.addView(searchBtn, iconLp);
                 topBar.addView(titleSlot, titleLp);
                 topBar.addView(backBtn, iconLp);
             } else {
                 titleLp.leftMargin = dp(4);
                 topBar.addView(backBtn, iconLp);
                 topBar.addView(titleSlot, titleLp);
+                topBar.addView(searchBtn, iconLp);
                 topBar.addView(themeBtn, iconLp);
                 topBar.addView(restartBtn, iconLp);
                 topBar.addView(infoSlot, iconLp);
@@ -839,6 +867,71 @@ public class SettingsActivity {
                 tabPager.springToTab(index, 0f);
             }
         });
+
+        LinearLayout restartBanner = new LinearLayout(context);
+        restartBanner.setOrientation(LinearLayout.HORIZONTAL);
+        restartBanner.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        restartBanner.setGravity(Gravity.CENTER_VERTICAL);
+        restartBanner.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable bannerBg = new GradientDrawable();
+        bannerBg.setCornerRadius(dp(12));
+        bannerBg.setColor(p.restartBadgeBg);
+        bannerBg.setStroke(Math.max(1, dp(1f)), p.restartBadgeBorder);
+        restartBanner.setBackground(bannerBg);
+        restartBanner.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(12)));
+        UiDesign.attachPressScale(restartBanner);
+        restartBanner.setVisibility(View.GONE);
+        restartBanner.setOnClickListener(v -> restartHostApp(v));
+
+        ImageView bannerIcon = new ImageView(context);
+        bannerIcon.setImageDrawable(UiDesign.UiIcons.restartIcon(p.restartBadgeText));
+        LinearLayout.LayoutParams biLp = new LinearLayout.LayoutParams(dp(15), dp(15));
+
+        TextView bannerText = new TextView(context);
+        bannerText.setTextColor(p.restartBadgeText);
+        bannerText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        bannerText.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        bannerText.setSingleLine(true);
+        bannerText.setEllipsize(TextUtils.TruncateAt.END);
+        bannerText.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        bannerText.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        LinearLayout.LayoutParams btLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+
+        TextView bannerBtn = new TextView(context);
+        bannerBtn.setText(Translator.get(Keys.RestartApp));
+        bannerBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        bannerBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        bannerBtn.setTextColor(ContrastGuard.bestOnColor(p.restartBadgeText));
+        bannerBtn.setSingleLine(true);
+        bannerBtn.setPadding(dp(10), dp(5), dp(10), dp(5));
+        GradientDrawable pillFill = new GradientDrawable();
+        pillFill.setCornerRadius(dp(8));
+        pillFill.setColor(p.restartBadgeText);
+        bannerBtn.setBackground(pillFill);
+        bannerBtn.setOnClickListener(v -> restartHostApp(v));
+        LinearLayout.LayoutParams bbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+
+        if (isRtl) {
+            biLp.leftMargin = dp(8);
+            btLp.leftMargin = dp(8);
+            restartBanner.addView(bannerBtn, bbLp);
+            restartBanner.addView(bannerText, btLp);
+            restartBanner.addView(bannerIcon, biLp);
+        } else {
+            biLp.rightMargin = dp(8);
+            btLp.rightMargin = dp(8);
+            restartBanner.addView(bannerIcon, biLp);
+            restartBanner.addView(bannerText, btLp);
+            restartBanner.addView(bannerBtn, bbLp);
+        }
+        LinearLayout.LayoutParams bannerLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        bannerLp.setMargins(dp(14), dp(8), dp(14), 0);
+        headerBox.addView(restartBanner, bannerLp);
+        headerRestartBanner = restartBanner;
+        headerRestartBannerText = bannerText;
+        updateHeaderRestartIndicator();
         return headerBox;
     }
 
@@ -940,11 +1033,25 @@ public class SettingsActivity {
             appearanceCol.addView(styleCard, marginLp(hMargin, 0, hMargin, bMargin));
         }
 
-        // Prominent Centralized Vault card at the top of Tools tab
+        // Prominent AI Platform & Centralized Vault cards at top of Tools tab
         LinearLayout toolsColTop = tabContainers[TAB_TOOLS];
         if (toolsColTop != null) {
             searchController.setIndexingContext(
-                    TAB_TOOLS, getTabTitle(TAB_TOOLS), Translator.get(Keys.VaultTitle));
+                    TAB_TOOLS, getTabTitle(TAB_TOOLS), Translator.get(Keys.AiPlatform));
+            LinearLayout aiPlatformCard = buildAiPlatformEntryCard(p);
+            String aiExtra = Translator.get(Keys.AiTabProviders) + " "
+                    + Translator.get(Keys.AiTabModels) + " "
+                    + Translator.get(Keys.AiTabActions) + " "
+                    + Translator.get(Keys.AiTabTools) + " "
+                    + Translator.get(Keys.AiSyncModels)
+                    + " ai llm openai claude anthropic gemini deepseek groq openrouter xai mistral ollama local model api key provider routing mcp";
+            searchController.registerSearchEntry(Keys.AiPlatform, aiPlatformCard,
+                    Translator.get(Keys.AiPlatform),
+                    Translator.get(Keys.AiPlatformDesc),
+                    null, aiExtra);
+            toolsColTop.addView(aiPlatformCard, marginLp(hMargin, 0, hMargin, bMargin));
+
+            searchController.setIndexingSectionTitle(Translator.get(Keys.VaultTitle));
             LinearLayout vaultCard = buildVaultEntryCard(p);
             String vaultExtra = Translator.get(Keys.VaultTabDeleted) + " "
                     + Translator.get(Keys.VaultTabEdited) + " "
@@ -959,36 +1066,6 @@ public class SettingsActivity {
                     Translator.get(Keys.VaultSubtitle),
                     null, vaultExtra);
             toolsColTop.addView(vaultCard, marginLp(hMargin, 0, hMargin, bMargin));
-
-            searchController.setIndexingSectionTitle(Translator.get(Keys.SettingsBackupTitle));
-            LinearLayout settingsBackupCard = buildSettingsBackupEntryCard(p);
-            String backupExtra = Translator.get(Keys.SettingsBackupExportFile) + " "
-                    + Translator.get(Keys.SettingsBackupImportFile) + " "
-                    + Translator.get(Keys.SettingsBackupCopyJson) + " "
-                    + Translator.get(Keys.SettingsBackupPasteJson) + " "
-                    + Translator.get(Keys.QuickPresetsSection) + " "
-                    + Translator.get(Keys.QuickPresetQuietBtn) + " "
-                    + Translator.get(Keys.QuickPresetPrivacyBtn)
-                    + " settings config backup restore export import json clipboard profile preset quick setup sao luu khoi phuc cau hinh";
-            searchController.registerSearchEntry(Keys.SettingsBackupTitle, settingsBackupCard,
-                    Translator.get(Keys.SettingsBackupTitle),
-                    Translator.get(Keys.SettingsBackupSubtitle),
-                    null, backupExtra);
-            toolsColTop.addView(settingsBackupCard, marginLp(hMargin, 0, hMargin, bMargin));
-
-            searchController.setIndexingSectionTitle(Translator.get(Keys.AiPlatform));
-            LinearLayout aiPlatformCard = buildAiPlatformEntryCard(p);
-            String aiExtra = Translator.get(Keys.AiTabProviders) + " "
-                    + Translator.get(Keys.AiTabModels) + " "
-                    + Translator.get(Keys.AiTabActions) + " "
-                    + Translator.get(Keys.AiTabTools) + " "
-                    + Translator.get(Keys.AiSyncModels)
-                    + " ai llm openai claude anthropic gemini deepseek groq openrouter xai mistral ollama local model api key provider routing mcp";
-            searchController.registerSearchEntry(Keys.AiPlatform, aiPlatformCard,
-                    Translator.get(Keys.AiPlatform),
-                    Translator.get(Keys.AiPlatformDesc),
-                    null, aiExtra);
-            toolsColTop.addView(aiPlatformCard, marginLp(hMargin, 0, hMargin, bMargin));
         }
 
         // Render feature sections as grouped surface cards styled by the active SurfaceMaterial
@@ -1008,8 +1085,44 @@ public class SettingsActivity {
             }
         }
 
-        // Render standalone action items (Developer Channel, Restart App) in Tools tab
+        // Quick Setup Presets card at bottom of Privacy tab
+        LinearLayout privacyCol = tabContainers[TAB_PRIVACY];
+        if (privacyCol != null) {
+            searchController.setIndexingContext(
+                    TAB_PRIVACY, getTabTitle(TAB_PRIVACY), Translator.get(Keys.QuickPresetsSection));
+            LinearLayout presetsCard = buildQuickPresetsCard(p);
+            String presetsExtra = Translator.get(Keys.QuickPresetQuietBtn) + " "
+                    + Translator.get(Keys.QuickPresetPrivacyBtn)
+                    + " preset quick setup bundle quiet privacy fortress";
+            searchController.registerSearchEntry(Keys.QuickPresetsSection, presetsCard,
+                    Translator.get(Keys.QuickPresetsSection),
+                    Translator.get(Keys.QuickPresetsHint),
+                    null, presetsExtra);
+            privacyCol.addView(presetsCard, marginLp(hMargin, 0, hMargin, bMargin));
+        }
+
+        // Settings Backup & Restore card above bottom standalone actions in Tools tab
         LinearLayout toolsCol = tabContainers[TAB_TOOLS];
+        if (toolsCol != null) {
+            searchController.setIndexingContext(
+                    TAB_TOOLS, getTabTitle(TAB_TOOLS), Translator.get(Keys.SettingsBackupTitle));
+            LinearLayout settingsBackupCard = buildSettingsBackupEntryCard(p);
+            String backupExtra = Translator.get(Keys.SettingsBackupExportFile) + " "
+                    + Translator.get(Keys.SettingsBackupImportFile) + " "
+                    + Translator.get(Keys.SettingsBackupCopyJson) + " "
+                    + Translator.get(Keys.SettingsBackupPasteJson) + " "
+                    + Translator.get(Keys.QuickPresetsSection) + " "
+                    + Translator.get(Keys.QuickPresetQuietBtn) + " "
+                    + Translator.get(Keys.QuickPresetPrivacyBtn)
+                    + " settings config backup restore export import json clipboard profile preset quick setup sao luu khoi phuc cau hinh";
+            searchController.registerSearchEntry(Keys.SettingsBackupTitle, settingsBackupCard,
+                    Translator.get(Keys.SettingsBackupTitle),
+                    Translator.get(Keys.SettingsBackupSubtitle),
+                    null, backupExtra);
+            toolsCol.addView(settingsBackupCard, marginLp(hMargin, 0, hMargin, bMargin));
+        }
+
+        // Render standalone action items (Developer Channel, Restart App, Factory Reset) in Tools tab
         if (!standaloneActions.isEmpty()) {
             searchController.setIndexingContext(
                     TAB_TOOLS, getTabTitle(TAB_TOOLS), Translator.get(Keys.SettingsTitle));
@@ -1031,7 +1144,7 @@ public class SettingsActivity {
                 Translator.get(Keys.LanguageAuto),
                 creditsSection, toolsTab,
                 "language locale translation english vietnamese arabic russian spanish german french",
-                openCredits);
+                () -> CreditsSheet.show(context, this::rebuildUi, Keys.Language));
         searchController.registerActionEntry(
                 Keys.CheckForUpdates, TAB_TOOLS,
                 Translator.get(Keys.CheckForUpdates),
@@ -1052,21 +1165,21 @@ public class SettingsActivity {
                 Translator.get(Keys.BugReportSubtitle),
                 creditsSection, toolsTab,
                 "bug report diagnostics logs export issue crash",
-                openCredits);
+                () -> CreditsSheet.show(context, this::rebuildUi, Keys.BugReportTitle));
         searchController.registerActionEntry(
                 Keys.SupportedClientsTitle, TAB_TOOLS,
                 Translator.get(Keys.SupportedClientsTitle),
                 Translator.get(Keys.SupportedClientsSubtitle),
                 creditsSection, toolsTab,
                 "supported clients telegram nekogram ayugram forkgram cherrygram nagramx exteragram",
-                openCredits);
+                () -> CreditsSheet.show(context, this::rebuildUi, Keys.SupportedClientsTitle));
         searchController.registerActionEntry(
                 Keys.CreditsContributors, TAB_TOOLS,
                 Translator.get(Keys.CreditsContributors),
                 Translator.get(Keys.CreditsTagline),
                 creditsSection, toolsTab,
                 "credits about contributors authors github source code license",
-                openCredits);
+                () -> CreditsSheet.show(context, this::rebuildUi, Keys.CreditsContributors));
     }
 
     private int resolveTabForSection(String headerKey) {
@@ -1168,6 +1281,60 @@ public class SettingsActivity {
         sectionWrap.addView(card, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return sectionWrap;
+    }
+
+    private LinearLayout buildQuickPresetsCard(UiDesign.Palette p) {
+        android.app.Activity hostAct = context instanceof android.app.Activity
+                ? (android.app.Activity) context
+                : Utils.getCurrentActivity();
+        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        LinearLayout card = createSurfaceCard(p);
+        card.addView(CreditsSheet.createSectionHeaderRow(
+                hostAct, p, mediumTf,
+                Translator.get(Keys.QuickPresetsSection),
+                Color.rgb(52, 199, 89), UiDesign.ICON_PALETTE));
+
+        UiSheetComponents.addCardHint(context, p, isRtl, card, Translator.get(Keys.QuickPresetsHint));
+
+        LinearLayout btnRow = new LinearLayout(context);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+        btnRow.setLayoutDirection(isRtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        btnRow.setPadding(dp(16), dp(2), dp(16), dp(14));
+
+        TextView quietBtn = UiSheetComponents.createActionButton(
+                context, p, mediumTf, Translator.get(Keys.QuickPresetQuietBtn), UiSheetComponents.BUTTON_SECONDARY);
+        TextView privacyBtn = UiSheetComponents.createActionButton(
+                context, p, mediumTf, Translator.get(Keys.QuickPresetPrivacyBtn), UiSheetComponents.BUTTON_PRIMARY);
+
+        quietBtn.setOnClickListener(v -> confirmAndApplyQuickPreset(
+                QuickSetupPresets.Preset.QUIET_AND_CLEAN, Translator.get(Keys.QuickPresetQuietBtn)));
+        privacyBtn.setOnClickListener(v -> confirmAndApplyQuickPreset(
+                QuickSetupPresets.Preset.PRIVACY_FORTRESS, Translator.get(Keys.QuickPresetPrivacyBtn)));
+
+        LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        b1.setMarginEnd(dp(8));
+        btnRow.addView(quietBtn, b1);
+        btnRow.addView(privacyBtn, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(btnRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return card;
+    }
+
+    private void confirmAndApplyQuickPreset(QuickSetupPresets.Preset preset, String label) {
+        new UiDialog.Builder(context)
+                .setTitle(label)
+                .setMessage(Translator.get(Keys.QuickPresetsHint))
+                .setPositiveButton(Translator.get(Keys.SettingsBackupApplyBtn), () -> {
+                    int applied = SettingsBackupManager.applyQuickPreset(preset);
+                    if (applied > 0) {
+                        onDesignChanged();
+                        showFloatingToast(Translator.get(Keys.QuickPresetAppliedToast, label), 2200L);
+                    }
+                })
+                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                .show();
     }
 
     private LinearLayout buildActionsCard(List<ConfigItem> actions, UiDesign.Palette p) {
@@ -2370,12 +2537,23 @@ public class SettingsActivity {
 
     private void updateHeaderRestartIndicator() {
         if (headerRestartBtn == null || currentPalette == null) return;
-        boolean needsRestart = hasPendingRestartChanges()
-                || UpdateManager.getState() == UpdateManager.State.INSTALLED_NEEDS_RESTART;
+        int pending = restartTracker.countPendingChanges(ConfigManager.getItems());
+        boolean updateNeedsRestart = UpdateManager.getState() == UpdateManager.State.INSTALLED_NEEDS_RESTART;
+        boolean needsRestart = pending > 0 || updateNeedsRestart;
         int iconColor = needsRestart
                 ? currentPalette.restartBadgeText
                 : currentPalette.textSecondary;
         headerRestartBtn.setImageDrawable(UiDesign.UiIcons.restartIcon(iconColor));
+        if (headerRestartBanner != null && headerRestartBannerText != null) {
+            if (needsRestart) {
+                headerRestartBannerText.setText(pending > 0
+                        ? Translator.get(Keys.RestartPendingBanner, pending)
+                        : Translator.get(Keys.RestartRequired));
+                headerRestartBanner.setVisibility(View.VISIBLE);
+            } else {
+                headerRestartBanner.setVisibility(View.GONE);
+            }
+        }
     }
 
     private void updateBrandDot(View updateDot, UpdateManager.State state) {

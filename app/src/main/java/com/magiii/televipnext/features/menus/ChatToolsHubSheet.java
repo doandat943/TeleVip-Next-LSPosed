@@ -75,13 +75,14 @@ public final class ChatToolsHubSheet {
                         Translator.get(groupTitleKeys[g]),
                         groupColors[g],
                         groupIcons[g]);
+                List<MenuHubSheetUi.GridActionItem> gridItems = new ArrayList<>(inGroup.size());
                 for (ChatMenuHubHooks.ChatMenuAction action : inGroup) {
-                    String label = action.resolveLabel(ctx);
-                    String badge = action.resolveBadge(ctx);
-                    MenuHubSheetUi.addHubActionRow(
-                            activity, sheet, p, mediumTf, rtl, card,
-                            label, badge,
-                            action.vectorIcon, action.accentColor, false,
+                    gridItems.add(new MenuHubSheetUi.GridActionItem(
+                            action.resolveLabel(ctx),
+                            action.resolveBadge(ctx),
+                            action.vectorIcon,
+                            action.accentColor,
+                            false,
                             () -> MenuHubConfig.isChatPinned(hubHolder[0], action.id),
                             () -> {
                                 boolean nowPinned = MenuHubConfig.toggleChatPin(hubHolder[0], action.id);
@@ -89,13 +90,15 @@ public final class ChatToolsHubSheet {
                                 ChatMenuHubHooks.onInlinePinToggled(ctx, action, nowPinned);
                                 return nowPinned;
                             },
-                            () -> action.executor.accept(ctx));
+                            () -> action.executor.accept(ctx)));
                 }
+                MenuHubSheetUi.addActionGrid(activity, sheet, p, mediumTf, rtl, card, gridItems);
                 sheet.content.addView(card,
                         firstCard ? UiSheetComponents.matchWrap() : UiSheetComponents.topMarginLp(activity, 12));
                 firstCard = false;
             }
 
+            MenuHubSheetUi.addPinHintFooter(activity, sheet, p, rtl);
             MenuHubSheetUi.addCustomizeFooter(activity, sheet, p, mediumTf);
             sheet.present(p.light);
         } catch (Throwable t) {

@@ -11,7 +11,6 @@ import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.features.chats.AutoForwardConfig;
 import com.magiii.televipnext.language.Keys;
@@ -48,14 +47,21 @@ final class AutoForwardSheet {
             LinearLayout rulesList = new LinearLayout(activity);
             rulesList.setOrientation(LinearLayout.VERTICAL);
 
+            final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             Runnable[] rebuildRef = new Runnable[1];
             Runnable persist = () -> {
                 AutoForwardConfig.save(state);
                 rulesCard.setAlpha(state.enabled ? 1.0f : 0.55f);
                 if (onChanged != null) onChanged.run();
             };
+            Runnable ensureMasterEnabled = () -> {
+                if (!state.enabled) {
+                    state.enabled = true;
+                    if (masterSwRef[0] != null) masterSwRef[0].setChecked(true, true);
+                }
+            };
 
-            UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
+            masterSwRef[0] = UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
                     Translator.get(Keys.AutoForward), null,
                     () -> state.enabled, v -> state.enabled = v, persist, false);
             UiSheetComponents.addCardHint(activity, p, rtl, masterCard,
@@ -70,6 +76,7 @@ final class AutoForwardSheet {
             TextView addBtn = UiSheetComponents.createActionButton(
                     activity, p, mediumTf, Translator.get(Keys.AutoForwardAddRule), UiSheetComponents.BUTTON_PRIMARY);
             addBtn.setOnClickListener(v -> showRuleEditor(activity, sheet, p, mediumTf, rtl, state, null, () -> {
+                ensureMasterEnabled.run();
                 persist.run();
                 if (rebuildRef[0] != null) rebuildRef[0].run();
             }));
@@ -136,6 +143,7 @@ final class AutoForwardSheet {
                     TextView editBtn = UiSheetComponents.createActionButton(
                             activity, p, mediumTf, Translator.get(Keys.AutoForwardEditRule), UiSheetComponents.BUTTON_SECONDARY);
                     editBtn.setOnClickListener(v -> showRuleEditor(activity, sheet, p, mediumTf, rtl, state, rule, () -> {
+                        ensureMasterEnabled.run();
                         persist.run();
                         rebuildRef[0].run();
                     }));
@@ -244,7 +252,7 @@ final class AutoForwardSheet {
         saveBtn.setOnClickListener(v -> {
             if (draft.sourceDialogId == 0L || draft.targetDialogId == 0L
                     || draft.sourceDialogId == draft.targetDialogId) {
-                Toast.makeText(activity, Translator.get(Keys.AutoForwardInvalidChats), Toast.LENGTH_SHORT).show();
+                parentSheet.showToast(Translator.get(Keys.AutoForwardInvalidChats));
                 return;
             }
             draft.keywordFilter = kwEdit.getText() != null ? kwEdit.getText().toString().trim() : "";
@@ -254,9 +262,8 @@ final class AutoForwardSheet {
             } else if (state.rules.size() < AutoForwardConfig.MAX_RULES) {
                 state.rules.add(draft);
             } else {
-                Toast.makeText(activity,
-                        Translator.get(Keys.AutoForwardRulesSection) + " (" + state.rules.size() + "/" + AutoForwardConfig.MAX_RULES + ")",
-                        Toast.LENGTH_SHORT).show();
+                parentSheet.showToast(
+                        Translator.get(Keys.AutoForwardRulesSection) + " (" + state.rules.size() + "/" + AutoForwardConfig.MAX_RULES + ")");
                 return;
             }
             if (onSaved != null) onSaved.run();

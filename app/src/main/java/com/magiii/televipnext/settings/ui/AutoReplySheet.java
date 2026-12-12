@@ -58,13 +58,20 @@ public final class AutoReplySheet {
                 exCard.setAlpha(alpha);
             };
 
+            final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             Runnable persist = () -> {
                 AutoReplyConfig.save(state);
                 syncDimming.run();
                 if (onChanged != null) onChanged.run();
             };
+            Runnable ensureMasterEnabled = () -> {
+                if (!state.enabled) {
+                    state.enabled = true;
+                    if (masterSwRef[0] != null) masterSwRef[0].setChecked(true, true);
+                }
+            };
 
-            UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
+            masterSwRef[0] = UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
                     Translator.get(Keys.AutoReply),
                     Translator.get(Keys.AutoReplyDesc),
                     () -> state.enabled,
@@ -78,13 +85,13 @@ public final class AutoReplySheet {
                     Translator.get(Keys.AutoReplyPrivateOnly),
                     null,
                     () -> state.privateChatsOnly,
-                    v -> { state.privateChatsOnly = v; persist.run(); },
+                    v -> { if (v) ensureMasterEnabled.run(); state.privateChatsOnly = v; persist.run(); },
                     null, false);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, subOptCard,
                     Translator.get(Keys.AutoReplyIgnoreBots),
                     null,
                     () -> state.ignoreBots,
-                    v -> { state.ignoreBots = v; persist.run(); },
+                    v -> { if (v) ensureMasterEnabled.run(); state.ignoreBots = v; persist.run(); },
                     null, true);
             LinearLayout.LayoutParams olp = UiSheetComponents.matchWrap();
             olp.bottomMargin = UiSheetComponents.dp(activity, 10);
@@ -111,6 +118,9 @@ public final class AutoReplySheet {
                     Translator.get(Keys.Done), UiSheetComponents.BUTTON_PRIMARY);
             saveMsgBtn.setOnClickListener(v -> {
                 state.replyText = replyEt.getText() != null ? replyEt.getText().toString().trim() : "";
+                if (!state.replyText.isEmpty()) {
+                    ensureMasterEnabled.run();
+                }
                 persist.run();
                 replyEt.clearFocus();
                 try {
@@ -142,6 +152,7 @@ public final class AutoReplySheet {
                     idx -> {
                         sel[0] = idx;
                         state.cooldownMinutes = COOLDOWN_OPTIONS[idx];
+                        ensureMasterEnabled.run();
                         persist.run();
                     },
                     false);
@@ -160,6 +171,9 @@ public final class AutoReplySheet {
                             Translator.get(Keys.AutoReplyExcludedChats),
                             UiChatPickerPage.forMap(state.excludedChats),
                             () -> {
+                                if (!state.excludedChats.isEmpty()) {
+                                    ensureMasterEnabled.run();
+                                }
                                 persist.run();
                                 if (exRowRef[0] != null) {
                                     exRowRef[0].setText(Translator.get(Keys.AutoReplyExcludedChats)

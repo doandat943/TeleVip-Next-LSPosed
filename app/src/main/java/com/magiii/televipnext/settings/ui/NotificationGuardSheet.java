@@ -36,13 +36,20 @@ final class NotificationGuardSheet {
             LinearLayout optionsCard = UiSheetComponents.createCard(activity, p);
             LinearLayout dndCard = UiSheetComponents.createCard(activity, p);
 
+            final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             Runnable persistAndRefresh = () -> {
                 NotificationGuardConfig.save(state);
                 optionsCard.setAlpha(state.enabled ? 1.0f : 0.55f);
                 if (onChanged != null) onChanged.run();
             };
+            Runnable ensureMasterEnabled = () -> {
+                if (!state.enabled) {
+                    state.enabled = true;
+                    if (masterSwRef[0] != null) masterSwRef[0].setChecked(true, true);
+                }
+            };
 
-            UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
+            masterSwRef[0] = UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
                     Translator.get(Keys.NotificationGuard), null,
                     () -> state.enabled, v -> state.enabled = v, persistAndRefresh, false);
             UiSheetComponents.addCardHint(activity, p, rtl, masterCard,
@@ -55,17 +62,17 @@ final class NotificationGuardSheet {
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.NotificationGuardSilenceNonContacts),
                     Translator.get(Keys.NotificationGuardSilenceNonContactsDesc),
-                    () -> state.silenceNonContacts, v -> state.silenceNonContacts = v,
+                    () -> state.silenceNonContacts, v -> { if (v) ensureMasterEnabled.run(); state.silenceNonContacts = v; },
                     persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.NotificationGuardIgnoreMutedMentions),
                     Translator.get(Keys.NotificationGuardIgnoreMutedMentionsDesc),
-                    () -> state.ignoreMentionsInMuted, v -> state.ignoreMentionsInMuted = v,
+                    () -> state.ignoreMentionsInMuted, v -> { if (v) ensureMasterEnabled.run(); state.ignoreMentionsInMuted = v; },
                     persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.NotificationGuardShowDndMenu),
                     Translator.get(Keys.NotificationGuardShowDndMenuDesc),
-                    () -> state.showDndInChatListMenu, v -> state.showDndInChatListMenu = v,
+                    () -> state.showDndInChatListMenu, v -> { if (v) ensureMasterEnabled.run(); state.showDndInChatListMenu = v; },
                     persistAndRefresh, true);
             content.addView(optionsCard, UiSheetComponents.topMarginLp(activity, 12));
 

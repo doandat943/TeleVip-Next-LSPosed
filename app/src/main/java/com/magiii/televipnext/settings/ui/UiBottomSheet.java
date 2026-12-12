@@ -12,6 +12,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -138,6 +139,8 @@ public final class UiBottomSheet {
     private int appliedImeInsetBottom = -1;
     private boolean keyboardInsetsEnabled = false;
     private TextView attachedToastView;
+    private Handler toastHandler;
+    private final Runnable[] toastHideHolder = new Runnable[1];
     private ValueAnimator activeAnimator;
     private ValueAnimator pageAnimator;
     private Runnable pendingAfterPop;
@@ -929,6 +932,34 @@ public final class UiBottomSheet {
         animateDismiss(0f);
     }
 
+    public void showToast(String text) {
+        if (dismissing || TextUtils.isEmpty(text)) return;
+        if (toastHandler == null) {
+            toastHandler = new Handler(Looper.getMainLooper());
+        }
+        Runnable run = () -> {
+            if (dismissing) return;
+            TextView tv = attachToastOverlay();
+            showToast(tv, toastHandler, toastHideHolder, text);
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            run.run();
+        } else {
+            toastHandler.post(run);
+        }
+    }
+
+    private void clearToastOverlay() {
+        if (toastHandler != null && toastHideHolder[0] != null) {
+            toastHandler.removeCallbacks(toastHideHolder[0]);
+        }
+        toastHideHolder[0] = null;
+        if (attachedToastView != null) {
+            attachedToastView.animate().cancel();
+            attachedToastView.setVisibility(View.GONE);
+        }
+    }
+
     public TextView attachToastOverlay() {
         if (attachedToastView != null) {
             return attachedToastView;
@@ -1211,6 +1242,7 @@ public final class UiBottomSheet {
         if (dismissing) return;
         dismissing = true;
         pageTransitioning = false;
+        clearToastOverlay();
         hideKeyboard();
         cancelActiveAnimator();
         cancelPageAnimator();
@@ -1415,6 +1447,7 @@ public final class UiBottomSheet {
         }
 
         void superDismiss() {
+            owner.clearToastOverlay();
             owner.runPendingPagePopCallbacks();
             try {
                 if (isShowing()) {

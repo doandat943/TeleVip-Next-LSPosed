@@ -165,12 +165,19 @@ final class MediaFileSizeSheet {
                         Keys.MediaFileSizeRoundVideo, "00:12", "1.2 MB",
                         cfg.isKindEnabled(MediaFileSizeConfig.KIND_ROUND_VIDEO)));
             };
+            final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             Runnable refreshAll = () -> {
                 renderUi.run();
                 if (onChanged != null) onChanged.run();
             };
+            Runnable ensureMasterEnabled = () -> {
+                if (!MediaFileSizeConfig.isEnabled()) {
+                    MediaFileSizeConfig.setEnabled(true);
+                    if (masterSwRef[0] != null) masterSwRef[0].setChecked(true, true);
+                }
+            };
 
-            addToggleRow(activity, p, rtl, toggleCard, Keys.ShowMediaFileSize,
+            masterSwRef[0] = addToggleRow(activity, p, rtl, toggleCard, Keys.ShowMediaFileSize,
                     MediaFileSizeConfig::isEnabled, MediaFileSizeConfig::setEnabled, refreshAll, false);
 
             LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(
@@ -180,7 +187,7 @@ final class MediaFileSizeSheet {
 
             for (TypeEntry entry : TYPE_ENTRIES) {
                 addToggleRow(activity, p, rtl, typesCard, entry.key,
-                        entry.getter, entry.setter, refreshAll, true);
+                        entry.getter, v -> { if (v) ensureMasterEnabled.run(); entry.setter.set(v); }, refreshAll, true);
             }
 
             LinearLayout.LayoutParams typesLp = new LinearLayout.LayoutParams(
@@ -247,7 +254,7 @@ final class MediaFileSizeSheet {
         return lp;
     }
 
-    private static void addToggleRow(
+    private static UiDesign.PillSwitchView addToggleRow(
             Activity activity,
             UiDesign.Palette p,
             boolean rtl,
@@ -257,7 +264,7 @@ final class MediaFileSizeSheet {
             BoolSetter setter,
             Runnable onUpdate,
             boolean withDivider) {
-        UiSheetComponents.addToggleRow(activity, p, null, rtl, card,
+        return UiSheetComponents.addToggleRow(activity, p, null, rtl, card,
                 Translator.get(titleKey), null, getter::get, setter::set, onUpdate, withDivider);
     }
 }

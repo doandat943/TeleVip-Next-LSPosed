@@ -18,7 +18,6 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -522,7 +521,8 @@ final class BugReportSheet {
                         if (sent) {
                             sending.set(false);
                             setSendingState(false);
-                            showSystemToast(Translator.get(Keys.BugReportOpeningBotToast, displayHandle));
+                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                                    Translator.get(Keys.BugReportOpeningBotToast, displayHandle));
                             openBotChat(botUserId);
                         } else {
                             fallbackShareOrOpenBot(fullReport, caption);
@@ -611,18 +611,13 @@ final class BugReportSheet {
                 }
 
                 if (exported != null && exported.displayPath != null) {
-                    showSystemToast(Translator.get(Keys.BugReportSavedFile, exported.displayPath));
+                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
+                            Translator.get(Keys.BugReportSavedFile, exported.displayPath));
                 }
                 String url = DiagnosticReportBuilder.buildTelegramBotUrl(displayHandle);
                 CreditsSheet.openUrl(activity, url, sheet.dialog);
             });
         });
-    }
-
-    private void showSystemToast(String msg) {
-        try {
-            Toast.makeText(activity.getApplicationContext(), msg, Toast.LENGTH_LONG).show();
-        } catch (Throwable ignored) {}
     }
 
     private void copyFullReport() {

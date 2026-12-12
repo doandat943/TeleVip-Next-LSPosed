@@ -8,7 +8,6 @@ import android.text.InputType;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.privacy.PrivacyShieldHooks;
@@ -42,6 +41,7 @@ final class PrivacyShieldSheet {
             LinearLayout draftsCard = UiSheetComponents.createCard(activity, p);
             LinearLayout safetyCard = UiSheetComponents.createCard(activity, p);
 
+            final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             Runnable persistAndRefresh = () -> {
                 PrivacyShieldConfig.save(state);
                 float alpha = state.enabled ? 1.0f : 0.55f;
@@ -51,9 +51,15 @@ final class PrivacyShieldSheet {
                 safetyCard.setAlpha(alpha);
                 if (onChanged != null) onChanged.run();
             };
+            Runnable ensureMasterEnabled = () -> {
+                if (!state.enabled) {
+                    state.enabled = true;
+                    if (masterSwRef[0] != null) masterSwRef[0].setChecked(true, true);
+                }
+            };
 
             // 1. Master toggle + live blocked stats hint
-            UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
+            masterSwRef[0] = UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
                     Translator.get(Keys.PrivacyShield), null,
                     () -> state.enabled, v -> state.enabled = v, persistAndRefresh, false);
             long blocked = PrivacyShieldHooks.getTotalBlockedCount();
@@ -71,23 +77,23 @@ final class PrivacyShieldSheet {
             UiSheetComponents.addToggleRow(activity, p, null, rtl, telemetryCard,
                     Translator.get(Keys.PrivacyShieldDisableAnalytics),
                     Translator.get(Keys.PrivacyShieldDisableAnalyticsDesc),
-                    () -> state.disableAnalytics, v -> state.disableAnalytics = v, persistAndRefresh, true);
+                    () -> state.disableAnalytics, v -> { if (v) ensureMasterEnabled.run(); state.disableAnalytics = v; }, persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, telemetryCard,
                     Translator.get(Keys.PrivacyShieldDisableCallDebug),
                     Translator.get(Keys.PrivacyShieldDisableCallDebugDesc),
-                    () -> state.disableCallDebugUpload, v -> state.disableCallDebugUpload = v, persistAndRefresh, true);
+                    () -> state.disableCallDebugUpload, v -> { if (v) ensureMasterEnabled.run(); state.disableCallDebugUpload = v; }, persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, telemetryCard,
                     Translator.get(Keys.PrivacyShieldSuppressScreenshot),
                     Translator.get(Keys.PrivacyShieldSuppressScreenshotDesc),
-                    () -> state.suppressScreenshotNotice, v -> state.suppressScreenshotNotice = v, persistAndRefresh, true);
+                    () -> state.suppressScreenshotNotice, v -> { if (v) ensureMasterEnabled.run(); state.suppressScreenshotNotice = v; }, persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, telemetryCard,
                     Translator.get(Keys.PrivacyShieldBlockMiniAppGeo),
                     Translator.get(Keys.PrivacyShieldBlockMiniAppGeoDesc),
-                    () -> state.blockMiniAppGeolocation, v -> state.blockMiniAppGeolocation = v, persistAndRefresh, true);
+                    () -> state.blockMiniAppGeolocation, v -> { if (v) ensureMasterEnabled.run(); state.blockMiniAppGeolocation = v; }, persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, telemetryCard,
                     Translator.get(Keys.PrivacyShieldBypassEmulator),
                     Translator.get(Keys.PrivacyShieldBypassEmulatorDesc),
-                    () -> state.bypassEmulatorCheck, v -> state.bypassEmulatorCheck = v, persistAndRefresh, true);
+                    () -> state.bypassEmulatorCheck, v -> { if (v) ensureMasterEnabled.run(); state.bypassEmulatorCheck = v; }, persistAndRefresh, true);
             content.addView(telemetryCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // 3. Camera & Contacts Privacy
@@ -97,23 +103,23 @@ final class PrivacyShieldSheet {
             UiSheetComponents.addToggleRow(activity, p, null, rtl, cameraCard,
                     Translator.get(Keys.PrivacyShieldGalleryCameraOnTap),
                     Translator.get(Keys.PrivacyShieldGalleryCameraOnTapDesc),
-                    () -> state.galleryCameraOnTap, v -> state.galleryCameraOnTap = v, persistAndRefresh, true);
+                    () -> state.galleryCameraOnTap, v -> { if (v) ensureMasterEnabled.run(); state.galleryCameraOnTap = v; }, persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, cameraCard,
                     Translator.get(Keys.PrivacyShieldHideCameraTile),
                     Translator.get(Keys.PrivacyShieldHideCameraTileDesc),
-                    () -> state.hideGalleryCameraTile, v -> state.hideGalleryCameraTile = v, persistAndRefresh, true);
+                    () -> state.hideGalleryCameraTile, v -> { if (v) ensureMasterEnabled.run(); state.hideGalleryCameraTile = v; }, persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, cameraCard,
                     Translator.get(Keys.PrivacyShieldCameraRearLens),
                     Translator.get(Keys.PrivacyShieldCameraRearLensDesc),
-                    () -> state.cameraRearLensDefault, v -> state.cameraRearLensDefault = v, persistAndRefresh, true);
+                    () -> state.cameraRearLensDefault, v -> { if (v) ensureMasterEnabled.run(); state.cameraRearLensDefault = v; }, persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, cameraCard,
                     Translator.get(Keys.PrivacyShieldDontShareNumber),
                     Translator.get(Keys.PrivacyShieldDontShareNumberDesc),
-                    () -> state.dontShareNumberByDefault, v -> state.dontShareNumberByDefault = v, persistAndRefresh, true);
+                    () -> state.dontShareNumberByDefault, v -> { if (v) ensureMasterEnabled.run(); state.dontShareNumberByDefault = v; }, persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, cameraCard,
                     Translator.get(Keys.PrivacyShieldDontNotifyContacts),
                     Translator.get(Keys.PrivacyShieldDontNotifyContactsDesc),
-                    () -> state.dontNotifyContactsOnJoin, v -> state.dontNotifyContactsOnJoin = v, persistAndRefresh, true);
+                    () -> state.dontNotifyContactsOnJoin, v -> { if (v) ensureMasterEnabled.run(); state.dontNotifyContactsOnJoin = v; }, persistAndRefresh, true);
             content.addView(cameraCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // 4. Drafts, Search & Secret Chat Guards
@@ -123,19 +129,19 @@ final class PrivacyShieldSheet {
             UiSheetComponents.addToggleRow(activity, p, null, rtl, draftsCard,
                     Translator.get(Keys.PrivacyShieldDisableDraftPreviews),
                     Translator.get(Keys.PrivacyShieldDisableDraftPreviewsDesc),
-                    () -> state.disableDraftLinkPreviews, v -> state.disableDraftLinkPreviews = v, persistAndRefresh, true);
+                    () -> state.disableDraftLinkPreviews, v -> { if (v) ensureMasterEnabled.run(); state.disableDraftLinkPreviews = v; }, persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, draftsCard,
                     Translator.get(Keys.PrivacyShieldKeepDraftsLocal),
                     Translator.get(Keys.PrivacyShieldKeepDraftsLocalDesc),
-                    () -> state.keepDraftsLocal, v -> state.keepDraftsLocal = v, persistAndRefresh, true);
+                    () -> state.keepDraftsLocal, v -> { if (v) ensureMasterEnabled.run(); state.keepDraftsLocal = v; }, persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, draftsCard,
                     Translator.get(Keys.PrivacyShieldLocalOnlySearch),
                     Translator.get(Keys.PrivacyShieldLocalOnlySearchDesc),
-                    () -> state.localOnlySearch, v -> state.localOnlySearch = v, persistAndRefresh, true);
+                    () -> state.localOnlySearch, v -> { if (v) ensureMasterEnabled.run(); state.localOnlySearch = v; }, persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, draftsCard,
                     Translator.get(Keys.PrivacyShieldDisableSecretChats),
                     Translator.get(Keys.PrivacyShieldDisableSecretChatsDesc),
-                    () -> state.disableIncomingSecretChats, v -> state.disableIncomingSecretChats = v, persistAndRefresh, true);
+                    () -> state.disableIncomingSecretChats, v -> { if (v) ensureMasterEnabled.run(); state.disableIncomingSecretChats = v; }, persistAndRefresh, true);
             content.addView(draftsCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // 5. Device, Power-Off Accounts & Duress Safety
@@ -145,11 +151,11 @@ final class PrivacyShieldSheet {
             UiSheetComponents.addToggleRow(activity, p, null, rtl, safetyCard,
                     Translator.get(Keys.PrivacyShieldInstantLock),
                     Translator.get(Keys.PrivacyShieldInstantLockDesc),
-                    () -> state.instantPasscodeLock, v -> state.instantPasscodeLock = v, persistAndRefresh, true);
+                    () -> state.instantPasscodeLock, v -> { if (v) ensureMasterEnabled.run(); state.instantPasscodeLock = v; }, persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, safetyCard,
                     Translator.get(Keys.PrivacyShieldReceiveOnly),
                     Translator.get(Keys.PrivacyShieldReceiveOnlyDesc),
-                    () -> state.receiveOnlyMode, v -> state.receiveOnlyMode = v, persistAndRefresh, true);
+                    () -> state.receiveOnlyMode, v -> { if (v) ensureMasterEnabled.run(); state.receiveOnlyMode = v; }, persistAndRefresh, true);
 
             // Power-off accounts (per-slot pause toggles 1..4)
             safetyCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -168,7 +174,10 @@ final class PrivacyShieldSheet {
                         Translator.get(Keys.PrivacyShieldAccountSlot, String.valueOf(slot + 1)),
                         null,
                         () -> (state.pausedAccountMask & (1 << accountSlot)) != 0,
-                        v -> PrivacyShieldConfig.setAccountPaused(state, accountSlot, v),
+                        v -> {
+                            if (v) ensureMasterEnabled.run();
+                            PrivacyShieldConfig.setAccountPaused(state, accountSlot, v);
+                        },
                         persistAndRefresh, true);
             }
 
@@ -179,7 +188,12 @@ final class PrivacyShieldSheet {
                     Translator.get(Keys.PrivacyShieldDuressPinBtn)
                             + (state.duressPinHash != null && !state.duressPinHash.isEmpty() ? " ✓" : ""),
                     UiSheetComponents.BUTTON_SECONDARY);
-            duressBtn.setOnClickListener(v -> showDuressPinDialog(activity, state, duressBtn, persistAndRefresh));
+            duressBtn.setOnClickListener(v -> showDuressPinDialog(activity, sheet, state, duressBtn, () -> {
+                if (state.duressPinHash != null && !state.duressPinHash.isEmpty()) {
+                    ensureMasterEnabled.run();
+                }
+                persistAndRefresh.run();
+            }));
             LinearLayout.LayoutParams dLp = UiSheetComponents.matchWrap();
             dLp.setMargins(pad, UiSheetComponents.dp(activity, 10), pad, pad);
             safetyCard.addView(duressBtn, dLp);
@@ -198,6 +212,7 @@ final class PrivacyShieldSheet {
 
     private static void showDuressPinDialog(
             Activity activity,
+            UiBottomSheet sheet,
             PrivacyShieldConfig.State state,
             TextView btn,
             Runnable persistAndRefresh) {
@@ -213,9 +228,7 @@ final class PrivacyShieldSheet {
                     state.duressPinHash = "";
                     persistAndRefresh.run();
                     btn.setText(Translator.get(Keys.PrivacyShieldDuressPinBtn));
-                    Toast.makeText(activity,
-                            Translator.get(Keys.PrivacyShieldDuressPinCleared),
-                            Toast.LENGTH_SHORT).show();
+                    sheet.showToast(Translator.get(Keys.PrivacyShieldDuressPinCleared));
                 })
                 .setNegativeButton(Translator.get(Keys.Cancel), null)
                 .show();
@@ -229,18 +242,14 @@ final class PrivacyShieldSheet {
                         if (hadPin) {
                             confirmClear.run();
                         } else {
-                            Toast.makeText(activity,
-                                    Translator.get(Keys.HiddenChatsPinLengthHint),
-                                    Toast.LENGTH_SHORT).show();
+                            sheet.showToast(Translator.get(Keys.HiddenChatsPinLengthHint));
                         }
                         return;
                     }
                     state.duressPinHash = PrivacyShieldConfig.hashDuressPin(raw);
                     persistAndRefresh.run();
                     btn.setText(Translator.get(Keys.PrivacyShieldDuressPinBtn) + " \u2713");
-                    Toast.makeText(activity,
-                            Translator.get(Keys.PrivacyShieldDuressPinSet),
-                            Toast.LENGTH_SHORT).show();
+                    sheet.showToast(Translator.get(Keys.PrivacyShieldDuressPinSet));
                 })
                 .setNegativeButton(Translator.get(Keys.Cancel), null);
         if (hadPin) {

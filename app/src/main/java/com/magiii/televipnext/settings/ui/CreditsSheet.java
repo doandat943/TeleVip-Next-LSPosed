@@ -79,6 +79,10 @@ public final class CreditsSheet {
     }
 
     public static void show(Context ctx, Runnable onSettingsChanged) {
+        show(ctx, onSettingsChanged, null);
+    }
+
+    public static void show(Context ctx, Runnable onSettingsChanged, String initialDestination) {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
 
@@ -217,6 +221,26 @@ public final class CreditsSheet {
 
             rebuildRootHolder[0].run();
             sheet.present(light);
+            if (initialDestination != null && !initialDestination.isEmpty()) {
+                mainHandler.post(() -> {
+                    if (!dialog.isShowing() || activity.isFinishing()) return;
+                    if (Keys.Language.equals(initialDestination)) {
+                        pushLanguagePage(activity, sheet, p, mediumTf, onSettingsChanged, rebuildRootHolder[0]);
+                    } else if (Keys.SupportedClientsTitle.equals(initialDestination)) {
+                        SupportedClientsSheet.pushInto(
+                                activity, sheet, p, mediumTf, boldTf,
+                                mainHandler, toastView, hideToastHolder);
+                    } else if (Keys.BugReportTitle.equals(initialDestination)) {
+                        BugReportSheet.pushInto(
+                                activity, sheet, p, mediumTf, supportBot,
+                                mainHandler, toastView, hideToastHolder);
+                    } else if (Keys.CreditsContributors.equals(initialDestination)) {
+                        ContributorsSheet.pushInto(
+                                activity, sheet, p, mediumTf, boldTf,
+                                contributorMeta, specialThanks);
+                    }
+                });
+            }
         } catch (Throwable t) {
             Logger.e(t);
         }

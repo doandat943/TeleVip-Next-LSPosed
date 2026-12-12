@@ -605,14 +605,14 @@ final class SettingsSearchOverlayController {
         String trimmed = query != null ? query.trim() : "";
         if (trimmed.isEmpty()) {
             searchResultsContainer.addView(buildSearchEmptyState(
-                    p, Translator.get(Keys.SearchSettingsHint)));
+                    p, Translator.get(Keys.SearchSettingsHint), true));
             return;
         }
 
         List<SettingsSearchIndex.Entry> hits = SettingsSearchIndex.search(searchEntries, trimmed);
         if (hits.isEmpty()) {
             searchResultsContainer.addView(buildSearchEmptyState(
-                    p, Translator.get(Keys.SearchNoResults)));
+                    p, Translator.get(Keys.SearchNoResults), false));
             return;
         }
 
@@ -630,12 +630,13 @@ final class SettingsSearchOverlayController {
         searchResultsContainer.addView(card, cardLp);
     }
 
-    private LinearLayout buildSearchEmptyState(UiDesign.Palette p, String message) {
+    private LinearLayout buildSearchEmptyState(UiDesign.Palette p, String message, boolean showQuickChips) {
         Context ctx = host.getContext();
+        boolean isRtl = host.isRtl();
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER);
-        box.setPadding(dp(28), dp(52), dp(28), dp(24));
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(dp(24), showQuickChips ? dp(36) : dp(52), dp(24), dp(24));
 
         ImageView iv = new ImageView(ctx);
         iv.setImageDrawable(UiDesign.UiIcons.searchIcon(p.textMuted));
@@ -650,6 +651,62 @@ final class SettingsSearchOverlayController {
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
         tv.setGravity(Gravity.CENTER);
         box.addView(tv);
+
+        if (showQuickChips) {
+            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            TextView capTv = new TextView(ctx);
+            capTv.setText(Translator.get(Keys.SearchPopularLabel));
+            capTv.setTextColor(p.textMuted);
+            capTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            capTv.setTypeface(mediumTf);
+            capTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
+            capTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams capLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            capLp.topMargin = dp(22);
+            capLp.bottomMargin = dp(10);
+            box.addView(capTv, capLp);
+
+            FilterKeywordChips.WrapChipGroup chipGroup = new FilterKeywordChips.WrapChipGroup(ctx, 8f, 8f, isRtl);
+            String[] popularKeys = {
+                    Keys.GhostModeSettings,
+                    Keys.ShowDeletedMessages,
+                    Keys.AiPlatform,
+                    Keys.TranslatorProvider,
+                    Keys.HiddenChatsVault,
+                    Keys.PrivacyShield,
+                    Keys.LiquidGlassSettings,
+                    Keys.SettingsBackupTitle
+            };
+            float chipRadius = dp(14);
+            for (String key : popularKeys) {
+                final String label = Translator.get(key);
+                if (label.isEmpty()) continue;
+                TextView chip = new TextView(ctx);
+                chip.setText(label);
+                chip.setTextColor(p.tokens.accentText);
+                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                chip.setTypeface(mediumTf);
+                chip.setSingleLine(true);
+                chip.setEllipsize(TextUtils.TruncateAt.END);
+                chip.setPadding(dp(12), dp(7), dp(12), dp(7));
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(p.accentSoft);
+                bg.setCornerRadius(chipRadius);
+                chip.setBackground(bg);
+                chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipRadius));
+                UiDesign.attachPressScale(chip);
+                chip.setOnClickListener(v -> {
+                    if (searchInput != null) {
+                        searchInput.setText(label);
+                        searchInput.setSelection(label.length());
+                    }
+                });
+                chipGroup.addView(chip);
+            }
+            box.addView(chipGroup, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
         return box;
     }
 

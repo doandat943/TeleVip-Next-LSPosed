@@ -35,6 +35,7 @@ final class PlaybackSheet {
             LinearLayout optionsCard = UiSheetComponents.createCard(activity, p);
             LinearLayout skipCard = UiSheetComponents.createCard(activity, p);
 
+            final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             Runnable persist = () -> {
                 PlaybackConfig.save(state);
                 float alpha = state.enabled ? 1.0f : 0.55f;
@@ -42,8 +43,14 @@ final class PlaybackSheet {
                 skipCard.setAlpha(alpha);
                 if (onChanged != null) onChanged.run();
             };
+            Runnable ensureMasterEnabled = () -> {
+                if (!state.enabled) {
+                    state.enabled = true;
+                    if (masterSwRef[0] != null) masterSwRef[0].setChecked(true, true);
+                }
+            };
 
-            UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
+            masterSwRef[0] = UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
                     Translator.get(Keys.PlaybackPack), null,
                     () -> state.enabled, v -> state.enabled = v, persist, false);
             UiSheetComponents.addCardHint(activity, p, rtl, masterCard,
@@ -55,31 +62,31 @@ final class PlaybackSheet {
                     Color.rgb(255, 77, 126), UiDesign.ICON_MEDIA));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.PlaybackVoiceOneAtATime), Translator.get(Keys.PlaybackVoiceOneAtATimeDesc),
-                    () -> state.voicePlayOneAtATime, v -> state.voicePlayOneAtATime = v, persist, true);
+                    () -> state.voicePlayOneAtATime, v -> { if (v) ensureMasterEnabled.run(); state.voicePlayOneAtATime = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.PlaybackVoiceQuietLocked), Translator.get(Keys.PlaybackVoiceQuietLockedDesc),
-                    () -> state.keepVoiceQuietWhileLocked, v -> state.keepVoiceQuietWhileLocked = v, persist, true);
+                    () -> state.keepVoiceQuietWhileLocked, v -> { if (v) ensureMasterEnabled.run(); state.keepVoiceQuietWhileLocked = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.PlaybackStartVideosMuted), Translator.get(Keys.PlaybackStartVideosMutedDesc),
-                    () -> state.startVideosMuted, v -> state.startVideosMuted = v, persist, true);
+                    () -> state.startVideosMuted, v -> { if (v) ensureMasterEnabled.run(); state.startVideosMuted = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.PlaybackVolumeKeysKeepMuted), Translator.get(Keys.PlaybackVolumeKeysKeepMutedDesc),
-                    () -> state.keepVideosMutedOnVolumeKeys, v -> state.keepVideosMutedOnVolumeKeys = v, persist, true);
+                    () -> state.keepVideosMutedOnVolumeKeys, v -> { if (v) ensureMasterEnabled.run(); state.keepVideosMutedOnVolumeKeys = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.PlaybackVoiceFullPlayer), Translator.get(Keys.PlaybackVoiceFullPlayerDesc),
-                    () -> state.voiceInFullMusicPlayer, v -> state.voiceInFullMusicPlayer = v, persist, true);
+                    () -> state.voiceInFullMusicPlayer, v -> { if (v) ensureMasterEnabled.run(); state.voiceInFullMusicPlayer = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.PlaybackBestQualityMedia), Translator.get(Keys.PlaybackBestQualityMediaDesc),
-                    () -> state.sendBestQualityMedia, v -> state.sendBestQualityMedia = v, persist, true);
+                    () -> state.sendBestQualityMedia, v -> { if (v) ensureMasterEnabled.run(); state.sendBestQualityMedia = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.PlaybackSequentialDownloads), Translator.get(Keys.PlaybackSequentialDownloadsDesc),
-                    () -> state.sequentialDownloadQueue, v -> state.sequentialDownloadQueue = v, persist, true);
+                    () -> state.sequentialDownloadQueue, v -> { if (v) ensureMasterEnabled.run(); state.sequentialDownloadQueue = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.PlaybackDataSaverHold), Translator.get(Keys.PlaybackDataSaverHoldDesc),
-                    () -> state.holdAutoDownloadOnDataSaver, v -> state.holdAutoDownloadOnDataSaver = v, persist, true);
+                    () -> state.holdAutoDownloadOnDataSaver, v -> { if (v) ensureMasterEnabled.run(); state.holdAutoDownloadOnDataSaver = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.PlaybackLyricsLookup), Translator.get(Keys.PlaybackLyricsLookupDesc),
-                    () -> state.enableLyricsLookup, v -> state.enableLyricsLookup = v, persist, true);
+                    () -> state.enableLyricsLookup, v -> { if (v) ensureMasterEnabled.run(); state.enableLyricsLookup = v; }, persist, true);
             content.addView(optionsCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // Double-Tap Video Skip Duration Segmented Picker
@@ -100,6 +107,7 @@ final class PlaybackSheet {
                     idx -> {
                         if (idx >= 0 && idx < PlaybackConfig.SKIP_SECOND_OPTIONS.length) {
                             state.doubleTapSkipSeconds = PlaybackConfig.SKIP_SECOND_OPTIONS[idx];
+                            ensureMasterEnabled.run();
                             persist.run();
                             if (syncChips[0] != null) syncChips[0].run();
                         }

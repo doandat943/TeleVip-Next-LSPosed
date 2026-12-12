@@ -66,6 +66,7 @@ final class CleanLinksSheet {
             LinearLayout optionsCard = UiSheetComponents.createCard(activity, p);
             LinearLayout clearUrlsCard = UiSheetComponents.createCard(activity, p);
 
+            final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             Runnable persistAndRefresh = () -> {
                 CleanLinksConfig.save(state);
                 float alpha = state.enabled ? 1.0f : 0.55f;
@@ -73,9 +74,15 @@ final class CleanLinksSheet {
                 clearUrlsCard.setAlpha(alpha);
                 if (onChanged != null) onChanged.run();
             };
+            Runnable ensureMasterEnabled = () -> {
+                if (!state.enabled) {
+                    state.enabled = true;
+                    if (masterSwRef[0] != null) masterSwRef[0].setChecked(true, true);
+                }
+            };
 
             // 1. Master Toggle Card
-            UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, toggleCard,
+            masterSwRef[0] = UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, toggleCard,
                     Translator.get(Keys.CleanTrackingLinks), null,
                     () -> state.enabled, v -> state.enabled = v, persistAndRefresh, false);
             UiSheetComponents.addCardHint(activity, p, rtl, toggleCard,
@@ -89,39 +96,39 @@ final class CleanLinksSheet {
 
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.CleanLinksIncoming), Translator.get(Keys.CleanLinksIncomingDesc),
-                    () -> state.cleanIncomingOpen, v -> state.cleanIncomingOpen = v,
+                    () -> state.cleanIncomingOpen, v -> { if (v) ensureMasterEnabled.run(); state.cleanIncomingOpen = v; },
                     persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.CleanLinksOutgoing), Translator.get(Keys.CleanLinksOutgoingDesc),
-                    () -> state.cleanOutgoingSend, v -> state.cleanOutgoingSend = v,
+                    () -> state.cleanOutgoingSend, v -> { if (v) ensureMasterEnabled.run(); state.cleanOutgoingSend = v; },
                     persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.CleanLinksUnwrapRedirects), Translator.get(Keys.CleanLinksUnwrapRedirectsDesc),
-                    () -> state.unwrapRedirects, v -> state.unwrapRedirects = v,
+                    () -> state.unwrapRedirects, v -> { if (v) ensureMasterEnabled.run(); state.unwrapRedirects = v; },
                     persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.CleanLinksSafePreview), Translator.get(Keys.CleanLinksSafePreviewDesc),
-                    () -> state.safeLinkPreview, v -> state.safeLinkPreview = v,
+                    () -> state.safeLinkPreview, v -> { if (v) ensureMasterEnabled.run(); state.safeLinkPreview = v; },
                     persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.CleanLinksClipboard), Translator.get(Keys.CleanLinksClipboardDesc),
-                    () -> state.cleanClipboardCopy, v -> state.cleanClipboardCopy = v,
+                    () -> state.cleanClipboardCopy, v -> { if (v) ensureMasterEnabled.run(); state.cleanClipboardCopy = v; },
                     persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.CleanLinksPaste), Translator.get(Keys.CleanLinksPasteDesc),
-                    () -> state.cleanOnPaste, v -> state.cleanOnPaste = v,
+                    () -> state.cleanOnPaste, v -> { if (v) ensureMasterEnabled.run(); state.cleanOnPaste = v; },
                     persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.CleanLinksOpenExternal), Translator.get(Keys.CleanLinksOpenExternalDesc),
-                    () -> state.openLinksExternally, v -> state.openLinksExternally = v,
+                    () -> state.openLinksExternally, v -> { if (v) ensureMasterEnabled.run(); state.openLinksExternally = v; },
                     persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.CleanLinksNoAutoSignIn), Translator.get(Keys.CleanLinksNoAutoSignInDesc),
-                    () -> state.noTelegramAutoSignIn, v -> state.noTelegramAutoSignIn = v,
+                    () -> state.noTelegramAutoSignIn, v -> { if (v) ensureMasterEnabled.run(); state.noTelegramAutoSignIn = v; },
                     persistAndRefresh, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.CleanLinksFixPreviews), Translator.get(Keys.CleanLinksFixPreviewsDesc),
-                    () -> state.fixLinkPreviews, v -> state.fixLinkPreviews = v,
+                    () -> state.fixLinkPreviews, v -> { if (v) ensureMasterEnabled.run(); state.fixLinkPreviews = v; },
                     persistAndRefresh, true);
 
             TextView editRulesBtn = UiSheetComponents.createActionButton(

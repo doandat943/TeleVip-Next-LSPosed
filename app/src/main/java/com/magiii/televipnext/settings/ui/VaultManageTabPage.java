@@ -12,7 +12,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.core.config.VaultAccountStateBridge;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
@@ -713,8 +712,6 @@ final class VaultManageTabPage {
                 if (!dismissed.get()) {
                     UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, finalMsg);
                     if (onImported != null) onImported.run();
-                } else if (!activity.isFinishing()) {
-                    Toast.makeText(activity, finalMsg, Toast.LENGTH_SHORT).show();
                 }
                 if (suggestRestart && !activity.isFinishing()) {
                     new UiDialog.Builder(activity)
@@ -749,8 +746,6 @@ final class VaultManageTabPage {
             if (!dismissed.get()) {
                 UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
                 if (onSuccess != null) onSuccess.run();
-            } else if (!activity.isFinishing()) {
-                Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show();
             }
         });
     }

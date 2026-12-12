@@ -146,6 +146,7 @@ final class PeerBadgesSheet {
 
             final List<View> subRows = new ArrayList<>();
             final List<UiDesign.PillSwitchView> subSwitches = new ArrayList<>();
+            final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
 
             final java.util.function.Consumer<Boolean> syncUi = notify -> {
                 PeerBadgesConfig.Config cfg = PeerBadgesConfig.load();
@@ -158,13 +159,6 @@ final class PeerBadgesSheet {
                 supplementalCard.setAlpha(activeAlpha);
                 profileOnlyCard.setAlpha(activeAlpha);
 
-                for (View r : subRows) {
-                    r.setEnabled(enabled);
-                }
-                for (UiDesign.PillSwitchView sw : subSwitches) {
-                    sw.setEnabled(enabled);
-                }
-
                 for (PreviewPillHolder h : previewPills) {
                     boolean active = enabled && cfg.isBadgeEnabled(h.kind);
                     h.update(p, active, enabled);
@@ -172,17 +166,23 @@ final class PeerBadgesSheet {
                 if (notify && onChanged != null) onChanged.run();
             };
             Runnable refreshAll = () -> syncUi.accept(true);
+            Runnable ensureMasterEnabled = () -> {
+                if (!PeerBadgesConfig.isEnabled()) {
+                    PeerBadgesConfig.setEnabled(true);
+                    if (masterSwRef[0] != null) masterSwRef[0].setChecked(true, true);
+                }
+            };
 
-            addToggleRow(activity, p, rtl, masterCard, Keys.PeerBadges, null,
+            masterSwRef[0] = addToggleRow(activity, p, rtl, masterCard, Keys.PeerBadges, null,
                     PeerBadgesConfig::isEnabled, PeerBadgesConfig::setEnabled, refreshAll, false, null, null);
 
             addToggleRow(activity, p, rtl, surfacesCard, Keys.PeerBadgesSurfaceAvatar, null,
                     () -> PeerBadgesConfig.isSurfaceEnabled(PeerBadgesConfig.SURFACE_AVATAR),
-                    v -> PeerBadgesConfig.setSurfaceEnabled(PeerBadgesConfig.SURFACE_AVATAR, v),
+                    v -> { if (v) ensureMasterEnabled.run(); PeerBadgesConfig.setSurfaceEnabled(PeerBadgesConfig.SURFACE_AVATAR, v); },
                     refreshAll, true, subRows, subSwitches);
             addToggleRow(activity, p, rtl, surfacesCard, Keys.PeerBadgesSurfaceProfile, null,
                     () -> PeerBadgesConfig.isSurfaceEnabled(PeerBadgesConfig.SURFACE_PROFILE),
-                    v -> PeerBadgesConfig.setSurfaceEnabled(PeerBadgesConfig.SURFACE_PROFILE, v),
+                    v -> { if (v) ensureMasterEnabled.run(); PeerBadgesConfig.setSurfaceEnabled(PeerBadgesConfig.SURFACE_PROFILE, v); },
                     refreshAll, true, subRows, subSwitches);
 
             for (PeerBadgeKind k : PeerBadgeKind.values()) {
@@ -193,7 +193,7 @@ final class PeerBadgesSheet {
                                 : (k.layer == Layer.INTRINSIC ? intrinsicCard : supplementalCard));
                 addToggleRow(activity, p, rtl, targetCard, k.settingsTitleKey, k,
                         () -> PeerBadgesConfig.isBadgeEnabled(k),
-                        v -> PeerBadgesConfig.setBadgeEnabled(k, v),
+                        v -> { if (v) ensureMasterEnabled.run(); PeerBadgesConfig.setBadgeEnabled(k, v); },
                         refreshAll, true, subRows, subSwitches);
             }
 
@@ -293,7 +293,7 @@ final class PeerBadgesSheet {
         return new PreviewPillHolder(kind, root, bg, icon, tv);
     }
 
-    private static void addToggleRow(
+    private static UiDesign.PillSwitchView addToggleRow(
             Activity activity,
             UiDesign.Palette p,
             boolean rtl,
@@ -370,7 +370,6 @@ final class PeerBadgesSheet {
         row.addView(sw, swLp);
 
         Runnable toggle = () -> {
-            if (!row.isEnabled()) return;
             boolean next = !sw.isChecked();
             sw.setChecked(next, true);
             sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -382,6 +381,7 @@ final class PeerBadgesSheet {
         if (subRowsOut != null) subRowsOut.add(row);
         if (subSwitchesOut != null) subSwitchesOut.add(sw);
         card.addView(row);
+        return sw;
     }
 
     /** Crisp circular or bare vector icon view using {@link PeerBadges#drawBadgeGlyph}. */

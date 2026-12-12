@@ -19,7 +19,6 @@ import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.notes.ChatNotesHooks;
@@ -348,7 +347,7 @@ final class ChatNotesSheet {
                 try {
                     ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
                     if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("private_note", note.noteText));
-                    Toast.makeText(activity, Translator.get(Keys.ChatNoteCopied), Toast.LENGTH_SHORT).show();
+                    sheet.showToast(Translator.get(Keys.ChatNoteCopied));
                 } catch (Throwable ignored) {}
             });
             footer.addView(copyAction);

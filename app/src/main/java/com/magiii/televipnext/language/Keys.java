@@ -1912,4 +1912,9 @@ public class Keys {
     public static final String MenuHubCustomize = "MenuHubCustomize";
     public static final String MenuHubSummaryHub = "MenuHubSummaryHub";
     public static final String MenuHubSummaryFlat = "MenuHubSummaryFlat";
+    public static final String MenuHubPinHint = "MenuHubPinHint";
+    public static final String MenuHubPinnedToast = "MenuHubPinnedToast";
+    public static final String MenuHubUnpinnedToast = "MenuHubUnpinnedToast";
+    public static final String RestartPendingBanner = "RestartPendingBanner";
+    public static final String SearchPopularLabel = "SearchPopularLabel";
 }
