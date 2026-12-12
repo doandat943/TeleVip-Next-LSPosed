@@ -6,11 +6,21 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.media.AudioAttributes;
+import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.SeekBar;
+import android.widget.TextView;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -24,8 +34,11 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.settings.ui.UiDialog;
+import com.magiii.televipnext.settings.ui.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -39,6 +52,7 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -514,12 +528,14 @@ public final class ConfirmSendingHooks {
             return;
         }
 
+        String previewAudioPath = (kind == ConfirmSendingConfig.KIND_VOICE) ? tempFilePath : null;
         Runnable cleanupOnCancel = () -> cleanupTempCacheFileIfSafe(activity, tempFilePath);
         showUiConfirmedPrompt(
                 activity,
                 kind,
                 peerId,
                 durationText,
+                previewAudioPath,
                 () -> replaySendMessage(smhInstance, sendMethod, sendParams),
                 cleanupOnCancel);
     }
@@ -531,39 +547,371 @@ public final class ConfirmSendingHooks {
             String durationText,
             Runnable onConfirm,
             Runnable onCancel) {
+        showUiConfirmedPrompt(activity, kind, peerId, durationText, null, onConfirm, onCancel);
+    }
+
+    private static void showUiConfirmedPrompt(
+            Activity activity,
+            int kind,
+            long peerId,
+            String durationText,
+            String previewAudioPath,
+            Runnable onConfirm,
+            Runnable onCancel) {
         String title = Translator.get(Keys.ConfirmBeforeSending);
         String recipientName = resolveRecipientDisplayName(peerId);
         String message = buildSendPromptMessage(kind, recipientName, durationText);
 
+        VoicePreviewController voicePreview = (kind == ConfirmSendingConfig.KIND_VOICE
+                && canPreviewAudioFile(previewAudioPath))
+                ? VoicePreviewController.tryCreate(activity, previewAudioPath, durationText, message)
+                : null;
+        Runnable releaseVoice = voicePreview != null ? voicePreview::release : () -> {};
+
         AtomicBoolean confirmed = new AtomicBoolean(false);
         AtomicBoolean cancelled = new AtomicBoolean(false);
         Runnable runCancelOnce = () -> {
+            releaseVoice.run();
             if (!confirmed.get() && cancelled.compareAndSet(false, true) && onCancel != null) {
                 onCancel.run();
             }
         };
 
-        Dialog dialog = new UiDialog.Builder(activity)
-                .setTitle(title)
-                .setMessage(message)
+        UiDialog.Builder builder = new UiDialog.Builder(activity)
+                .setTitle(title);
+        if (voicePreview != null) {
+            builder.setMessage(null).setView(voicePreview.rootView);
+        } else {
+            builder.setMessage(message);
+        }
+        Dialog dialog = builder
                 .setNegativeButton(Translator.get(Keys.Cancel), runCancelOnce)
                 .setPositiveButton(Translator.get(Keys.ConfirmSendAction), () -> {
-                    if (confirmed.compareAndSet(false, true) && onConfirm != null) {
-                        onConfirm.run();
+                    if (confirmed.compareAndSet(false, true)) {
+                        releaseVoice.run();
+                        if (onConfirm != null) {
+                            onConfirm.run();
+                        }
                     }
                 })
                 .show();
 
         if (dialog != null) {
             // Post dismiss cleanup so positiveAction (which runs right after dialog.dismiss()
-            // in UiDialog) always sets confirmed=true first, even on synchronous dismiss dispatch.
-            Runnable postCancelOnce = onCancel != null
-                    ? () -> MainHandlerHolder.INSTANCE.post(runCancelOnce)
-                    : null;
-            trackActiveDialog(dialog, postCancelOnce);
-        } else if (onConfirm != null) {
-            // Fail-open if dialog construction failed so the user's message is not silently dropped.
-            onConfirm.run();
+            // in UiDialog) always sets confirmed=true first, even on synchronous dismiss dispatch,
+            // while releasing MediaPlayer synchronously before Send or file cleanup touches the file.
+            Runnable dismissHook = () -> {
+                releaseVoice.run();
+                if (onCancel != null) {
+                    MainHandlerHolder.INSTANCE.post(runCancelOnce);
+                }
+            };
+            trackActiveDialog(dialog, dismissHook);
+        } else {
+            releaseVoice.run();
+            if (onConfirm != null) {
+                // Fail-open if dialog construction failed so the user's message is not silently dropped.
+                onConfirm.run();
+            }
+        }
+    }
+
+    static boolean canPreviewAudioFile(String path) {
+        if (path == null || path.trim().isEmpty()) return false;
+        try {
+            File f = new File(path);
+            return f.isFile() && f.length() > 0L;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    static String formatPlaybackTimeMs(int ms) {
+        int totalSec = Math.max(0, ms) / 1000;
+        int minutes = totalSec / 60;
+        int seconds = totalSec % 60;
+        return String.format(Locale.US, "%d:%02d", minutes, seconds);
+    }
+
+    private static final class VoicePreviewController {
+        final View rootView;
+        private final MediaPlayer mediaPlayer;
+        private final TextView playBtn;
+        private final SeekBar seekBar;
+        private final TextView timeView;
+        private final AtomicBoolean released = new AtomicBoolean(false);
+        private boolean prepared;
+        private boolean failed;
+        private boolean playWhenPrepared;
+        private boolean userSeeking;
+        private int durationMs;
+        private final String fallbackTotalText;
+
+        private final Runnable progressTicker = new Runnable() {
+            @Override
+            public void run() {
+                if (released.get() || failed || !prepared) return;
+                try {
+                    if (mediaPlayer.isPlaying()) {
+                        int pos = Math.max(0, mediaPlayer.getCurrentPosition());
+                        if (!userSeeking) {
+                            seekBar.setProgress(Math.min(pos, Math.max(0, durationMs)));
+                            updateTimeLabel(pos);
+                        }
+                        MainHandlerHolder.INSTANCE.postDelayed(this, 100L);
+                    }
+                } catch (Throwable ignored) {}
+            }
+        };
+
+        private VoicePreviewController(
+                View rootView,
+                MediaPlayer mediaPlayer,
+                TextView playBtn,
+                SeekBar seekBar,
+                TextView timeView,
+                String fallbackTotalText) {
+            this.rootView = rootView;
+            this.mediaPlayer = mediaPlayer;
+            this.playBtn = playBtn;
+            this.seekBar = seekBar;
+            this.timeView = timeView;
+            this.fallbackTotalText = (fallbackTotalText != null && !fallbackTotalText.trim().isEmpty())
+                    ? fallbackTotalText.trim()
+                    : "0:00";
+        }
+
+        static VoicePreviewController tryCreate(
+                Activity activity,
+                String audioPath,
+                String durationText,
+                String promptMessage) {
+            MediaPlayer mp = null;
+            try {
+                mp = new MediaPlayer();
+                mp.setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build());
+                mp.setDataSource(audioPath);
+            } catch (Throwable t) {
+                if (mp != null) {
+                    try { mp.release(); } catch (Throwable ignored) {}
+                }
+                Logger.w("Voice preview setup skipped: " + t.getMessage());
+                return null;
+            }
+
+            UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
+            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            boolean rtl = Translator.isRtl();
+
+            LinearLayout container = new LinearLayout(activity);
+            container.setOrientation(LinearLayout.VERTICAL);
+
+            TextView msgTv = new TextView(activity);
+            msgTv.setText(promptMessage);
+            msgTv.setTextColor(p.textSecondary);
+            msgTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+            msgTv.setLineSpacing(UiSheetComponents.dp(activity, 3), 1.0f);
+            msgTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            msgTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams msgLp = UiSheetComponents.matchWrap();
+            msgLp.bottomMargin = UiSheetComponents.dp(activity, 12);
+            container.addView(msgTv, msgLp);
+
+            LinearLayout card = new LinearLayout(activity);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackground(UiDesign.createInsetSurfaceDrawable(p, UiSheetComponents.dp(activity, 14)));
+            int padH = UiSheetComponents.dp(activity, 12);
+            int padV = UiSheetComponents.dp(activity, 10);
+            card.setPadding(padH, padV, padH, padV);
+
+            TextView header = new TextView(activity);
+            header.setText(Translator.get(Keys.ConfirmSendVoicePreview));
+            header.setTextColor(p.textMuted);
+            header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            header.setTypeface(mediumTf);
+            LinearLayout.LayoutParams hdrLp = UiSheetComponents.matchWrap();
+            hdrLp.bottomMargin = UiSheetComponents.dp(activity, 6);
+            card.addView(header, hdrLp);
+
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView playBtn = new TextView(activity);
+            playBtn.setText(Translator.get(Keys.DeletedMediaPlay));
+            playBtn.setTextColor(p.tokens.onAccentText);
+            playBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            playBtn.setTypeface(mediumTf);
+            playBtn.setGravity(Gravity.CENTER);
+            playBtn.setSingleLine(true);
+            playBtn.setMinWidth(UiSheetComponents.dp(activity, 66));
+            int btnPadH = UiSheetComponents.dp(activity, 12);
+            playBtn.setPadding(btnPadH, 0, btnPadH, 0);
+            float btnRadius = UiSheetComponents.dp(activity, 16);
+            GradientDrawable playBg = new GradientDrawable();
+            playBg.setColor(p.accentBlue);
+            playBg.setCornerRadius(btnRadius);
+            playBtn.setBackground(playBg);
+            playBtn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, btnRadius));
+            UiDesign.attachPressScale(playBtn);
+            row.addView(playBtn, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, UiSheetComponents.dp(activity, 32)));
+
+            SeekBar seekBar = new SeekBar(activity);
+            seekBar.setMax(1000);
+            seekBar.setProgress(0);
+            if (seekBar.getProgressDrawable() != null) {
+                seekBar.getProgressDrawable().setTint(p.accentBlue);
+            }
+            if (seekBar.getThumb() != null) {
+                seekBar.getThumb().setTint(p.accentBlue);
+            }
+            LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            sbLp.leftMargin = UiSheetComponents.dp(activity, 6);
+            sbLp.rightMargin = UiSheetComponents.dp(activity, 6);
+            row.addView(seekBar, sbLp);
+
+            TextView timeTv = new TextView(activity);
+            String totalLabel = (durationText != null && !durationText.trim().isEmpty())
+                    ? durationText.trim()
+                    : "0:00";
+            timeTv.setText("0:00 / " + totalLabel);
+            timeTv.setTextColor(p.textSecondary);
+            timeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            timeTv.setTypeface(mediumTf);
+            timeTv.setSingleLine(true);
+            row.addView(timeTv, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            card.addView(row, UiSheetComponents.matchWrap());
+            container.addView(card, UiSheetComponents.matchWrap());
+
+            VoicePreviewController ctrl = new VoicePreviewController(
+                    container, mp, playBtn, seekBar, timeTv, totalLabel);
+            ctrl.bindListeners(card);
+            try {
+                mp.prepareAsync();
+            } catch (Throwable t) {
+                ctrl.release();
+                return null;
+            }
+            return ctrl;
+        }
+
+        private void bindListeners(View previewCard) {
+            mediaPlayer.setOnPreparedListener(mp -> {
+                if (released.get() || failed) return;
+                prepared = true;
+                durationMs = Math.max(0, mp.getDuration());
+                seekBar.setMax(Math.max(1, durationMs));
+                seekBar.setProgress(0);
+                updateTimeLabel(0);
+                if (playWhenPrepared) {
+                    playWhenPrepared = false;
+                    startPlayback();
+                }
+            });
+
+            mediaPlayer.setOnCompletionListener(mp -> {
+                if (released.get() || failed) return;
+                MainHandlerHolder.INSTANCE.removeCallbacks(progressTicker);
+                try {
+                    mp.seekTo(0);
+                } catch (Throwable ignored) {}
+                seekBar.setProgress(0);
+                updateTimeLabel(0);
+                playBtn.setText(Translator.get(Keys.DeletedMediaPlay));
+            });
+
+            mediaPlayer.setOnErrorListener((mp, what, extra) -> {
+                failed = true;
+                MainHandlerHolder.INSTANCE.removeCallbacks(progressTicker);
+                previewCard.setVisibility(View.GONE);
+                return true;
+            });
+
+            playBtn.setOnClickListener(v -> togglePlayback());
+
+            seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                    if (fromUser && prepared && !failed) {
+                        updateTimeLabel(progress);
+                    }
+                }
+
+                @Override
+                public void onStartTrackingTouch(SeekBar sb) {
+                    userSeeking = true;
+                }
+
+                @Override
+                public void onStopTrackingTouch(SeekBar sb) {
+                    userSeeking = false;
+                    if (prepared && !failed && !released.get()) {
+                        try {
+                            mediaPlayer.seekTo(sb.getProgress());
+                            updateTimeLabel(sb.getProgress());
+                        } catch (Throwable ignored) {}
+                    }
+                }
+            });
+        }
+
+        private void togglePlayback() {
+            if (released.get() || failed) return;
+            if (!prepared) {
+                playWhenPrepared = !playWhenPrepared;
+                playBtn.setText(Translator.get(
+                        playWhenPrepared ? Keys.DeletedMediaPause : Keys.DeletedMediaPlay));
+                return;
+            }
+            try {
+                if (mediaPlayer.isPlaying()) {
+                    mediaPlayer.pause();
+                    MainHandlerHolder.INSTANCE.removeCallbacks(progressTicker);
+                    playBtn.setText(Translator.get(Keys.DeletedMediaPlay));
+                } else {
+                    startPlayback();
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        private void startPlayback() {
+            if (released.get() || failed || !prepared) return;
+            try {
+                if (mediaPlayer.getCurrentPosition() >= Math.max(0, durationMs - 40)) {
+                    mediaPlayer.seekTo(0);
+                }
+                mediaPlayer.start();
+                playBtn.setText(Translator.get(Keys.DeletedMediaPause));
+                MainHandlerHolder.INSTANCE.removeCallbacks(progressTicker);
+                MainHandlerHolder.INSTANCE.post(progressTicker);
+            } catch (Throwable ignored) {}
+        }
+
+        private void updateTimeLabel(int posMs) {
+            String cur = formatPlaybackTimeMs(posMs);
+            String total = durationMs > 0 ? formatPlaybackTimeMs(durationMs) : fallbackTotalText;
+            timeView.setText(cur + " / " + total);
+        }
+
+        void release() {
+            if (!released.compareAndSet(false, true)) return;
+            MainHandlerHolder.INSTANCE.removeCallbacks(progressTicker);
+            try {
+                if (mediaPlayer.isPlaying()) {
+                    mediaPlayer.stop();
+                }
+            } catch (Throwable ignored) {}
+            try {
+                mediaPlayer.release();
+            } catch (Throwable ignored) {}
         }
     }
 

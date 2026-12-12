@@ -367,6 +367,45 @@ final class AiSseParser {
                 }
                 break;
             }
+            case OPENAI_CHAT_COMPLETIONS: {
+                if (root.has("choices") && root.get("choices").isJsonArray()) {
+                    JsonArray choices = root.getAsJsonArray("choices");
+                    if (choices.size() > 0 && choices.get(0).isJsonObject()) {
+                        JsonObject choice = choices.get(0).getAsJsonObject();
+                        JsonObject msg = choice.has("message") && choice.get("message").isJsonObject()
+                                ? choice.getAsJsonObject("message") : null;
+                        if (msg != null) {
+                            String reason = AiProtocolCodec.getStr(msg, "reasoning_content");
+                            if (reason.isEmpty()) {
+                                reason = AiProtocolCodec.getStr(msg, "reasoning");
+                            }
+                            if (!reason.isEmpty()) {
+                                thinking.append(reason);
+                            }
+                            if (msg.has("content") && !msg.get("content").isJsonNull()) {
+                                JsonElement cEl = msg.get("content");
+                                if (cEl.isJsonPrimitive()) {
+                                    text.append(cEl.getAsString());
+                                } else if (cEl.isJsonArray()) {
+                                    for (JsonElement part : cEl.getAsJsonArray()) {
+                                        if (part.isJsonObject()) {
+                                            text.append(AiProtocolCodec.getStr(part.getAsJsonObject(), "text"));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (root.has("usage") && root.get("usage").isJsonObject()) {
+                    JsonObject u = root.getAsJsonObject("usage");
+                    int inTok = AiProtocolCodec.getInt(u, "prompt_tokens");
+                    int outTok = AiProtocolCodec.getInt(u, "completion_tokens");
+                    if (inTok > 0) usage[0] = inTok;
+                    if (outTok > 0) usage[1] = outTok;
+                }
+                break;
+            }
             case OPENAI_RESPONSES:
             default: {
                 if (root.has("output_text") && root.get("output_text").isJsonPrimitive()) {
@@ -538,6 +577,79 @@ final class AiSseParser {
                 if (usageMeta != null) res.add("usageMetadata", usageMeta);
                 return AiProtocolCodec.GSON.toJson(res);
             }
+            case OPENAI_CHAT_COMPLETIONS: {
+                StringBuilder contentAcc = new StringBuilder();
+                StringBuilder thinkAcc = new StringBuilder();
+                JsonObject usageObj = null;
+                Map<Integer, String> tcId = new LinkedHashMap<>();
+                Map<Integer, String> tcName = new LinkedHashMap<>();
+                Map<Integer, StringBuilder> tcArgs = new LinkedHashMap<>();
+                for (JsonObject ev : events) {
+                    if (ev.has("usage") && ev.get("usage").isJsonObject()) {
+                        usageObj = ev.getAsJsonObject("usage").deepCopy();
+                    }
+                    if (!ev.has("choices") || !ev.get("choices").isJsonArray()) continue;
+                    JsonArray choices = ev.getAsJsonArray("choices");
+                    if (choices.size() == 0 || !choices.get(0).isJsonObject()) continue;
+                    JsonObject choice = choices.get(0).getAsJsonObject();
+                    JsonObject delta = choice.has("delta") && choice.get("delta").isJsonObject()
+                            ? choice.getAsJsonObject("delta") : null;
+                    if (delta == null) continue;
+                    String rc = AiProtocolCodec.getStr(delta, "reasoning_content");
+                    if (rc.isEmpty()) rc = AiProtocolCodec.getStr(delta, "reasoning");
+                    if (!rc.isEmpty()) thinkAcc.append(rc);
+                    String c = AiProtocolCodec.getStr(delta, "content");
+                    if (!c.isEmpty()) contentAcc.append(c);
+                    if (delta.has("tool_calls") && delta.get("tool_calls").isJsonArray()) {
+                        for (JsonElement tcEl : delta.getAsJsonArray("tool_calls")) {
+                            if (!tcEl.isJsonObject()) continue;
+                            JsonObject tc = tcEl.getAsJsonObject();
+                            int idx = AiProtocolCodec.getInt(tc, "index");
+                            String id = AiProtocolCodec.getStr(tc, "id");
+                            if (!id.isEmpty()) tcId.put(idx, id);
+                            if (tc.has("function") && tc.get("function").isJsonObject()) {
+                                JsonObject fn = tc.getAsJsonObject("function");
+                                String fnName = AiProtocolCodec.getStr(fn, "name");
+                                if (!fnName.isEmpty()) tcName.put(idx, fnName);
+                                String fnArgs = AiProtocolCodec.getStr(fn, "arguments");
+                                if (!fnArgs.isEmpty()) {
+                                    tcArgs.computeIfAbsent(idx, k -> new StringBuilder()).append(fnArgs);
+                                }
+                            } else {
+                                tcArgs.computeIfAbsent(idx, k -> new StringBuilder());
+                            }
+                        }
+                    }
+                }
+                JsonObject msg = new JsonObject();
+                msg.addProperty("role", "assistant");
+                msg.addProperty("content", contentAcc.toString());
+                if (thinkAcc.length() > 0) {
+                    msg.addProperty("reasoning_content", thinkAcc.toString());
+                }
+                if (!tcName.isEmpty() || !tcArgs.isEmpty()) {
+                    JsonArray tcs = new JsonArray();
+                    for (Integer idx : tcArgs.keySet()) {
+                        JsonObject fn = new JsonObject();
+                        fn.addProperty("name", tcName.getOrDefault(idx, ""));
+                        fn.addProperty("arguments", tcArgs.get(idx).toString());
+                        JsonObject tc = new JsonObject();
+                        tc.addProperty("id", tcId.getOrDefault(idx, "call_" + idx));
+                        tc.addProperty("type", "function");
+                        tc.add("function", fn);
+                        tcs.add(tc);
+                    }
+                    msg.add("tool_calls", tcs);
+                }
+                JsonObject choice = new JsonObject();
+                choice.add("message", msg);
+                JsonArray choices = new JsonArray();
+                choices.add(choice);
+                JsonObject res = new JsonObject();
+                res.add("choices", choices);
+                if (usageObj != null) res.add("usage", usageObj);
+                return AiProtocolCodec.GSON.toJson(res);
+            }
             case OPENAI_RESPONSES:
             default: {
                 JsonObject completed = null;
@@ -664,6 +776,36 @@ final class AiSseParser {
                     }
                     if (c.length() > 0 || t.length() > 0 || pTok > 0 || cTok > 0) {
                         return new SseDelta(c.toString(), t.toString(), pTok, cTok);
+                    }
+                    return null;
+                }
+                case OPENAI_CHAT_COMPLETIONS: {
+                    String c = "";
+                    String t = "";
+                    int pTok = 0;
+                    int cTok = 0;
+                    if (obj.has("choices") && obj.get("choices").isJsonArray()) {
+                        JsonArray choices = obj.getAsJsonArray("choices");
+                        if (choices.size() > 0 && choices.get(0).isJsonObject()) {
+                            JsonObject choice = choices.get(0).getAsJsonObject();
+                            JsonObject delta = choice.has("delta") && choice.get("delta").isJsonObject()
+                                    ? choice.getAsJsonObject("delta") : null;
+                            if (delta != null) {
+                                c = AiProtocolCodec.getStr(delta, "content");
+                                t = AiProtocolCodec.getStr(delta, "reasoning_content");
+                                if (t.isEmpty()) {
+                                    t = AiProtocolCodec.getStr(delta, "reasoning");
+                                }
+                            }
+                        }
+                    }
+                    if (obj.has("usage") && obj.get("usage").isJsonObject()) {
+                        JsonObject u = obj.getAsJsonObject("usage");
+                        pTok = AiProtocolCodec.getInt(u, "prompt_tokens");
+                        cTok = AiProtocolCodec.getInt(u, "completion_tokens");
+                    }
+                    if (!c.isEmpty() || !t.isEmpty() || pTok > 0 || cTok > 0) {
+                        return new SseDelta(c, t, pTok, cTok);
                     }
                     return null;
                 }

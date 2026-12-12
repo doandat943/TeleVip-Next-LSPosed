@@ -28,6 +28,7 @@ import com.magiii.televipnext.features.ai.actions.AiAction;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiMessage;
+import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
@@ -258,7 +259,7 @@ public final class AiPhotoViewerHooks {
                 return;
             }
 
-            String lang = Locale.getDefault().getDisplayLanguage(Locale.ENGLISH);
+            String lang = AiModelUtil.resolvePreferredLanguageName();
             AiAction ocrBuiltin = AiActionRegistry.findById(AiActionRegistry.ID_OCR);
             AiAction explainBuiltin = AiActionRegistry.findById(AiActionRegistry.ID_EXPLAIN_IMAGE);
 

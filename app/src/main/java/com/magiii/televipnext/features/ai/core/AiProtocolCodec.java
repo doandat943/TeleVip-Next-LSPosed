@@ -32,6 +32,8 @@ public final class AiProtocolCodec {
         switch (proto) {
             case ANTHROPIC:
                 return base + "/messages";
+            case OPENAI_CHAT_COMPLETIONS:
+                return base + "/chat/completions";
             case GEMINI_NATIVE: {
                 String cleanModel = model != null ? model.trim() : "";
                 if (cleanModel.startsWith("models/")) {
@@ -70,6 +72,8 @@ public final class AiProtocolCodec {
                 return buildAnthropicBody(resolved, req, stream, includeOptionalParams, temp, reasoningMode, maxTokens);
             case GEMINI_NATIVE:
                 return buildGeminiNativeBody(req, includeOptionalParams, temp, reasoningMode, maxTokens);
+            case OPENAI_CHAT_COMPLETIONS:
+                return buildOpenAiChatCompletionsBody(resolved, req, stream, includeOptionalParams, temp, reasoningMode, maxTokens);
             case OPENAI_RESPONSES:
             default:
                 return buildOpenAiResponsesBody(resolved, req, stream, includeOptionalParams, temp, reasoningMode, maxTokens);
@@ -135,6 +139,75 @@ public final class AiProtocolCodec {
             input.add(item);
         }
         body.add("input", input);
+        return body;
+    }
+
+    /**
+     * Standard OpenAI Chat Completions API ({@code POST /v1/chat/completions}), widely adopted by
+     * DeepSeek, OpenRouter, Groq, Together, Fireworks, Ollama, vLLM, and LiteLLM proxies.
+     */
+    private static JsonObject buildOpenAiChatCompletionsBody(
+            AiResolvedModel resolved,
+            AiRequest req,
+            boolean stream,
+            boolean includeOptional,
+            Float temp,
+            String reasoningMode,
+            Integer maxTokens) {
+        JsonObject body = new JsonObject();
+        body.addProperty("model", resolved.getModelId());
+        if (stream) {
+            body.addProperty("stream", true);
+            if (includeOptional) {
+                JsonObject streamOpts = new JsonObject();
+                streamOpts.addProperty("include_usage", true);
+                body.add("stream_options", streamOpts);
+            }
+        }
+        if (includeOptional) {
+            if (temp != null) {
+                body.addProperty("temperature", temp);
+            }
+            if (maxTokens != null && maxTokens > 0) {
+                body.addProperty("max_tokens", maxTokens);
+            }
+            if (!AiModelEntry.REASONING_AUTO.equals(reasoningMode)) {
+                String effort = AiModelEntry.REASONING_OFF.equals(reasoningMode) ? "none" : reasoningMode;
+                body.addProperty("reasoning_effort", effort);
+            }
+        }
+
+        JsonArray messages = new JsonArray();
+        if (req.systemPrompt != null && !req.systemPrompt.isEmpty()) {
+            JsonObject sys = new JsonObject();
+            sys.addProperty("role", "system");
+            sys.addProperty("content", req.systemPrompt);
+            messages.add(sys);
+        }
+        for (AiMessage m : req.messages) {
+            JsonObject item = new JsonObject();
+            item.addProperty("role", AiMessage.ROLE_ASSISTANT.equals(m.role) ? "assistant" : "user");
+            if (m.hasImage()) {
+                JsonArray content = new JsonArray();
+                if (!m.text.isEmpty()) {
+                    JsonObject tp = new JsonObject();
+                    tp.addProperty("type", "text");
+                    tp.addProperty("text", m.text);
+                    content.add(tp);
+                }
+                JsonObject ip = new JsonObject();
+                ip.addProperty("type", "image_url");
+                JsonObject iu = new JsonObject();
+                iu.addProperty("url", "data:" + m.imageMimeType + ";base64," + m.imageBase64);
+                ip.add("image_url", iu);
+                content.add(ip);
+                item.add("content", content);
+            } else {
+                item.addProperty("content", m.text);
+            }
+            messages.add(item);
+        }
+        body.add("messages", messages);
         return body;
     }
 
@@ -327,6 +400,21 @@ public final class AiProtocolCodec {
                 body.add("tools", toolsArr);
                 break;
             }
+            case OPENAI_CHAT_COMPLETIONS: {
+                JsonArray arr = new JsonArray();
+                for (AiToolDefinition d : tools) {
+                    JsonObject fnDef = new JsonObject();
+                    fnDef.addProperty("name", d.name);
+                    if (!d.description.isEmpty()) fnDef.addProperty("description", d.description);
+                    fnDef.add("parameters", parseSchemaObject(d.inputSchemaJson));
+                    JsonObject wrap = new JsonObject();
+                    wrap.addProperty("type", "function");
+                    wrap.add("function", fnDef);
+                    arr.add(wrap);
+                }
+                body.add("tools", arr);
+                break;
+            }
             case OPENAI_RESPONSES:
             default: {
                 JsonArray arr = new JsonArray();
@@ -386,6 +474,39 @@ public final class AiProtocolCodec {
                                         String args = fc.has("args") ? GSON.toJson(fc.get("args")) : "{}";
                                         if (!name.isEmpty()) {
                                             out.add(new AiToolCall("gemini_" + (++idx), name, args));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    break;
+                }
+                case OPENAI_CHAT_COMPLETIONS: {
+                    if (root.has("choices") && root.get("choices").isJsonArray()) {
+                        JsonArray choices = root.getAsJsonArray("choices");
+                        if (choices.size() > 0 && choices.get(0).isJsonObject()) {
+                            JsonObject choice = choices.get(0).getAsJsonObject();
+                            JsonObject msg = choice.has("message") && choice.get("message").isJsonObject()
+                                    ? choice.getAsJsonObject("message") : null;
+                            if (msg != null && msg.has("tool_calls") && msg.get("tool_calls").isJsonArray()) {
+                                int fallbackIdx = 0;
+                                for (JsonElement tcEl : msg.getAsJsonArray("tool_calls")) {
+                                    if (!tcEl.isJsonObject()) continue;
+                                    JsonObject tc = tcEl.getAsJsonObject();
+                                    String id = getStr(tc, "id");
+                                    if (id.isEmpty()) id = "call_" + (++fallbackIdx);
+                                    JsonObject fn = tc.has("function") && tc.get("function").isJsonObject()
+                                            ? tc.getAsJsonObject("function") : null;
+                                    if (fn != null) {
+                                        String name = getStr(fn, "name");
+                                        String args = "{}";
+                                        if (fn.has("arguments") && !fn.get("arguments").isJsonNull()) {
+                                            JsonElement aEl = fn.get("arguments");
+                                            args = aEl.isJsonPrimitive() ? aEl.getAsString() : GSON.toJson(aEl);
+                                        }
+                                        if (!name.isEmpty()) {
+                                            out.add(new AiToolCall(id, name, args));
                                         }
                                     }
                                 }
@@ -476,6 +597,30 @@ public final class AiProtocolCodec {
                 userTurn.addProperty("role", "user");
                 userTurn.add("parts", respParts);
                 contents.add(userTurn);
+                break;
+            }
+            case OPENAI_CHAT_COMPLETIONS: {
+                JsonArray msgs = workingBody.getAsJsonArray("messages");
+                if (respRoot.has("choices") && respRoot.get("choices").isJsonArray()) {
+                    JsonArray choices = respRoot.getAsJsonArray("choices");
+                    if (choices.size() > 0 && choices.get(0).isJsonObject()) {
+                        JsonObject choice = choices.get(0).getAsJsonObject();
+                        if (choice.has("message") && choice.get("message").isJsonObject()) {
+                            JsonObject asst = choice.getAsJsonObject("message").deepCopy();
+                            if (!asst.has("role")) {
+                                asst.addProperty("role", "assistant");
+                            }
+                            msgs.add(asst);
+                        }
+                    }
+                }
+                for (int i = 0; i < calls.size(); i++) {
+                    JsonObject toolMsg = new JsonObject();
+                    toolMsg.addProperty("role", "tool");
+                    toolMsg.addProperty("tool_call_id", calls.get(i).id);
+                    toolMsg.addProperty("content", i < outputs.size() ? outputs.get(i) : "");
+                    msgs.add(toolMsg);
+                }
                 break;
             }
             case OPENAI_RESPONSES:

@@ -21,6 +21,7 @@ import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.ai.context.ChatContextCollector;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiMessage;
+import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.hooks.HMethod;
@@ -351,7 +352,7 @@ public final class AiChatCatchupHooks {
                 return;
             }
 
-            String lang = Locale.getDefault().getDisplayLanguage(Locale.ENGLISH);
+            String lang = AiModelUtil.resolvePreferredLanguageName();
             String sys = ChatContextCollector.buildCatchupSystemPrompt(style, lang);
             String usr = ChatContextCollector.buildCatchupUserPrompt(batch.formattedTranscript, focusQuestion);
             String subtitle = String.format(Locale.US, Translator.get(Keys.AiCatchupSubtitle), batch.entries.size());

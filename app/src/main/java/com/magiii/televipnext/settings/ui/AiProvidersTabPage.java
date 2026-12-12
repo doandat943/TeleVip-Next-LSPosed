@@ -208,20 +208,50 @@ final class AiProvidersTabPage {
 
         // Card 1: Connection & Credentials
         LinearLayout connCard = UiSheetComponents.createCard(activity, p);
+        final String[] protoRef = new String[]{draft.protocol};
+        final EditText[] urlEtRef = new EditText[1];
+        final Runnable[] rebuildProtoRef = new Runnable[1];
+        final EditText[] nameEtHolder = new EditText[1];
+        if (isNew) {
+            AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, connCard,
+                    Translator.get(Keys.AiQuickPresetsLabel), padH, AiPlatformSheet.dp(activity, 14));
+            WrapChipGroup presetGroup = new WrapChipGroup(activity, 6f, 6f, rtl);
+            String[][] presets = {
+                    {"OpenAI", AiProtocol.OPENAI_RESPONSES.id, "https://api.openai.com/v1"},
+                    {"DeepSeek", AiProtocol.OPENAI_CHAT_COMPLETIONS.id, "https://api.deepseek.com/v1"},
+                    {"OpenRouter", AiProtocol.OPENAI_CHAT_COMPLETIONS.id, "https://openrouter.ai/api/v1"},
+                    {"Groq", AiProtocol.OPENAI_CHAT_COMPLETIONS.id, "https://api.groq.com/openai/v1"},
+                    {"Anthropic", AiProtocol.ANTHROPIC.id, "https://api.anthropic.com/v1"},
+                    {"Gemini", AiProtocol.GEMINI_NATIVE.id, "https://generativelanguage.googleapis.com/v1beta"},
+                    {"Ollama", AiProtocol.OPENAI_CHAT_COMPLETIONS.id, "http://127.0.0.1:11434/v1"}
+            };
+            for (String[] preset : presets) {
+                TextView pChip = AiPlatformSheet.buildSelectChip(activity, p, mediumTf, preset[0], false);
+                pChip.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    if (nameEtHolder[0] != null) nameEtHolder[0].setText(preset[0]);
+                    protoRef[0] = preset[1];
+                    if (urlEtRef[0] != null) urlEtRef[0].setText(preset[2]);
+                    if (rebuildProtoRef[0] != null) rebuildProtoRef[0].run();
+                });
+                presetGroup.addView(pChip);
+            }
+            LinearLayout.LayoutParams prLp = UiSheetComponents.matchWrap();
+            prLp.setMargins(padH, AiPlatformSheet.dp(activity, 4), padH, AiPlatformSheet.dp(activity, 4));
+            connCard.addView(presetGroup, prLp);
+        }
         EditText nameEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, connCard,
                 Translator.get(Keys.AiProviderName), draft.name, "OpenRouter / OpenAI / Ollama",
-                InputType.TYPE_CLASS_TEXT, padH, AiPlatformSheet.dp(activity, 14));
+                InputType.TYPE_CLASS_TEXT, padH, AiPlatformSheet.dp(activity, isNew ? 8 : 14));
+        nameEtHolder[0] = nameEt;
 
         AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, connCard,
                 Translator.get(Keys.AiProtocolLabel), padH, AiPlatformSheet.dp(activity, 10));
-        final String[] protoRef = new String[]{draft.protocol};
-        final EditText[] urlEtRef = new EditText[1];
         LinearLayout protoWrap = new LinearLayout(activity);
         protoWrap.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams pwLp = UiSheetComponents.matchWrap();
         pwLp.setMargins(padH, AiPlatformSheet.dp(activity, 4), padH, AiPlatformSheet.dp(activity, 6));
         connCard.addView(protoWrap, pwLp);
-        Runnable[] rebuildProtoRef = new Runnable[1];
         rebuildProtoRef[0] = () -> {
             protoWrap.removeAllViews();
             WrapChipGroup group = new WrapChipGroup(activity, 6f, 6f, rtl);

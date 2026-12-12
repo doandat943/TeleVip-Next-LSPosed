@@ -28,6 +28,7 @@ import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.context.ChatContextCollector;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiMessage;
+import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
@@ -440,7 +441,7 @@ public final class AiMessageMenuHooks {
             vars.put("reply_text", messageText);
             vars.put("reply_author", resolveMessageAuthorName(account, rawMsgObj, dialogId));
             vars.put("chat_title", resolveChatTitle(account, dialogId));
-            vars.put("lang", Locale.getDefault().getDisplayLanguage(Locale.ENGLISH));
+            vars.put("lang", AiModelUtil.resolvePreferredLanguageName());
             vars.put("tone", "polite and clear");
 
             AiActionRegistry.RenderedPrompt rendered = AiActionRegistry.renderAction(chosen, vars, true);

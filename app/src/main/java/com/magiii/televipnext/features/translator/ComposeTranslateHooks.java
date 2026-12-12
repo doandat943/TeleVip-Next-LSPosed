@@ -110,6 +110,46 @@ public final class ComposeTranslateHooks {
                 }
             });
 
+    static final class DraftUndoEntry {
+        final String original;
+        final String translated;
+        final String targetLang;
+
+        DraftUndoEntry(String original, String translated, String targetLang) {
+            this.original = original;
+            this.translated = translated;
+            this.targetLang = targetLang;
+        }
+    }
+
+    /** Bounded per-dialog 1-tap undo buffer (dialogId -> original & translated draft). */
+    private static final Map<Long, DraftUndoEntry> LAST_DRAFT_UNDO = Collections.synchronizedMap(
+            new LinkedHashMap<Long, DraftUndoEntry>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<Long, DraftUndoEntry> eldest) {
+                    return size() > 32;
+                }
+            });
+
+    static String formatComposeBadgeLabel(String targetLang, boolean undoAvailable) {
+        if (undoAvailable) {
+            return "\u21A9";
+        }
+        String normalized = targetLang != null ? targetLang.trim().toUpperCase(Locale.US) : "";
+        if (normalized.isEmpty()) {
+            normalized = "EN";
+        }
+        return "\u6587\u00B7" + normalized;
+    }
+
+    static boolean isUndoMatchingDraft(DraftUndoEntry entry, String currentText) {
+        return entry != null
+                && entry.original != null
+                && entry.translated != null
+                && currentText != null
+                && currentText.equals(entry.translated);
+    }
+
     private static final Object CFG_LOCK = new Object();
     private static volatile Map<Long, ChatOutgoingConfig> outgoingConfigs;
 
@@ -318,6 +358,8 @@ public final class ComposeTranslateHooks {
                 String prevTranslated = LAST_TRANSLATED_DRAFT.get(peer);
                 if (prevTranslated != null && prevTranslated.equals(text)) {
                     LAST_TRANSLATED_DRAFT.remove(peer);
+                    LAST_DRAFT_UNDO.remove(peer);
+                    postMain(() -> refreshComposerBadgeForDialog(peer));
                     return;
                 }
 
@@ -350,7 +392,9 @@ public final class ComposeTranslateHooks {
                                 EditText editText = findComposerEditText(peer);
                                 if (editText != null) {
                                     LAST_TRANSLATED_DRAFT.put(peer, translated);
+                                    LAST_DRAFT_UNDO.put(peer, new DraftUndoEntry(text, translated, targetLang));
                                     setComposerTextClamped(editText, translated);
+                                    refreshComposerBadgeForDialog(peer);
                                     showShortToast(String.format(
                                             Locale.getDefault(),
                                             Translator.get(Keys.TranslatorBeforeSendToast),
@@ -432,6 +476,25 @@ public final class ComposeTranslateHooks {
                         translateDraftInPlace(chatFrag, et, account, dialogId, langRef[0], sheet::dismiss, null);
                     });
 
+            EditText sheetEt = findComposerEditTextForFragment(chatFrag);
+            if (sheetEt == null) sheetEt = findComposerEditText(dialogId);
+            Editable sheetEditable = sheetEt != null ? sheetEt.getText() : null;
+            String sheetDraft = sheetEditable != null ? sheetEditable.toString() : "";
+            DraftUndoEntry sheetUndo = LAST_DRAFT_UNDO.get(dialogId);
+            if (sheetEt != null && isUndoMatchingDraft(sheetUndo, sheetDraft)) {
+                final EditText undoEt = sheetEt;
+                UiSheetComponents.addActionRow(activity, p, mediumTf, rtl, draftCard,
+                        Translator.get(Keys.TranslatorBeforeSendUndo),
+                        p.tokens.accentText, true, () -> {
+                            LAST_DRAFT_UNDO.remove(dialogId);
+                            LAST_TRANSLATED_DRAFT.remove(dialogId);
+                            setComposerTextClamped(undoEt, sheetUndo.original);
+                            refreshComposerBadgeForDialog(dialogId);
+                            showShortToast(Translator.get(Keys.TranslatorBeforeSendRestored));
+                            sheet.dismiss();
+                        });
+            }
+
             UiSheetComponents.addToggleRow(activity, p, null, rtl, draftCard,
                     Translator.get(Keys.TranslatorBeforeSendAuto), null,
                     () -> autoRef[0],
@@ -486,6 +549,7 @@ public final class ComposeTranslateHooks {
                             draftRowRef[0].setText(Translator.get(Keys.TranslatorBeforeSendDraft)
                                     + " (" + langRef[0].toUpperCase(Locale.US) + ")");
                         }
+                        refreshComposerBadgeForDialog(dialogId);
                         rebuildLangs[0].run();
                     });
                     group.addView(chip);
@@ -549,17 +613,21 @@ public final class ComposeTranslateHooks {
         volatile int account;
         volatile long dialogId;
         volatile WeakReference<Object> chatFragRef;
+        volatile boolean translating;
         final TextView btn;
         final EditText et;
         final ViewGroup parent;
         final AtomicBoolean pendingSync = new AtomicBoolean(false);
-        final int btnW;
+        final int btnMinW;
         final int btnH;
         final int fallbackBottomMargin;
         final int maxRowHeightPx;
         final int textGapPx;
         final int idleGapPx;
         final Runnable syncLayout;
+        private boolean lastUndoStyle;
+        private boolean lastLightTheme = Theme.isLight();
+        private boolean styledInitialized;
 
         ComposerBinding(
                 Object chatFrag,
@@ -568,7 +636,7 @@ public final class ComposeTranslateHooks {
                 TextView btn,
                 EditText et,
                 ViewGroup parent,
-                int btnW,
+                int btnMinW,
                 int btnH,
                 int fallbackBottomMargin,
                 int maxRowHeightPx,
@@ -580,7 +648,7 @@ public final class ComposeTranslateHooks {
             this.btn = btn;
             this.et = et;
             this.parent = parent;
-            this.btnW = btnW;
+            this.btnMinW = btnMinW;
             this.btnH = btnH;
             this.fallbackBottomMargin = fallbackBottomMargin;
             this.maxRowHeightPx = maxRowHeightPx;
@@ -589,15 +657,62 @@ public final class ComposeTranslateHooks {
             this.syncLayout = this::performSyncLayout;
         }
 
+        private int measureOrGetButtonWidth(boolean labelChanged) {
+            if (!labelChanged) {
+                int w = btn.getWidth();
+                if (w > 0) return w;
+            }
+            btn.measure(
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                    View.MeasureSpec.makeMeasureSpec(btnH, View.MeasureSpec.EXACTLY));
+            return Math.max(btnMinW, btn.getMeasuredWidth());
+        }
+
+        private void applyBadgeVisuals(boolean undoAvail, String targetLang) {
+            boolean labelChanged = false;
+            if (!translating) {
+                String wantLabel = formatComposeBadgeLabel(targetLang, undoAvail);
+                CharSequence curLabel = btn.getText();
+                if (curLabel == null || !wantLabel.contentEquals(curLabel)) {
+                    btn.setText(wantLabel);
+                    labelChanged = true;
+                }
+            }
+            boolean isLight = Theme.isLight();
+            if (!styledInitialized || lastUndoStyle != undoAvail || lastLightTheme != isLight) {
+                styledInitialized = true;
+                lastUndoStyle = undoAvail;
+                lastLightTheme = isLight;
+                styleComposeBadgeButton(btn, isLight, undoAvail);
+            }
+            if (labelChanged) {
+                btn.requestLayout();
+            }
+        }
+
         private void performSyncLayout() {
             pendingSync.set(false);
             boolean allowed = TranslatorHooks.isFeatureEnabled()
                     && TranslatorConfig.getState().showComposeTranslateButton
                     && TranslatorHooks.preparePrivacySafeState(
                             account, dialogId, TranslatorConfig.getMutableCopy()) != null;
-            boolean show = allowed
-                    && et.getText() != null
-                    && !et.getText().toString().trim().isEmpty();
+            Editable editable = et.getText();
+            String currentText = editable != null ? editable.toString() : "";
+            boolean show = allowed && !currentText.trim().isEmpty();
+
+            boolean undoAvail = false;
+            boolean labelChanged = false;
+            if (show && !translating) {
+                DraftUndoEntry undoEntry = LAST_DRAFT_UNDO.get(dialogId);
+                undoAvail = isUndoMatchingDraft(undoEntry, currentText);
+                CharSequence beforeLabel = btn.getText();
+                applyBadgeVisuals(undoAvail, resolveEffectiveOutgoingLang(dialogId));
+                CharSequence afterLabel = btn.getText();
+                labelChanged = beforeLabel == null || !beforeLabel.equals(afterLabel);
+            } else if (show) {
+                applyBadgeVisuals(false, resolveEffectiveOutgoingLang(dialogId));
+            }
+
             int targetVis = show ? View.VISIBLE : View.GONE;
             if (btn.getVisibility() != targetVis) {
                 btn.setVisibility(targetVis);
@@ -640,8 +755,9 @@ public final class ComposeTranslateHooks {
                     }
                 }
 
+                int liveBtnW = show ? measureOrGetButtonWidth(labelChanged) : btnMinW;
                 int desiredPadEnd = computeEditTextPaddingEnd(
-                        basePadEnd, etEdgeGapPx, desiredMarginEnd, btnW, textGapPx, show);
+                        basePadEnd, etEdgeGapPx, desiredMarginEnd, liveBtnW, textGapPx, show);
                 if (show) {
                     if (currentPadEnd != desiredPadEnd) {
                         et.setPaddingRelative(
@@ -801,7 +917,9 @@ public final class ComposeTranslateHooks {
                 if (translated != null && !translated.trim().isEmpty()) {
                     postMain(() -> {
                         LAST_TRANSLATED_DRAFT.put(dialogId, translated);
+                        LAST_DRAFT_UNDO.put(dialogId, new DraftUndoEntry(draft, translated, targetLang));
                         setComposerTextClamped(et, translated);
+                        refreshComposerBadgeForDialog(dialogId);
                         showShortToast(String.format(
                                 Locale.getDefault(),
                                 Translator.get(Keys.TranslatorBeforeSendToast),
@@ -828,7 +946,7 @@ public final class ComposeTranslateHooks {
         if (parent == null) return;
 
         Context ctx = parent.getContext();
-        final int btnW = UiSheetComponents.dp(ctx, 32);
+        final int btnMinW = UiSheetComponents.dp(ctx, 42);
         final int btnH = UiSheetComponents.dp(ctx, 26);
         final int fallbackBottomMargin = UiSheetComponents.dp(ctx, 11);
         final int maxRowHeightPx = UiSheetComponents.dp(ctx, 56);
@@ -836,10 +954,11 @@ public final class ComposeTranslateHooks {
         final int idleGapPx = UiSheetComponents.dp(ctx, 6);
 
         TextView existing = parent.findViewWithTag(TAG_COMPOSE_TR_BTN);
-        TextView btn = existing != null ? existing : createComposeTranslateBadgeButton(ctx);
+        TextView btn = existing != null ? existing : createComposeTranslateBadgeButton(ctx, btnMinW);
         if (existing == null) {
             if (parent instanceof LinearLayout) {
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(btnW, btnH);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, btnH);
                 lp.gravity = Gravity.BOTTOM;
                 lp.bottomMargin = fallbackBottomMargin;
                 lp.setMarginStart(UiSheetComponents.dp(ctx, 4));
@@ -847,7 +966,8 @@ public final class ComposeTranslateHooks {
                 int etIdx = parent.indexOfChild(et);
                 parent.addView(btn, etIdx >= 0 ? etIdx + 1 : parent.getChildCount(), lp);
             } else if (parent instanceof FrameLayout) {
-                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(btnW, btnH, Gravity.END | Gravity.BOTTOM);
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, btnH, Gravity.END | Gravity.BOTTOM);
                 lp.bottomMargin = fallbackBottomMargin;
                 lp.setMarginEnd(idleGapPx);
                 parent.addView(btn, lp);
@@ -866,7 +986,7 @@ public final class ComposeTranslateHooks {
         } else {
             binding = new ComposerBinding(
                     chatFrag, account, dialogId, btn, et, parent,
-                    btnW, btnH, fallbackBottomMargin, maxRowHeightPx, textGapPx, idleGapPx);
+                    btnMinW, btnH, fallbackBottomMargin, maxRowHeightPx, textGapPx, idleGapPx);
             COMPOSER_BINDINGS.put(parent, binding);
         }
         EDIT_TO_PARENT.put(et, parent);
@@ -905,19 +1025,37 @@ public final class ComposeTranslateHooks {
         }
 
         btn.setOnClickListener(v -> {
+            long activeDid = binding.dialogId;
+            DraftUndoEntry undo = LAST_DRAFT_UNDO.get(activeDid);
+            Editable curEditable = et.getText();
+            String curText = curEditable != null ? curEditable.toString() : "";
+            if (isUndoMatchingDraft(undo, curText)) {
+                LAST_DRAFT_UNDO.remove(activeDid);
+                LAST_TRANSLATED_DRAFT.remove(activeDid);
+                setComposerTextClamped(et, undo.original);
+                showShortToast(Translator.get(Keys.TranslatorBeforeSendRestored));
+                binding.syncLayout.run();
+                binding.requestSync();
+                return;
+            }
+
+            binding.translating = true;
             btn.setEnabled(false);
             btn.setText("\u2026");
-            long activeDid = binding.dialogId;
             int activeAcc = binding.account;
             Object activeFrag = binding.chatFragRef.get();
             String targetLang = resolveEffectiveOutgoingLang(activeDid);
             boolean started = translateDraftInPlace(activeFrag, et, activeAcc, activeDid, targetLang, null, () -> {
+                binding.translating = false;
                 btn.setEnabled(true);
-                btn.setText("\u6587A");
+                binding.syncLayout.run();
+                binding.requestSync();
             });
             if (!started) {
+                binding.translating = false;
                 btn.setEnabled(true);
-                btn.setText("\u6587A");
+                binding.syncLayout.run();
+                binding.requestSync();
             }
         });
         btn.setOnLongClickListener(v -> {
@@ -938,6 +1076,11 @@ public final class ComposeTranslateHooks {
                     ViewGroup ownerParent = edit != null ? EDIT_TO_PARENT.get(edit) : null;
                     ComposerBinding b = ownerParent != null ? COMPOSER_BINDINGS.get(ownerParent) : null;
                     if (b != null) {
+                        DraftUndoEntry undo = LAST_DRAFT_UNDO.get(b.dialogId);
+                        String text = s != null ? s.toString() : "";
+                        if (undo != null && !isUndoMatchingDraft(undo, text)) {
+                            LAST_DRAFT_UNDO.remove(b.dialogId);
+                        }
                         b.syncLayout.run();
                         b.requestSync();
                     }
@@ -946,21 +1089,46 @@ public final class ComposeTranslateHooks {
         }
     }
 
-    private static TextView createComposeTranslateBadgeButton(Context ctx) {
-        UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
+    private static void refreshComposerBadgeForDialog(long dialogId) {
+        java.util.List<ComposerBinding> matches = new java.util.ArrayList<>(2);
+        synchronized (COMPOSER_BINDINGS) {
+            for (ComposerBinding b : COMPOSER_BINDINGS.values()) {
+                if (b != null && b.dialogId == dialogId) {
+                    matches.add(b);
+                }
+            }
+        }
+        for (ComposerBinding b : matches) {
+            b.syncLayout.run();
+            b.requestSync();
+        }
+    }
+
+    private static void styleComposeBadgeButton(TextView btn, boolean isLight, boolean undoAvail) {
+        UiDesign.Palette p = UiDesign.Palette.of(isLight);
+        btn.setTextColor(p.accentBlue);
+        btn.setContentDescription(Translator.get(
+                undoAvail ? Keys.TranslatorBeforeSendUndo : Keys.TranslatorBeforeSendDraft));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(undoAvail ? p.accentSoft : p.nativeChipBg);
+        bg.setCornerRadius(UiSheetComponents.dp(btn.getContext(), 13));
+        bg.setStroke(Math.max(1, UiSheetComponents.dp(btn.getContext(), 1)),
+                undoAvail ? p.accentBlue : p.nativeChipBorder);
+        btn.setBackground(bg);
+    }
+
+    private static TextView createComposeTranslateBadgeButton(Context ctx, int minWidthPx) {
         TextView btn = new TextView(ctx);
         btn.setTag(TAG_COMPOSE_TR_BTN);
-        btn.setText("\u6587A");
-        btn.setTextColor(p.accentBlue);
+        btn.setMinWidth(minWidthPx);
+        int hPad = UiSheetComponents.dp(ctx, 7);
+        btn.setPadding(hPad, 0, hPad, 0);
+        btn.setSingleLine(true);
+        btn.setText(formatComposeBadgeLabel(TranslatorConfig.getState().targetLangOverride, false));
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         btn.setGravity(Gravity.CENTER);
-        btn.setContentDescription(Translator.get(Keys.TranslatorBeforeSendDraft));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(p.nativeChipBg);
-        bg.setCornerRadius(UiSheetComponents.dp(ctx, 13));
-        bg.setStroke(Math.max(1, UiSheetComponents.dp(ctx, 1)), p.nativeChipBorder);
-        btn.setBackground(bg);
+        styleComposeBadgeButton(btn, Theme.isLight(), false);
         UiDesign.attachPressScale(btn);
         return btn;
     }

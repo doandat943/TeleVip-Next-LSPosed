@@ -7,6 +7,7 @@ import java.util.Locale;
  */
 public enum AiProtocol {
     OPENAI_RESPONSES("openai_responses", "OpenAI Responses", "https://api.openai.com/v1"),
+    OPENAI_CHAT_COMPLETIONS("openai_chat", "OpenAI Chat Completions", "https://api.openai.com/v1"),
     ANTHROPIC("anthropic", "Anthropic Claude", "https://api.anthropic.com/v1"),
     GEMINI_NATIVE("gemini_native", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta");
 

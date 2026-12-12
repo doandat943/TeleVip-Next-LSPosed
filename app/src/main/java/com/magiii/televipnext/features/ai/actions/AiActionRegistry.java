@@ -7,6 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.features.ai.core.AiRequest;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.language.Keys;
@@ -471,9 +472,9 @@ public final class AiActionRegistry {
             }
         }
         if (!sysVars.containsKey("lang") || sysVars.get("lang").isEmpty()) {
-            String loc = Locale.getDefault().getDisplayLanguage(Locale.ENGLISH);
-            sysVars.put("lang", loc.isEmpty() ? "English" : loc);
-            userVars.put("lang", sysVars.get("lang"));
+            String loc = AiModelUtil.resolvePreferredLanguageName();
+            sysVars.put("lang", loc);
+            userVars.put("lang", loc);
         }
         if (!sysVars.containsKey("tone") || sysVars.get("tone").isEmpty()) {
             sysVars.put("tone", "clear and polite");

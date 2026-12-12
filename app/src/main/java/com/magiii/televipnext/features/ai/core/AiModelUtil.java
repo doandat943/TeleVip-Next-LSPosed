@@ -1,5 +1,7 @@
 package com.magiii.televipnext.features.ai.core;
 
+import com.magiii.televipnext.language.Translator;
+
 import java.net.URI;
 import java.security.SecureRandom;
 import java.util.Locale;
@@ -15,6 +17,8 @@ public final class AiModelUtil {
     private static final SecureRandom RNG = new SecureRandom();
     private static final Pattern CODE_FENCE_RE = Pattern.compile("^```(?:[a-zA-Z0-9_-]+)?\\s*([\\s\\S]*?)\\s*```$");
     private static final Pattern COT_LINE_RE = Pattern.compile("(?m)^\\[COT\\].*(?:\\r?\\n)?");
+    private static final Pattern LEAKED_NONCE_TAG_RE = Pattern.compile(
+            "</?(?:msg_data_[0-9a-fA-F]{6}|data-[0-9a-fA-F]{6})>\\s*");
     private static final Pattern PRIVATE_172_RE = Pattern.compile("^172\\.(?:1[6-9]|2\\d|3[01])\\..*");
 
     /** Keywords identifying non-text-generation models returned by /models endpoints. */
@@ -48,6 +52,9 @@ public final class AiModelUtil {
         String lower = url.toLowerCase(Locale.US);
         if (protocol == AiProtocol.OPENAI_RESPONSES && lower.endsWith("/responses")) {
             url = url.substring(0, url.length() - "/responses".length());
+        } else if ((protocol == AiProtocol.OPENAI_CHAT_COMPLETIONS || protocol == AiProtocol.OPENAI_RESPONSES)
+                && lower.endsWith("/chat/completions")) {
+            url = url.substring(0, url.length() - "/chat/completions".length());
         } else if (protocol == AiProtocol.ANTHROPIC && lower.endsWith("/messages")) {
             url = url.substring(0, url.length() - "/messages".length());
         } else if (protocol == AiProtocol.GEMINI_NATIVE && lower.endsWith("/openai")) {
@@ -113,13 +120,35 @@ public final class AiModelUtil {
         return "<" + tag + ">\n" + (content != null ? content : "") + "\n</" + tag + ">";
     }
 
+    public static String resolvePreferredLanguageName() {
+        try {
+            String code = Translator.getCurrentLangCode();
+            if (code != null && !code.trim().isEmpty()
+                    && !Translator.LANG_AUTO.equalsIgnoreCase(code.trim())) {
+                String tag = code.trim().replace("-r", "-").replace('_', '-');
+                Locale loc = Locale.forLanguageTag(tag);
+                String name = loc.getDisplayLanguage(Locale.ENGLISH);
+                if (name != null && !name.trim().isEmpty() && !name.equalsIgnoreCase("und")) {
+                    return name;
+                }
+            }
+        } catch (Throwable ignored) {}
+        String def = Locale.getDefault().getDisplayLanguage(Locale.ENGLISH);
+        return (def != null && !def.trim().isEmpty()) ? def : "English";
+    }
+
+    public static String stripLeakedNonceTags(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        return LEAKED_NONCE_TAG_RE.matcher(raw).replaceAll("");
+    }
+
     /**
-     * Strips leaked {@code [COT]} lines, optional XML wrapper tags,
+     * Strips leaked {@code [COT]} lines, leaked XML nonce tags, optional XML wrapper tags,
      * and outer markdown code fences for clean plain-text outputs (translations / rewrites).
      */
     public static String cleanPlainOutput(String raw, String wrapperTag) {
         if (raw == null) return "";
-        String out = COT_LINE_RE.matcher(raw).replaceAll("").trim();
+        String out = stripLeakedNonceTags(COT_LINE_RE.matcher(raw).replaceAll("")).trim();
         if (wrapperTag != null && !wrapperTag.isEmpty()) {
             String open = "<" + wrapperTag + ">";
             String close = "</" + wrapperTag + ">";

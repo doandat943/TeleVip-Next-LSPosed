@@ -1,6 +1,7 @@
 package com.magiii.televipnext.features.ai.context;
 
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
+import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
@@ -150,7 +151,7 @@ public final class ChatContextCollector {
     public static String buildCatchupSystemPrompt(String style, String languageName) {
         String lang = (languageName != null && !languageName.trim().isEmpty())
                 ? languageName.trim()
-                : Locale.getDefault().getDisplayLanguage(Locale.ENGLISH);
+                : AiModelUtil.resolvePreferredLanguageName();
         String styleDirective;
         if (STYLE_BRIEF.equals(style)) {
             styleDirective = "Write a very concise catch-up in 3 to 5 short bullet points covering only the most important updates and decisions.";

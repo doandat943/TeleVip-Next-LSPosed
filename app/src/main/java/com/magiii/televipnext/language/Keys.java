@@ -1904,6 +1904,11 @@ public class Keys {
     public static final String MenuHubGroupSaveForward = "MenuHubGroupSaveForward";
     public static final String MenuHubGroupAiFilter = "MenuHubGroupAiFilter";
     public static final String MenuHubGroupInspect = "MenuHubGroupInspect";
+    public static final String AiQuickPresetsLabel = "AiQuickPresetsLabel";
+    public static final String AiStopped = "AiStopped";
+    public static final String ConfirmSendVoicePreview = "ConfirmSendVoicePreview";
+    public static final String TranslatorBeforeSendRestored = "TranslatorBeforeSendRestored";
+    public static final String TranslatorBeforeSendUndo = "TranslatorBeforeSendUndo";
     public static final String MenuHubCustomize = "MenuHubCustomize";
     public static final String MenuHubSummaryHub = "MenuHubSummaryHub";
     public static final String MenuHubSummaryFlat = "MenuHubSummaryFlat";

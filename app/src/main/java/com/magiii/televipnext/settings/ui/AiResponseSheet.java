@@ -38,6 +38,7 @@ import com.magiii.televipnext.features.ai.core.AiHttpClient;
 import com.magiii.televipnext.features.ai.core.AiMessage;
 import com.magiii.televipnext.features.ai.core.AiModelEntry;
 import com.magiii.televipnext.features.ai.core.AiModelRef;
+import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
 import com.magiii.televipnext.features.ai.core.AiRequest;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
@@ -381,6 +382,10 @@ public final class AiResponseSheet {
         AiCallHandle activeHandle;
         Runnable activeTimerRunnable;
         boolean streaming;
+        AssistantTurnCard activeStreamingCard;
+        StringBuilder activeStreamingTextBuf;
+        StringBuilder activeStreamingThinkBuf;
+        int activeStreamingHistoryIndex = -1;
 
         // UI widgets
         TextView profileChipTv;
@@ -828,7 +833,7 @@ public final class AiResponseSheet {
             sLp.setMarginStart(dp(8));
             sendBtnTv.setOnClickListener(v -> {
                 if (streaming) {
-                    cancelActiveStream();
+                    stopActiveStreamByUser();
                 } else {
                     submitFollowUp();
                 }
@@ -1363,6 +1368,10 @@ public final class AiResponseSheet {
 
                 final StringBuilder textBuf = new StringBuilder();
                 final StringBuilder thinkBuf = new StringBuilder();
+                activeStreamingCard = card;
+                activeStreamingTextBuf = textBuf;
+                activeStreamingThinkBuf = thinkBuf;
+                activeStreamingHistoryIndex = assistantHistoryIndex;
                 final AtomicBoolean uiFlushPending = new AtomicBoolean(false);
 
                 Runnable flushUi = () -> {
@@ -1427,19 +1436,25 @@ public final class AiResponseSheet {
                             streaming = false;
                             activeHandle = null;
                             syncSendButton();
-                            String finalText;
-                            String finalThink;
+                            String rawFinalText;
+                            String rawFinalThink;
                             synchronized (textBuf) {
-                                finalText = response != null && !TextUtils.isEmpty(response.text)
+                                rawFinalText = response != null && !TextUtils.isEmpty(response.text)
                                         ? response.text : textBuf.toString();
-                                finalThink = response != null && !TextUtils.isEmpty(response.thinking)
+                                rawFinalThink = response != null && !TextUtils.isEmpty(response.thinking)
                                         ? response.thinking : thinkBuf.toString();
                             }
+                            String finalText = AiModelUtil.stripLeakedNonceTags(rawFinalText).trim();
+                            String finalThink = AiModelUtil.stripLeakedNonceTags(rawFinalThink).trim();
                             if (assistantHistoryIndex == history.size()) {
                                 history.add(AiMessage.assistant(finalText));
                             } else if (assistantHistoryIndex < history.size()) {
                                 history.set(assistantHistoryIndex, AiMessage.assistant(finalText));
                             }
+                            activeStreamingCard = null;
+                            activeStreamingTextBuf = null;
+                            activeStreamingThinkBuf = null;
+                            activeStreamingHistoryIndex = -1;
                             boolean shouldScroll = sheet.isNearBottom(dp(160));
                             card.renderComplete(finalText, finalThink, response);
                             if (shouldScroll) {
@@ -1459,8 +1474,12 @@ public final class AiResponseSheet {
                             syncSendButton();
                             String partial;
                             synchronized (textBuf) {
-                                partial = textBuf.toString();
+                                partial = AiModelUtil.stripLeakedNonceTags(textBuf.toString());
                             }
+                            activeStreamingCard = null;
+                            activeStreamingTextBuf = null;
+                            activeStreamingThinkBuf = null;
+                            activeStreamingHistoryIndex = -1;
                             card.renderError(partial, error);
                         });
                     }
@@ -1486,10 +1505,42 @@ public final class AiResponseSheet {
             stopElapsedTimer();
             AiCallHandle h = activeHandle;
             activeHandle = null;
+            activeStreamingCard = null;
+            activeStreamingTextBuf = null;
+            activeStreamingThinkBuf = null;
+            activeStreamingHistoryIndex = -1;
             if (h != null) h.cancel();
             if (streaming) {
                 streaming = false;
                 syncSendButton();
+            }
+        }
+
+        private void stopActiveStreamByUser() {
+            AssistantTurnCard card = activeStreamingCard;
+            StringBuilder tBuf = activeStreamingTextBuf;
+            StringBuilder thBuf = activeStreamingThinkBuf;
+            int histIdx = activeStreamingHistoryIndex;
+            String partialText = "";
+            String partialThink = "";
+            if (tBuf != null) {
+                synchronized (tBuf) {
+                    partialText = tBuf.toString();
+                    partialThink = thBuf != null ? thBuf.toString() : "";
+                }
+            }
+            cancelActiveStream();
+            String cleanText = AiModelUtil.stripLeakedNonceTags(partialText).trim();
+            String cleanThink = AiModelUtil.stripLeakedNonceTags(partialThink).trim();
+            if (!cleanText.isEmpty() && histIdx >= 0) {
+                if (histIdx == history.size()) {
+                    history.add(AiMessage.assistant(cleanText));
+                } else if (histIdx < history.size()) {
+                    history.set(histIdx, AiMessage.assistant(cleanText));
+                }
+            }
+            if (card != null && !card.finished) {
+                card.renderStopped(cleanText, cleanThink);
             }
         }
 
@@ -1896,8 +1947,8 @@ public final class AiResponseSheet {
 
             void renderStreaming(String text, String thinking) {
                 if (finished) return;
-                currentText = text != null ? text : "";
-                currentThinking = thinking != null ? thinking : "";
+                currentText = AiModelUtil.stripLeakedNonceTags(text != null ? text : "");
+                currentThinking = AiModelUtil.stripLeakedNonceTags(thinking != null ? thinking : "");
                 if (!currentThinking.isEmpty()) {
                     if (thinkingStartMs == 0L) thinkingStartMs = System.currentTimeMillis();
                     thinkingToggleTv.setVisibility(View.VISIBLE);
@@ -1931,8 +1982,8 @@ public final class AiResponseSheet {
             void renderComplete(String text, String thinking, AiResponse resp) {
                 finished = true;
                 lastError = null;
-                currentText = text != null ? text : "";
-                currentThinking = thinking != null ? thinking : "";
+                currentText = AiModelUtil.stripLeakedNonceTags(text != null ? text : "");
+                currentThinking = AiModelUtil.stripLeakedNonceTags(thinking != null ? thinking : "");
                 statusTv.setVisibility(View.GONE);
 
                 if (!currentThinking.isEmpty()) {
@@ -1969,17 +2020,49 @@ public final class AiResponseSheet {
             void setCompletedStatic(String text) {
                 finished = true;
                 lastError = null;
-                currentText = text != null ? text : "";
+                currentText = AiModelUtil.stripLeakedNonceTags(text != null ? text : "");
                 statusTv.setVisibility(View.GONE);
                 renderFormattedBody(currentText);
                 populateCitationChips(currentText);
                 populateActions(true);
             }
 
+            void renderStopped(String partialText, String partialThink) {
+                finished = true;
+                lastError = null;
+                currentText = AiModelUtil.stripLeakedNonceTags(partialText != null ? partialText : "");
+                currentThinking = AiModelUtil.stripLeakedNonceTags(partialThink != null ? partialThink : "");
+                statusTv.setVisibility(View.VISIBLE);
+                statusTv.setTextColor(p.textMuted);
+                statusTv.setText(Translator.get(Keys.AiStopped));
+
+                if (!currentThinking.isEmpty()) {
+                    if (thinkingStartMs == 0L) thinkingStartMs = System.currentTimeMillis();
+                    if (thinkingEndMs == 0L) thinkingEndMs = System.currentTimeMillis();
+                    if (!userToggledThinking) {
+                        thinkingExpanded = false;
+                        thinkingBodyTv.setVisibility(View.GONE);
+                    }
+                    thinkingToggleTv.setVisibility(View.VISIBLE);
+                    thinkingBodyTv.setText(currentThinking);
+                    updateThinkingToggleLabel();
+                }
+
+                boolean hasText = !currentText.trim().isEmpty();
+                if (hasText) {
+                    renderFormattedBody(currentText);
+                    populateCitationChips(currentText);
+                } else {
+                    streamingBodyTv.setVisibility(View.GONE);
+                    segmentsContainer.setVisibility(View.GONE);
+                }
+                populateActions(hasText);
+            }
+
             void renderError(String partialText, Throwable error) {
                 finished = true;
                 lastError = error;
-                currentText = partialText != null ? partialText : "";
+                currentText = AiModelUtil.stripLeakedNonceTags(partialText != null ? partialText : "");
                 String errorMsg = error != null && error.getMessage() != null
                         ? error.getMessage() : "Unknown error";
                 statusTv.setVisibility(View.VISIBLE);
