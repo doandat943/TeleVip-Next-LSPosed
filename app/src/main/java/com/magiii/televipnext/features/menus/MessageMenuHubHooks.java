@@ -422,6 +422,7 @@ public final class MessageMenuHubHooks {
                 protected void afterMethod(MethodHookParam param) {
                     try {
                         MessageMenuConfig.State msgCfg = MessageMenuConfig.load();
+                        MenuHubConfig.State hubCfg = MenuHubConfig.load();
                         Object rawMsgObj = extractSelectedMessageObject(param);
                         if (rawMsgObj == null) return;
 
@@ -476,13 +477,12 @@ public final class MessageMenuHubHooks {
                             icons = null;
                         }
 
-                        // Capture live Telegram native labels & prune hidden native options first
+                        // Capture live Telegram native options & prune hidden + unpinned items from outer menu
                         List<MessageMenuConfig.CapturedNativeOption> capturedHidden = new ArrayList<>();
                         List<MessageMenuConfig.CapturedNativeOption> capturedVisible = new ArrayList<>();
-                        MessageMenuConfig.pruneAndCaptureHiddenNativeOptions(
-                                items, options, icons,
-                                msgCfg.hiddenNativeOptionIds,
-                                capturedHidden, capturedVisible);
+                        MessageMenuConfig.applyNativeMenuConfig(
+                                items, options, icons, msgCfg, hubCfg.messageMenuMode,
+                                capturedVisible, capturedHidden);
                         if (!msgCfg.nativeOptionOrder.isEmpty()) {
                             MessageMenuConfig.reorderNativeOptions(
                                     items, options, icons, msgCfg.nativeOptionOrder);
@@ -506,12 +506,22 @@ public final class MessageMenuHubHooks {
                         lastDialogId = dialogId;
                         lastAccount = account;
 
+                        int unpinnedNativeCount = 0;
+                        if (MenuHubConfig.clampMode(hubCfg.messageMenuMode) == MenuHubConfig.MODE_HUB) {
+                            for (MessageMenuConfig.CapturedNativeOption opt : capturedVisible) {
+                                int canonicalId = MessageMenuConfig.canonicalNativeOptionId(opt.optionId);
+                                if (MessageMenuConfig.CUSTOMIZABLE_NATIVE_OPTIONS.containsKey(canonicalId)
+                                        && !MessageMenuConfig.isNativePinned(msgCfg, opt.optionId)) {
+                                    unpinnedNativeCount++;
+                                }
+                            }
+                        }
+
                         MessageMenuContext ctx = buildContext(
                                 param.thisObject, rawMsgObj, account, dialogId,
                                 capturedHidden, capturedVisible);
-                        MenuHubConfig.State hubCfg = MenuHubConfig.load();
                         MenuHubConfig.RoutingResult routing = resolveRoutingForContext(
-                                hubCfg, ctx, !capturedHidden.isEmpty());
+                                hubCfg, ctx, !capturedHidden.isEmpty() || unpinnedNativeCount > 0);
 
                         boolean hasNativeBefore = !items.isEmpty();
                         boolean attachedDividerMarker = false;
@@ -527,7 +537,7 @@ public final class MessageMenuHubHooks {
                         }
 
                         if (routing.showHubEntry && !options.contains(OPTION_MESSAGE_MENU_HUB)) {
-                            int activeCount = routing.directIds.size() + routing.hubIds.size();
+                            int activeCount = routing.directIds.size() + routing.hubIds.size() + unpinnedNativeCount;
                             int subtextCount = activeCount > 0
                                     ? activeCount
                                     : (routing.hiddenIds.size() + capturedHidden.size());

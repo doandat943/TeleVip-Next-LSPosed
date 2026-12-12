@@ -621,7 +621,9 @@ public final class MenuHubConfig {
                         + s.messageHiddenOverrides.size()
                         + (!s.messageOrder.isEmpty() ? 1 : 0));
         int nativeCount = msgCfg == null ? 0
-                : (msgCfg.hiddenNativeOptionIds.size() + (!msgCfg.nativeOptionOrder.isEmpty() ? 1 : 0));
+                : (msgCfg.hiddenNativeOptionIds.size()
+                        + msgCfg.unpinnedNativeOptionIds.size()
+                        + (!msgCfg.nativeOptionOrder.isEmpty() ? 1 : 0));
         return hubCount + nativeCount;
     }
 
@@ -634,6 +636,7 @@ public final class MenuHubConfig {
         }
         if (msgCfg != null) {
             msgCfg.hiddenNativeOptionIds.clear();
+            msgCfg.unpinnedNativeOptionIds.clear();
             msgCfg.nativeOptionOrder.clear();
         }
     }
@@ -742,7 +745,9 @@ public final class MenuHubConfig {
         } else {
             base = h + " / " + f;
         }
-        int hiddenNative = msgCfg != null ? msgCfg.hiddenNativeOptionIds.size() : 0;
+        int hiddenNative = msgCfg == null ? 0
+                : (msgCfg.hiddenNativeOptionIds.size()
+                        + (msgHub ? msgCfg.unpinnedNativeOptionIds.size() : 0));
         if (hiddenNative > 0) {
             return base + " \u00B7 -" + hiddenNative;
         }

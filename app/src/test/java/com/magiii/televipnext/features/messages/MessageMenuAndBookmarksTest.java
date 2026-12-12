@@ -171,4 +171,64 @@ public class MessageMenuAndBookmarksTest {
         assertEquals(8, captured.get(1).optionId);
         assertEquals(14, captured.get(2).optionId);
     }
+
+    @Test
+    public void threeStateNativeRouting_supportsPinUnpinHideAndModeHubVsFlat() {
+        MessageMenuConfig.State s = new MessageMenuConfig.State();
+        // Native items default to Pinned & not Hidden (even via paired ID 14 -> 13)
+        assertTrue(MessageMenuConfig.isNativePinned(s, 8));
+        assertTrue(MessageMenuConfig.isNativePinned(s, 14));
+        assertFalse(MessageMenuConfig.isNativeHidden(s, 13));
+
+        // Unpin Unpin(14) -> canonical 13 moves to unpinnedNativeOptionIds; hide Report(23)
+        assertFalse(MessageMenuConfig.toggleNativePin(s, 14));
+        assertFalse(MessageMenuConfig.isNativePinned(s, 13));
+        assertTrue(s.unpinnedNativeOptionIds.contains(13));
+
+        MessageMenuConfig.setNativeHidden(s, 23, true);
+        assertTrue(MessageMenuConfig.isNativeHidden(s, 23));
+
+        // Hiding an unpinned item removes it from unpinned set (strictly disjoint)
+        MessageMenuConfig.setNativeHidden(s, 14, true);
+        assertFalse(s.unpinnedNativeOptionIds.contains(13));
+        assertTrue(s.hiddenNativeOptionIds.contains(13));
+        // Unhiding returns cleanly to default Pinned state
+        MessageMenuConfig.setNativeHidden(s, 14, false);
+        assertTrue(MessageMenuConfig.isNativePinned(s, 14));
+
+        // Unpin Copy(3) & Forward(2) for routing + serialization tests
+        assertFalse(MessageMenuConfig.toggleNativePin(s, 3));
+        String json = MessageMenuConfig.serialize(s);
+        assertTrue(json.contains("\"unpinnedNativeOptionIds\""));
+        MessageMenuConfig.State restored = MessageMenuConfig.deserialize(json);
+        assertTrue(restored.hiddenNativeOptionIds.contains(23));
+        assertTrue(restored.unpinnedNativeOptionIds.contains(3));
+
+        // MODE_HUB prunes both hidden (23) and unpinned (3) from outer menu,
+        // while capturing active (Reply 8 + Copy 3) into outActive and Report(23) into outHidden
+        List<String> hubItems = new ArrayList<>(Arrays.asList("Reply", "Copy", "Report"));
+        List<Integer> hubOpts = new ArrayList<>(Arrays.asList(8, 3, 23));
+        List<Integer> hubIcons = new ArrayList<>(Arrays.asList(108, 103, 123));
+        List<MessageMenuConfig.CapturedNativeOption> hubActive = new ArrayList<>();
+        List<MessageMenuConfig.CapturedNativeOption> hubHidden = new ArrayList<>();
+        int hubRemoved = MessageMenuConfig.applyNativeMenuConfig(
+                hubItems, hubOpts, hubIcons, restored, 0 /* MODE_HUB */, hubActive, hubHidden);
+        assertEquals(2, hubRemoved);
+        assertEquals(Collections.singletonList("Reply"), hubItems);
+        assertEquals(Collections.singletonList(8), hubOpts);
+        assertEquals(2, hubActive.size());
+        assertEquals(3, hubActive.get(1).optionId);
+        assertEquals(1, hubHidden.size());
+        assertEquals(23, hubHidden.get(0).optionId);
+
+        // MODE_FLAT (Direct List) only prunes hidden (23) and keeps unpinned (3) in outer menu
+        List<String> flatItems = new ArrayList<>(Arrays.asList("Reply", "Copy", "Report"));
+        List<Integer> flatOpts = new ArrayList<>(Arrays.asList(8, 3, 23));
+        List<Integer> flatIcons = new ArrayList<>(Arrays.asList(108, 103, 123));
+        int flatRemoved = MessageMenuConfig.applyNativeMenuConfig(
+                flatItems, flatOpts, flatIcons, restored, 1 /* MODE_FLAT */, null, null);
+        assertEquals(1, flatRemoved);
+        assertEquals(Arrays.asList("Reply", "Copy"), flatItems);
+        assertEquals(Arrays.asList(8, 3), flatOpts);
+    }
 }

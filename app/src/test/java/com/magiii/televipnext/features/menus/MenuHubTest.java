@@ -379,14 +379,16 @@ public class MenuHubTest {
         MenuHubConfig.setMessageHidden(hub, MenuHubConfig.MSG_REPLY_IN_PRIVATE, false);
         assertTrue(MenuHubConfig.resolveMessageRouting(hub, avail, false).hubIds.contains(MenuHubConfig.MSG_REPLY_IN_PRIVATE));
 
-        // Reset restores defaults across hub and MessageMenuConfig.hiddenNativeOptionIds
+        // Reset restores defaults across hub and MessageMenuConfig (hidden + unpinned + order)
         MessageMenuConfig.State msgCfg = new MessageMenuConfig.State();
         msgCfg.hiddenNativeOptionIds.add(23);
+        MessageMenuConfig.toggleNativePin(msgCfg, 3);
         MenuHubConfig.setMessagePinned(hub, MenuHubConfig.MSG_DELETED_INFO, false);
         MenuHubConfig.resetMessageCustomizations(hub, msgCfg);
 
         assertEquals(0, MenuHubConfig.countMessageCustomizations(hub, msgCfg));
         assertTrue(msgCfg.hiddenNativeOptionIds.isEmpty());
+        assertTrue(msgCfg.unpinnedNativeOptionIds.isEmpty());
         assertTrue(MenuHubConfig.isMessagePinned(hub, MenuHubConfig.MSG_DELETED_INFO));
         assertFalse(MenuHubConfig.isMessagePinned(hub, MenuHubConfig.MSG_SAVE_TO_SAVED));
         assertFalse(MenuHubConfig.isMessageHidden(hub, MenuHubConfig.MSG_REPEAT));
@@ -400,13 +402,18 @@ public class MenuHubTest {
 
         assertEquals("Hub", MenuHubConfig.formatSummaryLabel(hub, msgCfg, "Hub", "Flat"));
 
+        MessageMenuConfig.toggleNativePin(msgCfg, 3);
+        assertEquals("Hub \u00B7 -1", MenuHubConfig.formatSummaryLabel(hub, msgCfg, "Hub", "Flat"));
+        assertEquals(1, MenuHubConfig.countMessageCustomizations(hub, msgCfg));
+
         hub.mainMenuMode = MenuHubConfig.MODE_FLAT;
-        assertEquals("Hub / Flat", MenuHubConfig.formatSummaryLabel(hub, msgCfg, "Hub", "Flat"));
+        assertEquals("Hub / Flat \u00B7 -1", MenuHubConfig.formatSummaryLabel(hub, msgCfg, "Hub", "Flat"));
 
         hub.chatMenuMode = MenuHubConfig.MODE_FLAT;
-        assertEquals("Hub / Flat", MenuHubConfig.formatSummaryLabel(hub, msgCfg, "Hub", "Flat"));
+        assertEquals("Hub / Flat \u00B7 -1", MenuHubConfig.formatSummaryLabel(hub, msgCfg, "Hub", "Flat"));
 
         hub.messageMenuMode = MenuHubConfig.MODE_FLAT;
+        // In Direct List mode, unpinned native items remain in outer menu, so summary only subtracts hidden items
         assertEquals("Flat", MenuHubConfig.formatSummaryLabel(hub, msgCfg, "Hub", "Flat"));
 
         msgCfg.hiddenNativeOptionIds.add(23);

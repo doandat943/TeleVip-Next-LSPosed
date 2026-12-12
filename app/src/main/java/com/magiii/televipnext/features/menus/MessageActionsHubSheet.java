@@ -23,14 +23,16 @@ import com.magiii.televipnext.virtuals.actionbar.Theme;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Interactive quick-action and in-place customization bottom sheet opened when tapping
- * "TeleVip Next" inside Telegram's message context menu. Groups enabled and disabled items inside
- * their respective {@code TeleVip Next Items} and {@code Telegram Items} section cards with clear
- * visual separation, brand styling, and position reordering.
+ * "TeleVip Next" inside Telegram's message context menu. Provides identical 3-state
+ * (Pinned / Unpinned-in-Hub / Hidden) + position-reordering parity for both
+ * {@code TeleVip Next Items} and {@code Telegram Items}.
  */
 public final class MessageActionsHubSheet {
 
@@ -53,12 +55,15 @@ public final class MessageActionsHubSheet {
 
             Map<Integer, String> liveNativeLabels = new LinkedHashMap<>();
             Map<Integer, Integer> liveNativeIcons = new LinkedHashMap<>();
-            for (MessageMenuConfig.CapturedNativeOption opt : ctx.visibleNativeOptions) {
-                recordNativeMeta(liveNativeLabels, liveNativeIcons, opt);
-            }
-            for (MessageMenuConfig.CapturedNativeOption opt : ctx.hiddenNativeOptions) {
-                recordNativeMeta(liveNativeLabels, liveNativeIcons, opt);
-            }
+            List<MessageMenuConfig.CapturedNativeOption> liveCustomizableNative = new ArrayList<>();
+            Set<Integer> seenCanonical = new LinkedHashSet<>();
+
+            collectCustomizableNative(
+                    ctx.visibleNativeOptions, liveNativeLabels, liveNativeIcons,
+                    liveCustomizableNative, seenCanonical);
+            collectCustomizableNative(
+                    ctx.hiddenNativeOptions, liveNativeLabels, liveNativeIcons,
+                    liveCustomizableNative, seenCanonical);
 
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf,
@@ -69,24 +74,33 @@ public final class MessageActionsHubSheet {
             renderMessageHub(
                     activity, sheet, p, mediumTf, rtl, subtitle,
                     ctx, hubHolder, msgHolder, editMode, expandState,
-                    liveNativeLabels, liveNativeIcons, false);
+                    liveNativeLabels, liveNativeIcons, liveCustomizableNative, false);
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
     }
 
-    private static void recordNativeMeta(
+    private static void collectCustomizableNative(
+            List<MessageMenuConfig.CapturedNativeOption> source,
             Map<Integer, String> labelMap,
             Map<Integer, Integer> iconMap,
-            MessageMenuConfig.CapturedNativeOption opt) {
-        if (opt == null) return;
-        int canonical = MessageMenuConfig.canonicalNativeOptionId(opt.optionId);
-        if (!TextUtils.isEmpty(opt.label)) {
-            labelMap.putIfAbsent(canonical, opt.label);
-        }
-        if (opt.iconRes != 0) {
-            iconMap.putIfAbsent(canonical, opt.iconRes);
+            List<MessageMenuConfig.CapturedNativeOption> outCustomizable,
+            Set<Integer> seenCanonical) {
+        if (source == null) return;
+        for (MessageMenuConfig.CapturedNativeOption opt : source) {
+            if (opt == null) continue;
+            int canonical = MessageMenuConfig.canonicalNativeOptionId(opt.optionId);
+            if (!TextUtils.isEmpty(opt.label)) {
+                labelMap.putIfAbsent(canonical, opt.label);
+            }
+            if (opt.iconRes != 0) {
+                iconMap.putIfAbsent(canonical, opt.iconRes);
+            }
+            if (MessageMenuConfig.CUSTOMIZABLE_NATIVE_OPTIONS.containsKey(canonical)
+                    && seenCanonical.add(canonical)) {
+                outCustomizable.add(opt);
+            }
         }
     }
 
@@ -104,6 +118,7 @@ public final class MessageActionsHubSheet {
             Map<String, Boolean> expandState,
             Map<Integer, String> liveNativeLabels,
             Map<Integer, Integer> liveNativeIcons,
+            List<MessageMenuConfig.CapturedNativeOption> liveCustomizableNative,
             boolean isReRender) {
         int savedScrollY = isReRender ? sheet.getActiveScrollY() : 0;
         sheet.content.removeAllViews();
@@ -111,7 +126,7 @@ public final class MessageActionsHubSheet {
         final Runnable rerender = () -> renderMessageHub(
                 activity, sheet, p, mediumTf, rtl, normalSubtitle,
                 ctx, hubHolder, msgHolder, editMode, expandState,
-                liveNativeLabels, liveNativeIcons, true);
+                liveNativeLabels, liveNativeIcons, liveCustomizableNative, true);
 
         MenuHubSheetUi.configureEditHeader(
                 sheet, p,
@@ -141,7 +156,7 @@ public final class MessageActionsHubSheet {
                     });
             hasContentAbove = true;
 
-            // Card 1: TeleVip Next Items (Enabled top + inline Disabled zone inside the same card)
+            // Card 1: TeleVip Next Items (Active top + inline Hidden zone inside the same card)
             List<MessageMenuHubHooks.MessageMenuAction> allMsg =
                     MessageMenuHubHooks.resolveOrderedActions(hubHolder[0]);
             List<MessageMenuHubHooks.MessageMenuAction> activeEdit = new ArrayList<>();
@@ -175,10 +190,10 @@ public final class MessageActionsHubSheet {
                 }
 
                 if (!hiddenEdit.isEmpty()) {
-                    List<MenuHubSheetUi.HubActionItem> disabledTvItems =
+                    List<MenuHubSheetUi.HubActionItem> hiddenTvItems =
                             new ArrayList<>(hiddenEdit.size());
                     for (MessageMenuHubHooks.MessageMenuAction action : hiddenEdit) {
-                        disabledTvItems.add(new MenuHubSheetUi.HubActionItem(
+                        hiddenTvItems.add(new MenuHubSheetUi.HubActionItem(
                                 Translator.get(action.titleKey),
                                 null,
                                 0,
@@ -199,22 +214,22 @@ public final class MessageActionsHubSheet {
                     }
                     MenuHubSheetUi.addInlineDisabledSection(
                             activity, sheet, p, mediumTf, rtl, tvCard,
-                            "msg_tv_edit", disabledTvItems, true, true, expandState);
+                            "msg_tv_edit", hiddenTvItems, true, true, expandState);
                 }
                 sheet.content.addView(tvCard, UiSheetComponents.topMarginLp(activity, 10));
                 hasContentAbove = true;
             }
 
-            // Card 2: Telegram Items (Enabled top + inline Disabled zone inside the same card)
+            // Card 2: Telegram Items (Pin + Reorder + Hide + inline Hidden restore inside the same card)
             List<Integer> orderedNativeIds =
                     MessageMenuConfig.getOrderedCustomizableNativeIds(msgHolder[0]);
-            List<Integer> visibleNativeIds = new ArrayList<>();
+            List<Integer> activeNativeIds = new ArrayList<>();
             List<Integer> hiddenNativeIds = new ArrayList<>();
             for (Integer optId : orderedNativeIds) {
-                if (msgHolder[0].hiddenNativeOptionIds.contains(optId)) {
+                if (MessageMenuConfig.isNativeHidden(msgHolder[0], optId)) {
                     hiddenNativeIds.add(optId);
                 } else {
-                    visibleNativeIds.add(optId);
+                    activeNativeIds.add(optId);
                 }
             }
             for (Integer extraId : msgHolder[0].hiddenNativeOptionIds) {
@@ -223,11 +238,11 @@ public final class MessageActionsHubSheet {
                 }
             }
 
-            int totalNative = visibleNativeIds.size() + hiddenNativeIds.size();
+            int totalNative = activeNativeIds.size() + hiddenNativeIds.size();
             if (totalNative > 0) {
                 String tgCountLabel = hiddenNativeIds.isEmpty()
-                        ? String.valueOf(visibleNativeIds.size())
-                        : (visibleNativeIds.size() + "/" + totalNative);
+                        ? String.valueOf(activeNativeIds.size())
+                        : (activeNativeIds.size() + "/" + totalNative);
                 LinearLayout tgCard = MenuHubSheetUi.createBrandGroupCard(
                         activity, p, mediumTf, rtl,
                         Translator.get(Keys.MenuHubDrawerNativeMenu),
@@ -235,10 +250,10 @@ public final class MessageActionsHubSheet {
                         tgCountLabel,
                         Translator.get(Keys.MsgMenuHideNativeHint));
 
-                if (!visibleNativeIds.isEmpty()) {
-                    List<MenuHubSheetUi.HubActionItem> tgItems = new ArrayList<>(visibleNativeIds.size());
-                    for (int i = 0; i < visibleNativeIds.size(); i++) {
-                        final int optId = visibleNativeIds.get(i);
+                if (!activeNativeIds.isEmpty()) {
+                    List<MenuHubSheetUi.HubActionItem> tgItems = new ArrayList<>(activeNativeIds.size());
+                    for (int i = 0; i < activeNativeIds.size(); i++) {
+                        final int optId = activeNativeIds.get(i);
                         String label = resolveBestNativeLabel(
                                 activity, optId,
                                 MessageMenuConfig.CUSTOMIZABLE_NATIVE_OPTIONS.get(optId),
@@ -254,38 +269,43 @@ public final class MessageActionsHubSheet {
                                 false,
                                 true,
                                 i > 0,
-                                i + 1 < visibleNativeIds.size(),
-                                null, null,
+                                i + 1 < activeNativeIds.size(),
+                                () -> MessageMenuConfig.isNativePinned(msgHolder[0], optId),
                                 () -> {
-                                    msgHolder[0].hiddenNativeOptionIds.add(optId);
+                                    boolean nowPinned = MessageMenuConfig.toggleNativePin(msgHolder[0], optId);
+                                    MessageMenuConfig.save(msgHolder[0]);
+                                    return nowPinned;
+                                },
+                                () -> {
+                                    MessageMenuConfig.setNativeHidden(msgHolder[0], optId, true);
                                     MessageMenuConfig.save(msgHolder[0]);
                                     rerender.run();
                                 },
                                 null,
                                 () -> {
                                     if (MessageMenuConfig.moveVisibleNativeOption(
-                                            msgHolder[0], visibleNativeIds, optId, -1)) {
+                                            msgHolder[0], activeNativeIds, optId, -1)) {
                                         MessageMenuConfig.save(msgHolder[0]);
                                         rerender.run();
                                     }
                                 },
                                 () -> {
                                     if (MessageMenuConfig.moveVisibleNativeOption(
-                                            msgHolder[0], visibleNativeIds, optId, 1)) {
+                                            msgHolder[0], activeNativeIds, optId, 1)) {
                                         MessageMenuConfig.save(msgHolder[0]);
                                         rerender.run();
                                     }
                                 },
                                 () -> {
                                     if (MessageMenuConfig.moveVisibleNativeOption(
-                                            msgHolder[0], visibleNativeIds, optId, Integer.MIN_VALUE)) {
+                                            msgHolder[0], activeNativeIds, optId, Integer.MIN_VALUE)) {
                                         MessageMenuConfig.save(msgHolder[0]);
                                         rerender.run();
                                     }
                                 },
                                 () -> {
                                     if (MessageMenuConfig.moveVisibleNativeOption(
-                                            msgHolder[0], visibleNativeIds, optId, Integer.MAX_VALUE)) {
+                                            msgHolder[0], activeNativeIds, optId, Integer.MAX_VALUE)) {
                                         MessageMenuConfig.save(msgHolder[0]);
                                         rerender.run();
                                     }
@@ -294,10 +314,13 @@ public final class MessageActionsHubSheet {
                     }
                     MenuHubSheetUi.addActionList(
                             activity, sheet, p, mediumTf, rtl, tgCard, tgItems, true, false);
+                } else {
+                    MenuHubSheetUi.addInlineCardHint(
+                            activity, tgCard, p, rtl, Translator.get(Keys.MenuHubAllHiddenHint));
                 }
 
                 if (!hiddenNativeIds.isEmpty()) {
-                    List<MenuHubSheetUi.HubActionItem> disabledNativeItems =
+                    List<MenuHubSheetUi.HubActionItem> hiddenNativeItems =
                             new ArrayList<>(hiddenNativeIds.size());
                     for (Integer optId : hiddenNativeIds) {
                         String label = resolveBestNativeLabel(
@@ -305,7 +328,7 @@ public final class MessageActionsHubSheet {
                                 MessageMenuConfig.CUSTOMIZABLE_NATIVE_OPTIONS.get(optId),
                                 liveNativeLabels);
                         int liveIconRes = resolveBestNativeIcon(optId, liveNativeIcons);
-                        disabledNativeItems.add(new MenuHubSheetUi.HubActionItem(
+                        hiddenNativeItems.add(new MenuHubSheetUi.HubActionItem(
                                 label,
                                 null,
                                 liveIconRes,
@@ -318,7 +341,7 @@ public final class MessageActionsHubSheet {
                                 false,
                                 null, null, null,
                                 () -> {
-                                    msgHolder[0].hiddenNativeOptionIds.remove(optId);
+                                    MessageMenuConfig.setNativeHidden(msgHolder[0], optId, false);
                                     MessageMenuConfig.save(msgHolder[0]);
                                     rerender.run();
                                 },
@@ -326,7 +349,7 @@ public final class MessageActionsHubSheet {
                     }
                     MenuHubSheetUi.addInlineDisabledSection(
                             activity, sheet, p, mediumTf, rtl, tgCard,
-                            "msg_tg_edit", disabledNativeItems, true, true, expandState);
+                            "msg_tg_edit", hiddenNativeItems, true, true, expandState);
                 }
 
                 sheet.content.addView(tgCard,
@@ -387,9 +410,9 @@ public final class MessageActionsHubSheet {
                 }
 
                 if (!hidden.isEmpty()) {
-                    List<MenuHubSheetUi.HubActionItem> disabledItems = new ArrayList<>(hidden.size());
+                    List<MenuHubSheetUi.HubActionItem> hiddenItems = new ArrayList<>(hidden.size());
                     for (MessageMenuHubHooks.MessageMenuAction action : hidden) {
-                        disabledItems.add(new MenuHubSheetUi.HubActionItem(
+                        hiddenItems.add(new MenuHubSheetUi.HubActionItem(
                                 action.resolveLabel(ctx),
                                 null,
                                 0,
@@ -406,10 +429,58 @@ public final class MessageActionsHubSheet {
                     }
                     MenuHubSheetUi.addInlineDisabledSection(
                             activity, sheet, p, mediumTf, rtl, tvCard,
-                            "msg_tv_normal", disabledItems, false, false, expandState);
+                            "msg_tv_normal", hiddenItems, false, false, expandState);
                 }
 
                 sheet.content.addView(tvCard,
+                        hasContentAbove ? UiSheetComponents.topMarginLp(activity, 10) : UiSheetComponents.matchWrap());
+                hasContentAbove = true;
+            }
+
+            // Telegram Items card with full parity in Normal mode
+            List<MessageMenuConfig.CapturedNativeOption> sortedLiveNative =
+                    new ArrayList<>(liveCustomizableNative);
+            MessageMenuConfig.sortCapturedNativeOptions(sortedLiveNative, msgHolder[0].nativeOptionOrder);
+            List<MessageMenuConfig.CapturedNativeOption> activeLiveNative = new ArrayList<>();
+            List<MessageMenuConfig.CapturedNativeOption> hiddenLiveNative = new ArrayList<>();
+            for (MessageMenuConfig.CapturedNativeOption opt : sortedLiveNative) {
+                if (MessageMenuConfig.isNativeHidden(msgHolder[0], opt.optionId)) {
+                    hiddenLiveNative.add(opt);
+                } else {
+                    activeLiveNative.add(opt);
+                }
+            }
+
+            if (!sortedLiveNative.isEmpty()) {
+                String tgCountLabel = hiddenLiveNative.isEmpty()
+                        ? String.valueOf(activeLiveNative.size())
+                        : (activeLiveNative.size() + "/" + sortedLiveNative.size());
+                LinearLayout tgCard = MenuHubSheetUi.createBrandGroupCard(
+                        activity, p, mediumTf, rtl,
+                        Translator.get(Keys.MenuHubDrawerNativeMenu),
+                        false, MenuHubSheetUi.TELEGRAM_BRAND_BLUE, UiDesign.ICON_TELEGRAM,
+                        tgCountLabel, null);
+                if (!activeLiveNative.isEmpty()) {
+                    List<MenuHubSheetUi.HubActionItem> tgItems = buildNormalNativeItems(
+                            activity, ctx, msgHolder, liveNativeLabels, liveNativeIcons,
+                            activeLiveNative, true);
+                    MenuHubSheetUi.addActionList(
+                            activity, sheet, p, mediumTf, rtl, tgCard, tgItems, false, false);
+                } else {
+                    MenuHubSheetUi.addInlineCardHint(
+                            activity, tgCard, p, rtl, Translator.get(Keys.MenuHubAllHiddenHint));
+                }
+
+                if (!hiddenLiveNative.isEmpty()) {
+                    List<MenuHubSheetUi.HubActionItem> hiddenNativeItems = buildNormalNativeItems(
+                            activity, ctx, msgHolder, liveNativeLabels, liveNativeIcons,
+                            hiddenLiveNative, false);
+                    MenuHubSheetUi.addInlineDisabledSection(
+                            activity, sheet, p, mediumTf, rtl, tgCard,
+                            "msg_tg_normal", hiddenNativeItems, false, false, expandState);
+                }
+
+                sheet.content.addView(tgCard,
                         hasContentAbove ? UiSheetComponents.topMarginLp(activity, 10) : UiSheetComponents.matchWrap());
                 hasContentAbove = true;
             } else if (!hasContentAbove) {
@@ -424,49 +495,6 @@ public final class MessageActionsHubSheet {
             }
 
             List<MenuHubSheetUi.DrawerSection> extraCards = new ArrayList<>();
-            if (!ctx.hiddenNativeOptions.isEmpty()) {
-                extraCards.add(new MenuHubSheetUi.DrawerSection(
-                        "msg_tg_normal",
-                        Translator.get(Keys.MenuHubDrawerNativeMenu),
-                        Translator.get(Keys.MenuHubDisabledSection),
-                        false,
-                        MenuHubSheetUi.TELEGRAM_BRAND_BLUE,
-                        UiDesign.ICON_TELEGRAM,
-                        ctx.hiddenNativeOptions.size(),
-                        body -> {
-                            List<MenuHubSheetUi.HubActionItem> nativeItems =
-                                    new ArrayList<>(ctx.hiddenNativeOptions.size());
-                            for (MessageMenuConfig.CapturedNativeOption opt : ctx.hiddenNativeOptions) {
-                                int canonicalId = MessageMenuConfig.canonicalNativeOptionId(opt.optionId);
-                                String label = !TextUtils.isEmpty(opt.label)
-                                        ? opt.label
-                                        : resolveBestNativeLabel(
-                                                activity, opt.optionId,
-                                                MessageMenuConfig.CUSTOMIZABLE_NATIVE_OPTIONS.get(canonicalId),
-                                                liveNativeLabels);
-                                int iconRes = opt.iconRes != 0
-                                        ? opt.iconRes
-                                        : resolveBestNativeIcon(opt.optionId, liveNativeIcons);
-                                nativeItems.add(new MenuHubSheetUi.HubActionItem(
-                                        label,
-                                        null,
-                                        iconRes,
-                                        MenuHubSheetUi.resolveNativeOptionIconNames(opt.optionId),
-                                        UiDesign.ICON_TELEGRAM,
-                                        MenuHubSheetUi.TELEGRAM_BRAND_BLUE,
-                                        false,
-                                        true,
-                                        false,
-                                        false,
-                                        null, null, null, null,
-                                        null, null, null, null,
-                                        () -> MessageMenuHubHooks.executeNativeOption(ctx, opt.optionId)));
-                            }
-                            MenuHubSheetUi.addActionList(
-                                    activity, sheet, p, mediumTf, rtl, body, nativeItems, false, true);
-                        }));
-            }
-
             int hiddenMsgCount = LocalHiddenMessagesStore.count();
             if (hiddenMsgCount > 0) {
                 extraCards.add(new MenuHubSheetUi.DrawerSection(
@@ -565,6 +593,50 @@ public final class MessageActionsHubSheet {
                         }
                     } : null,
                     () -> action.executor.accept(ctx)));
+        }
+        return out;
+    }
+
+    private static List<MenuHubSheetUi.HubActionItem> buildNormalNativeItems(
+            Activity activity,
+            MessageMenuHubHooks.MessageMenuContext ctx,
+            MessageMenuConfig.State[] msgHolder,
+            Map<Integer, String> liveNativeLabels,
+            Map<Integer, Integer> liveNativeIcons,
+            List<MessageMenuConfig.CapturedNativeOption> options,
+            boolean pinnable) {
+        List<MenuHubSheetUi.HubActionItem> out = new ArrayList<>(options.size());
+        for (MessageMenuConfig.CapturedNativeOption opt : options) {
+            final int optId = opt.optionId;
+            int canonicalId = MessageMenuConfig.canonicalNativeOptionId(optId);
+            String label = !TextUtils.isEmpty(opt.label)
+                    ? opt.label
+                    : resolveBestNativeLabel(
+                            activity, optId,
+                            MessageMenuConfig.CUSTOMIZABLE_NATIVE_OPTIONS.get(canonicalId),
+                            liveNativeLabels);
+            int iconRes = opt.iconRes != 0
+                    ? opt.iconRes
+                    : resolveBestNativeIcon(optId, liveNativeIcons);
+            out.add(new MenuHubSheetUi.HubActionItem(
+                    label,
+                    null,
+                    iconRes,
+                    MenuHubSheetUi.resolveNativeOptionIconNames(optId),
+                    UiDesign.ICON_TELEGRAM,
+                    MenuHubSheetUi.TELEGRAM_BRAND_BLUE,
+                    false,
+                    true,
+                    false,
+                    false,
+                    pinnable ? () -> MessageMenuConfig.isNativePinned(msgHolder[0], optId) : null,
+                    pinnable ? () -> {
+                        boolean nowPinned = MessageMenuConfig.toggleNativePin(msgHolder[0], optId);
+                        MessageMenuConfig.save(msgHolder[0]);
+                        return nowPinned;
+                    } : null,
+                    null, null, null, null, null, null,
+                    () -> MessageMenuHubHooks.executeNativeOption(ctx, optId)));
         }
         return out;
     }

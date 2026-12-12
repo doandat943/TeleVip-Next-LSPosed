@@ -105,11 +105,13 @@ public final class MessageMenuConfig {
 
     public static final class State {
         public final Set<Integer> hiddenNativeOptionIds = new LinkedHashSet<>();
+        public final Set<Integer> unpinnedNativeOptionIds = new LinkedHashSet<>();
         public final List<Integer> nativeOptionOrder = new ArrayList<>();
 
         public State copy() {
             State c = new State();
             c.hiddenNativeOptionIds.addAll(this.hiddenNativeOptionIds);
+            c.unpinnedNativeOptionIds.addAll(this.unpinnedNativeOptionIds);
             c.nativeOptionOrder.addAll(this.nativeOptionOrder);
             return c;
         }
@@ -144,8 +146,62 @@ public final class MessageMenuConfig {
     private static void normalizeState(State s) {
         if (s == null) return;
         s.hiddenNativeOptionIds.removeIf(id -> id == null || !CUSTOMIZABLE_NATIVE_OPTIONS.containsKey(id));
+        s.unpinnedNativeOptionIds.removeIf(id ->
+                id == null
+                        || !CUSTOMIZABLE_NATIVE_OPTIONS.containsKey(id)
+                        || s.hiddenNativeOptionIds.contains(id));
         MenuHubConfig.normalizeOrder(
                 s.nativeOptionOrder, CUSTOMIZABLE_NATIVE_OPTIONS.keySet(), DEFAULT_NATIVE_ORDER);
+    }
+
+    public static boolean isNativePinned(State s, int optionId) {
+        int c = canonicalNativeOptionId(optionId);
+        if (!CUSTOMIZABLE_NATIVE_OPTIONS.containsKey(c) || s == null) return true;
+        return !s.hiddenNativeOptionIds.contains(c) && !s.unpinnedNativeOptionIds.contains(c);
+    }
+
+    public static void setNativePinned(State s, int optionId, boolean pinned) {
+        if (s == null) return;
+        int c = canonicalNativeOptionId(optionId);
+        if (!CUSTOMIZABLE_NATIVE_OPTIONS.containsKey(c)) return;
+        if (pinned) {
+            s.unpinnedNativeOptionIds.remove(c);
+            s.hiddenNativeOptionIds.remove(c);
+        } else if (!s.hiddenNativeOptionIds.contains(c)) {
+            s.unpinnedNativeOptionIds.add(c);
+        }
+    }
+
+    public static boolean toggleNativePin(State s, int optionId) {
+        boolean next = !isNativePinned(s, optionId);
+        setNativePinned(s, optionId, next);
+        return next;
+    }
+
+    public static boolean isNativeHidden(State s, int optionId) {
+        return s != null && s.hiddenNativeOptionIds.contains(canonicalNativeOptionId(optionId));
+    }
+
+    public static void setNativeHidden(State s, int optionId, boolean hidden) {
+        if (s == null) return;
+        int c = canonicalNativeOptionId(optionId);
+        if (!CUSTOMIZABLE_NATIVE_OPTIONS.containsKey(c)) return;
+        if (hidden) {
+            s.hiddenNativeOptionIds.add(c);
+            s.unpinnedNativeOptionIds.remove(c);
+        } else {
+            s.hiddenNativeOptionIds.remove(c);
+        }
+    }
+
+    public static Set<Integer> resolveOuterPrunedOptionIds(State s, int messageMenuMode) {
+        if (s == null) return Collections.emptySet();
+        if (MenuHubConfig.clampMode(messageMenuMode) == MenuHubConfig.MODE_FLAT) {
+            return new LinkedHashSet<>(s.hiddenNativeOptionIds);
+        }
+        Set<Integer> pruned = new LinkedHashSet<>(s.hiddenNativeOptionIds);
+        pruned.addAll(s.unpinnedNativeOptionIds);
+        return pruned;
     }
 
     public static List<Integer> getOrderedCustomizableNativeIds(State s) {
@@ -166,6 +222,17 @@ public final class MessageMenuConfig {
             if (id != null) arr.add(id);
         }
         o.add("hiddenNativeOptionIds", arr);
+        if (!s.unpinnedNativeOptionIds.isEmpty()) {
+            JsonArray unpinArr = new JsonArray();
+            for (Integer id : s.unpinnedNativeOptionIds) {
+                if (id != null && CUSTOMIZABLE_NATIVE_OPTIONS.containsKey(id)) {
+                    unpinArr.add(id);
+                }
+            }
+            if (unpinArr.size() > 0) {
+                o.add("unpinnedNativeOptionIds", unpinArr);
+            }
+        }
         if (!s.nativeOptionOrder.isEmpty()) {
             JsonArray ordArr = new JsonArray();
             for (Integer id : s.nativeOptionOrder) {
@@ -188,6 +255,13 @@ public final class MessageMenuConfig {
             for (JsonElement el : o.getAsJsonArray("hiddenNativeOptionIds")) {
                 try {
                     s.hiddenNativeOptionIds.add(el.getAsInt());
+                } catch (Throwable ignored) {}
+            }
+        }
+        if (o.has("unpinnedNativeOptionIds") && o.get("unpinnedNativeOptionIds").isJsonArray()) {
+            for (JsonElement el : o.getAsJsonArray("unpinnedNativeOptionIds")) {
+                try {
+                    s.unpinnedNativeOptionIds.add(el.getAsInt());
                 } catch (Throwable ignored) {}
             }
         }
@@ -217,7 +291,26 @@ public final class MessageMenuConfig {
     }
 
     /**
-     * Captures localized labels & option IDs of visible and hidden native items in original menu order,
+     * Applies 3-state routing for Telegram native options: captures hidden options into
+     * {@code outHidden} and active options (both pinned-outer and unpinned-in-hub) into
+     * {@code outActive}, then prunes outer-menu items according to {@code messageMenuMode}.
+     */
+    public static int applyNativeMenuConfig(
+            List<?> items,
+            List<Integer> options,
+            List<Integer> icons,
+            State msgCfg,
+            int messageMenuMode,
+            List<CapturedNativeOption> outActive,
+            List<CapturedNativeOption> outHidden) {
+        Set<Integer> hiddenCaptureIds = msgCfg != null ? msgCfg.hiddenNativeOptionIds : Collections.emptySet();
+        Set<Integer> outerPruneIds = resolveOuterPrunedOptionIds(msgCfg, messageMenuMode);
+        return applyCaptureAndPrune(
+                items, options, icons, hiddenCaptureIds, outerPruneIds, outActive, outHidden);
+    }
+
+    /**
+     * Captures localized labels &amp; option IDs of visible and hidden native items in original menu order,
      * then removes hidden options (plus paired IDs) from parallel popup lists in reverse order.
      */
     public static int pruneAndCaptureHiddenNativeOptions(
@@ -227,10 +320,23 @@ public final class MessageMenuConfig {
             Set<Integer> hiddenIds,
             List<CapturedNativeOption> outHidden,
             List<CapturedNativeOption> outVisible) {
+        return applyCaptureAndPrune(
+                items, options, icons, hiddenIds, hiddenIds, outVisible, outHidden);
+    }
+
+    private static int applyCaptureAndPrune(
+            List<?> items,
+            List<Integer> options,
+            List<Integer> icons,
+            Set<Integer> hiddenCaptureIds,
+            Set<Integer> outerPruneIds,
+            List<CapturedNativeOption> outActive,
+            List<CapturedNativeOption> outHidden) {
         if (items == null || options == null) return 0;
-        Set<Integer> expanded = expandHiddenOptionIds(hiddenIds);
+        Set<Integer> expandedHidden = expandHiddenOptionIds(hiddenCaptureIds);
+        Set<Integer> expandedOuterPrune = expandHiddenOptionIds(outerPruneIds);
         int n = Math.min(items.size(), options.size());
-        if (outHidden != null || outVisible != null) {
+        if (outHidden != null || outActive != null) {
             for (int i = 0; i < n; i++) {
                 Integer optId = options.get(i);
                 if (optId == null) continue;
@@ -238,20 +344,20 @@ public final class MessageMenuConfig {
                 String label = rawItem != null ? String.valueOf(rawItem).trim() : "";
                 int iconRes = (icons != null && i < icons.size() && icons.get(i) != null)
                         ? icons.get(i) : 0;
-                if (expanded.contains(optId)) {
+                if (expandedHidden.contains(optId)) {
                     if (outHidden != null) {
                         outHidden.add(new CapturedNativeOption(optId, label, iconRes));
                     }
-                } else if (outVisible != null) {
-                    outVisible.add(new CapturedNativeOption(optId, label, iconRes));
+                } else if (outActive != null) {
+                    outActive.add(new CapturedNativeOption(optId, label, iconRes));
                 }
             }
         }
-        if (expanded.isEmpty()) return 0;
+        if (expandedOuterPrune.isEmpty()) return 0;
         int removed = 0;
         for (int i = n - 1; i >= 0; i--) {
             Integer optId = options.get(i);
-            if (optId != null && expanded.contains(optId)) {
+            if (optId != null && expandedOuterPrune.contains(optId)) {
                 items.remove(i);
                 options.remove(i);
                 if (icons != null && i < icons.size()) {

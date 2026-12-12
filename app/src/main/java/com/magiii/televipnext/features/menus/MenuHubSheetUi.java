@@ -683,7 +683,7 @@ final class MenuHubSheetUi {
         if (!editMode) {
             TextView pillTv = buildDynamicBadgePill(activity, p, mediumTf, item.badgeText);
             final ImageView pinIndicator = (item.pinnedGetter != null && item.onTogglePin != null)
-                    ? buildNormalPinBadge(activity, p)
+                    ? buildNormalPinBadge(activity, p, item.isTelegramNative)
                     : null;
 
             int gap = UiSheetComponents.dp(activity, 12);
@@ -767,7 +767,7 @@ final class MenuHubSheetUi {
         if (item.onRestore != null) {
             editPinBtn = null;
             applyEditPinStyle = null;
-            View restorePill = buildEnablePill(activity, sheet, p, mediumTf, rtl, item);
+            View restorePill = buildShowPill(activity, sheet, p, mediumTf, rtl, item);
             ctrlCluster.addView(restorePill, UiSheetComponents.wrapWrap());
             row.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -796,7 +796,7 @@ final class MenuHubSheetUi {
             }
 
             if (item.onHide != null) {
-                View hideBtn = buildDisableButton(activity, sheet, p, item);
+                View hideBtn = buildHideButton(activity, sheet, p, item);
                 LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
                         UiSheetComponents.dp(activity, 30), UiSheetComponents.dp(activity, 30));
                 if (ctrlCluster.getChildCount() > 0) {
@@ -809,12 +809,13 @@ final class MenuHubSheetUi {
                 boolean isPinned = !disabledStyle
                         && item.pinnedGetter != null
                         && item.pinnedGetter.getAsBoolean();
+                int pinAccent = item.isTelegramNative ? TELEGRAM_BRAND_BLUE : p.accentBlue;
                 int bgColor = isPinned
-                        ? ContrastGuard.withAlpha(p.accentBlue, p.light ? 12 : 22)
+                        ? ContrastGuard.withAlpha(pinAccent, p.light ? 12 : 22)
                         : Color.TRANSPARENT;
                 row.setBackground(createBoundedRippleRow(bgColor, p.ripple));
                 if (editPinBtn != null) {
-                    styleEditPinButton(activity, p, editPinBtn, isPinned);
+                    styleEditPinButton(activity, p, editPinBtn, isPinned, item.isTelegramNative);
                 }
             };
         }
@@ -982,7 +983,8 @@ final class MenuHubSheetUi {
         return pillTv;
     }
 
-    private static ImageView buildNormalPinBadge(Activity activity, UiDesign.Palette p) {
+    private static ImageView buildNormalPinBadge(
+            Activity activity, UiDesign.Palette p, boolean isTg) {
         float r = UiSheetComponents.dp(activity, 8.5f);
         ImageView btn = new ImageView(activity);
         int pad = UiSheetComponents.dp(activity, 6.5f);
@@ -990,10 +992,13 @@ final class MenuHubSheetUi {
         btn.setScaleType(ImageView.ScaleType.FIT_CENTER);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(r);
-        bg.setColor(p.accentSoft);
+        bg.setColor(isTg
+                ? ContrastGuard.withAlpha(TELEGRAM_BRAND_BLUE, p.light ? 24 : 38)
+                : p.accentSoft);
         btn.setBackground(bg);
         btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
-        btn.setImageDrawable(UiDesign.UiIcons.pinIcon(p.tokens.accentText, true));
+        btn.setImageDrawable(UiDesign.UiIcons.pinIcon(
+                isTg ? resolveTelegramTextColor(p) : p.tokens.accentText, true));
         btn.setContentDescription(Translator.get(Keys.MenuHubPinned));
         UiDesign.attachPressScale(btn);
         return btn;
@@ -1012,13 +1017,14 @@ final class MenuHubSheetUi {
     }
 
     private static void styleEditPinButton(
-            Activity activity, UiDesign.Palette p, ImageView btn, boolean isPinned) {
+            Activity activity, UiDesign.Palette p, ImageView btn, boolean isPinned, boolean isTg) {
         float r = UiSheetComponents.dp(activity, 9f);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(r);
         if (isPinned) {
-            bg.setColor(p.accentBlue);
-            btn.setImageDrawable(UiDesign.UiIcons.pinIcon(p.tokens.onAccentText, true));
+            bg.setColor(isTg ? TELEGRAM_BRAND_BLUE : p.accentBlue);
+            btn.setImageDrawable(UiDesign.UiIcons.pinIcon(
+                    isTg ? Color.WHITE : p.tokens.onAccentText, true));
         } else {
             bg.setColor(p.nativeChipBg);
             bg.setStroke(Math.max(1, UiSheetComponents.dp(activity, 0.7f)), p.nativeChipBorder);
@@ -1104,7 +1110,7 @@ final class MenuHubSheetUi {
         return btn;
     }
 
-    private static View buildDisableButton(
+    private static View buildHideButton(
             Activity activity, UiBottomSheet sheet, UiDesign.Palette p, HubActionItem item) {
         float r = UiSheetComponents.dp(activity, 9f);
         ImageView btn = new ImageView(activity);
@@ -1130,7 +1136,7 @@ final class MenuHubSheetUi {
         return btn;
     }
 
-    private static View buildEnablePill(
+    private static View buildShowPill(
             Activity activity,
             UiBottomSheet sheet,
             UiDesign.Palette p,
