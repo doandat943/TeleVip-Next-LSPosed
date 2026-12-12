@@ -1,20 +1,15 @@
 package com.magiii.televipnext.settings.controller;
 
 import android.app.Activity;
-import android.app.Dialog;
 import android.content.Context;
 import android.view.MotionEvent;
 import android.view.View;
 
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.settings.NativeFeatureNavigator;
 import com.magiii.televipnext.settings.host.TeleVipNextFragmentFactory;
 import com.magiii.televipnext.settings.ui.SettingsActivity;
-import com.magiii.televipnext.settings.ui.UiDialog;
 import com.magiii.televipnext.settings.ui.UpdateBanner;
-import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.updater.UpdateManager;
 import com.magiii.televipnext.utils.Utils;
 
@@ -27,7 +22,6 @@ import java.lang.ref.WeakReference;
 public class SettingsController {
 
     private WeakReference<SettingsActivity> activeUiRef;
-    private Dialog restartPromptDialog;
 
     public SettingsController() {}
 
@@ -62,8 +56,8 @@ public class SettingsController {
                         }
                         return v;
                     },
-                    invokedInt -> handleBackRequest(fragHolder[0], ui, invokedInt != 0),
-                    ev -> canSwipeBack(ui, ev, fragHolder[0]),
+                    invokedInt -> handleBackRequest(ui, invokedInt != 0),
+                    ev -> canSwipeBack(ui, ev),
                     () -> {
                         activeUiRef = new WeakReference<>(ui);
                         ui.onHostResume();
@@ -72,7 +66,6 @@ public class SettingsController {
                         }
                     },
                     () -> {
-                        dismissRestartPrompt();
                         ui.onHostDestroy();
                         SettingsActivity active = activeUiRef != null ? activeUiRef.get() : null;
                         if (active == ui) {
@@ -96,78 +89,23 @@ public class SettingsController {
         }
     }
 
-    private boolean canSwipeBack(SettingsActivity ui, MotionEvent ev, Object fragment) {
+    private boolean canSwipeBack(SettingsActivity ui, MotionEvent ev) {
         if (ui != null && ui.isWelcomeGateActive()) {
             return true;
         }
-        if (restartPromptDialog != null && restartPromptDialog.isShowing()) {
-            return false;
-        }
-        if (!ui.canSwipeBack(ev)) {
-            return false;
-        }
-        if (ui.hasPendingRestartChanges()) {
-            handleBackRequest(fragment, ui, true);
-            return false;
-        }
-        return true;
+        return ui == null || ui.canSwipeBack(ev);
     }
 
-    private boolean handleBackRequest(Object fragment, SettingsActivity ui, boolean invoked) {
+    private boolean handleBackRequest(SettingsActivity ui, boolean invoked) {
         if (ui != null && ui.isWelcomeGateActive()) {
             return true;
         }
-        if (ui != null && ui.handleBackPress(invoked)) {
-            return false;
-        }
-        if (restartPromptDialog != null && restartPromptDialog.isShowing()) {
-            return false;
-        }
-        if (ui != null && ui.hasPendingRestartChanges()) {
-            if (!invoked) {
-                return false;
-            }
-            Context ctx = getContext();
-            if (ctx != null) {
-                Dialog dlg = new UiDialog.Builder(ctx)
-                        .setTitle(Translator.get(Keys.RestartRequired))
-                        .setMessage(Translator.get(Keys.RestartRequiredPromptMessage))
-                        .setPositiveButton(Translator.get(Keys.UpdateRestartAction), () -> {
-                            restartPromptDialog = null;
-                            RestartTrampolineActivity.restartHost(Utils.getCurrentActivity());
-                        })
-                        .setNegativeButton(Translator.get(Keys.RestartLater), () -> {
-                            restartPromptDialog = null;
-                            TeleVipNextFragmentFactory.finishFragment(fragment);
-                        })
-                        .show();
-                if (dlg != null) {
-                    restartPromptDialog = dlg;
-                    dlg.setOnDismissListener(d -> {
-                        if (restartPromptDialog == d) {
-                            restartPromptDialog = null;
-                        }
-                    });
-                    return false;
-                }
-            }
-        }
-        return true;
+        return ui == null || !ui.handleBackPress(invoked);
     }
 
     private void requestClose(Object fragment, SettingsActivity ui) {
-        if (handleBackRequest(fragment, ui, true)) {
+        if (handleBackRequest(ui, true)) {
             TeleVipNextFragmentFactory.finishFragment(fragment);
-        }
-    }
-
-    private void dismissRestartPrompt() {
-        if (restartPromptDialog != null) {
-            Dialog d = restartPromptDialog;
-            restartPromptDialog = null;
-            try {
-                if (d.isShowing()) d.dismiss();
-            } catch (Throwable ignored) {}
         }
     }
 

@@ -141,10 +141,6 @@ public class SettingsActivity {
         });
     }
 
-    public boolean hasPendingRestartChanges() {
-        return restartTracker.hasPendingChanges(ConfigManager.getItems());
-    }
-
     public boolean isViewAttached() {
         return rootView != null && rootView.isAttachedToWindow();
     }

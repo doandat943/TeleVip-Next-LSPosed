@@ -464,7 +464,7 @@ public class ConfigManager {
         customAppFont = new ConfigItem(ConfigItem.TEXT, Keys.CustomAppFont, true, CustomFontConfig.isEnabled(), CustomFont::init);
         built.add(customAppFont);
 
-        showUserID = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowUserID, true, ConfigPreferences.getBoolean(Keys.ShowUserID), ShowProfileIdDc::init));
+        showUserID = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowUserID, ConfigPreferences.getBoolean(Keys.ShowUserID), ShowProfileIdDc::init));
         built.add(showUserID);
 
         profileIdAtTop = new ConfigItem(ConfigItem.SWITCH, Keys.ProfileIdAtTop,
