@@ -73,6 +73,9 @@ final class PlaybackSheet {
                     Translator.get(Keys.PlaybackVolumeKeysKeepMuted), Translator.get(Keys.PlaybackVolumeKeysKeepMutedDesc),
                     () -> state.keepVideosMutedOnVolumeKeys, v -> { if (v) ensureMasterEnabled.run(); state.keepVideosMutedOnVolumeKeys = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
+                    Translator.get(Keys.PlaybackBackgroundVideo), Translator.get(Keys.PlaybackBackgroundVideoDesc),
+                    () -> state.backgroundVideoPlayback, v -> { if (v) ensureMasterEnabled.run(); state.backgroundVideoPlayback = v; }, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
                     Translator.get(Keys.PlaybackVoiceFullPlayer), Translator.get(Keys.PlaybackVoiceFullPlayerDesc),
                     () -> state.voiceInFullMusicPlayer, v -> { if (v) ensureMasterEnabled.run(); state.voiceInFullMusicPlayer = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,

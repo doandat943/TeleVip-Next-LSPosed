@@ -1630,8 +1630,15 @@ final class CorePrivacyAndStorageMappingResolver {
             }
             if (seekMethod != null) {
                 ctx.addMethod("PhotoViewer", "seekVideoOrWebTo", seekMethod);
-                String videoPlayerField = MappingContext.hasFieldNamed(scanner, photoViewerDesc, "videoPlayer")
-                        ? "videoPlayer" : null;
+                String videoPlayerField = null;
+                String videoPlayerDesc = null;
+                for (DexScanner.FieldInfo f : scanner.getFields(photoViewerDesc)) {
+                    if (!f.isStatic && "videoPlayer".equals(f.name)) {
+                        videoPlayerField = f.name;
+                        videoPlayerDesc = f.typeDesc;
+                        break;
+                    }
+                }
                 if (videoPlayerField == null) {
                     // seekVideoOrWebTo reads videoPlayer and calls seekTo(J)V on it
                     for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
@@ -1646,6 +1653,7 @@ final class CorePrivacyAndStorageMappingResolver {
                             }
                             if (hasSeekTo) {
                                 videoPlayerField = rf.name;
+                                videoPlayerDesc = rf.typeDesc;
                                 break;
                             }
                         }
@@ -1654,6 +1662,45 @@ final class CorePrivacyAndStorageMappingResolver {
                 if (videoPlayerField != null) {
                     ctx.addField("PhotoViewer", "videoPlayer", videoPlayerField);
                 }
+                if (videoPlayerDesc != null) {
+                    ctx.addClass(ClassNames.VIDEO_PLAYER, videoPlayerDesc);
+                    String setPlayWhenReadyName = MappingContext.hasMethodNamed(scanner, videoPlayerDesc, "setPlayWhenReady")
+                            ? "setPlayWhenReady" : null;
+                    if (setPlayWhenReadyName == null) {
+                        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                                "Lorg/telegram/ui/LaunchActivity;", "onPause", new String[0], videoPlayerDesc)) {
+                            if (ref.paramDescs.length == 1 && "Z".equals(ref.paramDescs[0])
+                                    && "V".equals(ref.returnDesc)) {
+                                setPlayWhenReadyName = ref.name;
+                                break;
+                            }
+                        }
+                    }
+                    if (setPlayWhenReadyName != null) {
+                        ctx.addMethod("VideoPlayer", "setPlayWhenReady", setPlayWhenReadyName);
+                    }
+                }
+            }
+            String pvOnStopName = null;
+            for (DexScanner.MethodInfo pm : scanner.getMethods(photoViewerDesc)) {
+                if (!pm.isStatic && pm.codeOff != 0 && "V".equals(pm.returnDesc) && pm.paramDescs.length == 0
+                        && ("onStop".equals(pm.name)
+                        || pm.usesString("PhotoViewer: onStop in multi-window mode, keep playing"))) {
+                    pvOnStopName = pm.name;
+                    break;
+                }
+            }
+            if (pvOnStopName == null) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        "Lorg/telegram/ui/LaunchActivity;", "onStop", new String[0], photoViewerDesc)) {
+                    if (ref.paramDescs.length == 0 && "V".equals(ref.returnDesc)) {
+                        pvOnStopName = ref.name;
+                        break;
+                    }
+                }
+            }
+            if (pvOnStopName != null) {
+                ctx.addMethod("PhotoViewer", "onStop", pvOnStopName);
             }
             if (MappingContext.hasFieldNamed(scanner, photoViewerDesc, "muteVideo")) {
                 ctx.addField("PhotoViewer", "muteVideo", "muteVideo");

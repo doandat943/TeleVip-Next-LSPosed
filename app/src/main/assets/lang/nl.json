@@ -1427,6 +1427,8 @@
   "PersianMonthOrdibehesht": "Ordibehesht",
   "PersianMonthShahrivar": "Shahrivar",
   "PersianMonthTir": "Tir",
+  "PlaybackBackgroundVideo": "Background Video Playback",
+  "PlaybackBackgroundVideoDesc": "Keep playing PhotoViewer videos when turning off the screen or switching apps",
   "PlaybackBestQualityMedia": "Send Photos & Videos in Best Quality (HD)",
   "PlaybackBestQualityMediaDesc": "Default photo uploads to HD and videos to highest quality unless lowered manually",
   "PlaybackControlsSection": "Playback & Downloads",

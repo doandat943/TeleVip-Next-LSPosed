@@ -57,6 +57,7 @@ public final class PlaybackHooks {
 
     private static volatile boolean initialized = false;
     private static final ThreadLocal<List<Object>> SEQUENTIAL_DEFERRED_TAIL = new ThreadLocal<>();
+    private static final ThreadLocal<int[]> IN_LAUNCH_ON_PAUSE = ThreadLocal.withInitial(() -> new int[]{0});
 
     private static final ExecutorService LYRICS_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "TeleVipNext-Lyrics");
@@ -81,6 +82,7 @@ public final class PlaybackHooks {
             hookVoiceFullPlayer();
             hookBestQualityMediaDefault();
             hookSequentialDownloadQueue();
+            hookBackgroundVideoPlayback();
             syncBestQualityPref();
         } catch (Throwable t) {
             initialized = false;
@@ -179,6 +181,83 @@ public final class PlaybackHooks {
                     }
                 }
             });
+        }
+    }
+
+    static boolean shouldKeepVideoPlayingInBackground(PlaybackConfig.State cfg) {
+        return cfg != null && cfg.enabled && cfg.backgroundVideoPlayback;
+    }
+
+    private static void hookBackgroundVideoPlayback() {
+        Class<?> launchCls = ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY, Utils.classLoader, false);
+        if (launchCls != null) {
+            Method onPauseM = ReflectHelper.findMethodExactIfExists(launchCls, "onPause");
+            if (onPauseM != null) {
+                HMethod.hookMethod(onPauseM, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        IN_LAUNCH_ON_PAUSE.get()[0]++;
+                    }
+
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        int[] depth = IN_LAUNCH_ON_PAUSE.get();
+                        if (depth[0] > 0) depth[0]--;
+                    }
+                });
+            }
+        }
+
+        Class<?> vpCls = ClassLoad.getClass(ClassNames.VIDEO_PLAYER, Utils.classLoader, false);
+        if (vpCls != null) {
+            String setPlayName = Obfuscate.getMethodName("VideoPlayer", "setPlayWhenReady");
+            Method setPlayM = ReflectHelper.findMethodExactIfExists(vpCls, setPlayName, boolean.class);
+            if (setPlayM == null && !"setPlayWhenReady".equals(setPlayName)) {
+                setPlayM = ReflectHelper.findMethodExactIfExists(vpCls, "setPlayWhenReady", boolean.class);
+            }
+            if (setPlayM != null) {
+                HMethod.hookMethod(setPlayM, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (IN_LAUNCH_ON_PAUSE.get()[0] <= 0) return;
+                        if (param.args == null || param.args.length < 1 || !Boolean.FALSE.equals(param.args[0])) {
+                            return;
+                        }
+                        if (shouldKeepVideoPlayingInBackground(PlaybackConfig.load())) {
+                            param.setResult(null);
+                        }
+                    }
+                });
+            }
+        }
+
+        Class<?> pvCls = ClassLoad.getClass(ClassNames.PHOTO_VIEWER, Utils.classLoader, false);
+        if (pvCls != null) {
+            String onStopName = Obfuscate.getMethodName("PhotoViewer", "onStop");
+            Method onStopM = ReflectHelper.findMethodExactIfExists(pvCls, onStopName);
+            if (onStopM == null && !"onStop".equals(onStopName)) {
+                onStopM = ReflectHelper.findMethodExactIfExists(pvCls, "onStop");
+            }
+            if (onStopM != null) {
+                HMethod.hookMethod(onStopM, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (param.thisObject != null
+                                && shouldKeepVideoPlayingInBackground(PlaybackConfig.load())
+                                && hasActiveVideoPlayer(param.thisObject)) {
+                            param.setResult(null);
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    private static boolean hasActiveVideoPlayer(Object photoViewer) {
+        try {
+            return MappedReflect.getObject(photoViewer, "PhotoViewer", "videoPlayer") != null;
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 

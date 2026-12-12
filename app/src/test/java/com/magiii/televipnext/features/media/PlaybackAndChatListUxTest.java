@@ -32,6 +32,7 @@ public class PlaybackAndChatListUxTest {
         assertEquals(55_000L, PlaybackConfig.adjustSeekTargetMs(10_000L, 55_000L, 3));
 
         PlaybackConfig.State st = new PlaybackConfig.State();
+        assertFalse(st.backgroundVideoPlayback);
         st.enabled = true;
         st.voicePlayOneAtATime = true;
         st.keepVoiceQuietWhileLocked = true;
@@ -42,12 +43,21 @@ public class PlaybackAndChatListUxTest {
         st.voiceInFullMusicPlayer = true;
         st.sendBestQualityMedia = true;
         st.sequentialDownloadQueue = true;
+        st.backgroundVideoPlayback = true;
         PlaybackConfig.State parsed = PlaybackConfig.deserialize(PlaybackConfig.serialize(st));
         assertTrue(parsed.enabled && parsed.voicePlayOneAtATime && parsed.startVideosMuted);
         assertTrue(parsed.keepVideosMutedOnVolumeKeys && parsed.voiceInFullMusicPlayer
-                && parsed.sendBestQualityMedia && parsed.sequentialDownloadQueue);
+                && parsed.sendBestQualityMedia && parsed.sequentialDownloadQueue
+                && parsed.backgroundVideoPlayback);
         assertEquals(5, parsed.doubleTapSkipSeconds);
-        assertEquals("On (10)", PlaybackConfig.formatSummaryLabel(parsed, "On", "Off"));
+        assertEquals("On (11)", PlaybackConfig.formatSummaryLabel(parsed, "On", "Off"));
+        assertTrue(PlaybackHooks.shouldKeepVideoPlayingInBackground(parsed));
+        parsed.backgroundVideoPlayback = false;
+        assertFalse(PlaybackHooks.shouldKeepVideoPlayingInBackground(parsed));
+        parsed.backgroundVideoPlayback = true;
+        parsed.enabled = false;
+        assertFalse(PlaybackHooks.shouldKeepVideoPlayingInBackground(parsed));
+        assertFalse(PlaybackHooks.shouldKeepVideoPlayingInBackground(null));
     }
 
     @Test

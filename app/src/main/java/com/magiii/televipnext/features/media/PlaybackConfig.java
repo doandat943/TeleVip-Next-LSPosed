@@ -30,6 +30,7 @@ public final class PlaybackConfig {
         public boolean voiceInFullMusicPlayer = false;
         public boolean sendBestQualityMedia = false;
         public boolean sequentialDownloadQueue = false;
+        public boolean backgroundVideoPlayback = false;
 
         public State copy() {
             State c = new State();
@@ -44,6 +45,7 @@ public final class PlaybackConfig {
             c.voiceInFullMusicPlayer = this.voiceInFullMusicPlayer;
             c.sendBestQualityMedia = this.sendBestQualityMedia;
             c.sequentialDownloadQueue = this.sequentialDownloadQueue;
+            c.backgroundVideoPlayback = this.backgroundVideoPlayback;
             return c;
         }
 
@@ -59,6 +61,7 @@ public final class PlaybackConfig {
             if (voiceInFullMusicPlayer) n++;
             if (sendBestQualityMedia) n++;
             if (sequentialDownloadQueue) n++;
+            if (backgroundVideoPlayback) n++;
             return n;
         }
     }
@@ -134,6 +137,7 @@ public final class PlaybackConfig {
         o.addProperty("voiceInFullMusicPlayer", s.voiceInFullMusicPlayer);
         o.addProperty("sendBestQualityMedia", s.sendBestQualityMedia);
         o.addProperty("sequentialDownloadQueue", s.sequentialDownloadQueue);
+        o.addProperty("backgroundVideoPlayback", s.backgroundVideoPlayback);
         return o.toString();
     }
 
@@ -152,6 +156,7 @@ public final class PlaybackConfig {
         s.voiceInFullMusicPlayer = JsonConfigStore.optBool(o, "voiceInFullMusicPlayer", false);
         s.sendBestQualityMedia = JsonConfigStore.optBool(o, "sendBestQualityMedia", false);
         s.sequentialDownloadQueue = JsonConfigStore.optBool(o, "sequentialDownloadQueue", false);
+        s.backgroundVideoPlayback = JsonConfigStore.optBool(o, "backgroundVideoPlayback", false);
         return s;
     }
 

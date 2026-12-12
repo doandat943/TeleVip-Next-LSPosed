@@ -1773,6 +1773,8 @@ public class Keys {
     public static final String PlaybackBestQualityMediaDesc = "PlaybackBestQualityMediaDesc";
     public static final String PlaybackSequentialDownloads = "PlaybackSequentialDownloads";
     public static final String PlaybackSequentialDownloadsDesc = "PlaybackSequentialDownloadsDesc";
+    public static final String PlaybackBackgroundVideo = "PlaybackBackgroundVideo";
+    public static final String PlaybackBackgroundVideoDesc = "PlaybackBackgroundVideoDesc";
 
     // Appearance Sheets (Design Studio & Liquid Glass Sheet)
     public static final String DesignTabStyle = "DesignTabStyle";

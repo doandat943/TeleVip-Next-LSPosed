@@ -697,10 +697,11 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.PlaybackLyricsLookup) + " "
                     + Translator.get(Keys.PlaybackDoubleTapSkipTitle) + " "
                     + Translator.get(Keys.PlaybackVolumeKeysKeepMuted) + " "
+                    + Translator.get(Keys.PlaybackBackgroundVideo) + " "
                     + Translator.get(Keys.PlaybackVoiceFullPlayer) + " "
                     + Translator.get(Keys.PlaybackBestQualityMedia) + " "
                     + Translator.get(Keys.PlaybackSequentialDownloads)
-                    + " playback voice audio lock screen muted video double tap skip seek data saver lyrics lrclib volume key hd quality music player sequential download";
+                    + " playback voice audio lock screen muted video background screen off pause double tap skip seek data saver lyrics lrclib volume key hd quality music player sequential download";
         }
         if (Keys.ChatListUx.equals(key)) {
             return Translator.get(Keys.ChatListUxDisableSwipe) + " "

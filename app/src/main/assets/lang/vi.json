@@ -1427,6 +1427,8 @@
   "PersianMonthOrdibehesht": "Ordibehesht",
   "PersianMonthShahrivar": "Shahrivar",
   "PersianMonthTir": "Tir",
+  "PlaybackBackgroundVideo": "Phát video trong nền",
+  "PlaybackBackgroundVideoDesc": "Tiếp tục phát âm thanh video khi tắt màn hình hoặc chuyển ứng dụng",
   "PlaybackBestQualityMedia": "Gửi Ảnh & Video Chất Lượng Cao Nhất (HD)",
   "PlaybackBestQualityMediaDesc": "Mặc định bật ảnh HD và giữ chất lượng video cao nhất trừ khi bạn tự hạ xuống",
   "PlaybackControlsSection": "Phát Lại & Tải Xuống",
