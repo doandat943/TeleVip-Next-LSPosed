@@ -350,6 +350,8 @@
   "ChatListUxDisablePullArchiveDesc": "Ngăn thao tác kéo xuống ở danh sách chat tự mở mục Kho lưu trữ ẩn",
   "ChatListUxDisableSwipe": "Tắt Thao Tác Vuốt Danh Sách Chat",
   "ChatListUxDisableSwipeDesc": "Ngăn lỡ tay vuốt để lưu trữ, tắt tiếng, ghim hoặc xóa cuộc trò chuyện",
+  "ChatListUxHideAllChatsTab": "Ẩn thẻ thư mục 'Tất cả đoạn chat'",
+  "ChatListUxHideAllChatsTabDesc": "Ẩn thẻ Tất cả đoạn chat mặc định khi bạn có ít nhất 2 thư mục tùy chỉnh",
   "ChatListUxHideContactsRow": "Ẩn Mục 'Liên Hệ Trên Telegram'",
   "ChatListUxHideContactsRowDesc": "Ẩn danh sách gợi ý liên hệ hiển thị bên dưới danh sách chat ngắn",
   "ChatListUxHideFolderCounters": "Ẩn Số Chưa Đọc Trên Tab Thư Mục",

@@ -45,6 +45,7 @@ final class ChatListUxSheet {
             Runnable persist = () -> {
                 ChatListUxConfig.save(state);
                 ChatListUxHooks.refreshLiveDialogsHeaderTitle();
+                ChatListUxHooks.refreshFolderTabsOnActiveDialogs();
                 if (titleBtnRef[0] != null) {
                     titleBtnRef[0].setText(formatCustomTitleBtnLabel(state));
                 }
@@ -80,6 +81,9 @@ final class ChatListUxSheet {
             UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
                     Translator.get(Keys.ChatListUxHideFolderCounters), Translator.get(Keys.ChatListUxHideFolderCountersDesc),
                     () -> state.hideFolderTabCounters, v -> { if (v) ensureMasterEnabled.run(); state.hideFolderTabCounters = v; }, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
+                    Translator.get(Keys.ChatListUxHideAllChatsTab), Translator.get(Keys.ChatListUxHideAllChatsTabDesc),
+                    () -> state.hideAllChatsTab, v -> { if (v) ensureMasterEnabled.run(); state.hideAllChatsTab = v; }, persist, true);
             UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
                     Translator.get(Keys.ChatListUxHideContactsRow), Translator.get(Keys.ChatListUxHideContactsRowDesc),
                     () -> state.hideContactsOnTelegram, v -> { if (v) ensureMasterEnabled.run(); state.hideContactsOnTelegram = v; }, persist, true);

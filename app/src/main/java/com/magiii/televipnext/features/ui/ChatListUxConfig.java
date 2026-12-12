@@ -21,6 +21,7 @@ public final class ChatListUxConfig {
         public boolean disableChatSwipeActions = false;
         public boolean disableHapticFeedback = false;
         public boolean hideFolderTabCounters = false;
+        public boolean hideAllChatsTab = false;
         public String customTitle = "";
         public String titleEmoji = "";
         // Wave 2 Chat List & Navigation UX
@@ -37,6 +38,7 @@ public final class ChatListUxConfig {
             c.disableChatSwipeActions = this.disableChatSwipeActions;
             c.disableHapticFeedback = this.disableHapticFeedback;
             c.hideFolderTabCounters = this.hideFolderTabCounters;
+            c.hideAllChatsTab = this.hideAllChatsTab;
             c.customTitle = sanitizeTitle(this.customTitle);
             c.titleEmoji = sanitizeEmoji(this.titleEmoji);
             c.disablePullToArchive = this.disablePullToArchive;
@@ -53,6 +55,7 @@ public final class ChatListUxConfig {
             if (disableChatSwipeActions) n++;
             if (disableHapticFeedback) n++;
             if (hideFolderTabCounters) n++;
+            if (hideAllChatsTab) n++;
             if (!customTitle.isEmpty() || !titleEmoji.isEmpty()) n++;
             if (disablePullToArchive) n++;
             if (hideContactsOnTelegram) n++;
@@ -139,6 +142,7 @@ public final class ChatListUxConfig {
         o.addProperty("disableChatSwipeActions", s.disableChatSwipeActions);
         o.addProperty("disableHapticFeedback", s.disableHapticFeedback);
         o.addProperty("hideFolderTabCounters", s.hideFolderTabCounters);
+        o.addProperty("hideAllChatsTab", s.hideAllChatsTab);
         o.addProperty("customTitle", sanitizeTitle(s.customTitle));
         o.addProperty("titleEmoji", sanitizeEmoji(s.titleEmoji));
         o.addProperty("disablePullToArchive", s.disablePullToArchive);
@@ -158,6 +162,7 @@ public final class ChatListUxConfig {
         s.disableChatSwipeActions = JsonConfigStore.optBool(o, "disableChatSwipeActions", false);
         s.disableHapticFeedback = JsonConfigStore.optBool(o, "disableHapticFeedback", false);
         s.hideFolderTabCounters = JsonConfigStore.optBool(o, "hideFolderTabCounters", false);
+        s.hideAllChatsTab = JsonConfigStore.optBool(o, "hideAllChatsTab", false);
         s.customTitle = sanitizeTitle(JsonConfigStore.optString(o, "customTitle", ""));
         s.titleEmoji = sanitizeEmoji(JsonConfigStore.optString(o, "titleEmoji", ""));
         s.disablePullToArchive = JsonConfigStore.optBool(o, "disablePullToArchive", false);

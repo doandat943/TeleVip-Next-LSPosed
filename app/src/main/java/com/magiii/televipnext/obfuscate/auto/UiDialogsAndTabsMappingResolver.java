@@ -484,6 +484,25 @@ final class UiDialogsAndTabsMappingResolver {
             if (ftvTabsField != null) {
                 ctx.addField("FilterTabsView", "tabs", ftvTabsField);
             }
+            String ftvAddTab = MappingContext.hasMethodNamed(scanner, filterTabsDesc, "addTab")
+                    ? "addTab"
+                    : scanner.findSingleMethod(filterTabsDesc, false, "V",
+                    "I", "I", "Ljava/lang/String;", "Ljava/util/ArrayList;", "Z", "Z", "Z");
+            if (ftvAddTab != null) {
+                ctx.addMethod("FilterTabsView", "addTab", ftvAddTab);
+            }
+            String ftvHasTab = MappingContext.hasMethodNamed(scanner, filterTabsDesc, "hasTab")
+                    ? "hasTab"
+                    : scanner.findSingleMethod(filterTabsDesc, false, "Z", "I");
+            if (ftvHasTab != null) {
+                ctx.addMethod("FilterTabsView", "hasTab", ftvHasTab);
+            }
+            String ftvSelectTab = MappingContext.hasMethodNamed(scanner, filterTabsDesc, "selectTabWithId")
+                    ? "selectTabWithId"
+                    : scanner.findSingleMethod(filterTabsDesc, false, "V", "I", "F");
+            if (ftvSelectTab != null) {
+                ctx.addMethod("FilterTabsView", "selectTabWithId", ftvSelectTab);
+            }
         }
 
         String dialogsActDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/DialogsActivity;")
@@ -570,6 +589,82 @@ final class UiDialogsAndTabsMappingResolver {
                 dialogsActDesc, false, "Landroid/view/View;", "Landroid/content/Context;");
         if (dialogsCreateView != null) {
             ctx.addMethod("DialogsActivity", "createView", dialogsCreateView);
+        }
+
+        String ftvAddTabName = ctx.methodMap.get("FilterTabsView#addTab");
+        String updTabsMeta = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(dialogsActDesc)) {
+            if (m.isStatic || m.codeOff == 0 || !"V".equals(m.returnDesc)
+                    || m.paramDescs.length != 2 || !"Z".equals(m.paramDescs[0]) || !"Z".equals(m.paramDescs[1])) {
+                continue;
+            }
+            if ("updateTabsMetadata".equals(m.name)) {
+                updTabsMeta = m.name;
+                break;
+            }
+            if (filterTabsDesc != null && ftvAddTabName != null) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        dialogsActDesc, m.name, m.paramDescs, filterTabsDesc)) {
+                    if (ftvAddTabName.equals(ref.name)) {
+                        updTabsMeta = m.name;
+                        break;
+                    }
+                }
+                if (updTabsMeta != null) break;
+            }
+        }
+        if (updTabsMeta != null) {
+            ctx.addMethod("DialogsActivity", "updateTabsMetadata", updTabsMeta);
+            String msgCtrlDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGES_CONTROLLER);
+            String getFiltersMethod = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "getDialogFilters")
+                    ? "getDialogFilters" : null;
+            String dialogFilterDesc = null;
+            String dialogFilterIsDefault = null;
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    dialogsActDesc, updTabsMeta, new String[]{"Z", "Z"}, null)) {
+                if (getFiltersMethod == null && msgCtrlDesc.equals(ref.ownerDesc)
+                        && ref.paramDescs.length == 0 && "Ljava/util/ArrayList;".equals(ref.returnDesc)) {
+                    getFiltersMethod = ref.name;
+                } else if (dialogFilterIsDefault == null && ref.paramDescs.length == 0
+                        && "Z".equals(ref.returnDesc)
+                        && !ref.ownerDesc.startsWith("Ljava/") && !ref.ownerDesc.startsWith("Landroid/")
+                        && !ref.ownerDesc.equals(msgCtrlDesc) && !ref.ownerDesc.equals(dialogsActDesc)
+                        && (filterTabsDesc == null || !ref.ownerDesc.equals(filterTabsDesc))) {
+                    int strCount = 0;
+                    int listCount = 0;
+                    for (DexScanner.FieldInfo f : scanner.getFields(ref.ownerDesc)) {
+                        if (!f.isStatic) {
+                            if ("Ljava/lang/String;".equals(f.typeDesc)) strCount++;
+                            else if ("Ljava/util/ArrayList;".equals(f.typeDesc)) listCount++;
+                        }
+                    }
+                    if (strCount >= 1 && listCount >= 4) {
+                        dialogFilterDesc = ref.ownerDesc;
+                        dialogFilterIsDefault = "isDefault".equals(ref.name) || MappingContext.hasMethodNamed(
+                                scanner, ref.ownerDesc, "isDefault") ? "isDefault" : ref.name;
+                    }
+                }
+            }
+            if (getFiltersMethod != null) {
+                ctx.addMethod("MessagesController", "getDialogFilters", getFiltersMethod);
+                java.util.LinkedHashSet<String> callerNames = new java.util.LinkedHashSet<>();
+                callerNames.add(updTabsMeta);
+                for (DexScanner.MethodInfo dm : scanner.getMethods(dialogsActDesc)) {
+                    if (dm.isStatic || dm.codeOff == 0) continue;
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            dialogsActDesc, dm.name, dm.paramDescs, msgCtrlDesc)) {
+                        if (getFiltersMethod.equals(ref.name)) {
+                            callerNames.add(dm.name);
+                            break;
+                        }
+                    }
+                }
+                ctx.addMethod("DialogsActivity", "dialogFilterCallers", String.join(",", callerNames));
+            }
+            if (dialogFilterDesc != null && dialogFilterIsDefault != null) {
+                ctx.addClass(ClassNames.DIALOG_FILTER, dialogFilterDesc);
+                ctx.addMethod("DialogFilter", "isDefault", dialogFilterIsDefault);
+            }
         }
 
         if (actionBarDesc == null || scanner.getMethods(actionBarDesc).isEmpty()) {

@@ -350,6 +350,8 @@
   "ChatListUxDisablePullArchiveDesc": "Prevent pulling down the chat list from revealing the hidden archive folder",
   "ChatListUxDisableSwipe": "Disable Chat List Swipe Actions",
   "ChatListUxDisableSwipeDesc": "Prevent accidental archive, mute, pin or delete swipes on chats",
+  "ChatListUxHideAllChatsTab": "Hide 'All Chats' Folder Tab",
+  "ChatListUxHideAllChatsTabDesc": "Hides the default All Chats tab when you have at least 2 custom chat folders",
   "ChatListUxHideContactsRow": "Hide 'Contacts on Telegram' List",
   "ChatListUxHideContactsRowDesc": "Hide the contacts suggestion list shown below short chat lists",
   "ChatListUxHideFolderCounters": "Hide Folder Tab Unread Counters",

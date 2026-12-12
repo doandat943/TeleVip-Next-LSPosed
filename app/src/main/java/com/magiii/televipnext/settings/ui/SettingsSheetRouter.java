@@ -706,6 +706,7 @@ final class SettingsSheetRouter {
             return Translator.get(Keys.ChatListUxDisableSwipe) + " "
                     + Translator.get(Keys.ChatListUxDisableHaptics) + " "
                     + Translator.get(Keys.ChatListUxHideFolderCounters) + " "
+                    + Translator.get(Keys.ChatListUxHideAllChatsTab) + " "
                     + Translator.get(Keys.ChatListUxCustomTitleBtn) + " "
                     + Translator.get(Keys.ChatListUxDisablePullArchive) + " "
                     + Translator.get(Keys.ChatListUxHideContactsRow) + " "

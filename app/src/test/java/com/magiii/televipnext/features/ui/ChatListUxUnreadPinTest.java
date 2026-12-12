@@ -58,9 +58,35 @@ public class ChatListUxUnreadPinTest {
     public void pinUnreadChatsOnTopDefaultsFalseAndSurvivesCopy() {
         ChatListUxConfig.State def = new ChatListUxConfig.State();
         assertFalse(def.pinUnreadChatsOnTop);
+        assertFalse(def.hideAllChatsTab);
 
         def.pinUnreadChatsOnTop = true;
+        def.hideAllChatsTab = true;
         ChatListUxConfig.State copy = def.copy();
         assertTrue(copy.pinUnreadChatsOnTop);
+        assertTrue(copy.hideAllChatsTab);
+
+        String json = ChatListUxConfig.serialize(copy);
+        ChatListUxConfig.State parsed = ChatListUxConfig.deserialize(json);
+        assertTrue(parsed.hideAllChatsTab);
+    }
+
+    @Test
+    public void hideAllChatsFolderFilterRemovesDefaultOnlyWhenCustomFoldersExist() {
+        java.util.function.Predicate<Object> isDef = o -> "All".equals(o);
+
+        // Only "All" -> keep intact (null means do not override)
+        assertEquals(null, ChatListUxHooks.filterOutDefaultDialogFilter(
+                Collections.singletonList("All"), isDef));
+        // Only 1 custom folder -> keep "All" so Telegram does not hide tabs and snap to dialogsType=0
+        assertEquals(null, ChatListUxHooks.filterOutDefaultDialogFilter(
+                Arrays.asList("All", "Work"), isDef));
+        // 2+ custom folders -> strip "All"
+        assertEquals(Arrays.asList("Work", "Gaming"),
+                ChatListUxHooks.filterOutDefaultDialogFilter(
+                        Arrays.asList("All", "Work", "Gaming"), isDef));
+        // Effective default tab ID falls back to firstTabId when All is absent
+        assertEquals(2, ChatListUxHooks.resolveEffectiveDefaultTabId(true, -1, 2, 2, false));
+        assertEquals(0, ChatListUxHooks.resolveEffectiveDefaultTabId(false, 0, 2, 3, true));
     }
 }

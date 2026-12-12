@@ -1654,6 +1654,8 @@ public class Keys {
     public static final String ChatListUxDisableHapticsDesc = "ChatListUxDisableHapticsDesc";
     public static final String ChatListUxHideFolderCounters = "ChatListUxHideFolderCounters";
     public static final String ChatListUxHideFolderCountersDesc = "ChatListUxHideFolderCountersDesc";
+    public static final String ChatListUxHideAllChatsTab = "ChatListUxHideAllChatsTab";
+    public static final String ChatListUxHideAllChatsTabDesc = "ChatListUxHideAllChatsTabDesc";
     public static final String ChatListUxCustomTitleBtn = "ChatListUxCustomTitleBtn";
     public static final String ChatListUxCustomTitleHint = "ChatListUxCustomTitleHint";
     public static final String ChatListUxTitleEmojiHint = "ChatListUxTitleEmojiHint";

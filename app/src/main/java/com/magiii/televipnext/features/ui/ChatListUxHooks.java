@@ -52,6 +52,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.Predicate;
 
 /**
  * Runtime hooks for Chat List &amp; Navigation UX enhancements:
@@ -79,6 +80,10 @@ public final class ChatListUxHooks {
     private static volatile boolean initialized = false;
     private static final Set<Class<?>> HOOKED_SWIPE_VIEW_CLASSES =
             Collections.synchronizedSet(new HashSet<>());
+    private static final Set<Class<?>> HOOKED_FTV_DELEGATES =
+            Collections.synchronizedSet(new HashSet<>());
+    private static final ThreadLocal<int[]> IN_HIDE_ALL_DIALOGS_SCOPE =
+            ThreadLocal.withInitial(() -> new int[]{0});
     private static final Map<Object, Boolean> ACTIVE_MAIN_DIALOGS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Boolean> MAIN_STORIES_CELLS =
@@ -99,6 +104,7 @@ public final class ChatListUxHooks {
             hookDialogsUxAndShortcuts();
             hookDialogStoriesTitle();
             hookFolderTabCounters();
+            hookHideAllChatsFolderTab();
             hookHideContactsOnTelegram();
             hookQuietContactsNag();
             hookStyledUnicodeSearch();
@@ -469,6 +475,216 @@ public final class ChatListUxHooks {
                                 ReflectHelper.setIntField(tab, "counter", 0);
                             } catch (Throwable ignored) {}
                         }
+                    }
+                } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    private static void hookHideAllChatsFolderTab() {
+        Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER, Utils.classLoader, false);
+        Class<?> dialogsCls = ClassLoad.getClass(ClassNames.DIALOGS_ACTIVITY, Utils.classLoader, false);
+        Class<?> tabsCls = ClassLoad.getClass(ClassNames.FILTER_TABS_VIEW, Utils.classLoader, false);
+        Class<?> filterCls = ClassLoad.getClass(ClassNames.DIALOG_FILTER, Utils.classLoader, false);
+
+        if (mcCls != null) {
+            String getFiltersName = Obfuscate.getMethodName("MessagesController", "getDialogFilters");
+            Method getFiltersM = ReflectHelper.findMethodExactIfExists(mcCls, getFiltersName);
+            if (getFiltersM == null && !"getDialogFilters".equals(getFiltersName)) {
+                getFiltersM = ReflectHelper.findMethodExactIfExists(mcCls, "getDialogFilters");
+            }
+            if (getFiltersM != null && getFiltersM.getReturnType() == ArrayList.class) {
+                final String isDefaultName = Obfuscate.getMethodName("DialogFilter", "isDefault");
+                final Class<?> fFilterCls = filterCls;
+                HMethod.hookMethod(getFiltersM, new BaseMethodHook() {
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        if (IN_HIDE_ALL_DIALOGS_SCOPE.get()[0] <= 0) return;
+                        ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                        if (!cfg.enabled || !cfg.hideAllChatsTab) return;
+                        Object res = param.getResult();
+                        if (!(res instanceof ArrayList<?>)) return;
+                        ArrayList<Object> filtered = filterOutDefaultDialogFilter(
+                                (List<?>) res, item -> isDefaultDialogFilter(item, fFilterCls, isDefaultName));
+                        if (filtered != null) {
+                            param.setResult(filtered);
+                        }
+                    }
+                });
+            }
+        }
+
+        if (dialogsCls != null) {
+            String callersCsv = Obfuscate.getMethodName("DialogsActivity", "dialogFilterCallers");
+            Set<String> callerSet = new HashSet<>();
+            if (callersCsv != null && !callersCsv.isEmpty() && !"dialogFilterCallers".equals(callersCsv)) {
+                for (String token : callersCsv.split(",")) {
+                    String t = token.trim();
+                    if (!t.isEmpty()) callerSet.add(t);
+                }
+            } else {
+                Collections.addAll(callerSet,
+                        "updateTabsMetadata", "updateViewData",
+                        "scrollToFilter", "switchToFilter", "getCurrentFilter");
+            }
+            for (Method dm : dialogsCls.getDeclaredMethods()) {
+                if (Modifier.isStatic(dm.getModifiers()) || !callerSet.contains(dm.getName())) continue;
+                HMethod.hookMethod(dm, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        IN_HIDE_ALL_DIALOGS_SCOPE.get()[0]++;
+                    }
+
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        int[] depth = IN_HIDE_ALL_DIALOGS_SCOPE.get();
+                        if (depth[0] > 0) depth[0]--;
+                    }
+                });
+            }
+        }
+
+        if (tabsCls != null) {
+            Method setDelegateM = ReflectHelper.findMethodExactIfExists(
+                    tabsCls, "setDelegate", (Object[]) findSingleParamType(tabsCls, "setDelegate"));
+            if (setDelegateM != null) {
+                HMethod.hookMethod(setDelegateM, new BaseMethodHook() {
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        if (param.args == null || param.args.length == 0 || param.args[0] == null) return;
+                        wrapFilterTabsDelegateClass(param.args[0].getClass());
+                    }
+                });
+            }
+            Method getDefaultTabM = ReflectHelper.findMethodExactIfExists(tabsCls, "getDefaultTabId");
+            Method getFirstTabM = ReflectHelper.findMethodExactIfExists(tabsCls, "getFirstTabId");
+            Method getTabsCountM = ReflectHelper.findMethodExactIfExists(tabsCls, "getTabsCount");
+            String hasTabName = Obfuscate.getMethodName("FilterTabsView", "hasTab");
+            Method hasTabM = ReflectHelper.findMethodExactIfExists(tabsCls, hasTabName, int.class);
+            if (hasTabM == null && !"hasTab".equals(hasTabName)) {
+                hasTabM = ReflectHelper.findMethodExactIfExists(tabsCls, "hasTab", int.class);
+            }
+            final Method fGetFirst = getFirstTabM;
+            final Method fGetCount = getTabsCountM;
+            final Method fHasTab = hasTabM;
+            if (getDefaultTabM != null && fGetFirst != null && fGetCount != null && fHasTab != null) {
+                HMethod.hookMethod(getDefaultTabM, new BaseMethodHook() {
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        ChatListUxConfig.State cfg = ChatListUxConfig.load();
+                        if (!cfg.enabled || !cfg.hideAllChatsTab || param.thisObject == null) return;
+                        if (!(param.getResult() instanceof Integer)) return;
+                        try {
+                            int defId = (Integer) param.getResult();
+                            int count = (Integer) fGetCount.invoke(param.thisObject);
+                            int firstId = (Integer) fGetFirst.invoke(param.thisObject);
+                            boolean hasDef = Boolean.TRUE.equals(fHasTab.invoke(param.thisObject, defId));
+                            int effective = resolveEffectiveDefaultTabId(true, defId, firstId, count, hasDef);
+                            if (effective != defId) {
+                                param.setResult(effective);
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                });
+            }
+        }
+    }
+
+    private static Class<?>[] findSingleParamType(Class<?> cls, String name) {
+        for (Method m : cls.getDeclaredMethods()) {
+            if (!Modifier.isStatic(m.getModifiers()) && name.equals(m.getName())
+                    && m.getParameterTypes().length == 1) {
+                return m.getParameterTypes();
+            }
+        }
+        return new Class<?>[]{Object.class};
+    }
+
+    private static void wrapFilterTabsDelegateClass(Class<?> delegateCls) {
+        if (delegateCls == null || !HOOKED_FTV_DELEGATES.add(delegateCls)) return;
+        for (Method m : delegateCls.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) || Modifier.isAbstract(m.getModifiers())) continue;
+            HMethod.hookMethod(m, new BaseMethodHook() {
+                @Override
+                protected void beforeMethod(MethodHookParam param) {
+                    IN_HIDE_ALL_DIALOGS_SCOPE.get()[0]++;
+                }
+
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    int[] depth = IN_HIDE_ALL_DIALOGS_SCOPE.get();
+                    if (depth[0] > 0) depth[0]--;
+                }
+            });
+        }
+    }
+
+    private static boolean isDefaultDialogFilter(Object item, Class<?> filterCls, String isDefaultName) {
+        if (item == null) return false;
+        if (filterCls != null && !filterCls.isInstance(item)) return false;
+        try {
+            Method m = ReflectHelper.findMethodExactIfExists(item.getClass(), isDefaultName);
+            if (m == null && !"isDefault".equals(isDefaultName)) {
+                m = ReflectHelper.findMethodExactIfExists(item.getClass(), "isDefault");
+            }
+            if (m != null && m.getReturnType() == boolean.class) {
+                m.setAccessible(true);
+                return Boolean.TRUE.equals(m.invoke(item));
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    static ArrayList<Object> filterOutDefaultDialogFilter(
+            List<?> filters, Predicate<Object> isDefaultFilter) {
+        if (filters == null || filters.size() <= 2 || isDefaultFilter == null) {
+            return null;
+        }
+        ArrayList<Object> filtered = new ArrayList<>(filters.size());
+        boolean removedDefault = false;
+        for (int i = 0, n = filters.size(); i < n; i++) {
+            Object item = filters.get(i);
+            if (item == null) continue;
+            if (!removedDefault && isDefaultFilter.test(item)) {
+                removedDefault = true;
+                continue;
+            }
+            filtered.add(item);
+        }
+        if (!removedDefault || filtered.size() < 2) {
+            return null;
+        }
+        return filtered;
+    }
+
+    static int resolveEffectiveDefaultTabId(
+            boolean hideAllChats, int defaultTabId, int firstTabId, int tabsCount, boolean hasDefaultTab) {
+        if (hideAllChats && tabsCount > 0 && !hasDefaultTab) {
+            return firstTabId;
+        }
+        return defaultTabId;
+    }
+
+    public static void refreshFolderTabsOnActiveDialogs() {
+        List<Object> snapshot;
+        synchronized (ACTIVE_MAIN_DIALOGS) {
+            snapshot = new ArrayList<>(ACTIVE_MAIN_DIALOGS.keySet());
+        }
+        if (snapshot.isEmpty()) return;
+        String updName = Obfuscate.getMethodName("DialogsActivity", "updateTabsMetadata");
+        AndroidUtilities.runOnUIThread(() -> {
+            for (Object dialogs : snapshot) {
+                if (dialogs == null) continue;
+                try {
+                    Method m = ReflectHelper.findMethodExactIfExists(
+                            dialogs.getClass(), updName, boolean.class, boolean.class);
+                    if (m == null && !"updateTabsMetadata".equals(updName)) {
+                        m = ReflectHelper.findMethodExactIfExists(
+                                dialogs.getClass(), "updateTabsMetadata", boolean.class, boolean.class);
+                    }
+                    if (m != null) {
+                        m.setAccessible(true);
+                        m.invoke(dialogs, true, true);
                     }
                 } catch (Throwable ignored) {}
             }
