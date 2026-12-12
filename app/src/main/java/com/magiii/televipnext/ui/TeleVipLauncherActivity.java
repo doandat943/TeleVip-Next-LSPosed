@@ -65,7 +65,6 @@ public class TeleVipLauncherActivity extends Activity {
         super.onCreate(savedInstanceState);
         resolveThemeColors();
         rtl = Translator.isRtl();
-        configureSystemBars();
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(colorBg);
@@ -130,6 +129,7 @@ public class TeleVipLauncherActivity extends Activity {
         });
 
         setContentView(root);
+        configureSystemBars();
         scrollView.requestApplyInsets();
     }
 
@@ -174,13 +174,15 @@ public class TeleVipLauncherActivity extends Activity {
             getWindow().setStatusBarColor(colorBg);
             getWindow().setNavigationBarColor(colorBg);
         }
-        if (Build.VERSION.SDK_INT >= 30) {
-            WindowInsetsController controller = getWindow().getInsetsController();
-            if (controller != null) {
-                int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                controller.setSystemBarsAppearance(darkTheme ? 0 : mask, mask);
-            }
+        if (Build.VERSION.SDK_INT >= 30 && getWindow().peekDecorView() != null) {
+            try {
+                WindowInsetsController controller = getWindow().getInsetsController();
+                if (controller != null) {
+                    int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    controller.setSystemBarsAppearance(darkTheme ? 0 : mask, mask);
+                }
+            } catch (Throwable ignored) {}
         }
     }
 
