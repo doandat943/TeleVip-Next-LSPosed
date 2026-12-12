@@ -38,7 +38,7 @@ public final class MenuHubConfig {
     public static final String GROUP_MSG_INSPECT = "msg_inspect";
 
     // -------------------------------------------------------------------------
-    // 15 Chat ⋮ overflow action IDs
+    // 16 Chat ⋮ overflow action IDs
     // -------------------------------------------------------------------------
 
     public static final String CHAT_GHOST_MODE = "chat.ghost_mode";
@@ -48,6 +48,7 @@ public final class MenuHubConfig {
     public static final String CHAT_TO_BEGINNING = "chat.to_beginning";
     public static final String CHAT_TO_MESSAGE = "chat.to_message";
     public static final String CHAT_MY_MESSAGES = "chat.my_messages";
+    public static final String CHAT_SEARCH_BY_SENDER = "chat.search_by_sender";
     public static final String CHAT_LINKED_CHANNEL = "chat.linked_channel";
     public static final String CHAT_AI_CATCHUP = "chat.ai_catchup";
     public static final String CHAT_TRANSLATE_DRAFT = "chat.translate_draft";
@@ -58,7 +59,7 @@ public final class MenuHubConfig {
     public static final String CHAT_WALLPAPER = "chat.wallpaper";
 
     // -------------------------------------------------------------------------
-    // 21 Message context menu action IDs
+    // 23 Message context menu action IDs
     // -------------------------------------------------------------------------
 
     public static final String MSG_SAVE_TO_SAVED = "msg.save_to_saved";
@@ -82,6 +83,8 @@ public final class MenuHubConfig {
     public static final String MSG_VIEW_LYRICS = "msg.view_lyrics";
     public static final String MSG_DELETE_FROM_CACHE = "msg.delete_from_cache";
     public static final String MSG_HIDE_FOR_ME = "msg.hide_for_me";
+    public static final String MSG_SEARCH_SENDER = "msg.search_sender";
+    public static final String MSG_SENDER_MEDIA = "msg.sender_media";
 
     public static final class ActionMeta {
         public final String id;
@@ -116,6 +119,7 @@ public final class MenuHubConfig {
         chat.add(new ActionMeta(CHAT_TO_BEGINNING, -117, GROUP_CHAT_NAVIGATION, false, Keys.ToTheBeginning));
         chat.add(new ActionMeta(CHAT_TO_MESSAGE, -118, GROUP_CHAT_NAVIGATION, false, Keys.ToTheMessage));
         chat.add(new ActionMeta(CHAT_MY_MESSAGES, -109, GROUP_CHAT_NAVIGATION, false, Keys.ChatUxMyMessages));
+        chat.add(new ActionMeta(CHAT_SEARCH_BY_SENDER, -104, GROUP_CHAT_NAVIGATION, false, Keys.SearchBySenderTitle));
         chat.add(new ActionMeta(CHAT_LINKED_CHANNEL, -112, GROUP_CHAT_NAVIGATION, false, Keys.GoToLinkedChannel));
         // Tools & Data
         chat.add(new ActionMeta(CHAT_AI_CATCHUP, -115, GROUP_CHAT_TOOLS, false, Keys.AiCatchupTitle));
@@ -156,6 +160,8 @@ public final class MenuHubConfig {
         msg.add(new ActionMeta(MSG_VIEW_LYRICS, 8353922, GROUP_MSG_INSPECT, false, Keys.PlaybackViewLyrics));
         msg.add(new ActionMeta(MSG_DELETE_FROM_CACHE, 8353915, GROUP_MSG_INSPECT, false, Keys.MsgMenuDeleteFromCache));
         msg.add(new ActionMeta(MSG_HIDE_FOR_ME, 8353920, GROUP_MSG_INSPECT, false, Keys.MsgMenuHideForMe));
+        msg.add(new ActionMeta(MSG_SEARCH_SENDER, 8353923, GROUP_MSG_INSPECT, false, Keys.SearchSenderMessages));
+        msg.add(new ActionMeta(MSG_SENDER_MEDIA, 8353924, GROUP_MSG_INSPECT, false, Keys.SearchSenderMedia));
         MESSAGE_ACTION_META = Collections.unmodifiableList(msg);
 
         Map<String, ActionMeta> msgMap = new LinkedHashMap<>();

@@ -547,6 +547,73 @@ final class CorePhotoAndChatMappingResolver {
         UiMappingResolver.resolveChatPullUpTargets(ctx, scanner, chatActDesc, baseFragmentDesc);
         CoreChatCellMappingResolver.resolveChatActivityFeedAdapter(ctx, scanner, chatActDesc);
         resolveChatActivityThemeDelegate(ctx, scanner, chatActDesc);
+        resolveChatActivitySearchMethods(ctx, scanner, chatActDesc);
+    }
+
+    static void resolveChatActivitySearchMethods(
+            MappingContext ctx,
+            DexScanner scanner,
+            String chatActDesc) {
+        String userDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$User");
+        String chatDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$Chat");
+
+        String openUserM = MappingContext.hasMethodNamed(scanner, chatActDesc, "openSearchWithUser")
+                ? "openSearchWithUser"
+                : scanner.findSingleMethod(chatActDesc, false, "V", userDesc);
+        ctx.addMethod("ChatActivity", "openSearchWithUser", openUserM);
+
+        String openChatM = MappingContext.hasMethodNamed(scanner, chatActDesc, "openSearchWithChat")
+                ? "openSearchWithChat"
+                : scanner.findSingleMethod(chatActDesc, false, "V", chatDesc);
+        ctx.addMethod("ChatActivity", "openSearchWithChat", openChatM);
+
+        String openTextM = null;
+        if (MappingContext.hasMethodNamed(scanner, chatActDesc, "openSearchWithText")) {
+            openTextM = "openSearchWithText";
+        } else {
+            Set<String> userIzCallees = new HashSet<>();
+            if (openUserM != null) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        chatActDesc, openUserM, new String[]{userDesc}, chatActDesc)) {
+                    if ("V".equals(ref.returnDesc) && ref.paramDescs.length == 2
+                            && "I".equals(ref.paramDescs[0]) && "Z".equals(ref.paramDescs[1])) {
+                        userIzCallees.add(ref.name);
+                    }
+                }
+            }
+            String mdcDesc = ctx.resolvedDescOrRaw("org.telegram.messenger.MediaDataController");
+            String bestFallback = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1
+                        || !"Ljava/lang/String;".equals(m.paramDescs[0])) {
+                    continue;
+                }
+                if (!m.usesString("")) continue;
+
+                boolean callsMdc = false;
+                boolean callsSharedIz = false;
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        chatActDesc, m.name, m.paramDescs, null)) {
+                    if ("getMediaDataController".equals(ref.name)
+                            || (mdcDesc != null && mdcDesc.equals(ref.returnDesc) && ref.paramDescs.length == 0)) {
+                        callsMdc = true;
+                    } else if (chatActDesc.equals(ref.ownerDesc) && userIzCallees.contains(ref.name)
+                            && "V".equals(ref.returnDesc) && ref.paramDescs.length == 2
+                            && "I".equals(ref.paramDescs[0]) && "Z".equals(ref.paramDescs[1])) {
+                        callsSharedIz = true;
+                    }
+                }
+                if (callsMdc && callsSharedIz) {
+                    openTextM = m.name;
+                    break;
+                }
+                if (bestFallback == null && (callsMdc || callsSharedIz)) {
+                    bestFallback = m.name;
+                }
+            }
+            if (openTextM == null) openTextM = bestFallback;
+        }
+        ctx.addMethod("ChatActivity", "openSearchWithText", openTextM);
     }
 
     static void resolveChatActivityThemeDelegate(

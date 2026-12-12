@@ -735,4 +735,75 @@ public class AutoResolverBugRegressionTest {
         assertEquals("s", ctx.methodMap.get("ChatActivity$ThemeDelegate#loadWallpaper"));
         assertEquals("t", ctx.methodMap.get("ChatActivity$ThemeDelegate#reloadWallpaper"));
     }
+
+    @Test
+    public void resolveChatActivitySearchMethodsFindsObfuscatedR8Methods() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String chatActDesc = "Lvr1;";
+        String userDesc = "Lorg/telegram/tgnet/TLRPC$User;";
+        String chatDesc = "Lorg/telegram/tgnet/TLRPC$Chat;";
+        String mdcDesc = "Leo6;";
+        String emptyStr = fix.addString("");
+
+        fix.addClass(userDesc, "Ljava/lang/Object;", 0x0001);
+        fix.addClass(chatDesc, "Ljava/lang/Object;", 0x0001);
+        fix.addClass(mdcDesc, "Ljava/lang/Object;", 0x0001);
+
+        ClassSpec ca = fix.addClass(chatActDesc, "Ljava/lang/Object;", 0x0001);
+        MethodSpec getMdc = new MethodSpec(chatActDesc, "getMediaDataController", new ProtoSpec(mdcDesc), 0x0001, null, 2, 1);
+        MethodSpec execSearch = new MethodSpec(chatActDesc, "id", new ProtoSpec("V", "I", "Z"), 0x0001, null, 3, 3);
+        MethodSpec openUser = new MethodSpec(chatActDesc, "Ca", new ProtoSpec("V", userDesc), 0x0001, null, 4, 2);
+        MethodSpec openChat = new MethodSpec(chatActDesc, "Aa", new ProtoSpec("V", chatDesc), 0x0001, null, 2, 2);
+        MethodSpec openText = new MethodSpec(chatActDesc, "Ba", new ProtoSpec("V", "Ljava/lang/String;"), 0x0001, null, 4, 2);
+        MethodSpec decoyText = new MethodSpec(chatActDesc, "td", new ProtoSpec("V", "Ljava/lang/String;"), 0x0001, null, 2, 2);
+        ca.methods.add(getMdc);
+        ca.methods.add(execSearch);
+        ca.methods.add(openUser);
+        ca.methods.add(openChat);
+        ca.methods.add(openText);
+        ca.methods.add(decoyText);
+
+        List<MethodSpec> mList = new ArrayList<>();
+        List<short[]> cList = new ArrayList<>();
+        fix.delayedCode.add(() -> {
+            int sEmptyIdx = fix.strIdx.get(emptyStr);
+            int mGetMdcIdx = fix.methIdx.get(chatActDesc + "#getMediaDataController" + TinyDexFixture.protoKey(getMdc.proto));
+            int mExecIdx = fix.methIdx.get(chatActDesc + "#id" + TinyDexFixture.protoKey(execSearch.proto));
+
+            mList.add(getMdc);
+            cList.add(new short[]{0x0012, 0x0011});
+            mList.add(execSearch);
+            cList.add(new short[]{0x000e});
+
+            // openSearchWithUser calls this.id(0, true)
+            mList.add(openUser);
+            cList.add(new short[]{
+                    0x0012, 0x1012,
+                    0x006e, (short) mExecIdx, 0x0210,
+                    0x000e
+            });
+            mList.add(openChat);
+            cList.add(new short[]{0x000e});
+            // openSearchWithText uses "", calls getMediaDataController(), calls id(0, false)
+            mList.add(openText);
+            cList.add(new short[]{
+                    0x001a, (short) sEmptyIdx,
+                    0x006e, (short) mGetMdcIdx, 0x0000,
+                    0x0012,
+                    0x006e, (short) mExecIdx, 0x0100,
+                    0x000e
+            });
+            mList.add(decoyText);
+            cList.add(new short[]{0x000e});
+        });
+
+        DexScanner scanner = fix.buildAndOpen(mList, cList);
+        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        ctx.addClass("org.telegram.messenger.MediaDataController", mdcDesc);
+        CorePhotoAndChatMappingResolver.resolveChatActivitySearchMethods(ctx, scanner, chatActDesc);
+
+        assertEquals("Ca", ctx.methodMap.get("ChatActivity#openSearchWithUser"));
+        assertEquals("Aa", ctx.methodMap.get("ChatActivity#openSearchWithChat"));
+        assertEquals("Ba", ctx.methodMap.get("ChatActivity#openSearchWithText"));
+    }
 }

@@ -382,7 +382,7 @@ public final class ChatHistoryExporter {
         return 0L;
     }
 
-    private static String extractMediaLabel(Object rawMsg) {
+    public static String extractMediaLabel(Object rawMsg) {
         try {
             Object media = MappedReflect.getObject(rawMsg, "TLRPC$Message", "media");
             if (media == null) return "";
@@ -427,7 +427,7 @@ public final class ChatHistoryExporter {
         return String.valueOf(senderId);
     }
 
-    private static String resolveDialogTitle(int account, long dialogId) {
+    public static String resolveDialogTitle(int account, long dialogId) {
         try {
             MessagesController mc = MessagesController.getInstance(account);
             if (mc != null) {

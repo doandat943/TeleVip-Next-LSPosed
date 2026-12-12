@@ -507,33 +507,10 @@ public final class ChatUxHooks {
     }
 
     public static void triggerMyMessagesSearch(Object chatFrag, int account) {
-        try {
-            long selfId = UserConfig.getInstance(account).getClientUserId();
-            if (selfId <= 0L) return;
-            Object selfUser = MessagesController.getInstance(account).getUser(selfId);
-            if (selfUser == null) return;
-
-            // Try ChatActivity#openSearchWithText(String) or searchUser field + searchItem click
-            Class<?> cls = chatFrag.getClass();
-            for (Method m : cls.getDeclaredMethods()) {
-                if ("openSearchWithText".equals(m.getName()) && m.getParameterCount() == 1
-                        && m.getParameterTypes()[0] == String.class) {
-                    m.setAccessible(true);
-                    m.invoke(chatFrag, "");
-                    break;
-                }
-            }
-            for (Method m : cls.getDeclaredMethods()) {
-                if ("setSearchUser".equals(m.getName()) && m.getParameterCount() == 1
-                        && m.getParameterTypes()[0].isInstance(selfUser)) {
-                    m.setAccessible(true);
-                    m.invoke(chatFrag, selfUser);
-                    return;
-                }
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
+        if (chatFrag == null) return;
+        long selfId = UserConfig.getInstance(account).getClientUserId();
+        if (selfId <= 0L) return;
+        ChatSenderSearchHelper.triggerSearchBySender(chatFrag, account, selfId);
     }
 
     private static void hookReactionGuards() {

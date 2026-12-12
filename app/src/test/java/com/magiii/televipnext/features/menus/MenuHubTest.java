@@ -57,14 +57,14 @@ public class MenuHubTest {
 
     @Test
     public void defaultPlacementsMatchSpec() {
-        assertEquals(15, MenuHubConfig.CHAT_ACTION_META.size());
+        assertEquals(16, MenuHubConfig.CHAT_ACTION_META.size());
         MenuHubConfig.State s = new MenuHubConfig.State();
         for (MenuHubConfig.ActionMeta meta : MenuHubConfig.CHAT_ACTION_META) {
             assertFalse("Expected unpinned default for " + meta.id, meta.defaultPinned);
             assertFalse(MenuHubConfig.isChatPinned(s, meta.id));
         }
 
-        assertEquals(21, MenuHubConfig.MESSAGE_ACTION_META.size());
+        assertEquals(23, MenuHubConfig.MESSAGE_ACTION_META.size());
         Set<String> expectedPinned = new HashSet<>(Arrays.asList(
                 MenuHubConfig.MSG_OUTGOING_READ_TIME,
                 MenuHubConfig.MSG_EDITS_HISTORY,
@@ -208,11 +208,11 @@ public class MenuHubTest {
             assertTrue("Signed-byte violation for " + meta.id + ": " + meta.numericId,
                     meta.numericId >= -128 && meta.numericId <= -2);
         }
-        assertEquals(15, chatIds.size());
-        assertEquals(17, chatMenuIds.size());
+        assertEquals(16, chatIds.size());
+        assertEquals(18, chatMenuIds.size());
 
         List<ChatMenuHubHooks.ChatMenuAction> registeredChat = ChatMenuHubHooks.getRegisteredActions();
-        assertEquals(15, registeredChat.size());
+        assertEquals(16, registeredChat.size());
 
         Set<String> msgIds = new HashSet<>();
         Set<Integer> msgOptIds = new HashSet<>();
@@ -223,11 +223,11 @@ public class MenuHubTest {
             assertTrue("Duplicate msg id: " + meta.id, msgIds.add(meta.id));
             assertTrue("Duplicate msg optionId: " + meta.numericId, msgOptIds.add(meta.numericId));
         }
-        assertEquals(21, msgIds.size());
-        assertEquals(22, msgOptIds.size());
+        assertEquals(23, msgIds.size());
+        assertEquals(24, msgOptIds.size());
 
         List<MessageMenuHubHooks.MessageMenuAction> registeredMsg = MessageMenuHubHooks.getRegisteredActions();
-        assertEquals(21, registeredMsg.size());
+        assertEquals(23, registeredMsg.size());
     }
 
     @Test

@@ -265,6 +265,7 @@ public class ClassNames {
     public static final String TL_MESSAGES_SAVE_DRAFT = "org.telegram.tgnet.TLRPC$TL_messages_saveDraft";
     public static final String TL_ACCOUNT_GET_WEB_PAGE_PREVIEW = "org.telegram.tgnet.tl.TL_account$getWebPagePreview";
     public static final String TL_CONTACTS_SEARCH = "org.telegram.tgnet.TLRPC$TL_contacts_search";
+    public static final String TL_MESSAGES_SEARCH = "org.telegram.tgnet.TLRPC$TL_messages_search";
     public static final String TL_MESSAGES_SEARCH_GLOBAL = "org.telegram.tgnet.TLRPC$TL_messages_searchGlobal";
     public static final String TL_CHANNELS_SEARCH_POSTS = "org.telegram.tgnet.TLRPC$TL_channels_searchPosts";
     public static final String TL_MESSAGES_REQUEST_URL_AUTH = "org.telegram.tgnet.TLRPC$TL_messages_requestUrlAuth";

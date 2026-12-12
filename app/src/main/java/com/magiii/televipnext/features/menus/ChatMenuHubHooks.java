@@ -14,6 +14,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks;
 import com.magiii.televipnext.features.chats.ChatHistoryExporter;
 import com.magiii.televipnext.features.chats.ChatHook;
+import com.magiii.televipnext.features.chats.ChatSenderSearchHelper;
 import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.features.chats.ChatUxHooks;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
@@ -232,6 +233,14 @@ public final class ChatMenuHubHooks {
                 },
                 null, null,
                 ctx -> ChatUxHooks.triggerMyMessagesSearch(ctx.chatActivityObj, ctx.account)));
+
+        list.add(new ChatMenuAction(
+                MenuHubConfig.CHAT_SEARCH_BY_SENDER, -104, MenuHubConfig.GROUP_CHAT_NAVIGATION, Keys.SearchBySenderTitle,
+                new String[]{"msg_search", "msg_contacts", "ic_ab_search"},
+                null, UiVectorIcons.ICON_MESSAGES, 0xFF06B6D4,
+                ctx -> ctx.dialogId < 0L,
+                null, null,
+                ctx -> ChatSenderSearchHelper.showSenderPickerSheet(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
 
         list.add(new ChatMenuAction(
                 MenuHubConfig.CHAT_LINKED_CHANNEL, -112, MenuHubConfig.GROUP_CHAT_NAVIGATION, Keys.GoToLinkedChannel,

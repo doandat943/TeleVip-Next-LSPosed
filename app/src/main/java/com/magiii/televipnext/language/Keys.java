@@ -1921,4 +1921,21 @@ public class Keys {
     public static final String DesignWallpaperOverrideGroupThemesDesc = "DesignWallpaperOverrideGroupThemesDesc";
     public static final String DesignPerChatWallpapersClearAll = "DesignPerChatWallpapersClearAll";
     public static final String DesignPerChatWallpapersClearedToast = "DesignPerChatWallpapersClearedToast";
+    public static final String SearchBySenderTitle = "SearchBySenderTitle";
+    public static final String SearchBySenderHint = "SearchBySenderHint";
+    public static final String SearchBySenderEmpty = "SearchBySenderEmpty";
+    public static final String SearchBySenderMessagesBtn = "SearchBySenderMessagesBtn";
+    public static final String SearchBySenderMediaBtn = "SearchBySenderMediaBtn";
+    public static final String SearchSenderMessages = "SearchSenderMessages";
+    public static final String SearchSenderMedia = "SearchSenderMedia";
+    public static final String SearchMediaLoading = "SearchMediaLoading";
+    public static final String SearchMediaEmpty = "SearchMediaEmpty";
+    public static final String SearchMediaFailed = "SearchMediaFailed";
+    public static final String SearchMediaFilterPhotosVideos = "SearchMediaFilterPhotosVideos";
+    public static final String SearchMediaFilterFiles = "SearchMediaFilterFiles";
+    public static final String SearchMediaFilterLinks = "SearchMediaFilterLinks";
+    public static final String SearchMediaFilterMusic = "SearchMediaFilterMusic";
+    public static final String SearchMediaFilterVoice = "SearchMediaFilterVoice";
+    public static final String SearchMediaFilterGifs = "SearchMediaFilterGifs";
+    public static final String SearchBySenderNotResolvedToast = "SearchBySenderNotResolvedToast";
 }

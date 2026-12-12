@@ -14,6 +14,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ai.hooks.AiMessageMenuHooks;
 import com.magiii.televipnext.features.ai.hooks.AiVoiceSttHooks;
+import com.magiii.televipnext.features.chats.ChatSenderSearchHelper;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.ghost.OutgoingReadTimeHook;
 import com.magiii.televipnext.features.media.PlaybackHooks;
@@ -313,6 +314,25 @@ public final class MessageMenuHubHooks {
                 new String[]{"msg_block", "msg_delete"},
                 UiVectorIcons.ICON_VAULT, 0xFF6366F1, null));
 
+        list.add(new MessageMenuAction(
+                MenuHubConfig.MSG_SEARCH_SENDER, ChatSenderSearchHelper.OPTION_SEARCH_SENDER_MESSAGES,
+                MenuHubConfig.GROUP_MSG_INSPECT, Keys.SearchSenderMessages,
+                new String[]{"msg_search", "msg_contacts"},
+                UiVectorIcons.ICON_MESSAGES, 0xFF0EA5E9, false,
+                ctx -> ctx.dialogId < 0L && ctx.senderUserId != 0L,
+                null,
+                ctx -> ChatSenderSearchHelper.triggerSearchBySender(ctx.chatFrag, ctx.account, ctx.senderUserId)));
+
+        list.add(new MessageMenuAction(
+                MenuHubConfig.MSG_SENDER_MEDIA, ChatSenderSearchHelper.OPTION_SEARCH_SENDER_MEDIA,
+                MenuHubConfig.GROUP_MSG_INSPECT, Keys.SearchSenderMedia,
+                new String[]{"msg_photos", "msg_gallery", "msg_media"},
+                UiVectorIcons.ICON_MEDIA, 0xFF06B6D4, false,
+                ctx -> ctx.dialogId < 0L && ctx.senderUserId != 0L,
+                null,
+                ctx -> ChatSenderSearchHelper.showSenderMediaSheet(
+                        ctx.chatFrag, ctx.account, ctx.dialogId, ctx.senderUserId, null)));
+
         ACTIONS = Collections.unmodifiableList(list);
         Map<String, MessageMenuAction> byId = new LinkedHashMap<>();
         Map<Integer, MessageMenuAction> byOpt = new LinkedHashMap<>();
@@ -562,7 +582,7 @@ public final class MessageMenuHubHooks {
         boolean hasMedia = MessageMenuHooks.hasDownloadableMediaInMemory(rawMsgObj);
         boolean hasAudioOrVideo = MessageMenuHooks.hasAudioOrVideoDocumentInMemory(rawMsgObj);
         boolean isOutgoing = MessageMenuHooks.isOutgoingMessage(rawMsgObj);
-        long senderUid = MessageMenuHooks.resolveSenderUserId(rawMsgObj);
+        long senderUid = ChatSenderSearchHelper.resolveMessageSenderPeerId(rawMsgObj);
         String readTimeLabel = isOutgoing
                 ? OutgoingReadTimeHook.resolveReadTimeLabel(rawMsgObj, account, dialogId)
                 : null;
