@@ -1,15 +1,11 @@
 package com.magiii.televipnext.hooks;
 
 import android.content.Context;
-import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.PorterDuff;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import android.view.MotionEvent;
@@ -30,7 +26,6 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -191,7 +186,7 @@ public final class MessageBubblePipeline {
 
     // Registered adapters (lock-free iteration on UI thread)
     private static final CopyOnWriteArrayList<BubblePaintModifier> PAINT_MODIFIERS = new CopyOnWriteArrayList<>();
-    private static final CopyOnWriteArrayList<BubbleBackgroundDecorator> BG_DECORATORS = new CopyOnWriteArrayList<>();
+    static final CopyOnWriteArrayList<BubbleBackgroundDecorator> BG_DECORATORS = new CopyOnWriteArrayList<>();
     private static final CopyOnWriteArrayList<BubbleShapeListener> SHAPE_LISTENERS = new CopyOnWriteArrayList<>();
     private static final CopyOnWriteArrayList<CellRenderInterceptor> RENDER_INTERCEPTORS = new CopyOnWriteArrayList<>();
     private static final CopyOnWriteArrayList<CellOverlayDecorator> OVERLAY_DECORATORS = new CopyOnWriteArrayList<>();
@@ -222,38 +217,6 @@ public final class MessageBubblePipeline {
     private static volatile boolean touchHookInstalled = false;
     private static volatile boolean bindHookInstalled = false;
 
-    // Cached reflection handles
-    private static volatile Method cachedGetMsgObjMethod;
-    private static volatile boolean getMsgObjScanned = false;
-    private static volatile Method cachedSetMeasuredDimension;
-    private static volatile boolean setMeasuredScanned = false;
-    private static volatile Set<String> cachedBgDrawNames;
-    private static volatile String cachedDrawOverlaysName;
-    private static volatile boolean drawOverlaysNameScanned = false;
-    private static volatile Method cachedCellGetThemedDrawable;
-    private static volatile boolean cellGetThemedDrawableScanned = false;
-    private static volatile Method cachedThemeGetDrawable;
-    private static volatile boolean themeGetDrawableScanned = false;
-    private static volatile Method cachedMdSetTop8;
-    private static volatile Method cachedMdSetTop5;
-    private static volatile boolean mdSetTopScanned = false;
-    private static volatile Field cachedMdPaintField;
-    private static volatile boolean mdPaintFieldScanned = false;
-    private static volatile Field cachedMdDrawFullBubbleField;
-    private static volatile Field cachedMdBotButtonsBottomField;
-    private static volatile Field cachedMdOverrideRadiusField;
-    private static volatile Field cachedMdOverrideColorField;
-    private static volatile boolean mdTransientFieldsScanned = false;
-    private static volatile Method cachedGetAvatarImageMethod;
-    private static volatile boolean getAvatarImageScanned = false;
-
-    // Lazy UI-thread scratch objects for native bubble shell rendering & shader luminance sampling
-    // (never allocated in <clinit> so pure-JVM unit tests can load this class cleanly)
-    private static Rect savedShellBounds;
-    private static Bitmap shaderSampleBitmap;
-    private static Canvas shaderSampleCanvas;
-    private static Paint shaderSamplePaint;
-
     // Cached theme brightness (500ms TTL to avoid repeated reflection during scroll)
     private static volatile long lastThemeCheckMs;
     private static volatile boolean cachedLightTheme = true;
@@ -267,7 +230,7 @@ public final class MessageBubblePipeline {
         }
     };
 
-    private static final class BgDrawContext {
+    static final class BgDrawContext {
         boolean active;
         View cell;
         Object msgObj;
@@ -289,7 +252,7 @@ public final class MessageBubblePipeline {
         }
     }
 
-    private static final ThreadLocal<BgDrawContext> BG_CTX = new ThreadLocal<BgDrawContext>() {
+    static final ThreadLocal<BgDrawContext> BG_CTX = new ThreadLocal<BgDrawContext>() {
         @Override
         protected BgDrawContext initialValue() {
             return new BgDrawContext();
@@ -362,26 +325,12 @@ public final class MessageBubblePipeline {
     // -------------------------------------------------------------------------
 
     public static Object getCellMessageObject(View cell) {
-        if (cell == null) return null;
-        Method m = ensureGetMsgObjMethod(cell.getClass());
-        if (m == null) return null;
-        try {
-            return m.invoke(cell);
-        } catch (Throwable ignored) {
-            return null;
-        }
+        return MessageBubbleReflect.getCellMessageObject(cell);
     }
 
     /** Returns {@code true} when {@code cell} displays a sender/channel avatar (R8-safe across all clients). */
     public static boolean hasVisibleAvatar(View cell) {
-        if (cell == null) return false;
-        Method m = ensureGetAvatarImageMethod(cell.getClass());
-        if (m == null) return false;
-        try {
-            return m.invoke(cell) != null;
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return MessageBubbleReflect.hasVisibleAvatar(cell);
     }
 
     public static List<View> snapshotLiveCells() {
@@ -482,133 +431,8 @@ public final class MessageBubblePipeline {
             boolean isTopNear,
             boolean isBottomNear,
             NativeShellResult outResult) {
-        if (outResult != null) {
-            outResult.reset();
-        }
-        if (cell == null || canvas == null || drawableBounds == null || drawableBounds.isEmpty()) {
-            return false;
-        }
-        Drawable md = resolveNativeBubbleDrawable(cell, outgoing);
-        if (md == null) {
-            return false;
-        }
-
-        ensureMessageDrawableHook();
-
-        int displayW = cell.getWidth();
-        int displayH = cell.getResources() != null
-                ? cell.getResources().getDisplayMetrics().heightPixels
-                : Math.max(cell.getHeight(), 1920);
-        if (cell.getParent() instanceof View) {
-            View parent = (View) cell.getParent();
-            if (parent.getWidth() > 0) displayW = parent.getWidth();
-            if (parent.getHeight() > 0) displayH = parent.getHeight();
-        }
-        int topY = cell.getTop();
-
-        if (savedShellBounds == null) {
-            savedShellBounds = new Rect();
-        }
-        savedShellBounds.set(md.getBounds());
-
-        BgDrawContext ctx = BG_CTX.get();
-        boolean ownedCtx = !ctx.active;
-        if (ownedCtx && !BG_DECORATORS.isEmpty()) {
-            Object msgObj = getCellMessageObject(cell);
-            boolean needDecor = false;
-            for (int i = 0, n = BG_DECORATORS.size(); i < n; i++) {
-                try {
-                    if (BG_DECORATORS.get(i).shouldDecorate(cell, msgObj)) {
-                        needDecor = true;
-                        break;
-                    }
-                } catch (Throwable ignored) {}
-            }
-            if (needDecor) {
-                ctx.active = true;
-                ctx.cell = cell;
-                ctx.msgObj = msgObj;
-                ctx.canvas = canvas;
-                ctx.needDecorate = true;
-                ctx.needShape = false;
-                ctx.drewDecor = false;
-            }
-        }
-
-        ensureMdTransientFields(md.getClass());
-        Field fFullBubble = cachedMdDrawFullBubbleField;
-        Field fBotButtons = cachedMdBotButtonsBottomField;
-        Field fOvRadius = cachedMdOverrideRadiusField;
-        Field fOvColor = cachedMdOverrideColorField;
-
-        boolean savedFullBubble = false;
-        boolean hasSavedFullBubble = false;
-        boolean savedBotButtons = false;
-        boolean hasSavedBotButtons = false;
-        int savedOvRadius = 0;
-        boolean hasSavedOvRadius = false;
-        Object savedOvColor = null;
-        boolean hasSavedOvColor = false;
-
-        boolean drew = false;
-        boolean darkSurface = !isLightThemeSafe();
-        try {
-            // Seal singleton MessageDrawable against any transient state left by the previous cell
-            if (fFullBubble != null) {
-                savedFullBubble = fFullBubble.getBoolean(md);
-                hasSavedFullBubble = true;
-                if (savedFullBubble) fFullBubble.setBoolean(md, false);
-            }
-            if (fBotButtons != null) {
-                savedBotButtons = fBotButtons.getBoolean(md);
-                hasSavedBotButtons = true;
-                if (savedBotButtons) fBotButtons.setBoolean(md, false);
-            }
-            if (fOvRadius != null) {
-                savedOvRadius = fOvRadius.getInt(md);
-                hasSavedOvRadius = true;
-                if (savedOvRadius != 0) fOvRadius.setInt(md, 0);
-            }
-            if (fOvColor != null) {
-                savedOvColor = fOvColor.get(md);
-                hasSavedOvColor = true;
-                if (savedOvColor != null) fOvColor.set(md, null);
-            }
-
-            invokeMessageDrawableSetTop(md, topY, displayW, displayH, isTopNear, isBottomNear);
-            md.setBounds(drawableBounds);
-            md.draw(canvas);
-            drew = true;
-            darkSurface = resolveDrawableDarkSurface(md, drawableBounds, darkSurface);
-        } catch (Throwable ignored) {
-            drew = false;
-        } finally {
-            try {
-                if (hasSavedFullBubble && savedFullBubble) fFullBubble.setBoolean(md, true);
-            } catch (Throwable ignored) {}
-            try {
-                if (hasSavedBotButtons && savedBotButtons) fBotButtons.setBoolean(md, true);
-            } catch (Throwable ignored) {}
-            try {
-                if (hasSavedOvRadius && savedOvRadius != 0) fOvRadius.setInt(md, savedOvRadius);
-            } catch (Throwable ignored) {}
-            try {
-                if (hasSavedOvColor && savedOvColor != null) fOvColor.set(md, savedOvColor);
-            } catch (Throwable ignored) {}
-            try {
-                md.setBounds(savedShellBounds);
-            } catch (Throwable ignored) {}
-            if (ownedCtx && ctx.active) {
-                ctx.reset();
-            }
-        }
-
-        if (drew && outResult != null) {
-            outResult.drawn = true;
-            outResult.darkSurface = darkSurface;
-            outResult.bounds.set(drawableBounds);
-        }
-        return drew;
+        return MessageBubbleReflect.drawNativeBubbleShell(
+                cell, canvas, drawableBounds, outgoing, isTopNear, isBottomNear, outResult);
     }
 
     public static int dp(Context ctx, float v) {
@@ -626,7 +450,7 @@ public final class MessageBubblePipeline {
     // Hook group 1: Theme.MessageDrawable#draw(Canvas, Paint)
     // -------------------------------------------------------------------------
 
-    private static synchronized String ensureMessageDrawableHook() {
+    static synchronized String ensureMessageDrawableHook() {
         if (mdHookAttempted) return mdHookSummary;
         mdHookAttempted = true;
 
@@ -634,7 +458,7 @@ public final class MessageBubblePipeline {
         if (mdCls == null) return null;
 
         String drawName = Obfuscate.getMethodName("MessageDrawable", "drawWithPaint");
-        Method drawMethod = findInstanceMethod(mdCls, drawName, "draw", Canvas.class, Paint.class);
+        Method drawMethod = MessageBubbleReflect.findInstanceMethod(mdCls, drawName, "draw", Canvas.class, Paint.class);
         if (drawMethod == null) {
             Logger.w("MessageBubblePipeline: MessageDrawable.draw(Canvas, Paint) not found on " + mdCls.getName());
             return null;
@@ -838,9 +662,9 @@ public final class MessageBubblePipeline {
         if (bgDrawHookInstalled) return true;
         Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
         if (cellCls == null) return false;
-        ensureGetMsgObjMethod(cellCls);
+        MessageBubbleReflect.ensureGetMsgObjMethod(cellCls);
 
-        Set<String> bgNames = getBgDrawMethodNames();
+        Set<String> bgNames = MessageBubbleReflect.getBgDrawMethodNames();
         BaseMethodHook voidHook = createBackgroundDrawHook(false);
         BaseMethodHook boolHook = createBackgroundDrawHook(true);
 
@@ -854,7 +678,7 @@ public final class MessageBubblePipeline {
                 if (!bgNames.contains(m.getName())) continue;
                 Class<?> ret = m.getReturnType();
                 if (ret != void.class && ret != boolean.class) continue;
-                if (findCanvasArgIndex(m.getParameterTypes()) < 0) continue;
+                if (MessageBubbleReflect.findCanvasArgIndex(m.getParameterTypes()) < 0) continue;
                 try {
                     HMethod.hookMethod(m, ret == boolean.class ? boolHook : voidHook);
                     hooked++;
@@ -876,7 +700,7 @@ public final class MessageBubblePipeline {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 if (!(param.thisObject instanceof View)) return;
-                int cIdx = findCanvasArgIndex(param.args);
+                int cIdx = MessageBubbleReflect.findCanvasArgIndex(param.args);
                 if (cIdx < 0) return;
 
                 View cell = (View) param.thisObject;
@@ -1017,7 +841,7 @@ public final class MessageBubblePipeline {
                         }
                         if (targetH >= 0) {
                             int w = View.MeasureSpec.getSize(wSpec);
-                            if (w > 0 && invokeSetMeasuredDimension(cell, w, targetH)) {
+                            if (w > 0 && MessageBubbleReflect.invokeSetMeasuredDimension(cell, w, targetH)) {
                                 // Short-circuit Telegram's heavy ChatMessageCell#onMeasure completely
                                 param.setResult(null);
                                 return;
@@ -1033,7 +857,7 @@ public final class MessageBubblePipeline {
                     Object fallback = param.getObjectExtra(EXTRA_FALLBACK_H);
                     if (fallback instanceof Integer && param.thisObject instanceof View) {
                         View cell = (View) param.thisObject;
-                        invokeSetMeasuredDimension(cell, cell.getMeasuredWidth(), (Integer) fallback);
+                        MessageBubbleReflect.invokeSetMeasuredDimension(cell, cell.getMeasuredWidth(), (Integer) fallback);
                     }
                 }
             });
@@ -1148,7 +972,7 @@ public final class MessageBubblePipeline {
         Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
         if (cellCls == null) return;
 
-        String drawOverlaysName = getDrawOverlaysName();
+        String drawOverlaysName = MessageBubbleReflect.getDrawOverlaysName();
         boolean hasExact = drawOverlaysName != null
                 && ReflectHelper.findMethodExactIfExists(cellCls, drawOverlaysName, Canvas.class) != null;
         clientHasDrawOverlays = hasExact;
@@ -1210,8 +1034,8 @@ public final class MessageBubblePipeline {
         Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL, Utils.classLoader, false);
         if (cellCls == null) return;
 
-        Set<String> bgNames = getBgDrawMethodNames();
-        String drawOverlaysName = getDrawOverlaysName();
+        Set<String> bgNames = MessageBubbleReflect.getBgDrawMethodNames();
+        String drawOverlaysName = MessageBubbleReflect.getDrawOverlaysName();
 
         BaseMethodHook voidHook = createExternalDrawHook(false);
         BaseMethodHook boolHook = createExternalDrawHook(true);
@@ -1231,7 +1055,7 @@ public final class MessageBubblePipeline {
                 if (drawOverlaysName != null && drawOverlaysName.equals(name)) continue;
                 Class<?> ret = m.getReturnType();
                 if (ret != void.class && ret != boolean.class) continue;
-                if (findCanvasArgIndex(m.getParameterTypes()) < 0) continue;
+                if (MessageBubbleReflect.findCanvasArgIndex(m.getParameterTypes()) < 0) continue;
                 try {
                     HMethod.hookMethod(m, ret == boolean.class ? boolHook : voidHook);
                 } catch (Throwable ignored) {}
@@ -1285,7 +1109,7 @@ public final class MessageBubblePipeline {
         hookBoundMethod(cellCls, "getBackgroundHeight", BOUND_HEIGHT, true);
         hookBoundMethod(cellCls, "getLayoutHeight", BOUND_LAYOUT_HEIGHT, false);
 
-        Method getAvatar = ensureGetAvatarImageMethod(cellCls);
+        Method getAvatar = MessageBubbleReflect.ensureGetAvatarImageMethod(cellCls);
         if (getAvatar != null) {
             try {
                 HMethod.hookMethod(getAvatar, new BaseMethodHook() {
@@ -1423,334 +1247,5 @@ public final class MessageBubblePipeline {
             } catch (Throwable ignored) {}
         }
         bindHookInstalled = true;
-    }
-
-    // -------------------------------------------------------------------------
-    // Internal reflection helpers
-    // -------------------------------------------------------------------------
-
-    private static Method ensureGetMsgObjMethod(Class<?> cellCls) {
-        if (getMsgObjScanned) return cachedGetMsgObjMethod;
-        getMsgObjScanned = true;
-        String mapped = Obfuscate.getMethodName("ChatMessageCell", "getMessageObject");
-        Method m = ReflectHelper.findMethodInHierarchy(cellCls, mapped);
-        if (m == null && !"getMessageObject".equals(mapped)) {
-            m = ReflectHelper.findMethodInHierarchy(cellCls, "getMessageObject");
-        }
-        if (m != null) {
-            m.setAccessible(true);
-            cachedGetMsgObjMethod = m;
-        }
-        return cachedGetMsgObjMethod;
-    }
-
-    private static boolean invokeSetMeasuredDimension(View cell, int w, int h) {
-        if (!setMeasuredScanned) {
-            setMeasuredScanned = true;
-            Method m = ReflectHelper.findMethodInHierarchy(View.class, "setMeasuredDimension", int.class, int.class);
-            if (m != null) {
-                m.setAccessible(true);
-                cachedSetMeasuredDimension = m;
-            }
-        }
-        Method m = cachedSetMeasuredDimension;
-        if (m == null) return false;
-        try {
-            m.invoke(cell, w, h);
-            return true;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    private static Set<String> getBgDrawMethodNames() {
-        Set<String> names = cachedBgDrawNames;
-        if (names != null) return names;
-        Set<String> built = new HashSet<>();
-        String mappedBg = Obfuscate.getMethodName("ChatMessageCell", "bgDrawMethods");
-        if (mappedBg != null && !mappedBg.isEmpty() && !"bgDrawMethods".equals(mappedBg)) {
-            for (String part : mappedBg.split(",")) {
-                String trimmed = part.trim();
-                if (!trimmed.isEmpty()) built.add(trimmed);
-            }
-        }
-        built.add("drawBackgroundInternal");
-        built.add("drawBackgroundInParent");
-        built.add("drawBackground");
-        cachedBgDrawNames = built;
-        return built;
-    }
-
-    private static String getDrawOverlaysName() {
-        if (drawOverlaysNameScanned) return cachedDrawOverlaysName;
-        drawOverlaysNameScanned = true;
-        cachedDrawOverlaysName = Obfuscate.getMethodName("ChatMessageCell", "drawOverlays");
-        return cachedDrawOverlaysName;
-    }
-
-    private static int findCanvasArgIndex(Object[] args) {
-        if (args == null) return -1;
-        for (int i = 0; i < args.length; i++) {
-            if (args[i] instanceof Canvas) return i;
-        }
-        return -1;
-    }
-
-    private static int findCanvasArgIndex(Class<?>[] paramTypes) {
-        if (paramTypes == null) return -1;
-        for (int i = 0; i < paramTypes.length; i++) {
-            if (paramTypes[i] == Canvas.class) return i;
-        }
-        return -1;
-    }
-
-    private static Drawable resolveNativeBubbleDrawable(View cell, boolean outgoing) {
-        String key = outgoing ? "drawableMsgOut" : "drawableMsgIn";
-        // 1. Prefer ChatMessageCell#getThemedDrawable(String) so per-chat custom themes apply
-        Method cellGetter = ensureCellGetThemedDrawable(cell.getClass());
-        if (cellGetter != null) {
-            try {
-                Object d = cellGetter.invoke(cell, key);
-                if (d instanceof Drawable) {
-                    return (Drawable) d;
-                }
-            } catch (Throwable ignored) {}
-        }
-        // 2. Fallback to Theme.getThemeDrawable(String)
-        Method themeGetter = ensureThemeGetDrawable();
-        if (themeGetter != null) {
-            try {
-                Object d = themeGetter.invoke(null, key);
-                if (d instanceof Drawable) {
-                    return (Drawable) d;
-                }
-            } catch (Throwable ignored) {}
-        }
-        return null;
-    }
-
-    private static Method ensureCellGetThemedDrawable(Class<?> cellCls) {
-        if (cellGetThemedDrawableScanned) return cachedCellGetThemedDrawable;
-        cellGetThemedDrawableScanned = true;
-        Method named = ReflectHelper.findMethodInHierarchy(cellCls, "getThemedDrawable", String.class);
-        if (named != null && !Modifier.isStatic(named.getModifiers())
-                && Drawable.class.isAssignableFrom(named.getReturnType())) {
-            named.setAccessible(true);
-            cachedCellGetThemedDrawable = named;
-            return named;
-        }
-        for (Class<?> c = cellCls; c != null && c != View.class && c != Object.class; c = c.getSuperclass()) {
-            for (Method m : c.getDeclaredMethods()) {
-                int mod = m.getModifiers();
-                if (Modifier.isStatic(mod) || Modifier.isAbstract(mod) || m.isSynthetic() || m.isBridge()) {
-                    continue;
-                }
-                Class<?>[] pts = m.getParameterTypes();
-                if (pts.length == 1 && pts[0] == String.class && m.getReturnType() == Drawable.class) {
-                    m.setAccessible(true);
-                    cachedCellGetThemedDrawable = m;
-                    return m;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static Method ensureThemeGetDrawable() {
-        if (themeGetDrawableScanned) return cachedThemeGetDrawable;
-        themeGetDrawableScanned = true;
-        Class<?> themeCls = ClassLoad.getClass(ClassNames.THEME, Utils.classLoader, false);
-        if (themeCls == null) return null;
-        Method named = ReflectHelper.findMethodExactIfExists(themeCls, "getThemeDrawable", String.class);
-        if (named != null && Modifier.isStatic(named.getModifiers())
-                && Drawable.class.isAssignableFrom(named.getReturnType())) {
-            named.setAccessible(true);
-            cachedThemeGetDrawable = named;
-            return named;
-        }
-        for (Method m : themeCls.getDeclaredMethods()) {
-            int mod = m.getModifiers();
-            if (!Modifier.isStatic(mod) || Modifier.isAbstract(mod) || m.isSynthetic() || m.isBridge()) {
-                continue;
-            }
-            Class<?>[] pts = m.getParameterTypes();
-            if (pts.length == 1 && pts[0] == String.class && m.getReturnType() == Drawable.class) {
-                m.setAccessible(true);
-                cachedThemeGetDrawable = m;
-                return m;
-            }
-        }
-        return null;
-    }
-
-    private static void invokeMessageDrawableSetTop(
-            Drawable md, int topY, int displayW, int displayH, boolean isTopNear, boolean isBottomNear) {
-        if (!mdSetTopScanned) {
-            mdSetTopScanned = true;
-            Class<?> mdCls = md.getClass();
-            for (Method m : mdCls.getDeclaredMethods()) {
-                int mod = m.getModifiers();
-                if (Modifier.isStatic(mod) || Modifier.isAbstract(mod) || m.getReturnType() != void.class) {
-                    continue;
-                }
-                Class<?>[] pts = m.getParameterTypes();
-                if (pts.length == 8
-                        && pts[0] == int.class && pts[1] == int.class && pts[2] == int.class
-                        && pts[3] == int.class && pts[4] == int.class && pts[5] == int.class
-                        && pts[6] == boolean.class && pts[7] == boolean.class) {
-                    m.setAccessible(true);
-                    cachedMdSetTop8 = m;
-                } else if (pts.length == 5
-                        && pts[0] == int.class && pts[1] == int.class && pts[2] == int.class
-                        && pts[3] == boolean.class && pts[4] == boolean.class) {
-                    m.setAccessible(true);
-                    cachedMdSetTop5 = m;
-                }
-            }
-        }
-        try {
-            if (cachedMdSetTop8 != null) {
-                cachedMdSetTop8.invoke(md, topY, displayW, displayH, displayH, 0, 0, isTopNear, isBottomNear);
-            } else if (cachedMdSetTop5 != null) {
-                cachedMdSetTop5.invoke(md, topY, displayW, displayH, isTopNear, isBottomNear);
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    private static boolean resolveDrawableDarkSurface(Drawable md, Rect bounds, boolean fallbackDark) {
-        Paint p = getMessageDrawablePaint(md);
-        if (p == null) return fallbackDark;
-        try {
-            Shader shader = p.getShader();
-            if (shader == null) {
-                int c = p.getColor();
-                return Color.alpha(c) >= 32 ? isColorDarkForForeground(c) : fallbackDark;
-            }
-            if (shaderSampleBitmap == null) {
-                shaderSampleBitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
-                shaderSampleCanvas = new Canvas(shaderSampleBitmap);
-                shaderSamplePaint = new Paint();
-            }
-            shaderSampleCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
-            shaderSamplePaint.setShader(shader);
-            shaderSamplePaint.setColor(Color.WHITE);
-            shaderSamplePaint.setAlpha(255);
-            int cx = bounds.centerX();
-            int cy = bounds.centerY();
-            int save = shaderSampleCanvas.save();
-            shaderSampleCanvas.translate(-cx, -cy);
-            shaderSampleCanvas.drawRect(cx, cy, cx + 1, cy + 1, shaderSamplePaint);
-            shaderSampleCanvas.restoreToCount(save);
-            shaderSamplePaint.setShader(null);
-
-            int sampled = shaderSampleBitmap.getPixel(0, 0);
-            return Color.alpha(sampled) >= 32 ? isColorDarkForForeground(sampled) : fallbackDark;
-        } catch (Throwable ignored) {
-            return fallbackDark;
-        }
-    }
-
-    private static Paint getMessageDrawablePaint(Drawable md) {
-        if (!mdPaintFieldScanned) {
-            mdPaintFieldScanned = true;
-            Class<?> mdCls = md.getClass();
-            Field named = ReflectHelper.findFieldIfExists(mdCls, "paint");
-            if (named != null && !Modifier.isStatic(named.getModifiers()) && named.getType() == Paint.class) {
-                named.setAccessible(true);
-                cachedMdPaintField = named;
-            } else {
-                Field firstAny = null;
-                for (Field f : mdCls.getDeclaredFields()) {
-                    if (Modifier.isStatic(f.getModifiers()) || f.getType() != Paint.class) continue;
-                    f.setAccessible(true);
-                    if (firstAny == null) firstAny = f;
-                    if (Modifier.isPublic(f.getModifiers())) {
-                        cachedMdPaintField = f;
-                        break;
-                    }
-                }
-                if (cachedMdPaintField == null) {
-                    cachedMdPaintField = firstAny;
-                }
-            }
-        }
-        Field f = cachedMdPaintField;
-        if (f == null) return null;
-        try {
-            Object val = f.get(md);
-            return val instanceof Paint ? (Paint) val : null;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private static Method ensureGetAvatarImageMethod(Class<?> cellCls) {
-        if (getAvatarImageScanned) return cachedGetAvatarImageMethod;
-        getAvatarImageScanned = true;
-        String mapped = Obfuscate.getMethodName("ChatMessageCell", "getAvatarImage");
-        Method m = ReflectHelper.findMethodInHierarchy(cellCls, mapped);
-        if (m == null && !"getAvatarImage".equals(mapped)) {
-            m = ReflectHelper.findMethodInHierarchy(cellCls, "getAvatarImage");
-        }
-        if (m != null && !Modifier.isStatic(m.getModifiers())) {
-            m.setAccessible(true);
-            cachedGetAvatarImageMethod = m;
-        }
-        return cachedGetAvatarImageMethod;
-    }
-
-    private static void ensureMdTransientFields(Class<?> mdCls) {
-        if (mdTransientFieldsScanned) return;
-        mdTransientFieldsScanned = true;
-        cachedMdDrawFullBubbleField = findMutableInstanceField(
-                mdCls, "MessageDrawable", "drawFullBubble", boolean.class);
-        cachedMdBotButtonsBottomField = findMutableInstanceField(
-                mdCls, "MessageDrawable", "botButtonsBottom", boolean.class);
-        cachedMdOverrideRadiusField = findMutableInstanceField(
-                mdCls, "MessageDrawable", "overrideRoundRadius", int.class);
-        cachedMdOverrideColorField = findMutableInstanceField(
-                mdCls, "MessageDrawable", "overrideColor", Integer.class);
-        if (cachedMdOverrideColorField == null) {
-            // Fallback: single non-static Integer field on MessageDrawable
-            Field single = null;
-            int count = 0;
-            for (Field f : mdCls.getDeclaredFields()) {
-                int mod = f.getModifiers();
-                if (!Modifier.isStatic(mod) && !Modifier.isFinal(mod) && f.getType() == Integer.class) {
-                    single = f;
-                    count++;
-                }
-            }
-            if (count == 1 && single != null) {
-                single.setAccessible(true);
-                cachedMdOverrideColorField = single;
-            }
-        }
-    }
-
-    private static Field findMutableInstanceField(
-            Class<?> cls, String ownerKey, String fieldKey, Class<?> expectedType) {
-        String mapped = Obfuscate.getFieldName(ownerKey, fieldKey);
-        Field f = ReflectHelper.findFieldIfExists(cls, mapped);
-        if (f == null && !fieldKey.equals(mapped)) {
-            f = ReflectHelper.findFieldIfExists(cls, fieldKey);
-        }
-        if (f != null) {
-            int mod = f.getModifiers();
-            if (!Modifier.isStatic(mod) && !Modifier.isFinal(mod) && f.getType() == expectedType) {
-                f.setAccessible(true);
-                return f;
-            }
-        }
-        return null;
-    }
-
-    private static Method findInstanceMethod(Class<?> cls, String resolvedName, String fallbackName, Class<?>... params) {
-        if (cls == null) return null;
-        Method m = ReflectHelper.findMethodExactIfExists(cls, resolvedName, (Object[]) params);
-        if (m == null && !fallbackName.equals(resolvedName)) {
-            m = ReflectHelper.findMethodExactIfExists(cls, fallbackName, (Object[]) params);
-        }
-        return (m != null && !Modifier.isStatic(m.getModifiers())) ? m : null;
     }
 }

@@ -1,7 +1,6 @@
 package com.magiii.televipnext.features.connections;
 
 import android.content.Context;
-import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -12,14 +11,12 @@ import android.widget.Toast;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.ui.ProxyScraperSheet;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
@@ -27,14 +24,11 @@ import com.magiii.televipnext.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -85,8 +79,6 @@ public final class ProxyScraper {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Set<Class<?>> HOOKED_ADAPTER_CLASSES =
             Collections.synchronizedSet(new HashSet<>());
-    private static final Map<Class<?>, AdapterMethods> ADAPTER_METHOD_CACHE =
-            Collections.synchronizedMap(new HashMap<>());
     private static final Map<String, ResolvedChannel> CHANNEL_CACHE =
             new ConcurrentHashMap<>();
     private static final ThreadLocal<Integer> UPDATE_ROWS_DEPTH =
@@ -407,7 +399,7 @@ public final class ProxyScraper {
                 return;
             }
 
-            int added = addProxiesToSharedConfig(selected);
+            int added = ProxyScraperStore.addProxiesToSharedConfig(selected);
             Object act = activityRef.get();
             Object lv = state.getListView();
             if (act != null && lv instanceof View && ((View) lv).isAttachedToWindow()) {
@@ -460,15 +452,6 @@ public final class ProxyScraper {
             session.untrackRequest(id);
             session.onChannelSettled(index, scraped, succeeded, markDead);
         }
-    }
-
-    private static final class AdapterMethods {
-        Method getItemViewType;
-        Method getItemId;
-        Method isEnabled;
-        Method onBindViewHolder;
-        Method notifyDataSetChanged;
-        Method notifyItemChanged;
     }
 
     public static boolean isEnabled() {
@@ -541,15 +524,15 @@ public final class ProxyScraper {
                     return;
                 }
 
-                Method updateRowsMethod = resolveUpdateRowsMethod(proxyListCls);
+                Method updateRowsMethod = ProxyScraperReflect.resolveUpdateRowsMethod(proxyListCls);
                 if (updateRowsMethod == null) {
                     Logger.w("ProxyScraper: ProxyListActivity.updateRows not found");
                     return;
                 }
                 cachedUpdateRowsMethod = updateRowsMethod;
-                cachedRowFields = resolveRowFields(proxyListCls);
-                cachedUseProxyRowField = resolveNamedIntField(proxyListCls, "useProxyRow");
-                cachedProxyAddRowField = resolveNamedIntField(proxyListCls, "proxyAddRow");
+                cachedRowFields = ProxyScraperReflect.resolveRowFields(proxyListCls);
+                cachedUseProxyRowField = ProxyScraperReflect.resolveNamedIntField(proxyListCls, "useProxyRow");
+                cachedProxyAddRowField = ProxyScraperReflect.resolveNamedIntField(proxyListCls, "proxyAddRow");
 
                 if (cachedRowFields.isEmpty()) {
                     Logger.w("ProxyScraper: no row index fields resolved on ProxyListActivity");
@@ -615,16 +598,16 @@ public final class ProxyScraper {
                 state.useProxyRow = useRow;
                 state.scrapeRow = useRow + 1;
                 state.cleanDeadRow = useRow + 2;
-                state.lastDeadCount = countDeadProxies();
+                state.lastDeadCount = ProxyScraperStore.countDeadProxies();
 
                 boolean notify = param.args != null && param.args.length > 0
                         && Boolean.TRUE.equals(param.args[0]);
                 if (notify) {
                     Object adapter = state.getListAdapter();
-                    if (adapter == null) adapter = findListAdapter(activity);
+                    if (adapter == null) adapter = ProxyScraperReflect.findListAdapter(activity);
                     if (adapter != null) {
                         state.setListAdapter(adapter);
-                        invokeNotifyDataSetChanged(adapter);
+                        ProxyScraperReflect.invokeNotifyDataSetChanged(adapter);
                     }
                 }
             }
@@ -632,7 +615,7 @@ public final class ProxyScraper {
     }
 
     private static void hookCreateView(Class<?> proxyListCls) {
-        Method createView = resolveCreateViewMethod(proxyListCls);
+        Method createView = ProxyScraperReflect.resolveCreateViewMethod(proxyListCls);
         if (createView == null) {
             Logger.w("ProxyScraper: ProxyListActivity.createView not found");
             return;
@@ -644,8 +627,8 @@ public final class ProxyScraper {
                 if (activity == null) return;
                 try {
                     ActivityState state = getOrCreateState(activity);
-                    Object listView = findListView(activity);
-                    Object listAdapter = findListAdapter(activity);
+                    Object listView = ProxyScraperReflect.findListView(activity);
+                    Object listAdapter = ProxyScraperReflect.findListAdapter(activity);
                     state.setListView(listView);
                     state.setListAdapter(listAdapter);
 
@@ -676,7 +659,7 @@ public final class ProxyScraper {
                 ActivityState state = ACTIVITY_STATES.get(activity);
                 if (state == null || state.cleanDeadRow < 0) return;
 
-                int dead = countDeadProxies();
+                int dead = ProxyScraperStore.countDeadProxies();
                 if (dead != state.lastDeadCount) {
                     state.lastDeadCount = dead;
                     refreshRowUi(state, state.cleanDeadRow);
@@ -692,8 +675,7 @@ public final class ProxyScraper {
 
     private static void ensureAdapterClassHooked(Class<?> adapterCls) {
         if (adapterCls == null || !HOOKED_ADAPTER_CLASSES.add(adapterCls)) return;
-        AdapterMethods am = resolveAdapterMethods(adapterCls);
-        ADAPTER_METHOD_CACHE.put(adapterCls, am);
+        ProxyScraperReflect.AdapterMethods am = ProxyScraperReflect.getOrResolveAdapterMethods(adapterCls);
 
         if (am.getItemViewType != null) {
             HMethod.hookMethod(am.getItemViewType, new BaseMethodHook() {
@@ -705,9 +687,8 @@ public final class ProxyScraper {
                     if (state == null || state.scrapeRow < 0) return;
                     int pos = (Integer) param.args[0];
                     if (pos == state.scrapeRow || pos == state.cleanDeadRow) {
-                        int addRow = readProxyAddRow(activity);
+                        int addRow = ProxyScraperReflect.readProxyAddRow(activity, cachedProxyAddRowField);
                         if (addRow >= 0 && addRow != pos) {
-                            // Reuse ProxyListActivity's native TextSettingsCell viewType
                             param.args[0] = addRow;
                         }
                     }
@@ -739,7 +720,7 @@ public final class ProxyScraper {
                 protected void beforeMethod(MethodHookParam param) {
                     Object activity = getActivityForAdapter(param.thisObject);
                     if (activity == null || !isEnabled()) return;
-                    View itemView = extractViewHolderItemView(param.args[0]);
+                    View itemView = ProxyScraperReflect.extractViewHolderItemView(param.args[0]);
                     if (itemView != null && itemView.getTag(TAG_INJECTED_ROW) != null) {
                         param.setResult(Boolean.TRUE);
                     }
@@ -754,7 +735,7 @@ public final class ProxyScraper {
                     Object activity = getActivityForAdapter(param.thisObject);
                     if (activity == null) return;
                     ActivityState state = ACTIVITY_STATES.get(activity);
-                    View itemView = extractViewHolderItemView(param.args[0]);
+                    View itemView = ProxyScraperReflect.extractViewHolderItemView(param.args[0]);
                     if (state == null || !isEnabled() || state.scrapeRow < 0) {
                         if (itemView != null) itemView.setTag(TAG_INJECTED_ROW, null);
                         return;
@@ -786,15 +767,13 @@ public final class ProxyScraper {
                     int pos = (Integer) param.args[1];
                     if (pos != state.useProxyRow) return;
 
-                    View itemView = extractViewHolderItemView(param.args[0]);
+                    View itemView = ProxyScraperReflect.extractViewHolderItemView(param.args[0]);
                     if (itemView == null) return;
 
-                    // Capture exact active Telegram primary text color from Use Proxy's TextView
-                    TextView tv = findFirstTextView(itemView);
+                    TextView tv = ProxyScraperReflect.findFirstTextView(itemView);
                     if (tv != null) {
                         state.primaryTextColor = tv.getCurrentTextColor();
                     }
-                    // Ensure Use Proxy draws its bottom divider above Scrape Proxies
                     if (itemView.willNotDraw()) {
                         ensureUseProxyDivider(itemView, tv);
                     }
@@ -810,12 +789,11 @@ public final class ProxyScraper {
                         ? state.scrapingLabel
                         : Translator.get(Keys.ProxyScraperFetching))
                 : ProxyScraperConfig.formatChannelsBadge(ProxyScraperConfig.getChannels());
-        // Always draw divider above cleanDeadRow
         bindTextSettingsCell(cell, state, title, value, true);
     }
 
     private static void bindCleanDeadRowView(View cell, Object adapter, ActivityState state) {
-        int deadCount = countDeadProxies();
+        int deadCount = ProxyScraperStore.countDeadProxies();
         state.lastDeadCount = deadCount;
         String title = Translator.get(Keys.ProxyScraperRemoveDeadTitle);
         String value = deadCount > 0 ? String.valueOf(deadCount) : "";
@@ -825,12 +803,11 @@ public final class ProxyScraper {
 
     private static boolean shouldShowDividerAfter(Object adapter, ActivityState state, int rowPos) {
         try {
-            AdapterMethods am = ADAPTER_METHOD_CACHE.get(adapter.getClass());
+            ProxyScraperReflect.AdapterMethods am = ProxyScraperReflect.getCachedAdapterMethods(adapter.getClass());
             if (am == null || am.getItemViewType == null) return false;
             int nextRow = rowPos + 1;
             Object useType = am.getItemViewType.invoke(adapter, state.useProxyRow);
             Object nextType = am.getItemViewType.invoke(adapter, nextRow);
-            // If row below is another switch row (Auto-Switch Proxy), show divider inside same card
             return useType != null && useType.equals(nextType);
         } catch (Throwable ignored) {
             return false;
@@ -840,7 +817,6 @@ public final class ProxyScraper {
     private static void bindTextSettingsCell(
             View cell, ActivityState state, String title, String value, boolean divider) {
         try {
-            // Restore normal primary text color in case this ViewHolder was recycled from Add/Delete Proxy
             int primaryColor = state.primaryTextColor != null
                     ? state.primaryTextColor
                     : (Theme.isLight() ? 0xFF222222 : 0xFFFFFFFF);
@@ -849,33 +825,30 @@ public final class ProxyScraper {
                 if (setTextColor != null) {
                     setTextColor.invoke(cell, primaryColor);
                 } else {
-                    TextView tv = findFirstTextView(cell);
+                    TextView tv = ProxyScraperReflect.findFirstTextView(cell);
                     if (tv != null) tv.setTextColor(primaryColor);
                 }
             } catch (Throwable ignored) {}
 
-            // Prefer 4-arg setTextAndValue(CharSequence, CharSequence, boolean animated, boolean divider)
-            Method set4 = findMethodByParamTypes(cell.getClass(),
+            Method set4 = ProxyScraperReflect.findMethodByParamTypes(cell.getClass(),
                     CharSequence.class, CharSequence.class, boolean.class, boolean.class);
             if (set4 != null) {
                 set4.invoke(cell, title, value, false, divider);
                 return;
             }
-            // Fallback 3-arg setTextAndValue(CharSequence/String, CharSequence/String, boolean divider)
-            Method set3CharSeq = findMethodByParamTypes(cell.getClass(),
+            Method set3CharSeq = ProxyScraperReflect.findMethodByParamTypes(cell.getClass(),
                     CharSequence.class, CharSequence.class, boolean.class);
             if (set3CharSeq != null) {
                 set3CharSeq.invoke(cell, title, value, divider);
                 return;
             }
-            Method set3Str = findMethodByParamTypes(cell.getClass(),
+            Method set3Str = ProxyScraperReflect.findMethodByParamTypes(cell.getClass(),
                     String.class, String.class, boolean.class);
             if (set3Str != null) {
                 set3Str.invoke(cell, title, value, divider);
                 return;
             }
-            // Last resort: setText(CharSequence, boolean)
-            Method set2 = findMethodByParamTypes(cell.getClass(), CharSequence.class, boolean.class);
+            Method set2 = ProxyScraperReflect.findMethodByParamTypes(cell.getClass(), CharSequence.class, boolean.class);
             if (set2 != null) {
                 String combined = (value != null && !value.isEmpty()) ? (title + " (" + value + ")") : title;
                 set2.invoke(cell, combined, divider);
@@ -893,7 +866,7 @@ public final class ProxyScraper {
             Boolean checked = readCheckCellState(checkCell);
             if (checked == null) return;
 
-            Method setTextAndCheck = findMethodByParamTypes(
+            Method setTextAndCheck = ProxyScraperReflect.findMethodByParamTypes(
                     checkCell.getClass(), CharSequence.class, boolean.class, boolean.class);
             if (setTextAndCheck != null) {
                 setTextAndCheck.invoke(checkCell, title, checked.booleanValue(), true);
@@ -936,15 +909,13 @@ public final class ProxyScraper {
                 }
             }
 
-            // R8 fallback (e.g. Nekogram 13.4.1 where setOnItemClickListener is inlined to a direct field write
-            // and the interface method signature may be (View, int)->void or (int, View)->void)
             if (origListener == null || listenerIface == null) {
-                listenerField = findListenerField(listView, void.class, true);
+                listenerField = ProxyScraperReflect.findListenerField(listView, void.class, true);
                 if (listenerField == null) return;
                 origListener = listenerField.get(listView);
                 listenerIface = listenerField.getType();
                 if (origListener == null || !listenerIface.isInterface()) return;
-                setter = findSingleArgVoidSetter(listView.getClass(), listenerIface);
+                setter = ProxyScraperReflect.findSingleArgVoidSetter(listView.getClass(), listenerIface);
             }
 
             final Object finalOrig = origListener;
@@ -953,7 +924,7 @@ public final class ProxyScraper {
                     new Class<?>[]{listenerIface},
                     (p, method, args) -> {
                         if (args != null && isEnabled() && state.scrapeRow >= 0) {
-                            Integer clickedPos = extractFirstIntArg(args);
+                            Integer clickedPos = ProxyScraperReflect.extractFirstIntArg(args);
                             if (clickedPos != null) {
                                 if (clickedPos == state.scrapeRow) {
                                     onScrapeClicked(activity, state);
@@ -995,7 +966,7 @@ public final class ProxyScraper {
                 Class<?> iface = m.getParameterTypes()[0];
                 if (!iface.isInterface()) continue;
 
-                Object existing = findInstanceFieldByType(listView, iface);
+                Object existing = ProxyScraperReflect.findInstanceFieldByType(listView, iface);
                 if (existing != null) {
                     selectedSetter = m;
                     selectedIface = iface;
@@ -1015,17 +986,15 @@ public final class ProxyScraper {
                 selectedIface = fallbackSimpleIface;
             }
 
-            // R8 fallback (e.g. Nekogram 13.4.1 where setOnItemLongClickListener is renamed and
-            // its interface method is (int, View)->boolean or (View, int)->boolean)
             if (selectedSetter == null || selectedIface == null) {
-                selectedField = findListenerField(listView, boolean.class, true);
+                selectedField = ProxyScraperReflect.findListenerField(listView, boolean.class, true);
                 if (selectedField == null) {
-                    selectedField = findListenerField(listView, boolean.class, false);
+                    selectedField = ProxyScraperReflect.findListenerField(listView, boolean.class, false);
                 }
                 if (selectedField == null) return;
                 selectedIface = selectedField.getType();
                 selectedOrig = selectedField.get(listView);
-                selectedSetter = findSingleArgVoidSetter(lvCls, selectedIface);
+                selectedSetter = ProxyScraperReflect.findSingleArgVoidSetter(lvCls, selectedIface);
             }
             if (selectedIface == null || (selectedSetter == null && selectedField == null)) return;
 
@@ -1038,7 +1007,7 @@ public final class ProxyScraper {
                                 && args != null
                                 && isEnabled()
                                 && state.scrapeRow >= 0) {
-                            Integer clickedPos = extractFirstIntArg(args);
+                            Integer clickedPos = ProxyScraperReflect.extractFirstIntArg(args);
                             if (clickedPos != null) {
                                 if (clickedPos == state.scrapeRow) {
                                     openConfigSheetFromProxyList(activity, state);
@@ -1064,63 +1033,6 @@ public final class ProxyScraper {
         }
     }
 
-    private static Field findListenerField(Object listView, Class<?> expectedRet, boolean requireNonNull) {
-        for (Class<?> cur = listView.getClass(); cur != null && cur != ViewGroup.class && cur != Object.class; cur = cur.getSuperclass()) {
-            for (Field f : cur.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers())) continue;
-                Class<?> type = f.getType();
-                if (!type.isInterface() || !isViewIntListenerInterface(type, expectedRet)) continue;
-                try {
-                    f.setAccessible(true);
-                    if (!requireNonNull || f.get(listView) != null) {
-                        return f;
-                    }
-                } catch (Throwable ignored) {}
-            }
-        }
-        return null;
-    }
-
-    static boolean isViewIntListenerInterface(Class<?> iface, Class<?> expectedRet) {
-        Method[] methods = iface.getDeclaredMethods();
-        if (methods.length != 1) return false;
-        Method m = methods[0];
-        if (m.getReturnType() != expectedRet) return false;
-        Class<?>[] p = m.getParameterTypes();
-        if (p.length != 2) return false;
-        return (p[0] == View.class && p[1] == int.class)
-                || (p[0] == int.class && p[1] == View.class);
-    }
-
-    private static Method findSingleArgVoidSetter(Class<?> cls, Class<?> paramType) {
-        for (Class<?> cur = cls; cur != null && cur != ViewGroup.class && cur != Object.class; cur = cur.getSuperclass()) {
-            for (Method m : cur.getDeclaredMethods()) {
-                if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
-                Class<?>[] p = m.getParameterTypes();
-                if (p.length == 1 && p[0] == paramType) {
-                    m.setAccessible(true);
-                    return m;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static Object findInstanceFieldByType(Object target, Class<?> fieldType) {
-        for (Class<?> c = target.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == fieldType) {
-                    try {
-                        f.setAccessible(true);
-                        Object v = f.get(target);
-                        if (v != null) return v;
-                    } catch (Throwable ignored) {}
-                }
-            }
-        }
-        return null;
-    }
-
     private static void openConfigSheetFromProxyList(Object activity, ActivityState state) {
         Context ctx = resolveToastContext(state);
         if (ctx == null) return;
@@ -1137,102 +1049,29 @@ public final class ProxyScraper {
         });
     }
 
-    private static Integer extractFirstIntArg(Object[] args) {
-        for (Object a : args) {
-            if (a instanceof Integer) return (Integer) a;
-        }
-        return null;
-    }
-
     // -------------------------------------------------------------------------
     // Feature #1: Remove dead (checked-unavailable) proxies
     // -------------------------------------------------------------------------
 
     private static void onCleanDeadClicked(Object activity, ActivityState state) {
         Context ctx = resolveToastContext(state);
-        try {
-            Class<?> sharedConfigCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
-            Class<?> proxyInfoCls = ClassLoad.getClass(ClassNames.PROXY_INFO, Utils.classLoader, false);
-            if (sharedConfigCls == null || proxyInfoCls == null) return;
-
-            List<Object> deadProxies = collectDeadProxies(sharedConfigCls, proxyInfoCls);
-            if (deadProxies.isEmpty()) {
-                state.lastDeadCount = 0;
-                refreshRowUi(state, state.cleanDeadRow);
-                showToast(ctx, Translator.get(Keys.ProxyScraperNoDead));
-                return;
-            }
-
-            Method deleteMethod = resolveDeleteProxyMethod(sharedConfigCls, proxyInfoCls);
-            if (deleteMethod == null) {
-                Logger.w("ProxyScraper: SharedConfig.deleteProxy not found");
-                return;
-            }
-            deleteMethod.setAccessible(true);
-
-            int removed = 0;
-            for (Object dead : deadProxies) {
-                try {
-                    deleteMethod.invoke(null, dead);
-                    removed++;
-                } catch (Throwable err) {
-                    Logger.w("ProxyScraper: deleteProxy failed -> " + err);
-                }
-            }
-
-            state.lastDeadCount = countDeadProxies();
-            refreshProxyListActivity(activity, state);
-            if (removed > 0) {
-                String msg = String.format(
-                        Locale.getDefault(), Translator.get(Keys.ProxyScraperDeadRemoved), removed);
-                showToast(ctx, msg);
-            } else {
-                showToast(ctx, Translator.get(Keys.ProxyScraperNoDead));
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
+        ProxyScraperStore.CleanResult res = ProxyScraperStore.cleanDeadProxies();
+        state.lastDeadCount = ProxyScraperStore.countDeadProxies();
+        if (!res.hadDead) {
+            refreshRowUi(state, state.cleanDeadRow);
+            showToast(ctx, Translator.get(Keys.ProxyScraperNoDead));
+            return;
         }
-    }
+        if (!res.deleteSupported) return;
 
-    private static int countDeadProxies() {
-        try {
-            Class<?> sharedConfigCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
-            Class<?> proxyInfoCls = ClassLoad.getClass(ClassNames.PROXY_INFO, Utils.classLoader, false);
-            if (sharedConfigCls == null || proxyInfoCls == null) return 0;
-            return collectDeadProxies(sharedConfigCls, proxyInfoCls).size();
-        } catch (Throwable ignored) {
-            return 0;
+        refreshProxyListActivity(activity, state);
+        if (res.removedCount > 0) {
+            String msg = String.format(
+                    Locale.getDefault(), Translator.get(Keys.ProxyScraperDeadRemoved), res.removedCount);
+            showToast(ctx, msg);
+        } else {
+            showToast(ctx, Translator.get(Keys.ProxyScraperNoDead));
         }
-    }
-
-    private static List<Object> collectDeadProxies(Class<?> sharedConfigCls, Class<?> proxyInfoCls) {
-        List<Object> dead = new ArrayList<>();
-        try {
-            Field listField = MappedReflect.resolveField(sharedConfigCls, "SharedConfig", "proxyList");
-            if (listField == null) return dead;
-            Object rawList = listField.get(null);
-            if (!(rawList instanceof List)) return dead;
-
-            Field curField = MappedReflect.resolveField(sharedConfigCls, "SharedConfig", "currentProxy");
-            Object currentProxy = curField != null ? curField.get(null) : null;
-
-            Field checkingF = MappedReflect.resolveField(proxyInfoCls, "ProxyInfo", "checking");
-            Field availableF = MappedReflect.resolveField(proxyInfoCls, "ProxyInfo", "available");
-            Field checkTimeF = MappedReflect.resolveField(proxyInfoCls, "ProxyInfo", "availableCheckTime");
-            if (checkingF == null || availableF == null || checkTimeF == null) return dead;
-
-            List<?> snapshot = new ArrayList<>((List<?>) rawList);
-            for (Object item : snapshot) {
-                if (item == null || item == currentProxy) continue;
-                boolean checking = checkingF.getBoolean(item);
-                boolean available = availableF.getBoolean(item);
-                long checkTime = checkTimeF.getLong(item);
-                if (ProxyScraperParser.isProxyDead(false, checking, available, checkTime)) {
-                    dead.add(item);
-                }
-            }
-        } catch (Throwable ignored) {}
-        return dead;
     }
 
 
@@ -1415,7 +1254,7 @@ public final class ProxyScraper {
 
         List<String> channels = getConfiguredChannels();
         long userId = ProxyScraperMtproto.resolveUserId(account);
-        Set<String> existingKeys = collectExistingProxyKeys();
+        Set<String> existingKeys = ProxyScraperStore.collectExistingProxyKeys();
         int maxCount = ProxyScraperConfig.getMaxCount();
         int fetchMode = ProxyScraperConfig.getFetchMode();
 
@@ -1527,200 +1366,6 @@ public final class ProxyScraper {
         }
     }
 
-
-    private static Set<String> collectExistingProxyKeys() {
-        Set<String> keys = new HashSet<>();
-        try {
-            Class<?> sharedConfigCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
-            if (sharedConfigCls == null) return keys;
-            Field listField = MappedReflect.resolveField(sharedConfigCls, "SharedConfig", "proxyList");
-            if (listField == null) return keys;
-            Object rawList = listField.get(null);
-            if (!(rawList instanceof List)) return keys;
-
-            Class<?> proxyDataCls = ClassLoad.getClass(ClassNames.PROXY_DATA, Utils.classLoader, false);
-            List<?> snapshot = new ArrayList<>((List<?>) rawList);
-            Field proxyDataField = null;
-            Method linkMethod = null;
-            boolean probedLinkMethod = false;
-
-            for (Object item : snapshot) {
-                if (item == null) continue;
-                Object linkHolder = item;
-                if (proxyDataCls != null) {
-                    if (proxyDataField == null) {
-                        proxyDataField = findInstanceFieldOfType(item.getClass(), proxyDataCls);
-                    }
-                    if (proxyDataField != null) {
-                        Object data = proxyDataField.get(item);
-                        if (data != null) linkHolder = data;
-                    }
-                }
-                if (!probedLinkMethod) {
-                    probedLinkMethod = true;
-                    linkMethod = findProxyLinkMethod(linkHolder);
-                }
-                String dedupKey = null;
-                if (linkMethod != null && linkMethod.getDeclaringClass().isInstance(linkHolder)) {
-                    Object rawUrl = linkMethod.invoke(linkHolder);
-                    if (rawUrl instanceof String) {
-                        ScrapedProxy parsed = ProxyScraperParser.parseProxyUrl((String) rawUrl);
-                        if (parsed != null) dedupKey = parsed.dedupKey();
-                    }
-                }
-                if (dedupKey == null) {
-                    dedupKey = extractDedupKeyFromClassicProxyInfo(item);
-                }
-                if (dedupKey != null) {
-                    keys.add(dedupKey);
-                }
-            }
-        } catch (Throwable ignored) {}
-        return keys;
-    }
-
-    private static Field findInstanceFieldOfType(Class<?> cls, Class<?> targetType) {
-        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == targetType) {
-                    f.setAccessible(true);
-                    return f;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static Method findProxyLinkMethod(Object holder) {
-        if (holder == null) return null;
-        for (Class<?> c = holder.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Method m : c.getDeclaredMethods()) {
-                if (Modifier.isStatic(m.getModifiers())
-                        || m.getReturnType() != String.class
-                        || m.getParameterTypes().length != 0
-                        || "toString".equals(m.getName())) {
-                    continue;
-                }
-                try {
-                    m.setAccessible(true);
-                    Object res = m.invoke(holder);
-                    if (res instanceof String && ProxyScraperParser.parseProxyUrl((String) res) != null) {
-                        return m;
-                    }
-                } catch (Throwable ignored) {}
-            }
-        }
-        return null;
-    }
-
-    private static String extractDedupKeyFromClassicProxyInfo(Object item) {
-        try {
-            Field addrF = ReflectHelper.findFieldIfExists(item.getClass(), "address");
-            Field portF = ReflectHelper.findFieldIfExists(item.getClass(), "port");
-            Field secretF = ReflectHelper.findFieldIfExists(item.getClass(), "secret");
-            if (addrF == null || portF == null || secretF == null) return null;
-            addrF.setAccessible(true);
-            portF.setAccessible(true);
-            secretF.setAccessible(true);
-            Object addr = addrF.get(item);
-            Object secret = secretF.get(item);
-            int port = portF.getInt(item);
-            if (addr instanceof String && secret instanceof String && !((String) addr).isEmpty() && port > 0) {
-                String cleanHost = ((String) addr).trim();
-                while (cleanHost.endsWith(".")) {
-                    cleanHost = cleanHost.substring(0, cleanHost.length() - 1);
-                }
-                return new ScrapedProxy(cleanHost, port, ((String) secret).trim()).dedupKey();
-            }
-        } catch (Throwable ignored) {}
-        return null;
-    }
-
-    private static int addProxiesToSharedConfig(List<ScrapedProxy> newestFirst) {
-        try {
-            Class<?> sharedConfigCls = ClassLoad.getClass(ClassNames.SHARED_CONFIG, Utils.classLoader, false);
-            Class<?> proxyInfoCls = ClassLoad.getClass(ClassNames.PROXY_INFO, Utils.classLoader, false);
-            if (sharedConfigCls == null || proxyInfoCls == null) {
-                Logger.w("ProxyScraper: SharedConfig or ProxyInfo class missing");
-                return 0;
-            }
-
-            Method addProxyMethod = resolveAddProxyMethod(sharedConfigCls, proxyInfoCls);
-            if (addProxyMethod == null) {
-                Logger.w("ProxyScraper: SharedConfig.addProxy not found");
-                return 0;
-            }
-
-            // Detect Telegram 13.4+ ProxyData(Uri) vs classic 5-arg ProxyInfo constructor
-            Class<?> proxyDataCls = ClassLoad.getClass(ClassNames.PROXY_DATA, Utils.classLoader, false);
-            Method parseUriMethod = null;
-            Constructor<?> dataCtor = null;
-            if (proxyDataCls != null) {
-                String parseName = Obfuscate.getMethodName("ProxyData", "parse");
-                parseUriMethod = ReflectHelper.findMethodExactIfExists(proxyDataCls, parseName, Uri.class);
-                if (parseUriMethod == null) {
-                    for (Method m : proxyDataCls.getDeclaredMethods()) {
-                        if (Modifier.isStatic(m.getModifiers())
-                                && m.getReturnType() == proxyDataCls
-                                && m.getParameterTypes().length == 1
-                                && m.getParameterTypes()[0] == Uri.class) {
-                            parseUriMethod = m;
-                            break;
-                        }
-                    }
-                }
-                try {
-                    dataCtor = proxyInfoCls.getDeclaredConstructor(proxyDataCls);
-                    dataCtor.setAccessible(true);
-                } catch (NoSuchMethodException ignored) {}
-            }
-
-            Constructor<?> classicCtor = null;
-            if (dataCtor == null || parseUriMethod == null) {
-                try {
-                    classicCtor = proxyInfoCls.getDeclaredConstructor(
-                            String.class, int.class, String.class, String.class, String.class);
-                    classicCtor.setAccessible(true);
-                } catch (NoSuchMethodException ignored) {}
-            }
-
-            if ((dataCtor == null || parseUriMethod == null) && classicCtor == null) {
-                Logger.w("ProxyScraper: no supported ProxyInfo constructor found");
-                return 0;
-            }
-
-            int added = 0;
-            // Iterate oldest-to-newest so SharedConfig.addProxy (which inserts at index 0 on 13.4+)
-            // leaves the newest scraped proxies at the very top of the list.
-            for (int i = newestFirst.size() - 1; i >= 0; i--) {
-                ScrapedProxy sp = newestFirst.get(i);
-                try {
-                    Object candidate;
-                    if (dataCtor != null && parseUriMethod != null) {
-                        parseUriMethod.setAccessible(true);
-                        Object proxyData = parseUriMethod.invoke(null, Uri.parse(sp.canonicalUrl));
-                        if (proxyData == null) continue;
-                        candidate = dataCtor.newInstance(proxyData);
-                    } else {
-                        candidate = classicCtor.newInstance(sp.server, sp.port, "", "", sp.secret);
-                    }
-
-                    addProxyMethod.setAccessible(true);
-                    Object returned = addProxyMethod.invoke(null, candidate);
-                    if (returned == candidate) {
-                        added++;
-                    }
-                } catch (Throwable itemErr) {
-                    Logger.w("ProxyScraper: failed adding " + sp.server + ":" + sp.port + " -> " + itemErr);
-                }
-            }
-            return added;
-        } catch (Throwable t) {
-            Logger.e(t);
-            return 0;
-        }
-    }
-
     private static void refreshProxyListActivity(Object activity, ActivityState state) {
         try {
             if (cachedUpdateRowsMethod != null && activity != null) {
@@ -1762,12 +1407,12 @@ public final class ProxyScraper {
         }
         if (adapter == null) return;
         try {
-            AdapterMethods am = ADAPTER_METHOD_CACHE.get(adapter.getClass());
+            ProxyScraperReflect.AdapterMethods am = ProxyScraperReflect.getCachedAdapterMethods(adapter.getClass());
             if (am != null && am.notifyItemChanged != null) {
                 am.notifyItemChanged.invoke(adapter, rowPos);
                 return;
             }
-            invokeNotifyDataSetChanged(adapter);
+            ProxyScraperReflect.invokeNotifyDataSetChanged(adapter);
         } catch (Throwable ignored) {}
     }
 
@@ -1790,16 +1435,6 @@ public final class ProxyScraper {
         } catch (Throwable ignored) {}
     }
 
-    // -------------------------------------------------------------------------
-    // Pure proxy selection (round-robin / sequential), message-graph & URL extractor
-    // -------------------------------------------------------------------------
-
-    /**
-     * Selects up to {@code maxCount} brand-new proxies (excluding any already present in
-     * {@code existingProxyKeys} and deduplicating across channels) using either round-robin
-     * interleaving or sequential channel priority.
-     */
-
     private static ActivityState getOrCreateState(Object activity) {
         synchronized (ACTIVITY_STATES) {
             ActivityState s = ACTIVITY_STATES.get(activity);
@@ -1809,96 +1444,6 @@ public final class ProxyScraper {
             }
             return s;
         }
-    }
-
-    static Method resolveCreateViewMethod(Class<?> proxyListCls) {
-        String mapped = Obfuscate.getMethodName("BaseFragment", "createView");
-        if (mapped != null && !mapped.isEmpty()) {
-            Method m = ReflectHelper.findMethodExactIfExists(proxyListCls, mapped, Context.class);
-            if (m != null && View.class.isAssignableFrom(m.getReturnType())) return m;
-        }
-        if (!"createView".equals(mapped)) {
-            Method m = ReflectHelper.findMethodExactIfExists(proxyListCls, "createView", Context.class);
-            if (m != null && View.class.isAssignableFrom(m.getReturnType())) return m;
-        }
-        // Fallback: single declared non-static (Context) -> View method on ProxyListActivity
-        Method single = null;
-        for (Method cand : proxyListCls.getDeclaredMethods()) {
-            if (!Modifier.isStatic(cand.getModifiers())
-                    && View.class.isAssignableFrom(cand.getReturnType())
-                    && cand.getParameterTypes().length == 1
-                    && cand.getParameterTypes()[0] == Context.class) {
-                if (single != null) return null;
-                single = cand;
-            }
-        }
-        return single;
-    }
-
-    static Method resolveUpdateRowsMethod(Class<?> proxyListCls) {
-        String mapped = Obfuscate.getMethodName("ProxyListActivity", "updateRows");
-        Method m = ReflectHelper.findMethodExactIfExists(proxyListCls, mapped, boolean.class);
-        if (m != null) return m;
-        m = ReflectHelper.findMethodExactIfExists(proxyListCls, mapped, boolean.class, boolean.class);
-        if (m != null) return m;
-        if (!"updateRows".equals(mapped)) {
-            m = ReflectHelper.findMethodExactIfExists(proxyListCls, "updateRows", boolean.class);
-            if (m != null) return m;
-            m = ReflectHelper.findMethodExactIfExists(proxyListCls, "updateRows", boolean.class, boolean.class);
-            if (m != null) return m;
-        }
-        // Fallback: single instance void(boolean) method, then single instance void(boolean, boolean) method
-        Method single1 = null;
-        boolean ambig1 = false;
-        Method single2 = null;
-        boolean ambig2 = false;
-        for (Method cand : proxyListCls.getDeclaredMethods()) {
-            if (Modifier.isStatic(cand.getModifiers()) || cand.getReturnType() != void.class) continue;
-            Class<?>[] p = cand.getParameterTypes();
-            if (p.length == 1 && p[0] == boolean.class) {
-                if (single1 != null) ambig1 = true;
-                else single1 = cand;
-            } else if (p.length == 2 && p[0] == boolean.class && p[1] == boolean.class) {
-                if (single2 != null) ambig2 = true;
-                else single2 = cand;
-            }
-        }
-        if (single1 != null && !ambig1) return single1;
-        if (single2 != null && !ambig2) return single2;
-        return null;
-    }
-
-    private static List<Field> resolveRowFields(Class<?> proxyListCls) {
-        List<Field> out = new ArrayList<>();
-        String mapped = Obfuscate.getFieldName("ProxyListActivity", "rowFields");
-        if (mapped != null && !mapped.isEmpty() && !"rowFields".equals(mapped)) {
-            for (String name : mapped.split(",")) {
-                String trimmed = name.trim();
-                if (trimmed.isEmpty()) continue;
-                Field f = ReflectHelper.findFieldIfExists(proxyListCls, trimmed);
-                if (f != null && f.getType() == int.class && !Modifier.isStatic(f.getModifiers())) {
-                    f.setAccessible(true);
-                    out.add(f);
-                }
-            }
-        }
-        if (!out.isEmpty()) return out;
-
-        // Unobfuscated client fallback: all non-static int fields named "rowCount" or ending with "Row"
-        for (Field f : proxyListCls.getDeclaredFields()) {
-            if (Modifier.isStatic(f.getModifiers()) || f.getType() != int.class) continue;
-            String n = f.getName();
-            if ("rowCount".equals(n) || n.endsWith("Row")) {
-                f.setAccessible(true);
-                out.add(f);
-            }
-        }
-        return out;
-    }
-
-    private static Field resolveNamedIntField(Class<?> cls, String logicalName) {
-        Field f = MappedReflect.resolveField(cls, "ProxyListActivity", logicalName);
-        return (f != null && f.getType() == int.class) ? f : null;
     }
 
     private static int readUseProxyRow(Object activity) {
@@ -1917,252 +1462,5 @@ public final class ProxyScraper {
             } catch (Throwable ignored) {}
         }
         return 0;
-    }
-
-    private static int readProxyAddRow(Object activity) {
-        if (cachedProxyAddRowField != null) {
-            try {
-                return cachedProxyAddRowField.getInt(activity);
-            } catch (Throwable ignored) {}
-        }
-        return -1;
-    }
-
-    private static Object findListView(Object activity) {
-        Field f = MappedReflect.resolveField(activity.getClass(), "ProxyListActivity", "listView");
-        if (f != null) {
-            try {
-                Object v = f.get(activity);
-                if (v != null) return v;
-            } catch (Throwable ignored) {}
-        }
-        Class<?> rvCls = ReflectHelper.findClassIfExists(
-                "androidx.recyclerview.widget.RecyclerView", Utils.classLoader);
-        if (rvCls != null) {
-            for (Field cand : activity.getClass().getDeclaredFields()) {
-                if (Modifier.isStatic(cand.getModifiers())) continue;
-                if (rvCls.isAssignableFrom(cand.getType())) {
-                    try {
-                        cand.setAccessible(true);
-                        Object v = cand.get(activity);
-                        if (v != null) return v;
-                    } catch (Throwable ignored) {}
-                }
-            }
-        }
-        return null;
-    }
-
-    private static Object findListAdapter(Object activity) {
-        Field f = MappedReflect.resolveField(activity.getClass(), "ProxyListActivity", "listAdapter");
-        if (f != null) {
-            try {
-                Object v = f.get(activity);
-                if (v != null) return v;
-            } catch (Throwable ignored) {}
-        }
-        for (Field cand : activity.getClass().getDeclaredFields()) {
-            if (Modifier.isStatic(cand.getModifiers())) continue;
-            Class<?> t = cand.getType();
-            if (t.isPrimitive() || t == ArrayList.class || View.class.isAssignableFrom(t)) continue;
-            if (hasMethodSignature(t, int.class, int.class) && hasMethodSignature(t, long.class, int.class)) {
-                try {
-                    cand.setAccessible(true);
-                    Object v = cand.get(activity);
-                    if (v != null) return v;
-                } catch (Throwable ignored) {}
-            }
-        }
-        return null;
-    }
-
-    private static AdapterMethods resolveAdapterMethods(Class<?> adapterCls) {
-        AdapterMethods am = new AdapterMethods();
-        Class<?> selAdapterCls = adapterCls.getSuperclass();
-        Class<?> rvAdapterCls = selAdapterCls != null ? selAdapterCls.getSuperclass() : null;
-
-        // 1. getItemViewType(int) -> int (unique (int)->int on RecyclerView.Adapter)
-        am.getItemViewType = findOverrideOfSuper(adapterCls, rvAdapterCls, "getItemViewType", int.class, int.class);
-        // 2. getItemId(int) -> long (unique (int)->long on RecyclerView.Adapter)
-        am.getItemId = findOverrideOfSuper(adapterCls, rvAdapterCls, "getItemId", long.class, int.class);
-        // 3. isEnabled(ViewHolder) -> boolean (sole method declared on SelectionAdapter)
-        if (selAdapterCls != null) {
-            for (Method m : selAdapterCls.getDeclaredMethods()) {
-                if (!Modifier.isStatic(m.getModifiers())
-                        && m.getReturnType() == boolean.class
-                        && m.getParameterTypes().length == 1
-                        && !m.getParameterTypes()[0].isPrimitive()) {
-                    Method impl = ReflectHelper.findMethodExactIfExists(
-                            adapterCls, m.getName(), (Object[]) m.getParameterTypes());
-                    if (impl != null) {
-                        am.isEnabled = impl;
-                        break;
-                    }
-                }
-            }
-        }
-        // 4. onBindViewHolder(ViewHolder, int) -> void (unique (VH, int)->void on RecyclerView.Adapter)
-        Class<?> vhCls = am.isEnabled != null ? am.isEnabled.getParameterTypes()[0] : null;
-        if (vhCls != null) {
-            am.onBindViewHolder = findOverrideOfSuper(
-                    adapterCls, rvAdapterCls, "onBindViewHolder", void.class, vhCls, int.class);
-        }
-        // 5. notifyDataSetChanged() -> void (unique ()->void on RecyclerView.Adapter)
-        if (rvAdapterCls != null) {
-            Method named = ReflectHelper.findMethodExactIfExists(rvAdapterCls, "notifyDataSetChanged");
-            if (named != null) {
-                am.notifyDataSetChanged = named;
-            } else {
-                for (Method m : rvAdapterCls.getDeclaredMethods()) {
-                    if (!Modifier.isStatic(m.getModifiers())
-                            && m.getReturnType() == void.class
-                            && m.getParameterTypes().length == 0) {
-                        am.notifyDataSetChanged = m;
-                        break;
-                    }
-                }
-            }
-            Method namedChanged = ReflectHelper.findMethodExactIfExists(rvAdapterCls, "notifyItemChanged", int.class);
-            if (namedChanged != null) {
-                am.notifyItemChanged = namedChanged;
-            }
-        }
-        if (am.getItemViewType != null) am.getItemViewType.setAccessible(true);
-        if (am.getItemId != null) am.getItemId.setAccessible(true);
-        if (am.isEnabled != null) am.isEnabled.setAccessible(true);
-        if (am.onBindViewHolder != null) am.onBindViewHolder.setAccessible(true);
-        if (am.notifyDataSetChanged != null) am.notifyDataSetChanged.setAccessible(true);
-        if (am.notifyItemChanged != null) am.notifyItemChanged.setAccessible(true);
-        return am;
-    }
-
-    private static Method findOverrideOfSuper(
-            Class<?> subCls, Class<?> superCls, String preferredName, Class<?> retType, Class<?>... params) {
-        Method named = ReflectHelper.findMethodExactIfExists(subCls, preferredName, (Object[]) params);
-        if (named != null && named.getReturnType() == retType) return named;
-
-        Class<?> scan = superCls != null ? superCls : subCls;
-        for (Method m : scan.getDeclaredMethods()) {
-            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != retType) continue;
-            if (!sameParams(m.getParameterTypes(), params)) continue;
-            Method impl = ReflectHelper.findMethodExactIfExists(subCls, m.getName(), (Object[]) params);
-            if (impl != null && impl.getReturnType() == retType) {
-                return impl;
-            }
-        }
-        return null;
-    }
-
-    private static void invokeNotifyDataSetChanged(Object adapter) {
-        try {
-            AdapterMethods am = ADAPTER_METHOD_CACHE.get(adapter.getClass());
-            if (am == null) {
-                am = resolveAdapterMethods(adapter.getClass());
-                ADAPTER_METHOD_CACHE.put(adapter.getClass(), am);
-            }
-            if (am.notifyDataSetChanged != null) {
-                am.notifyDataSetChanged.invoke(adapter);
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    private static Method resolveAddProxyMethod(Class<?> sharedConfigCls, Class<?> proxyInfoCls) {
-        String mapped = Obfuscate.getMethodName("SharedConfig", "addProxy");
-        Method m = ReflectHelper.findMethodExactIfExists(sharedConfigCls, mapped, proxyInfoCls);
-        if (m != null && Modifier.isStatic(m.getModifiers())) return m;
-        if (!"addProxy".equals(mapped)) {
-            m = ReflectHelper.findMethodExactIfExists(sharedConfigCls, "addProxy", proxyInfoCls);
-            if (m != null && Modifier.isStatic(m.getModifiers())) return m;
-        }
-        for (Method cand : sharedConfigCls.getDeclaredMethods()) {
-            if (Modifier.isStatic(cand.getModifiers())
-                    && cand.getReturnType() == proxyInfoCls
-                    && cand.getParameterTypes().length == 1
-                    && cand.getParameterTypes()[0] == proxyInfoCls) {
-                return cand;
-            }
-        }
-        return null;
-    }
-
-    private static Method resolveDeleteProxyMethod(Class<?> sharedConfigCls, Class<?> proxyInfoCls) {
-        String mapped = Obfuscate.getMethodName("SharedConfig", "deleteProxy");
-        Method m = ReflectHelper.findMethodExactIfExists(sharedConfigCls, mapped, proxyInfoCls);
-        if (m != null && Modifier.isStatic(m.getModifiers())) return m;
-        if (!"deleteProxy".equals(mapped)) {
-            m = ReflectHelper.findMethodExactIfExists(sharedConfigCls, "deleteProxy", proxyInfoCls);
-            if (m != null && Modifier.isStatic(m.getModifiers())) return m;
-        }
-        for (Method cand : sharedConfigCls.getDeclaredMethods()) {
-            if (Modifier.isStatic(cand.getModifiers())
-                    && cand.getReturnType() == void.class
-                    && cand.getParameterTypes().length == 1
-                    && cand.getParameterTypes()[0] == proxyInfoCls) {
-                return cand;
-            }
-        }
-        return null;
-    }
-
-    private static View extractViewHolderItemView(Object holder) {
-        if (holder == null) return null;
-        for (Class<?> c = holder.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : c.getDeclaredFields()) {
-                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == View.class) {
-                    try {
-                        f.setAccessible(true);
-                        Object v = f.get(holder);
-                        if (v instanceof View) return (View) v;
-                    } catch (Throwable ignored) {}
-                }
-            }
-        }
-        return null;
-    }
-
-    private static TextView findFirstTextView(View root) {
-        if (root instanceof TextView) return (TextView) root;
-        if (root instanceof ViewGroup) {
-            ViewGroup vg = (ViewGroup) root;
-            for (int i = 0; i < vg.getChildCount(); i++) {
-                TextView found = findFirstTextView(vg.getChildAt(i));
-                if (found != null) return found;
-            }
-        }
-        return null;
-    }
-
-    private static Method findMethodByParamTypes(Class<?> cls, Class<?>... paramTypes) {
-        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Method m : c.getDeclaredMethods()) {
-                if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
-                if (sameParams(m.getParameterTypes(), paramTypes)) {
-                    m.setAccessible(true);
-                    return m;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static boolean hasMethodSignature(Class<?> cls, Class<?> retType, Class<?>... params) {
-        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Method m : c.getDeclaredMethods()) {
-                if (!Modifier.isStatic(m.getModifiers())
-                        && m.getReturnType() == retType
-                        && sameParams(m.getParameterTypes(), params)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private static boolean sameParams(Class<?>[] a, Class<?>[] b) {
-        if (a.length != b.length) return false;
-        for (int i = 0; i < a.length; i++) {
-            if (a[i] != b[i]) return false;
-        }
-        return true;
     }
 }

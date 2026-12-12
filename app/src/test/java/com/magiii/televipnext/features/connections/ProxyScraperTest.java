@@ -374,26 +374,26 @@ public class ProxyScraperTest {
 
     @Test
     public void obfuscatedCreateViewUpdateRowsAndListenerInterfacesResolveCleanly() {
-        Method nekoCv = ProxyScraper.resolveCreateViewMethod(MockNekogramProxyListActivity.class);
+        Method nekoCv = ProxyScraperReflect.resolveCreateViewMethod(MockNekogramProxyListActivity.class);
         assertNotNull(nekoCv);
         assertEquals("s0", nekoCv.getName());
 
-        Method nekoUpd = ProxyScraper.resolveUpdateRowsMethod(MockNekogramProxyListActivity.class);
+        Method nekoUpd = ProxyScraperReflect.resolveUpdateRowsMethod(MockNekogramProxyListActivity.class);
         assertNotNull(nekoUpd);
         assertEquals("F2", nekoUpd.getName());
         assertEquals(1, nekoUpd.getParameterTypes().length);
 
-        Method tgUpd = ProxyScraper.resolveUpdateRowsMethod(MockTelegraphProxyListActivity.class);
+        Method tgUpd = ProxyScraperReflect.resolveUpdateRowsMethod(MockTelegraphProxyListActivity.class);
         assertNotNull(tgUpd);
         assertEquals("J", tgUpd.getName());
         assertEquals(2, tgUpd.getParameterTypes().length);
 
-        assertTrue(ProxyScraper.isViewIntListenerInterface(ClickViewInt.class, void.class));
-        assertTrue(ProxyScraper.isViewIntListenerInterface(ClickIntViewObf.class, void.class));
-        assertFalse(ProxyScraper.isViewIntListenerInterface(ClickIntViewObf.class, boolean.class));
-        assertTrue(ProxyScraper.isViewIntListenerInterface(LongClickIntViewObf.class, boolean.class));
-        assertFalse(ProxyScraper.isViewIntListenerInterface(LongClickIntViewObf.class, void.class));
-        assertFalse(ProxyScraper.isViewIntListenerInterface(UnrelatedTwoMethodIface.class, void.class));
+        assertTrue(ProxyScraperReflect.isViewIntListenerInterface(ClickViewInt.class, void.class));
+        assertTrue(ProxyScraperReflect.isViewIntListenerInterface(ClickIntViewObf.class, void.class));
+        assertFalse(ProxyScraperReflect.isViewIntListenerInterface(ClickIntViewObf.class, boolean.class));
+        assertTrue(ProxyScraperReflect.isViewIntListenerInterface(LongClickIntViewObf.class, boolean.class));
+        assertFalse(ProxyScraperReflect.isViewIntListenerInterface(LongClickIntViewObf.class, void.class));
+        assertFalse(ProxyScraperReflect.isViewIntListenerInterface(UnrelatedTwoMethodIface.class, void.class));
     }
 
     @Test

@@ -1,6 +1,5 @@
 package com.magiii.televipnext.vault;
 
-import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
@@ -35,22 +34,22 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class VaultDatabase extends SQLiteOpenHelper {
 
     public static final int DB_VERSION = 1;
-    private static final String TABLE_DELETED = "deleted_messages";
-    private static final String TABLE_EDITED = "edited_messages";
-    private static final String TABLE_CHAT_NOTES = "chat_notes";
+    static final String TABLE_DELETED = "deleted_messages";
+    static final String TABLE_EDITED = "edited_messages";
+    static final String TABLE_CHAT_NOTES = "chat_notes";
     private static final int MAX_CACHE_ENTRIES = 8192;
     private static final int MAX_SQL_BIND_ARGS = 500;
-    private static final Object EDIT_WRITE_LOCK = new Object();
+    static final Object EDIT_WRITE_LOCK = new Object();
 
     private static volatile VaultDatabase instance;
     private static volatile boolean cacheWarmed = false;
 
     // Lock-free UI-thread lookup: "account:dialogId:msgId" and "account:0:msgId" -> deletedAtMs
-    private static final ConcurrentHashMap<String, Long> DELETED_AT_CACHE = new ConcurrentHashMap<>();
+    static final ConcurrentHashMap<String, Long> DELETED_AT_CACHE = new ConcurrentHashMap<>();
     // Lock-free UI-thread lookup: "account:dialogId:msgId" -> message has recorded edit history
-    private static final Set<String> EDITED_KEYS_CACHE = ConcurrentHashMap.newKeySet();
+    static final Set<String> EDITED_KEYS_CACHE = ConcurrentHashMap.newKeySet();
     // Lock-free UI-thread lookup: "account:dialogId" -> private ChatNote
-    private static final ConcurrentHashMap<String, ChatNote> NOTES_CACHE = new ConcurrentHashMap<>();
+    static final ConcurrentHashMap<String, ChatNote> NOTES_CACHE = new ConcurrentHashMap<>();
     private static volatile boolean notesCacheWarmed = false;
 
     public VaultDatabase(Context context) {
@@ -192,7 +191,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             c = db.rawQuery("SELECT account, dialog_id, dialog_title, note_text, pinned, created_at, updated_at FROM "
                     + TABLE_CHAT_NOTES, null);
             while (c.moveToNext()) {
-                ChatNote note = readChatNote(c);
+                ChatNote note = VaultNotesStore.readChatNote(c);
                 if (!note.noteText.isEmpty()) {
                     NOTES_CACHE.put(noteCacheKey(note.account, note.dialogId), note);
                 }
@@ -220,7 +219,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         } catch (Throwable ignored) {}
     }
 
-    private static String noteCacheKey(int account, long dialogId) {
+    static String noteCacheKey(int account, long dialogId) {
         return account + ":" + dialogId;
     }
 
@@ -290,7 +289,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         }
     }
 
-    private static void removeTimestampCache(int account, long dialogId, int msgId, boolean isChannel) {
+    static void removeTimestampCache(int account, long dialogId, int msgId, boolean isChannel) {
         if (dialogId != 0L) {
             DELETED_AT_CACHE.remove(cacheKey(account, dialogId, msgId));
         }
@@ -299,7 +298,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         }
     }
 
-    private static String cacheKey(int account, long dialogId, int msgId) {
+    static String cacheKey(int account, long dialogId, int msgId) {
         return account + ":" + dialogId + ":" + msgId;
     }
 
@@ -308,103 +307,11 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     // =========================================================================
 
     public int saveDeletedEntriesBatchSync(List<DeletedEntry> entries) {
-        if (entries == null || entries.isEmpty()) return 0;
-        List<DeletedEntry> applied = new ArrayList<>(entries.size());
-        SQLiteDatabase db = null;
-        boolean inTx = false;
-        boolean committed = false;
-        try {
-            db = getWritableDatabase();
-            db.beginTransaction();
-            inTx = true;
-            for (DeletedEntry entry : entries) {
-                if (entry == null || entry.msgId <= 0) continue;
-                upsertDeletedEntry(db, entry);
-                applied.add(entry);
-            }
-            db.setTransactionSuccessful();
-            committed = true;
-        } catch (Throwable t) {
-            Logger.e(t);
-        } finally {
-            if (inTx && db != null) {
-                try {
-                    db.endTransaction();
-                } catch (Throwable t) {
-                    committed = false;
-                    Logger.e(t);
-                }
-            }
-        }
-        if (!committed) return 0;
-        for (DeletedEntry entry : applied) {
-            putTimestampCache(entry.account, entry.dialogId, entry.msgId, entry.deletedAtMs, entry.isChannel);
-        }
-        return applied.size();
-    }
-
-    private static void upsertDeletedEntry(SQLiteDatabase db, DeletedEntry entry) {
-        ContentValues cv = new ContentValues();
-        cv.put("account", entry.account);
-        cv.put("dialog_id", entry.dialogId);
-        cv.put("msg_id", entry.msgId);
-        cv.put("sender_id", entry.senderId);
-        cv.put("sender_name", entry.senderName);
-        cv.put("dialog_title", entry.dialogTitle);
-        cv.put("message_text", entry.messageText);
-        cv.put("media_summary", entry.mediaSummary);
-        cv.put("sent_at", entry.sentAtSec);
-        cv.put("deleted_at", entry.deletedAtMs);
-        cv.put("is_channel", entry.isChannel ? 1 : 0);
-        if (entry.rawData != null && entry.rawData.length > 0) {
-            cv.put("raw_data", entry.rawData);
-        }
-        cv.put("media_path", entry.mediaPath);
-        long inserted = db.insertWithOnConflict(TABLE_DELETED, null, cv, SQLiteDatabase.CONFLICT_IGNORE);
-        if (inserted == -1L) {
-            ContentValues patch = new ContentValues();
-            if (!entry.messageText.isEmpty()) patch.put("message_text", entry.messageText);
-            if (!entry.mediaSummary.isEmpty()) patch.put("media_summary", entry.mediaSummary);
-            if (!entry.senderName.isEmpty()) patch.put("sender_name", entry.senderName);
-            if (!entry.dialogTitle.isEmpty()) patch.put("dialog_title", entry.dialogTitle);
-            if (entry.senderId != 0L) patch.put("sender_id", entry.senderId);
-            if (entry.sentAtSec > 0L) patch.put("sent_at", entry.sentAtSec);
-            if (entry.rawData != null && entry.rawData.length > 0) patch.put("raw_data", entry.rawData);
-            if (!entry.mediaPath.isEmpty()) patch.put("media_path", entry.mediaPath);
-            if (patch.size() > 0) {
-                db.update(TABLE_DELETED, patch, "account = ? AND dialog_id = ? AND msg_id = ?",
-                        new String[]{String.valueOf(entry.account), String.valueOf(entry.dialogId), String.valueOf(entry.msgId)});
-            }
-        }
+        return VaultDeletedStore.saveDeletedEntriesBatchSync(this, entries);
     }
 
     public DeletedEntry getDeletedEntry(int account, long dialogId, int msgId, boolean isChannel) {
-        if (msgId <= 0) return null;
-        Cursor c = null;
-        try {
-            SQLiteDatabase db = getReadableDatabase();
-            if (dialogId != 0L) {
-                c = db.rawQuery("SELECT account, dialog_id, msg_id, sender_id, sender_name, dialog_title, "
-                                + "message_text, media_summary, sent_at, deleted_at, is_channel, media_path, raw_data FROM " + TABLE_DELETED
-                                + " WHERE account = ? AND dialog_id = ? AND msg_id = ? LIMIT 1",
-                        new String[]{String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)});
-                if (c.moveToFirst()) return readDeletedEntry(c, true);
-                closeQuietly(c);
-                c = null;
-            }
-            if (!isChannel) {
-                c = db.rawQuery("SELECT account, dialog_id, msg_id, sender_id, sender_name, dialog_title, "
-                                + "message_text, media_summary, sent_at, deleted_at, is_channel, media_path, raw_data FROM " + TABLE_DELETED
-                                + " WHERE account = ? AND is_channel = 0 AND msg_id = ? ORDER BY deleted_at DESC LIMIT 1",
-                        new String[]{String.valueOf(account), String.valueOf(msgId)});
-                if (c.moveToFirst()) return readDeletedEntry(c, true);
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        } finally {
-            closeQuietly(c);
-        }
-        return null;
+        return VaultDeletedStore.getDeletedEntry(this, account, dialogId, msgId, isChannel);
     }
 
     public List<DeletedEntry> listDeletedEntries(int account, long filterDialogId, String searchQuery, int limit, int offset) {
@@ -413,47 +320,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
 
     public List<DeletedEntry> listDeletedEntries(
             int account, long filterDialogId, String searchQuery, int limit, int offset, Set<Long> excludedDialogIds) {
-        List<DeletedEntry> out = new ArrayList<>();
-        if (filterDialogId != 0L && excludedDialogIds != null && excludedDialogIds.contains(filterDialogId)) {
-            return out;
-        }
-        Cursor c = null;
-        try {
-            SQLiteDatabase db = getReadableDatabase();
-            StringBuilder sql = new StringBuilder(
-                    "SELECT account, dialog_id, msg_id, sender_id, sender_name, dialog_title, "
-                            + "message_text, media_summary, sent_at, deleted_at, is_channel, media_path FROM " + TABLE_DELETED
-                            + " WHERE account = ?");
-            List<String> args = new ArrayList<>();
-            args.add(String.valueOf(account));
-            if (filterDialogId != 0L) {
-                sql.append(" AND dialog_id = ?");
-                args.add(String.valueOf(filterDialogId));
-            }
-            appendExcludedDialogsClause(sql, args, excludedDialogIds);
-            String q = searchQuery != null ? searchQuery.trim() : "";
-            if (!q.isEmpty()) {
-                sql.append(" AND (message_text LIKE ? OR sender_name LIKE ? OR dialog_title LIKE ? OR media_summary LIKE ?)");
-                String like = "%" + q + "%";
-                args.add(like);
-                args.add(like);
-                args.add(like);
-                args.add(like);
-            }
-            sql.append(" ORDER BY deleted_at DESC LIMIT ? OFFSET ?");
-            args.add(String.valueOf(Math.max(1, limit)));
-            args.add(String.valueOf(Math.max(0, offset)));
-
-            c = db.rawQuery(sql.toString(), args.toArray(new String[0]));
-            while (c.moveToNext()) {
-                out.add(readDeletedEntry(c, false));
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        } finally {
-            closeQuietly(c);
-        }
-        return out;
+        return VaultDeletedStore.listDeletedEntries(this, account, filterDialogId, searchQuery, limit, offset, excludedDialogIds);
     }
 
     public List<DeletedEntry> listDeletedEntriesWithRawData(int account, long filterDialogId, int limit) {
@@ -462,36 +329,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
 
     public List<DeletedEntry> listDeletedEntriesWithRawData(
             int account, long filterDialogId, int limit, Set<Long> excludedDialogIds) {
-        List<DeletedEntry> out = new ArrayList<>();
-        if (filterDialogId != 0L && excludedDialogIds != null && excludedDialogIds.contains(filterDialogId)) {
-            return out;
-        }
-        Cursor c = null;
-        try {
-            SQLiteDatabase db = getReadableDatabase();
-            StringBuilder sql = new StringBuilder(
-                    "SELECT account, dialog_id, msg_id, sender_id, sender_name, dialog_title, "
-                            + "message_text, media_summary, sent_at, deleted_at, is_channel, media_path, raw_data FROM " + TABLE_DELETED
-                            + " WHERE account = ?");
-            List<String> args = new ArrayList<>();
-            args.add(String.valueOf(account));
-            if (filterDialogId != 0L) {
-                sql.append(" AND dialog_id = ?");
-                args.add(String.valueOf(filterDialogId));
-            }
-            appendExcludedDialogsClause(sql, args, excludedDialogIds);
-            sql.append(" ORDER BY deleted_at DESC LIMIT ?");
-            args.add(String.valueOf(Math.max(1, limit)));
-            c = db.rawQuery(sql.toString(), args.toArray(new String[0]));
-            while (c.moveToNext()) {
-                out.add(readDeletedEntry(c, true));
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        } finally {
-            closeQuietly(c);
-        }
-        return out;
+        return VaultDeletedStore.listDeletedEntriesWithRawData(this, account, filterDialogId, limit, excludedDialogIds);
     }
 
     public List<DialogSummary> listDeletedDialogs(int account) {
@@ -499,150 +337,19 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     public List<DialogSummary> listDeletedDialogs(int account, Set<Long> excludedDialogIds) {
-        List<DialogSummary> out = new ArrayList<>();
-        Cursor c = null;
-        try {
-            SQLiteDatabase db = getReadableDatabase();
-            StringBuilder sql = new StringBuilder(
-                    "SELECT dialog_id, MAX(dialog_title), COUNT(*), MAX(deleted_at) FROM " + TABLE_DELETED
-                            + " WHERE account = ?");
-            List<String> args = new ArrayList<>();
-            args.add(String.valueOf(account));
-            appendExcludedDialogsClause(sql, args, excludedDialogIds);
-            sql.append(" GROUP BY dialog_id ORDER BY MAX(deleted_at) DESC LIMIT 60");
-            c = db.rawQuery(sql.toString(), args.toArray(new String[0]));
-            while (c.moveToNext()) {
-                out.add(new DialogSummary(c.getLong(0), c.getString(1), c.getInt(2), c.getLong(3)));
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        } finally {
-            closeQuietly(c);
-        }
-        return out;
+        return VaultDeletedStore.listDeletedDialogs(this, account, excludedDialogIds);
     }
 
     public int deleteDeletedEntry(int account, long dialogId, int msgId, boolean isChannel) {
-        removeTimestampCache(account, dialogId, msgId, isChannel);
-        try {
-            SQLiteDatabase db = getWritableDatabase();
-            String where;
-            String[] args;
-            if (dialogId != 0L) {
-                where = "account = ? AND dialog_id = ? AND msg_id = ?";
-                args = new String[]{String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)};
-            } else if (!isChannel) {
-                where = "account = ? AND is_channel = 0 AND msg_id = ?";
-                args = new String[]{String.valueOf(account), String.valueOf(msgId)};
-            } else {
-                return 0;
-            }
-            List<long[]> affectedKeys = queryDeletedCacheKeys(db, where, args);
-            List<String> mediaPaths = queryDeletedMediaPaths(db, where, args);
-            int removed = db.delete(TABLE_DELETED, where, args);
-            for (long[] k : affectedKeys) {
-                removeTimestampCache(account, k[0], (int) k[1], k[2] != 0L);
-            }
-            VaultMediaStore.deleteFilesSafe(mediaPaths);
-            return removed;
-        } catch (Throwable t) {
-            Logger.e(t);
-            return 0;
-        }
+        return VaultDeletedStore.deleteDeletedEntry(this, account, dialogId, msgId, isChannel);
     }
 
     public int deleteDeletedDialogEntries(int account, long dialogId) {
-        try {
-            SQLiteDatabase db = getWritableDatabase();
-            String where = "account = ? AND dialog_id = ?";
-            String[] args = new String[]{String.valueOf(account), String.valueOf(dialogId)};
-            List<long[]> affectedKeys = queryDeletedCacheKeys(db, where, args);
-            List<String> mediaPaths = queryDeletedMediaPaths(db, where, args);
-            int removed = db.delete(TABLE_DELETED, where, args);
-            if (removed > 0) {
-                String prefix = account + ":" + dialogId + ":";
-                DELETED_AT_CACHE.keySet().removeIf(k -> k.startsWith(prefix));
-                for (long[] k : affectedKeys) {
-                    if (k[2] == 0L) {
-                        DELETED_AT_CACHE.remove(cacheKey(account, 0L, (int) k[1]));
-                    }
-                }
-            }
-            VaultMediaStore.deleteFilesSafe(mediaPaths);
-            return removed;
-        } catch (Throwable t) {
-            Logger.e(t);
-            return 0;
-        }
-    }
-
-    private static List<long[]> queryDeletedCacheKeys(SQLiteDatabase db, String where, String[] args) {
-        List<long[]> out = new ArrayList<>();
-        Cursor c = null;
-        try {
-            c = db.rawQuery("SELECT dialog_id, msg_id, is_channel FROM " + TABLE_DELETED + " WHERE " + where, args);
-            while (c.moveToNext()) {
-                out.add(new long[]{c.getLong(0), c.getInt(1), c.getInt(2)});
-            }
-        } catch (Throwable ignored) {
-        } finally {
-            closeQuietly(c);
-        }
-        return out;
+        return VaultDeletedStore.deleteDeletedDialogEntries(this, account, dialogId);
     }
 
     public int clearDeletedForAccount(int account) {
-        try {
-            SQLiteDatabase db = getWritableDatabase();
-            String where = "account = ?";
-            String[] args = new String[]{String.valueOf(account)};
-            List<String> mediaPaths = queryDeletedMediaPaths(db, where, args);
-            int removed = db.delete(TABLE_DELETED, where, args);
-            String prefix = account + ":";
-            DELETED_AT_CACHE.keySet().removeIf(k -> k.startsWith(prefix));
-            VaultMediaStore.deleteFilesSafe(mediaPaths);
-            return removed;
-        } catch (Throwable t) {
-            Logger.e(t);
-            return 0;
-        }
-    }
-
-    private static List<String> queryDeletedMediaPaths(SQLiteDatabase db, String where, String[] args) {
-        List<String> out = new ArrayList<>();
-        Cursor c = null;
-        try {
-            c = db.rawQuery("SELECT media_path FROM " + TABLE_DELETED + " WHERE " + where
-                    + " AND media_path IS NOT NULL AND media_path != ''", args);
-            while (c.moveToNext()) {
-                String p = c.getString(0);
-                if (p != null && !p.isEmpty()) out.add(p);
-            }
-        } catch (Throwable ignored) {
-        } finally {
-            closeQuietly(c);
-        }
-        return out;
-    }
-
-    private static DeletedEntry readDeletedEntry(Cursor c, boolean includeRaw) {
-        String mediaPath = c.getString(11);
-        byte[] raw = includeRaw ? c.getBlob(12) : null;
-        return new DeletedEntry(
-                c.getInt(0),
-                c.getLong(1),
-                c.getInt(2),
-                c.getLong(3),
-                c.getString(4),
-                c.getString(5),
-                c.getString(6),
-                c.getString(7),
-                c.getLong(8),
-                c.getLong(9),
-                c.getInt(10) != 0,
-                raw,
-                mediaPath
-        );
+        return VaultDeletedStore.clearDeletedForAccount(this, account);
     }
 
     // =========================================================================
@@ -664,15 +371,8 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             final String oldText,
             final String currentText,
             final boolean isChannel) {
-        if (dialogId == 0L || msgId <= 0 || oldText == null || oldText.isEmpty()) return;
-        final long nowMs = System.currentTimeMillis();
-        try {
-            MessageStorage.getStorage().post(() -> recordEditSync(
-                    account, dialogId, msgId, senderId, senderName, dialogTitle,
-                    oldText, currentText, nowMs, isChannel));
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
+        VaultEditedStore.recordEditAsync(
+                this, account, dialogId, msgId, senderId, senderName, dialogTitle, oldText, currentText, isChannel);
     }
 
     public void recordEditSync(
@@ -686,239 +386,20 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             String currentText,
             long editedAtMs,
             boolean isChannel) {
-        if (dialogId == 0L || msgId <= 0 || oldText == null || oldText.isEmpty()) return;
-        String safeCurr = currentText != null ? currentText : "";
-        String safeSender = senderName != null ? senderName : "";
-        String safeDialog = dialogTitle != null ? dialogTitle : "";
-        long ts = editedAtMs > 0L ? editedAtMs : System.currentTimeMillis();
-
-        synchronized (EDIT_WRITE_LOCK) {
-            SQLiteDatabase db = null;
-            boolean inTx = false;
-            boolean committed = false;
-            boolean shouldCacheKey = false;
-            Cursor c = null;
-            try {
-                db = getWritableDatabase();
-                db.beginTransaction();
-                inTx = true;
-
-                int latestVersion = 0;
-                String latestOld = null;
-                String latestCurr = null;
-                c = db.rawQuery("SELECT version, old_text, current_text FROM " + TABLE_EDITED
-                                + " WHERE account = ? AND dialog_id = ? AND msg_id = ?"
-                                + " ORDER BY version DESC LIMIT 1",
-                        new String[]{String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)});
-                if (c.moveToFirst()) {
-                    latestVersion = c.getInt(0);
-                    latestOld = c.getString(1);
-                    latestCurr = c.getString(2);
-                }
-                closeQuietly(c);
-                c = null;
-
-                if (latestVersion > 0 && oldText.equals(latestOld)) {
-                    boolean sameCurr = safeCurr.equals(latestCurr != null ? latestCurr : "");
-                    if (sameCurr || safeCurr.isEmpty()) {
-                        // Duplicate observation from another hook; only enrich missing metadata if any
-                        ContentValues patch = new ContentValues();
-                        if (!safeSender.isEmpty()) patch.put("sender_name", safeSender);
-                        if (!safeDialog.isEmpty()) patch.put("dialog_title", safeDialog);
-                        if (senderId != 0L) patch.put("sender_id", senderId);
-                        if (patch.size() > 0) {
-                            db.update(TABLE_EDITED, patch,
-                                    "account = ? AND dialog_id = ? AND msg_id = ? AND version = ?",
-                                    new String[]{String.valueOf(account), String.valueOf(dialogId),
-                                            String.valueOf(msgId), String.valueOf(latestVersion)});
-                        }
-                        db.setTransactionSuccessful();
-                        committed = true;
-                        shouldCacheKey = true;
-                    } else if (latestCurr == null || latestCurr.isEmpty()) {
-                        ContentValues patch = new ContentValues();
-                        patch.put("current_text", safeCurr);
-                        if (!safeSender.isEmpty()) patch.put("sender_name", safeSender);
-                        if (!safeDialog.isEmpty()) patch.put("dialog_title", safeDialog);
-                        if (senderId != 0L) patch.put("sender_id", senderId);
-                        db.update(TABLE_EDITED, patch,
-                                "account = ? AND dialog_id = ? AND msg_id = ? AND version = ?",
-                                new String[]{String.valueOf(account), String.valueOf(dialogId),
-                                        String.valueOf(msgId), String.valueOf(latestVersion)});
-                        db.setTransactionSuccessful();
-                        committed = true;
-                        shouldCacheKey = true;
-                    }
-                }
-
-                if (!committed) {
-                    ContentValues cv = new ContentValues();
-                    cv.put("account", account);
-                    cv.put("dialog_id", dialogId);
-                    cv.put("msg_id", msgId);
-                    cv.put("version", latestVersion + 1);
-                    cv.put("sender_id", senderId);
-                    cv.put("sender_name", safeSender);
-                    cv.put("dialog_title", safeDialog);
-                    cv.put("old_text", oldText);
-                    cv.put("current_text", safeCurr);
-                    cv.put("edited_at", ts);
-                    cv.put("is_channel", isChannel ? 1 : 0);
-                    db.insertWithOnConflict(TABLE_EDITED, null, cv, SQLiteDatabase.CONFLICT_IGNORE);
-                    db.setTransactionSuccessful();
-                    committed = true;
-                    shouldCacheKey = true;
-                }
-            } catch (Throwable t) {
-                Logger.e(t);
-            } finally {
-                closeQuietly(c);
-                if (inTx && db != null) {
-                    try {
-                        db.endTransaction();
-                    } catch (Throwable t) {
-                        committed = false;
-                        Logger.e(t);
-                    }
-                }
-            }
-            if (committed && shouldCacheKey) {
-                EDITED_KEYS_CACHE.add(cacheKey(account, dialogId, msgId));
-            }
-        }
+        VaultEditedStore.recordEditSync(
+                this, account, dialogId, msgId, senderId, senderName, dialogTitle, oldText, currentText, editedAtMs, isChannel);
     }
 
     public int saveImportedEditRecordsBatchSync(List<EditedRecord> records) {
-        if (records == null || records.isEmpty()) return 0;
-        synchronized (EDIT_WRITE_LOCK) {
-            List<String> keysToCache = new ArrayList<>(records.size());
-            int saved = 0;
-            SQLiteDatabase db = null;
-            boolean inTx = false;
-            boolean committed = false;
-            try {
-                db = getWritableDatabase();
-                db.beginTransaction();
-                inTx = true;
-                for (EditedRecord rec : records) {
-                    if (rec == null || rec.dialogId == 0L || rec.msgId <= 0 || rec.oldText.isEmpty()) continue;
-                    upsertImportedEditRecord(db, rec);
-                    keysToCache.add(cacheKey(rec.account, rec.dialogId, rec.msgId));
-                    saved++;
-                }
-                db.setTransactionSuccessful();
-                committed = true;
-            } catch (Throwable t) {
-                Logger.e(t);
-            } finally {
-                if (inTx && db != null) {
-                    try {
-                        db.endTransaction();
-                    } catch (Throwable t) {
-                        committed = false;
-                        Logger.e(t);
-                    }
-                }
-            }
-            if (!committed) return 0;
-            EDITED_KEYS_CACHE.addAll(keysToCache);
-            return saved;
-        }
-    }
-
-    private static void upsertImportedEditRecord(SQLiteDatabase db, EditedRecord rec) {
-        int maxVersion = 0;
-        boolean targetVersionTaken = false;
-        int targetVersion = Math.max(1, rec.version);
-        String safeCurr = rec.currentText != null ? rec.currentText : "";
-        Cursor c = null;
-        try {
-            c = db.rawQuery("SELECT version, old_text, current_text FROM " + TABLE_EDITED
-                            + " WHERE account = ? AND dialog_id = ? AND msg_id = ? ORDER BY version ASC",
-                    new String[]{String.valueOf(rec.account), String.valueOf(rec.dialogId), String.valueOf(rec.msgId)});
-            while (c.moveToNext()) {
-                int v = c.getInt(0);
-                String existingOld = c.getString(1);
-                String existingCurr = c.getString(2);
-                if (v > maxVersion) maxVersion = v;
-                if (v == targetVersion) targetVersionTaken = true;
-                if (rec.oldText.equals(existingOld)) {
-                    String safeExistingCurr = existingCurr != null ? existingCurr : "";
-                    boolean exactMatch = safeCurr.equals(safeExistingCurr)
-                            || safeCurr.isEmpty()
-                            || safeExistingCurr.isEmpty();
-                    if (exactMatch) {
-                        ContentValues patch = new ContentValues();
-                        if (!rec.senderName.isEmpty()) patch.put("sender_name", rec.senderName);
-                        if (!rec.dialogTitle.isEmpty()) patch.put("dialog_title", rec.dialogTitle);
-                        if (safeExistingCurr.isEmpty() && !safeCurr.isEmpty()) patch.put("current_text", safeCurr);
-                        if (rec.senderId != 0L) patch.put("sender_id", rec.senderId);
-                        if (patch.size() > 0) {
-                            db.update(TABLE_EDITED, patch,
-                                    "account = ? AND dialog_id = ? AND msg_id = ? AND version = ?",
-                                    new String[]{String.valueOf(rec.account), String.valueOf(rec.dialogId),
-                                            String.valueOf(rec.msgId), String.valueOf(v)});
-                        }
-                        return;
-                    }
-                }
-            }
-        } finally {
-            closeQuietly(c);
-        }
-
-        int insertVer = targetVersionTaken ? (maxVersion + 1) : targetVersion;
-        ContentValues cv = new ContentValues();
-        cv.put("account", rec.account);
-        cv.put("dialog_id", rec.dialogId);
-        cv.put("msg_id", rec.msgId);
-        cv.put("version", insertVer);
-        cv.put("sender_id", rec.senderId);
-        cv.put("sender_name", rec.senderName);
-        cv.put("dialog_title", rec.dialogTitle);
-        cv.put("old_text", rec.oldText);
-        cv.put("current_text", safeCurr);
-        cv.put("edited_at", rec.editedAtMs > 0L ? rec.editedAtMs : System.currentTimeMillis());
-        cv.put("is_channel", rec.isChannel ? 1 : 0);
-        db.insertWithOnConflict(TABLE_EDITED, null, cv, SQLiteDatabase.CONFLICT_IGNORE);
+        return VaultEditedStore.saveImportedEditRecordsBatchSync(this, records);
     }
 
     public boolean hasEditHistory(int account, long dialogId, int msgId) {
-        if (dialogId == 0L || msgId <= 0) return false;
-        Cursor c = null;
-        try {
-            SQLiteDatabase db = getReadableDatabase();
-            c = db.rawQuery("SELECT 1 FROM " + TABLE_EDITED
-                            + " WHERE account = ? AND dialog_id = ? AND msg_id = ? LIMIT 1",
-                    new String[]{String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)});
-            return c.moveToFirst();
-        } catch (Throwable t) {
-            Logger.e(t);
-            return false;
-        } finally {
-            closeQuietly(c);
-        }
+        return VaultEditedStore.hasEditHistory(this, account, dialogId, msgId);
     }
 
     public List<EditedRecord> getEditVersions(int account, long dialogId, int msgId) {
-        List<EditedRecord> out = new ArrayList<>();
-        if (dialogId == 0L || msgId <= 0) return out;
-        Cursor c = null;
-        try {
-            SQLiteDatabase db = getReadableDatabase();
-            c = db.rawQuery("SELECT account, dialog_id, msg_id, version, sender_id, sender_name, "
-                            + "dialog_title, old_text, current_text, edited_at, is_channel FROM " + TABLE_EDITED
-                            + " WHERE account = ? AND dialog_id = ? AND msg_id = ? ORDER BY version ASC",
-                    new String[]{String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)});
-            while (c.moveToNext()) {
-                out.add(readEditedRecord(c));
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        } finally {
-            closeQuietly(c);
-        }
-        return out;
+        return VaultEditedStore.getEditVersions(this, account, dialogId, msgId);
     }
 
     public List<EditedRecord> listAllEditRecords(int account, long filterDialogId, int limit) {
@@ -927,36 +408,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
 
     public List<EditedRecord> listAllEditRecords(
             int account, long filterDialogId, int limit, Set<Long> excludedDialogIds) {
-        List<EditedRecord> out = new ArrayList<>();
-        if (filterDialogId != 0L && excludedDialogIds != null && excludedDialogIds.contains(filterDialogId)) {
-            return out;
-        }
-        Cursor c = null;
-        try {
-            SQLiteDatabase db = getReadableDatabase();
-            StringBuilder sql = new StringBuilder(
-                    "SELECT account, dialog_id, msg_id, version, sender_id, sender_name, "
-                            + "dialog_title, old_text, current_text, edited_at, is_channel FROM " + TABLE_EDITED
-                            + " WHERE account = ?");
-            List<String> args = new ArrayList<>();
-            args.add(String.valueOf(account));
-            if (filterDialogId != 0L) {
-                sql.append(" AND dialog_id = ?");
-                args.add(String.valueOf(filterDialogId));
-            }
-            appendExcludedDialogsClause(sql, args, excludedDialogIds);
-            sql.append(" ORDER BY edited_at DESC, version ASC LIMIT ?");
-            args.add(String.valueOf(Math.max(1, limit)));
-            c = db.rawQuery(sql.toString(), args.toArray(new String[0]));
-            while (c.moveToNext()) {
-                out.add(readEditedRecord(c));
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        } finally {
-            closeQuietly(c);
-        }
-        return out;
+        return VaultEditedStore.listAllEditRecords(this, account, filterDialogId, limit, excludedDialogIds);
     }
 
     /**
@@ -970,65 +422,8 @@ public final class VaultDatabase extends SQLiteOpenHelper {
 
     public List<EditedMessageSummary> listEditedMessages(
             int account, long filterDialogId, String searchQuery, int limit, int offset, Set<Long> excludedDialogIds) {
-        List<EditedMessageSummary> out = new ArrayList<>();
-        if (filterDialogId != 0L && excludedDialogIds != null && excludedDialogIds.contains(filterDialogId)) {
-            return out;
-        }
-        Cursor c = null;
-        try {
-            SQLiteDatabase db = getReadableDatabase();
-            StringBuilder sql = new StringBuilder();
-            List<String> args = new ArrayList<>();
-
-            sql.append("SELECT g.dialog_id, g.msg_id, g.edit_count, g.latest_at, "
-                    + "e.sender_id, e.sender_name, e.dialog_title, e.old_text, e.current_text, e.is_channel "
-                    + "FROM (SELECT dialog_id, msg_id, COUNT(*) AS edit_count, MAX(version) AS max_ver, MAX(edited_at) AS latest_at "
-                    + "FROM ").append(TABLE_EDITED).append(" WHERE account = ?");
-            args.add(String.valueOf(account));
-            if (filterDialogId != 0L) {
-                sql.append(" AND dialog_id = ?");
-                args.add(String.valueOf(filterDialogId));
-            }
-            appendExcludedDialogsClause(sql, args, excludedDialogIds);
-            sql.append(" GROUP BY dialog_id, msg_id");
-            String q = searchQuery != null ? searchQuery.trim() : "";
-            if (!q.isEmpty()) {
-                sql.append(" HAVING MAX(CASE WHEN old_text LIKE ? OR current_text LIKE ? OR sender_name LIKE ? OR dialog_title LIKE ? THEN 1 ELSE 0 END) = 1");
-                String like = "%" + q + "%";
-                args.add(like);
-                args.add(like);
-                args.add(like);
-                args.add(like);
-            }
-            sql.append(" ORDER BY latest_at DESC LIMIT ? OFFSET ?) g "
-                    + "JOIN ").append(TABLE_EDITED).append(" e "
-                    + "ON e.account = ? AND e.dialog_id = g.dialog_id AND e.msg_id = g.msg_id AND e.version = g.max_ver "
-                    + "ORDER BY g.latest_at DESC");
-            args.add(String.valueOf(Math.max(1, limit)));
-            args.add(String.valueOf(Math.max(0, offset)));
-            args.add(String.valueOf(account));
-
-            c = db.rawQuery(sql.toString(), args.toArray(new String[0]));
-            while (c.moveToNext()) {
-                out.add(new EditedMessageSummary(
-                        account,
-                        c.getLong(0),
-                        c.getInt(1),
-                        c.getLong(4),
-                        c.getString(5),
-                        c.getString(6),
-                        c.getString(7),
-                        c.getString(8),
-                        c.getInt(2),
-                        c.getLong(3),
-                        c.getInt(9) != 0));
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        } finally {
-            closeQuietly(c);
-        }
-        return out;
+        return VaultEditedStore.listEditedMessages(
+                this, account, filterDialogId, searchQuery, limit, offset, excludedDialogIds);
     }
 
     public List<DialogSummary> listEditedDialogs(int account) {
@@ -1036,81 +431,19 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     public List<DialogSummary> listEditedDialogs(int account, Set<Long> excludedDialogIds) {
-        List<DialogSummary> out = new ArrayList<>();
-        Cursor c = null;
-        try {
-            SQLiteDatabase db = getReadableDatabase();
-            StringBuilder sql = new StringBuilder(
-                    "SELECT dialog_id, MAX(dialog_title), COUNT(DISTINCT msg_id), MAX(edited_at) FROM " + TABLE_EDITED
-                            + " WHERE account = ?");
-            List<String> args = new ArrayList<>();
-            args.add(String.valueOf(account));
-            appendExcludedDialogsClause(sql, args, excludedDialogIds);
-            sql.append(" GROUP BY dialog_id ORDER BY MAX(edited_at) DESC LIMIT 60");
-            c = db.rawQuery(sql.toString(), args.toArray(new String[0]));
-            while (c.moveToNext()) {
-                out.add(new DialogSummary(c.getLong(0), c.getString(1), c.getInt(2), c.getLong(3)));
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        } finally {
-            closeQuietly(c);
-        }
-        return out;
+        return VaultEditedStore.listEditedDialogs(this, account, excludedDialogIds);
     }
 
     public int deleteEditedMessage(int account, long dialogId, int msgId) {
-        if (dialogId == 0L || msgId <= 0) return 0;
-        EDITED_KEYS_CACHE.remove(cacheKey(account, dialogId, msgId));
-        try {
-            SQLiteDatabase db = getWritableDatabase();
-            return db.delete(TABLE_EDITED, "account = ? AND dialog_id = ? AND msg_id = ?",
-                    new String[]{String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)});
-        } catch (Throwable t) {
-            Logger.e(t);
-            return 0;
-        }
+        return VaultEditedStore.deleteEditedMessage(this, account, dialogId, msgId);
     }
 
     public int deleteEditedDialogEntries(int account, long dialogId) {
-        if (dialogId == 0L) return 0;
-        String prefix = account + ":" + dialogId + ":";
-        EDITED_KEYS_CACHE.removeIf(k -> k.startsWith(prefix));
-        try {
-            SQLiteDatabase db = getWritableDatabase();
-            return db.delete(TABLE_EDITED, "account = ? AND dialog_id = ?",
-                    new String[]{String.valueOf(account), String.valueOf(dialogId)});
-        } catch (Throwable t) {
-            Logger.e(t);
-            return 0;
-        }
+        return VaultEditedStore.deleteEditedDialogEntries(this, account, dialogId);
     }
 
     public int clearEditedForAccount(int account) {
-        String prefix = account + ":";
-        EDITED_KEYS_CACHE.removeIf(k -> k.startsWith(prefix));
-        try {
-            SQLiteDatabase db = getWritableDatabase();
-            return db.delete(TABLE_EDITED, "account = ?", new String[]{String.valueOf(account)});
-        } catch (Throwable t) {
-            Logger.e(t);
-            return 0;
-        }
-    }
-
-    private static EditedRecord readEditedRecord(Cursor c) {
-        return new EditedRecord(
-                c.getInt(0),
-                c.getLong(1),
-                c.getInt(2),
-                c.getInt(3),
-                c.getLong(4),
-                c.getString(5),
-                c.getString(6),
-                c.getString(7),
-                c.getString(8),
-                c.getLong(9),
-                c.getInt(10) != 0);
+        return VaultEditedStore.clearEditedForAccount(this, account);
     }
 
     // =========================================================================
@@ -1118,133 +451,19 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     // =========================================================================
 
     public ChatNote getNoteSync(int account, long dialogId) {
-        if (dialogId == 0L) return null;
-        Cursor c = null;
-        try {
-            SQLiteDatabase db = getReadableDatabase();
-            c = db.rawQuery("SELECT account, dialog_id, dialog_title, note_text, pinned, created_at, updated_at FROM "
-                            + TABLE_CHAT_NOTES + " WHERE account = ? AND dialog_id = ? LIMIT 1",
-                    new String[]{String.valueOf(account), String.valueOf(dialogId)});
-            if (c.moveToFirst()) {
-                ChatNote note = readChatNote(c);
-                if (!note.noteText.isEmpty()) {
-                    NOTES_CACHE.put(noteCacheKey(account, dialogId), note);
-                    return note;
-                }
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        } finally {
-            closeQuietly(c);
-        }
-        return null;
+        return VaultNotesStore.getNoteSync(this, account, dialogId);
     }
 
     public boolean saveNoteSync(ChatNote note) {
-        if (note == null || note.dialogId == 0L) return false;
-        String trimmed = note.noteText != null ? note.noteText.trim() : "";
-        if (trimmed.isEmpty()) {
-            return deleteNoteSync(note.account, note.dialogId) > 0;
-        }
-        if (trimmed.length() > VaultBackupCodec.MAX_CHAT_NOTE_LENGTH) {
-            trimmed = trimmed.substring(0, VaultBackupCodec.MAX_CHAT_NOTE_LENGTH);
-        }
-        long now = System.currentTimeMillis();
-        long created = note.createdAtMs > 0L ? note.createdAtMs : now;
-        long updated = note.updatedAtMs > 0L ? note.updatedAtMs : now;
-        ChatNote clean = new ChatNote(
-                note.account, note.dialogId, note.dialogTitle, trimmed, note.pinned, created, updated);
-        try {
-            SQLiteDatabase db = getWritableDatabase();
-            upsertChatNote(db, clean);
-            NOTES_CACHE.put(noteCacheKey(clean.account, clean.dialogId), clean);
-            return true;
-        } catch (Throwable t) {
-            Logger.e(t);
-            return false;
-        }
+        return VaultNotesStore.saveNoteSync(this, note);
     }
 
     public int saveImportedNotesBatchSync(List<ChatNote> notes) {
-        if (notes == null || notes.isEmpty()) return 0;
-        List<ChatNote> applied = new ArrayList<>(notes.size());
-        SQLiteDatabase db = null;
-        boolean inTx = false;
-        boolean committed = false;
-        try {
-            db = getWritableDatabase();
-            db.beginTransaction();
-            inTx = true;
-            for (ChatNote incoming : notes) {
-                if (incoming == null || incoming.dialogId == 0L || incoming.noteText.trim().isEmpty()) {
-                    continue;
-                }
-                // Newest-wins merge on updated_at
-                ChatNote existing = queryChatNoteInternal(db, incoming.account, incoming.dialogId);
-                if (existing != null && existing.updatedAtMs > incoming.updatedAtMs) {
-                    continue;
-                }
-                upsertChatNote(db, incoming);
-                applied.add(incoming);
-            }
-            db.setTransactionSuccessful();
-            committed = true;
-        } catch (Throwable t) {
-            Logger.e(t);
-        } finally {
-            if (inTx && db != null) {
-                try {
-                    db.endTransaction();
-                } catch (Throwable t) {
-                    committed = false;
-                    Logger.e(t);
-                }
-            }
-        }
-        if (!committed) return 0;
-        for (ChatNote note : applied) {
-            NOTES_CACHE.put(noteCacheKey(note.account, note.dialogId), note);
-        }
-        return applied.size();
-    }
-
-    private static ChatNote queryChatNoteInternal(SQLiteDatabase db, int account, long dialogId) {
-        Cursor c = null;
-        try {
-            c = db.rawQuery("SELECT account, dialog_id, dialog_title, note_text, pinned, created_at, updated_at FROM "
-                            + TABLE_CHAT_NOTES + " WHERE account = ? AND dialog_id = ? LIMIT 1",
-                    new String[]{String.valueOf(account), String.valueOf(dialogId)});
-            if (c.moveToFirst()) return readChatNote(c);
-        } catch (Throwable ignored) {
-        } finally {
-            closeQuietly(c);
-        }
-        return null;
-    }
-
-    private static void upsertChatNote(SQLiteDatabase db, ChatNote note) {
-        ContentValues cv = new ContentValues();
-        cv.put("account", note.account);
-        cv.put("dialog_id", note.dialogId);
-        cv.put("dialog_title", note.dialogTitle);
-        cv.put("note_text", note.noteText);
-        cv.put("pinned", note.pinned ? 1 : 0);
-        cv.put("created_at", note.createdAtMs);
-        cv.put("updated_at", note.updatedAtMs);
-        db.insertWithOnConflict(TABLE_CHAT_NOTES, null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+        return VaultNotesStore.saveImportedNotesBatchSync(this, notes);
     }
 
     public int deleteNoteSync(int account, long dialogId) {
-        if (dialogId == 0L) return 0;
-        NOTES_CACHE.remove(noteCacheKey(account, dialogId));
-        try {
-            SQLiteDatabase db = getWritableDatabase();
-            return db.delete(TABLE_CHAT_NOTES, "account = ? AND dialog_id = ?",
-                    new String[]{String.valueOf(account), String.valueOf(dialogId)});
-        } catch (Throwable t) {
-            Logger.e(t);
-            return 0;
-        }
+        return VaultNotesStore.deleteNoteSync(this, account, dialogId);
     }
 
     public List<ChatNote> listNotes(int account, boolean pinnedOnly, String searchQuery) {
@@ -1252,37 +471,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     public List<ChatNote> listNotes(int account, boolean pinnedOnly, String searchQuery, Set<Long> excludedDialogIds) {
-        List<ChatNote> out = new ArrayList<>();
-        Cursor c = null;
-        try {
-            SQLiteDatabase db = getReadableDatabase();
-            StringBuilder sql = new StringBuilder(
-                    "SELECT account, dialog_id, dialog_title, note_text, pinned, created_at, updated_at FROM "
-                            + TABLE_CHAT_NOTES + " WHERE account = ?");
-            List<String> args = new ArrayList<>();
-            args.add(String.valueOf(account));
-            if (pinnedOnly) {
-                sql.append(" AND pinned = 1");
-            }
-            appendExcludedDialogsClause(sql, args, excludedDialogIds);
-            String q = searchQuery != null ? searchQuery.trim() : "";
-            if (!q.isEmpty()) {
-                sql.append(" AND (dialog_title LIKE ? OR note_text LIKE ?)");
-                String like = "%" + q + "%";
-                args.add(like);
-                args.add(like);
-            }
-            sql.append(" ORDER BY pinned DESC, updated_at DESC");
-            c = db.rawQuery(sql.toString(), args.toArray(new String[0]));
-            while (c.moveToNext()) {
-                out.add(readChatNote(c));
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        } finally {
-            closeQuietly(c);
-        }
-        return out;
+        return VaultNotesStore.listNotes(this, account, pinnedOnly, searchQuery, excludedDialogIds);
     }
 
     public int countNotes(int account) {
@@ -1290,32 +479,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     public int countNotes(int account, Set<Long> excludedDialogIds) {
-        Cursor c = null;
-        try {
-            SQLiteDatabase db = getReadableDatabase();
-            StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM " + TABLE_CHAT_NOTES + " WHERE account = ?");
-            List<String> args = new ArrayList<>();
-            args.add(String.valueOf(account));
-            appendExcludedDialogsClause(sql, args, excludedDialogIds);
-            c = db.rawQuery(sql.toString(), args.toArray(new String[0]));
-            if (c.moveToFirst()) return c.getInt(0);
-        } catch (Throwable t) {
-            Logger.e(t);
-        } finally {
-            closeQuietly(c);
-        }
-        return 0;
-    }
-
-    private static ChatNote readChatNote(Cursor c) {
-        return new ChatNote(
-                c.getInt(0),
-                c.getLong(1),
-                c.getString(2),
-                c.getString(3),
-                c.getInt(4) != 0,
-                c.getLong(5),
-                c.getLong(6));
+        return VaultNotesStore.countNotes(this, account, excludedDialogIds);
     }
 
     // =========================================================================
@@ -1391,7 +555,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         return new VaultStats(delCount, delDialogs, editMsgs, editVers, editDialogs, notesCount, dbBytes, mediaBytes);
     }
 
-    private static void appendExcludedDialogsClause(StringBuilder sql, List<String> args, Set<Long> excludedDialogIds) {
+    static void appendExcludedDialogsClause(StringBuilder sql, List<String> args, Set<Long> excludedDialogIds) {
         if (excludedDialogIds == null || excludedDialogIds.isEmpty()) return;
         boolean useBindParams = excludedDialogIds.size() <= MAX_SQL_BIND_ARGS;
         sql.append(" AND dialog_id NOT IN (");
@@ -1427,7 +591,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             SQLiteDatabase db = getWritableDatabase();
             String delWhere = "deleted_at < ?";
             String[] delArgs = new String[]{String.valueOf(cutoff)};
-            List<String> mediaPaths = queryDeletedMediaPaths(db, delWhere, delArgs);
+            List<String> mediaPaths = VaultDeletedStore.queryDeletedMediaPaths(db, delWhere, delArgs);
             int delRemoved = db.delete(TABLE_DELETED, delWhere, delArgs);
             if (delRemoved > 0) {
                 DELETED_AT_CACHE.entrySet().removeIf(e -> e.getValue() < cutoff);
@@ -1453,7 +617,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
         return del + edit;
     }
 
-    private static void closeQuietly(Cursor c) {
+    static void closeQuietly(Cursor c) {
         if (c != null) {
             try { c.close(); } catch (Throwable ignored) {}
         }
