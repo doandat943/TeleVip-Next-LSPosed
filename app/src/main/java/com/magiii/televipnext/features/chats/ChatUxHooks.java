@@ -1257,6 +1257,10 @@ public final class ChatUxHooks {
                         Object user = param.args[0];
                         long uid = MappedReflect.getLong(user, "TLRPC$User", "id", 0L);
                         if (uid <= 0L || !SpecialContactsStore.isTracked(uid)) return;
+                        if (com.magiii.televipnext.core.privacy.PrivacyContext.isConcealedDialog(
+                                UserConfig.getSelectedAccount(), uid)) {
+                            return;
+                        }
                         String first = MappedReflect.getString(user, "TLRPC$User", "first_name");
                         if (first == null) first = "";
                         String last = MappedReflect.getString(user, "TLRPC$User", "last_name");

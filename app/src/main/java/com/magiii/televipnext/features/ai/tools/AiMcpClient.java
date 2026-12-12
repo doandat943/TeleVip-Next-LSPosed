@@ -158,9 +158,6 @@ public final class AiMcpClient {
             @Override
             public String execute(String toolName, String argsJson, AiCallHandle handle) throws Exception {
                 BoundTool bt = byWire.get(toolName);
-                if (bt == null && !catalog.isEmpty()) {
-                    bt = catalog.get(0);
-                }
                 if (bt == null) {
                     throw new IOException("Unknown tool: " + toolName);
                 }
@@ -214,6 +211,7 @@ public final class AiMcpClient {
         if (activeSession != null && !activeSession.isEmpty()) {
             MCP_SESSIONS.put(sessionKey, activeSession);
         }
+        sendInitializedNotificationBestEffort(connector, activeSession, null);
         McpHttpResult listRes = postJsonRpc(connector, buildToolsListRequestJson(2), activeSession, null);
         return parseToolsListResponse(listRes.jsonPayload);
     }
@@ -256,6 +254,7 @@ public final class AiMcpClient {
                     activeSession = initRes.sessionId;
                     MCP_SESSIONS.put(sessionKey, activeSession);
                 }
+                sendInitializedNotificationBestEffort(conn, activeSession, handle);
             } catch (IOException initErr) {
                 if (handle != null && handle.isCancelled()) throw initErr;
                 // Stateless MCP proxies may not implement initialize; fall through to direct tools/call
@@ -326,6 +325,22 @@ public final class AiMcpClient {
         root.addProperty("method", "tools/list");
         root.add("params", new JsonObject());
         return GSON.toJson(root);
+    }
+
+    public static String buildInitializedNotificationJson() {
+        JsonObject root = new JsonObject();
+        root.addProperty("jsonrpc", "2.0");
+        root.addProperty("method", "notifications/initialized");
+        return GSON.toJson(root);
+    }
+
+    private static void sendInitializedNotificationBestEffort(
+            AiToolConnector conn, String sessionId, AiCallHandle handle) {
+        try {
+            postJsonRpc(conn, buildInitializedNotificationJson(), sessionId, handle);
+        } catch (IOException ignored) {
+            // Optional on stateless servers
+        }
     }
 
     public static String buildToolsCallRequestJson(int id, String toolName, JsonObject arguments) {
@@ -514,7 +529,8 @@ public final class AiMcpClient {
     }
 
     private static void applyConnectorAuthAndHeaders(Request.Builder rb, AiToolConnector conn) {
-        if (conn.apiKey != null && !conn.apiKey.trim().isEmpty()) {
+        if (conn.apiKey != null && !conn.apiKey.trim().isEmpty()
+                && !com.magiii.televipnext.features.ai.core.AiKeyStore.isProtected(conn.apiKey)) {
             rb.header("Authorization", "Bearer " + conn.apiKey.trim());
         }
         AiHttpClient.applyExtraHeaders(rb, conn.extraHeadersJson);

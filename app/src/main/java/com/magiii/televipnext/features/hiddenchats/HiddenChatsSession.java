@@ -37,8 +37,10 @@ public final class HiddenChatsSession {
     private static volatile boolean unlocked = false;
     private static volatile boolean decoySession = false;
     private static volatile long backgroundSinceMs = 0L;
+    private static volatile long suppressBackgroundLockUntilMs = 0L;
 
     private static final AtomicInteger STARTED_ACTIVITIES = new AtomicInteger(0);
+    private static final AtomicInteger PROTECTED_DIALOGS = new AtomicInteger(0);
     private static final Map<Object, Boolean> OPEN_HIDDEN_CHATS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Activity, Boolean> SECURED_ACTIVITIES =
@@ -165,6 +167,24 @@ public final class HiddenChatsSession {
         MainHandlerHolder.INSTANCE.removeCallbacks(DELAYED_LOCK_TASK);
     }
 
+    public static boolean hasActiveProtectedUi() {
+        return !OPEN_HIDDEN_CHATS.isEmpty() || PROTECTED_DIALOGS.get() > 0;
+    }
+
+    public static void registerProtectedDialog() {
+        PROTECTED_DIALOGS.incrementAndGet();
+    }
+
+    public static void unregisterProtectedDialog() {
+        PROTECTED_DIALOGS.updateAndGet(v -> Math.max(0, v - 1));
+    }
+
+    public static void suppressNextBackgroundLock(long durationMs) {
+        suppressBackgroundLockUntilMs = durationMs > 0L
+                ? System.currentTimeMillis() + durationMs
+                : 0L;
+    }
+
     public static void registerOpenHiddenChat(Object chatActivityObj, Activity hostActivity) {
         if (chatActivityObj != null) {
             OPEN_HIDDEN_CHATS.put(chatActivityObj, Boolean.TRUE);
@@ -230,6 +250,13 @@ public final class HiddenChatsSession {
     }
 
     private static void onAppEnteredBackground() {
+        long suppressUntil = suppressBackgroundLockUntilMs;
+        if (suppressUntil > 0L) {
+            suppressBackgroundLockUntilMs = 0L;
+            if (System.currentTimeMillis() < suppressUntil) {
+                return;
+            }
+        }
         if (!unlocked && OPEN_HIDDEN_CHATS.isEmpty()) return;
         HiddenChatsConfig.State cfg = HiddenChatsConfig.load();
         if (cfg.autoLockSeconds <= 0) {
@@ -250,6 +277,10 @@ public final class HiddenChatsSession {
                 || (System.currentTimeMillis() - bg) >= cfg.autoLockSeconds * 1000L) {
             lockNow();
         }
+    }
+
+    public static void closeFragmentImmediate(Object fragmentObj) {
+        finishFragmentImmediate(fragmentObj);
     }
 
     private static void finishFragmentImmediate(Object fragmentObj) {

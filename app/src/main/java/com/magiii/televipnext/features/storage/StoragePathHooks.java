@@ -418,8 +418,10 @@ public final class StoragePathHooks {
                 try {
                     String chatName = SAVE_CHAT_NAME.get();
                     if ((chatName == null || chatName.isEmpty()) && cfg.organizeByChat) {
-                        long activeDid = GhostChatMenu.getActiveDialogId(UserConfig.getSelectedAccount());
-                        if (activeDid != 0L) {
+                        int acc = UserConfig.getSelectedAccount();
+                        long activeDid = GhostChatMenu.getActiveDialogId(acc);
+                        if (activeDid != 0L
+                                && !com.magiii.televipnext.core.privacy.PrivacyContext.isHiddenDialog(acc, activeDid)) {
                             chatName = LocalDialogCatalog.resolvePeerTitle(activeDid);
                         }
                     }
@@ -507,10 +509,12 @@ public final class StoragePathHooks {
 
     private static void setSaveChatNameIfUnset(long dialogId) {
         if (SAVE_CHAT_NAME.get() != null) return;
+        int acc = UserConfig.getSelectedAccount();
         long targetDid = dialogId != 0L
                 ? dialogId
-                : GhostChatMenu.getActiveDialogId(UserConfig.getSelectedAccount());
-        if (targetDid != 0L) {
+                : GhostChatMenu.getActiveDialogId(acc);
+        if (targetDid != 0L
+                && !com.magiii.televipnext.core.privacy.PrivacyContext.isHiddenDialog(acc, targetDid)) {
             String title = LocalDialogCatalog.resolvePeerTitle(targetDid);
             if (title != null && !title.trim().isEmpty()) {
                 SAVE_CHAT_NAME.set(title.trim());

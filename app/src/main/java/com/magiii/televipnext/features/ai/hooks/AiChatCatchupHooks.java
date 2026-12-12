@@ -87,6 +87,17 @@ public final class AiChatCatchupHooks {
 
     private AiChatCatchupHooks() {}
 
+    public static long getActiveChatDialogId() {
+        WeakReference<Object> ref = lastActiveChatFragRef;
+        Object chatFrag = ref != null ? ref.get() : null;
+        if (chatFrag == null) return 0L;
+        try {
+            return new ChatActivity(chatFrag).getDialogId();
+        } catch (Throwable ignored) {
+            return 0L;
+        }
+    }
+
     static Object getLastActiveChatFragment() {
         WeakReference<Object> ref = lastActiveChatFragRef;
         return ref != null ? ref.get() : null;
@@ -96,6 +107,28 @@ public final class AiChatCatchupHooks {
         if (initialized) return;
         initialized = true;
         try {
+            Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
+            if (chatCls != null) {
+                String onResumeName = Obfuscate.getMethodName("ChatActivity", "onResume");
+                if (onResumeName == null || onResumeName.isEmpty()) onResumeName = "onResume";
+                XposedCompat.hookAllMethods(chatCls, onResumeName, new BaseMethodHook() {
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        recordActiveChatFragment(param.thisObject);
+                    }
+                });
+                String onDestroyName = Obfuscate.getMethodName("BaseFragment", "onFragmentDestroy");
+                if (onDestroyName == null || onDestroyName.isEmpty()) onDestroyName = "onFragmentDestroy";
+                XposedCompat.hookAllMethods(chatCls, onDestroyName, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        WeakReference<Object> cur = lastActiveChatFragRef;
+                        if (cur != null && cur.get() == param.thisObject) {
+                            lastActiveChatFragRef = null;
+                        }
+                    }
+                });
+            }
             // Wire recent-context provider (with sender filter & real count) into Message AI Menu
             AiMessageMenuHooks.setRecentContextProvider(new AiMessageMenuHooks.RecentContextProvider() {
                 @Override
@@ -337,6 +370,7 @@ public final class AiChatCatchupHooks {
                         .addContextAttachment(new AiResponseSheet.ContextAttachment(
                                 chipLabel, batch.formattedTranscript, false))
                         .addMessage(AiMessage.user(usr))
+                        .account(account)
                         .dialogId(dialogId)
                         .onCitationClick(msgId -> {
                             Object cf = chatRef.get();

@@ -340,7 +340,28 @@ public final class TranslatorHooks {
      */
     static State preparePrivacySafeState(int account, long dialogId, State st) {
         if (st == null) return null;
-        if (!AiPrivacyGuard.isDialogBlocked(account, dialogId)) {
+        long effectiveDid = dialogId;
+        if (effectiveDid == 0L) {
+            AiConfig.State aiCfg = AiConfig.getState();
+            if (!aiCfg.blockSecretChats && !aiCfg.blockHiddenChats) {
+                return st;
+            }
+            effectiveDid = com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks.getActiveChatDialogId();
+            if (effectiveDid != 0L && !AiPrivacyGuard.isDialogBlocked(account, effectiveDid)) {
+                return st;
+            }
+            // Fail closed when indeterminate (effectiveDid == 0L) or blocked: permit ONLY local AI endpoints
+            if (TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
+                AiResolvedModel active = TranslatorEngine.resolveTranslationAiModel(st);
+                if (active != null && active.isLocalEndpoint()) {
+                    State localOnly = st.copy();
+                    localOnly.autoFallback = false;
+                    return localOnly;
+                }
+            }
+            return null;
+        }
+        if (!AiPrivacyGuard.isDialogBlocked(account, effectiveDid)) {
             return st;
         }
         if (TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
@@ -401,7 +422,8 @@ public final class TranslatorHooks {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 if (!isFeatureEnabled() || isHideTranslateBarActive()) return;
-                if (TranslatorConfig.getState().forceGlobalTranslate) {
+                State st = TranslatorConfig.getState();
+                if (st.forceGlobalTranslate && !isDialogPrivacyBlockedFromHook(param, st)) {
                     param.setResult(Boolean.TRUE);
                 }
             }
@@ -411,7 +433,8 @@ public final class TranslatorHooks {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 if (!isFeatureEnabled() || isHideTranslateBarActive()) return;
-                if (TranslatorConfig.getState().forceGlobalTranslate) {
+                State st = TranslatorConfig.getState();
+                if (st.forceGlobalTranslate && !isDialogPrivacyBlockedFromHook(param, st)) {
                     param.setResult(Boolean.FALSE);
                 }
             }
@@ -472,6 +495,14 @@ public final class TranslatorHooks {
         if (m != null && m.getReturnType() == boolean.class) {
             HMethod.hookMethod(m, hook);
         }
+    }
+
+    private static boolean isDialogPrivacyBlockedFromHook(BaseMethodHook.MethodHookParam param, State st) {
+        long did = (param.args != null && param.args.length > 0 && param.args[0] instanceof Number)
+                ? ((Number) param.args[0]).longValue() : 0L;
+        int acc = MessagesStorage.resolveAccountFromController(param.thisObject);
+        if (acc < 0) acc = UserConfig.getSelectedAccount();
+        return preparePrivacySafeState(acc, did, st) == null;
     }
 
     private static boolean isHideTranslateBarActive() {

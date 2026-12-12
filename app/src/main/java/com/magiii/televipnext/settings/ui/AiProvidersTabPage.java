@@ -251,11 +251,40 @@ final class AiProvidersTabPage {
 
         EditText keysEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, connCard,
                 Translator.get(Keys.AiApiKeysLabel), draft.apiKeys, Translator.get(Keys.AiApiKeysHint),
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, AiPlatformSheet.dp(activity, 10));
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+                padH, AiPlatformSheet.dp(activity, 10));
         keysEt.setMinLines(1);
         keysEt.setMaxLines(3);
         keysEt.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
         keysEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        keysEt.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
+
+        final boolean[] keysVisible = {false};
+        TextView keysVisToggle = new TextView(activity);
+        keysVisToggle.setText(Translator.get(Keys.BottomTabsShow));
+        keysVisToggle.setTextColor(p.accentBlue);
+        keysVisToggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        keysVisToggle.setTypeface(mediumTf);
+        keysVisToggle.setPadding(AiPlatformSheet.dp(activity, 10), AiPlatformSheet.dp(activity, 4),
+                AiPlatformSheet.dp(activity, 10), AiPlatformSheet.dp(activity, 4));
+        keysVisToggle.setBackground(UiDesign.createCardDrawable(p, AiPlatformSheet.dp(activity, 8)));
+        UiDesign.attachPressScale(keysVisToggle);
+        keysVisToggle.setOnClickListener(v -> {
+            keysVisible[0] = !keysVisible[0];
+            int selStart = keysEt.getSelectionStart();
+            int selEnd = keysEt.getSelectionEnd();
+            keysEt.setTransformationMethod(keysVisible[0]
+                    ? null
+                    : android.text.method.PasswordTransformationMethod.getInstance());
+            if (selStart >= 0 && selEnd >= 0) {
+                keysEt.setSelection(selStart, selEnd);
+            }
+            keysVisToggle.setText(Translator.get(keysVisible[0] ? Keys.BottomTabsHide : Keys.BottomTabsShow));
+        });
+        LinearLayout.LayoutParams kvtLp = UiSheetComponents.wrapWrap();
+        kvtLp.gravity = rtl ? Gravity.LEFT : Gravity.RIGHT;
+        kvtLp.setMargins(padH, AiPlatformSheet.dp(activity, 4), padH, AiPlatformSheet.dp(activity, 4));
+        connCard.addView(keysVisToggle, kvtLp);
 
         EditText headersEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, connCard,
                 Translator.get(Keys.AiExtraHeadersLabel), draft.extraHeadersJson,

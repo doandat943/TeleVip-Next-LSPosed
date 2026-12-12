@@ -50,6 +50,7 @@ public final class UiFilePicker {
         pendingCallback = callback;
 
         String mime = (primaryMime != null && !primaryMime.isEmpty()) ? primaryMime : "*/*";
+        com.magiii.televipnext.features.hiddenchats.HiddenChatsSession.suppressNextBackgroundLock(30_000L);
         try {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);

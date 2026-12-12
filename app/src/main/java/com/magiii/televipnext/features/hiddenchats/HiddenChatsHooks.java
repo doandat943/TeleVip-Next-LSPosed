@@ -255,20 +255,21 @@ public final class HiddenChatsHooks {
                         return;
                     }
                     try {
-                        int diffA = -1, diffB = -1;
-                        for (int i = 0; i < filtered.size(); i++) {
-                            if (filtered.get(i) != before.get(i)) {
-                                if (diffA < 0) diffA = i;
-                                else diffB = i;
+                        java.util.IdentityHashMap<Object, Boolean> visibleSet =
+                                new java.util.IdentityHashMap<>(before.size());
+                        for (Object o : before) {
+                            if (o != null) visibleSet.put(o, Boolean.TRUE);
+                        }
+                        List<Integer> origSlots = new ArrayList<>(before.size());
+                        for (int i = 0; i < orig.size(); i++) {
+                            Object item = orig.get(i);
+                            if (item != null && visibleSet.containsKey(item)) {
+                                origSlots.add(i);
                             }
                         }
-                        if (diffA >= 0 && diffB > diffA) {
-                            Object objA = before.get(diffA);
-                            Object objB = before.get(diffB);
-                            int origA = orig.indexOf(objA);
-                            int origB = orig.indexOf(objB);
-                            if (origA >= 0 && origB >= 0 && origA != origB) {
-                                Collections.swap(orig, origA, origB);
+                        if (origSlots.size() == filtered.size()) {
+                            for (int i = 0; i < filtered.size(); i++) {
+                                orig.set(origSlots.get(i), filtered.get(i));
                             }
                         }
                     } catch (Throwable ignored) {}
@@ -586,6 +587,11 @@ public final class HiddenChatsHooks {
                             if (did == 0L) return;
 
                             if (HiddenChatsConfig.isHidden(acc, did)) {
+                                if (HiddenChatsConfig.load().hasPinConfigured()
+                                        && !HiddenChatsSession.isRealUnlocked()) {
+                                    HiddenChatsSession.closeFragmentImmediate(param.thisObject);
+                                    return;
+                                }
                                 HiddenChatsSession.registerOpenHiddenChat(param.thisObject, Utils.getCurrentActivity());
                             }
                         } catch (Throwable ignored) {}
@@ -766,6 +772,27 @@ public final class HiddenChatsHooks {
             if (did == 0L) return;
 
             boolean nextHidden = !HiddenChatsConfig.isHidden(acc, did);
+            if (!nextHidden && HiddenChatsConfig.load().hasPinConfigured()
+                    && !HiddenChatsSession.isRealUnlocked()) {
+                Activity act = Utils.getCurrentActivity();
+                if (act != null && !act.isFinishing()) {
+                    HiddenChatsAuth.promptUnlock(act, false, decoy -> {
+                        if (!decoy) {
+                            completeToggleHideChat(chatObj, acc, did, false);
+                        }
+                    });
+                }
+                return;
+            }
+            completeToggleHideChat(chatObj, acc, did, nextHidden);
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void completeToggleHideChat(Object chatObj, int acc, long did, boolean nextHidden) {
+        try {
+            ChatActivity chat = new ChatActivity(chatObj);
             HiddenChatsConfig.setDialogHidden(acc, did, nextHidden);
             Activity act = Utils.getCurrentActivity();
             if (nextHidden) {

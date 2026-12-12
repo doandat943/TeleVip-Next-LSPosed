@@ -454,10 +454,18 @@ public final class AiActionRegistry {
             for (Map.Entry<String, String> e : rawVars.entrySet()) {
                 String k = e.getKey();
                 String v = e.getValue() != null ? e.getValue() : "";
-                sysVars.put(k, v);
-                if (wrapUntrustedText && ("text".equals(k) || "reply_text".equals(k)) && !v.isEmpty()) {
-                    userVars.put(k, wrapUntrustedData(v));
+                if ("chat_title".equals(k) || "reply_author".equals(k)) {
+                    String safeMeta = v.replace('\r', ' ').replace('\n', ' ')
+                            .replace("<", "").replace(">", "").trim();
+                    if (safeMeta.length() > 120) safeMeta = safeMeta.substring(0, 120);
+                    sysVars.put(k, safeMeta);
+                    userVars.put(k, safeMeta);
+                } else if (wrapUntrustedText && ("text".equals(k) || "reply_text".equals(k)) && !v.isEmpty()) {
+                    String wrapped = wrapUntrustedData(v);
+                    sysVars.put(k, wrapped);
+                    userVars.put(k, wrapped);
                 } else {
+                    sysVars.put(k, v);
                     userVars.put(k, v);
                 }
             }

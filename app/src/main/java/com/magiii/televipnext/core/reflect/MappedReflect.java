@@ -151,6 +151,22 @@ public final class MappedReflect {
         }
     }
 
+    public static boolean getStaticBoolean(
+            Class<?> clazz, String classKey, String rawFieldName, boolean defaultValue) {
+        if (clazz == null) return defaultValue;
+        Field f = resolveField(clazz, classKey, rawFieldName);
+        if (f == null) return defaultValue;
+        try {
+            if (f.getType() == boolean.class) {
+                return f.getBoolean(null);
+            }
+            Object val = f.get(null);
+            return val instanceof Boolean ? (Boolean) val : defaultValue;
+        } catch (Throwable ignored) {
+            return defaultValue;
+        }
+    }
+
     public static boolean setLong(Object target, String classKey, String rawFieldName, long value) {
         if (target == null) return false;
         Field f = resolveField(target.getClass(), classKey, rawFieldName);

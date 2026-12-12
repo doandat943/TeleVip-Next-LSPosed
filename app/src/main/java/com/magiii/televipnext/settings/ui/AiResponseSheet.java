@@ -101,13 +101,31 @@ public final class AiResponseSheet {
         return th != null && th.isAvailable();
     }
 
-    private static boolean isDialogPrivacyBlocked(long dialogId) {
+    private static boolean isDialogPrivacyBlocked(int specAccount, long dialogId, AiTaskSlot slot) {
         if (dialogId == 0L) return false;
-        int account = 0;
-        try {
-            account = UserConfig.getSelectedAccount();
-        } catch (Throwable ignored) {}
-        return AiPrivacyGuard.isDialogBlocked(account, dialogId);
+        int account = specAccount;
+        if (account < 0) {
+            try {
+                account = UserConfig.getSelectedAccount();
+            } catch (Throwable ignored) {
+                account = 0;
+            }
+        }
+        return com.magiii.televipnext.core.privacy.PrivacyContext
+                .isExternalAiBlockedForModel(account, dialogId, slot, false);
+    }
+
+    private static boolean isToolsPrivacyBlocked(int specAccount, long dialogId) {
+        if (dialogId == 0L) return false;
+        int account = specAccount;
+        if (account < 0) {
+            try {
+                account = UserConfig.getSelectedAccount();
+            } catch (Throwable ignored) {
+                account = 0;
+            }
+        }
+        return com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlocked(account, dialogId);
     }
 
     /**
@@ -212,6 +230,7 @@ public final class AiResponseSheet {
         public final Consumer<String> onInsertToComposer;
         public final Consumer<String> onInsertAsQuote;
         public final boolean webSearchInitial;
+        public final int account;
         public final long dialogId;
 
         private LaunchSpec(Builder b) {
@@ -233,6 +252,7 @@ public final class AiResponseSheet {
             this.onInsertToComposer = b.onInsertToComposer;
             this.onInsertAsQuote = b.onInsertAsQuote;
             this.webSearchInitial = b.webSearchInitial;
+            this.account = b.account;
             this.dialogId = b.dialogId;
         }
 
@@ -259,6 +279,7 @@ public final class AiResponseSheet {
             private Consumer<String> onInsertToComposer;
             private Consumer<String> onInsertAsQuote;
             private boolean webSearchInitial = false;
+            private int account = -1;
             private long dialogId = 0L;
 
             public Builder title(String title) { this.title = title; return this; }
@@ -299,6 +320,7 @@ public final class AiResponseSheet {
             public Builder onInsertToComposer(Consumer<String> cb) { this.onInsertToComposer = cb; return this; }
             public Builder onInsertAsQuote(Consumer<String> cb) { this.onInsertAsQuote = cb; return this; }
             public Builder webSearchInitial(boolean enabled) { this.webSearchInitial = enabled; return this; }
+            public Builder account(int account) { this.account = account; return this; }
             public Builder dialogId(long dialogId) { this.dialogId = dialogId; return this; }
 
             public LaunchSpec build() {
@@ -313,7 +335,7 @@ public final class AiResponseSheet {
         if (spec == null) return;
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
-        if (isDialogPrivacyBlocked(spec.dialogId)) {
+        if (isDialogPrivacyBlocked(spec.account, spec.dialogId, spec.taskSlot)) {
             Toast.makeText(activity, Translator.get(Keys.AiCatchupPrivacyBlocked), Toast.LENGTH_SHORT).show();
             return;
         }
@@ -389,7 +411,7 @@ public final class AiResponseSheet {
             this.sessionReasoningOverride = spec.reasoningOverride;
             this.sessionTemperatureOverride = spec.temperatureOverride;
             this.sessionMaxTokensOverride = spec.maxTokensOverride;
-            this.webSearchEnabled = spec.webSearchInitial && !isDialogPrivacyBlocked(spec.dialogId);
+            this.webSearchEnabled = spec.webSearchInitial && !isToolsPrivacyBlocked(spec.account, spec.dialogId);
             this.history.addAll(spec.initialMessages);
             this.activeContextChips.addAll(spec.contextAttachments);
 
@@ -648,7 +670,7 @@ public final class AiResponseSheet {
 
         private void switchAction(ActionOption opt) {
             if (opt == null) return;
-            if (isDialogPrivacyBlocked(spec.dialogId)) {
+            if (isDialogPrivacyBlocked(spec.account, spec.dialogId, opt.taskSlot)) {
                 cancelActiveStream();
                 showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
                 return;
@@ -728,7 +750,7 @@ public final class AiResponseSheet {
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 wLp.setMarginStart(dp(6));
                 webChipTv.setOnClickListener(v -> {
-                    if (isDialogPrivacyBlocked(spec.dialogId)) {
+                    if (isToolsPrivacyBlocked(spec.account, spec.dialogId)) {
                         webSearchEnabled = false;
                         syncInlineControlChips();
                         showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
@@ -1043,7 +1065,7 @@ public final class AiResponseSheet {
             String q = followUpEt.getText() != null ? followUpEt.getText().toString().trim() : "";
             if (q.isEmpty()) return;
 
-            if (isDialogPrivacyBlocked(spec.dialogId)) {
+            if (isDialogPrivacyBlocked(spec.account, spec.dialogId, activeSlot)) {
                 showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
                 return;
             }
@@ -1277,7 +1299,7 @@ public final class AiResponseSheet {
 
         private void streamForCurrentHistory() {
             cancelActiveStream();
-            if (isDialogPrivacyBlocked(spec.dialogId)) {
+            if (isDialogPrivacyBlocked(spec.account, spec.dialogId, activeSlot)) {
                 webSearchEnabled = false;
                 syncInlineControlChips();
                 showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
@@ -1300,7 +1322,7 @@ public final class AiResponseSheet {
             final List<AiMessage> requestMessages = new ArrayList<>(history);
             final AiResolvedModel chosenModel = activeModel.copy();
             final ToolRuntimeHook activeToolHook = toolRuntimeHook;
-            final boolean allowTools = webSearchEnabled && !isDialogPrivacyBlocked(spec.dialogId);
+            final boolean allowTools = webSearchEnabled && !isToolsPrivacyBlocked(spec.account, spec.dialogId);
             final boolean useNativeTools = allowTools && activeToolHook != null && activeToolHook.isAvailable();
             final long startMs = System.currentTimeMillis();
 
@@ -1320,7 +1342,7 @@ public final class AiResponseSheet {
 
             Runnable launchHttp = () -> {
                 if (dismissed.get() || streamGen.get() != gen) return;
-                if (isDialogPrivacyBlocked(spec.dialogId)) {
+                if (isDialogPrivacyBlocked(spec.account, spec.dialogId, activeSlot)) {
                     stopElapsedTimer();
                     streaming = false;
                     activeHandle = null;

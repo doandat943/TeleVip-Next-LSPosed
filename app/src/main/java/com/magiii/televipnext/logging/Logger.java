@@ -16,26 +16,33 @@ public class Logger {
 
     private static final String TAG = "TeleVipNext";
 
+    public static String sanitize(String text) {
+        return text == null ? null : DiagnosticLogBuffer.sanitize(text);
+    }
+
     public static void w(String text) {
-        DiagnosticLogBuffer.recordDefault("W", text, null);
-        XposedCompat.log(Log.WARN, TAG, "[Warning] pkgName: " + pkgName + " " + text);
+        String safe = sanitize(text);
+        DiagnosticLogBuffer.recordDefault("W", safe, null);
+        XposedCompat.log(Log.WARN, TAG, "[Warning] pkgName: " + pkgName + " " + safe);
     }
 
     public static void l(String text) {
-        XposedCompat.log(Log.INFO, TAG, "pkgName: " + pkgName + " " + text);
+        XposedCompat.log(Log.INFO, TAG, "pkgName: " + pkgName + " " + sanitize(text));
     }
 
     public static void e(String text) {
-        DiagnosticLogBuffer.recordDefault("E", text, null);
-        XposedCompat.log(Log.ERROR, TAG, "[Error] TeleVipNext: " + text);
+        String safe = sanitize(text);
+        DiagnosticLogBuffer.recordDefault("E", safe, null);
+        XposedCompat.log(Log.ERROR, TAG, "[Error] TeleVipNext: " + safe);
     }
 
     public static void e(Throwable throwable) {
-        DiagnosticLogBuffer.recordDefault("E", null, throwable);
+        String safeMsg = throwable != null ? sanitize(throwable.toString()) : null;
+        DiagnosticLogBuffer.recordDefault("E", safeMsg, throwable);
         try {
             StringBuilder log = new StringBuilder();
 
-            log.append("[Error] pkgName: ").append(pkgName).append(" ").append(throwable).append("\n");
+            log.append("[Error] pkgName: ").append(pkgName).append(" ").append(safeMsg).append("\n");
             ClientManager.Client client = ClientManager.getCurrent();
             log.append("appName = ").append(client != null ? client.getDisplayName() : pkgName).append("\n");
 
@@ -59,11 +66,17 @@ public class Logger {
             log.append("Manufacturer: ").append(Build.MANUFACTURER).append("\n");
             log.append("Model: ").append(Build.MODEL).append("\n");
 
-            for (StackTraceElement element : throwable.getStackTrace()) {
-                log.append("[TeleVipNext] at ").append(element.toString()).append("\n");
+            if (throwable != null) {
+                for (StackTraceElement element : throwable.getStackTrace()) {
+                    log.append("[TeleVipNext] at ").append(element.toString()).append("\n");
+                }
+                Throwable cause = throwable.getCause();
+                if (cause != null && cause != throwable) {
+                    log.append("Caused by: ").append(sanitize(cause.toString())).append("\n");
+                }
             }
 
-            XposedCompat.log(Log.ERROR, TAG, log.toString(), throwable);
+            XposedCompat.log(Log.ERROR, TAG, log.toString());
         } catch (Throwable g) {}
     }
 

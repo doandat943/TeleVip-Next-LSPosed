@@ -168,7 +168,7 @@ final class ChatUxSheet {
 
             TextView specialBtn = UiSheetComponents.createActionButton(
                     activity, p, mediumTf,
-                    Translator.get(Keys.SpecialContactsBtn) + " (" + SpecialContactsStore.getTrackedCount() + ")",
+                    Translator.get(Keys.SpecialContactsBtn) + " (" + getVisibleSpecialContactsCount() + ")",
                     UiSheetComponents.BUTTON_SECONDARY);
             specialBtn.setOnClickListener(v -> showSpecialContactsDialog(activity, sheet, p, mediumTf, rtl, specialBtn));
             LinearLayout.LayoutParams slp = UiSheetComponents.matchWrap();
@@ -195,7 +195,14 @@ final class ChatUxSheet {
                 activity, p, mediumTf, Translator.get(Keys.SpecialContactsTrack), UiSheetComponents.BUTTON_PRIMARY);
         box.addView(addBtn, UiSheetComponents.matchWrap());
 
-        List<SpecialContactsStore.ChangeEvent> events = SpecialContactsStore.getRecentEvents();
+        List<SpecialContactsStore.ChangeEvent> rawEvents = SpecialContactsStore.getRecentEvents();
+        int acc = com.magiii.televipnext.virtuals.messenger.UserConfig.getSelectedAccount();
+        List<SpecialContactsStore.ChangeEvent> events = new java.util.ArrayList<>(rawEvents.size());
+        for (SpecialContactsStore.ChangeEvent ev : rawEvents) {
+            if (ev != null && !com.magiii.televipnext.core.privacy.PrivacyContext.isConcealedDialog(acc, ev.userId)) {
+                events.add(ev);
+            }
+        }
         TextView logTv = new TextView(activity);
         logTv.setTextColor(p.textSecondary);
         logTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
@@ -246,8 +253,10 @@ final class ChatUxSheet {
             Activity activity, UiBottomSheet sheet, UiDesign.Palette p, Typeface mediumTf, boolean rtl, TextView btnRef) {
         final Map<Long, String> picked = new LinkedHashMap<>();
         SpecialContactsStore.State scState = SpecialContactsStore.load();
+        int acc = com.magiii.televipnext.virtuals.messenger.UserConfig.getSelectedAccount();
         for (Long uid : scState.trackedUserIds) {
             if (uid == null || uid <= 0L) continue;
+            if (com.magiii.televipnext.core.privacy.PrivacyContext.isConcealedDialog(acc, uid)) continue;
             SpecialContactsStore.Snapshot snap = scState.lastSnapshots.get(uid);
             String snapName = snap != null ? snap.name : null;
             picked.put(uid, UiChatPickerPage.resolveChatDisplayName(uid, snapName));
@@ -277,12 +286,25 @@ final class ChatUxSheet {
                     Toast.makeText(activity, Translator.get(Keys.SpecialContactsUntrackedToast), Toast.LENGTH_SHORT).show();
                 }
                 btnRef.setText(Translator.get(Keys.SpecialContactsBtn)
-                        + " (" + SpecialContactsStore.getTrackedCount() + ")");
+                        + " (" + getVisibleSpecialContactsCount() + ")");
             }
         };
         UiChatPickerPage.open(activity, sheet, p, mediumTf, rtl,
                 Translator.get(Keys.SpecialContactsTrack), adapter, () ->
                         btnRef.setText(Translator.get(Keys.SpecialContactsBtn)
-                                + " (" + SpecialContactsStore.getTrackedCount() + ")"));
+                                + " (" + getVisibleSpecialContactsCount() + ")"));
+    }
+
+    private static int getVisibleSpecialContactsCount() {
+        SpecialContactsStore.State scState = SpecialContactsStore.load();
+        int acc = com.magiii.televipnext.virtuals.messenger.UserConfig.getSelectedAccount();
+        int count = 0;
+        for (Long uid : scState.trackedUserIds) {
+            if (uid != null && uid > 0L
+                    && !com.magiii.televipnext.core.privacy.PrivacyContext.isConcealedDialog(acc, uid)) {
+                count++;
+            }
+        }
+        return count;
     }
 }

@@ -79,6 +79,10 @@ public final class AutoReplyHooks {
                             boolean isOut = MappedReflect.getBoolean(owner, "TLRPC$Message", "out", false);
                             long dialogId = resolveDialogId(rawMsgObj, owner);
                             if (dialogId == 0L) continue;
+                            if (com.magiii.televipnext.core.privacy.PrivacyContext.isHiddenDialog(account, dialogId)
+                                    || com.magiii.televipnext.core.privacy.PrivacyContext.isEncryptedDialog(dialogId)) {
+                                continue;
+                            }
 
                             // Ignore messages older than 90s (sync backlog on reconnect)
                             int msgDateSec = MappedReflect.getInt(owner, "TLRPC$Message", "date", 0);

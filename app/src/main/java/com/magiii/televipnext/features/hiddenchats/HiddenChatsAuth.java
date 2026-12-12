@@ -298,8 +298,12 @@ public final class HiddenChatsAuth {
                 .setNegativeButton(Translator.get(Keys.Cancel), null)
                 .show();
         dlgRef[0] = dlg;
-        if (dlg != null && dlg.getWindow() != null && HiddenChatsConfig.load(activity).flagSecureEnabled) {
-            dlg.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if (dlg != null) {
+            HiddenChatsSession.registerProtectedDialog();
+            dlg.setOnDismissListener(d -> HiddenChatsSession.unregisterProtectedDialog());
+            if (dlg.getWindow() != null && HiddenChatsConfig.load(activity).flagSecureEnabled) {
+                dlg.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            }
         }
     }
 

@@ -226,15 +226,8 @@ public final class AiPhotoViewerHooks {
      * privacy guards are enabled.
      */
     static boolean isPhotoViewerPrivacyBlocked(int account, long dialogId) {
-        if (dialogId != 0L) {
-            return AiPrivacyGuard.isDialogBlocked(account, dialogId);
-        }
-        AiConfig.State st = AiConfig.getState();
-        if (!st.blockSecretChats && !st.blockHiddenChats) {
-            return false;
-        }
-        AiResolvedModel visionModel = st.resolveModel(AiTaskSlot.VISION_OCR);
-        return visionModel == null || visionModel.provider == null || !visionModel.provider.isLocalEndpoint();
+        return com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlockedForModel(
+                account, dialogId, AiTaskSlot.VISION_OCR, true);
     }
 
     private static void launchPhotoVisionSheet(
@@ -290,7 +283,9 @@ public final class AiPhotoViewerHooks {
                     AiTaskSlot.VISION_OCR);
 
             List<AiResponseSheet.ActionOption> opts = Arrays.asList(optOcr, optTranslate, optExplain);
-            String captionNote = (caption != null && !caption.isEmpty()) ? ("\nCaption: " + caption) : "";
+            String safeCaption = (caption != null && !caption.isEmpty())
+                    ? AiActionRegistry.wrapUntrustedData(caption) : "";
+            String captionNote = !safeCaption.isEmpty() ? ("\nCaption:\n" + safeCaption) : "";
 
             MainHandlerHolder.INSTANCE.post(() -> {
                 Activity a = actRef.get();
@@ -305,6 +300,7 @@ public final class AiPhotoViewerHooks {
                         .addMessage(AiMessage.userWithImage(
                                 "Extract all visible text from this image." + captionNote,
                                 payload.base64, payload.mimeType))
+                        .account(account)
                         .dialogId(dialogId)
                         .switchableActions(opts, optOcr.id, opt -> {
                             if ("vision_translate".equals(opt.id)) {

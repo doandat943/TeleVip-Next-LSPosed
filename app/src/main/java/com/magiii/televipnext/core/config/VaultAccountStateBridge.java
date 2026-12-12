@@ -107,15 +107,25 @@ public final class VaultAccountStateBridge {
      * Captures all account-scoped state for {@code account} into an immutable {@link VaultModels.AccountState}.
      */
     public static VaultModels.AccountState captureForAccount(int account) {
-        List<Long> pins = LocalPinnedChats.getLocalPinnedDialogIds(account);
+        Set<Long> concealed = com.magiii.televipnext.features.hiddenchats.HiddenChatsSession
+                .getConcealedDialogs(account);
+        List<Long> pins = new ArrayList<>();
+        for (Long id : LocalPinnedChats.getLocalPinnedDialogIds(account)) {
+            if (id != null && !concealed.contains(id)) pins.add(id);
+        }
         int allIdx = LocalFolderOrder.getLocalAllChatsIndex(account);
-        Map<Long, String> excluded = DeletedMessagesConfig.getExcludedDialogs();
+        Map<Long, String> excluded = new LinkedHashMap<>();
+        for (Map.Entry<Long, String> e : DeletedMessagesConfig.getExcludedDialogs().entrySet()) {
+            if (e.getKey() != null && !concealed.contains(e.getKey())) {
+                excluded.put(e.getKey(), e.getValue());
+            }
+        }
 
         MessageFilterConfig.State filterState = MessageFilterConfig.getState();
         List<VaultModels.ShadowBanItem> bans = new ArrayList<>();
         if (filterState.shadowBans != null) {
             for (MessageFilterConfig.ShadowBanEntry b : filterState.shadowBans) {
-                if (b != null && b.peerId > 0L) {
+                if (b != null && b.peerId > 0L && !concealed.contains(b.peerId)) {
                     bans.add(new VaultModels.ShadowBanItem(b.peerId, b.username, b.displayName));
                 }
             }
@@ -124,7 +134,7 @@ public final class VaultAccountStateBridge {
         List<VaultModels.ChatRefItem> whitelist = new ArrayList<>();
         if (filterState.whitelistedChats != null) {
             for (MessageFilterConfig.ChatRef c : filterState.whitelistedChats) {
-                if (c != null && c.id != 0L) {
+                if (c != null && c.id != 0L && !concealed.contains(c.id)) {
                     whitelist.add(new VaultModels.ChatRefItem(c.id, c.title));
                 }
             }
@@ -133,7 +143,8 @@ public final class VaultAccountStateBridge {
         // Keys.MessageBookmarksData (scoped to this account)
         String bookmarksJson = "";
         try {
-            List<MessageBookmarksStore.BookmarkEntry> accBookmarks = MessageBookmarksStore.getForAccount(account);
+            List<MessageBookmarksStore.BookmarkEntry> accBookmarks =
+                    MessageBookmarksStore.getVisibleForAccount(account);
             if (!accBookmarks.isEmpty()) {
                 MessageBookmarksStore.State bmState = new MessageBookmarksStore.State();
                 bmState.entries.addAll(accBookmarks);
@@ -148,7 +159,25 @@ public final class VaultAccountStateBridge {
         try {
             SpecialContactsStore.State scState = SpecialContactsStore.load();
             if (scState != null && (!scState.trackedUserIds.isEmpty() || !scState.events.isEmpty())) {
-                specialContactsJson = SpecialContactsStore.serialize(scState);
+                SpecialContactsStore.State filteredSc = new SpecialContactsStore.State();
+                for (Long uid : scState.trackedUserIds) {
+                    if (uid != null && !concealed.contains(uid)) {
+                        filteredSc.trackedUserIds.add(uid);
+                    }
+                }
+                for (Map.Entry<Long, SpecialContactsStore.Snapshot> e : scState.lastSnapshots.entrySet()) {
+                    if (e.getKey() != null && !concealed.contains(e.getKey())) {
+                        filteredSc.lastSnapshots.put(e.getKey(), e.getValue());
+                    }
+                }
+                for (SpecialContactsStore.ChangeEvent ev : scState.events) {
+                    if (ev != null && !concealed.contains(ev.userId)) {
+                        filteredSc.events.add(ev);
+                    }
+                }
+                if (!filteredSc.trackedUserIds.isEmpty() || !filteredSc.events.isEmpty()) {
+                    specialContactsJson = SpecialContactsStore.serialize(filteredSc);
+                }
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -160,8 +189,14 @@ public final class VaultAccountStateBridge {
             Map<Long, String> aliases = LocalPeerAliasStore.getAllSnapshot();
             if (!aliases.isEmpty()) {
                 LocalPeerAliasStore.State aliasState = new LocalPeerAliasStore.State();
-                aliasState.aliases.putAll(aliases);
-                peerAliasesJson = LocalPeerAliasStore.serialize(aliasState);
+                for (Map.Entry<Long, String> e : aliases.entrySet()) {
+                    if (e.getKey() != null && !concealed.contains(e.getKey())) {
+                        aliasState.aliases.put(e.getKey(), e.getValue());
+                    }
+                }
+                if (!aliasState.aliases.isEmpty()) {
+                    peerAliasesJson = LocalPeerAliasStore.serialize(aliasState);
+                }
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -178,9 +213,16 @@ public final class VaultAccountStateBridge {
                 LocalHiddenMessagesStore.State scopedHidden = new LocalHiddenMessagesStore.State();
                 String accPrefix = account + ":";
                 for (String key : allHidden.keys) {
-                    if (key != null && key.startsWith(accPrefix)) {
-                        scopedHidden.keys.add(key);
+                    if (key == null || !key.startsWith(accPrefix)) continue;
+                    if (!concealed.isEmpty()) {
+                        String[] parts = key.split(":");
+                        if (parts.length >= 2) {
+                            try {
+                                if (concealed.contains(Long.parseLong(parts[1]))) continue;
+                            } catch (NumberFormatException ignored) {}
+                        }
                     }
+                    scopedHidden.keys.add(key);
                 }
                 if (!scopedHidden.keys.isEmpty()) {
                     hiddenMessagesJson = LocalHiddenMessagesStore.serialize(scopedHidden);

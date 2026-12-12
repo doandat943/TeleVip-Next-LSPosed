@@ -205,7 +205,7 @@ public final class MessageMenuSheet {
             body.setPadding(pad, UiSheetComponents.dp(activity, 6), pad, pad);
 
             int acc = UserConfig.getSelectedAccount();
-            int count = MessageBookmarksStore.countForAccount(acc);
+            int count = MessageBookmarksStore.countVisibleForAccount(acc);
 
             TextView browseBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
                     Translator.get(Keys.BookmarksTitle) + " (" + count + ")",

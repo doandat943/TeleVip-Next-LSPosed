@@ -69,13 +69,13 @@ public final class MessageBookmarksSheet {
                     renderList(activity, p, mediumTf, rtl, sheet, tc.pages[0],
                             MessageBookmarksStore.getForChat(account, currentDialogId), sdf, onJump, refreshBoth[0], onMutated);
                     renderList(activity, p, mediumTf, rtl, sheet, tc.pages[1],
-                            MessageBookmarksStore.getForAccount(account), sdf, onJump, refreshBoth[0], onMutated);
+                            MessageBookmarksStore.getVisibleForAccount(account), sdf, onJump, refreshBoth[0], onMutated);
                 };
                 refreshBoth[0].run();
             } else {
                 final Runnable[] refresh = new Runnable[1];
                 refresh[0] = () -> renderList(activity, p, mediumTf, rtl, sheet, sheet.content,
-                        MessageBookmarksStore.getForAccount(account), sdf, onJump, refresh[0], onMutated);
+                        MessageBookmarksStore.getVisibleForAccount(account), sdf, onJump, refresh[0], onMutated);
                 refresh[0].run();
             }
 

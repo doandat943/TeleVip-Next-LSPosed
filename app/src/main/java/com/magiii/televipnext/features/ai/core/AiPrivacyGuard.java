@@ -12,14 +12,12 @@ public final class AiPrivacyGuard {
     private AiPrivacyGuard() {}
 
     public static boolean isDialogBlocked(int account, long dialogId) {
-        if (dialogId == 0L) return false;
-        AiConfig.State st = AiConfig.getState();
-        if (st.blockSecretChats && GhostPeerResolver.isEncryptedDialog(dialogId)) {
-            return true;
-        }
-        if (st.blockHiddenChats && HiddenChatsConfig.isHidden(account, dialogId)) {
-            return true;
-        }
-        return false;
+        return com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlocked(account, dialogId);
+    }
+
+    public static boolean isDialogBlockedFailClosed(
+            int account, long dialogId, AiTaskSlot slot) {
+        return com.magiii.televipnext.core.privacy.PrivacyContext
+                .isExternalAiBlockedForModel(account, dialogId, slot, true);
     }
 }

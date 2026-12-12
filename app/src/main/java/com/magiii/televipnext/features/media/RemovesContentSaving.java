@@ -124,6 +124,10 @@ public class RemovesContentSaving {
                 HMethod.hookMethod(setFlags, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
+                        if (com.magiii.televipnext.core.privacy.PrivacyContext.shouldEnforceFlagSecure(
+                                Utils.getCurrentActivity())) {
+                            return;
+                        }
                         if (isFeatureEnabled() && param.args != null && param.args.length >= 1
                                 && param.args[0] instanceof Integer) {
                             param.args[0] = stripFlagSecure((Integer) param.args[0]);
@@ -138,6 +142,10 @@ public class RemovesContentSaving {
                 HMethod.hookMethod(setAttrs, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
+                        if (com.magiii.televipnext.core.privacy.PrivacyContext.shouldEnforceFlagSecure(
+                                Utils.getCurrentActivity())) {
+                            return;
+                        }
                         if (isFeatureEnabled() && param.args != null && param.args.length >= 1
                                 && param.args[0] instanceof WindowManager.LayoutParams) {
                             stripFlagSecureFromParams((WindowManager.LayoutParams) param.args[0]);
@@ -151,6 +159,10 @@ public class RemovesContentSaving {
                 BaseMethodHook wmHook = new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
+                        if (com.magiii.televipnext.core.privacy.PrivacyContext.shouldEnforceFlagSecure(
+                                Utils.getCurrentActivity())) {
+                            return;
+                        }
                         if (isFeatureEnabled() && param.args != null && param.args.length >= 2
                                 && param.args[1] instanceof WindowManager.LayoutParams) {
                             stripFlagSecureFromParams((WindowManager.LayoutParams) param.args[1]);
@@ -174,6 +186,10 @@ public class RemovesContentSaving {
                 HMethod.hookMethod(setSecure, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
+                        if (com.magiii.televipnext.core.privacy.PrivacyContext.shouldEnforceFlagSecure(
+                                Utils.getCurrentActivity())) {
+                            return;
+                        }
                         if (isFeatureEnabled() && param.args != null && param.args.length >= 1
                                 && Boolean.TRUE.equals(param.args[0])) {
                             param.args[0] = Boolean.FALSE;
@@ -189,9 +205,14 @@ public class RemovesContentSaving {
     private static void clearCurrentActivityFlagSecure() {
         try {
             Activity act = Utils.getCurrentActivity();
-            if (act == null) return;
+            if (act == null || com.magiii.televipnext.core.privacy.PrivacyContext.shouldEnforceFlagSecure(act)) {
+                return;
+            }
             act.runOnUiThread(() -> {
                 try {
+                    if (com.magiii.televipnext.core.privacy.PrivacyContext.shouldEnforceFlagSecure(act)) {
+                        return;
+                    }
                     Window w = act.getWindow();
                     if (w != null) {
                         w.clearFlags(FLAG_SECURE_MASK);

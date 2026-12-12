@@ -466,6 +466,7 @@ public final class AiMessageMenuHooks {
                         .systemPrompt(rendered.systemPrompt)
                         .addMessage(initialMsg)
                         .webSearchInitial(chosen.supportsWebSearch)
+                        .account(account)
                         .dialogId(dialogId);
                 if (!finalRecentCtx.isEmpty()) {
                     sb.addContextAttachment(new AiResponseSheet.ContextAttachment(

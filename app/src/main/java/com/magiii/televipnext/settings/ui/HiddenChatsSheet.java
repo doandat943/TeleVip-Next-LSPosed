@@ -88,9 +88,12 @@ public final class HiddenChatsSheet {
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.HiddenChatsVault), 0.90f, 680);
             sheet.enableKeyboardInsets();
-            if (sheet.dialog != null && sheet.dialog.getWindow() != null
-                    && HiddenChatsConfig.load(activity).flagSecureEnabled) {
-                sheet.dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            if (sheet.dialog != null) {
+                HiddenChatsSession.registerProtectedDialog();
+                sheet.dialog.setOnDismissListener(d -> HiddenChatsSession.unregisterProtectedDialog());
+                if (sheet.dialog.getWindow() != null && HiddenChatsConfig.load(activity).flagSecureEnabled) {
+                    sheet.dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                }
             }
             LinearLayout content = sheet.content;
 

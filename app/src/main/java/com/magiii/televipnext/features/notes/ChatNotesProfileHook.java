@@ -300,6 +300,9 @@ public final class ChatNotesProfileHook {
             long dialogId = resolveProfileDialogId(profileObj);
             if (dialogId == 0L) return;
             int account = resolveProfileAccount(profileObj);
+            if (com.magiii.televipnext.core.privacy.PrivacyContext.isConcealedDialog(account, dialogId)) {
+                return;
+            }
             ChatNote note = VaultDatabase.getNoteFast(account, dialogId);
             if (note == null || note.noteText.trim().isEmpty()) {
                 return;

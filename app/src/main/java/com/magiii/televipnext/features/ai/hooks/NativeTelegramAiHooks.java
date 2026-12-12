@@ -241,7 +241,8 @@ public final class NativeTelegramAiHooks {
 
         EXECUTOR.execute(() -> {
             try {
-                if (AiPrivacyGuard.isDialogBlocked(account, dialogId)) {
+                if (com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlockedForModel(
+                        account, dialogId, AiTaskSlot.DEEP_SUMMARY, true)) {
                     Logger.w("NativeTelegramAiHooks: summarizeText blocked by AI privacy guard dialogId=" + dialogId);
                     invokeDelegate(delegate, null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
                     return;
@@ -285,7 +286,8 @@ public final class NativeTelegramAiHooks {
 
         EXECUTOR.execute(() -> {
             try {
-                if (activeDialogId != 0L && AiPrivacyGuard.isDialogBlocked(account, activeDialogId)) {
+                if (com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlockedForModel(
+                        account, activeDialogId, AiTaskSlot.DEFAULT_CHAT, true)) {
                     Logger.w("NativeTelegramAiHooks: composeMessageWithAI blocked by AI privacy guard dialogId=" + activeDialogId);
                     invokeDelegate(delegate, null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
                     return;

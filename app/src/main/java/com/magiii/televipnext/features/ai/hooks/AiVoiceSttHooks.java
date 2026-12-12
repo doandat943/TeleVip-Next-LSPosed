@@ -143,7 +143,8 @@ public final class AiVoiceSttHooks {
 
         EXECUTOR.execute(() -> {
             try {
-                if (AiPrivacyGuard.isDialogBlocked(account, dialogId)) {
+                if (com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlockedForModel(
+                        account, dialogId, AiTaskSlot.AUDIO_STT, true)) {
                     NativeTelegramAiHooks.invokeDelegate(delegate, null,
                             NativeTelegramAiHooks.buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
                     return;
@@ -212,6 +213,12 @@ public final class AiVoiceSttHooks {
         Activity act = Utils.getCurrentActivity();
         if (act == null || act.isFinishing()) return;
 
+        if (com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlockedForModel(
+                account, dialogId, AiTaskSlot.AUDIO_STT, true)) {
+            Toast.makeText(act, Translator.get(Keys.AiCatchupPrivacyBlocked), Toast.LENGTH_SHORT).show();
+            return;
+        }
+
         if (AiSttEngine.isAudioSttAnthropic()) {
             Toast.makeText(act, Translator.get(Keys.AiVoiceAnthropicUnsupported), Toast.LENGTH_LONG).show();
             return;
@@ -276,9 +283,10 @@ public final class AiVoiceSttHooks {
                             .taskSlot(AiTaskSlot.DEFAULT_CHAT)
                             .systemPrompt("You are assisting the user with a transcribed Telegram voice/video note. "
                                     + "Answer follow-up questions accurately based on the transcript.")
-                            .addMessage(AiMessage.user("Voice transcript:\n" + res.transcript))
+                            .addMessage(AiMessage.user("Voice transcript:\n" + wrappedTranscript))
                             .addMessage(AiMessage.assistant(res.transcript))
                             .autoRun(false)
+                            .account(account)
                             .dialogId(dialogId)
                             .switchableActions(
                                     Arrays.asList(optSummary, optTranslate),

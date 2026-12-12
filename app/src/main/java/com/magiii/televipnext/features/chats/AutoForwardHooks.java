@@ -92,6 +92,10 @@ public final class AutoForwardHooks {
                             long sourceDid = resolveDialogId(rawMsgObj, owner);
                             int msgId = MappedReflect.getInt(owner, "TLRPC$Message", "id", 0);
                             if (sourceDid == 0L || msgId <= 0) continue;
+                            if (com.magiii.televipnext.core.privacy.PrivacyContext.isHiddenDialog(account, sourceDid)
+                                    || com.magiii.televipnext.core.privacy.PrivacyContext.isEncryptedDialog(sourceDid)) {
+                                continue;
+                            }
 
                             boolean fwdFromSelf = isForwardedFromSelf(owner, selfId);
                             boolean hasMedia = hasNonEmptyMedia(owner);

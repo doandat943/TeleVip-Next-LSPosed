@@ -104,6 +104,14 @@ public final class ChatHistoryExporter {
 
         int resolvedAccount = MessagesStorage.resolveAccountFromController(chatActivityObj);
         final int account = resolvedAccount >= 0 ? resolvedAccount : UserConfig.getSelectedAccount();
+        if (com.magiii.televipnext.core.privacy.PrivacyContext.isConcealedDialog(account, dialogId)) {
+            com.magiii.televipnext.features.hiddenchats.HiddenChatsAuth.promptUnlock(activity, false, decoy -> {
+                if (!decoy) {
+                    startExportForChat(chatActivityObj);
+                }
+            });
+            return;
+        }
         final String chatTitle = resolveDialogTitle(account, dialogId);
         final Context appCtx = activity.getApplicationContext();
         final WeakReference<Activity> activityRef = new WeakReference<>(activity);

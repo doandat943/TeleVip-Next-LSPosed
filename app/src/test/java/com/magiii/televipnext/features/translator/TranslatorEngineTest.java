@@ -200,14 +200,21 @@ public class TranslatorEngineTest {
         String batchPrompt = TranslatorEngine.buildAiSystemPrompt(
                 "Vietnamese",
                 "Use casual slang in {{to}}",
-                Arrays.asList("How's it going?", "Pretty good!"),
                 true,
                 3,
                 "data-123456");
         assertTrue(batchPrompt.contains("Use casual slang in Vietnamese"));
-        assertTrue(batchPrompt.contains("<CONTEXT>"));
+        assertFalse(batchPrompt.contains("<CONTEXT>"));
         assertTrue(batchPrompt.contains("JSON array of exactly 3"));
         assertTrue(batchPrompt.contains("<data-123456>"));
+
+        String userPayload = TranslatorEngine.buildAiUserPayload(
+                "data-123456",
+                "[\"Hello\"]",
+                Arrays.asList("How's it going?", "Pretty good!"));
+        assertTrue(userPayload.contains("<msg_data_"));
+        assertTrue(userPayload.contains("How's it going?"));
+        assertTrue(userPayload.contains("<data-123456>"));
 
         List<String> parsed = TranslatorEngine.parseOpenAIBatchArray(
                 "<think>translating carefully...</think>\n```json\n[\"Chào\", \"Khỏe không\"]\n```", 2);
