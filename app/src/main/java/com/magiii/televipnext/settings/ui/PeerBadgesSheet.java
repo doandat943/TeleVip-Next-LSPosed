@@ -48,10 +48,9 @@ final class PeerBadgesSheet {
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadges), 0.90f, 680);
-            LinearLayout content = sheet.content;
 
             // 1. Live Preview Card
-            LinearLayout previewCard = createCard(activity, p);
+            LinearLayout previewCard = UiSheetComponents.createCard(activity, p);
             previewCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesPreview),
                     0xFF2AABEE, UiDesign.ICON_SPARKLES));
@@ -101,63 +100,48 @@ final class PeerBadgesSheet {
             pBoxLp.setMargins(UiSheetComponents.dp(activity, 14), 0, UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 8));
             previewCard.addView(previewBox, pBoxLp);
 
-            TextView hintTv = new TextView(activity);
-            hintTv.setText(Translator.get(Keys.PeerBadgesHint));
-            hintTv.setTextColor(p.textSecondary);
-            hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            hintTv.setLineSpacing(UiSheetComponents.dp(activity, 2f), 1.0f);
-            hintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            hintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            hintLp.setMargins(UiSheetComponents.dp(activity, 16), 0, UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
-            previewCard.addView(hintTv, hintLp);
-            content.addView(previewCard);
+            UiSheetComponents.addCardHint(activity, p, rtl, previewCard,
+                    Translator.get(Keys.PeerBadgesHint));
 
-            // 2. Master Toggle Card
-            LinearLayout masterCard = createCard(activity, p);
-
-            // 3. Display Locations Card
-            LinearLayout surfacesCard = createCard(activity, p);
+            // 2. Display Locations Card
+            LinearLayout surfacesCard = UiSheetComponents.createCard(activity, p);
             surfacesCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesSurfacesTitle),
                     0xFF0EA5E9, UiDesign.ICON_UI));
 
-            // 4. Four Focused Cards: Relationship, Intrinsic Nature, Supplemental, and Profile-Only Details
-            LinearLayout relationshipCard = createCard(activity, p);
+            // 3. Four Focused Badge Type Cards
+            LinearLayout relationshipCard = UiSheetComponents.createCard(activity, p);
             relationshipCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesSectionRelationship),
                     0xFF2AABEE, UiDesign.ICON_PREMIUM));
 
-            LinearLayout intrinsicCard = createCard(activity, p);
+            LinearLayout intrinsicCard = UiSheetComponents.createCard(activity, p);
             intrinsicCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesSectionIntrinsic),
                     0xFF0891B2, UiDesign.ICON_MESSAGES));
 
-            LinearLayout supplementalCard = createCard(activity, p);
+            LinearLayout supplementalCard = UiSheetComponents.createCard(activity, p);
             supplementalCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesSectionSupplemental),
                     0xFF7C4DFF, UiDesign.ICON_SPARKLES));
 
-            LinearLayout profileOnlyCard = createCard(activity, p);
+            LinearLayout profileOnlyCard = UiSheetComponents.createCard(activity, p);
             profileOnlyCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesSectionProfileOnly),
                     0xFFF59E0B, UiDesign.ICON_UI));
 
-            final List<View> subRows = new ArrayList<>();
-            final List<UiDesign.PillSwitchView> subSwitches = new ArrayList<>();
             final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
+            final LinearLayout[][] pagesRef = new LinearLayout[1][];
 
             final java.util.function.Consumer<Boolean> syncUi = notify -> {
                 PeerBadgesConfig.Config cfg = PeerBadgesConfig.load();
                 boolean enabled = cfg.enabled;
                 float activeAlpha = enabled ? 1.0f : 0.52f;
-                previewCard.setAlpha(activeAlpha);
-                surfacesCard.setAlpha(activeAlpha);
-                relationshipCard.setAlpha(activeAlpha);
-                intrinsicCard.setAlpha(activeAlpha);
-                supplementalCard.setAlpha(activeAlpha);
-                profileOnlyCard.setAlpha(activeAlpha);
+                if (pagesRef[0] != null) {
+                    for (LinearLayout pg : pagesRef[0]) {
+                        pg.setAlpha(activeAlpha);
+                    }
+                }
 
                 for (PreviewPillHolder h : previewPills) {
                     boolean active = enabled && cfg.isBadgeEnabled(h.kind);
@@ -173,17 +157,29 @@ final class PeerBadgesSheet {
                 }
             };
 
-            masterSwRef[0] = addToggleRow(activity, p, rtl, masterCard, Keys.PeerBadges, null,
-                    PeerBadgesConfig::isEnabled, PeerBadgesConfig::setEnabled, refreshAll, false, null, null);
+            masterSwRef[0] = UiSheetComponents.addPinnedMasterCard(
+                    activity, sheet, p, mediumTf, rtl,
+                    Translator.get(Keys.PeerBadges), null,
+                    PeerBadgesConfig::isEnabled, PeerBadgesConfig::setEnabled, refreshAll);
 
-            addToggleRow(activity, p, rtl, surfacesCard, Keys.PeerBadgesSurfaceAvatar, null,
+            UiBottomSheet.TabController tc = sheet.setupTabs(
+                    new String[]{
+                            Translator.get(Keys.PeerBadgesTabDisplay),
+                            Translator.get(Keys.PeerBadgesTabTypes)
+                    },
+                    0);
+            pagesRef[0] = tc.pages;
+
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, surfacesCard,
+                    Translator.get(Keys.PeerBadgesSurfaceAvatar), null,
                     () -> PeerBadgesConfig.isSurfaceEnabled(PeerBadgesConfig.SURFACE_AVATAR),
                     v -> { if (v) ensureMasterEnabled.run(); PeerBadgesConfig.setSurfaceEnabled(PeerBadgesConfig.SURFACE_AVATAR, v); },
-                    refreshAll, true, subRows, subSwitches);
-            addToggleRow(activity, p, rtl, surfacesCard, Keys.PeerBadgesSurfaceProfile, null,
+                    refreshAll, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, surfacesCard,
+                    Translator.get(Keys.PeerBadgesSurfaceProfile), null,
                     () -> PeerBadgesConfig.isSurfaceEnabled(PeerBadgesConfig.SURFACE_PROFILE),
                     v -> { if (v) ensureMasterEnabled.run(); PeerBadgesConfig.setSurfaceEnabled(PeerBadgesConfig.SURFACE_PROFILE, v); },
-                    refreshAll, true, subRows, subSwitches);
+                    refreshAll, true);
 
             for (PeerBadgeKind k : PeerBadgeKind.values()) {
                 LinearLayout targetCard = k.isProfileOnly()
@@ -191,39 +187,24 @@ final class PeerBadgesSheet {
                         : (k.layer == Layer.RELATIONSHIP
                                 ? relationshipCard
                                 : (k.layer == Layer.INTRINSIC ? intrinsicCard : supplementalCard));
-                addToggleRow(activity, p, rtl, targetCard, k.settingsTitleKey, k,
+                addBadgeToggleRow(activity, p, rtl, targetCard, k.settingsTitleKey, k,
                         () -> PeerBadgesConfig.isBadgeEnabled(k),
                         v -> { if (v) ensureMasterEnabled.run(); PeerBadgesConfig.setBadgeEnabled(k, v); },
-                        refreshAll, true, subRows, subSwitches);
+                        refreshAll, true);
             }
 
-            content.addView(masterCard, cardMarginLp(activity));
-            content.addView(surfacesCard, cardMarginLp(activity));
-            content.addView(relationshipCard, cardMarginLp(activity));
-            content.addView(intrinsicCard, cardMarginLp(activity));
-            content.addView(supplementalCard, cardMarginLp(activity));
-            content.addView(profileOnlyCard, cardMarginLp(activity));
+            tc.pages[0].addView(previewCard, UiSheetComponents.matchWrap());
+            tc.pages[0].addView(surfacesCard, UiSheetComponents.topMarginLp(activity, 12));
+            tc.pages[1].addView(relationshipCard, UiSheetComponents.matchWrap());
+            tc.pages[1].addView(intrinsicCard, UiSheetComponents.topMarginLp(activity, 12));
+            tc.pages[1].addView(supplementalCard, UiSheetComponents.topMarginLp(activity, 12));
+            tc.pages[1].addView(profileOnlyCard, UiSheetComponents.topMarginLp(activity, 12));
 
             syncUi.accept(false);
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
-    }
-
-    private static LinearLayout createCard(Activity activity, UiDesign.Palette p) {
-        LinearLayout card = new LinearLayout(activity);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
-        card.setClipToOutline(true);
-        return card;
-    }
-
-    private static LinearLayout.LayoutParams cardMarginLp(Activity activity) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = UiSheetComponents.dp(activity, 12);
-        return lp;
     }
 
     private static final class PreviewPillHolder {
@@ -293,7 +274,7 @@ final class PeerBadgesSheet {
         return new PreviewPillHolder(kind, root, bg, icon, tv);
     }
 
-    private static UiDesign.PillSwitchView addToggleRow(
+    private static UiDesign.PillSwitchView addBadgeToggleRow(
             Activity activity,
             UiDesign.Palette p,
             boolean rtl,
@@ -303,9 +284,7 @@ final class PeerBadgesSheet {
             BoolGetter getter,
             BoolSetter setter,
             Runnable onUpdate,
-            boolean withDivider,
-            List<View> subRowsOut,
-            List<UiDesign.PillSwitchView> subSwitchesOut) {
+            boolean withDivider) {
         if (withDivider) {
             card.addView(UiSheetComponents.createDivider(activity, p));
         }
@@ -378,8 +357,6 @@ final class PeerBadgesSheet {
         };
         row.setOnClickListener(v -> toggle.run());
         sw.setOnClickListener(v -> toggle.run());
-        if (subRowsOut != null) subRowsOut.add(row);
-        if (subSwitchesOut != null) subSwitchesOut.add(sw);
         card.addView(row);
         return sw;
     }

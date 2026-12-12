@@ -74,6 +74,30 @@ public final class UiSheetComponents {
         return card;
     }
 
+    /**
+     * Pins a compact master-enable toggle card above the sheet's scrollable area and tab bar
+     * so users never lose the primary switch while switching tabs or scrolling.
+     */
+    public static UiDesign.PillSwitchView addPinnedMasterCard(
+            Context ctx,
+            UiBottomSheet sheet,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            String title,
+            String subtitle,
+            BoolGetter getter,
+            BoolSetter setter,
+            Runnable onUpdate) {
+        LinearLayout masterCard = createCard(ctx, p);
+        UiDesign.PillSwitchView sw = addToggleRow(
+                ctx, p, mediumTf, rtl, masterCard, title, subtitle, getter, setter, onUpdate, false);
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.setMargins(dp(ctx, 14), 0, dp(ctx, 14), dp(ctx, 10));
+        sheet.addPinnedHeader(masterCard, lp);
+        return sw;
+    }
+
     public static View createDivider(Context ctx, UiDesign.Palette p) {
         View div = new View(ctx);
         div.setBackgroundColor(p.divider);

@@ -36,8 +36,9 @@ final class ChatListUxSheet {
 
             final ChatListUxConfig.State state = ChatListUxConfig.loadCopy();
 
-            LinearLayout masterCard = UiSheetComponents.createCard(activity, p);
-            LinearLayout togglesCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout gesturesCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout foldersCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout displayCard = UiSheetComponents.createCard(activity, p);
 
             final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             final TextView[] titleValueRef = new TextView[1];
@@ -48,7 +49,10 @@ final class ChatListUxSheet {
                 if (titleValueRef[0] != null) {
                     titleValueRef[0].setText(formatCustomTitleValue(state));
                 }
-                togglesCard.setAlpha(state.enabled ? 1.0f : 0.55f);
+                float alpha = state.enabled ? 1.0f : 0.55f;
+                gesturesCard.setAlpha(alpha);
+                foldersCard.setAlpha(alpha);
+                displayCard.setAlpha(alpha);
                 if (onChanged != null) onChanged.run();
             };
             Runnable ensureMasterEnabled = () -> {
@@ -58,49 +62,47 @@ final class ChatListUxSheet {
                 }
             };
 
-            masterSwRef[0] = UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
+            masterSwRef[0] = UiSheetComponents.addPinnedMasterCard(
+                    activity, sheet, p, mediumTf, rtl,
                     Translator.get(Keys.ChatListUx), null,
-                    () -> state.enabled, v -> state.enabled = v, persist, false);
-            UiSheetComponents.addCardHint(activity, p, rtl, masterCard,
-                    Translator.get(Keys.ChatListUxHint));
-            content.addView(masterCard, UiSheetComponents.matchWrap());
+                    () -> state.enabled, v -> state.enabled = v, persist);
 
-            togglesCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.ChatListUxControlsSection),
+            // 1. Gestures & Haptics
+            gesturesCard.addView(UiSheetComponents.createSectionHeaderRow(
+                    activity, p, mediumTf, Translator.get(Keys.ChatListUxGesturesSection),
                     Color.rgb(175, 82, 222), UiDesign.ICON_UI));
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, gesturesCard,
                     Translator.get(Keys.ChatListUxDisableSwipe), Translator.get(Keys.ChatListUxDisableSwipeDesc),
                     () -> state.disableChatSwipeActions, v -> { if (v) ensureMasterEnabled.run(); state.disableChatSwipeActions = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, gesturesCard,
                     Translator.get(Keys.ChatListUxDisablePullArchive), Translator.get(Keys.ChatListUxDisablePullArchiveDesc),
                     () -> state.disablePullToArchive, v -> { if (v) ensureMasterEnabled.run(); state.disablePullToArchive = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, gesturesCard,
                     Translator.get(Keys.ChatListUxDisableHaptics), Translator.get(Keys.ChatListUxDisableHapticsDesc),
                     () -> state.disableHapticFeedback, v -> { if (v) ensureMasterEnabled.run(); state.disableHapticFeedback = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
-                    Translator.get(Keys.ChatListUxHideFolderCounters), Translator.get(Keys.ChatListUxHideFolderCountersDesc),
-                    () -> state.hideFolderTabCounters, v -> { if (v) ensureMasterEnabled.run(); state.hideFolderTabCounters = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
-                    Translator.get(Keys.ChatListUxHideAllChatsTab), Translator.get(Keys.ChatListUxHideAllChatsTabDesc),
-                    () -> state.hideAllChatsTab, v -> { if (v) ensureMasterEnabled.run(); state.hideAllChatsTab = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
-                    Translator.get(Keys.ChatListUxHideContactsRow), Translator.get(Keys.ChatListUxHideContactsRowDesc),
-                    () -> state.hideContactsOnTelegram, v -> { if (v) ensureMasterEnabled.run(); state.hideContactsOnTelegram = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
-                    Translator.get(Keys.ChatListUxQuietContactsNag), Translator.get(Keys.ChatListUxQuietContactsNagDesc),
-                    () -> state.quietContactsNag, v -> { if (v) ensureMasterEnabled.run(); state.quietContactsNag = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
-                    Translator.get(Keys.ChatListUxStyledSearch), Translator.get(Keys.ChatListUxStyledSearchDesc),
-                    () -> state.findStyledUnicodeNames, v -> { if (v) ensureMasterEnabled.run(); state.findStyledUnicodeNames = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
-                    Translator.get(Keys.ChatListUxPreviewButtons), Translator.get(Keys.ChatListUxPreviewButtonsDesc),
-                    () -> state.chatPreviewActionButtons, v -> { if (v) ensureMasterEnabled.run(); state.chatPreviewActionButtons = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
+            content.addView(gesturesCard, UiSheetComponents.matchWrap());
+
+            // 2. Folders & Pinning
+            foldersCard.addView(UiSheetComponents.createSectionHeaderRow(
+                    activity, p, mediumTf, Translator.get(Keys.ChatListUxFoldersSection),
+                    Color.rgb(14, 165, 233), UiDesign.ICON_UI));
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, foldersCard,
                     Translator.get(Keys.ChatListUxPinUnreadTop), Translator.get(Keys.ChatListUxPinUnreadTopDesc),
                     () -> state.pinUnreadChatsOnTop, v -> { if (v) ensureMasterEnabled.run(); state.pinUnreadChatsOnTop = v; }, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, foldersCard,
+                    Translator.get(Keys.ChatListUxHideFolderCounters), Translator.get(Keys.ChatListUxHideFolderCountersDesc),
+                    () -> state.hideFolderTabCounters, v -> { if (v) ensureMasterEnabled.run(); state.hideFolderTabCounters = v; }, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, foldersCard,
+                    Translator.get(Keys.ChatListUxHideAllChatsTab), Translator.get(Keys.ChatListUxHideAllChatsTabDesc),
+                    () -> state.hideAllChatsTab, v -> { if (v) ensureMasterEnabled.run(); state.hideAllChatsTab = v; }, persist, true);
+            content.addView(foldersCard, UiSheetComponents.topMarginLp(activity, 12));
 
+            // 3. Header & Display
+            displayCard.addView(UiSheetComponents.createSectionHeaderRow(
+                    activity, p, mediumTf, Translator.get(Keys.ChatListUxDisplaySection),
+                    Color.rgb(139, 107, 255), UiDesign.ICON_SPARKLES));
             titleValueRef[0] = UiSheetComponents.addValueRow(
-                    activity, p, null, rtl, togglesCard,
+                    activity, p, null, rtl, displayCard,
                     Translator.get(Keys.ChatListUxCustomTitleBtn),
                     Translator.get(Keys.ChatListUxCustomTitleHint),
                     formatCustomTitleValue(state),
@@ -111,9 +113,24 @@ final class ChatListUxSheet {
                         persist.run();
                     }),
                     true);
-            content.addView(togglesCard, UiSheetComponents.topMarginLp(activity, 12));
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, displayCard,
+                    Translator.get(Keys.ChatListUxPreviewButtons), Translator.get(Keys.ChatListUxPreviewButtonsDesc),
+                    () -> state.chatPreviewActionButtons, v -> { if (v) ensureMasterEnabled.run(); state.chatPreviewActionButtons = v; }, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, displayCard,
+                    Translator.get(Keys.ChatListUxStyledSearch), Translator.get(Keys.ChatListUxStyledSearchDesc),
+                    () -> state.findStyledUnicodeNames, v -> { if (v) ensureMasterEnabled.run(); state.findStyledUnicodeNames = v; }, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, displayCard,
+                    Translator.get(Keys.ChatListUxHideContactsRow), Translator.get(Keys.ChatListUxHideContactsRowDesc),
+                    () -> state.hideContactsOnTelegram, v -> { if (v) ensureMasterEnabled.run(); state.hideContactsOnTelegram = v; }, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, displayCard,
+                    Translator.get(Keys.ChatListUxQuietContactsNag), Translator.get(Keys.ChatListUxQuietContactsNagDesc),
+                    () -> state.quietContactsNag, v -> { if (v) ensureMasterEnabled.run(); state.quietContactsNag = v; }, persist, true);
+            content.addView(displayCard, UiSheetComponents.topMarginLp(activity, 12));
 
-            togglesCard.setAlpha(state.enabled ? 1.0f : 0.55f);
+            float alpha = state.enabled ? 1.0f : 0.55f;
+            gesturesCard.setAlpha(alpha);
+            foldersCard.setAlpha(alpha);
+            displayCard.setAlpha(alpha);
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);

@@ -4,8 +4,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.util.TypedValue;
-import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -190,81 +188,65 @@ public final class MessageMenuSheet {
 
         page.addView(actionsCard, UiSheetComponents.topMarginLp(activity, 12));
 
-        // Card 3: Bookmarks Management
-        final LinearLayout bookmarksCard = UiSheetComponents.createCard(activity, p);
-        final Runnable[] renderBookmarks = new Runnable[1];
-        renderBookmarks[0] = () -> {
-            bookmarksCard.removeAllViews();
-            bookmarksCard.addView(UiSheetComponents.createSectionHeaderRow(
+        // Card 3: Bookmarks & Hidden Messages Restore
+        final LinearLayout savedCard = UiSheetComponents.createCard(activity, p);
+        final Runnable[] renderSaved = new Runnable[1];
+        renderSaved[0] = () -> {
+            savedCard.removeAllViews();
+            savedCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.BookmarksTitle),
                     Color.rgb(236, 72, 153), UiDesign.ICON_MESSAGES));
 
-            LinearLayout body = new LinearLayout(activity);
-            body.setOrientation(LinearLayout.VERTICAL);
-            int pad = UiSheetComponents.dp(activity, 14);
-            body.setPadding(pad, UiSheetComponents.dp(activity, 6), pad, pad);
-
             int acc = UserConfig.getSelectedAccount();
             int count = MessageBookmarksStore.countVisibleForAccount(acc);
+            int hiddenCount = LocalHiddenMessagesStore.count();
 
-            TextView browseBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
-                    Translator.get(Keys.BookmarksTitle) + " (" + count + ")",
-                    UiSheetComponents.BUTTON_PRIMARY);
-            browseBtn.setMinimumHeight(UiSheetComponents.dp(activity, 44));
-            browseBtn.setOnClickListener(v -> MessageBookmarksSheet.show(
-                    activity, acc, 0L, null, renderBookmarks[0]));
-            body.addView(browseBtn, UiSheetComponents.matchWrap());
+            UiSheetComponents.addValueRow(
+                    activity, p, null, rtl, savedCard,
+                    Translator.get(Keys.BookmarksTitle),
+                    count == 0 ? Translator.get(Keys.BookmarksEmpty) : null,
+                    String.valueOf(count),
+                    () -> MessageBookmarksSheet.show(activity, acc, 0L, null, renderSaved[0]),
+                    true);
 
             if (count > 0) {
-                TextView clearBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
-                        Translator.get(Keys.BookmarksClearAll), UiSheetComponents.BUTTON_DANGER);
-                clearBtn.setOnClickListener(v -> new UiDialog.Builder(activity)
-                        .setTitle(Translator.get(Keys.BookmarksClearAll))
-                        .setMessage(Translator.get(Keys.BookmarksTitle) + " (" + count + ")")
-                        .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
-                            MessageBookmarksStore.clearAll();
-                            renderBookmarks[0].run();
-                        })
-                        .setNegativeButton(Translator.get(Keys.Cancel), null)
-                        .show());
-                body.addView(clearBtn, UiSheetComponents.topMarginLp(activity, 10));
-            } else {
-                TextView emptyTv = new TextView(activity);
-                emptyTv.setText(Translator.get(Keys.BookmarksEmpty));
-                emptyTv.setTextColor(p.textSecondary);
-                emptyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-                emptyTv.setGravity(Gravity.CENTER);
-                emptyTv.setPadding(UiSheetComponents.dp(activity, 8), UiSheetComponents.dp(activity, 12),
-                        UiSheetComponents.dp(activity, 8), UiSheetComponents.dp(activity, 2));
-                body.addView(emptyTv, UiSheetComponents.matchWrap());
+                UiSheetComponents.addActionRow(
+                        activity, p, mediumTf, rtl, savedCard,
+                        Translator.get(Keys.BookmarksClearAll),
+                        p.tokens.dangerRed, true,
+                        () -> new UiDialog.Builder(activity)
+                                .setTitle(Translator.get(Keys.BookmarksClearAll))
+                                .setMessage(Translator.get(Keys.BookmarksTitle) + " (" + count + ")")
+                                .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
+                                    MessageBookmarksStore.clearAll();
+                                    renderSaved[0].run();
+                                })
+                                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                                .show());
             }
-            bookmarksCard.addView(body, UiSheetComponents.matchWrap());
-        };
-        renderBookmarks[0].run();
-        page.addView(bookmarksCard, UiSheetComponents.topMarginLp(activity, 12));
 
-        // Optional Restore Card for locally hidden messages
-        int hiddenCount = LocalHiddenMessagesStore.count();
-        if (hiddenCount > 0) {
-            LinearLayout restoreCard = UiSheetComponents.createCard(activity, p);
-            int pad = UiSheetComponents.dp(activity, 14);
-            restoreCard.setPadding(pad, pad, pad, pad);
-            String restoreTitle = Translator.get(Keys.MsgMenuRestoreHiddenBtn, String.valueOf(hiddenCount));
-            TextView restoreHiddenBtn = UiSheetComponents.createActionButton(
-                    activity, p, mediumTf, restoreTitle, UiSheetComponents.BUTTON_SECONDARY);
-            restoreHiddenBtn.setOnClickListener(v -> new UiDialog.Builder(activity)
-                    .setTitle(restoreTitle)
-                    .setMessage(Translator.get(Keys.MsgMenuHideForMeDesc))
-                    .setPositiveButton(Translator.get(Keys.Done), () -> {
-                        LocalHiddenMessagesStore.clearAll();
-                        MessageFilterHooks.refreshVisibleViews();
-                        restoreCard.setVisibility(View.GONE);
-                    })
-                    .setNegativeButton(Translator.get(Keys.Cancel), null)
-                    .show());
-            restoreCard.addView(restoreHiddenBtn, UiSheetComponents.matchWrap());
-            page.addView(restoreCard, UiSheetComponents.topMarginLp(activity, 12));
-        }
+            if (hiddenCount > 0) {
+                String restoreTitle = Translator.get(Keys.MsgMenuRestoreHiddenBtn, String.valueOf(hiddenCount));
+                UiSheetComponents.addValueRow(
+                        activity, p, null, rtl, savedCard,
+                        restoreTitle,
+                        null,
+                        String.valueOf(hiddenCount),
+                        () -> new UiDialog.Builder(activity)
+                                .setTitle(restoreTitle)
+                                .setMessage(Translator.get(Keys.MsgMenuHideForMeDesc))
+                                .setPositiveButton(Translator.get(Keys.Done), () -> {
+                                    LocalHiddenMessagesStore.clearAll();
+                                    MessageFilterHooks.refreshVisibleViews();
+                                    renderSaved[0].run();
+                                })
+                                .setNegativeButton(Translator.get(Keys.Cancel), null)
+                                .show(),
+                        true);
+            }
+        };
+        renderSaved[0].run();
+        page.addView(savedCard, UiSheetComponents.topMarginLp(activity, 12));
     }
 
     private static void addPackActionToggle(

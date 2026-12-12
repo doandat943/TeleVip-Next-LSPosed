@@ -199,6 +199,8 @@ public class Keys {
     public static final String PeerBadgesSurfaces = "PeerBadgesSurfaces";
     public static final String PeerBadgesPreview = "PeerBadgesPreview";
     public static final String PeerBadgesHint = "PeerBadgesHint";
+    public static final String PeerBadgesTabDisplay = "PeerBadgesTabDisplay";
+    public static final String PeerBadgesTabTypes = "PeerBadgesTabTypes";
     public static final String PeerBadgesSurfacesTitle = "PeerBadgesSurfacesTitle";
     public static final String PeerBadgesSurfaceAvatar = "PeerBadgesSurfaceAvatar";
     public static final String PeerBadgesSurfaceProfile = "PeerBadgesSurfaceProfile";
@@ -841,8 +843,8 @@ public class Keys {
     // Clean Tracking Links & Safe Link Preview
     public static final String CleanTrackingLinks = "CleanTrackingLinks";
     public static final String CleanTrackingLinksData = "CleanTrackingLinksData";
-    public static final String CleanTrackingLinksHint = "CleanTrackingLinksHint";
     public static final String CleanLinksOptionsSection = "CleanLinksOptionsSection";
+    public static final String CleanLinksPreviewsSection = "CleanLinksPreviewsSection";
     public static final String CleanLinksIncoming = "CleanLinksIncoming";
     public static final String CleanLinksIncomingDesc = "CleanLinksIncomingDesc";
     public static final String CleanLinksOutgoing = "CleanLinksOutgoing";
@@ -1486,7 +1488,9 @@ public class Keys {
     // Privacy Shield, Anti-Telemetry & Anti-Clutter Suite
     public static final String PrivacyShield = "PrivacyShield";
     public static final String PrivacyShieldData = "PrivacyShieldData";
-    public static final String PrivacyShieldHint = "PrivacyShieldHint";
+    public static final String PrivacyShieldTabTracking = "PrivacyShieldTabTracking";
+    public static final String PrivacyShieldTabChats = "PrivacyShieldTabChats";
+    public static final String PrivacyShieldTabSafety = "PrivacyShieldTabSafety";
     public static final String PrivacyShieldBlockedCount = "PrivacyShieldBlockedCount";
     public static final String PrivacyShieldTelemetrySection = "PrivacyShieldTelemetrySection";
     public static final String PrivacyShieldDraftsSection = "PrivacyShieldDraftsSection";
@@ -1606,9 +1610,12 @@ public class Keys {
     // Chat & Composer UX Pack
     public static final String ChatUxPack = "ChatUxPack";
     public static final String ChatUxPackData = "ChatUxPackData";
-    public static final String ChatUxPackHint = "ChatUxPackHint";
+    public static final String ChatUxTabComposer = "ChatUxTabComposer";
+    public static final String ChatUxTabReactions = "ChatUxTabReactions";
+    public static final String ChatUxTabDeclutter = "ChatUxTabDeclutter";
     public static final String ChatUxComposerSection = "ChatUxComposerSection";
-    public static final String ChatUxDeclutterSection = "ChatUxDeclutterSection";
+    public static final String ChatUxStickersSection = "ChatUxStickersSection";
+    public static final String ChatUxToolsSection = "ChatUxToolsSection";
     public static final String ChatUxMentionById = "ChatUxMentionById";
     public static final String ChatUxMentionByIdDesc = "ChatUxMentionByIdDesc";
     public static final String ChatUxNormalPaste = "ChatUxNormalPaste";
@@ -1633,8 +1640,9 @@ public class Keys {
     // Media Playback, Data Saver & On-Demand Lyrics
     public static final String PlaybackPack = "PlaybackPack";
     public static final String PlaybackPackData = "PlaybackPackData";
-    public static final String PlaybackPackHint = "PlaybackPackHint";
-    public static final String PlaybackControlsSection = "PlaybackControlsSection";
+    public static final String PlaybackAudioSection = "PlaybackAudioSection";
+    public static final String PlaybackVideoSection = "PlaybackVideoSection";
+    public static final String PlaybackDownloadsSection = "PlaybackDownloadsSection";
     public static final String PlaybackVoiceOneAtATime = "PlaybackVoiceOneAtATime";
     public static final String PlaybackVoiceOneAtATimeDesc = "PlaybackVoiceOneAtATimeDesc";
     public static final String PlaybackVoiceQuietLocked = "PlaybackVoiceQuietLocked";
@@ -1656,8 +1664,9 @@ public class Keys {
     // Chat List & Interface UX Pack
     public static final String ChatListUx = "ChatListUx";
     public static final String ChatListUxData = "ChatListUxData";
-    public static final String ChatListUxHint = "ChatListUxHint";
-    public static final String ChatListUxControlsSection = "ChatListUxControlsSection";
+    public static final String ChatListUxGesturesSection = "ChatListUxGesturesSection";
+    public static final String ChatListUxFoldersSection = "ChatListUxFoldersSection";
+    public static final String ChatListUxDisplaySection = "ChatListUxDisplaySection";
     public static final String ChatListUxDisableSwipe = "ChatListUxDisableSwipe";
     public static final String ChatListUxDisableSwipeDesc = "ChatListUxDisableSwipeDesc";
     public static final String ChatListUxDisableHaptics = "ChatListUxDisableHaptics";
@@ -1733,7 +1742,6 @@ public class Keys {
     public static final String SideMenuSavedMessages = "SideMenuSavedMessages";
 
     // Chat & Composer UX Wave 2 (Reactions, Stickers, Declutter, Forward, RTL/LTR, Crop, Special Contacts)
-    public static final String ChatUxReactionsStickersSection = "ChatUxReactionsStickersSection";
     public static final String ChatUxDisableDoubleTapReaction = "ChatUxDisableDoubleTapReaction";
     public static final String ChatUxDisableDoubleTapReactionDesc = "ChatUxDisableDoubleTapReactionDesc";
     public static final String ChatUxTurnOffReactionEffects = "ChatUxTurnOffReactionEffects";

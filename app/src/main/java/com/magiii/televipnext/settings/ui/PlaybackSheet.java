@@ -26,21 +26,22 @@ final class PlaybackSheet {
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
-                    activity, p, mediumTf, Translator.get(Keys.PlaybackPack), 0.86f, 620);
+                    activity, p, mediumTf, Translator.get(Keys.PlaybackPack), 0.88f, 640);
             LinearLayout content = sheet.content;
 
             final PlaybackConfig.State state = PlaybackConfig.loadCopy();
 
-            LinearLayout masterCard = UiSheetComponents.createCard(activity, p);
-            LinearLayout optionsCard = UiSheetComponents.createCard(activity, p);
-            LinearLayout skipCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout audioCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout videoCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout downloadsCard = UiSheetComponents.createCard(activity, p);
 
             final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
             Runnable persist = () -> {
                 PlaybackConfig.save(state);
                 float alpha = state.enabled ? 1.0f : 0.55f;
-                optionsCard.setAlpha(alpha);
-                skipCard.setAlpha(alpha);
+                audioCard.setAlpha(alpha);
+                videoCard.setAlpha(alpha);
+                downloadsCard.setAlpha(alpha);
                 if (onChanged != null) onChanged.run();
             };
             Runnable ensureMasterEnabled = () -> {
@@ -50,56 +51,46 @@ final class PlaybackSheet {
                 }
             };
 
-            masterSwRef[0] = UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, masterCard,
+            masterSwRef[0] = UiSheetComponents.addPinnedMasterCard(
+                    activity, sheet, p, mediumTf, rtl,
                     Translator.get(Keys.PlaybackPack), null,
-                    () -> state.enabled, v -> state.enabled = v, persist, false);
-            UiSheetComponents.addCardHint(activity, p, rtl, masterCard,
-                    Translator.get(Keys.PlaybackPackHint));
-            content.addView(masterCard, UiSheetComponents.matchWrap());
+                    () -> state.enabled, v -> state.enabled = v, persist);
 
-            optionsCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.PlaybackControlsSection),
+            // 1. Voice & Audio
+            audioCard.addView(UiSheetComponents.createSectionHeaderRow(
+                    activity, p, mediumTf, Translator.get(Keys.PlaybackAudioSection),
                     Color.rgb(255, 77, 126), UiDesign.ICON_MEDIA));
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, audioCard,
                     Translator.get(Keys.PlaybackVoiceOneAtATime), Translator.get(Keys.PlaybackVoiceOneAtATimeDesc),
                     () -> state.voicePlayOneAtATime, v -> { if (v) ensureMasterEnabled.run(); state.voicePlayOneAtATime = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, audioCard,
                     Translator.get(Keys.PlaybackVoiceQuietLocked), Translator.get(Keys.PlaybackVoiceQuietLockedDesc),
                     () -> state.keepVoiceQuietWhileLocked, v -> { if (v) ensureMasterEnabled.run(); state.keepVoiceQuietWhileLocked = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
-                    Translator.get(Keys.PlaybackStartVideosMuted), Translator.get(Keys.PlaybackStartVideosMutedDesc),
-                    () -> state.startVideosMuted, v -> { if (v) ensureMasterEnabled.run(); state.startVideosMuted = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
-                    Translator.get(Keys.PlaybackVolumeKeysKeepMuted), Translator.get(Keys.PlaybackVolumeKeysKeepMutedDesc),
-                    () -> state.keepVideosMutedOnVolumeKeys, v -> { if (v) ensureMasterEnabled.run(); state.keepVideosMutedOnVolumeKeys = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
-                    Translator.get(Keys.PlaybackBackgroundVideo), Translator.get(Keys.PlaybackBackgroundVideoDesc),
-                    () -> state.backgroundVideoPlayback, v -> { if (v) ensureMasterEnabled.run(); state.backgroundVideoPlayback = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, audioCard,
                     Translator.get(Keys.PlaybackVoiceFullPlayer), Translator.get(Keys.PlaybackVoiceFullPlayerDesc),
                     () -> state.voiceInFullMusicPlayer, v -> { if (v) ensureMasterEnabled.run(); state.voiceInFullMusicPlayer = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
-                    Translator.get(Keys.PlaybackBestQualityMedia), Translator.get(Keys.PlaybackBestQualityMediaDesc),
-                    () -> state.sendBestQualityMedia, v -> { if (v) ensureMasterEnabled.run(); state.sendBestQualityMedia = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
-                    Translator.get(Keys.PlaybackSequentialDownloads), Translator.get(Keys.PlaybackSequentialDownloadsDesc),
-                    () -> state.sequentialDownloadQueue, v -> { if (v) ensureMasterEnabled.run(); state.sequentialDownloadQueue = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
-                    Translator.get(Keys.PlaybackDataSaverHold), Translator.get(Keys.PlaybackDataSaverHoldDesc),
-                    () -> state.holdAutoDownloadOnDataSaver, v -> { if (v) ensureMasterEnabled.run(); state.holdAutoDownloadOnDataSaver = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, audioCard,
                     Translator.get(Keys.PlaybackLyricsLookup), Translator.get(Keys.PlaybackLyricsLookupDesc),
                     () -> state.enableLyricsLookup, v -> { if (v) ensureMasterEnabled.run(); state.enableLyricsLookup = v; }, persist, true);
-            content.addView(optionsCard, UiSheetComponents.topMarginLp(activity, 12));
+            content.addView(audioCard, UiSheetComponents.matchWrap());
 
-            // Double-Tap Video Skip Duration Segmented Picker
-            skipCard.addView(UiSheetComponents.createSectionHeaderRow(
-                    activity, p, mediumTf, Translator.get(Keys.PlaybackDoubleTapSkipTitle),
+            // 2. Video & Double-Tap Skip
+            videoCard.addView(UiSheetComponents.createSectionHeaderRow(
+                    activity, p, mediumTf, Translator.get(Keys.PlaybackVideoSection),
                     Color.rgb(14, 165, 233), UiDesign.ICON_MEDIA));
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, videoCard,
+                    Translator.get(Keys.PlaybackStartVideosMuted), Translator.get(Keys.PlaybackStartVideosMutedDesc),
+                    () -> state.startVideosMuted, v -> { if (v) ensureMasterEnabled.run(); state.startVideosMuted = v; }, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, videoCard,
+                    Translator.get(Keys.PlaybackVolumeKeysKeepMuted), Translator.get(Keys.PlaybackVolumeKeysKeepMutedDesc),
+                    () -> state.keepVideosMutedOnVolumeKeys, v -> { if (v) ensureMasterEnabled.run(); state.keepVideosMutedOnVolumeKeys = v; }, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, videoCard,
+                    Translator.get(Keys.PlaybackBackgroundVideo), Translator.get(Keys.PlaybackBackgroundVideoDesc),
+                    () -> state.backgroundVideoPlayback, v -> { if (v) ensureMasterEnabled.run(); state.backgroundVideoPlayback = v; }, persist, true);
             String[] skipLabels = {"3s", "5s", "10s", "15s", "30s"};
             final Runnable[] syncChips = new Runnable[1];
-            syncChips[0] = UiSheetComponents.addChipSelectorRow(activity, p, mediumTf, rtl, skipCard,
-                    null,
+            syncChips[0] = UiSheetComponents.addChipSelectorRow(activity, p, mediumTf, rtl, videoCard,
+                    Translator.get(Keys.PlaybackDoubleTapSkipTitle),
                     skipLabels,
                     () -> {
                         for (int i = 0; i < PlaybackConfig.SKIP_SECOND_OPTIONS.length; i++) {
@@ -116,13 +107,29 @@ final class PlaybackSheet {
                         }
                     },
                     true);
-            UiSheetComponents.addCardHint(activity, p, rtl, skipCard,
+            UiSheetComponents.addCardHint(activity, p, rtl, videoCard,
                     Translator.get(Keys.PlaybackDoubleTapSkipHint));
-            content.addView(skipCard, UiSheetComponents.topMarginLp(activity, 12));
+            content.addView(videoCard, UiSheetComponents.topMarginLp(activity, 12));
+
+            // 3. Media & Downloads
+            downloadsCard.addView(UiSheetComponents.createSectionHeaderRow(
+                    activity, p, mediumTf, Translator.get(Keys.PlaybackDownloadsSection),
+                    Color.rgb(52, 199, 89), UiDesign.ICON_MEDIA));
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, downloadsCard,
+                    Translator.get(Keys.PlaybackBestQualityMedia), Translator.get(Keys.PlaybackBestQualityMediaDesc),
+                    () -> state.sendBestQualityMedia, v -> { if (v) ensureMasterEnabled.run(); state.sendBestQualityMedia = v; }, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, downloadsCard,
+                    Translator.get(Keys.PlaybackSequentialDownloads), Translator.get(Keys.PlaybackSequentialDownloadsDesc),
+                    () -> state.sequentialDownloadQueue, v -> { if (v) ensureMasterEnabled.run(); state.sequentialDownloadQueue = v; }, persist, true);
+            UiSheetComponents.addToggleRow(activity, p, null, rtl, downloadsCard,
+                    Translator.get(Keys.PlaybackDataSaverHold), Translator.get(Keys.PlaybackDataSaverHoldDesc),
+                    () -> state.holdAutoDownloadOnDataSaver, v -> { if (v) ensureMasterEnabled.run(); state.holdAutoDownloadOnDataSaver = v; }, persist, true);
+            content.addView(downloadsCard, UiSheetComponents.topMarginLp(activity, 12));
 
             float alpha = state.enabled ? 1.0f : 0.55f;
-            optionsCard.setAlpha(alpha);
-            skipCard.setAlpha(alpha);
+            audioCard.setAlpha(alpha);
+            videoCard.setAlpha(alpha);
+            downloadsCard.setAlpha(alpha);
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
