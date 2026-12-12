@@ -33,24 +33,15 @@ import com.magiii.televipnext.vault.VaultDatabase;
 import com.magiii.televipnext.vault.VaultModels;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 
-import java.util.List;
 import java.util.Locale;
 
 /**
- * Package-internal builders for top-level entry cards, standalone action cards,
- * and safe-mode banners rendered by {@link SettingsActivity}.
+ * Package-internal builders for top-level entry cards and safe-mode banners
+ * rendered by {@link SettingsActivity}.
  */
 final class SettingsEntryCardBuilder {
 
     private SettingsEntryCardBuilder() {}
-
-    static LinearLayout buildActionsCard(SettingsActivity host, List<ConfigItem> actions, UiDesign.Palette p) {
-        LinearLayout card = host.createSurfaceCard(p);
-        for (int i = 0; i < actions.size(); i++) {
-            card.addView(SettingsRowBuilder.buildTextItemContainer(host, actions.get(i), p, i == 0));
-        }
-        return card;
-    }
 
     private static TextView createEntryStatusPill(
             SettingsActivity host, UiDesign.Palette p, String text, int maxWidthDp) {
@@ -287,7 +278,7 @@ final class SettingsEntryCardBuilder {
         TextView openPill = createEntryStatusPill(host, p, Translator.get(Keys.VaultOpenBtn), 135);
         assembleEntryRow(host, row, iconBadge, iconLp, textCol, openPill);
 
-        row.setOnClickListener(v -> SettingsBackupSheet.show(host.context, p, host::onDesignChanged));
+        row.setOnClickListener(v -> host.openSettingsBackupSheet(p));
         card.addView(row);
         return card;
     }

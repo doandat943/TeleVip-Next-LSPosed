@@ -943,7 +943,6 @@ public class SettingsActivity {
 
         // Parse ConfigManager items into logical sections by HEADER
         List<SectionData> featureSections = new ArrayList<>();
-        List<ConfigItem> standaloneActions = new ArrayList<>();
         SectionData current = null;
 
         for (ConfigItem item : items) {
@@ -965,8 +964,6 @@ public class SettingsActivity {
                     continue;
                 }
                 current.items.add(item);
-            } else if (type == ConfigItem.TEXT) {
-                standaloneActions.add(item);
             }
         }
 
@@ -1069,7 +1066,7 @@ public class SettingsActivity {
             }
         }
 
-        // Settings Backup & Restore card above bottom standalone actions in Tools tab
+        // Settings Backup, Restore & Reset card at the bottom of Tools tab
         LinearLayout toolsCol = tabContainers[TAB_TOOLS];
         if (toolsCol != null) {
             searchController.setIndexingContext(
@@ -1078,22 +1075,22 @@ public class SettingsActivity {
             String backupExtra = Translator.get(Keys.SettingsBackupExportFile) + " "
                     + Translator.get(Keys.SettingsBackupImportFile) + " "
                     + Translator.get(Keys.SettingsBackupCopyJson) + " "
-                    + Translator.get(Keys.SettingsBackupPasteJson)
-                    + " settings config backup restore export import json clipboard sao luu khoi phuc cau hinh";
+                    + Translator.get(Keys.SettingsBackupPasteJson) + " "
+                    + Translator.get(Keys.FactoryResetSettings) + " "
+                    + Translator.get(Keys.FactoryResetSettingsDesc)
+                    + " settings config backup restore export import json clipboard reset default factory sao luu khoi phuc mac dinh dat lai cau hinh";
             searchController.registerSearchEntry(Keys.SettingsBackupTitle, settingsBackupCard,
                     Translator.get(Keys.SettingsBackupTitle),
                     Translator.get(Keys.SettingsBackupSubtitle),
                     null, backupExtra);
             toolsCol.addView(settingsBackupCard, marginLp(hMargin, 0, hMargin, bMargin));
-        }
-
-        // Render standalone action items (Developer Channel, Restart App, Factory Reset) in Tools tab
-        if (!standaloneActions.isEmpty()) {
-            searchController.setIndexingContext(
-                    TAB_TOOLS, getTabTitle(TAB_TOOLS), Translator.get(Keys.SettingsTitle));
-            LinearLayout actionsCard = SettingsEntryCardBuilder.buildActionsCard(this, standaloneActions, p);
-            LinearLayout.LayoutParams actionsLp = marginLp(hMargin, 0, hMargin, bMargin);
-            if (toolsCol != null) toolsCol.addView(actionsCard, actionsLp);
+            searchController.registerActionEntry(
+                    Keys.FactoryResetSettings, TAB_TOOLS,
+                    Translator.get(Keys.FactoryResetSettings),
+                    Translator.get(Keys.FactoryResetSettingsDesc),
+                    Translator.get(Keys.SettingsBackupTitle), getTabTitle(TAB_TOOLS),
+                    "reset default factory clear preferences khoi phuc mac dinh dat lai",
+                    () -> openSettingsBackupSheet(currentPalette != null ? currentPalette : p));
         }
 
         indexCreditsSheetEntries();
@@ -1103,6 +1100,13 @@ public class SettingsActivity {
         String creditsSection = Translator.get(Keys.CreditsTitle);
         String toolsTab = getTabTitle(TAB_TOOLS);
         Runnable openCredits = () -> CreditsSheet.show(context, this::rebuildUi);
+        searchController.registerActionEntry(
+                Keys.DeveloperChannel, TAB_TOOLS,
+                Translator.get(Keys.DeveloperChannel),
+                "@televipnext",
+                creditsSection, toolsTab,
+                "channel telegram televipnext news updates",
+                openCredits);
         searchController.registerActionEntry(
                 Keys.Language, TAB_TOOLS,
                 Translator.get(Keys.Language),
@@ -1252,22 +1256,11 @@ public class SettingsActivity {
         RestartTrampolineActivity.restartHost(Utils.getCurrentActivity());
     }
 
-    void confirmAndFactoryReset() {
-        try {
-            new UiDialog.Builder(context)
-                    .setTitle(Translator.get(Keys.FactoryResetConfirmTitle))
-                    .setMessage(Translator.get(Keys.FactoryResetConfirmMessage))
-                    .setPositiveButton(Translator.get(Keys.FactoryResetConfirmAction), () -> {
-                        if (com.magiii.televipnext.core.config.SettingsBackupManager.factoryResetAllSettings()) {
-                            onDesignChanged();
-                            showFloatingToast(Translator.get(Keys.FactoryResetSuccess), 2400L);
-                        }
-                    })
-                    .setNegativeButton(Translator.get(Keys.Cancel), null)
-                    .show();
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
+    void openSettingsBackupSheet(UiDesign.Palette p) {
+        SettingsBackupSheet.show(context, p, this::onDesignChanged, () -> {
+            onDesignChanged();
+            showFloatingToast(Translator.get(Keys.FactoryResetSuccess), 2400L);
+        });
     }
 
     private TextView createHeaderDevBadge(UiDesign.Palette p) {

@@ -48,15 +48,19 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Self-contained bottom sheet for exporting and restoring portable TeleVip Next app-wide
- * Settings configurations via {@code .json} files or clipboard JSON with a full Import Preview
- * and Merge vs. Reset &amp; Apply selector.
+ * Self-contained bottom sheet for exporting, restoring, and factory-resetting portable
+ * TeleVip Next app-wide Settings configurations via {@code .json} files or clipboard JSON with a
+ * full Import Preview and Merge vs. Reset &amp; Apply selector.
  */
 public final class SettingsBackupSheet {
 
     private SettingsBackupSheet() {}
 
-    public static void show(Context ctx, UiDesign.Palette palette, Runnable onSettingsRestored) {
+    public static void show(
+            Context ctx,
+            UiDesign.Palette palette,
+            Runnable onSettingsRestored,
+            Runnable onFactoryReset) {
         final Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
 
@@ -188,6 +192,36 @@ public final class SettingsBackupSheet {
             importCard.addView(importBtnRow, matchWrap());
             content.addView(importCard, imCardLp);
 
+            // 4. Reset to Default Card
+            LinearLayout resetCard = createCard(activity, p);
+            LinearLayout.LayoutParams resetCardLp = matchWrap();
+            resetCardLp.topMargin = dp(activity, 12);
+
+            TextView resetHeader = createSectionCaption(activity, p, mediumTf, rtl,
+                    Translator.get(Keys.FactoryResetSettings));
+            resetHeader.setTextColor(p.tokens.dangerRed);
+            resetHeader.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 4));
+            resetCard.addView(resetHeader, matchWrap());
+
+            TextView resetHintTv = new TextView(activity);
+            resetHintTv.setText(Translator.get(Keys.FactoryResetSettingsDesc));
+            resetHintTv.setTextColor(p.textSecondary);
+            resetHintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            resetHintTv.setLineSpacing(dp(activity, 1.8f), 1f);
+            resetHintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            resetHintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            resetHintTv.setPadding(dp(activity, 16), dp(activity, 2), dp(activity, 16), dp(activity, 4));
+            resetCard.addView(resetHintTv, matchWrap());
+
+            LinearLayout resetBtnWrap = new LinearLayout(activity);
+            resetBtnWrap.setOrientation(LinearLayout.VERTICAL);
+            resetBtnWrap.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 14));
+            TextView resetBtn = createDangerPill(activity, p, mediumTf,
+                    Translator.get(Keys.FactoryResetConfirmAction));
+            resetBtnWrap.addView(resetBtn, matchWrap());
+            resetCard.addView(resetBtnWrap, matchWrap());
+            content.addView(resetCard, resetCardLp);
+
             final Runnable syncBusy = () -> {
                 boolean busy = ioBusy.get();
                 float alpha = busy ? 0.55f : 1f;
@@ -195,11 +229,37 @@ public final class SettingsBackupSheet {
                 copyJsonBtn.setEnabled(!busy);
                 importFileBtn.setEnabled(!busy);
                 pasteJsonBtn.setEnabled(!busy);
+                resetBtn.setEnabled(!busy);
                 exportFileBtn.setAlpha(alpha);
                 copyJsonBtn.setAlpha(alpha);
                 importFileBtn.setAlpha(alpha);
                 pasteJsonBtn.setAlpha(alpha);
+                resetBtn.setAlpha(alpha);
             };
+
+            resetBtn.setOnClickListener(v -> {
+                if (ioBusy.get()) return;
+                new UiDialog.Builder(activity)
+                        .setTitle(Translator.get(Keys.FactoryResetConfirmTitle))
+                        .setMessage(Translator.get(Keys.FactoryResetConfirmMessage))
+                        .setPositiveButton(Translator.get(Keys.FactoryResetConfirmAction), () -> {
+                            if (ioBusy.get()) return;
+                            if (SettingsBackupManager.factoryResetAllSettings()) {
+                                try {
+                                    sheet.dialog.dismiss();
+                                } catch (Throwable ignored) {}
+                                if (onFactoryReset != null) {
+                                    try {
+                                        onFactoryReset.run();
+                                    } catch (Throwable t) {
+                                        Logger.e(t);
+                                    }
+                                }
+                            }
+                        })
+                        .setNegativeButton(Translator.get(Keys.Cancel), null)
+                        .show();
+            });
 
             // Wire Export .json to Downloads
             exportFileBtn.setOnClickListener(v -> {
@@ -890,6 +950,34 @@ public final class SettingsBackupSheet {
             btn.setBackground(UiDesign.createPillDrawable(p, r));
             btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
         }
+        UiDesign.attachPressScale(btn);
+        return btn;
+    }
+
+    private static TextView createDangerPill(
+            Activity activity,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            String text) {
+        TextView btn = new TextView(activity);
+        btn.setText(text);
+        btn.setTextColor(p.tokens.dangerRed);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        btn.setTypeface(mediumTf);
+        btn.setGravity(Gravity.CENTER);
+        btn.setMaxLines(2);
+        btn.setEllipsize(TextUtils.TruncateAt.END);
+        btn.setMinimumHeight(dp(activity, 42));
+        btn.setPadding(dp(activity, 10), dp(activity, 8), dp(activity, 10), dp(activity, 8));
+        float r = dp(activity, 12);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(r);
+        bg.setColor(ContrastGuard.withAlpha(p.tokens.dangerRed, p.light ? 24 : 38));
+        bg.setStroke(Math.max(1, dp(activity, 1f)),
+                ContrastGuard.withAlpha(p.tokens.dangerRed, p.light ? 68 : 82));
+        btn.setBackground(bg);
+        btn.setForeground(UiDesign.createPillRippleOverlay(
+                ContrastGuard.withAlpha(p.tokens.dangerRed, 46), r));
         UiDesign.attachPressScale(btn);
         return btn;
     }

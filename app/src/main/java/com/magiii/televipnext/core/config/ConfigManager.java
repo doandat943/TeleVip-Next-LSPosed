@@ -617,15 +617,6 @@ public class ConfigManager {
             ConfigPreferences.putBoolean(Keys.AutoUpdateCheck, true);
         }
 
-        built.add(new ConfigItem(ConfigItem.TEXT, Keys.DeveloperChannel));
-        built.add(divider);
-
-        built.add(new ConfigItem(ConfigItem.TEXT, Keys.RestartApp));
-        built.add(divider);
-
-        built.add(new ConfigItem(ConfigItem.TEXT, Keys.FactoryResetSettings));
-        built.add(divider);
-
         items = Collections.unmodifiableList(built);
 
         if (!NativeMutualExclusionEngine.isAllowNativeClientFeatures()) {

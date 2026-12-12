@@ -1447,6 +1447,7 @@ public class Keys {
     public static final String BottomTabsChatsFirstDesc = "BottomTabsChatsFirstDesc";
     public static final String QuickSettingsInMainMenu = "QuickSettingsInMainMenu";
     public static final String FactoryResetSettings = "FactoryResetSettings";
+    public static final String FactoryResetSettingsDesc = "FactoryResetSettingsDesc";
     public static final String FactoryResetConfirmTitle = "FactoryResetConfirmTitle";
     public static final String FactoryResetConfirmMessage = "FactoryResetConfirmMessage";
     public static final String FactoryResetConfirmAction = "FactoryResetConfirmAction";

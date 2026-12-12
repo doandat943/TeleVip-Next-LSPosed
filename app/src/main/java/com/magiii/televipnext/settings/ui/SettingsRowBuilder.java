@@ -16,13 +16,10 @@ import android.widget.TextView;
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.NativeFeatureTarget;
-import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.messenger.browser.Browser;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -454,28 +451,10 @@ final class SettingsRowBuilder {
         row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         String key = item.getKey();
-        boolean isChannel = Keys.DeveloperChannel.equals(key);
-        boolean isRestart = Keys.RestartApp.equals(key);
-        boolean isFactoryReset = Keys.FactoryResetSettings.equals(key);
         boolean isCalendar = Keys.Calendar.equals(key);
         boolean isDownloadSpeed = Keys.DownloadSpeed.equals(key);
         boolean isAlwaysShowProxy = Keys.AlwaysShowProxy.equals(key);
         boolean isHidePhone = Keys.HidePhone.equals(key);
-
-        ImageView iconBadge = null;
-        LinearLayout.LayoutParams iconLp = null;
-        if (isChannel || isRestart || isFactoryReset) {
-            iconBadge = new ImageView(host.context);
-            if (isChannel) {
-                iconBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
-                        p, p.accentBlue, host.dp(9), UiDesign.ICON_TELEGRAM, p.tokens.onAccentText));
-            } else {
-                int dangerBg = p.tokens.dangerRed;
-                iconBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
-                        p, dangerBg, host.dp(9), UiDesign.ICON_RESTART, ContrastGuard.bestOnColor(dangerBg)));
-            }
-            iconLp = new LinearLayout.LayoutParams(host.dp(32), host.dp(32));
-        }
 
         LinearLayout textCol = new LinearLayout(host.context);
         textCol.setOrientation(LinearLayout.VERTICAL);
@@ -484,12 +463,9 @@ final class SettingsRowBuilder {
         TextView titleTv = new TextView(host.context);
         titleTv.setText(Translator.get(key));
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-        titleTv.setTextColor(isChannel ? p.tokens.accentText : (isFactoryReset ? p.tokens.dangerRed : p.textPrimary));
+        titleTv.setTextColor(p.textPrimary);
         titleTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        if (isChannel || isRestart || isFactoryReset) {
-            titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        }
         textCol.addView(titleTv);
 
         String subtitle = buildSubtitleText(item);
@@ -654,32 +630,7 @@ final class SettingsRowBuilder {
                         }
                     }));
         } else {
-            if (iconBadge != null && iconLp != null) {
-                if (host.isRtl) {
-                    iconLp.leftMargin = host.dp(14);
-                    row.addView(textCol, textLp);
-                    row.addView(iconBadge, iconLp);
-                } else {
-                    iconLp.rightMargin = host.dp(14);
-                    row.addView(iconBadge, iconLp);
-                    row.addView(textCol, textLp);
-                }
-            } else {
-                row.addView(textCol, textLp);
-            }
-            if (isChannel) {
-                row.setOnClickListener(v -> {
-                    try {
-                        Browser.openUrl(host.context, "https://t.me/televipnext");
-                    } catch (Throwable t) {
-                        Logger.e(t);
-                    }
-                });
-            } else if (isRestart) {
-                row.setOnClickListener(v -> host.restartHostApp(row));
-            } else if (isFactoryReset) {
-                row.setOnClickListener(v -> host.confirmAndFactoryReset());
-            }
+            row.addView(textCol, textLp);
         }
 
         wrapper.addView(row);
