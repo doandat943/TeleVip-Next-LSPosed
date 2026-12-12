@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.os.Build;
 
+import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.struct.ClientObfuscationData;
 
@@ -15,6 +16,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class AutoMappingResolver {
+    private static final String KEY_NEKOGRAM_MEDIA_SCHEMA_VER = "nekogramMediaSchemaVersion";
+    private static final int NEKOGRAM_MEDIA_SCHEMA_VERSION = 1;
 
     private static final String PREFS_NAME = "TeleVip_AutoMap";
     private static final String KEY_VERSION_CODE = "versionCode";
@@ -27,14 +30,23 @@ public class AutoMappingResolver {
     private final Map<String, String> methodMap = new HashMap<>();
     private final Map<String, String> tlDiscriminatorMap = new HashMap<>();
 
+    static boolean mediaCacheCompatible(String pkg, int cachedMediaVersion) {
+        return !ClientManager.is(ClientManager.Client.Nekogram, pkg)
+                || cachedMediaVersion == NEKOGRAM_MEDIA_SCHEMA_VERSION;
+    }
+
     public static ClientObfuscationData resolveOrLoadCache(Context context, String sourceDir, ClassLoader classLoader) {
         if (context == null || sourceDir == null) return null;
 
         long versionCode = getVersionCode(context);
+        boolean nekogram = ClientManager.is(
+                ClientManager.Client.Nekogram, context.getPackageName());
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
 
         if (versionCode > 0
                 && prefs.getInt(KEY_SCHEMA_VER, 0) == SCHEMA_VERSION
+                && mediaCacheCompatible(context.getPackageName(),
+                        prefs.getInt(KEY_NEKOGRAM_MEDIA_SCHEMA_VER, 0))
                 && prefs.getLong(KEY_VERSION_CODE, -1L) == versionCode) {
             String cached = prefs.getString(KEY_MAPPING_JSON, null);
             if (cached != null && !cached.isEmpty()) {
@@ -49,13 +61,17 @@ public class AutoMappingResolver {
         long t0 = System.currentTimeMillis();
         try {
             AutoMappingResolver resolver = new AutoMappingResolver();
-            String json = resolver.buildMapping(sourceDir, classLoader);
+            String json = resolver.buildMapping(
+                    sourceDir, classLoader, context.getPackageName());
             if (json != null) {
-                prefs.edit()
+                SharedPreferences.Editor editor = prefs.edit()
                         .putLong(KEY_VERSION_CODE, versionCode)
                         .putInt(KEY_SCHEMA_VER, SCHEMA_VERSION)
-                        .putString(KEY_MAPPING_JSON, json)
-                        .apply();
+                        .putString(KEY_MAPPING_JSON, json);
+                if (nekogram) {
+                    editor.putInt(KEY_NEKOGRAM_MEDIA_SCHEMA_VER, NEKOGRAM_MEDIA_SCHEMA_VERSION);
+                }
+                editor.apply();
                 Logger.w("AutoMappingResolver: resolved " + resolver.classMap.size() + " classes, "
                         + resolver.methodMap.size() + " methods, " + resolver.fieldMap.size()
                         + " fields, " + resolver.tlDiscriminatorMap.size() + " tlDiscriminators in "
@@ -81,10 +97,14 @@ public class AutoMappingResolver {
     }
 
 
-    private String buildMapping(String sourceDir, ClassLoader classLoader) throws Exception {
+    private String buildMapping(String sourceDir, ClassLoader classLoader,
+                                String packageName) throws Exception {
         DexScanner scanner = new DexScanner(sourceDir);
         MappingContext ctx = new MappingContext(classMap, fieldMap, methodMap, tlDiscriminatorMap);
         CoreMappingResolver.resolveAll(ctx, scanner, classLoader);
+        if (ClientManager.is(ClientManager.Client.Nekogram, packageName)) {
+            MediaLayoutMappingResolver.resolve(ctx, scanner);
+        }
 
         // Serialize to JSON
         JSONObject root = new JSONObject();
