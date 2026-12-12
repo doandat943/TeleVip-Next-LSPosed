@@ -46,23 +46,25 @@ public class ConfirmSendingConfigTest {
     @Test
     public void configRespectsMasterAndPerActionToggles() {
         ConfirmSendingConfig.Config disabled = new ConfirmSendingConfig.Config(
-                false, true, true, true, true, true);
+                false, true, true, true, true, true, true);
         assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_STICKER));
         assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_GIF));
         assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_VOICE));
         assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_ROUND_VIDEO));
         assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_CALL_VOICE));
         assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_CALL_VIDEO));
+        assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_PAID_REACTION));
         assertFalse(disabled.isKindEnabled(ConfirmSendingConfig.KIND_NONE));
 
         ConfirmSendingConfig.Config partial = new ConfirmSendingConfig.Config(
-                true, true, false, true, false, true);
+                true, true, false, true, false, true, false);
         assertTrue(partial.isKindEnabled(ConfirmSendingConfig.KIND_STICKER));
         assertFalse(partial.isKindEnabled(ConfirmSendingConfig.KIND_GIF));
         assertTrue(partial.isKindEnabled(ConfirmSendingConfig.KIND_VOICE));
         assertFalse(partial.isKindEnabled(ConfirmSendingConfig.KIND_ROUND_VIDEO));
         assertTrue(partial.isKindEnabled(ConfirmSendingConfig.KIND_CALL_VOICE));
         assertTrue(partial.isKindEnabled(ConfirmSendingConfig.KIND_CALL_VIDEO));
+        assertFalse(partial.isKindEnabled(ConfirmSendingConfig.KIND_PAID_REACTION));
         assertFalse(partial.isKindEnabled(ConfirmSendingConfig.KIND_NONE));
         assertEquals(3, partial.enabledTypeCount());
     }
@@ -72,20 +74,20 @@ public class ConfirmSendingConfigTest {
         assertEquals("Off", ConfirmSendingConfig.formatSummaryLabel(null, "On", "Off"));
 
         ConfirmSendingConfig.Config off = new ConfirmSendingConfig.Config(
-                false, true, true, true, true, true);
+                false, true, true, true, true, true, true);
         assertEquals("Off", ConfirmSendingConfig.formatSummaryLabel(off, "On", "Off"));
 
         ConfirmSendingConfig.Config noneSelected = new ConfirmSendingConfig.Config(
-                true, false, false, false, false, false);
+                true, false, false, false, false, false, false);
         assertEquals("Off", ConfirmSendingConfig.formatSummaryLabel(noneSelected, "On", "Off"));
 
         ConfirmSendingConfig.Config allSelected = new ConfirmSendingConfig.Config(
-                true, true, true, true, true, true);
+                true, true, true, true, true, true, true);
         assertEquals("On", ConfirmSendingConfig.formatSummaryLabel(allSelected, "On", "Off"));
 
         ConfirmSendingConfig.Config partial = new ConfirmSendingConfig.Config(
-                true, true, true, false, false, true);
-        assertEquals("3/5", ConfirmSendingConfig.formatSummaryLabel(partial, "On", "Off"));
+                true, true, true, false, false, true, true);
+        assertEquals("4/6", ConfirmSendingConfig.formatSummaryLabel(partial, "On", "Off"));
     }
 
     @Test
@@ -149,6 +151,20 @@ public class ConfirmSendingConfigTest {
                         "Saved Messages",
                         "Duration: %s",
                         ""));
+
+        // Paid Star reaction prompt preserves literal % in channel titles and clamps min count
+        assertEquals("Send 50 Star(s) reaction to 100% Channel?",
+                ConfirmSendingConfig.formatPaidReactionPromptMessage(
+                        "Send %d Star(s) reaction to %s?",
+                        "Send %d Star(s) reaction?",
+                        50,
+                        "100% Channel"));
+        assertEquals("Send 1 Star(s) reaction?",
+                ConfirmSendingConfig.formatPaidReactionPromptMessage(
+                        "Send %d Star(s) reaction to %s?",
+                        "Send %d Star(s) reaction?",
+                        0,
+                        "   "));
     }
 
     @Test

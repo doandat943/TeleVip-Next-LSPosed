@@ -31,6 +31,7 @@ public final class OutgoingRpcPipeline {
 
     public static final int PRIORITY_PRIVACY_SHIELD = 100;
     public static final int PRIORITY_CLEAN_LINKS = 150;
+    public static final int PRIORITY_CONFIRM_PAID_REACTION = 175;
     public static final int PRIORITY_GHOST_MODE = 200;
     public static final int PRIORITY_SPONSORED_ADS = 250;
     public static final int PRIORITY_TRANSLATOR = 300;
@@ -74,6 +75,7 @@ public final class OutgoingRpcPipeline {
 
     public static final class RpcContext {
         public final Object connectionsManager;
+        public final Method targetMethod;
         public final int rawAccount;
         public final int account;
         public final Object request;
@@ -91,13 +93,34 @@ public final class OutgoingRpcPipeline {
                 Object[] args,
                 int delegateArgIndex,
                 boolean returnsInt) {
+            this(connectionsManager, null, rawAccount, account, request, args, delegateArgIndex, returnsInt);
+        }
+
+        public RpcContext(
+                Object connectionsManager,
+                Method targetMethod,
+                int rawAccount,
+                int account,
+                Object request,
+                Object[] args,
+                int delegateArgIndex,
+                boolean returnsInt) {
             this.connectionsManager = connectionsManager;
+            this.targetMethod = targetMethod;
             this.rawAccount = rawAccount;
             this.account = account;
             this.request = request;
             this.args = args;
             this.delegateArgIndex = delegateArgIndex;
             this.returnsInt = returnsInt;
+        }
+
+        public Object replay() throws Throwable {
+            if (connectionsManager == null || targetMethod == null || args == null) {
+                return null;
+            }
+            targetMethod.setAccessible(true);
+            return targetMethod.invoke(connectionsManager, args);
         }
 
         public Object getDelegate() {
@@ -256,7 +279,7 @@ public final class OutgoingRpcPipeline {
                             int rawAcc = MessagesStorage.resolveAccountFromController(param.thisObject);
                             int acc = rawAcc >= 0 ? rawAcc : UserConfig.getSelectedAccount();
                             RpcContext ctx = new RpcContext(
-                                    param.thisObject, rawAcc, acc, param.args[0],
+                                    param.thisObject, target, rawAcc, acc, param.args[0],
                                     param.args, fDelegateIdx, fReturnsInt);
                             if (dispatchBeforeSend(snapshot, ctx)) {
                                 param.setResult(ctx.getCancelResult());

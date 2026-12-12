@@ -20,7 +20,8 @@ public final class ConfirmSendingConfig {
     public static final int KIND_ROUND_VIDEO = 4;
     public static final int KIND_CALL_VOICE = 5;
     public static final int KIND_CALL_VIDEO = 6;
-    public static final int TOTAL_TYPES = 5;
+    public static final int KIND_PAID_REACTION = 7;
+    public static final int TOTAL_TYPES = 6;
 
     private ConfirmSendingConfig() {}
 
@@ -34,6 +35,7 @@ public final class ConfirmSendingConfig {
         public final boolean voice;
         public final boolean roundVideo;
         public final boolean call;
+        public final boolean paidReaction;
 
         public Config(
                 boolean enabled,
@@ -41,13 +43,15 @@ public final class ConfirmSendingConfig {
                 boolean gif,
                 boolean voice,
                 boolean roundVideo,
-                boolean call) {
+                boolean call,
+                boolean paidReaction) {
             this.enabled = enabled;
             this.sticker = sticker;
             this.gif = gif;
             this.voice = voice;
             this.roundVideo = roundVideo;
             this.call = call;
+            this.paidReaction = paidReaction;
         }
 
         public boolean isKindEnabled(int kind) {
@@ -64,6 +68,8 @@ public final class ConfirmSendingConfig {
                 case KIND_CALL_VOICE:
                 case KIND_CALL_VIDEO:
                     return call;
+                case KIND_PAID_REACTION:
+                    return paidReaction;
                 default:
                     return false;
             }
@@ -76,6 +82,7 @@ public final class ConfirmSendingConfig {
             if (voice) count++;
             if (roundVideo) count++;
             if (call) count++;
+            if (paidReaction) count++;
             return count;
         }
     }
@@ -87,7 +94,8 @@ public final class ConfirmSendingConfig {
                 getGifEnabled(),
                 getVoiceEnabled(),
                 getRoundVideoEnabled(),
-                getCallEnabled()
+                getCallEnabled(),
+                getPaidReactionEnabled()
         );
     }
 
@@ -115,6 +123,9 @@ public final class ConfirmSendingConfig {
 
     public static boolean getCallEnabled() { return getBoolDefaultTrue(Keys.ConfirmSendCall); }
     public static void setCallEnabled(boolean v) { putBool(Keys.ConfirmSendCall, v); }
+
+    public static boolean getPaidReactionEnabled() { return getBoolDefaultTrue(Keys.ConfirmSendPaidReaction); }
+    public static void setPaidReactionEnabled(boolean v) { putBool(Keys.ConfirmSendPaidReaction, v); }
 
     private static boolean getBoolDefaultTrue(String key) {
         if (!ConfigPreferences.isInitialized()) return true;
@@ -222,6 +233,29 @@ public final class ConfirmSendingConfig {
             String fallbackWithoutName,
             String calleeName) {
         return replacePlaceholderOrFallback(templateWithName, fallbackWithoutName, calleeName);
+    }
+
+    /**
+     * Builds the Star reaction confirmation prompt without using {@code String.format} on user/chat
+     * names that may contain literal {@code %}.
+     */
+    public static String formatPaidReactionPromptMessage(
+            String templateWithRecipient,
+            String templateGeneric,
+            int starCount,
+            String recipientName) {
+        String stars = String.valueOf(Math.max(1, starCount));
+        String trimmed = recipientName != null ? recipientName.trim() : "";
+        if (!trimmed.isEmpty()
+                && templateWithRecipient != null
+                && templateWithRecipient.contains("%d")
+                && templateWithRecipient.contains("%s")) {
+            return templateWithRecipient.replace("%d", stars).replace("%s", trimmed);
+        }
+        if (templateGeneric != null && templateGeneric.contains("%d")) {
+            return templateGeneric.replace("%d", stars);
+        }
+        return templateGeneric != null ? templateGeneric : "";
     }
 
     /**

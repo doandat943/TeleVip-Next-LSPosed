@@ -39,6 +39,7 @@ final class ConfirmSendingSheet {
             new ActionEntry(Keys.ConfirmSendVoice, ConfirmSendingConfig::getVoiceEnabled, ConfirmSendingConfig::setVoiceEnabled),
             new ActionEntry(Keys.ConfirmSendRoundVideo, ConfirmSendingConfig::getRoundVideoEnabled, ConfirmSendingConfig::setRoundVideoEnabled),
             new ActionEntry(Keys.ConfirmSendCall, ConfirmSendingConfig::getCallEnabled, ConfirmSendingConfig::setCallEnabled),
+            new ActionEntry(Keys.ConfirmSendPaidReaction, ConfirmSendingConfig::getPaidReactionEnabled, ConfirmSendingConfig::setPaidReactionEnabled),
     };
 
     private ConfirmSendingSheet() {}

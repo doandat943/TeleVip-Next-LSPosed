@@ -600,8 +600,9 @@ final class SettingsSheetRouter {
                     + Translator.get(Keys.ConfirmSendGif) + " "
                     + Translator.get(Keys.ConfirmSendVoice) + " "
                     + Translator.get(Keys.ConfirmSendRoundVideo) + " "
-                    + Translator.get(Keys.ConfirmSendCall)
-                    + " confirm ask send sticker gif voice round video call accidental";
+                    + Translator.get(Keys.ConfirmSendCall) + " "
+                    + Translator.get(Keys.ConfirmSendPaidReaction)
+                    + " confirm ask send sticker gif voice round video call star stars paid reaction accidental";
         }
         if (Keys.AutoSplitLongMessages.equals(key)) {
             return Translator.get(Keys.AutoSplitChunkSize) + " "

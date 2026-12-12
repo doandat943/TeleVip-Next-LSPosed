@@ -660,6 +660,23 @@ final class TgnetConstructorMappingResolver {
                 ctx.addField(pair[1], "peer", peerField);
             }
         }
+        if (ctx.classMap.containsKey(ClassNames.TL_MESSAGES_SEND_PAID_REACTION)) {
+            String paidDesc = found.get(ClassNames.TL_MESSAGES_SEND_PAID_REACTION);
+            if (paidDesc != null) {
+                if (!MappingContext.hasFieldNamed(scanner, paidDesc, "msg_id")) {
+                    String msgIdField = findNthReadFieldInSerialize(scanner, paidDesc, paidDesc, "I", 1);
+                    if (msgIdField != null) {
+                        ctx.addField("TLRPC$TL_messages_sendPaidReaction", "msg_id", msgIdField);
+                    }
+                }
+                if (!MappingContext.hasFieldNamed(scanner, paidDesc, "count")) {
+                    String countField = findNthReadFieldInSerialize(scanner, paidDesc, paidDesc, "I", 2);
+                    if (countField != null) {
+                        ctx.addField("TLRPC$TL_messages_sendPaidReaction", "count", countField);
+                    }
+                }
+            }
+        }
         String[][] folderListTargets = {
                 {ClassNames.TL_MESSAGES_UPDATE_DIALOG_FILTERS_ORDER, "TLRPC$TL_messages_updateDialogFiltersOrder", "order"},
                 {ClassNames.TL_MESSAGES_DIALOG_FILTERS, "TLRPC$TL_messages_dialogFilters", "filters"}

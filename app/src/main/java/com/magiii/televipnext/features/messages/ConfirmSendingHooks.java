@@ -28,6 +28,8 @@ import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.core.config.NativeConfigBinding;
 import com.magiii.televipnext.core.config.NativeConfigController;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.features.ghost.GhostPeerResolver;
+import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
 import com.magiii.televipnext.hooks.SendMessagePipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -41,6 +43,7 @@ import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
@@ -160,6 +163,7 @@ public final class ConfirmSendingHooks {
             installEnterViewGifHook();
             installSendMessageHook();
             installVoipCallHook();
+            installPaidReactionHook();
         }
     }
 
@@ -935,6 +939,18 @@ public final class ConfirmSendingHooks {
                 templateTo = Translator.get(Keys.ConfirmSendRoundVideoPromptTo);
                 fallback = Translator.get(Keys.ConfirmSendRoundVideoPrompt);
                 break;
+            case ConfirmSendingConfig.KIND_PAID_REACTION:
+                int stars = 1;
+                try {
+                    if (durationText != null && !durationText.isEmpty()) {
+                        stars = Math.max(1, Integer.parseInt(durationText));
+                    }
+                } catch (NumberFormatException ignored) {}
+                return ConfirmSendingConfig.formatPaidReactionPromptMessage(
+                        Translator.get(Keys.ConfirmSendPaidReactionMessage),
+                        Translator.get(Keys.ConfirmSendPaidReactionMessageGeneric),
+                        stars,
+                        recipientName);
             default:
                 return Translator.get(Keys.ConfirmBeforeSending);
         }
@@ -1347,6 +1363,93 @@ public final class ConfirmSendingHooks {
             }
         }
         return "";
+    }
+
+    // =========================================================================
+    // 5. Paid Star Reaction layer (OutgoingRpcPipeline -> TL_messages_sendPaidReaction)
+    // =========================================================================
+
+    private static void installPaidReactionHook() {
+        OutgoingRpcPipeline.register("confirm_paid_reaction",
+                OutgoingRpcPipeline.PRIORITY_CONFIRM_PAID_REACTION,
+                ctx -> {
+                    ConfirmSendingConfig.Config cfg = ConfirmSendingConfig.load();
+                    if (!cfg.isKindEnabled(ConfirmSendingConfig.KIND_PAID_REACTION)) return;
+                    if (!ClassLoad.isTlInstance(ctx.request, ClassNames.TL_MESSAGES_SEND_PAID_REACTION,
+                            "TL_messages_sendPaidReaction")) {
+                        return;
+                    }
+                    if (isObjectBypassed(ctx.request)) return;
+                    if (ctx.connectionsManager == null || ctx.targetMethod == null || ctx.args == null) return;
+
+                    ctx.cancelWithSyntheticId();
+
+                    final Object req = ctx.request;
+                    final Object cm = ctx.connectionsManager;
+                    final Method targetMethod = ctx.targetMethod;
+                    final Object[] clonedArgs = ctx.args.clone();
+                    final int delIdx = ctx.delegateArgIndex;
+                    final int account = ctx.account;
+                    final Object origDelegate = ctx.getDelegate();
+                    final int starCount = Math.max(1, MappedReflect.getInt(
+                            req, "TLRPC$TL_messages_sendPaidReaction", "count", 1));
+                    Object rawPeer = MappedReflect.getObject(req, "TLRPC$TL_messages_sendPaidReaction", "peer");
+                    final long peerId = GhostPeerResolver.dialogIdFromInputPeer(rawPeer, account);
+
+                    MainHandlerHolder.INSTANCE.post(() -> {
+                        Activity activity = Utils.getCurrentActivity();
+                        if (activity == null || activity.isFinishing() || activity.isDestroyed()
+                                || isConfirmDialogShowing()) {
+                            cancelPaidReactionDelegate(origDelegate);
+                            return;
+                        }
+                        showUiConfirmedPrompt(
+                                activity,
+                                ConfirmSendingConfig.KIND_PAID_REACTION,
+                                peerId,
+                                String.valueOf(starCount),
+                                null,
+                                () -> replayPaidReaction(cm, targetMethod, clonedArgs, delIdx, account, req),
+                                () -> cancelPaidReactionDelegate(origDelegate));
+                    });
+                });
+    }
+
+    private static void replayPaidReaction(
+            Object connectionsManager,
+            Method targetMethod,
+            Object[] clonedArgs,
+            int delegateArgIndex,
+            int account,
+            Object request) {
+        if (connectionsManager == null || targetMethod == null || clonedArgs == null || request == null) {
+            return;
+        }
+        markBypass(request);
+        try {
+            new OutgoingRpcPipeline.RpcContext(
+                    connectionsManager, targetMethod, account, account, request, clonedArgs,
+                    delegateArgIndex, targetMethod.getReturnType() == int.class)
+                    .replay();
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void cancelPaidReactionDelegate(Object origDelegate) {
+        if (origDelegate == null) return;
+        try {
+            Object err = ClassLoad.newTlInstance(ClassNames.TL_ERROR);
+            if (err == null) {
+                Class<?> errCls = ClassLoad.getClass(ClassNames.TL_ERROR, Utils.classLoader, false);
+                if (errCls != null) err = ReflectHelper.allocateInstance(errCls);
+            }
+            if (err != null) {
+                MappedReflect.setInt(err, "TL_error", "code", 400);
+                MappedReflect.setObject(err, "TL_error", "text", "TELEVIP_PAID_REACTION_CANCELLED");
+            }
+            new RequestDelegate(origDelegate).run(null, err);
+        } catch (Throwable ignored) {}
     }
 
     private static String resolveRecipientDisplayName(long peerId) {
