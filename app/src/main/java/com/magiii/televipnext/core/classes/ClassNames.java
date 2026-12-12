@@ -21,6 +21,7 @@ public class ClassNames {
     public static final String PEER_STORIES_VIEW = "org.telegram.ui.Stories.PeerStoriesView";
     public static final String PEER_STORIES_VIEW_MENU = "org.telegram.ui.Stories.PeerStoriesView$8";
     public static final String ACTION_BAR_POPUP_WINDOW_LAYOUT = "org.telegram.ui.ActionBar.ActionBarPopupWindow$ActionBarPopupWindowLayout";
+    public static final String ACTION_BAR_POPUP_GAP_VIEW = "org.telegram.ui.ActionBar.ActionBarPopupWindow$GapView";
     public static final String TLRPC_USER = "org.telegram.tgnet.TLRPC$User";
     public static final String STORIES_CONTROLLER = "org.telegram.ui.Stories.StoriesController";
     public static final String FILE_LOAD_OPERATION = "org.telegram.messenger.FileLoadOperation";

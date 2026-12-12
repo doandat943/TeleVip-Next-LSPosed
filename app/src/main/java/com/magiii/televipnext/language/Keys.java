@@ -1852,6 +1852,8 @@ public class Keys {
     public static final String MenuHubData = "MenuHubData";
     public static final String MenuHubChatTools = "MenuHubChatTools";
     public static final String MenuHubMessageActions = "MenuHubMessageActions";
+    public static final String MenuHubToolsCount = "MenuHubToolsCount";
+    public static final String MenuHubActionsCount = "MenuHubActionsCount";
     public static final String MenuHubTabChat = "MenuHubTabChat";
     public static final String MenuHubTabMessage = "MenuHubTabMessage";
     public static final String MenuHubLayoutMode = "MenuHubLayoutMode";

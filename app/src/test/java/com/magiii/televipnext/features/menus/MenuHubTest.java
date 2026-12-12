@@ -198,7 +198,9 @@ public class MenuHubTest {
         Set<String> chatIds = new HashSet<>();
         Set<Integer> chatMenuIds = new HashSet<>();
         chatMenuIds.add(ChatMenuHubHooks.ID_CHAT_MENU_HUB);
+        chatMenuIds.add(ChatMenuHubHooks.ID_CHAT_MENU_DIVIDER);
         assertEquals(-128, ChatMenuHubHooks.ID_CHAT_MENU_HUB);
+        assertEquals(-127, ChatMenuHubHooks.ID_CHAT_MENU_DIVIDER);
 
         for (MenuHubConfig.ActionMeta meta : MenuHubConfig.CHAT_ACTION_META) {
             assertTrue("Duplicate chat id: " + meta.id, chatIds.add(meta.id));
@@ -207,7 +209,7 @@ public class MenuHubTest {
                     meta.numericId >= -128 && meta.numericId <= -2);
         }
         assertEquals(14, chatIds.size());
-        assertEquals(15, chatMenuIds.size());
+        assertEquals(16, chatMenuIds.size());
 
         List<ChatMenuHubHooks.ChatMenuAction> registeredChat = ChatMenuHubHooks.getRegisteredActions();
         assertEquals(14, registeredChat.size());
@@ -243,5 +245,96 @@ public class MenuHubTest {
         SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(out.json);
         assertTrue(parsed.validFormat);
         assertEquals(json, parsed.flatSettings.get(Keys.MenuHubData));
+    }
+
+    @Test
+    public void popupMenuOrdering_placesDividerAndKeepsHubLastAndDirectCanonical() {
+        final int dividerId = ChatMenuHubHooks.ID_CHAT_MENU_DIVIDER;
+        final int hubId = ChatMenuHubHooks.ID_CHAT_MENU_HUB;
+        final List<Integer> canonical = Arrays.asList(-124, -123, -120);
+
+        // 1. Native items + Hub only -> [0..2, 3(divider), 4(hub)] already ordered, divider shown
+        List<PopupMenuOrdering.LayoutEntry> hubOnly = Arrays.asList(
+                new PopupMenuOrdering.LayoutEntry(0, 1, true, false),
+                new PopupMenuOrdering.LayoutEntry(1, 2, true, false),
+                new PopupMenuOrdering.LayoutEntry(2, 3, true, false),
+                new PopupMenuOrdering.LayoutEntry(3, dividerId, true, true),
+                new PopupMenuOrdering.LayoutEntry(4, hubId, true, false));
+        PopupMenuOrdering.OrderPlan plan1 = PopupMenuOrdering.planOrder(hubOnly, dividerId, canonical, hubId);
+        assertTrue(plan1.showDivider);
+        assertFalse(plan1.needsReorder);
+        assertEquals(Arrays.asList(0, 1, 2, 3, 4), plan1.orderedIndices);
+
+        // 2. Inline pin scenario: markRead (-123) appended after Hub -> moves ABOVE Hub, AFTER divider
+        List<PopupMenuOrdering.LayoutEntry> inlinePinned = Arrays.asList(
+                new PopupMenuOrdering.LayoutEntry(0, 1, true, false),
+                new PopupMenuOrdering.LayoutEntry(1, 2, true, false),
+                new PopupMenuOrdering.LayoutEntry(2, dividerId, true, true),
+                new PopupMenuOrdering.LayoutEntry(3, hubId, true, false),
+                new PopupMenuOrdering.LayoutEntry(4, -123, true, false));
+        PopupMenuOrdering.OrderPlan plan2 = PopupMenuOrdering.planOrder(inlinePinned, dividerId, canonical, hubId);
+        assertTrue(plan2.showDivider);
+        assertTrue(plan2.needsReorder);
+        assertEquals(Arrays.asList(0, 1, 2, 4, 3), plan2.orderedIndices);
+
+        // 3. Multiple pinned items added out of canonical order -> sorted canonically, Hub strictly last
+        List<PopupMenuOrdering.LayoutEntry> multiOutOfOrder = Arrays.asList(
+                new PopupMenuOrdering.LayoutEntry(0, 1, true, false),
+                new PopupMenuOrdering.LayoutEntry(1, hubId, true, false),
+                new PopupMenuOrdering.LayoutEntry(2, -120, true, false),
+                new PopupMenuOrdering.LayoutEntry(3, -123, true, false),
+                new PopupMenuOrdering.LayoutEntry(4, dividerId, true, true),
+                new PopupMenuOrdering.LayoutEntry(5, -124, true, false));
+        PopupMenuOrdering.OrderPlan plan3 = PopupMenuOrdering.planOrder(multiOutOfOrder, dividerId, canonical, hubId);
+        assertTrue(plan3.showDivider);
+        assertTrue(plan3.needsReorder);
+        assertEquals(Arrays.asList(0, 4, 5, 3, 2, 1), plan3.orderedIndices);
+
+        // 4. Native trailing GapView already present -> no duplicate divider
+        List<PopupMenuOrdering.LayoutEntry> trailingNativeGap = Arrays.asList(
+                new PopupMenuOrdering.LayoutEntry(0, 1, true, false),
+                new PopupMenuOrdering.LayoutEntry(1, null, true, true),
+                new PopupMenuOrdering.LayoutEntry(2, dividerId, true, true),
+                new PopupMenuOrdering.LayoutEntry(3, hubId, true, false));
+        PopupMenuOrdering.OrderPlan plan4 = PopupMenuOrdering.planOrder(trailingNativeGap, dividerId, canonical, hubId);
+        assertFalse(plan4.showDivider);
+        assertFalse(plan4.needsReorder);
+
+        // 5. Zero visible native items -> no dangling top divider
+        List<PopupMenuOrdering.LayoutEntry> noVisibleNative = Arrays.asList(
+                new PopupMenuOrdering.LayoutEntry(0, 1, false, false),
+                new PopupMenuOrdering.LayoutEntry(1, dividerId, true, true),
+                new PopupMenuOrdering.LayoutEntry(2, hubId, true, false));
+        PopupMenuOrdering.OrderPlan plan5 = PopupMenuOrdering.planOrder(noVisibleNative, dividerId, canonical, hubId);
+        assertFalse(plan5.showDivider);
+
+        // 6. Zero visible TeleVip items -> no dangling bottom divider
+        List<PopupMenuOrdering.LayoutEntry> noVisibleTeleVip = Arrays.asList(
+                new PopupMenuOrdering.LayoutEntry(0, 1, true, false),
+                new PopupMenuOrdering.LayoutEntry(1, dividerId, true, true),
+                new PopupMenuOrdering.LayoutEntry(2, -123, false, false),
+                new PopupMenuOrdering.LayoutEntry(3, hubId, false, false));
+        PopupMenuOrdering.OrderPlan plan6 = PopupMenuOrdering.planOrder(noVisibleTeleVip, dividerId, canonical, hubId);
+        assertFalse(plan6.showDivider);
+
+        // 7. Flat mode (no Hub entry, only direct items) -> divider shown, direct items ordered canonically
+        List<PopupMenuOrdering.LayoutEntry> flatMode = Arrays.asList(
+                new PopupMenuOrdering.LayoutEntry(0, 1, true, false),
+                new PopupMenuOrdering.LayoutEntry(1, -120, true, false),
+                new PopupMenuOrdering.LayoutEntry(2, -124, true, false),
+                new PopupMenuOrdering.LayoutEntry(3, dividerId, true, true));
+        PopupMenuOrdering.OrderPlan plan7 = PopupMenuOrdering.planOrder(flatMode, dividerId, canonical, 0);
+        assertTrue(plan7.showDivider);
+        assertTrue(plan7.needsReorder);
+        assertEquals(Arrays.asList(0, 3, 2, 1), plan7.orderedIndices);
+    }
+
+    @Test
+    public void formatHubSubtext_formatsValidAndFallbackTemplates() {
+        assertEquals("14 tools", PopupMenuOrdering.formatHubSubtext("%d tools", 14, "tools"));
+        assertEquals("12 công cụ", PopupMenuOrdering.formatHubSubtext("%d công cụ", 12, "tools"));
+        assertEquals("9 actions", PopupMenuOrdering.formatHubSubtext(null, 9, "actions"));
+        assertEquals("9 actions", PopupMenuOrdering.formatHubSubtext("%s invalid %d", 9, "actions"));
+        assertEquals("", PopupMenuOrdering.formatHubSubtext("%d tools", 0, "tools"));
     }
 }

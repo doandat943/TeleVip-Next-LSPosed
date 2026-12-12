@@ -167,6 +167,56 @@ public final class UiVectorIcons {
         };
     }
 
+    /** Crisp 2x2 rounded-square outline grid indicating a multi-tool TeleVip hub entry. */
+    public static Drawable hubGridIcon(int color, int sizePx) {
+        return new VectorDrawable24(color, false, false) {
+            @Override
+            protected void draw24(Canvas c, Paint fill, Paint stroke) {
+                stroke.setStrokeWidth(1.9f);
+                float r = 1.8f;
+                c.drawRoundRect(new RectF(3.8f, 3.8f, 10.2f, 10.2f), r, r, stroke);
+                c.drawRoundRect(new RectF(13.8f, 3.8f, 20.2f, 10.2f), r, r, stroke);
+                c.drawRoundRect(new RectF(3.8f, 13.8f, 10.2f, 20.2f), r, r, stroke);
+                c.drawRoundRect(new RectF(13.8f, 13.8f, 20.2f, 20.2f), r, r, stroke);
+            }
+
+            @Override
+            public int getIntrinsicWidth() {
+                return sizePx;
+            }
+
+            @Override
+            public int getIntrinsicHeight() {
+                return sizePx;
+            }
+        };
+    }
+
+    /** Right-pointing chevron for ActionBarMenuSubItem (Telegram mirrors rightIcon in RTL via scaleX). */
+    public static Drawable menuChevronRight(int color, int sizePx) {
+        return new VectorDrawable24(color, false, false) {
+            @Override
+            protected void draw24(Canvas c, Paint fill, Paint stroke) {
+                stroke.setStrokeWidth(2.0f);
+                Path p = new Path();
+                p.moveTo(9.5f, 6.5f);
+                p.lineTo(15.0f, 12.0f);
+                p.lineTo(9.5f, 17.5f);
+                c.drawPath(p, stroke);
+            }
+
+            @Override
+            public int getIntrinsicWidth() {
+                return sizePx;
+            }
+
+            @Override
+            public int getIntrinsicHeight() {
+                return sizePx;
+            }
+        };
+    }
+
     public static Drawable chevronDown(int color) {
         return new VectorDrawable24(color, false) {
             @Override

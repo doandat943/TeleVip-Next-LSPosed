@@ -8,6 +8,7 @@ import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.features.menus.PopupMenuStyler;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -132,6 +133,8 @@ public final class OneWayContactChecker {
             ActionBarMenuItem menuItem = new ActionBarMenuItem(otherItemObj);
             int iconRes = SettingsIconResolver.resolveDrawableId("msg_contact", "msg_contacts", "msg_info");
             menuItem.addSubItem(ID_PROFILE_CHECK_ONEWAY, iconRes, Translator.get(Keys.CheckOneWayContact));
+            PopupMenuStyler.registerActionBarMenu(
+                    otherItemObj, Collections.singletonList(ID_PROFILE_CHECK_ONEWAY), 0, null, null);
 
             hookActionBarItemClick(profileObj);
         } catch (Throwable t) {

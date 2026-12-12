@@ -359,6 +359,7 @@ public final class MessageMenuHubHooks {
         if (initialized) return;
         initialized = true;
         try {
+            PopupMenuStyler.ensureMessagePopupLayoutHook();
             Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
             if (chatCls == null) {
                 initialized = false;
@@ -449,14 +450,33 @@ public final class MessageMenuHubHooks {
                         MenuHubConfig.State hubCfg = MenuHubConfig.load();
                         MenuHubConfig.RoutingResult routing = resolveRoutingForContext(hubCfg, msgCfg, ctx);
 
+                        boolean hasNativeBefore = !items.isEmpty();
+                        boolean attachedDividerMarker = false;
+
                         for (String directId : routing.directIds) {
                             MessageMenuAction action = ACTION_BY_ID.get(directId);
                             if (action == null || options.contains(action.optionId)) continue;
-                            appendMenuOption(items, options, icons, action, ctx);
+                            boolean attachDivider = hasNativeBefore && !attachedDividerMarker;
+                            appendMenuOption(items, options, icons, action, ctx, attachDivider);
+                            if (attachDivider) {
+                                attachedDividerMarker = true;
+                            }
                         }
 
                         if (routing.showHubEntry && !options.contains(OPTION_MESSAGE_MENU_HUB)) {
-                            items.add(Translator.get(Keys.MenuHubMessageActions));
+                            int totalAvailableCount = routing.directIds.size() + routing.hubIds.size();
+                            String subtext = PopupMenuOrdering.formatHubSubtext(
+                                    Translator.get(Keys.MenuHubActionsCount), totalAvailableCount, "actions");
+                            SpannableString hubLabel = new SpannableString(PopupMenuStyler.HUB_BRAND_TITLE);
+                            hubLabel.setSpan(
+                                    new PopupMenuStyler.HubItemMarker(subtext),
+                                    0, hubLabel.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                            if (hasNativeBefore && !attachedDividerMarker) {
+                                hubLabel.setSpan(
+                                        new PopupMenuStyler.DividerBeforeMarker(),
+                                        0, hubLabel.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                            }
+                            items.add(hubLabel);
                             options.add(OPTION_MESSAGE_MENU_HUB);
                             if (icons != null && icons.size() == items.size() - 1) {
                                 int hubIcon = SettingsIconResolver.resolveDrawableId(
@@ -591,14 +611,22 @@ public final class MessageMenuHubHooks {
             ArrayList<Integer> options,
             ArrayList<Integer> icons,
             MessageMenuAction action,
-            MessageMenuContext ctx) {
+            MessageMenuContext ctx,
+            boolean attachDivider) {
         String label = action.resolveLabel(ctx);
-        if (action.danger) {
-            SpannableString redLabel = new SpannableString(label);
-            redLabel.setSpan(
-                    new ForegroundColorSpan(DANGER_LABEL_COLOR),
-                    0, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            items.add(redLabel);
+        if (action.danger || attachDivider) {
+            SpannableString styled = new SpannableString(label);
+            if (action.danger) {
+                styled.setSpan(
+                        new ForegroundColorSpan(DANGER_LABEL_COLOR),
+                        0, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            if (attachDivider) {
+                styled.setSpan(
+                        new PopupMenuStyler.DividerBeforeMarker(),
+                        0, label.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            items.add(styled);
         } else {
             items.add(label);
         }

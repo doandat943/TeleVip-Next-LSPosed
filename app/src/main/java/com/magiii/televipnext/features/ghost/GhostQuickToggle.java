@@ -23,6 +23,7 @@ import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.features.menus.PopupMenuStyler;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -42,6 +43,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -460,6 +462,8 @@ public final class GhostQuickToggle {
                                 "msg_stories_stealth", "msg_stories_stealth2", "msg_mask", "msg_secret", "msg_info");
                         menuItem.addSubItem(ID_DIALOGS_MARK_READ, readIcon, Translator.get(Keys.GhostMarkAsRead));
                         menuItem.addSubItem(ID_DIALOGS_GHOST_MODE, ghostIcon, Translator.get(Keys.GhostModeSettings));
+                        PopupMenuStyler.registerActionBarMenu(
+                                otherItem, Arrays.asList(ID_DIALOGS_MARK_READ, ID_DIALOGS_GHOST_MODE), 0, null, null);
                     }
 
                     String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");

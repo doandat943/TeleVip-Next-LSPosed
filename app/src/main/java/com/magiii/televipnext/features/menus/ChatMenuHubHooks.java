@@ -68,6 +68,7 @@ public final class ChatMenuHubHooks {
      * Signed-byte menu ID (-128..-2) for R8 {@code ActionBarMenuItem$Item.id} narrowing compatibility.
      */
     public static final int ID_CHAT_MENU_HUB = -128;
+    public static final int ID_CHAT_MENU_DIVIDER = PopupMenuStyler.ID_TELEVIP_MENU_DIVIDER;
 
     private static final class MainHandlerHolder {
         static final Handler INSTANCE = new Handler(Looper.getMainLooper());
@@ -150,6 +151,7 @@ public final class ChatMenuHubHooks {
     }
 
     private static final List<ChatMenuAction> ACTIONS;
+    private static final List<Integer> CANONICAL_CHAT_MENU_IDS;
     private static final Map<String, ChatMenuAction> ACTION_BY_ID;
     private static final Map<Integer, ChatMenuAction> ACTION_BY_MENU_ID;
 
@@ -296,12 +298,15 @@ public final class ChatMenuHubHooks {
                 ctx -> ChatHistoryExporter.startExportForChat(ctx.chatActivityObj)));
 
         ACTIONS = Collections.unmodifiableList(list);
+        List<Integer> canonicalIds = new ArrayList<>(list.size());
         Map<String, ChatMenuAction> byId = new LinkedHashMap<>();
         Map<Integer, ChatMenuAction> byMenuId = new LinkedHashMap<>();
         for (ChatMenuAction a : list) {
+            canonicalIds.add(a.menuId);
             byId.put(a.id, a);
             byMenuId.put(a.menuId, a);
         }
+        CANONICAL_CHAT_MENU_IDS = Collections.unmodifiableList(canonicalIds);
         ACTION_BY_ID = Collections.unmodifiableMap(byId);
         ACTION_BY_MENU_ID = Collections.unmodifiableMap(byMenuId);
     }
@@ -340,6 +345,7 @@ public final class ChatMenuHubHooks {
         if (initialized) return;
         initialized = true;
         try {
+            PopupMenuStyler.ensureActionBarMenuItemHook();
             Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
             if (chatCls == null) {
                 initialized = false;
@@ -389,7 +395,7 @@ public final class ChatMenuHubHooks {
 
                         if (routing.showHubEntry) {
                             int hubIcon = resolveActionIcon(new String[]{"msg_list", "msg_settings", "msg_info"});
-                            String hubLabel = Translator.get(Keys.MenuHubChatTools);
+                            String hubLabel = PopupMenuStyler.HUB_BRAND_TITLE;
                             Object hubSub = headerItem.lazilyAddSubItemWithResult(
                                     ID_CHAT_MENU_HUB, hubIcon, hubLabel);
                             if (hubSub != null) {
@@ -405,6 +411,13 @@ public final class ChatMenuHubHooks {
                         }
 
                         if (!routing.directIds.isEmpty() || routing.showHubEntry) {
+                            final WeakReference<Object> chatRef = new WeakReference<>(param.thisObject);
+                            PopupMenuStyler.registerActionBarMenu(
+                                    rawHeader,
+                                    CANONICAL_CHAT_MENU_IDS,
+                                    ID_CHAT_MENU_HUB,
+                                    () -> refreshLiveSubItemsForChat(chatRef),
+                                    () -> resolveHubSubtextForChat(chatRef));
                             Object actionBar = chat.getActionBar();
                             if (actionBar == null) return;
                             String cbField = Obfuscate.getFieldName("ActionBar", "actionBarMenuOnItemClick");
@@ -464,6 +477,7 @@ public final class ChatMenuHubHooks {
                         updateSubItemLabel(existing, action.resolveLabel(ctx));
                     }
                     setSubItemVisibility(headerItem, action.menuId, existing.subItem, nowPinned);
+                    PopupMenuStyler.syncActionBarMenuPopup(headerItem.getActionBarMenuItem());
                     return;
                 }
             }
@@ -489,10 +503,35 @@ public final class ChatMenuHubHooks {
                     }
                     liveEntries.put(action.menuId, new LiveSubItemEntry(added, label));
                 }
+                PopupMenuStyler.syncActionBarMenuPopup(headerItem.getActionBarMenuItem());
             }
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static ChatMenuContext buildChatContextFromRef(WeakReference<Object> chatRef) {
+        Object chatObj = chatRef != null ? chatRef.get() : null;
+        if (chatObj == null) return null;
+        ChatActivity chat = new ChatActivity(chatObj);
+        long did = chat.getDialogId();
+        if (did == 0L) return null;
+        return new ChatMenuContext(chatObj, chat, chat.getCurrentAccount(), did);
+    }
+
+    private static void refreshLiveSubItemsForChat(WeakReference<Object> chatRef) {
+        ChatMenuContext fresh = buildChatContextFromRef(chatRef);
+        if (fresh != null) {
+            refreshLiveSubItems(fresh);
+        }
+    }
+
+    private static String resolveHubSubtextForChat(WeakReference<Object> chatRef) {
+        ChatMenuContext fresh = buildChatContextFromRef(chatRef);
+        if (fresh == null) return null;
+        int count = resolveAvailableActionsForContext(fresh).size();
+        return PopupMenuOrdering.formatHubSubtext(
+                Translator.get(Keys.MenuHubToolsCount), count, "tools");
     }
 
     private static void refreshLiveSubItems(ChatMenuContext ctx) {

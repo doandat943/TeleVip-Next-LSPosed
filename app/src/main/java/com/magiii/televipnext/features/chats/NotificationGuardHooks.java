@@ -10,6 +10,7 @@ import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.features.menus.PopupMenuStyler;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.hooks.NotificationsPipeline;
 import com.magiii.televipnext.language.Keys;
@@ -174,6 +175,8 @@ public final class NotificationGuardHooks {
                         com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem menuItem =
                                 new com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem(otherItem);
                         menuItem.lazilyAddSubItem(ID_DIALOGS_DND, icon, title);
+                        PopupMenuStyler.registerActionBarMenu(
+                                otherItem, Collections.singletonList(ID_DIALOGS_DND), 0, null, null);
                     }
 
                     Object actionBar = MappedReflect.getObject(param.thisObject, "BaseFragment", "actionBar");

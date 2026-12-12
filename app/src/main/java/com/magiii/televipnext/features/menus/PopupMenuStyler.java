@@ -1,0 +1,580 @@
+package com.magiii.televipnext.features.menus;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.drawable.Drawable;
+import android.text.Spanned;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.design.components.UiVectorIcons;
+import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.settings.ui.UiSheetComponents;
+import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.SettingsIconResolver;
+import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
+import com.magiii.televipnext.xposed.ReflectHelper;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+
+/**
+ * Enforces native visual dividers ("vách ngăn"), canonical ordering (TeleVip Hub entry always last),
+ * and distinct multi-tool Hub affordance (2x2 grid icon + item count subtext + right chevron) across
+ * Telegram popup menus.
+ */
+public final class PopupMenuStyler {
+
+    public static final String HUB_BRAND_TITLE = "TeleVip Next";
+    public static final int ID_TELEVIP_MENU_DIVIDER = -127;
+
+    private static final int HUB_ITEM_HEIGHT_DP = 56;
+    private static final int RIGHT_TEXT_MARGIN_DP = 32;
+
+    /** Span marker placed on the first TeleVip item in {@code fillMessageMenu} when a divider should precede it. */
+    public static final class DividerBeforeMarker {}
+
+    /** Span marker placed on the TeleVip Hub item in {@code fillMessageMenu} to carry live count subtext. */
+    public static final class HubItemMarker {
+        public final String subtext;
+
+        public HubItemMarker(String subtext) {
+            this.subtext = subtext;
+        }
+    }
+
+    private static final class RegisteredMenu {
+        final List<Integer> canonicalTeleVipIds;
+        final int hubId;
+        final Runnable preSyncCallback;
+        final Supplier<String> hubSubtextSupplier;
+
+        RegisteredMenu(
+                List<Integer> canonicalTeleVipIds,
+                int hubId,
+                Runnable preSyncCallback,
+                Supplier<String> hubSubtextSupplier) {
+            this.canonicalTeleVipIds = canonicalTeleVipIds;
+            this.hubId = hubId;
+            this.preSyncCallback = preSyncCallback;
+            this.hubSubtextSupplier = hubSubtextSupplier;
+        }
+    }
+
+    private static volatile boolean actionBarHookInstalled = false;
+    private static volatile boolean messageLayoutHookInstalled = false;
+
+    private static final Map<Object, RegisteredMenu> REGISTERED_MENUS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Set<View> DECORATED_HUB_VIEWS =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+
+    private static final ConcurrentHashMap<Class<?>, Field> POPUP_LINEAR_FIELDS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Field> MENUITEM_POPUP_FIELDS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Field> SUBITEM_RP_FIELDS = new ConcurrentHashMap<>();
+
+    private static volatile Class<?> cachedGapViewClass;
+    private static volatile Constructor<?> cachedGapViewCtor;
+    private static volatile Class<?> cachedPopupLayoutClass;
+    private static volatile Method subItemSetTextMethod;
+    private static volatile Method subItemSetIconMethod;
+    private static volatile Method subItemSetRightIconMethod;
+    private static volatile Method subItemGetRightIconMethod;
+    private static volatile Method subItemSetSubtextMethod;
+    private static volatile Method subItemGetSubtextViewMethod;
+    private static volatile Method subItemSetItemHeightMethod;
+    private static volatile boolean subItemMethodsScanned = false;
+
+    private PopupMenuStyler() {}
+
+    public static void ensureActionBarMenuItemHook() {
+        if (actionBarHookInstalled) return;
+        synchronized (PopupMenuStyler.class) {
+            if (actionBarHookInstalled) return;
+            try {
+                Class<?> menuItemCls = ClassLoad.getClass(
+                        "org.telegram.ui.ActionBar.ActionBarMenuItem", Utils.classLoader, false);
+                if (menuItemCls == null) return;
+                String addLazyName = Obfuscate.getMethodName("ActionBarMenuItem", "addLazyItems");
+                Method addLazyMethod = ReflectHelper.findMethodExactIfExists(menuItemCls, addLazyName);
+                if (addLazyMethod == null && !"addLazyItems".equals(addLazyName)) {
+                    addLazyMethod = ReflectHelper.findMethodExactIfExists(menuItemCls, "addLazyItems");
+                }
+                if (addLazyMethod == null) return;
+                HMethod.hookMethod(addLazyMethod, new BaseMethodHook() {
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        Object rawMenu = param.thisObject;
+                        if (rawMenu == null) return;
+                        RegisteredMenu reg = REGISTERED_MENUS.get(rawMenu);
+                        if (reg != null) {
+                            syncActionBarMenuPopupInternal(rawMenu, reg);
+                        }
+                    }
+                });
+                actionBarHookInstalled = true;
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+    }
+
+    public static void ensureMessagePopupLayoutHook() {
+        if (messageLayoutHookInstalled) return;
+        synchronized (PopupMenuStyler.class) {
+            if (messageLayoutHookInstalled) return;
+            try {
+                Class<?> layoutCls = resolvePopupLayoutClass();
+                if (layoutCls == null) return;
+                Method addViewMethod = ReflectHelper.findMethodExactIfExists(layoutCls, "addView", View.class);
+                if (addViewMethod == null) return;
+                HMethod.hookMethod(addViewMethod, new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        try {
+                            if (param.thisObject == null || param.args == null || param.args.length < 1
+                                    || !(param.args[0] instanceof View)) {
+                                return;
+                            }
+                            View child = (View) param.args[0];
+                            if (!hasMarkerSpan(child, DividerBeforeMarker.class)) {
+                                return;
+                            }
+                            LinearLayout container = findPopupLinearLayout(param.thisObject);
+                            if (container == null || !hasVisibleChildNeedingGapBefore(container)) {
+                                return;
+                            }
+                            View gap = createNativeGapView(child);
+                            if (gap != null) {
+                                int gapH = UiSheetComponents.dp(gap.getContext(), 8);
+                                container.addView(gap, new LinearLayout.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT, gapH));
+                            }
+                        } catch (Throwable t) {
+                            Logger.e(t);
+                        }
+                    }
+
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        try {
+                            if (param.args == null || param.args.length < 1 || !(param.args[0] instanceof View)) {
+                                return;
+                            }
+                            View child = (View) param.args[0];
+                            HubItemMarker marker = findFirstMarkerSpan(child, HubItemMarker.class);
+                            if (marker != null) {
+                                decorateHubSubItem(child, HUB_BRAND_TITLE, marker.subtext);
+                            }
+                        } catch (Throwable t) {
+                            Logger.e(t);
+                        }
+                    }
+                });
+                messageLayoutHookInstalled = true;
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        }
+    }
+
+    public static void registerActionBarMenu(
+            Object rawMenuItem,
+            List<Integer> canonicalTeleVipIds,
+            int hubId,
+            Runnable preSyncCallback,
+            Supplier<String> hubSubtextSupplier) {
+        if (rawMenuItem == null) return;
+        ensureActionBarMenuItemHook();
+        List<Integer> canonical = canonicalTeleVipIds != null
+                ? Collections.unmodifiableList(new ArrayList<>(canonicalTeleVipIds))
+                : Collections.emptyList();
+        RegisteredMenu reg = new RegisteredMenu(canonical, hubId, preSyncCallback, hubSubtextSupplier);
+        REGISTERED_MENUS.put(rawMenuItem, reg);
+        if (findExistingPopupLayout(rawMenuItem) != null) {
+            syncActionBarMenuPopupInternal(rawMenuItem, reg);
+        }
+    }
+
+    public static void syncActionBarMenuPopup(Object rawMenuItem) {
+        if (rawMenuItem == null) return;
+        RegisteredMenu reg = REGISTERED_MENUS.get(rawMenuItem);
+        if (reg != null) {
+            syncActionBarMenuPopupInternal(rawMenuItem, reg);
+        }
+    }
+
+    private static void syncActionBarMenuPopupInternal(Object rawMenuItem, RegisteredMenu reg) {
+        try {
+            if (reg.preSyncCallback != null) {
+                reg.preSyncCallback.run();
+            }
+            Object popupLayout = findExistingPopupLayout(rawMenuItem);
+            if (popupLayout == null) return;
+            LinearLayout container = findPopupLinearLayout(popupLayout);
+            if (container == null) return;
+
+            boolean hasTeleVipChild = false;
+            boolean hasDividerChild = false;
+            View hubView = null;
+            View dividerView = null;
+
+            int initialCount = container.getChildCount();
+            for (int i = 0; i < initialCount; i++) {
+                View child = container.getChildAt(i);
+                Object tag = child.getTag();
+                if (tag instanceof Integer) {
+                    int id = (Integer) tag;
+                    if (id == ID_TELEVIP_MENU_DIVIDER) {
+                        hasDividerChild = true;
+                        dividerView = child;
+                    } else if (reg.hubId != 0 && id == reg.hubId) {
+                        hasTeleVipChild = true;
+                        hubView = child;
+                    } else if (reg.canonicalTeleVipIds.contains(id)) {
+                        hasTeleVipChild = true;
+                    }
+                }
+            }
+
+            if (hasTeleVipChild && !hasDividerChild) {
+                View addedGap = new ActionBarMenuItem(rawMenuItem).addColoredGap(ID_TELEVIP_MENU_DIVIDER);
+                if (addedGap != null) {
+                    dividerView = addedGap;
+                }
+            }
+
+            int count = container.getChildCount();
+            if (count == 0) return;
+
+            List<PopupMenuOrdering.LayoutEntry> entries = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                View child = container.getChildAt(i);
+                Object tag = child.getTag();
+                Integer tagId = tag instanceof Integer ? (Integer) tag : null;
+                boolean visible = child.getVisibility() == View.VISIBLE;
+                boolean gap = isGapView(child);
+                if (dividerView == null && tagId != null && tagId == ID_TELEVIP_MENU_DIVIDER) {
+                    dividerView = child;
+                }
+                if (hubView == null && reg.hubId != 0 && tagId != null && tagId == reg.hubId) {
+                    hubView = child;
+                }
+                entries.add(new PopupMenuOrdering.LayoutEntry(i, tagId, visible, gap));
+            }
+
+            PopupMenuOrdering.OrderPlan plan = PopupMenuOrdering.planOrder(
+                    entries, ID_TELEVIP_MENU_DIVIDER, reg.canonicalTeleVipIds, reg.hubId);
+
+            if (dividerView != null) {
+                dividerView.setVisibility(plan.showDivider ? View.VISIBLE : View.GONE);
+            }
+
+            if (plan.needsReorder) {
+                reorderLinearLayoutChildren(container, plan.orderedIndices);
+            }
+
+            if (hubView != null) {
+                String subtext = reg.hubSubtextSupplier != null ? reg.hubSubtextSupplier.get() : null;
+                decorateHubSubItem(hubView, HUB_BRAND_TITLE, subtext);
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void reorderLinearLayoutChildren(LinearLayout container, List<Integer> orderedIndices) {
+        int n = container.getChildCount();
+        if (orderedIndices.size() != n) return;
+        int firstDiff = -1;
+        for (int i = 0; i < n; i++) {
+            if (orderedIndices.get(i) != i) {
+                firstDiff = i;
+                break;
+            }
+        }
+        if (firstDiff < 0) return;
+
+        List<View> viewsToMove = new ArrayList<>(n - firstDiff);
+        List<ViewGroup.LayoutParams> paramsToMove = new ArrayList<>(n - firstDiff);
+        for (int i = firstDiff; i < n; i++) {
+            View child = container.getChildAt(orderedIndices.get(i));
+            viewsToMove.add(child);
+            paramsToMove.add(child.getLayoutParams());
+        }
+        for (View v : viewsToMove) {
+            container.removeView(v);
+        }
+        for (int i = 0; i < viewsToMove.size(); i++) {
+            View child = viewsToMove.get(i);
+            ViewGroup.LayoutParams lp = paramsToMove.get(i);
+            if (lp != null) {
+                container.addView(child, lp);
+            } else {
+                container.addView(child);
+            }
+        }
+    }
+
+    public static void decorateHubSubItem(View subItem, String title, String subtext) {
+        if (subItem == null) return;
+        Context ctx = subItem.getContext();
+        if (ctx == null) return;
+        ensureSubItemMethods(subItem.getClass());
+        try {
+            if (subItemSetTextMethod != null && title != null) {
+                subItemSetTextMethod.invoke(subItem, title);
+            }
+
+            if (DECORATED_HUB_VIEWS.add(subItem)) {
+                if (subItemSetIconMethod != null) {
+                    Drawable grid = UiVectorIcons.hubGridIcon(Color.WHITE, UiSheetComponents.dp(ctx, 24));
+                    subItemSetIconMethod.invoke(subItem, grid);
+                }
+                if (subItemSetRightIconMethod != null) {
+                    int rightRes = SettingsIconResolver.resolveDrawableId(
+                            "msg_arrowright", "arrow_more", "msg_settings");
+                    if (rightRes != 0) {
+                        subItemSetRightIconMethod.invoke(subItem, rightRes);
+                        if (subItemGetRightIconMethod != null) {
+                            Object rightObj = subItemGetRightIconMethod.invoke(subItem);
+                            if (rightObj instanceof ImageView) {
+                                Drawable chevron = UiVectorIcons.menuChevronRight(
+                                        Color.WHITE, UiSheetComponents.dp(ctx, 20));
+                                ((ImageView) rightObj).setImageDrawable(chevron);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (subItemSetSubtextMethod != null && subtext != null && !subtext.trim().isEmpty()) {
+                subItemSetSubtextMethod.invoke(subItem, subtext);
+                if (subItemGetSubtextViewMethod != null) {
+                    Object subObj = subItemGetSubtextViewMethod.invoke(subItem);
+                    if (subObj instanceof TextView) {
+                        TextView subTv = (TextView) subObj;
+                        ViewGroup.LayoutParams subLp = subTv.getLayoutParams();
+                        if (subLp instanceof FrameLayout.LayoutParams) {
+                            FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) subLp;
+                            int margin = UiSheetComponents.dp(ctx, RIGHT_TEXT_MARGIN_DP);
+                            boolean rtl = Translator.isRtl()
+                                    || ctx.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+                            if (rtl) {
+                                if (flp.leftMargin != margin) {
+                                    flp.leftMargin = margin;
+                                    subTv.setLayoutParams(flp);
+                                }
+                            } else {
+                                if (flp.rightMargin != margin) {
+                                    flp.rightMargin = margin;
+                                    subTv.setLayoutParams(flp);
+                                }
+                            }
+                        }
+                    }
+                }
+                if (subItemSetItemHeightMethod != null) {
+                    subItemSetItemHeightMethod.invoke(subItem, HUB_ITEM_HEIGHT_DP);
+                }
+                ViewGroup.LayoutParams itemLp = subItem.getLayoutParams();
+                int targetH = UiSheetComponents.dp(ctx, HUB_ITEM_HEIGHT_DP);
+                if (itemLp != null && itemLp.height > 0 && itemLp.height != targetH) {
+                    itemLp.height = targetH;
+                    subItem.setLayoutParams(itemLp);
+                }
+                subItem.setContentDescription(title != null ? (title + ", " + subtext) : subtext);
+            } else if (title != null) {
+                subItem.setContentDescription(title);
+            }
+        } catch (Throwable t) {
+            Logger.e(t);
+        }
+    }
+
+    private static void ensureSubItemMethods(Class<?> subItemCls) {
+        if (subItemMethodsScanned || subItemCls == null) return;
+        subItemMethodsScanned = true;
+        subItemSetTextMethod = findMethod(subItemCls, "setText", CharSequence.class);
+        subItemSetIconMethod = findMethod(subItemCls, "setIcon", Drawable.class);
+        subItemSetRightIconMethod = findMethod(subItemCls, "setRightIcon", int.class);
+        subItemGetRightIconMethod = findMethod(subItemCls, "getRightIcon");
+        subItemSetSubtextMethod = findMethod(subItemCls, "setSubtext", CharSequence.class);
+        subItemGetSubtextViewMethod = findMethod(subItemCls, "getSubtextView");
+        subItemSetItemHeightMethod = findMethod(subItemCls, "setItemHeight", int.class);
+    }
+
+    private static Method findMethod(Class<?> cls, String name, Class<?>... params) {
+        Method m = ReflectHelper.findMethodInHierarchy(cls, name, params);
+        if (m != null) m.setAccessible(true);
+        return m;
+    }
+
+    private static boolean hasVisibleChildNeedingGapBefore(LinearLayout container) {
+        boolean hasVisible = false;
+        boolean lastVisibleIsGap = false;
+        for (int i = 0; i < container.getChildCount(); i++) {
+            View child = container.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE) continue;
+            if (isGapView(child)) {
+                if (hasVisible) {
+                    lastVisibleIsGap = true;
+                }
+            } else {
+                hasVisible = true;
+                lastVisibleIsGap = false;
+            }
+        }
+        return hasVisible && !lastVisibleIsGap;
+    }
+
+    private static View createNativeGapView(View sampleSubItem) {
+        if (sampleSubItem == null) return null;
+        Context ctx = sampleSubItem.getContext();
+        if (ctx == null) return null;
+        Constructor<?> ctor = resolveGapViewCtor();
+        if (ctor == null) return null;
+        try {
+            Class<?>[] paramTypes = ctor.getParameterTypes();
+            Object viewObj = null;
+            if (paramTypes.length == 2 && paramTypes[0].isAssignableFrom(ctx.getClass())) {
+                Object rp = extractFieldByType(sampleSubItem, paramTypes[1], SUBITEM_RP_FIELDS);
+                viewObj = ctor.newInstance(ctx, rp);
+            } else if (paramTypes.length == 3 && paramTypes[2].isAssignableFrom(ctx.getClass())) {
+                Object rp = extractFieldByType(sampleSubItem, paramTypes[1], SUBITEM_RP_FIELDS);
+                viewObj = ctor.newInstance(0, rp, ctx);
+            }
+            if (!(viewObj instanceof View)) return null;
+            View gap = (View) viewObj;
+            int fitTagId = ctx.getResources().getIdentifier("fit_width_tag", "id", ctx.getPackageName());
+            if (fitTagId != 0) {
+                gap.setTag(fitTagId, 1);
+            }
+            return gap;
+        } catch (Throwable t) {
+            Logger.e(t);
+            return null;
+        }
+    }
+
+    private static Constructor<?> resolveGapViewCtor() {
+        if (cachedGapViewCtor != null) return cachedGapViewCtor;
+        Class<?> gapCls = resolveGapViewClass();
+        if (gapCls == null) return null;
+        for (Constructor<?> c : gapCls.getDeclaredConstructors()) {
+            Class<?>[] pts = c.getParameterTypes();
+            if (pts.length == 2 && Context.class.isAssignableFrom(pts[0])) {
+                c.setAccessible(true);
+                cachedGapViewCtor = c;
+                return c;
+            }
+        }
+        return null;
+    }
+
+    private static Class<?> resolveGapViewClass() {
+        if (cachedGapViewClass != null) return cachedGapViewClass;
+        Class<?> cls = ClassLoad.getClass(ClassNames.ACTION_BAR_POPUP_GAP_VIEW, Utils.classLoader, false);
+        if (cls != null) {
+            cachedGapViewClass = cls;
+        }
+        return cls;
+    }
+
+    private static Class<?> resolvePopupLayoutClass() {
+        if (cachedPopupLayoutClass != null) return cachedPopupLayoutClass;
+        Class<?> cls = ClassLoad.getClass(ClassNames.ACTION_BAR_POPUP_WINDOW_LAYOUT, Utils.classLoader, false);
+        if (cls != null) {
+            cachedPopupLayoutClass = cls;
+        }
+        return cls;
+    }
+
+    private static boolean isGapView(View v) {
+        if (v == null) return false;
+        Class<?> gapCls = resolveGapViewClass();
+        return gapCls != null && gapCls.isInstance(v);
+    }
+
+    private static LinearLayout findPopupLinearLayout(Object popupLayout) {
+        if (popupLayout == null) return null;
+        Object found = extractFieldByType(popupLayout, LinearLayout.class, POPUP_LINEAR_FIELDS);
+        return found instanceof LinearLayout ? (LinearLayout) found : null;
+    }
+
+    private static Object findExistingPopupLayout(Object rawMenuItem) {
+        if (rawMenuItem == null) return null;
+        Class<?> popupCls = resolvePopupLayoutClass();
+        if (popupCls == null) return null;
+        return extractFieldByType(rawMenuItem, popupCls, MENUITEM_POPUP_FIELDS);
+    }
+
+    private static Object extractFieldByType(
+            Object owner, Class<?> expectedType, ConcurrentHashMap<Class<?>, Field> cache) {
+        if (owner == null || expectedType == null) return null;
+        Class<?> cls = owner.getClass();
+        Field cached = cache.get(cls);
+        if (cached != null) {
+            try {
+                return cached.get(owner);
+            } catch (Throwable ignored) {}
+        }
+        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                if (!expectedType.isAssignableFrom(f.getType())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object val = f.get(owner);
+                    cache.putIfAbsent(cls, f);
+                    return val;
+                } catch (Throwable ignored) {}
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasMarkerSpan(View view, Class<?> spanCls) {
+        return findFirstMarkerSpan(view, spanCls) != null;
+    }
+
+    private static <T> T findFirstMarkerSpan(View view, Class<T> spanCls) {
+        if (view instanceof TextView) {
+            CharSequence text = ((TextView) view).getText();
+            if (text instanceof Spanned) {
+                Spanned sp = (Spanned) text;
+                T[] spans = sp.getSpans(0, sp.length(), spanCls);
+                if (spans != null && spans.length > 0) {
+                    return spans[0];
+                }
+            }
+        } else if (view instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) view;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                T found = findFirstMarkerSpan(vg.getChildAt(i), spanCls);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+}

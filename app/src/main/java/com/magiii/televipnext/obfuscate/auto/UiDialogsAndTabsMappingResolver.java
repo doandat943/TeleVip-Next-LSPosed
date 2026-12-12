@@ -852,23 +852,59 @@ final class UiDialogsAndTabsMappingResolver {
             ctx.addClass("org.telegram.ui.ActionBar.ActionBarMenuItem", menuItemDesc);
             String lazilyAddSubItem = null;
             String addSubItem = null;
+            String addColoredGap = null;
+            String gapViewDesc = null;
+            String popupLayoutDesc = "Lorg/telegram/ui/ActionBar/ActionBarPopupWindow$ActionBarPopupWindowLayout;";
             for (DexScanner.MethodInfo mm : scanner.getMethods(menuItemDesc)) {
-                if (mm.isStatic || mm.paramDescs.length != 3) continue;
-                if (!"I".equals(mm.paramDescs[0]) || !"I".equals(mm.paramDescs[1])) continue;
-                if (!"Ljava/lang/CharSequence;".equals(mm.paramDescs[2]) && !"Ljava/lang/String;".equals(mm.paramDescs[2])) continue;
-                String retSup = scanner.getSuperClass(mm.returnDesc);
-                if ("Ljava/lang/Object;".equals(retSup)) {
-                    if ("lazilyAddSubItem".equals(mm.name) || lazilyAddSubItem == null) {
-                        lazilyAddSubItem = mm.name;
+                if (!mm.isStatic && mm.paramDescs.length == 0 && "getPopupLayout".equals(mm.name)
+                        && mm.returnDesc.startsWith("L")) {
+                    popupLayoutDesc = mm.returnDesc;
+                    break;
+                }
+            }
+            for (DexScanner.MethodInfo mm : scanner.getMethods(menuItemDesc)) {
+                if (mm.isStatic) continue;
+                if (mm.paramDescs.length == 3
+                        && "I".equals(mm.paramDescs[0]) && "I".equals(mm.paramDescs[1])
+                        && ("Ljava/lang/CharSequence;".equals(mm.paramDescs[2]) || "Ljava/lang/String;".equals(mm.paramDescs[2]))) {
+                    String retSup = scanner.getSuperClass(mm.returnDesc);
+                    if ("Ljava/lang/Object;".equals(retSup)) {
+                        if ("lazilyAddSubItem".equals(mm.name) || lazilyAddSubItem == null) {
+                            lazilyAddSubItem = mm.name;
+                        }
+                    } else if (!"V".equals(mm.returnDesc)) {
+                        if ("addSubItem".equals(mm.name) || addSubItem == null) {
+                            addSubItem = mm.name;
+                        }
                     }
-                } else if (!"V".equals(mm.returnDesc)) {
-                    if ("addSubItem".equals(mm.name) || addSubItem == null) {
-                        addSubItem = mm.name;
+                } else if (mm.paramDescs.length == 1 && "I".equals(mm.paramDescs[0])
+                        && !"V".equals(mm.returnDesc)
+                        && "Landroid/widget/FrameLayout;".equals(scanner.getSuperClass(mm.returnDesc))) {
+                    if ("addColoredGap".equals(mm.name) || addColoredGap == null) {
+                        addColoredGap = mm.name;
+                        gapViewDesc = mm.returnDesc;
+                    }
+                }
+            }
+            String addLazyItems = null;
+            for (DexScanner.MethodInfo mm : scanner.getMethods(menuItemDesc)) {
+                if (mm.isStatic || !"V".equals(mm.returnDesc) || mm.paramDescs.length != 0 || mm.codeOff == 0) continue;
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                        menuItemDesc, mm.name, mm.paramDescs, popupLayoutDesc)) {
+                    if ("addView".equals(mr.name) && mr.paramDescs.length == 1
+                            && "Landroid/view/View;".equals(mr.paramDescs[0])) {
+                        if ("addLazyItems".equals(mm.name) || addLazyItems == null) {
+                            addLazyItems = mm.name;
+                        }
+                        break;
                     }
                 }
             }
             if (lazilyAddSubItem != null) ctx.addMethod("ActionBarMenuItem", "lazilyAddSubItem", lazilyAddSubItem);
             if (addSubItem != null) ctx.addMethod("ActionBarMenuItem", "addSubItem", addSubItem);
+            if (addColoredGap != null) ctx.addMethod("ActionBarMenuItem", "addColoredGap", addColoredGap);
+            if (gapViewDesc != null) ctx.addClass(ClassNames.ACTION_BAR_POPUP_GAP_VIEW, gapViewDesc);
+            if (addLazyItems != null) ctx.addMethod("ActionBarMenuItem", "addLazyItems", addLazyItems);
             if (chatActDesc != null) {
                 String headerFld = null;
                 if (MappingContext.hasFieldNamed(scanner, chatActDesc, "headerItem")) {
