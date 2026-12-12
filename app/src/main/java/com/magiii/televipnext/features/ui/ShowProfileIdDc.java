@@ -50,9 +50,11 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.TimeZone;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -90,7 +92,7 @@ public class ShowProfileIdDc {
 
     private static volatile boolean initialized = false;
 
-    private static final WeakHashMap<Object, Integer> ID_DC_ROWS = new WeakHashMap<>();
+    private static final Map<Object, Integer> ID_DC_ROWS = Collections.synchronizedMap(new WeakHashMap<>());
     private static final ConcurrentHashMap<Class<?>, Method[]> CHAR_SEQ_ACCESSOR_CACHE = new ConcurrentHashMap<>();
     private static final ThreadLocal<Boolean> IN_SCAN = new ThreadLocal<>();
     private static WeakReference<PopupWindow> activeHintPopup = new WeakReference<>(null);

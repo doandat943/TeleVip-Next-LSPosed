@@ -72,7 +72,7 @@ public final class GhostRpcClassifier {
     private static final Set<Object> ALLOWED_REQUESTS =
             Collections.newSetFromMap(new IdentityHashMap<>());
     private static final int MAX_ALLOWLIST_SIZE = 128;
-    private static final Map<Long, Long> BRIEF_ALLOWED_READ_DIALOGS = new ConcurrentHashMap<>();
+    private static final Map<String, Long> BRIEF_ALLOWED_READ_DIALOGS = new ConcurrentHashMap<>();
 
     private GhostRpcClassifier() {}
 
@@ -94,26 +94,35 @@ public final class GhostRpcClassifier {
     }
 
     /**
-     * Briefly permits native read-receipt RPCs for {@code dialogId} (e.g. when the user explicitly
-     * taps "Mark as Read" on selected dialogs in {@code DialogsActivity}).
+     * Briefly permits native read-receipt RPCs for {@code dialogId} on {@code account} (e.g. when
+     * the user explicitly taps "Mark as Read" on selected dialogs in {@code DialogsActivity}).
      */
-    public static void allowDialogReadBriefly(long dialogId, long durationMs) {
+    public static void allowDialogReadBriefly(int account, long dialogId, long durationMs) {
         if (dialogId == 0L || durationMs <= 0L) return;
         if (BRIEF_ALLOWED_READ_DIALOGS.size() >= MAX_ALLOWLIST_SIZE) {
             BRIEF_ALLOWED_READ_DIALOGS.clear();
         }
-        BRIEF_ALLOWED_READ_DIALOGS.put(dialogId, System.currentTimeMillis() + durationMs);
+        BRIEF_ALLOWED_READ_DIALOGS.put(account + ":" + dialogId, System.currentTimeMillis() + durationMs);
     }
 
-    public static boolean isDialogReadAllowedBriefly(long dialogId) {
+    public static void allowDialogReadBriefly(long dialogId, long durationMs) {
+        allowDialogReadBriefly(0, dialogId, durationMs);
+    }
+
+    public static boolean isDialogReadAllowedBriefly(int account, long dialogId) {
         if (dialogId == 0L) return false;
-        Long expires = BRIEF_ALLOWED_READ_DIALOGS.get(dialogId);
+        String key = account + ":" + dialogId;
+        Long expires = BRIEF_ALLOWED_READ_DIALOGS.get(key);
         if (expires == null) return false;
         if (System.currentTimeMillis() <= expires) {
             return true;
         }
-        BRIEF_ALLOWED_READ_DIALOGS.remove(dialogId, expires);
+        BRIEF_ALLOWED_READ_DIALOGS.remove(key, expires);
         return false;
+    }
+
+    public static boolean isDialogReadAllowedBriefly(long dialogId) {
+        return isDialogReadAllowedBriefly(0, dialogId);
     }
 
     static void clearBriefDialogReadsForTest() {

@@ -108,6 +108,7 @@ public final class DiagnosticLogBuffer {
     private int totalBytes = 0;
     private boolean loadedFromDisk = false;
     private boolean flushScheduled = false;
+    private volatile boolean asyncLoadInFlight = false;
 
     /**
      * Creates a buffer backed by {@code explicitFile}. When {@code asyncPersistence} is {@code false}
@@ -385,10 +386,40 @@ public final class DiagnosticLogBuffer {
         return out;
     }
 
+    private static boolean isAndroidMainThread() {
+        try {
+            android.os.Looper main = android.os.Looper.getMainLooper();
+            return main != null && android.os.Looper.myLooper() == main;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private void ensureLoadedLocked() {
         if (loadedFromDisk) return;
         File file = resolveLogFile();
         if (file == null) return;
+        if (asyncPersistence && isAndroidMainThread()) {
+            Handler h = tryGetStorageHandler();
+            if (h != null) {
+                if (!asyncLoadInFlight) {
+                    asyncLoadInFlight = true;
+                    h.post(() -> {
+                        synchronized (lock) {
+                            asyncLoadInFlight = false;
+                            if (!loadedFromDisk) {
+                                loadFromDiskLocked(file);
+                            }
+                        }
+                    });
+                }
+                return;
+            }
+        }
+        loadFromDiskLocked(file);
+    }
+
+    private void loadFromDiskLocked(File file) {
         loadedFromDisk = true;
         if (!file.isFile() || file.length() <= 0L) {
             if (!entries.isEmpty()) {

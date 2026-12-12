@@ -8,6 +8,7 @@ import com.magiii.televipnext.language.Keys;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Pure-Java store for local-only "Hide For Me" messages (hidden only on this device without
@@ -16,6 +17,7 @@ import java.util.Set;
 public final class LocalHiddenMessagesStore {
 
     public static final int MAX_ENTRIES = 500;
+    private static final AtomicInteger VERSION = new AtomicInteger(0);
 
     public static final class State {
         public final Set<String> keys = new LinkedHashSet<>();
@@ -57,10 +59,15 @@ public final class LocalHiddenMessagesStore {
         }
         s.keys.add(key);
         STORE.save(s);
+        VERSION.incrementAndGet();
     }
 
     public static int count() {
         return STORE.get().keys.size();
+    }
+
+    public static int getVersion() {
+        return VERSION.get();
     }
 
     public static int clearAll() {
@@ -68,6 +75,7 @@ public final class LocalHiddenMessagesStore {
         int n = cur.keys.size();
         if (n > 0) {
             STORE.save(new State());
+            VERSION.incrementAndGet();
         }
         return n;
     }

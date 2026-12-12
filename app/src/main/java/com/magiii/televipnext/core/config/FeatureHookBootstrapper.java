@@ -93,6 +93,15 @@ public final class FeatureHookBootstrapper {
                 && ConfigPreferences.getBoolean(Keys.PauseTeleVipHooks);
     }
 
+    private static void ensureHooked(String tag, Runnable action) {
+        try {
+            action.run();
+        } catch (Throwable t) {
+            Logger.w("TeleVip Next: hook failed [" + tag + "]");
+            Logger.e(t);
+        }
+    }
+
     public static void readFeature() {
         if (isTeleVipPaused()) {
             Logger.w("TeleVip Next: Safe Mode (PauseTeleVipHooks) is ON — skipping all feature hooks");
@@ -101,26 +110,22 @@ public final class FeatureHookBootstrapper {
         syncToggleableFeatures();
         if (baseHooksInstalled) return;
         baseHooksInstalled = true;
-        try {
-            GhostMode.init();
-            OutgoingReadTimeHook.init();
-            ChatNotesHooks.init();
-            HiddenChatsHooks.init();
-            EditOnlineTextView.init();
-            if (!ClientManager.is(ClientManager.Client.Telegraph)
-                    && !ClientManager.is(ClientManager.Client.Nekogram)
-                    && !ClientManager.is(ClientManager.Client.Cherrygram)) {
-                CopyNameHook.init();
-            }
-            AlwaysSaveMedia.init();
-            LoginCompatHooks.init();
-            ChatMenuHubHooks.init();
-            MessageMenuHubHooks.init();
-            if (ClientManager.is(ClientManager.Client.Telegraph)) {
-                Telegraph.removeAd();
-            }
-        } catch (Throwable e) {
-            Logger.e(e);
+        ensureHooked("GhostMode", GhostMode::init);
+        ensureHooked("OutgoingReadTimeHook", OutgoingReadTimeHook::init);
+        ensureHooked("ChatNotesHooks", ChatNotesHooks::init);
+        ensureHooked("HiddenChatsHooks", HiddenChatsHooks::init);
+        ensureHooked("EditOnlineTextView", EditOnlineTextView::init);
+        if (!ClientManager.is(ClientManager.Client.Telegraph)
+                && !ClientManager.is(ClientManager.Client.Nekogram)
+                && !ClientManager.is(ClientManager.Client.Cherrygram)) {
+            ensureHooked("CopyNameHook", CopyNameHook::init);
+        }
+        ensureHooked("AlwaysSaveMedia", AlwaysSaveMedia::init);
+        ensureHooked("LoginCompatHooks", LoginCompatHooks::init);
+        ensureHooked("ChatMenuHubHooks", ChatMenuHubHooks::init);
+        ensureHooked("MessageMenuHubHooks", MessageMenuHubHooks::init);
+        if (ClientManager.is(ClientManager.Client.Telegraph)) {
+            ensureHooked("Telegraph.removeAd", Telegraph::removeAd);
         }
     }
 
@@ -128,157 +133,89 @@ public final class FeatureHookBootstrapper {
         if (isTeleVipPaused()) {
             return;
         }
-        try {
-            boolean hidePhoneInited = false;
-            for (ConfigItem item : ConfigManager.getItems()) {
-                if (item == null) continue;
-                if (item.getType() == ConfigItem.EXPANDABLE_SWITCH) {
-                    if (item.getChildren() != null) {
-                        for (ConfigItem child : item.getChildren()) {
-                            if (child != null && child.getType() == ConfigItem.SWITCH && child.isEnable()) {
-                                child.run();
-                            }
+        boolean hidePhoneInited = false;
+        for (ConfigItem item : ConfigManager.getItems()) {
+            if (item == null) continue;
+            if (item.getType() == ConfigItem.EXPANDABLE_SWITCH) {
+                if (item.getChildren() != null) {
+                    for (ConfigItem child : item.getChildren()) {
+                        if (child != null && child.getType() == ConfigItem.SWITCH && child.isEnable()) {
+                            ensureHooked(child.getKey(), child::run);
                         }
                     }
-                    continue;
                 }
-                if (item.getType() != ConfigItem.SWITCH && item.getIntValue() == 0) continue;
-                if (item.isEnable() || (item.getType() == ConfigItem.TEXT && item.getIntValue() > 0)) {
-                    item.run();
-                    if (item == ConfigManager.hidePhone) {
-                        hidePhoneInited = true;
-                    }
-                }
+                continue;
             }
-
-            if (ConfigManager.alwaysShowProxy != null) {
-                AlwaysShowProxy.init();
-            }
-            if (ConfigManager.proxyScraper != null) {
-                ProxyScraper.init();
-            }
-            if (ConfigManager.alwaysShowDownloads != null) {
-                AlwaysShowDownloads.init();
-            }
-            if (ConfigManager.unlimitedPinnedChats != null) {
-                LocalPinnedChats.init();
-            }
-            // Register HidePhone hooks unconditionally (no-op in MODE_OFF) so live mode toggles work without restart.
-            if (ConfigManager.hidePhone != null && !hidePhoneInited) {
-                HidePhone.init();
-            }
-            if (ConfigManager.liquidGlass != null && LiquidGlass.isSupported()) {
-                LiquidGlass.init();
-            }
-            if (ConfigManager.showUserID != null) {
-                ShowProfileIdDc.init();
-            }
-            if (EnableNewsFeed.isSupported()) {
-                EnableNewsFeed.init();
-            }
-            if ((ConfigManager.hideBottomBarTabs != null
-                    || (ConfigManager.quickSettingsInMainMenu != null && ConfigManager.quickSettingsInMainMenu.isEnable()))
-                    && HideBottomBarTabs.isSupported()) {
-                HideBottomBarTabs.init();
-            }
-            if (ConfigManager.hideNewChatButton != null
-                    || (ConfigManager.hideStoryCameraFab != null && ConfigManager.hideStoryCameraFab.isEnable())) {
-                HideNewChatButton.init();
-            }
-            if (MessageTimeConfig.isEnabled()) {
-                MessageTimeModifier.init();
-            }
-            if (ConfigManager.hideSponsoredAds != null) {
-                HideSponsoredAds.init();
-            }
-            if (ConfigManager.showDeletedMessages != null) {
-                if (ConfigManager.isShowDeletedAnyEnabled()) {
-                    ShowDeletedMessages.init();
-                } else {
-                    ShowDeletedMessages.initMenuHooks();
+            if (item.getType() != ConfigItem.SWITCH && item.getIntValue() == 0) continue;
+            if (item.isEnable() || (item.getType() == ConfigItem.TEXT && item.getIntValue() > 0)) {
+                ensureHooked(item.getKey(), item::run);
+                if (item == ConfigManager.hidePhone) {
+                    hidePhoneInited = true;
                 }
             }
-            if (ConfigManager.messageFilters != null) {
-                MessageFilterHooks.init();
-            }
-            if (ConfigManager.translatorProvider != null) {
-                TranslatorHooks.init();
-            }
-            if (MediaFileSizeConfig.isEnabled()) {
-                ShowMediaFileSize.init();
-            }
-            if (PeerBadgesConfig.isEnabled()) {
-                PeerBadges.init();
-            }
-            OneWayContactChecker.init();
-            if (ConfirmSendingConfig.isEnabled()) {
-                ConfirmSendingHooks.init();
-            }
-            if (AutoSplitConfig.isEnabled()) {
-                AutoSplitHooks.init();
-            }
-            if (CleanLinksConfig.isEnabled()) {
-                CleanLinksHooks.init();
-            }
-            if (PrivacyShieldConfig.isEnabled()) {
-                PrivacyShieldHooks.init();
-            }
-            if (NotificationGuardConfig.isEnabled()) {
-                NotificationGuardHooks.init();
-            }
-            if (AutoForwardConfig.isEnabled()) {
-                AutoForwardHooks.init();
-            }
-            if (ChatUxConfig.isEnabled()) {
-                ChatUxHooks.init();
-            }
-            if (PlaybackConfig.isEnabled()) {
-                PlaybackHooks.init();
-            }
-            if (ChatListUxConfig.isEnabled()
-                    || BottomBarTabsConfig.isSwipeSideMenu()
-                    || !LocalPeerAliasStore.getAllSnapshot().isEmpty()) {
-                ChatListUxHooks.init();
-            }
-            if (ProxyVpnGuard.isEnabled()) {
-                ProxyVpnGuard.init();
-            }
-            if (CustomFontConfig.isEnabled()) {
-                CustomFont.init();
-            }
-            if (StoragePathConfig.isEnabled()) {
-                StoragePathHooks.init();
-            }
-            ForwardAsCopyHelper.init();
-            if (KeywordHighlightConfig.isEnabled()) {
-                KeywordHighlightHooks.init();
-            }
-            if (AutoReplyConfig.isEnabled()) {
-                AutoReplyHooks.init();
-            }
-            if (ChatMuteGuardHooks.isLockMuteEnabled() || ChatMuteGuardHooks.isHideBottomMuteBarEnabled()) {
-                ChatMuteGuardHooks.init();
-            }
-            if (SuppressLanguagePopup.isEnabled()) {
-                SuppressLanguagePopup.init();
-            }
-            if (FixStuckMentions.isEnabled()) {
-                FixStuckMentions.init();
-            }
-            if (BypassRestrictionsHook.isEnabled()) {
-                BypassRestrictionsHook.init();
-            }
-            if (CallPeerInfoHook.isEnabled()) {
-                CallPeerInfoHook.init();
-            }
-            if (PreventMedia.isReportViewedKeepLocalEnabled()) {
-                PreventMedia.init();
-            }
-            AiFeatureBootstrap.init();
-            TelegramAtmosphereHook.init();
-        } catch (Throwable e) {
-            Logger.e(e);
         }
+
+        if (ConfigManager.alwaysShowProxy != null) ensureHooked("AlwaysShowProxy", AlwaysShowProxy::init);
+        if (ConfigManager.proxyScraper != null) ensureHooked("ProxyScraper", ProxyScraper::init);
+        if (ConfigManager.alwaysShowDownloads != null) ensureHooked("AlwaysShowDownloads", AlwaysShowDownloads::init);
+        if (ConfigManager.unlimitedPinnedChats != null) ensureHooked("LocalPinnedChats", LocalPinnedChats::init);
+        // Register HidePhone hooks unconditionally (no-op in MODE_OFF) so live mode toggles work without restart.
+        if (ConfigManager.hidePhone != null && !hidePhoneInited) ensureHooked("HidePhone", HidePhone::init);
+        if (ConfigManager.liquidGlass != null && LiquidGlass.isSupported()) ensureHooked("LiquidGlass", LiquidGlass::init);
+        if (ConfigManager.showUserID != null) ensureHooked("ShowProfileIdDc", ShowProfileIdDc::init);
+        if (EnableNewsFeed.isSupported()) ensureHooked("EnableNewsFeed", EnableNewsFeed::init);
+        if ((ConfigManager.hideBottomBarTabs != null
+                || (ConfigManager.quickSettingsInMainMenu != null && ConfigManager.quickSettingsInMainMenu.isEnable()))
+                && HideBottomBarTabs.isSupported()) {
+            ensureHooked("HideBottomBarTabs", HideBottomBarTabs::init);
+        }
+        if (ConfigManager.hideNewChatButton != null
+                || (ConfigManager.hideStoryCameraFab != null && ConfigManager.hideStoryCameraFab.isEnable())) {
+            ensureHooked("HideNewChatButton", HideNewChatButton::init);
+        }
+        if (MessageTimeConfig.isEnabled()) ensureHooked("MessageTimeModifier", MessageTimeModifier::init);
+        if (ConfigManager.hideSponsoredAds != null) ensureHooked("HideSponsoredAds", HideSponsoredAds::init);
+        if (ConfigManager.showDeletedMessages != null) {
+            if (ConfigManager.isShowDeletedAnyEnabled()) {
+                ensureHooked("ShowDeletedMessages", ShowDeletedMessages::init);
+            } else {
+                ensureHooked("ShowDeletedMessages.menu", ShowDeletedMessages::initMenuHooks);
+            }
+        }
+        if (ConfigManager.messageFilters != null) ensureHooked("MessageFilterHooks", MessageFilterHooks::init);
+        if (ConfigManager.translatorProvider != null) ensureHooked("TranslatorHooks", TranslatorHooks::init);
+        if (MediaFileSizeConfig.isEnabled()) ensureHooked("ShowMediaFileSize", ShowMediaFileSize::init);
+        if (PeerBadgesConfig.isEnabled()) ensureHooked("PeerBadges", PeerBadges::init);
+        ensureHooked("OneWayContactChecker", OneWayContactChecker::init);
+        if (ConfirmSendingConfig.isEnabled()) ensureHooked("ConfirmSendingHooks", ConfirmSendingHooks::init);
+        if (AutoSplitConfig.isEnabled()) ensureHooked("AutoSplitHooks", AutoSplitHooks::init);
+        if (CleanLinksConfig.isEnabled()) ensureHooked("CleanLinksHooks", CleanLinksHooks::init);
+        if (PrivacyShieldConfig.isEnabled()) ensureHooked("PrivacyShieldHooks", PrivacyShieldHooks::init);
+        if (NotificationGuardConfig.isEnabled()) ensureHooked("NotificationGuardHooks", NotificationGuardHooks::init);
+        if (AutoForwardConfig.isEnabled()) ensureHooked("AutoForwardHooks", AutoForwardHooks::init);
+        if (ChatUxConfig.isEnabled()) ensureHooked("ChatUxHooks", ChatUxHooks::init);
+        if (PlaybackConfig.isEnabled()) ensureHooked("PlaybackHooks", PlaybackHooks::init);
+        if (ChatListUxConfig.isEnabled()
+                || BottomBarTabsConfig.isSwipeSideMenu()
+                || !LocalPeerAliasStore.getAllSnapshot().isEmpty()) {
+            ensureHooked("ChatListUxHooks", ChatListUxHooks::init);
+        }
+        if (ProxyVpnGuard.isEnabled()) ensureHooked("ProxyVpnGuard", ProxyVpnGuard::init);
+        if (CustomFontConfig.isEnabled()) ensureHooked("CustomFont", CustomFont::init);
+        if (StoragePathConfig.isEnabled()) ensureHooked("StoragePathHooks", StoragePathHooks::init);
+        ensureHooked("ForwardAsCopyHelper", ForwardAsCopyHelper::init);
+        if (KeywordHighlightConfig.isEnabled()) ensureHooked("KeywordHighlightHooks", KeywordHighlightHooks::init);
+        if (AutoReplyConfig.isEnabled()) ensureHooked("AutoReplyHooks", AutoReplyHooks::init);
+        if (ChatMuteGuardHooks.isLockMuteEnabled() || ChatMuteGuardHooks.isHideBottomMuteBarEnabled()) {
+            ensureHooked("ChatMuteGuardHooks", ChatMuteGuardHooks::init);
+        }
+        if (SuppressLanguagePopup.isEnabled()) ensureHooked("SuppressLanguagePopup", SuppressLanguagePopup::init);
+        if (FixStuckMentions.isEnabled()) ensureHooked("FixStuckMentions", FixStuckMentions::init);
+        if (BypassRestrictionsHook.isEnabled()) ensureHooked("BypassRestrictionsHook", BypassRestrictionsHook::init);
+        if (CallPeerInfoHook.isEnabled()) ensureHooked("CallPeerInfoHook", CallPeerInfoHook::init);
+        if (PreventMedia.isReportViewedKeepLocalEnabled()) ensureHooked("PreventMedia", PreventMedia::init);
+        ensureHooked("AiFeatureBootstrap", AiFeatureBootstrap::init);
+        ensureHooked("TelegramAtmosphereHook", TelegramAtmosphereHook::init);
     }
 
     public static void refreshLiveUiForKey(String key) {

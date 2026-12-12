@@ -154,10 +154,16 @@ public final class ShortLinkResolver {
                 current = resolvedNext;
             }
             return buildResult(startUrl, current, chain, cleanTrackers, true, blockedScheme, null);
+        } catch (BlockedPrivateHostException blocked) {
+            return buildResult(startUrl, current, chain, cleanTrackers, false, blockedScheme, "blocked_private_host");
         } catch (Throwable t) {
             return buildResult(startUrl, current, chain, cleanTrackers, false, blockedScheme,
                     t.getClass().getSimpleName());
         }
+    }
+
+    private static final class BlockedPrivateHostException extends SecurityException {
+        BlockedPrivateHostException(String msg) { super(msg); }
     }
 
     private static ResolveResult buildResult(
@@ -183,7 +189,27 @@ public final class ShortLinkResolver {
                 success, blockedScheme, puny, priv, errorReason);
     }
 
+    private static void validateHostBeforeConnect(String urlStr) throws Exception {
+        if (!isHttpOrHttps(urlStr)) {
+            throw new SecurityException("Blocked non-HTTP scheme");
+        }
+        String host = extractHostSafe(urlStr);
+        if (host.isEmpty() || isPrivateOrLoopbackHost(host)) {
+            throw new BlockedPrivateHostException("Blocked private/loopback host: " + host);
+        }
+        java.net.InetAddress[] addrs = java.net.InetAddress.getAllByName(host);
+        if (addrs == null || addrs.length == 0) {
+            throw new java.net.UnknownHostException(host);
+        }
+        for (java.net.InetAddress addr : addrs) {
+            if (com.magiii.televipnext.features.ai.tools.AiWebSearchClient.isBlockedInetAddress(addr)) {
+                throw new BlockedPrivateHostException("Blocked resolved IP for host: " + host);
+            }
+        }
+    }
+
     private static String probeSingleHop(String urlStr, AtomicBoolean cancelled) throws Exception {
+        validateHostBeforeConnect(urlStr);
         // 1. Try HEAD first
         HttpURLConnection conn = openConn(urlStr, "HEAD", false);
         int code;
@@ -321,6 +347,7 @@ public final class ShortLinkResolver {
             h = h.substring(1, h.length() - 1);
         }
         if ("localhost".equals(h) || h.endsWith(".localhost") || h.endsWith(".local")
+                || h.endsWith(".internal") || "metadata.google.internal".equals(h)
                 || "::1".equals(h) || "0:0:0:0:0:0:0:1".equals(h)
                 || h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd")) {
             return true;
@@ -339,6 +366,7 @@ public final class ShortLinkResolver {
                 if (a == 192 && b == 168) return true;
                 if (a == 169 && b == 254) return true;
                 if (a == 172 && b >= 16 && b <= 31) return true;
+                if (a == 100 && b >= 64 && b <= 127) return true;
             } catch (NumberFormatException ignored) {
                 return false;
             }

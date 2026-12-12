@@ -84,7 +84,7 @@ public final class ChatMuteGuardHooks {
         String muteDialogMapped = Obfuscate.getMethodName("NotificationsController", "muteDialog");
         String muteUntilMapped = Obfuscate.getMethodName("NotificationsController", "muteUntil");
         for (Method m : ncCls.getDeclaredMethods()) {
-            if (Modifier.isStatic(m.getModifiers())) continue;
+            if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != void.class) continue;
             String n = m.getName();
             Class<?>[] pt = m.getParameterTypes();
             boolean isMuteMethod = "muteDialog".equals(n)

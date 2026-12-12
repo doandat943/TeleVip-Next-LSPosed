@@ -652,10 +652,23 @@ final class VaultManageTabPage {
             final Runnable onImported) {
         boolean notified = false;
         try {
+            final VaultDatabase db = VaultDatabase.getInstance();
+            final int[] counts = new int[3]; // delSaved, editSaved, notesSaved
             VaultBackupCodec.ImportBundle bundle = null;
             try (InputStream is = activity.getContentResolver().openInputStream(uri)) {
                 if (is != null) {
-                    bundle = VaultBackupCodec.importFromStream(is, account, VaultPaths.getMediaDir());
+                    bundle = VaultBackupCodec.importFromStreamWithCommit(
+                            is, account, VaultPaths.getMediaDir(), stagedBundle -> {
+                                if (stagedBundle == null || !stagedBundle.validFormat || stagedBundle.totalEntries() == 0) {
+                                    return false;
+                                }
+                                if (db != null) {
+                                    counts[0] = db.saveDeletedEntriesBatchSync(stagedBundle.deletedEntries);
+                                    counts[1] = db.saveImportedEditRecordsBatchSync(stagedBundle.editedRecords);
+                                    counts[2] = db.saveImportedNotesBatchSync(stagedBundle.chatNotes);
+                                }
+                                return true;
+                            });
                 }
             } catch (Throwable t) {
                 Logger.e(t);
@@ -668,10 +681,9 @@ final class VaultManageTabPage {
                 return;
             }
 
-            VaultDatabase db = VaultDatabase.getInstance();
-            int delSaved = db != null ? db.saveDeletedEntriesBatchSync(bundle.deletedEntries) : 0;
-            int editSaved = db != null ? db.saveImportedEditRecordsBatchSync(bundle.editedRecords) : 0;
-            int notesSaved = db != null ? db.saveImportedNotesBatchSync(bundle.chatNotes) : 0;
+            int delSaved = counts[0];
+            int editSaved = counts[1];
+            int notesSaved = counts[2];
 
             VaultAccountStateBridge.ApplyOutcome accOutcome =
                     VaultAccountStateBridge.applyForAccount(account, bundle.accountState);

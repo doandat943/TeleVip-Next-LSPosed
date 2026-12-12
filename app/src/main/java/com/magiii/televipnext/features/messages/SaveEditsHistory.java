@@ -243,7 +243,8 @@ public class SaveEditsHistory {
                             }
 
                             if (msgId > 0 && dialogId != 0L && oldText != null && !oldText.isEmpty() && !oldText.equals(newText)) {
-                                int account = UserConfig.getSelectedAccount();
+                                int resolvedAcc = MessagesStorage.resolveAccountFromController(param.thisObject);
+                                int account = resolvedAcc >= 0 ? resolvedAcc : UserConfig.getSelectedAccount();
                                 long senderId = resolveSenderId(account, rawOwner, dialogId);
                                 persistEditToVault(account, dialogId, msgId, senderId,
                                         oldText, newText, isChannelMessage(rawOwner));
@@ -280,7 +281,8 @@ public class SaveEditsHistory {
                             long dialogId = resolveDialogId(rawOwner);
                             if (msgId <= 0 || dialogId == 0L) return;
 
-                            int account = UserConfig.getSelectedAccount();
+                            int resolvedAcc = MessagesStorage.resolveAccountFromController(param.thisObject);
+                            int account = resolvedAcc >= 0 ? resolvedAcc : UserConfig.getSelectedAccount();
                             boolean isChannel = isChannelMessage(rawOwner);
                             String ownerTextBefore = getMsgText(rawOwner);
 
@@ -385,7 +387,8 @@ public class SaveEditsHistory {
                                 long dialogId = resolveInputPeerDialogId(peer);
                                 boolean isChannel = peer != null && getInputPeerLong(peer, "channel_id") != 0L;
                                 if (msgId > 0 && dialogId != 0L) {
-                                    int account = UserConfig.getSelectedAccount();
+                                    int resolvedAcc = MessagesStorage.resolveAccountFromController(param.thisObject);
+                                    int account = resolvedAcc >= 0 ? resolvedAcc : UserConfig.getSelectedAccount();
                                     long selfId = resolveClientUserId(account);
                                     capturePreviousMessageVersion(account, dialogId, msgId, selfId, newText, isChannel, true);
                                 }

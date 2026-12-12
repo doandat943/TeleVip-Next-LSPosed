@@ -19,6 +19,7 @@ import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
@@ -417,12 +418,14 @@ public final class GhostQuickToggle {
                     if (action != ACTION_NATIVE_MARK_READ) return;
                     if (!GhostPolicy.isHideReadPotentiallyActive()) return;
 
+                    int account = MappedReflect.getInt(
+                            param.thisObject, "BaseFragment", "currentAccount", UserConfig.getSelectedAccount());
                     List<?> dialogs = (List<?>) param.args[0];
                     for (Object item : dialogs) {
                         if (item instanceof Long) {
                             long did = (Long) item;
                             if (did != 0L) {
-                                GhostRpcClassifier.allowDialogReadBriefly(did, 3500L);
+                                GhostRpcClassifier.allowDialogReadBriefly(account, did, 3500L);
                             }
                         }
                     }

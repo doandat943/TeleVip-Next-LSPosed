@@ -200,19 +200,23 @@ final class MessageFilterFeedController {
         state.swappedForNotification = false;
 
         State st = MessageFilterConfig.getState();
-        boolean hideActive = MessageFilterHooks.isRuntimeActive(st) && st.displayMode == MessageFilterConfig.MODE_HIDE;
+        boolean filterHideActive = MessageFilterHooks.isRuntimeActive(st) && st.displayMode == MessageFilterConfig.MODE_HIDE;
+        boolean hideActive = filterHideActive || LocalHiddenMessagesStore.count() > 0;
         int cfgVer = MessageFilterConfig.getVersion();
         int mode = st != null ? st.displayMode : MessageFilterConfig.MODE_COMPACT;
         int revEpoch = MessageFilterHooks.getRevealEpoch();
+        int hiddenVer = LocalHiddenMessagesStore.getVersion();
         boolean rulesChanged = (state.lastConfigVersion != cfgVer)
                 || (state.lastDisplayMode != mode)
-                || (state.lastRevealEpoch != revEpoch);
+                || (state.lastRevealEpoch != revEpoch)
+                || (state.lastHiddenVersion != hiddenVer);
 
         // O(1) fast exit when MODE_HIDE is inactive and nothing is pruned or capped
         if (!hideActive && !state.isPrunedActive() && !state.cappedEndReached && !swapped) {
             state.lastConfigVersion = cfgVer;
             state.lastDisplayMode = mode;
             state.lastRevealEpoch = revEpoch;
+            state.lastHiddenVersion = hiddenVer;
             recordExtensionRebindFlags(chatActivity, computeExtensionRebindFlags(st));
             return;
         }
@@ -245,14 +249,17 @@ final class MessageFilterFeedController {
         if (msgs == null) return;
 
         State st = MessageFilterConfig.getState();
-        boolean hideActive = MessageFilterHooks.isRuntimeActive(st) && st.displayMode == MessageFilterConfig.MODE_HIDE;
+        boolean filterHideActive = MessageFilterHooks.isRuntimeActive(st) && st.displayMode == MessageFilterConfig.MODE_HIDE;
+        boolean hideActive = filterHideActive || LocalHiddenMessagesStore.count() > 0;
         int cfgVer = MessageFilterConfig.getVersion();
         int mode = st != null ? st.displayMode : MessageFilterConfig.MODE_COMPACT;
         int revEpoch = MessageFilterHooks.getRevealEpoch();
+        int hiddenVer = LocalHiddenMessagesStore.getVersion();
         boolean rulesChanged = force
                 || (state.lastConfigVersion != cfgVer)
                 || (state.lastDisplayMode != mode)
-                || (state.lastRevealEpoch != revEpoch);
+                || (state.lastRevealEpoch != revEpoch)
+                || (state.lastHiddenVersion != hiddenVer);
 
         int extFlags = computeExtensionRebindFlags(st);
         int prevExtFlags = getRecordedExtensionRebindFlags(chatActivity);
@@ -264,6 +271,7 @@ final class MessageFilterFeedController {
             state.lastConfigVersion = cfgVer;
             state.lastDisplayMode = mode;
             state.lastRevealEpoch = revEpoch;
+            state.lastHiddenVersion = hiddenVer;
             recordExtensionRebindFlags(chatActivity, extFlags);
             if (extNeedsRebind) {
                 IN_FEED_RECONCILE.set(Boolean.TRUE);
@@ -298,6 +306,7 @@ final class MessageFilterFeedController {
                     state.lastConfigVersion = cfgVer;
                     state.lastDisplayMode = mode;
                     state.lastRevealEpoch = revEpoch;
+                    state.lastHiddenVersion = hiddenVer;
                     recordExtensionRebindFlags(chatActivity, extFlags);
                     return;
                 }
@@ -315,7 +324,7 @@ final class MessageFilterFeedController {
 
                     ChatFeedPruner.ItemInspector<Object> inspector = createFeedInspector(metaCache);
                     ChatFeedPruner.HidePredicate<Object> predicate = item ->
-                            shouldHideFeedMessage(item, metaCache, albumSiblings, albumDecisionCache);
+                            shouldHideFeedMessage(item, metaCache, albumSiblings, albumDecisionCache, filterHideActive);
 
                     result = ChatFeedPruner.applyHideView(
                             msgs, state, inspector, predicate, rulesChanged, hasFullRaw,
@@ -344,6 +353,7 @@ final class MessageFilterFeedController {
             state.lastConfigVersion = cfgVer;
             state.lastDisplayMode = mode;
             state.lastRevealEpoch = revEpoch;
+            state.lastHiddenVersion = hiddenVer;
             recordExtensionRebindFlags(chatActivity, extFlags);
 
             if (result.needsAdapterSync || endReachedChanged || extNeedsRebind) {
@@ -430,7 +440,8 @@ final class MessageFilterFeedController {
             Object rawMsgObj,
             IdentityHashMap<Object, MessageSnapshotExtractor.FeedItemMeta> metaCache,
             Map<Long, List<Object>> albumSiblings,
-            Map<Long, Boolean> albumDecisionCache) {
+            Map<Long, Boolean> albumDecisionCache,
+            boolean filterHideActive) {
         MessageSnapshotExtractor.FeedItemMeta meta = metaCache.get(rawMsgObj);
         if (meta == null) {
             meta = MessageSnapshotExtractor.extractFeedItemMeta(rawMsgObj);
@@ -450,7 +461,7 @@ final class MessageFilterFeedController {
                     UserConfig.getSelectedAccount(),
                     snap.dialogId, snap.messageId)) {
                 hide = true;
-            } else if (MessageFilterEngine.evaluateCachedForChatView(snap).isMatched()) {
+            } else if (filterHideActive && MessageFilterEngine.evaluateCachedForChatView(snap).isMatched()) {
                 hide = !MessageFilterHooks.isMessageOrAlbumRevealed(snap, siblings);
             }
         }

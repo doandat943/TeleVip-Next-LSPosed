@@ -65,7 +65,7 @@ public class MessageStorage {
     }
 
     public static Looper makeLooper(String str) {
-        HandlerThread handlerThread = new HandlerThread("TeleVipNext - " + str, Process.THREAD_PRIORITY_DISPLAY);
+        HandlerThread handlerThread = new HandlerThread("TeleVipNext - " + str, Process.THREAD_PRIORITY_BACKGROUND);
         handlerThread.start();
         return handlerThread.getLooper();
     }

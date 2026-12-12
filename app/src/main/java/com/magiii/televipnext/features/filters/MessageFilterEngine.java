@@ -127,13 +127,15 @@ public final class MessageFilterEngine {
         }
     }
 
+    private static final int MAX_HAYSTACK_CHARS = 32_768;
+
     private static final class CompiledTerm {
         final String literal;
-        final Pattern wildcardPattern;
+        final String globPattern;
 
-        CompiledTerm(String literal, Pattern wildcardPattern) {
+        CompiledTerm(String literal, String globPattern) {
             this.literal = literal;
-            this.wildcardPattern = wildcardPattern;
+            this.globPattern = globPattern;
         }
     }
 
@@ -553,14 +555,52 @@ public final class MessageFilterEngine {
     }
 
     private static boolean containsAnyTerm(String normHaystack, List<CompiledTerm> terms) {
+        String bounded = normHaystack.length() > MAX_HAYSTACK_CHARS
+                ? normHaystack.substring(0, MAX_HAYSTACK_CHARS) : normHaystack;
         for (CompiledTerm term : terms) {
-            if (term.wildcardPattern != null) {
-                if (term.wildcardPattern.matcher(normHaystack).find()) {
+            if (term.globPattern != null) {
+                if (matchesGlobSubstring(bounded, term.globPattern)) {
                     return true;
                 }
-            } else if (term.literal != null && !term.literal.isEmpty() && normHaystack.contains(term.literal)) {
+            } else if (term.literal != null && !term.literal.isEmpty() && bounded.contains(term.literal)) {
                 return true;
             }
+        }
+        return false;
+    }
+
+    /**
+     * Linear-time non-backtracking substring glob matcher supporting {@code *} (0+ any chars) and
+     * {@code ?} (1 any char). Immune to ReDoS regardless of consecutive wildcards.
+     */
+    private static boolean matchesGlobSubstring(String text, String pattern) {
+        int n = text.length();
+        int m = pattern.length();
+        if (m == 0) return true;
+        for (int start = 0; start <= n; start++) {
+            int ti = start;
+            int pi = 0;
+            int starIdx = -1;
+            int matchIdx = start;
+            while (pi < m) {
+                char pc = pattern.charAt(pi);
+                if (pc == '*') {
+                    starIdx = pi++;
+                    matchIdx = ti;
+                } else if (ti < n && (pc == '?' || text.charAt(ti) == pc)) {
+                    ti++;
+                    pi++;
+                } else if (starIdx >= 0 && matchIdx < n) {
+                    pi = starIdx + 1;
+                    ti = ++matchIdx;
+                } else {
+                    break;
+                }
+            }
+            while (pi < m && pattern.charAt(pi) == '*') {
+                pi++;
+            }
+            if (pi == m) return true;
         }
         return false;
     }
@@ -651,7 +691,7 @@ public final class MessageFilterEngine {
             if (t.isEmpty()) continue;
             String normalized = caseSensitive ? t : t.toLowerCase(Locale.US);
             if (normalized.indexOf('*') >= 0 || normalized.indexOf('?') >= 0) {
-                terms.add(new CompiledTerm(normalized, compileGlobPattern(normalized, caseSensitive)));
+                terms.add(new CompiledTerm(normalized, normalizeGlob(normalized)));
             } else {
                 terms.add(new CompiledTerm(normalized, null));
             }
@@ -659,31 +699,15 @@ public final class MessageFilterEngine {
         return terms;
     }
 
-    private static Pattern compileGlobPattern(String term, boolean caseSensitive) {
-        StringBuilder regex = new StringBuilder();
-        StringBuilder literalRun = new StringBuilder();
+    private static String normalizeGlob(String term) {
+        StringBuilder sb = new StringBuilder(term.length());
         for (int i = 0; i < term.length(); i++) {
             char c = term.charAt(i);
-            if (c == '*' || c == '?') {
-                if (literalRun.length() > 0) {
-                    regex.append(Pattern.quote(literalRun.toString()));
-                    literalRun.setLength(0);
-                }
-                if (c == '*') {
-                    if (i > 0 && term.charAt(i - 1) == '*') continue;
-                    regex.append(".*");
-                } else {
-                    regex.append('.');
-                }
-            } else {
-                literalRun.append(c);
+            if (c == '*' && sb.length() > 0 && sb.charAt(sb.length() - 1) == '*') {
+                continue;
             }
+            sb.append(c);
         }
-        if (literalRun.length() > 0) {
-            regex.append(Pattern.quote(literalRun.toString()));
-        }
-        int flags = Pattern.UNICODE_CASE | Pattern.DOTALL
-                | (caseSensitive ? 0 : Pattern.CASE_INSENSITIVE);
-        return Pattern.compile(regex.toString(), flags);
+        return sb.toString();
     }
 }

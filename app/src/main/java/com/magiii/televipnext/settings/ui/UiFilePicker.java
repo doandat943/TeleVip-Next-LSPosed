@@ -12,6 +12,7 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.HashSet;
@@ -33,6 +34,7 @@ public final class UiFilePicker {
     private static final Set<Method> HOOKED_ACTIVITY_RESULT_METHODS =
             Collections.synchronizedSet(new HashSet<>());
     private static volatile Callback pendingCallback;
+    private static volatile WeakReference<Activity> pendingActivityRef;
 
     private UiFilePicker() {}
 
@@ -47,6 +49,7 @@ public final class UiFilePicker {
             Callback callback) {
         if (activity == null || activity.isFinishing() || callback == null) return;
         ensureActivityResultHook(activity);
+        pendingActivityRef = new WeakReference<>(activity);
         pendingCallback = callback;
 
         String mime = (primaryMime != null && !primaryMime.isEmpty()) ? primaryMime : "*/*";
@@ -69,6 +72,7 @@ public final class UiFilePicker {
             activity.startActivityForResult(fallback, REQ_OPEN_DOCUMENT);
         } catch (Throwable t) {
             pendingCallback = null;
+            pendingActivityRef = null;
             Logger.e(t);
             Toast.makeText(activity, Translator.get(Keys.DeletedImportFailed), Toast.LENGTH_SHORT).show();
         }
@@ -76,6 +80,7 @@ public final class UiFilePicker {
 
     public static void clearPendingCallback() {
         pendingCallback = null;
+        pendingActivityRef = null;
     }
 
     private static void ensureActivityResultHook(Activity activity) {
@@ -96,9 +101,22 @@ public final class UiFilePicker {
                 int reqCode = (Integer) param.args[0];
                 if (reqCode != REQ_OPEN_DOCUMENT) return;
 
+                WeakReference<Activity> ref = pendingActivityRef;
+                Activity origin = ref != null ? ref.get() : null;
+                if (origin == null || origin.isFinishing() || origin.isDestroyed()) {
+                    pendingCallback = null;
+                    pendingActivityRef = null;
+                    param.setResult(null);
+                    return;
+                }
+                if (param.thisObject != origin) {
+                    return;
+                }
+
                 param.setResult(null);
                 Callback cb = pendingCallback;
                 pendingCallback = null;
+                pendingActivityRef = null;
                 if (cb == null) return;
                 int resultCode = (param.args[1] instanceof Integer)
                         ? (Integer) param.args[1] : Activity.RESULT_CANCELED;

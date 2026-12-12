@@ -261,7 +261,7 @@ public class Translator {
         String text = getOrDefault(key, key);
         if (args != null && args.length > 0 && text != null) {
             try {
-                return String.format(text, args);
+                return String.format(Locale.getDefault(), text, args);
             } catch (IllegalFormatException e) {
                 Logger.e(e);
             }

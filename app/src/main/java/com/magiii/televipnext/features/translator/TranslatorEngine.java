@@ -530,19 +530,53 @@ public final class TranslatorEngine {
     // 2. Microsoft Bing Translator (cached web session + ttranslatev3)
     // -------------------------------------------------------------------------
 
+    private static final int BING_MAX_CHUNK_CHARS = 900;
+
     private static List<String> translateBing(List<String> texts, String toLang) throws Exception {
         BingSession session = acquireBingSession(null);
         List<String> out = new ArrayList<>(texts.size());
         for (String t : texts) {
-            try {
-                out.add(callBingSingle(session, t, toLang));
-            } catch (Exception firstErr) {
-                // Token may have expired early; coalesce refresh under lock and retry once
-                session = acquireBingSession(session);
-                out.add(callBingSingle(session, t, toLang));
+            if (t == null || t.length() <= BING_MAX_CHUNK_CHARS) {
+                try {
+                    out.add(callBingSingle(session, t, toLang));
+                } catch (Exception firstErr) {
+                    session = acquireBingSession(session);
+                    out.add(callBingSingle(session, t, toLang));
+                }
+            } else {
+                StringBuilder joined = new StringBuilder(t.length() + 16);
+                for (String chunk : splitTextChunks(t, BING_MAX_CHUNK_CHARS)) {
+                    try {
+                        joined.append(callBingSingle(session, chunk, toLang));
+                    } catch (Exception firstErr) {
+                        session = acquireBingSession(session);
+                        joined.append(callBingSingle(session, chunk, toLang));
+                    }
+                }
+                out.add(joined.toString());
             }
         }
         return out;
+    }
+
+    private static List<String> splitTextChunks(String text, int maxChars) {
+        List<String> chunks = new ArrayList<>();
+        int start = 0;
+        int len = text.length();
+        while (start < len) {
+            if (start + maxChars >= len) {
+                chunks.add(text.substring(start));
+                break;
+            }
+            int limit = start + maxChars;
+            int split = text.lastIndexOf('\n', limit);
+            if (split <= start) split = text.lastIndexOf(' ', limit);
+            if (split <= start) split = limit;
+            else split += 1; // keep delimiter attached cleanly
+            chunks.add(text.substring(start, split));
+            start = split;
+        }
+        return chunks;
     }
 
     private static BingSession acquireBingSession(BingSession failedSession) throws Exception {

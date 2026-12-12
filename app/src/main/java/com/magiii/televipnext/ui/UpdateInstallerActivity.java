@@ -192,6 +192,9 @@ public class UpdateInstallerActivity extends Activity {
     @Override
     protected void onDestroy() {
         dismissProgressDialog();
+        if (!waitingUnknownSourcesPerm && !installLaunched) {
+            abandonActiveSessionQuietly();
+        }
         Call call = activeCall;
         if (call != null) {
             call.cancel();

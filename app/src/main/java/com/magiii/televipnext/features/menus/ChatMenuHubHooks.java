@@ -5,6 +5,8 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
 
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
@@ -50,6 +52,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -313,6 +316,16 @@ public final class ChatMenuHubHooks {
         ACTION_BY_MENU_ID = Collections.unmodifiableMap(byMenuId);
     }
 
+    private static final class LiveSubItemEntry {
+        final Object subItem;
+        String lastLabel;
+
+        LiveSubItemEntry(Object subItem, String lastLabel) {
+            this.subItem = subItem;
+            this.lastLabel = lastLabel;
+        }
+    }
+
     private static volatile boolean initialized = false;
     private static final Set<Class<?>> HOOKED_CLICK_CLASSES =
             Collections.synchronizedSet(new HashSet<>());
@@ -320,8 +333,12 @@ public final class ChatMenuHubHooks {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, Set<Integer>> CHAT_INJECTED_IDS =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<Object, Map<Integer, View>> CHAT_LIVE_SUBITEMS =
+    private static final Map<Object, Map<Integer, LiveSubItemEntry>> CHAT_LIVE_SUBITEMS =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ConcurrentHashMap<Class<?>, Field> SUBITEM_TEXT_FIELDS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Field> SUBITEM_VIEW_FIELDS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Method> VIEW_SETTEXT_METHODS = new ConcurrentHashMap<>();
+    private static final Set<Class<?>> VIEW_SETTEXT_SCANNED = ConcurrentHashMap.newKeySet();
 
     private ChatMenuHubHooks() {}
 
@@ -365,34 +382,36 @@ public final class ChatMenuHubHooks {
                         MenuHubConfig.RoutingResult routing = resolveRoutingForContext(ctx);
 
                         Set<Integer> injectedIds = new HashSet<>();
-                        Map<Integer, View> liveViews = new LinkedHashMap<>();
+                        Map<Integer, LiveSubItemEntry> liveEntries = new LinkedHashMap<>();
 
                         for (String directId : routing.directIds) {
                             ChatMenuAction action = ACTION_BY_ID.get(directId);
                             if (action == null) continue;
                             int iconRes = resolveActionIcon(action.resolveIconNames(ctx));
+                            String label = action.resolveLabel(ctx);
                             Object sub = headerItem.lazilyAddSubItemWithResult(
-                                    action.menuId, iconRes, action.resolveLabel(ctx));
+                                    action.menuId, iconRes, label);
                             injectedIds.add(action.menuId);
-                            if (sub instanceof View) {
-                                liveViews.put(action.menuId, (View) sub);
+                            if (sub != null) {
+                                liveEntries.put(action.menuId, new LiveSubItemEntry(sub, label));
                             }
                         }
 
                         if (routing.showHubEntry) {
                             int hubIcon = resolveActionIcon(new String[]{"msg_list", "msg_settings", "msg_info"});
+                            String hubLabel = Translator.get(Keys.MenuHubChatTools);
                             Object hubSub = headerItem.lazilyAddSubItemWithResult(
-                                    ID_CHAT_MENU_HUB, hubIcon, Translator.get(Keys.MenuHubChatTools));
-                            if (hubSub instanceof View) {
-                                liveViews.put(ID_CHAT_MENU_HUB, (View) hubSub);
+                                    ID_CHAT_MENU_HUB, hubIcon, hubLabel);
+                            if (hubSub != null) {
+                                liveEntries.put(ID_CHAT_MENU_HUB, new LiveSubItemEntry(hubSub, hubLabel));
                             }
                         }
 
                         if (!injectedIds.isEmpty()) {
                             CHAT_INJECTED_IDS.put(param.thisObject, injectedIds);
                         }
-                        if (!liveViews.isEmpty()) {
-                            CHAT_LIVE_SUBITEMS.put(param.thisObject, liveViews);
+                        if (!liveEntries.isEmpty()) {
+                            CHAT_LIVE_SUBITEMS.put(param.thisObject, liveEntries);
                         }
 
                         if (!routing.directIds.isEmpty() || routing.showHubEntry) {
@@ -447,11 +466,14 @@ public final class ChatMenuHubHooks {
             ActionBarMenuItem headerItem = ctx.chat.getHeaderItem();
             if (headerItem == null || headerItem.getActionBarMenuItem() == null) return;
 
-            Map<Integer, View> liveViews = CHAT_LIVE_SUBITEMS.get(ctx.chatActivityObj);
-            if (liveViews != null) {
-                View existing = liveViews.get(action.menuId);
+            Map<Integer, LiveSubItemEntry> liveEntries = CHAT_LIVE_SUBITEMS.get(ctx.chatActivityObj);
+            if (liveEntries != null) {
+                LiveSubItemEntry existing = liveEntries.get(action.menuId);
                 if (existing != null) {
-                    existing.setVisibility(nowPinned ? View.VISIBLE : View.GONE);
+                    if (nowPinned) {
+                        updateSubItemLabel(existing, action.resolveLabel(ctx));
+                    }
+                    setSubItemVisibility(headerItem, action.menuId, existing.subItem, nowPinned);
                     return;
                 }
             }
@@ -462,23 +484,191 @@ public final class ChatMenuHubHooks {
                     return;
                 }
                 int iconRes = resolveActionIcon(action.resolveIconNames(ctx));
+                String label = action.resolveLabel(ctx);
                 Object added = headerItem.addSubItemWithResult(
-                        action.menuId, iconRes, action.resolveLabel(ctx));
+                        action.menuId, iconRes, label);
                 if (injectedIds == null) {
                     injectedIds = new HashSet<>();
                     CHAT_INJECTED_IDS.put(ctx.chatActivityObj, injectedIds);
                 }
                 injectedIds.add(action.menuId);
-                if (added instanceof View) {
-                    if (liveViews == null) {
-                        liveViews = new LinkedHashMap<>();
-                        CHAT_LIVE_SUBITEMS.put(ctx.chatActivityObj, liveViews);
+                if (added != null) {
+                    if (liveEntries == null) {
+                        liveEntries = new LinkedHashMap<>();
+                        CHAT_LIVE_SUBITEMS.put(ctx.chatActivityObj, liveEntries);
                     }
-                    liveViews.put(action.menuId, (View) added);
+                    liveEntries.put(action.menuId, new LiveSubItemEntry(added, label));
                 }
             }
         } catch (Throwable t) {
             Logger.e(t);
+        }
+    }
+
+    private static void refreshLiveSubItems(ChatMenuContext ctx) {
+        if (ctx == null || ctx.chatActivityObj == null) return;
+        Map<Integer, LiveSubItemEntry> liveEntries = CHAT_LIVE_SUBITEMS.get(ctx.chatActivityObj);
+        if (liveEntries == null || liveEntries.isEmpty()) return;
+        for (Map.Entry<Integer, LiveSubItemEntry> e : liveEntries.entrySet()) {
+            int menuId = e.getKey();
+            if (menuId == ID_CHAT_MENU_HUB) continue;
+            ChatMenuAction action = ACTION_BY_MENU_ID.get(menuId);
+            if (action != null) {
+                updateSubItemLabel(e.getValue(), action.resolveLabel(ctx));
+            }
+        }
+    }
+
+    private static void updateSubItemLabel(LiveSubItemEntry entry, String newLabel) {
+        if (entry == null || entry.subItem == null || newLabel == null || newLabel.equals(entry.lastLabel)) {
+            return;
+        }
+        try {
+            Object sub = entry.subItem;
+            if (sub instanceof View) {
+                applyTextToSubItemView((View) sub, entry.lastLabel, newLabel);
+            } else {
+                Field textField = findSubItemTextField(sub.getClass(), sub, entry.lastLabel);
+                if (textField != null) {
+                    textField.set(sub, newLabel);
+                }
+                View materialized = getMaterializedSubItemView(sub);
+                if (materialized != null) {
+                    applyTextToSubItemView(materialized, entry.lastLabel, newLabel);
+                }
+            }
+            entry.lastLabel = newLabel;
+        } catch (Throwable ignored) {}
+    }
+
+    private static void setSubItemVisibility(
+            ActionBarMenuItem headerItem, int menuId, Object subItem, boolean visible) {
+        if (subItem == null) return;
+        int vis = visible ? View.VISIBLE : View.GONE;
+        try {
+            if (subItem instanceof View) {
+                ((View) subItem).setVisibility(vis);
+                return;
+            }
+            Object rawHeader = headerItem != null ? headerItem.getActionBarMenuItem() : null;
+            if (rawHeader != null) {
+                String toggleName = visible ? "showSubItem" : "hideSubItem";
+                Method m = ReflectHelper.findMethodExactIfExists(rawHeader.getClass(), toggleName, int.class);
+                if (m != null) {
+                    m.setAccessible(true);
+                    m.invoke(rawHeader, menuId);
+                }
+            }
+            Method setVis = ReflectHelper.findMethodExactIfExists(subItem.getClass(), "setVisibility", int.class);
+            if (setVis != null) {
+                setVis.setAccessible(true);
+                setVis.invoke(subItem, vis);
+            }
+            View materialized = getMaterializedSubItemView(subItem);
+            if (materialized != null) {
+                materialized.setVisibility(vis);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void applyTextToSubItemView(View view, String previousLabel, String newLabel) {
+        if (view == null) return;
+        Class<?> cls = view.getClass();
+        Method setTextM = VIEW_SETTEXT_METHODS.get(cls);
+        if (setTextM == null && VIEW_SETTEXT_SCANNED.add(cls)) {
+            Method found = ReflectHelper.findMethodInHierarchy(cls, "setText", CharSequence.class);
+            if (found != null) {
+                found.setAccessible(true);
+                VIEW_SETTEXT_METHODS.put(cls, found);
+                setTextM = found;
+            }
+        }
+        if (setTextM != null) {
+            try {
+                setTextM.invoke(view, newLabel);
+                return;
+            } catch (Throwable ignored) {}
+        }
+        TextView tv = findSubItemTextView(view, previousLabel);
+        if (tv != null) {
+            tv.setText(newLabel);
+        }
+    }
+
+    private static TextView findSubItemTextView(View view, String previousLabel) {
+        if (view instanceof TextView) {
+            return (TextView) view;
+        }
+        if (!(view instanceof ViewGroup)) return null;
+        ViewGroup vg = (ViewGroup) view;
+        TextView first = null;
+        for (int i = 0; i < vg.getChildCount(); i++) {
+            TextView child = findSubItemTextView(vg.getChildAt(i), previousLabel);
+            if (child == null) continue;
+            if (previousLabel != null && previousLabel.contentEquals(child.getText())) {
+                return child;
+            }
+            if (first == null) first = child;
+        }
+        return first;
+    }
+
+    private static Field findSubItemTextField(Class<?> cls, Object instance, String previousLabel) {
+        Field cached = SUBITEM_TEXT_FIELDS.get(cls);
+        if (cached != null) return cached;
+        Field exact = ReflectHelper.findFieldIfExists(cls, "text");
+        if (exact != null && !Modifier.isStatic(exact.getModifiers())
+                && CharSequence.class.isAssignableFrom(exact.getType())) {
+            exact.setAccessible(true);
+            SUBITEM_TEXT_FIELDS.put(cls, exact);
+            return exact;
+        }
+        Field firstCharSeq = null;
+        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                if (!CharSequence.class.isAssignableFrom(f.getType())) continue;
+                f.setAccessible(true);
+                try {
+                    Object cur = f.get(instance);
+                    if (previousLabel != null && cur instanceof CharSequence
+                            && previousLabel.contentEquals((CharSequence) cur)) {
+                        SUBITEM_TEXT_FIELDS.put(cls, f);
+                        return f;
+                    }
+                } catch (Throwable ignored) {}
+                if (firstCharSeq == null) firstCharSeq = f;
+            }
+        }
+        if (firstCharSeq != null) {
+            SUBITEM_TEXT_FIELDS.put(cls, firstCharSeq);
+        }
+        return firstCharSeq;
+    }
+
+    private static View getMaterializedSubItemView(Object subItem) {
+        if (subItem == null) return null;
+        Class<?> cls = subItem.getClass();
+        Field f = SUBITEM_VIEW_FIELDS.get(cls);
+        if (f == null) {
+            for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field cand : c.getDeclaredFields()) {
+                    if (Modifier.isStatic(cand.getModifiers())) continue;
+                    if (!View.class.isAssignableFrom(cand.getType())) continue;
+                    cand.setAccessible(true);
+                    f = cand;
+                    SUBITEM_VIEW_FIELDS.put(cls, f);
+                    break;
+                }
+                if (f != null) break;
+            }
+        }
+        if (f == null) return null;
+        try {
+            Object v = f.get(subItem);
+            return v instanceof View ? (View) v : null;
+        } catch (Throwable ignored) {
+            return null;
         }
     }
 
@@ -526,6 +716,7 @@ public final class ChatMenuHubHooks {
                             MainHandlerHolder.INSTANCE.post(() -> {
                                 try {
                                     action.executor.accept(ctx);
+                                    refreshLiveSubItems(ctx);
                                 } catch (Throwable t) {
                                     Logger.e(t);
                                 }

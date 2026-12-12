@@ -101,7 +101,10 @@ public final class AiComposerCopilotHooks {
                     long peerId = readMappedLong(sendParams, "SendMessageParams", "peer", 0L);
                     int account = MessagesStorage.resolveAccountFromController(param.thisObject);
                     if (account < 0) account = UserConfig.getSelectedAccount();
-                    if (AiPrivacyGuard.isDialogBlocked(account, peerId)) return;
+                    if (com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlockedForModel(
+                            account, peerId, com.magiii.televipnext.features.ai.core.AiTaskSlot.AUDIO_STT, true)) {
+                        return;
+                    }
 
                     Object document = readMappedObject(sendParams, "SendMessageParams", "document");
                     if (document != null && isOutgoingVoiceDocument(document)) {

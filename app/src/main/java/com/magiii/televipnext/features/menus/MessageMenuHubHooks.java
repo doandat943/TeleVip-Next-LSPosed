@@ -399,22 +399,33 @@ public final class MessageMenuHubHooks {
                         }
                         if (items == null) return;
 
+                        final int itemCount = items.size();
+                        List<ArrayList<Integer>> alignedIntLists = new ArrayList<>();
                         for (ArrayList<Integer> intList : intLists) {
+                            if (intList.size() == itemCount) {
+                                alignedIntLists.add(intList);
+                            }
+                        }
+
+                        for (ArrayList<Integer> intList : alignedIntLists) {
                             if (hasResourceId(intList)) {
-                                icons = intList;
+                                if (icons == null) icons = intList;
                             } else if (options == null) {
                                 options = intList;
                             }
                         }
                         if (options == null) {
-                            for (ArrayList<Integer> intList : intLists) {
+                            for (ArrayList<Integer> intList : alignedIntLists) {
                                 if (intList != icons) {
                                     options = intList;
                                     break;
                                 }
                             }
                         }
-                        if (options == null) return;
+                        if (options == null || options.size() != itemCount) return;
+                        if (icons != null && (icons == options || icons.size() != itemCount)) {
+                            icons = null;
+                        }
 
                         // Always prune hidden native Telegram options first (even if TeleVip pack is off)
                         if (!msgCfg.hiddenNativeOptionIds.isEmpty()) {
@@ -447,7 +458,7 @@ public final class MessageMenuHubHooks {
                         if (routing.showHubEntry && !options.contains(OPTION_MESSAGE_MENU_HUB)) {
                             items.add(Translator.get(Keys.MenuHubMessageActions));
                             options.add(OPTION_MESSAGE_MENU_HUB);
-                            if (icons != null) {
+                            if (icons != null && icons.size() == items.size() - 1) {
                                 int hubIcon = SettingsIconResolver.resolveDrawableId(
                                         "msg_list", "msg_settings", "msg_info");
                                 if (hubIcon == 0) hubIcon = fallbackIconFromList(icons);
@@ -592,7 +603,7 @@ public final class MessageMenuHubHooks {
             items.add(label);
         }
         options.add(action.optionId);
-        if (icons != null) {
+        if (icons != null && icons.size() == items.size() - 1) {
             int iconRes = action.iconNames != null
                     ? SettingsIconResolver.resolveDrawableId(action.iconNames)
                     : 0;

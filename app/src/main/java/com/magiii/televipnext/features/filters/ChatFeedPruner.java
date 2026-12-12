@@ -91,6 +91,7 @@ public final class ChatFeedPruner {
         public int lastConfigVersion = -1;
         public int lastDisplayMode = -1;
         public int lastRevealEpoch = -1;
+        public int lastHiddenVersion = -1;
 
         public boolean isPrunedActive() {
             return prunedActive && rawFullSnapshot != null;

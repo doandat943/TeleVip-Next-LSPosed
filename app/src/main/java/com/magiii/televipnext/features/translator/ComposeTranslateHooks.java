@@ -558,6 +558,144 @@ public final class ComposeTranslateHooks {
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final Set<ViewGroup> WATCHED_PRE_DRAW_PARENTS =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static final Map<ViewGroup, ComposerBinding> COMPOSER_BINDINGS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<EditText, ViewGroup> EDIT_TO_PARENT =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
+    private static final class ComposerBinding {
+        volatile int account;
+        volatile long dialogId;
+        volatile WeakReference<Object> chatFragRef;
+        final TextView btn;
+        final EditText et;
+        final ViewGroup parent;
+        final AtomicBoolean pendingSync = new AtomicBoolean(false);
+        final int btnW;
+        final int btnH;
+        final int fallbackBottomMargin;
+        final int maxRowHeightPx;
+        final int textGapPx;
+        final int idleGapPx;
+        final Runnable syncLayout;
+
+        ComposerBinding(
+                Object chatFrag,
+                int account,
+                long dialogId,
+                TextView btn,
+                EditText et,
+                ViewGroup parent,
+                int btnW,
+                int btnH,
+                int fallbackBottomMargin,
+                int maxRowHeightPx,
+                int textGapPx,
+                int idleGapPx) {
+            this.chatFragRef = new WeakReference<>(chatFrag);
+            this.account = account;
+            this.dialogId = dialogId;
+            this.btn = btn;
+            this.et = et;
+            this.parent = parent;
+            this.btnW = btnW;
+            this.btnH = btnH;
+            this.fallbackBottomMargin = fallbackBottomMargin;
+            this.maxRowHeightPx = maxRowHeightPx;
+            this.textGapPx = textGapPx;
+            this.idleGapPx = idleGapPx;
+            this.syncLayout = this::performSyncLayout;
+        }
+
+        private void performSyncLayout() {
+            pendingSync.set(false);
+            boolean allowed = TranslatorHooks.isFeatureEnabled()
+                    && TranslatorConfig.getState().showComposeTranslateButton
+                    && TranslatorHooks.preparePrivacySafeState(
+                            account, dialogId, TranslatorConfig.getMutableCopy()) != null;
+            boolean show = allowed
+                    && et.getText() != null
+                    && !et.getText().toString().trim().isEmpty();
+            int targetVis = show ? View.VISIBLE : View.GONE;
+            if (btn.getVisibility() != targetVis) {
+                btn.setVisibility(targetVis);
+            }
+            if (parent instanceof FrameLayout && btn.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+                FrameLayout.LayoutParams btnLp = (FrameLayout.LayoutParams) btn.getLayoutParams();
+                int[] want = computeDesiredBtnMargins(
+                        parent, et, btn, btnH, fallbackBottomMargin, idleGapPx, maxRowHeightPx);
+                int desiredMarginEnd = want[0];
+                int desiredBottomMargin = want[1];
+                if (btnLp.getMarginEnd() != desiredMarginEnd || btnLp.bottomMargin != desiredBottomMargin) {
+                    btnLp.setMarginEnd(desiredMarginEnd);
+                    btnLp.bottomMargin = desiredBottomMargin;
+                    btn.setLayoutParams(btnLp);
+                }
+
+                int currentPadEnd = et.getPaddingEnd();
+                Integer lastApplied = LAST_APPLIED_PAD_END.get(et);
+                if (lastApplied == null || lastApplied != currentPadEnd) {
+                    BASE_EDIT_TEXT_PAD_END.put(et, currentPadEnd);
+                }
+                Integer savedPad = BASE_EDIT_TEXT_PAD_END.get(et);
+                int basePadEnd = savedPad != null ? savedPad : currentPadEnd;
+
+                boolean rtl = parent.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+                int etEdgeGapPx;
+                if (et.getWidth() > 0 && parent.getWidth() > 0) {
+                    etEdgeGapPx = !rtl
+                            ? Math.max(0, parent.getWidth() - et.getRight())
+                            : Math.max(0, et.getLeft());
+                } else {
+                    ViewGroup.LayoutParams rawEtLp = et.getLayoutParams();
+                    if (rawEtLp instanceof ViewGroup.MarginLayoutParams) {
+                        ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) rawEtLp;
+                        etEdgeGapPx = Math.max(0, mlp.isMarginRelative()
+                                ? mlp.getMarginEnd()
+                                : (rtl ? mlp.leftMargin : mlp.rightMargin));
+                    } else {
+                        etEdgeGapPx = 0;
+                    }
+                }
+
+                int desiredPadEnd = computeEditTextPaddingEnd(
+                        basePadEnd, etEdgeGapPx, desiredMarginEnd, btnW, textGapPx, show);
+                if (show) {
+                    if (currentPadEnd != desiredPadEnd) {
+                        et.setPaddingRelative(
+                                et.getPaddingStart(), et.getPaddingTop(), desiredPadEnd, et.getPaddingBottom());
+                    }
+                    LAST_APPLIED_PAD_END.put(et, desiredPadEnd);
+                } else {
+                    if (lastApplied != null && currentPadEnd == lastApplied && currentPadEnd != basePadEnd) {
+                        et.setPaddingRelative(
+                                et.getPaddingStart(), et.getPaddingTop(), basePadEnd, et.getPaddingBottom());
+                    }
+                    LAST_APPLIED_PAD_END.remove(et);
+                }
+            }
+        }
+
+        void requestSync() {
+            if (pendingSync.compareAndSet(false, true)) {
+                parent.post(syncLayout);
+            }
+        }
+    }
+
+    private static final View.OnLayoutChangeListener SHARED_LAYOUT_LISTENER =
+            (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                if (left == oldLeft && top == oldTop && right == oldRight && bottom == oldBottom) {
+                    return;
+                }
+                ComposerBinding b = COMPOSER_BINDINGS.get(v);
+                if (b == null && v.getParent() instanceof ViewGroup) {
+                    b = COMPOSER_BINDINGS.get(v.getParent());
+                }
+                if (b != null) {
+                    b.requestSync();
+                }
+            };
 
     static int computeComposeButtonMarginEnd(int maxTrailingOccupiedPx, int idleGapPx) {
         return maxTrailingOccupiedPx > 0 ? maxTrailingOccupiedPx : Math.max(0, idleGapPx);
@@ -736,104 +874,47 @@ public final class ComposeTranslateHooks {
             }
         }
 
-        final AtomicBoolean pendingSync = new AtomicBoolean(false);
-        final Runnable syncLayout = () -> {
-            pendingSync.set(false);
-            boolean show = TranslatorHooks.isFeatureEnabled()
-                    && TranslatorConfig.getState().showComposeTranslateButton
-                    && et.getText() != null
-                    && !et.getText().toString().trim().isEmpty();
-            int targetVis = show ? View.VISIBLE : View.GONE;
-            if (btn.getVisibility() != targetVis) {
-                btn.setVisibility(targetVis);
-            }
-            if (parent instanceof FrameLayout && btn.getLayoutParams() instanceof FrameLayout.LayoutParams) {
-                FrameLayout.LayoutParams btnLp = (FrameLayout.LayoutParams) btn.getLayoutParams();
-                int[] want = computeDesiredBtnMargins(
-                        parent, et, btn, btnH, fallbackBottomMargin, idleGapPx, maxRowHeightPx);
-                int desiredMarginEnd = want[0];
-                int desiredBottomMargin = want[1];
-                if (btnLp.getMarginEnd() != desiredMarginEnd || btnLp.bottomMargin != desiredBottomMargin) {
-                    btnLp.setMarginEnd(desiredMarginEnd);
-                    btnLp.bottomMargin = desiredBottomMargin;
-                    btn.setLayoutParams(btnLp);
-                }
-
-                int currentPadEnd = et.getPaddingEnd();
-                Integer lastApplied = LAST_APPLIED_PAD_END.get(et);
-                if (lastApplied == null || lastApplied != currentPadEnd) {
-                    BASE_EDIT_TEXT_PAD_END.put(et, currentPadEnd);
-                }
-                Integer savedPad = BASE_EDIT_TEXT_PAD_END.get(et);
-                int basePadEnd = savedPad != null ? savedPad : currentPadEnd;
-
-                boolean rtl = parent.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-                int etEdgeGapPx;
-                if (et.getWidth() > 0 && parent.getWidth() > 0) {
-                    etEdgeGapPx = !rtl
-                            ? Math.max(0, parent.getWidth() - et.getRight())
-                            : Math.max(0, et.getLeft());
-                } else {
-                    ViewGroup.LayoutParams rawEtLp = et.getLayoutParams();
-                    if (rawEtLp instanceof ViewGroup.MarginLayoutParams) {
-                        ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) rawEtLp;
-                        etEdgeGapPx = Math.max(0, mlp.isMarginRelative()
-                                ? mlp.getMarginEnd()
-                                : (rtl ? mlp.leftMargin : mlp.rightMargin));
-                    } else {
-                        etEdgeGapPx = 0;
-                    }
-                }
-
-                int desiredPadEnd = computeEditTextPaddingEnd(
-                        basePadEnd, etEdgeGapPx, desiredMarginEnd, btnW, textGapPx, show);
-                if (show) {
-                    if (currentPadEnd != desiredPadEnd) {
-                        et.setPaddingRelative(
-                                et.getPaddingStart(), et.getPaddingTop(), desiredPadEnd, et.getPaddingBottom());
-                    }
-                    LAST_APPLIED_PAD_END.put(et, desiredPadEnd);
-                } else {
-                    if (lastApplied != null && currentPadEnd == lastApplied && currentPadEnd != basePadEnd) {
-                        et.setPaddingRelative(
-                                et.getPaddingStart(), et.getPaddingTop(), basePadEnd, et.getPaddingBottom());
-                    }
-                    LAST_APPLIED_PAD_END.remove(et);
-                }
-            }
-        };
-        syncLayout.run();
-        if (pendingSync.compareAndSet(false, true)) {
-            parent.post(syncLayout);
+        ComposerBinding existingBinding = COMPOSER_BINDINGS.get(parent);
+        final ComposerBinding binding;
+        if (existingBinding != null && existingBinding.btn == btn && existingBinding.et == et) {
+            existingBinding.chatFragRef = new WeakReference<>(chatFrag);
+            existingBinding.account = account;
+            existingBinding.dialogId = dialogId;
+            binding = existingBinding;
+        } else {
+            binding = new ComposerBinding(
+                    chatFrag, account, dialogId, btn, et, parent,
+                    btnW, btnH, fallbackBottomMargin, maxRowHeightPx, textGapPx, idleGapPx);
+            COMPOSER_BINDINGS.put(parent, binding);
         }
+        EDIT_TO_PARENT.put(et, parent);
+
+        binding.syncLayout.run();
+        binding.requestSync();
 
         if (parent instanceof FrameLayout) {
-            View.OnLayoutChangeListener relayoutListener =
-                    (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-                        if ((left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom)
-                                && pendingSync.compareAndSet(false, true)) {
-                            parent.post(syncLayout);
-                        }
-                    };
             if (WATCHED_LAYOUT_VIEWS.add(parent)) {
-                parent.addOnLayoutChangeListener(relayoutListener);
+                parent.addOnLayoutChangeListener(SHARED_LAYOUT_LISTENER);
             }
             for (int i = 0; i < parent.getChildCount(); i++) {
                 View sibling = parent.getChildAt(i);
                 if (sibling != et && sibling != btn && WATCHED_LAYOUT_VIEWS.add(sibling)) {
-                    sibling.addOnLayoutChangeListener(relayoutListener);
+                    sibling.addOnLayoutChangeListener(SHARED_LAYOUT_LISTENER);
                 }
             }
             if (WATCHED_PRE_DRAW_PARENTS.add(parent)) {
+                final WeakReference<ViewGroup> parentRef = new WeakReference<>(parent);
                 parent.getViewTreeObserver().addOnPreDrawListener((ViewTreeObserver.OnPreDrawListener) () -> {
-                    if (btn.getVisibility() == View.VISIBLE
-                            && btn.getLayoutParams() instanceof FrameLayout.LayoutParams) {
-                        FrameLayout.LayoutParams btnLp = (FrameLayout.LayoutParams) btn.getLayoutParams();
+                    ViewGroup p = parentRef.get();
+                    ComposerBinding b = p != null ? COMPOSER_BINDINGS.get(p) : null;
+                    if (b != null
+                            && b.btn.getVisibility() == View.VISIBLE
+                            && b.btn.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+                        FrameLayout.LayoutParams btnLp = (FrameLayout.LayoutParams) b.btn.getLayoutParams();
                         int[] want = computeDesiredBtnMargins(
-                                parent, et, btn, btnH, fallbackBottomMargin, idleGapPx, maxRowHeightPx);
-                        if ((btnLp.getMarginEnd() != want[0] || btnLp.bottomMargin != want[1])
-                                && pendingSync.compareAndSet(false, true)) {
-                            parent.post(syncLayout);
+                                b.parent, b.et, b.btn, b.btnH, b.fallbackBottomMargin, b.idleGapPx, b.maxRowHeightPx);
+                        if (btnLp.getMarginEnd() != want[0] || btnLp.bottomMargin != want[1]) {
+                            b.requestSync();
                         }
                     }
                     return true;
@@ -844,8 +925,11 @@ public final class ComposeTranslateHooks {
         btn.setOnClickListener(v -> {
             btn.setEnabled(false);
             btn.setText("\u2026");
-            String targetLang = resolveEffectiveOutgoingLang(dialogId);
-            boolean started = translateDraftInPlace(chatFrag, et, account, dialogId, targetLang, null, () -> {
+            long activeDid = binding.dialogId;
+            int activeAcc = binding.account;
+            Object activeFrag = binding.chatFragRef.get();
+            String targetLang = resolveEffectiveOutgoingLang(activeDid);
+            boolean started = translateDraftInPlace(activeFrag, et, activeAcc, activeDid, targetLang, null, () -> {
                 btn.setEnabled(true);
                 btn.setText("\u6587A");
             });
@@ -855,11 +939,12 @@ public final class ComposeTranslateHooks {
             }
         });
         btn.setOnLongClickListener(v -> {
-            showOutgoingTranslateSheet(chatFrag, account, dialogId);
+            showOutgoingTranslateSheet(binding.chatFragRef.get(), binding.account, binding.dialogId);
             return true;
         });
 
         if (WATCHED_EDIT_TEXTS.add(et)) {
+            final WeakReference<EditText> etRef = new WeakReference<>(et);
             et.addTextChangedListener(new TextWatcher() {
                 @Override
                 public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -867,9 +952,12 @@ public final class ComposeTranslateHooks {
                 public void onTextChanged(CharSequence s, int start, int before, int count) {}
                 @Override
                 public void afterTextChanged(Editable s) {
-                    syncLayout.run();
-                    if (pendingSync.compareAndSet(false, true)) {
-                        parent.post(syncLayout);
+                    EditText edit = etRef.get();
+                    ViewGroup ownerParent = edit != null ? EDIT_TO_PARENT.get(edit) : null;
+                    ComposerBinding b = ownerParent != null ? COMPOSER_BINDINGS.get(ownerParent) : null;
+                    if (b != null) {
+                        b.syncLayout.run();
+                        b.requestSync();
                     }
                 }
             });

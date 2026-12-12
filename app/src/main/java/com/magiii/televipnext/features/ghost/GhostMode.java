@@ -28,7 +28,7 @@ public class GhostMode {
     private static final long ALLOWED_TYPING_CANCEL_WINDOW_MS = 15_000L;
     private static final long OFFLINE_AFTER_SEND_DELAY_MS = 1_500L;
 
-    private static final Map<Long, Long> RECENT_ALLOWED_TYPING_MS = new ConcurrentHashMap<>();
+    private static final Map<String, Long> RECENT_ALLOWED_TYPING_MS = new ConcurrentHashMap<>();
     private static final Map<Integer, Long> LAST_OFFLINE_PING_MS = new ConcurrentHashMap<>();
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
 
@@ -87,7 +87,7 @@ public class GhostMode {
                                     case READ_ENCRYPTED_HISTORY:
                                     case READ_CONTENTS:
                                     case READ_SUBCOUNTER:
-                                        if (info.dialogId != 0L && GhostRpcClassifier.isDialogReadAllowedBriefly(info.dialogId)) {
+                                        if (info.dialogId != 0L && GhostRpcClassifier.isDialogReadAllowedBriefly(account, info.dialogId)) {
                                             if (!info.encrypted) {
                                                 LocalReadWatermark.removeWatermark(account, info.dialogId);
                                             }
@@ -110,7 +110,7 @@ public class GhostMode {
                                             param.setResult(null);
                                             return;
                                         }
-                                        markAllowedTyping(info.dialogId);
+                                        markAllowedTyping(account, info.dialogId);
                                         break;
 
                                     case TYPING_MEDIA:
@@ -119,7 +119,7 @@ public class GhostMode {
                                             param.setResult(null);
                                             return;
                                         }
-                                        markAllowedTyping(info.dialogId);
+                                        markAllowedTyping(account, info.dialogId);
                                         break;
 
                                     case TYPING_CANCEL:
@@ -181,12 +181,12 @@ public class GhostMode {
         }
     }
 
-    private static void markAllowedTyping(long dialogId) {
+    private static void markAllowedTyping(int account, long dialogId) {
         if (dialogId == 0L) return;
         if (RECENT_ALLOWED_TYPING_MS.size() > 64) {
             RECENT_ALLOWED_TYPING_MS.clear();
         }
-        RECENT_ALLOWED_TYPING_MS.put(dialogId, System.currentTimeMillis());
+        RECENT_ALLOWED_TYPING_MS.put(account + ":" + dialogId, System.currentTimeMillis());
     }
 
     private static boolean shouldBlockTypingCancel(int account, GhostRpcClassifier.RpcInfo info) {
@@ -197,7 +197,7 @@ public class GhostMode {
         if (!hideText && !hideMedia) return false;
         if (hideText && hideMedia) return true;
         if (info.dialogId != 0L) {
-            Long lastAllowed = RECENT_ALLOWED_TYPING_MS.get(info.dialogId);
+            Long lastAllowed = RECENT_ALLOWED_TYPING_MS.get(account + ":" + info.dialogId);
             if (lastAllowed != null && (System.currentTimeMillis() - lastAllowed) < ALLOWED_TYPING_CANCEL_WINDOW_MS) {
                 return false;
             }

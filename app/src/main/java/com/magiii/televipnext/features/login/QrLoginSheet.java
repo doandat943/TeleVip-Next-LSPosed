@@ -437,10 +437,19 @@ public final class QrLoginSheet {
                 return;
             }
             mainHandler.post(() -> {
-                if (closed || reqGen != generation) return;
+                if (closed || reqGen != generation) {
+                    if (bmp != null && !bmp.isRecycled()) {
+                        bmp.recycle();
+                    }
+                    return;
+                }
+                Bitmap prev = lastQrBitmap;
                 lastQrBitmap = bmp;
                 loadingBar.setVisibility(View.GONE);
                 qrImageView.setImageBitmap(bmp);
+                if (prev != null && prev != bmp && !prev.isRecycled()) {
+                    prev.recycle();
+                }
                 if (qrImageView.getAlpha() < 1f) {
                     qrImageView.animate().alpha(1f).setDuration(180).start();
                 }
@@ -526,8 +535,16 @@ public final class QrLoginSheet {
     private void cleanup() {
         if (closed) return;
         closed = true;
+        exportInFlight = false;
+        exportRequestedAfterCurrent = false;
         cancelScheduledRunnables();
         unregisterForkObserverIfNeeded();
+
+        qrImageView.setImageDrawable(null);
+        if (lastQrBitmap != null && !lastQrBitmap.isRecycled()) {
+            lastQrBitmap.recycle();
+        }
+        lastQrBitmap = null;
 
         Object cm = getConnectionsManagerObj();
         if (cm != null) {
