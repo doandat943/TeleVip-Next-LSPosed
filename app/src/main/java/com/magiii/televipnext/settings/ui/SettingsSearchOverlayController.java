@@ -65,6 +65,7 @@ final class SettingsSearchOverlayController {
         LinearLayout createSurfaceCard(UiDesign.Palette p);
         View createHairlineDivider(UiDesign.Palette p);
         String buildSubtitleText(ConfigItem item);
+        void ensureSearchEntryVisible(String key, String parentKey);
     }
 
     private static final float PULL_MAX_DP = 96f;
@@ -784,16 +785,6 @@ final class SettingsSearchOverlayController {
         return row;
     }
 
-    void jumpToKey(String key) {
-        if (key == null || key.isEmpty()) return;
-        for (SettingsSearchIndex.Entry entry : searchEntries) {
-            if (key.equals(entry.key)) {
-                navigateToSearchResult(entry);
-                return;
-            }
-        }
-    }
-
     private void navigateToSearchResult(SettingsSearchIndex.Entry entry) {
         if (entry == null) return;
         closeSearch();
@@ -803,6 +794,8 @@ final class SettingsSearchOverlayController {
             directAction.run();
             return;
         }
+
+        host.ensureSearchEntryVisible(entry.key, entry.parentKey);
 
         final int targetTab = Math.max(0, Math.min(host.getTabCount() - 1, entry.tabIndex));
         SettingsTabPagerView tabPager = host.getTabPager();

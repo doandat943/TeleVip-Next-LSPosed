@@ -15,6 +15,7 @@ import android.widget.TextView;
 
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.config.SettingsTierCatalog;
 import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
@@ -309,7 +310,41 @@ final class SettingsEntryCardBuilder {
         return card;
     }
 
-    static LinearLayout buildSettingsModeBar(
+    static final class SettingsModeBarHandle {
+        final LinearLayout card;
+        private final TextView labelTv;
+        private final TextView simplePill;
+        private final TextView advPill;
+        private final int hiddenInTab;
+        private final float segmentRadiusPx;
+
+        SettingsModeBarHandle(
+                LinearLayout card,
+                TextView labelTv,
+                TextView simplePill,
+                TextView advPill,
+                int hiddenInTab,
+                float segmentRadiusPx) {
+            this.card = card;
+            this.labelTv = labelTv;
+            this.simplePill = simplePill;
+            this.advPill = advPill;
+            this.hiddenInTab = hiddenInTab;
+            this.segmentRadiusPx = segmentRadiusPx;
+        }
+
+        void updateState(boolean simpleMode, UiDesign.Palette p) {
+            if (p == null) return;
+            labelTv.setText(simpleMode && hiddenInTab > 0
+                    ? Translator.get(Keys.SettingsModeSimpleStatus, hiddenInTab)
+                    : Translator.get(Keys.SettingsModeLabel));
+            labelTv.setTextColor(simpleMode ? p.tokens.accentText : p.textSecondary);
+            applySegmentStyle(simplePill, p, simpleMode, segmentRadiusPx);
+            applySegmentStyle(advPill, p, !simpleMode, segmentRadiusPx);
+        }
+    }
+
+    static SettingsModeBarHandle buildSettingsModeBar(
             SettingsActivity host,
             UiDesign.Palette p,
             boolean simpleMode,
@@ -326,10 +361,6 @@ final class SettingsEntryCardBuilder {
         row.setPadding(host.dp(14), host.dp(10), host.dp(14), host.dp(10));
 
         TextView labelTv = new TextView(host.context);
-        labelTv.setText(simpleMode && hiddenInTab > 0
-                ? Translator.get(Keys.SettingsModeSimpleStatus, hiddenInTab)
-                : Translator.get(Keys.SettingsModeLabel));
-        labelTv.setTextColor(simpleMode ? p.tokens.accentText : p.textSecondary);
         labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         labelTv.setTypeface(mediumTf);
         labelTv.setSingleLine(true);
@@ -347,17 +378,18 @@ final class SettingsEntryCardBuilder {
         trackBg.setCornerRadius(host.dp(12));
         segmentTrack.setBackground(trackBg);
 
-        TextView simplePill = createModeSegment(host, p, Translator.get(Keys.SettingsModeSimple), simpleMode, mediumTf);
-        TextView advPill = createModeSegment(host, p, Translator.get(Keys.SettingsModeAdvanced), !simpleMode, mediumTf);
+        float segmentRadiusPx = host.dp(9);
+        TextView simplePill = createModeSegment(host, p, Translator.get(Keys.SettingsModeSimple), mediumTf);
+        TextView advPill = createModeSegment(host, p, Translator.get(Keys.SettingsModeAdvanced), mediumTf);
 
         simplePill.setOnClickListener(v -> {
-            if (!simpleMode) {
+            if (!SettingsTierCatalog.isSimpleModeEnabled()) {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 if (onSelectSimple != null) onSelectSimple.run();
             }
         });
         advPill.setOnClickListener(v -> {
-            if (simpleMode) {
+            if (SettingsTierCatalog.isSimpleModeEnabled()) {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 if (onSelectAdvanced != null) onSelectAdvanced.run();
             }
@@ -387,11 +419,14 @@ final class SettingsEntryCardBuilder {
         }
 
         card.addView(row);
-        return card;
+        SettingsModeBarHandle handle = new SettingsModeBarHandle(
+                card, labelTv, simplePill, advPill, hiddenInTab, segmentRadiusPx);
+        handle.updateState(simpleMode, p);
+        return handle;
     }
 
     private static TextView createModeSegment(
-            SettingsActivity host, UiDesign.Palette p, String label, boolean selected, Typeface tf) {
+            SettingsActivity host, UiDesign.Palette p, String label, Typeface tf) {
         TextView tv = new TextView(host.context);
         tv.setText(label);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
@@ -399,17 +434,20 @@ final class SettingsEntryCardBuilder {
         tv.setSingleLine(true);
         tv.setGravity(Gravity.CENTER);
         tv.setPadding(host.dp(12), host.dp(5), host.dp(12), host.dp(5));
+        UiDesign.attachPressScale(tv);
+        return tv;
+    }
+
+    private static void applySegmentStyle(TextView tv, UiDesign.Palette p, boolean selected, float radiusPx) {
         tv.setTextColor(selected ? p.tokens.accentText : p.textSecondary);
         if (selected) {
             GradientDrawable pillBg = new GradientDrawable();
             pillBg.setColor(p.accentSoft);
-            pillBg.setCornerRadius(host.dp(9));
+            pillBg.setCornerRadius(radiusPx);
             tv.setBackground(pillBg);
         } else {
-            tv.setBackground(UiDesign.createPillRippleOverlay(p.ripple, host.dp(9)));
+            tv.setBackground(UiDesign.createPillRippleOverlay(p.ripple, radiusPx));
         }
-        UiDesign.attachPressScale(tv);
-        return tv;
     }
 
     static LinearLayout buildShowAllAdvancedFooter(

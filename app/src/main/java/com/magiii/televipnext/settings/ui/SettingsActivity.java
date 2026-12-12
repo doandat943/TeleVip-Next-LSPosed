@@ -8,12 +8,17 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
+import android.transition.ChangeBounds;
+import android.transition.Fade;
+import android.transition.TransitionManager;
+import android.transition.TransitionSet;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -46,7 +51,9 @@ import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -96,6 +103,11 @@ public class SettingsActivity {
 
     final Map<String, Runnable> rowUiSyncRunners = new HashMap<>();
     final Map<String, List<Runnable>> dependentRowSyncRunners = new HashMap<>();
+    private final SettingsEntryCardBuilder.SettingsModeBarHandle[] modeBarHandles =
+            new SettingsEntryCardBuilder.SettingsModeBarHandle[TAB_COUNT];
+    private final View[] showAllFooterViews = new View[TAB_COUNT];
+    private final List<SectionModeBinding> sectionModeBindings = new ArrayList<>();
+    private final Set<String> advancedSearchKeys = new HashSet<>();
 
     public SettingsActivity(Context context) {
         this.context = context;
@@ -140,6 +152,13 @@ public class SettingsActivity {
             @Override public LinearLayout createSurfaceCard(UiDesign.Palette p) { return SettingsActivity.this.createSurfaceCard(p); }
             @Override public View createHairlineDivider(UiDesign.Palette p) { return SettingsActivity.this.createHairlineDivider(p); }
             @Override public String buildSubtitleText(ConfigItem item) { return SettingsRowBuilder.buildSubtitleText(item); }
+            @Override public void ensureSearchEntryVisible(String key, String parentKey) {
+                if (!SettingsTierCatalog.isSimpleModeEnabled()) return;
+                if ((key != null && advancedSearchKeys.contains(key))
+                        || (parentKey != null && advancedSearchKeys.contains(parentKey))) {
+                    applySettingsMode(false, false, true);
+                }
+            }
         });
     }
 
@@ -202,6 +221,7 @@ public class SettingsActivity {
         nativeChipController.clear();
         rowUiSyncRunners.clear();
         dependentRowSyncRunners.clear();
+        clearSettingsModeBindings();
         if (updateListener != null) {
             UpdateManager.removeListener(updateListener);
             updateListener = null;
@@ -308,6 +328,7 @@ public class SettingsActivity {
         normalHeader = null;
         rowUiSyncRunners.clear();
         dependentRowSyncRunners.clear();
+        clearSettingsModeBindings();
         for (int i = 0; i < TAB_COUNT; i++) {
             tabScrollViews[i] = null;
             tabContainers[i] = null;
@@ -976,23 +997,11 @@ public class SettingsActivity {
         int[] hiddenCountPerTab = new int[TAB_COUNT];
         for (SectionData sec : featureSections) {
             int tab = resolveTabForSection(sec.headerKey);
-            hiddenCountPerTab[tab] += SettingsTierCatalog.countHiddenItems(sec.items, simpleMode);
+            hiddenCountPerTab[tab] += SettingsTierCatalog.countHiddenItems(sec.items, true);
         }
 
-        final Runnable selectSimpleMode = () -> {
-            if (!SettingsTierCatalog.isSimpleModeEnabled()) {
-                SettingsTierCatalog.setSimpleModeEnabled(true);
-                rebuildUi();
-                showFloatingToast(Translator.get(Keys.SettingsModeSwitchedSimple), 1800L);
-            }
-        };
-        final Runnable selectAdvancedMode = () -> {
-            if (SettingsTierCatalog.isSimpleModeEnabled()) {
-                SettingsTierCatalog.setSimpleModeEnabled(false);
-                rebuildUi();
-                showFloatingToast(Translator.get(Keys.SettingsModeSwitchedAdvanced), 1800L);
-            }
-        };
+        final Runnable selectSimpleMode = () -> applySettingsMode(true, true, true);
+        final Runnable selectAdvancedMode = () -> applySettingsMode(false, true, true);
 
         if (FeatureHookBootstrapper.isTeleVipPaused()) {
             for (int i = 0; i < TAB_COUNT; i++) {
@@ -1006,10 +1015,10 @@ public class SettingsActivity {
 
         for (int i = 0; i < TAB_COUNT; i++) {
             if (tabContainers[i] != null) {
-                tabContainers[i].addView(
-                        SettingsEntryCardBuilder.buildSettingsModeBar(
-                                this, p, simpleMode, hiddenCountPerTab[i], selectSimpleMode, selectAdvancedMode),
-                        marginLp(hMargin, 0, hMargin, bMargin));
+                SettingsEntryCardBuilder.SettingsModeBarHandle handle = SettingsEntryCardBuilder.buildSettingsModeBar(
+                        this, p, simpleMode, hiddenCountPerTab[i], selectSimpleMode, selectAdvancedMode);
+                modeBarHandles[i] = handle;
+                tabContainers[i].addView(handle.card, marginLp(hMargin, 0, hMargin, bMargin));
             }
         }
 
@@ -1082,33 +1091,30 @@ public class SettingsActivity {
             toolsColTop.addView(vaultCard, marginLp(hMargin, 0, hMargin, bMargin));
         }
 
-        // Render feature sections as grouped surface cards styled by the active SurfaceMaterial
+        // Render all feature sections once so toggling Simple/Advanced only animates visibility in-place
         for (SectionData sec : featureSections) {
             int tab = resolveTabForSection(sec.headerKey);
             String tabTitle = getTabTitle(tab);
             String sectionTitle = Translator.get(sec.headerKey);
             searchController.setIndexingContext(tab, tabTitle, sectionTitle);
 
-            List<ConfigItem> visibleItems = SettingsTierCatalog.filterVisibleItems(sec.items, simpleMode);
-            List<ConfigItem> hiddenItems = SettingsTierCatalog.collectHiddenItems(sec.items, simpleMode);
+            LinearLayout pageCol = tabContainers[tab];
+            List<RowModeBinding> rowBindings = new ArrayList<>();
+            LinearLayout card = buildSectionCard(sec.headerKey, sec.items, p, rowBindings);
+            LinearLayout.LayoutParams cardLp = marginLp(hMargin, 0, hMargin, bMargin);
+            if (pageCol != null) pageCol.addView(card, cardLp);
 
-            if (!visibleItems.isEmpty()) {
-                LinearLayout pageCol = tabContainers[tab];
-                LinearLayout card = buildSectionCard(sec.headerKey, visibleItems, p);
-                LinearLayout.LayoutParams cardLp = marginLp(hMargin, 0, hMargin, bMargin);
-                if (pageCol != null) pageCol.addView(card, cardLp);
-
-                for (ConfigItem note : sec.footnotes) {
-                    TextView noteTv = SettingsRowBuilder.buildFootnoteView(this, note, p);
-                    LinearLayout.LayoutParams noteLp = marginLp(
-                            dp(22), p.usesInsideSectionHeaders ? -dp(4) : -dp(8), dp(22), bMargin);
-                    if (pageCol != null) pageCol.addView(noteTv, noteLp);
-                }
+            List<View> footnoteViews = new ArrayList<>();
+            for (ConfigItem note : sec.footnotes) {
+                TextView noteTv = SettingsRowBuilder.buildFootnoteView(this, note, p);
+                LinearLayout.LayoutParams noteLp = marginLp(
+                        dp(22), p.usesInsideSectionHeaders ? -dp(4) : -dp(8), dp(22), bMargin);
+                if (pageCol != null) pageCol.addView(noteTv, noteLp);
+                footnoteViews.add(noteTv);
             }
 
-            for (ConfigItem hidden : hiddenItems) {
-                registerHiddenSimpleModeItem(hidden, tab, sectionTitle, tabTitle);
-            }
+            sectionModeBindings.add(new SectionModeBinding(
+                    card, footnoteViews, rowBindings, p.usesInsideSectionHeaders));
         }
 
         // Settings Backup, Restore & Reset card at the bottom of Tools tab
@@ -1145,14 +1151,12 @@ public class SettingsActivity {
                     () -> FullAccountHistoryExporter.showFullExportSheet(context));
         }
 
-        if (simpleMode) {
-            for (int i = 0; i < TAB_COUNT; i++) {
-                if (tabContainers[i] != null && hiddenCountPerTab[i] > 0) {
-                    tabContainers[i].addView(
-                            SettingsEntryCardBuilder.buildShowAllAdvancedFooter(
-                                    this, p, hiddenCountPerTab[i], selectAdvancedMode),
-                            marginLp(hMargin, 0, hMargin, bMargin));
-                }
+        for (int i = 0; i < TAB_COUNT; i++) {
+            if (tabContainers[i] != null && hiddenCountPerTab[i] > 0) {
+                View footer = SettingsEntryCardBuilder.buildShowAllAdvancedFooter(
+                        this, p, hiddenCountPerTab[i], selectAdvancedMode);
+                showAllFooterViews[i] = footer;
+                tabContainers[i].addView(footer, marginLp(hMargin, 0, hMargin, bMargin));
             }
         }
 
@@ -1162,54 +1166,75 @@ public class SettingsActivity {
                 simpleMode ? Translator.get(Keys.SettingsModeSimple) : Translator.get(Keys.SettingsModeAdvanced),
                 Translator.get(Keys.SettingsModeLabel), getTabTitle(TAB_PRIVACY),
                 "simple advanced mode basic expert don gian nang cao",
-                () -> {
-                    if (SettingsTierCatalog.isSimpleModeEnabled()) {
-                        selectAdvancedMode.run();
-                    } else {
-                        selectSimpleMode.run();
-                    }
-                });
+                () -> applySettingsMode(!SettingsTierCatalog.isSimpleModeEnabled(), true, true));
 
         indexCreditsSheetEntries();
+        applySettingsModeUi(simpleMode, false);
     }
 
-    private void registerHiddenSimpleModeItem(ConfigItem hidden, int tab, String sectionTitle, String tabTitle) {
-        if (hidden == null || hidden.getKey() == null || hidden.getKey().isEmpty()) return;
-        registerHiddenSearchTarget(
-                hidden.getKey(),
-                Translator.get(hidden.getKey()),
-                SettingsRowBuilder.buildSubtitleText(hidden),
-                SettingsSheetRouter.resolveExtraSearchTerms(hidden.getKey()),
-                tab, sectionTitle, tabTitle);
-        if (hidden.getType() == ConfigItem.EXPANDABLE_SWITCH && hidden.getChildren() != null) {
-            for (ConfigItem child : hidden.getChildren()) {
-                if (child == null || child.getKey() == null || child.getKey().isEmpty()) continue;
-                registerHiddenSearchTarget(
-                        child.getKey(),
-                        Translator.get(child.getKey()),
-                        SettingsRowBuilder.buildSubtitleText(child),
-                        Translator.get(hidden.getKey()),
-                        tab, sectionTitle, tabTitle);
-            }
+    private void clearSettingsModeBindings() {
+        Arrays.fill(modeBarHandles, null);
+        Arrays.fill(showAllFooterViews, null);
+        sectionModeBindings.clear();
+        advancedSearchKeys.clear();
+    }
+
+    private void applySettingsMode(boolean simpleMode, boolean animate, boolean showToast) {
+        if (SettingsTierCatalog.isSimpleModeEnabled() == simpleMode) return;
+        SettingsTierCatalog.setSimpleModeEnabled(simpleMode);
+        applySettingsModeUi(simpleMode, animate);
+        if (showToast) {
+            showFloatingToast(Translator.get(simpleMode
+                    ? Keys.SettingsModeSwitchedSimple
+                    : Keys.SettingsModeSwitchedAdvanced), 1600L);
         }
     }
 
-    private void registerHiddenSearchTarget(
-            String targetKey,
-            String title,
-            String subtitle,
-            String extraTerms,
-            int tab,
-            String sectionTitle,
-            String tabTitle) {
-        searchController.registerActionEntry(
-                targetKey, tab, title, subtitle, sectionTitle, tabTitle, extraTerms,
-                () -> {
-                    SettingsTierCatalog.setSimpleModeEnabled(false);
-                    rebuildUi();
-                    showFloatingToast(Translator.get(Keys.SettingsModeSwitchedAdvanced), 1800L);
-                    uiHandler.post(() -> searchController.jumpToKey(targetKey));
-                });
+    private void applySettingsModeUi(boolean simpleMode, boolean animate) {
+        if (animate && !AtmosphereEngine.isReducedMotion(context)) {
+            LinearLayout activeCol = (currentTab >= 0 && currentTab < TAB_COUNT) ? tabContainers[currentTab] : null;
+            if (activeCol != null && activeCol.isAttachedToWindow()) {
+                TransitionManager.endTransitions(activeCol);
+                TransitionSet set = new TransitionSet().setOrdering(TransitionSet.ORDERING_TOGETHER);
+                ChangeBounds bounds = new ChangeBounds();
+                bounds.setDuration(210L);
+                bounds.setInterpolator(new DecelerateInterpolator(1.6f));
+                Fade fadeIn = new Fade(Fade.IN);
+                fadeIn.setDuration(180L);
+                Fade fadeOut = new Fade(Fade.OUT);
+                fadeOut.setDuration(120L);
+                set.addTransition(bounds).addTransition(fadeIn).addTransition(fadeOut);
+                TransitionManager.beginDelayedTransition(activeCol, set);
+            }
+        }
+
+        for (int i = 0; i < TAB_COUNT; i++) {
+            if (modeBarHandles[i] != null) {
+                modeBarHandles[i].updateState(simpleMode, currentPalette);
+            }
+            if (showAllFooterViews[i] != null) {
+                showAllFooterViews[i].setVisibility(simpleMode ? View.VISIBLE : View.GONE);
+            }
+        }
+
+        for (SectionModeBinding sec : sectionModeBindings) {
+            int visibleCount = 0;
+            for (RowModeBinding row : sec.rows) {
+                boolean show = !simpleMode || row.essential;
+                row.container.setVisibility(show ? View.VISIBLE : View.GONE);
+                if (show) {
+                    visibleCount++;
+                    if (!sec.usesInsideHeader && row.topDivider != null) {
+                        row.topDivider.setVisibility(visibleCount == 1 ? View.GONE : View.VISIBLE);
+                    }
+                }
+            }
+            int secVis = visibleCount > 0 ? View.VISIBLE : View.GONE;
+            sec.sectionView.setVisibility(secVis);
+            for (View noteView : sec.footnoteViews) {
+                noteView.setVisibility(secVis);
+            }
+        }
     }
 
     private void indexCreditsSheetEntries() {
@@ -1271,7 +1296,11 @@ public class SettingsActivity {
         return CoreFeatureCatalog.resolveTabIndexForSection(headerKey);
     }
 
-    private LinearLayout buildSectionCard(String headerKey, List<ConfigItem> items, UiDesign.Palette p) {
+    private LinearLayout buildSectionCard(
+            String headerKey,
+            List<ConfigItem> items,
+            UiDesign.Palette p,
+            List<RowModeBinding> rowBindingsOut) {
         if (Keys.LiquidGlassSettings.equals(headerKey)) {
             LinearLayout glassCard = SettingsEntryCardBuilder.buildLiquidGlassEntryCard(this, p);
             String glassExtra = Translator.get(Keys.LiquidGlass) + " "
@@ -1288,6 +1317,13 @@ public class SettingsActivity {
                     Translator.get(Keys.LiquidGlassSettings),
                     Translator.getOrDefault(Keys.LiquidGlass + "Desc", null),
                     null, glassExtra);
+            boolean glassEssential = SettingsTierCatalog.isEssentialKey(headerKey)
+                    || SettingsTierCatalog.isEssentialKey(Keys.LiquidGlass);
+            if (!glassEssential) {
+                advancedSearchKeys.add(Keys.LiquidGlassSettings);
+                advancedSearchKeys.add(Keys.LiquidGlass);
+            }
+            rowBindingsOut.add(new RowModeBinding(glassCard, null, glassEssential));
             return glassCard;
         }
         if (p.usesInsideSectionHeaders) {
@@ -1323,14 +1359,7 @@ public class SettingsActivity {
             card.addView(headerRow);
 
             for (ConfigItem item : items) {
-                int type = item.getType();
-                if (type == ConfigItem.SWITCH) {
-                    card.addView(SettingsRowBuilder.buildSwitchItemContainer(this, item, p, false));
-                } else if (type == ConfigItem.EXPANDABLE_SWITCH) {
-                    card.addView(SettingsRowBuilder.buildExpandableItemContainer(this, item, p, false));
-                } else if (type == ConfigItem.TEXT) {
-                    card.addView(SettingsRowBuilder.buildTextItemContainer(this, item, p, false));
-                }
+                addBoundRowToCard(card, item, p, rowBindingsOut);
             }
             return card;
         }
@@ -1350,22 +1379,50 @@ public class SettingsActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         LinearLayout card = createSurfaceCard(p);
-        for (int i = 0; i < items.size(); i++) {
-            ConfigItem item = items.get(i);
-            boolean isFirst = (i == 0);
-            int type = item.getType();
-            if (type == ConfigItem.SWITCH) {
-                card.addView(SettingsRowBuilder.buildSwitchItemContainer(this, item, p, isFirst));
-            } else if (type == ConfigItem.EXPANDABLE_SWITCH) {
-                card.addView(SettingsRowBuilder.buildExpandableItemContainer(this, item, p, isFirst));
-            } else if (type == ConfigItem.TEXT) {
-                card.addView(SettingsRowBuilder.buildTextItemContainer(this, item, p, isFirst));
-            }
+        for (ConfigItem item : items) {
+            addBoundRowToCard(card, item, p, rowBindingsOut);
         }
 
         sectionWrap.addView(card, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return sectionWrap;
+    }
+
+    private void addBoundRowToCard(
+            LinearLayout card,
+            ConfigItem item,
+            UiDesign.Palette p,
+            List<RowModeBinding> rowBindingsOut) {
+        if (item == null) return;
+        int type = item.getType();
+        View rowContainer = null;
+        if (type == ConfigItem.SWITCH) {
+            rowContainer = SettingsRowBuilder.buildSwitchItemContainer(this, item, p, false);
+        } else if (type == ConfigItem.EXPANDABLE_SWITCH) {
+            rowContainer = SettingsRowBuilder.buildExpandableItemContainer(this, item, p, false);
+        } else if (type == ConfigItem.TEXT) {
+            rowContainer = SettingsRowBuilder.buildTextItemContainer(this, item, p, false);
+        }
+        if (rowContainer == null) return;
+        card.addView(rowContainer);
+
+        View topDivider = (rowContainer instanceof ViewGroup && ((ViewGroup) rowContainer).getChildCount() > 0)
+                ? ((ViewGroup) rowContainer).getChildAt(0)
+                : null;
+        boolean essential = SettingsTierCatalog.isEssentialKey(item.getKey());
+        if (!essential) {
+            if (item.getKey() != null && !item.getKey().isEmpty()) {
+                advancedSearchKeys.add(item.getKey());
+            }
+            if (type == ConfigItem.EXPANDABLE_SWITCH && item.getChildren() != null) {
+                for (ConfigItem child : item.getChildren()) {
+                    if (child != null && child.getKey() != null && !child.getKey().isEmpty()) {
+                        advancedSearchKeys.add(child.getKey());
+                    }
+                }
+            }
+        }
+        rowBindingsOut.add(new RowModeBinding(rowContainer, topDivider, essential));
     }
 
     void restartHostApp(View anchor) {
@@ -1542,6 +1599,36 @@ public class SettingsActivity {
                 return Translator.get(Keys.TabAppearance);
             default:
                 return Translator.get(Keys.TabTools);
+        }
+    }
+
+    private static final class RowModeBinding {
+        final View container;
+        final View topDivider;
+        final boolean essential;
+
+        RowModeBinding(View container, View topDivider, boolean essential) {
+            this.container = container;
+            this.topDivider = topDivider;
+            this.essential = essential;
+        }
+    }
+
+    private static final class SectionModeBinding {
+        final View sectionView;
+        final List<View> footnoteViews;
+        final List<RowModeBinding> rows;
+        final boolean usesInsideHeader;
+
+        SectionModeBinding(
+                View sectionView,
+                List<View> footnoteViews,
+                List<RowModeBinding> rows,
+                boolean usesInsideHeader) {
+            this.sectionView = sectionView;
+            this.footnoteViews = footnoteViews;
+            this.rows = rows;
+            this.usesInsideHeader = usesInsideHeader;
         }
     }
 
