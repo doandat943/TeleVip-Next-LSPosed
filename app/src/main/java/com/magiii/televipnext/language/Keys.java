@@ -1348,30 +1348,21 @@ public class Keys {
     public static final String MessageContextMenu = "MessageContextMenu";
     public static final String MessageMenuData = "MessageMenuData";
     public static final String MessageBookmarksData = "MessageBookmarksData";
-    public static final String MsgMenuTabActions = "MsgMenuTabActions";
-    public static final String MsgMenuTabHideNative = "MsgMenuTabHideNative";
     public static final String MsgMenuHideNativeHint = "MsgMenuHideNativeHint";
     public static final String MsgMenuSaveToSaved = "MsgMenuSaveToSaved";
-    public static final String MsgMenuSaveToSavedDesc = "MsgMenuSaveToSavedDesc";
     public static final String MsgMenuForwardNoQuote = "MsgMenuForwardNoQuote";
-    public static final String MsgMenuForwardNoQuoteDesc = "MsgMenuForwardNoQuoteDesc";
     public static final String MsgMenuRepeat = "MsgMenuRepeat";
-    public static final String MsgMenuRepeatDesc = "MsgMenuRepeatDesc";
     public static final String MsgMenuCopyPart = "MsgMenuCopyPart";
-    public static final String MsgMenuCopyPartDesc = "MsgMenuCopyPartDesc";
     public static final String MsgMenuCopyPartHint = "MsgMenuCopyPartHint";
     public static final String MsgMenuCopyAll = "MsgMenuCopyAll";
     public static final String MsgMenuCopyNoLinks = "MsgMenuCopyNoLinks";
     public static final String MsgMenuCopiedToast = "MsgMenuCopiedToast";
     public static final String MsgMenuReplyInPrivate = "MsgMenuReplyInPrivate";
-    public static final String MsgMenuReplyInPrivateDesc = "MsgMenuReplyInPrivateDesc";
     public static final String MsgMenuReplyInPrivateCopied = "MsgMenuReplyInPrivateCopied";
     public static final String MsgMenuDeleteFromCache = "MsgMenuDeleteFromCache";
-    public static final String MsgMenuDeleteFromCacheDesc = "MsgMenuDeleteFromCacheDesc";
     public static final String MsgMenuDeletedCacheToast = "MsgMenuDeletedCacheToast";
     public static final String MsgMenuNoCachedFile = "MsgMenuNoCachedFile";
     public static final String MsgMenuBookmark = "MsgMenuBookmark";
-    public static final String MsgMenuBookmarkDesc = "MsgMenuBookmarkDesc";
     public static final String MsgMenuRemoveBookmark = "MsgMenuRemoveBookmark";
     public static final String MsgMenuBookmarkedToast = "MsgMenuBookmarkedToast";
     public static final String MsgMenuBookmarkRemovedToast = "MsgMenuBookmarkRemovedToast";
@@ -1567,7 +1558,6 @@ public class Keys {
     // Message Menu Pack Expansion & Message Inspector / Raw JSON
     public static final String LocalHiddenMessagesData = "LocalHiddenMessagesData";
     public static final String MsgMenuDetails = "MsgMenuDetails";
-    public static final String MsgMenuDetailsDesc = "MsgMenuDetailsDesc";
     public static final String MsgMenuDetailsTitle = "MsgMenuDetailsTitle";
     public static final String MsgMenuDetailsSummary = "MsgMenuDetailsSummary";
     public static final String MsgMenuDetailsRawJson = "MsgMenuDetailsRawJson";
@@ -1577,9 +1567,7 @@ public class Keys {
     public static final String MsgMenuDetailsCopySummary = "MsgMenuDetailsCopySummary";
     public static final String MsgMenuDetailsCopyJson = "MsgMenuDetailsCopyJson";
     public static final String MsgMenuForwardPlainText = "MsgMenuForwardPlainText";
-    public static final String MsgMenuForwardPlainTextDesc = "MsgMenuForwardPlainTextDesc";
     public static final String MsgMenuSaveCoverArt = "MsgMenuSaveCoverArt";
-    public static final String MsgMenuSaveCoverArtDesc = "MsgMenuSaveCoverArtDesc";
     public static final String MsgMenuCoverSavedToast = "MsgMenuCoverSavedToast";
     public static final String MsgMenuCoverNotFoundToast = "MsgMenuCoverNotFoundToast";
     public static final String MsgMenuHideForMe = "MsgMenuHideForMe";
@@ -1587,7 +1575,6 @@ public class Keys {
     public static final String MsgMenuHiddenForMeToast = "MsgMenuHiddenForMeToast";
     public static final String MsgMenuRestoreHiddenBtn = "MsgMenuRestoreHiddenBtn";
     public static final String MsgMenuSendReadHere = "MsgMenuSendReadHere";
-    public static final String MsgMenuSendReadHereDesc = "MsgMenuSendReadHereDesc";
     public static final String MsgMenuReadSentToast = "MsgMenuReadSentToast";
 
     // Chat & Composer UX Pack
@@ -1895,6 +1882,19 @@ public class Keys {
     public static final String MenuHubPinHint = "MenuHubPinHint";
     public static final String MenuHubPinnedToast = "MenuHubPinnedToast";
     public static final String MenuHubUnpinnedToast = "MenuHubUnpinnedToast";
+    public static final String MenuHubEditSubtitle = "MenuHubEditSubtitle";
+    public static final String MenuHubHideAction = "MenuHubHideAction";
+    public static final String MenuHubHiddenToast = "MenuHubHiddenToast";
+    public static final String MenuHubRestoredToast = "MenuHubRestoredToast";
+    public static final String MenuHubFlatModeToast = "MenuHubFlatModeToast";
+    public static final String MenuHubResetDoneToast = "MenuHubResetDoneToast";
+    public static final String MenuHubAllHiddenHint = "MenuHubAllHiddenHint";
+    public static final String MenuHubDrawerHiddenNative = "MenuHubDrawerHiddenNative";
+    public static final String MenuHubDrawerHiddenTeleVip = "MenuHubDrawerHiddenTeleVip";
+    public static final String MenuHubDrawerNativeMenu = "MenuHubDrawerNativeMenu";
+    public static final String MenuHubDrawerHiddenMessages = "MenuHubDrawerHiddenMessages";
+    public static final String MenuHubNativeHiddenToast = "MenuHubNativeHiddenToast";
+    public static final String MenuHubNativeRestoredToast = "MenuHubNativeRestoredToast";
     public static final String RestartPendingBanner = "RestartPendingBanner";
     public static final String SearchPopularLabel = "SearchPopularLabel";
     public static final String PerChatWallpapersData = "PerChatWallpapersData";

@@ -1543,6 +1543,7 @@ public final class UiDesign {
         static Drawable restartIcon(int color) { return UiVectorIcons.restartIcon(color); }
         public static Drawable closeIcon(int color) { return UiVectorIcons.closeIcon(color); }
         public static Drawable checkIcon(int color) { return UiVectorIcons.checkIcon(color); }
+        public static Drawable slidersIcon(int color) { return UiVectorIcons.slidersIcon(color); }
         public static Drawable chevronRight(int color) { return UiVectorIcons.chevronRight(color); }
         public static Drawable chevronRight(int color, boolean rtl) { return UiVectorIcons.chevronRight(color, rtl); }
         public static Drawable chevronDown(int color) { return UiVectorIcons.chevronDown(color); }

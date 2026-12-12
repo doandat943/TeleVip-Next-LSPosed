@@ -14,10 +14,19 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Configuration store for Message Context Menu Pack (Save to Saved Messages, Forward No Quote/Caption,
- * Repeat +1, Copy Part / Plain, Reply in Private, Delete from Cache, Bookmark) and Native Menu Customizer.
+ * Pure-Java store for hidden native Telegram message menu options and URL stripping helpers.
  */
 public final class MessageMenuConfig {
+
+    public static final class CapturedNativeOption {
+        public final int optionId;
+        public final String label;
+
+        public CapturedNativeOption(int optionId, String label) {
+            this.optionId = optionId;
+            this.label = label != null ? label : "";
+        }
+    }
 
     /** Verified Telegram {@code ChatActivity.OPTION_*} popup IDs that users can optionally hide. */
     public static final Map<Integer, String> CUSTOMIZABLE_NATIVE_OPTIONS;
@@ -45,7 +54,7 @@ public final class MessageMenuConfig {
 
     /** Returns the TeleVip {@link Keys} constant for a customizable native option ID, or {@code null}. */
     public static String getOptionLabelKey(int optionId) {
-        switch (optionId) {
+        switch (canonicalNativeOptionId(optionId)) {
             case 3: return Keys.CopyAction;
             case 22: return Keys.MsgMenuOptCopyLink;
             case 10: return Keys.MsgMenuOptSaveToDownloads;
@@ -59,6 +68,13 @@ public final class MessageMenuConfig {
             case 32: return Keys.MsgMenuOptViewInTopic;
             default: return null;
         }
+    }
+
+    /** Maps paired Telegram native option IDs (Unpin -> Pin, SaveToGallery2 -> SaveToGallery) to canonical keys. */
+    public static int canonicalNativeOptionId(int optionId) {
+        if (optionId == 14) return 13;
+        if (optionId == 7) return 4;
+        return optionId;
     }
 
     /** Expands user-hidden native option IDs with paired Telegram IDs (Pin/Unpin, Gallery variants). */
@@ -75,64 +91,20 @@ public final class MessageMenuConfig {
     }
 
     public static final class State {
-        public boolean enabled = true;
-        public boolean saveToSavedMessages = true;
-        public boolean forwardNoQuote = true;
-        public boolean repeatMessage = true;
-        public boolean copyPart = true;
-        public boolean replyInPrivate = false;
-        public boolean deleteFromCache = true;
-        public boolean bookmarkMessage = true;
-        public boolean messageDetails = true;
-        public boolean forwardPlainText = false;
-        public boolean saveCoverArt = false;
-        public boolean hideForMe = false;
-        public boolean sendReadReceiptHere = true;
         public final Set<Integer> hiddenNativeOptionIds = new LinkedHashSet<>();
 
         public State copy() {
             State c = new State();
-            c.enabled = this.enabled;
-            c.saveToSavedMessages = this.saveToSavedMessages;
-            c.forwardNoQuote = this.forwardNoQuote;
-            c.repeatMessage = this.repeatMessage;
-            c.copyPart = this.copyPart;
-            c.replyInPrivate = this.replyInPrivate;
-            c.deleteFromCache = this.deleteFromCache;
-            c.bookmarkMessage = this.bookmarkMessage;
-            c.messageDetails = this.messageDetails;
-            c.forwardPlainText = this.forwardPlainText;
-            c.saveCoverArt = this.saveCoverArt;
-            c.hideForMe = this.hideForMe;
-            c.sendReadReceiptHere = this.sendReadReceiptHere;
             c.hiddenNativeOptionIds.addAll(this.hiddenNativeOptionIds);
             return c;
-        }
-
-        public int activeActionCount() {
-            int n = 0;
-            if (saveToSavedMessages) n++;
-            if (forwardNoQuote) n++;
-            if (repeatMessage) n++;
-            if (copyPart) n++;
-            if (replyInPrivate) n++;
-            if (deleteFromCache) n++;
-            if (bookmarkMessage) n++;
-            if (messageDetails) n++;
-            if (forwardPlainText) n++;
-            if (saveCoverArt) n++;
-            if (hideForMe) n++;
-            if (sendReadReceiptHere) n++;
-            return n;
         }
     }
 
     private static final JsonConfigStore<State> STORE = JsonConfigStore
-            .builder(State.class, JsonConfigStore.configPrefsStorage(Keys.MessageMenuData, Keys.MessageContextMenu), State::new)
+            .builder(State.class, JsonConfigStore.configPrefsStorage(Keys.MessageMenuData, null), State::new)
             .copy(State::copy)
             .customParser(MessageMenuConfig::deserialize)
             .customSerializer(MessageMenuConfig::serialize)
-            .mirrorEnabled(s -> s.enabled)
             .build();
 
     private MessageMenuConfig() {}
@@ -145,30 +117,17 @@ public final class MessageMenuConfig {
         STORE.save(state != null ? state : new State());
     }
 
-    public static boolean isEnabled() {
-        return load().enabled;
-    }
-
     public static void invalidateCache() {
         STORE.invalidateCache();
+    }
+
+    public static JsonConfigStore<State> getStoreForTests() {
+        return STORE;
     }
 
     public static String serialize(State s) {
         if (s == null) s = new State();
         JsonObject o = new JsonObject();
-        o.addProperty("enabled", s.enabled);
-        o.addProperty("saveToSavedMessages", s.saveToSavedMessages);
-        o.addProperty("forwardNoQuote", s.forwardNoQuote);
-        o.addProperty("repeatMessage", s.repeatMessage);
-        o.addProperty("copyPart", s.copyPart);
-        o.addProperty("replyInPrivate", s.replyInPrivate);
-        o.addProperty("deleteFromCache", s.deleteFromCache);
-        o.addProperty("bookmarkMessage", s.bookmarkMessage);
-        o.addProperty("messageDetails", s.messageDetails);
-        o.addProperty("forwardPlainText", s.forwardPlainText);
-        o.addProperty("saveCoverArt", s.saveCoverArt);
-        o.addProperty("hideForMe", s.hideForMe);
-        o.addProperty("sendReadReceiptHere", s.sendReadReceiptHere);
         JsonArray arr = new JsonArray();
         for (Integer id : s.hiddenNativeOptionIds) {
             if (id != null) arr.add(id);
@@ -181,19 +140,6 @@ public final class MessageMenuConfig {
         State s = new State();
         JsonObject o = JsonConfigStore.parseObject(json);
         if (o == null) return s;
-        s.enabled = JsonConfigStore.optBool(o, "enabled", true);
-        s.saveToSavedMessages = JsonConfigStore.optBool(o, "saveToSavedMessages", true);
-        s.forwardNoQuote = JsonConfigStore.optBool(o, "forwardNoQuote", true);
-        s.repeatMessage = JsonConfigStore.optBool(o, "repeatMessage", true);
-        s.copyPart = JsonConfigStore.optBool(o, "copyPart", true);
-        s.replyInPrivate = JsonConfigStore.optBool(o, "replyInPrivate", false);
-        s.deleteFromCache = JsonConfigStore.optBool(o, "deleteFromCache", true);
-        s.bookmarkMessage = JsonConfigStore.optBool(o, "bookmarkMessage", true);
-        s.messageDetails = JsonConfigStore.optBool(o, "messageDetails", true);
-        s.forwardPlainText = JsonConfigStore.optBool(o, "forwardPlainText", false);
-        s.saveCoverArt = JsonConfigStore.optBool(o, "saveCoverArt", false);
-        s.hideForMe = JsonConfigStore.optBool(o, "hideForMe", false);
-        s.sendReadReceiptHere = JsonConfigStore.optBool(o, "sendReadReceiptHere", true);
         if (o.has("hiddenNativeOptionIds") && o.get("hiddenNativeOptionIds").isJsonArray()) {
             for (JsonElement el : o.getAsJsonArray("hiddenNativeOptionIds")) {
                 try {
@@ -202,16 +148,6 @@ public final class MessageMenuConfig {
             }
         }
         return s;
-    }
-
-    public static String formatSummaryLabel(State s, String onLabel, String offLabel) {
-        if (s == null) return offLabel;
-        int actions = s.enabled ? s.activeActionCount() : 0;
-        int hidden = s.hiddenNativeOptionIds.size();
-        if (actions == 0 && hidden == 0) return offLabel;
-        if (!s.enabled) return "-" + hidden;
-        if (hidden > 0) return actions + " \u00B7 -" + hidden;
-        return actions + "/12";
     }
 
     /** Strips HTTP/HTTPS/t.me URLs from text for "Copy Without Links". */
@@ -225,10 +161,40 @@ public final class MessageMenuConfig {
     /** Removes hidden native option IDs (plus paired IDs) from parallel popup lists in reverse order. */
     public static int pruneHiddenNativeOptions(
             List<?> items, List<Integer> options, List<Integer> icons, Set<Integer> hiddenIds) {
-        if (items == null || options == null || hiddenIds == null || hiddenIds.isEmpty()) return 0;
+        return pruneAndCaptureHiddenNativeOptions(items, options, icons, hiddenIds, null, null);
+    }
+
+    /**
+     * Captures localized labels & option IDs of visible and hidden native items in original menu order,
+     * then removes hidden options (plus paired IDs) from parallel popup lists in reverse order.
+     */
+    public static int pruneAndCaptureHiddenNativeOptions(
+            List<?> items,
+            List<Integer> options,
+            List<Integer> icons,
+            Set<Integer> hiddenIds,
+            List<CapturedNativeOption> outHidden,
+            List<CapturedNativeOption> outVisible) {
+        if (items == null || options == null) return 0;
         Set<Integer> expanded = expandHiddenOptionIds(hiddenIds);
-        int removed = 0;
         int n = Math.min(items.size(), options.size());
+        if (outHidden != null || outVisible != null) {
+            for (int i = 0; i < n; i++) {
+                Integer optId = options.get(i);
+                if (optId == null) continue;
+                Object rawItem = items.get(i);
+                String label = rawItem != null ? String.valueOf(rawItem).trim() : "";
+                if (expanded.contains(optId)) {
+                    if (outHidden != null) {
+                        outHidden.add(new CapturedNativeOption(optId, label));
+                    }
+                } else if (outVisible != null) {
+                    outVisible.add(new CapturedNativeOption(optId, label));
+                }
+            }
+        }
+        if (expanded.isEmpty()) return 0;
+        int removed = 0;
         for (int i = n - 1; i >= 0; i--) {
             Integer optId = options.get(i);
             if (optId != null && expanded.contains(optId)) {

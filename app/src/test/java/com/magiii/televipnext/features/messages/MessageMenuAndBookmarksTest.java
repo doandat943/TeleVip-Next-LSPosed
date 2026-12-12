@@ -18,33 +18,51 @@ import static org.junit.Assert.assertTrue;
 public class MessageMenuAndBookmarksTest {
 
     @Test
-    public void menuConfig_roundTripAndNativePruning() {
+    public void menuConfig_roundTripAndNativeCapturePruning() {
         MessageMenuConfig.State s = new MessageMenuConfig.State();
-        s.enabled = true;
-        s.saveToSavedMessages = true;
-        s.repeatMessage = false;
-        s.replyInPrivate = true;
         s.hiddenNativeOptionIds.add(23); // Report
-        s.hiddenNativeOptionIds.add(29); // Translate
+        s.hiddenNativeOptionIds.add(13); // Pin (also captures/prunes Unpin 14)
 
         String json = MessageMenuConfig.serialize(s);
         MessageMenuConfig.State restored = MessageMenuConfig.deserialize(json);
 
-        assertTrue(restored.enabled);
-        assertTrue(restored.saveToSavedMessages);
-        assertFalse(restored.repeatMessage);
-        assertTrue(restored.replyInPrivate);
+        assertEquals(2, restored.hiddenNativeOptionIds.size());
         assertTrue(restored.hiddenNativeOptionIds.contains(23));
-        assertTrue(restored.hiddenNativeOptionIds.contains(29));
+        assertTrue(restored.hiddenNativeOptionIds.contains(13));
 
-        List<String> items = new ArrayList<>(Arrays.asList("Reply", "Report", "Copy", "Translate"));
-        List<Integer> opts = new ArrayList<>(Arrays.asList(8, 23, 3, 29));
-        List<Integer> icons = new ArrayList<>(Arrays.asList(108, 123, 103, 129));
-        int removed = MessageMenuConfig.pruneHiddenNativeOptions(items, opts, icons, restored.hiddenNativeOptionIds);
+        MessageMenuConfig.State malformed = MessageMenuConfig.deserialize("{broken");
+        assertTrue(malformed.hiddenNativeOptionIds.isEmpty());
+
+        List<String> items = new ArrayList<>(Arrays.asList(" Reply ", "Report", "Unpin", "Translate"));
+        List<Integer> opts = new ArrayList<>(Arrays.asList(8, 23, 14, 29));
+        List<Integer> icons = new ArrayList<>(Arrays.asList(108, 123, 114, 129));
+        List<MessageMenuConfig.CapturedNativeOption> outHidden = new ArrayList<>();
+        List<MessageMenuConfig.CapturedNativeOption> outVisible = new ArrayList<>();
+
+        int removed = MessageMenuConfig.pruneAndCaptureHiddenNativeOptions(
+                items, opts, icons, restored.hiddenNativeOptionIds, outHidden, outVisible);
         assertEquals(2, removed);
-        assertEquals(Arrays.asList("Reply", "Copy"), items);
-        assertEquals(Arrays.asList(8, 3), opts);
-        assertEquals(Arrays.asList(108, 103), icons);
+        assertEquals(Arrays.asList(" Reply ", "Translate"), items);
+        assertEquals(Arrays.asList(8, 29), opts);
+        assertEquals(Arrays.asList(108, 129), icons);
+
+        assertEquals(2, outHidden.size());
+        assertEquals(23, outHidden.get(0).optionId);
+        assertEquals("Report", outHidden.get(0).label);
+        assertEquals(14, outHidden.get(1).optionId);
+        assertEquals("Unpin", outHidden.get(1).label);
+
+        assertEquals(2, outVisible.size());
+        assertEquals(8, outVisible.get(0).optionId);
+        assertEquals("Reply", outVisible.get(0).label);
+        assertEquals(29, outVisible.get(1).optionId);
+        assertEquals("Translate", outVisible.get(1).label);
+
+        // Captures visible options even when hiddenIds is empty
+        List<MessageMenuConfig.CapturedNativeOption> allVis = new ArrayList<>();
+        assertEquals(0, MessageMenuConfig.pruneAndCaptureHiddenNativeOptions(
+                items, opts, icons, Collections.emptySet(), null, allVis));
+        assertEquals(2, allVis.size());
     }
 
     @Test
@@ -106,10 +124,9 @@ public class MessageMenuAndBookmarksTest {
         assertEquals(Collections.singletonList("Copy"), items);
         assertEquals(Collections.singletonList(3), opts);
 
-        MessageMenuConfig.State disabledWithHidden = new MessageMenuConfig.State();
-        disabledWithHidden.enabled = false;
-        disabledWithHidden.hiddenNativeOptionIds.add(13);
-        disabledWithHidden.hiddenNativeOptionIds.add(4);
-        assertEquals("-2", MessageMenuConfig.formatSummaryLabel(disabledWithHidden, "On", "Off"));
+        assertEquals(13, MessageMenuConfig.canonicalNativeOptionId(14));
+        assertEquals(4, MessageMenuConfig.canonicalNativeOptionId(7));
+        assertEquals(8, MessageMenuConfig.canonicalNativeOptionId(8));
+        assertEquals(MessageMenuConfig.getOptionLabelKey(13), MessageMenuConfig.getOptionLabelKey(14));
     }
 }

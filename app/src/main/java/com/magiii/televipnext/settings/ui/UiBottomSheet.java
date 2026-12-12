@@ -10,12 +10,14 @@ import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
@@ -33,6 +35,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 
@@ -115,7 +118,10 @@ public final class UiBottomSheet {
     private final UiSheetDragLayout dragSheet;
     private final View grabHandle;
     private final FrameLayout pageContainer;
+    private final FrameLayout leftActionSlot;
     private final ImageView backBtn;
+    private ImageView rootLeftBtn;
+    private boolean rootLeftConfigured = false;
     private final ImageView closeBtn;
     private final TextView titleTv;
     private final TextView subTv;
@@ -293,12 +299,15 @@ public final class UiBottomSheet {
         topBarLp.setMargins(dp(activity, 14), 0, dp(activity, 14), dp(activity, hasSubtitle ? 10 : 8));
         dragSheet.addView(topBar, topBarLp);
 
+        this.leftActionSlot = new FrameLayout(activity);
         this.backBtn = UiDesign.createBackCircleButton(activity, p, this::popPage);
         this.backBtn.setContentDescription("Back");
         this.backBtn.setVisibility(View.INVISIBLE);
         this.backBtn.setAlpha(0f);
         this.backBtn.setEnabled(false);
-        topBar.addView(this.backBtn, new LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40)));
+        this.leftActionSlot.addView(this.backBtn, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        topBar.addView(this.leftActionSlot, new LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40)));
 
         LinearLayout titleCol = new LinearLayout(activity);
         titleCol.setOrientation(LinearLayout.VERTICAL);
@@ -508,6 +517,62 @@ public final class UiBottomSheet {
                     subTv.setVisibility(View.VISIBLE);
                 }
             }
+        }
+    }
+
+    public void setRootLeftAction(
+            Drawable icon, String contentDesc, boolean accentActive, Runnable onClick) {
+        if (icon == null || onClick == null) {
+            rootLeftConfigured = false;
+            if (rootLeftBtn != null) {
+                rootLeftBtn.setEnabled(false);
+                rootLeftBtn.setVisibility(View.GONE);
+                rootLeftBtn.setOnClickListener(null);
+            }
+            return;
+        }
+        if (rootLeftBtn == null) {
+            rootLeftBtn = new ImageView(activity);
+            UiDesign.attachPressScale(rootLeftBtn);
+            leftActionSlot.addView(rootLeftBtn, 0, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        rootLeftConfigured = true;
+        if (accentActive) {
+            int pad = dp(activity, 10);
+            rootLeftBtn.setPadding(pad, pad, pad, pad);
+            rootLeftBtn.setImageDrawable(icon);
+            rootLeftBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            GradientDrawable accentBg = new GradientDrawable();
+            accentBg.setShape(GradientDrawable.OVAL);
+            accentBg.setColor(palette.accentBlue);
+            rootLeftBtn.setBackground(accentBg);
+            rootLeftBtn.setForeground(UiDesign.createPillRippleOverlay(
+                    ContrastGuard.withAlpha(palette.tokens.onAccentText, 56), dp(activity, 20)));
+        } else {
+            UiDesign.styleHeaderCircleButton(rootLeftBtn, activity, palette, icon);
+        }
+        rootLeftBtn.setContentDescription(contentDesc);
+        rootLeftBtn.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            onClick.run();
+        });
+        boolean atRoot = pageStack.size() <= 1;
+        rootLeftBtn.setAlpha(atRoot ? 1f : 0f);
+        rootLeftBtn.setScaleX(atRoot ? 1f : 0.85f);
+        rootLeftBtn.setScaleY(atRoot ? 1f : 0.85f);
+        rootLeftBtn.setEnabled(atRoot);
+        rootLeftBtn.setVisibility(atRoot ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    public int getActiveScrollY() {
+        return activeScrollView != null ? activeScrollView.getScrollY() : 0;
+    }
+
+    public void setActiveScrollY(int y) {
+        ScrollView sv = activeScrollView;
+        if (sv != null) {
+            sv.post(() -> sv.scrollTo(0, Math.max(0, y)));
         }
     }
 
@@ -876,6 +941,31 @@ public final class UiBottomSheet {
                     .setDuration(150)
                     .withEndAction(() -> backBtn.setVisibility(View.INVISIBLE))
                     .start();
+        }
+        if (rootLeftBtn != null && rootLeftConfigured) {
+            rootLeftBtn.animate().cancel();
+            if (!showBack) {
+                rootLeftBtn.setVisibility(View.VISIBLE);
+                rootLeftBtn.setEnabled(true);
+                rootLeftBtn.setScaleX(0.85f);
+                rootLeftBtn.setScaleY(0.85f);
+                rootLeftBtn.animate()
+                        .alpha(1f)
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(160)
+                        .withEndAction(null)
+                        .start();
+            } else {
+                rootLeftBtn.setEnabled(false);
+                rootLeftBtn.animate()
+                        .alpha(0f)
+                        .scaleX(0.85f)
+                        .scaleY(0.85f)
+                        .setDuration(150)
+                        .withEndAction(() -> rootLeftBtn.setVisibility(View.INVISIBLE))
+                        .start();
+            }
         }
     }
 

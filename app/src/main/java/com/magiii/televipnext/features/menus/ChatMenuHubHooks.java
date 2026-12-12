@@ -23,7 +23,6 @@ import com.magiii.televipnext.features.ghost.GhostPolicy;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsHooks;
 import com.magiii.televipnext.features.messages.MessageBookmarksStore;
-import com.magiii.televipnext.features.messages.MessageMenuConfig;
 import com.magiii.televipnext.features.messages.MessageMenuHooks;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
 import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
@@ -265,10 +264,8 @@ public final class ChatMenuHubHooks {
                 MenuHubConfig.CHAT_BOOKMARKS, -114, MenuHubConfig.GROUP_CHAT_TOOLS, Keys.BookmarksTitle,
                 new String[]{"msg_fave", "msg_saved", "msg_pin"},
                 null, UiVectorIcons.ICON_MESSAGES, 0xFFEC4899,
-                ctx -> {
-                    MessageMenuConfig.State cfg = MessageMenuConfig.load();
-                    return cfg.enabled && cfg.bookmarkMessage;
-                },
+                ctx -> !MenuHubConfig.isMessageHidden(MenuHubConfig.load(), MenuHubConfig.MSG_BOOKMARK)
+                        || !MessageBookmarksStore.getForChat(ctx.account, ctx.dialogId).isEmpty(),
                 null,
                 ctx -> {
                     int c = MessageBookmarksStore.getForChat(ctx.account, ctx.dialogId).size();
@@ -463,7 +460,7 @@ public final class ChatMenuHubHooks {
         return MenuHubConfig.resolveChatRouting(MenuHubConfig.load(), availableIds);
     }
 
-    private static List<ChatMenuAction> resolveAvailableActionsForContext(ChatMenuContext ctx) {
+    static List<ChatMenuAction> resolveAvailableActionsForContext(ChatMenuContext ctx) {
         List<ChatMenuAction> out = new ArrayList<>();
         for (ChatMenuAction action : ACTIONS) {
             try {
@@ -475,48 +472,64 @@ public final class ChatMenuHubHooks {
         return out;
     }
 
-    static void onInlinePinToggled(ChatMenuContext ctx, ChatMenuAction action, boolean nowPinned) {
-        if (ctx == null || ctx.chat == null || action == null) return;
+    static void syncLiveChatMenu(ChatMenuContext ctx) {
+        if (ctx == null || ctx.chat == null) return;
         try {
             ActionBarMenuItem headerItem = ctx.chat.getHeaderItem();
             if (headerItem == null || headerItem.getActionBarMenuItem() == null) return;
 
-            Map<Integer, LiveSubItemEntry> liveEntries = CHAT_LIVE_SUBITEMS.get(ctx.chatActivityObj);
-            if (liveEntries != null) {
-                LiveSubItemEntry existing = liveEntries.get(action.menuId);
-                if (existing != null) {
-                    if (nowPinned) {
-                        updateSubItemLabel(existing, action.resolveLabel(ctx));
-                    }
-                    setSubItemVisibility(headerItem, action.menuId, existing.subItem, nowPinned);
-                    PopupMenuStyler.syncActionBarMenuPopup(headerItem.getActionBarMenuItem());
-                    return;
+            MenuHubConfig.RoutingResult routing = resolveRoutingForContext(ctx);
+            Set<Integer> desiredDirectMenuIds = new HashSet<>();
+            for (String directId : routing.directIds) {
+                ChatMenuAction a = ACTION_BY_ID.get(directId);
+                if (a != null) {
+                    desiredDirectMenuIds.add(a.menuId);
                 }
             }
 
-            if (nowPinned) {
-                Set<Integer> injectedIds = CHAT_INJECTED_IDS.get(ctx.chatActivityObj);
-                if (injectedIds != null && injectedIds.contains(action.menuId)) {
-                    return;
-                }
-                int iconRes = resolveActionIcon(action.resolveIconNames(ctx));
-                String label = action.resolveLabel(ctx);
-                Object added = headerItem.addSubItemWithResult(
-                        action.menuId, iconRes, label);
-                if (injectedIds == null) {
-                    injectedIds = new HashSet<>();
-                    CHAT_INJECTED_IDS.put(ctx.chatActivityObj, injectedIds);
-                }
-                injectedIds.add(action.menuId);
-                if (added != null) {
-                    if (liveEntries == null) {
-                        liveEntries = new LinkedHashMap<>();
-                        CHAT_LIVE_SUBITEMS.put(ctx.chatActivityObj, liveEntries);
-                    }
-                    liveEntries.put(action.menuId, new LiveSubItemEntry(added, label));
-                }
-                PopupMenuStyler.syncActionBarMenuPopup(headerItem.getActionBarMenuItem());
+            Map<Integer, LiveSubItemEntry> liveEntries = CHAT_LIVE_SUBITEMS.get(ctx.chatActivityObj);
+            if (liveEntries == null) {
+                liveEntries = new LinkedHashMap<>();
+                CHAT_LIVE_SUBITEMS.put(ctx.chatActivityObj, liveEntries);
             }
+            Set<Integer> injectedIds = CHAT_INJECTED_IDS.get(ctx.chatActivityObj);
+            if (injectedIds == null) {
+                injectedIds = new HashSet<>();
+                CHAT_INJECTED_IDS.put(ctx.chatActivityObj, injectedIds);
+            }
+
+            for (ChatMenuAction action : ACTIONS) {
+                boolean show = desiredDirectMenuIds.contains(action.menuId);
+                LiveSubItemEntry existing = liveEntries.get(action.menuId);
+                if (existing != null) {
+                    if (show) {
+                        updateSubItemLabel(existing, action.resolveLabel(ctx));
+                    }
+                    setSubItemVisibility(headerItem, action.menuId, existing.subItem, show);
+                } else if (show && !injectedIds.contains(action.menuId)) {
+                    int iconRes = resolveActionIcon(action.resolveIconNames(ctx));
+                    String label = action.resolveLabel(ctx);
+                    Object added = headerItem.addSubItemWithResult(action.menuId, iconRes, label);
+                    injectedIds.add(action.menuId);
+                    if (added != null) {
+                        liveEntries.put(action.menuId, new LiveSubItemEntry(added, label));
+                    }
+                }
+            }
+
+            LiveSubItemEntry hubEntry = liveEntries.get(ID_CHAT_MENU_HUB);
+            if (hubEntry != null) {
+                setSubItemVisibility(headerItem, ID_CHAT_MENU_HUB, hubEntry.subItem, routing.showHubEntry);
+            } else if (routing.showHubEntry) {
+                int hubIcon = resolveActionIcon(new String[]{"msg_list", "msg_settings", "msg_info"});
+                Object addedHub = headerItem.addSubItemWithResult(
+                        ID_CHAT_MENU_HUB, hubIcon, PopupMenuStyler.HUB_BRAND_TITLE);
+                if (addedHub != null) {
+                    liveEntries.put(ID_CHAT_MENU_HUB, new LiveSubItemEntry(addedHub, PopupMenuStyler.HUB_BRAND_TITLE));
+                }
+            }
+
+            PopupMenuStyler.syncActionBarMenuPopup(headerItem.getActionBarMenuItem());
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -541,7 +554,9 @@ public final class ChatMenuHubHooks {
     private static String resolveHubSubtextForChat(WeakReference<Object> chatRef) {
         ChatMenuContext fresh = buildChatContextFromRef(chatRef);
         if (fresh == null) return null;
-        int count = resolveAvailableActionsForContext(fresh).size();
+        MenuHubConfig.RoutingResult routing = resolveRoutingForContext(fresh);
+        int activeCount = routing.directIds.size() + routing.hubIds.size();
+        int count = activeCount > 0 ? activeCount : routing.hiddenIds.size();
         return PopupMenuOrdering.formatHubSubtext(
                 Translator.get(Keys.MenuHubToolsCount), count, "tools");
     }
@@ -751,7 +766,7 @@ public final class ChatMenuHubHooks {
                                 if (act == null || act.isFinishing()) return;
                                 List<ChatMenuAction> hubActions = resolveAvailableActionsForContext(ctx);
                                 if (hubActions.isEmpty()) return;
-                                ChatToolsHubSheet.show(act, ctx, hubActions);
+                                ChatToolsHubSheet.show(act, ctx);
                             });
                         } else {
                             MainHandlerHolder.INSTANCE.post(() -> {

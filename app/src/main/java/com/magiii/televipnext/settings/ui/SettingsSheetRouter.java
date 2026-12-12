@@ -344,11 +344,7 @@ final class SettingsSheetRouter {
                 if (enabled) AutoSplitHooks.init();
             });
         } else if (Keys.MessageContextMenu.equals(key)) {
-            MessageMenuSheet.show(context, p, () -> {
-                MessageMenuConfig.State st = MessageMenuConfig.load();
-                item.setEnable(st.enabled);
-                cb.onLabelChanged(resolveSummaryLabel(context, key));
-            });
+            MessageMenuSheet.show(context, p, () -> cb.onLabelChanged(resolveSummaryLabel(context, key)));
         } else if (Keys.AutoReply.equals(key)) {
             AutoReplySheet.show(context, p, () -> {
                 boolean enabled = AutoReplyConfig.isEnabled();

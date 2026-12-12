@@ -149,6 +149,23 @@ public final class UiVectorIcons {
         };
     }
 
+    public static Drawable slidersIcon(int color) {
+        return new VectorDrawable24(color, false) {
+            @Override
+            protected void draw24(Canvas c, Paint fill, Paint stroke) {
+                stroke.setStrokeWidth(1.9f);
+                c.drawLine(4.5f, 6.5f, 19.5f, 6.5f, stroke);
+                c.drawCircle(9.0f, 6.5f, 2.2f, fill);
+
+                c.drawLine(4.5f, 12.0f, 19.5f, 12.0f, stroke);
+                c.drawCircle(15.2f, 12.0f, 2.2f, fill);
+
+                c.drawLine(4.5f, 17.5f, 19.5f, 17.5f, stroke);
+                c.drawCircle(9.8f, 17.5f, 2.2f, fill);
+            }
+        };
+    }
+
     public static Drawable chevronRight(int color) {
         return chevronRight(color, false);
     }
