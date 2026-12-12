@@ -78,28 +78,28 @@ final class CopyAttributionSheet {
             TextView previewText = new TextView(activity);
             previewText.setTextColor(p.textPrimary);
             previewText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-            previewText.setLineSpacing(CreditsSheet.dp(activity, 3), 1.0f);
+            previewText.setLineSpacing(UiSheetComponents.dp(activity, 3), 1.0f);
             previewText.setGravity(Gravity.LEFT);
             previewText.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
 
             LinearLayout previewCard = new LinearLayout(activity);
             previewCard.setOrientation(LinearLayout.VERTICAL);
-            previewCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+            previewCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
             previewCard.setClipToOutline(true);
-            previewCard.addView(CreditsSheet.createSectionHeaderRow(
+            previewCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.CopyAttrPreview),
                     Color.rgb(52, 199, 89), UiDesign.ICON_MESSAGES));
-            previewCard.addView(CreditsSheet.createDivider(activity, p));
+            previewCard.addView(UiSheetComponents.createDivider(activity, p));
 
             LinearLayout bubble = new LinearLayout(activity);
             bubble.setOrientation(LinearLayout.VERTICAL);
-            bubble.setPadding(CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 12),
-                    CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 12));
+            bubble.setPadding(UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 12),
+                    UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 12));
             GradientDrawable bubbleBg = new GradientDrawable();
-            bubbleBg.setCornerRadius(CreditsSheet.dp(activity, p.usesFloatingChrome ? 18 : 14));
+            bubbleBg.setCornerRadius(UiSheetComponents.dp(activity, p.usesFloatingChrome ? 18 : 14));
             bubbleBg.setColor(Color.argb(p.light ? 24 : 38,
                     Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue)));
-            bubbleBg.setStroke(Math.max(1, CreditsSheet.dp(activity, 0.8f)),
+            bubbleBg.setStroke(Math.max(1, UiSheetComponents.dp(activity, 0.8f)),
                     Color.argb(p.light ? 44 : 62,
                             Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue)));
             bubble.setBackground(bubbleBg);
@@ -108,8 +108,8 @@ final class CopyAttributionSheet {
 
             LinearLayout.LayoutParams bubbleLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            bubbleLp.setMargins(CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 12),
-                    CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 14));
+            bubbleLp.setMargins(UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 12),
+                    UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 14));
             previewCard.addView(bubble, bubbleLp);
             content.addView(previewCard, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -145,7 +145,7 @@ final class CopyAttributionSheet {
             // 2. Master Toggle Card (Off / On)
             LinearLayout toggleCard = new LinearLayout(activity);
             toggleCard.setOrientation(LinearLayout.VERTICAL);
-            toggleCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+            toggleCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
             toggleCard.setClipToOutline(true);
 
             masterSwRef[0] = addToggleRow(activity, p, rtl, toggleCard, Keys.SayWhereCopyCameFrom,
@@ -155,24 +155,24 @@ final class CopyAttributionSheet {
             hintTv.setText(Translator.get(Keys.CopyAttrScopeHint));
             hintTv.setTextColor(p.textSecondary);
             hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            hintTv.setLineSpacing(CreditsSheet.dp(activity, 2), 1.0f);
+            hintTv.setLineSpacing(UiSheetComponents.dp(activity, 2), 1.0f);
             hintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             hintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            hintTv.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 2),
-                    CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 13));
+            hintTv.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 2),
+                    UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 13));
             toggleCard.addView(hintTv, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            toggleLp.topMargin = CreditsSheet.dp(activity, 12);
+            toggleLp.topMargin = UiSheetComponents.dp(activity, 12);
             content.addView(toggleCard, toggleLp);
 
             // 3. Included Information Card (6 switches)
             contentCard.setOrientation(LinearLayout.VERTICAL);
-            contentCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+            contentCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
             contentCard.setClipToOutline(true);
-            contentCard.addView(CreditsSheet.createSectionHeaderRow(
+            contentCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.CopyAttrContent),
                     Color.rgb(42, 133, 255), UiDesign.ICON_MESSAGES));
 
@@ -191,18 +191,18 @@ final class CopyAttributionSheet {
 
             LinearLayout.LayoutParams contentLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            contentLp.topMargin = CreditsSheet.dp(activity, 12);
+            contentLp.topMargin = UiSheetComponents.dp(activity, 12);
             content.addView(contentCard, contentLp);
 
             // 4. Style & Layout Card (Prefix / Text Style / Position / Spacing)
             styleCard.setOrientation(LinearLayout.VERTICAL);
-            styleCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+            styleCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
             styleCard.setClipToOutline(true);
-            styleCard.addView(CreditsSheet.createSectionHeaderRow(
+            styleCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.CopyAttrStyleLayout),
                     Color.rgb(175, 82, 222), UiDesign.ICON_UI));
 
-            styleCard.addView(CreditsSheet.createDivider(activity, p));
+            styleCard.addView(UiSheetComponents.createDivider(activity, p));
             syncTasks.add(buildChipRow(
                     activity, p, mediumTf, rtl, styleCard, Translator.get(Keys.CopyAttrPrefix),
                     new String[]{
@@ -221,7 +221,7 @@ final class CopyAttributionSheet {
                     val -> { ensureMasterEnabled.run(); CopyAttributionConfig.setPrefixStyle(val); },
                     refreshAll));
 
-            styleCard.addView(CreditsSheet.createDivider(activity, p));
+            styleCard.addView(UiSheetComponents.createDivider(activity, p));
             syncTasks.add(buildChipRow(
                     activity, p, mediumTf, rtl, styleCard, Translator.get(Keys.CopyAttrStyle),
                     new String[]{
@@ -240,7 +240,7 @@ final class CopyAttributionSheet {
                     val -> { ensureMasterEnabled.run(); CopyAttributionConfig.setTextStyle(val); },
                     refreshAll));
 
-            styleCard.addView(CreditsSheet.createDivider(activity, p));
+            styleCard.addView(UiSheetComponents.createDivider(activity, p));
             syncTasks.add(buildChipRow(
                     activity, p, mediumTf, rtl, styleCard, Translator.get(Keys.CopyAttrPosition),
                     new String[]{
@@ -255,7 +255,7 @@ final class CopyAttributionSheet {
                     val -> { ensureMasterEnabled.run(); CopyAttributionConfig.setPosition(val); },
                     refreshAll));
 
-            styleCard.addView(CreditsSheet.createDivider(activity, p));
+            styleCard.addView(UiSheetComponents.createDivider(activity, p));
             syncTasks.add(buildChipRow(
                     activity, p, mediumTf, rtl, styleCard, Translator.get(Keys.CopyAttrSpacing),
                     new String[]{
@@ -272,7 +272,7 @@ final class CopyAttributionSheet {
 
             LinearLayout.LayoutParams styleLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            styleLp.topMargin = CreditsSheet.dp(activity, 12);
+            styleLp.topMargin = UiSheetComponents.dp(activity, 12);
             content.addView(styleCard, styleLp);
 
             renderUi.run();
@@ -317,7 +317,7 @@ final class CopyAttributionSheet {
                         ssb.setSpan(new StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         break;
                     case BLOCKQUOTE:
-                        Object qSpan = new QuoteSpan(p.accentBlue, CreditsSheet.dp(ctx, 3), CreditsSheet.dp(ctx, 8));
+                        Object qSpan = new QuoteSpan(p.accentBlue, UiSheetComponents.dp(ctx, 3), UiSheetComponents.dp(ctx, 8));
                         ssb.setSpan(qSpan, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                         int quoteBg = Color.argb(p.light ? 20 : 34,
                                 Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue));
@@ -374,8 +374,8 @@ final class CopyAttributionSheet {
             Runnable onUpdate) {
         LinearLayout section = new LinearLayout(activity);
         section.setOrientation(LinearLayout.VERTICAL);
-        section.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 11),
-                CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
+        section.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 11),
+                UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
 
         if (!TextUtils.isEmpty(label)) {
             TextView lblTv = new TextView(activity);
@@ -387,7 +387,7 @@ final class CopyAttributionSheet {
             lblTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lblLp.bottomMargin = CreditsSheet.dp(activity, 8);
+            lblLp.bottomMargin = UiSheetComponents.dp(activity, 8);
             section.addView(lblTv, lblLp);
         }
 
@@ -400,7 +400,7 @@ final class CopyAttributionSheet {
         chipRow.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
 
         final TextView[] chipViews = new TextView[titles.length];
-        final float chipR = CreditsSheet.dp(activity, 14);
+        final float chipR = UiSheetComponents.dp(activity, 14);
 
         for (int i = 0; i < titles.length; i++) {
             final int val = values[i];
@@ -410,9 +410,9 @@ final class CopyAttributionSheet {
             chip.setTypeface(mediumTf);
             chip.setGravity(Gravity.CENTER);
             chip.setSingleLine(true);
-            chip.setMinHeight(CreditsSheet.dp(activity, 40));
-            chip.setPadding(CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 9),
-                    CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 9));
+            chip.setMinHeight(UiSheetComponents.dp(activity, 40));
+            chip.setPadding(UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 9),
+                    UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 9));
 
             chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipR));
             chip.setClipToOutline(true);
@@ -420,7 +420,7 @@ final class CopyAttributionSheet {
 
             LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i > 0) cLp.setMarginStart(CreditsSheet.dp(activity, 8));
+            if (i > 0) cLp.setMarginStart(UiSheetComponents.dp(activity, 8));
             chipRow.addView(chip, cLp);
 
             chipViews[i] = chip;
@@ -448,7 +448,7 @@ final class CopyAttributionSheet {
                     GradientDrawable selBg = new GradientDrawable();
                     selBg.setCornerRadius(chipR);
                     selBg.setColor(p.accentSoft);
-                    selBg.setStroke(Math.max(1, CreditsSheet.dp(activity, 0.8f)),
+                    selBg.setStroke(Math.max(1, UiSheetComponents.dp(activity, 0.8f)),
                             Color.argb(90, Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue)));
                     chipViews[i].setBackground(selBg);
                 } else {

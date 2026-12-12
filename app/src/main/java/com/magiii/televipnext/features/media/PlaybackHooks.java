@@ -28,7 +28,6 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.settings.ui.CreditsSheet;
 import com.magiii.televipnext.settings.ui.UiBottomSheet;
 import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.settings.ui.UiSheetComponents;
@@ -254,7 +253,7 @@ public final class PlaybackHooks {
                 baseSub,
                 0.85f, 640).setFixedHeight(true);
         LinearLayout card = UiSheetComponents.createCard(activity, p);
-        card.addView(CreditsSheet.createSectionHeaderRow(
+        card.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, "lrclib.net",
                 Color.rgb(255, 77, 126), UiDesign.ICON_MEDIA));
 

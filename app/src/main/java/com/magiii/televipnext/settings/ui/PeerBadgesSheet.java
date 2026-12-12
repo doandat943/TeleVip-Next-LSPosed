@@ -52,15 +52,15 @@ final class PeerBadgesSheet {
 
             // 1. Live Preview Card
             LinearLayout previewCard = createCard(activity, p);
-            previewCard.addView(CreditsSheet.createSectionHeaderRow(
+            previewCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesPreview),
                     0xFF2AABEE, UiDesign.ICON_SPARKLES));
 
             LinearLayout previewBox = new LinearLayout(activity);
             previewBox.setOrientation(LinearLayout.VERTICAL);
-            previewBox.setPadding(CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 12),
-                    CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 12));
-            previewBox.setBackground(UiDesign.createInsetSurfaceDrawable(p, CreditsSheet.dp(activity, 14)));
+            previewBox.setPadding(UiSheetComponents.dp(activity, 12), UiSheetComponents.dp(activity, 12),
+                    UiSheetComponents.dp(activity, 12), UiSheetComponents.dp(activity, 12));
+            previewBox.setBackground(UiDesign.createInsetSurfaceDrawable(p, UiSheetComponents.dp(activity, 14)));
 
             HorizontalScrollView previewScroll = new HorizontalScrollView(activity);
             previewScroll.setHorizontalScrollBarEnabled(false);
@@ -89,7 +89,7 @@ final class PeerBadgesSheet {
                 PreviewPillHolder h = createPreviewPill(activity, mediumTf, rtl, k, sampleText);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                if (i > 0) lp.setMarginStart(CreditsSheet.dp(activity, 6));
+                if (i > 0) lp.setMarginStart(UiSheetComponents.dp(activity, 6));
                 pillRow.addView(h.root, lp);
                 previewPills.add(h);
             }
@@ -98,19 +98,19 @@ final class PeerBadgesSheet {
 
             LinearLayout.LayoutParams pBoxLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            pBoxLp.setMargins(CreditsSheet.dp(activity, 14), 0, CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 8));
+            pBoxLp.setMargins(UiSheetComponents.dp(activity, 14), 0, UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 8));
             previewCard.addView(previewBox, pBoxLp);
 
             TextView hintTv = new TextView(activity);
             hintTv.setText(Translator.get(Keys.PeerBadgesHint));
             hintTv.setTextColor(p.textSecondary);
             hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            hintTv.setLineSpacing(CreditsSheet.dp(activity, 2f), 1.0f);
+            hintTv.setLineSpacing(UiSheetComponents.dp(activity, 2f), 1.0f);
             hintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             hintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            hintLp.setMargins(CreditsSheet.dp(activity, 16), 0, CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
+            hintLp.setMargins(UiSheetComponents.dp(activity, 16), 0, UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
             previewCard.addView(hintTv, hintLp);
             content.addView(previewCard);
 
@@ -119,28 +119,28 @@ final class PeerBadgesSheet {
 
             // 3. Display Locations Card
             LinearLayout surfacesCard = createCard(activity, p);
-            surfacesCard.addView(CreditsSheet.createSectionHeaderRow(
+            surfacesCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesSurfacesTitle),
                     0xFF0EA5E9, UiDesign.ICON_UI));
 
             // 4. Four Focused Cards: Relationship, Intrinsic Nature, Supplemental, and Profile-Only Details
             LinearLayout relationshipCard = createCard(activity, p);
-            relationshipCard.addView(CreditsSheet.createSectionHeaderRow(
+            relationshipCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesSectionRelationship),
                     0xFF2AABEE, UiDesign.ICON_PREMIUM));
 
             LinearLayout intrinsicCard = createCard(activity, p);
-            intrinsicCard.addView(CreditsSheet.createSectionHeaderRow(
+            intrinsicCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesSectionIntrinsic),
                     0xFF0891B2, UiDesign.ICON_MESSAGES));
 
             LinearLayout supplementalCard = createCard(activity, p);
-            supplementalCard.addView(CreditsSheet.createSectionHeaderRow(
+            supplementalCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesSectionSupplemental),
                     0xFF7C4DFF, UiDesign.ICON_SPARKLES));
 
             LinearLayout profileOnlyCard = createCard(activity, p);
-            profileOnlyCard.addView(CreditsSheet.createSectionHeaderRow(
+            profileOnlyCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadgesSectionProfileOnly),
                     0xFFF59E0B, UiDesign.ICON_UI));
 
@@ -214,7 +214,7 @@ final class PeerBadgesSheet {
     private static LinearLayout createCard(Activity activity, UiDesign.Palette p) {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+        card.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
         card.setClipToOutline(true);
         return card;
     }
@@ -222,7 +222,7 @@ final class PeerBadgesSheet {
     private static LinearLayout.LayoutParams cardMarginLp(Activity activity) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = CreditsSheet.dp(activity, 12);
+        lp.topMargin = UiSheetComponents.dp(activity, 12);
         return lp;
     }
 
@@ -269,17 +269,17 @@ final class PeerBadgesSheet {
         root.setOrientation(LinearLayout.HORIZONTAL);
         root.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         root.setGravity(Gravity.CENTER_VERTICAL);
-        root.setPadding(CreditsSheet.dp(ctx, 8), CreditsSheet.dp(ctx, 4),
-                CreditsSheet.dp(ctx, 9), CreditsSheet.dp(ctx, 4));
+        root.setPadding(UiSheetComponents.dp(ctx, 8), UiSheetComponents.dp(ctx, 4),
+                UiSheetComponents.dp(ctx, 9), UiSheetComponents.dp(ctx, 4));
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(CreditsSheet.dp(ctx, 12));
+        bg.setCornerRadius(UiSheetComponents.dp(ctx, 12));
         bg.setColor(kind.color);
         root.setBackground(bg);
 
         BadgeSwatchView icon = new BadgeSwatchView(ctx, kind.color, kind.glyph, false);
         LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(
-                CreditsSheet.dp(ctx, 13), CreditsSheet.dp(ctx, 13));
-        iLp.setMarginEnd(CreditsSheet.dp(ctx, 4));
+                UiSheetComponents.dp(ctx, 13), UiSheetComponents.dp(ctx, 13));
+        iLp.setMarginEnd(UiSheetComponents.dp(ctx, 4));
         root.addView(icon, iLp);
 
         TextView tv = new TextView(ctx);
@@ -307,22 +307,22 @@ final class PeerBadgesSheet {
             List<View> subRowsOut,
             List<UiDesign.PillSwitchView> subSwitchesOut) {
         if (withDivider) {
-            card.addView(CreditsSheet.createDivider(activity, p));
+            card.addView(UiSheetComponents.createDivider(activity, p));
         }
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 11),
-                CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 11));
-        row.setMinimumHeight(CreditsSheet.dp(activity, 50));
+        row.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 11),
+                UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 11));
+        row.setMinimumHeight(UiSheetComponents.dp(activity, 50));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         if (swatchKind != null) {
             BadgeSwatchView swatch = new BadgeSwatchView(activity, swatchKind.color, swatchKind.glyph, true);
             LinearLayout.LayoutParams swIconLp = new LinearLayout.LayoutParams(
-                    CreditsSheet.dp(activity, 26), CreditsSheet.dp(activity, 26));
-            swIconLp.setMarginEnd(CreditsSheet.dp(activity, 12));
+                    UiSheetComponents.dp(activity, 26), UiSheetComponents.dp(activity, 26));
+            swIconLp.setMarginEnd(UiSheetComponents.dp(activity, 12));
             row.addView(swatch, swIconLp);
         }
 
@@ -340,7 +340,7 @@ final class PeerBadgesSheet {
         LinearLayout textCol = new LinearLayout(activity);
         textCol.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        textLp.setMarginEnd(CreditsSheet.dp(activity, 12));
+        textLp.setMarginEnd(UiSheetComponents.dp(activity, 12));
 
         TextView titleTv = new TextView(activity);
         titleTv.setText(Translator.get(titleKey));
@@ -359,14 +359,14 @@ final class PeerBadgesSheet {
             subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            subLp.topMargin = CreditsSheet.dp(activity, 1);
+            subLp.topMargin = UiSheetComponents.dp(activity, 1);
             textCol.addView(subTv, subLp);
         }
         row.addView(textCol, textLp);
 
         UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, getter.get(), p);
         LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
-                CreditsSheet.dp(activity, 48), CreditsSheet.dp(activity, 28));
+                UiSheetComponents.dp(activity, 48), UiSheetComponents.dp(activity, 28));
         row.addView(sw, swLp);
 
         Runnable toggle = () -> {

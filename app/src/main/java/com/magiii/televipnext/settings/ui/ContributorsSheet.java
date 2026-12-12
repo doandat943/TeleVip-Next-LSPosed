@@ -122,7 +122,7 @@ final class ContributorsSheet {
                     Translator.get(Keys.CreditsContributors),
                     Translator.get(Keys.CreditsSpecialThanks)
             };
-            float chipR = CreditsSheet.dp(activity, 14);
+            float chipR = UiSheetComponents.dp(activity, 14);
             for (int i = 0; i < labels.length; i++) {
                 final int target = i - 1;
                 boolean selected = target == activeFilter[0];
@@ -132,9 +132,9 @@ final class ContributorsSheet {
                 chip.setTypeface(mediumTf);
                 chip.setGravity(Gravity.CENTER);
                 chip.setSingleLine(true);
-                chip.setMinHeight(CreditsSheet.dp(activity, 40));
-                chip.setPadding(CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 9),
-                        CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 9));
+                chip.setMinHeight(UiSheetComponents.dp(activity, 40));
+                chip.setPadding(UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 9),
+                        UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 9));
                 chip.setTextColor(selected ? p.tokens.accentText : p.textSecondary);
                 if (selected) {
                     GradientDrawable bg = new GradientDrawable();
@@ -158,14 +158,14 @@ final class ContributorsSheet {
                 });
                 LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                if (i > 0) chipLp.setMarginStart(CreditsSheet.dp(activity, 8));
+                if (i > 0) chipLp.setMarginStart(UiSheetComponents.dp(activity, 8));
                 filterRow.addView(chip, chipLp);
             }
             filterScroll.addView(filterRow, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             LinearLayout.LayoutParams fsLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            fsLp.bottomMargin = CreditsSheet.dp(activity, 12);
+            fsLp.bottomMargin = UiSheetComponents.dp(activity, 12);
             bodyContainer.addView(filterScroll, fsLp);
         }
 
@@ -173,10 +173,10 @@ final class ContributorsSheet {
         if (activeFilter[0] == -1 || activeFilter[0] == 0) {
             LinearLayout ghCard = new LinearLayout(activity);
             ghCard.setOrientation(LinearLayout.VERTICAL);
-            ghCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+            ghCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
             ghCard.setClipToOutline(true);
 
-            LinearLayout headerRow = CreditsSheet.createSectionHeaderRow(
+            LinearLayout headerRow = UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf,
                     Translator.get(Keys.CreditsContributors),
                     CreditsSheet.parseColorSafe("#2A85FF", p.accentBlue),
@@ -188,11 +188,11 @@ final class ContributorsSheet {
                 countPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
                 countPill.setTypeface(mediumTf);
                 countPill.setSingleLine(true);
-                countPill.setPadding(CreditsSheet.dp(activity, 9), CreditsSheet.dp(activity, 3),
-                        CreditsSheet.dp(activity, 9), CreditsSheet.dp(activity, 3));
+                countPill.setPadding(UiSheetComponents.dp(activity, 9), UiSheetComponents.dp(activity, 3),
+                        UiSheetComponents.dp(activity, 9), UiSheetComponents.dp(activity, 3));
                 GradientDrawable pillBg = new GradientDrawable();
                 pillBg.setColor(p.accentSoft);
-                pillBg.setCornerRadius(CreditsSheet.dp(activity, 10));
+                pillBg.setCornerRadius(UiSheetComponents.dp(activity, 10));
                 countPill.setBackground(pillBg);
                 View spacer = new View(activity);
                 if (rtl) {
@@ -209,25 +209,25 @@ final class ContributorsSheet {
                 boolean shouldAnimateBar = !shareBarAnimated[0];
                 shareBarAnimated[0] = true;
                 ghCard.addView(buildContributionShareBar(activity, p, ghContributors, rtl, shouldAnimateBar));
-                ghCard.addView(CreditsSheet.createDivider(activity, p));
+                ghCard.addView(UiSheetComponents.createDivider(activity, p));
                 ghCard.addView(buildContributorsBentoGrid(
                         activity, p, mediumTf, boldTf, ghContributors, contributorMeta, dialog));
             } else {
                 ghCard.addView(headerRow);
                 if (loading) {
-                    ghCard.addView(CreditsSheet.createDivider(activity, p));
+                    ghCard.addView(UiSheetComponents.createDivider(activity, p));
                     FrameLayout spinnerBox = new FrameLayout(activity);
-                    spinnerBox.setPadding(0, CreditsSheet.dp(activity, 16), 0, CreditsSheet.dp(activity, 16));
+                    spinnerBox.setPadding(0, UiSheetComponents.dp(activity, 16), 0, UiSheetComponents.dp(activity, 16));
                     ProgressBar progress = new ProgressBar(activity);
                     progress.setIndeterminateTintList(ColorStateList.valueOf(p.accentBlue));
                     FrameLayout.LayoutParams pbLp = new FrameLayout.LayoutParams(
-                            CreditsSheet.dp(activity, 22), CreditsSheet.dp(activity, 22));
+                            UiSheetComponents.dp(activity, 22), UiSheetComponents.dp(activity, 22));
                     pbLp.gravity = Gravity.CENTER;
                     spinnerBox.addView(progress, pbLp);
                     ghCard.addView(spinnerBox, new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                 } else {
-                    ghCard.addView(CreditsSheet.createDivider(activity, p));
+                    ghCard.addView(UiSheetComponents.createDivider(activity, p));
                     JSONObject fallback = new JSONObject();
                     try {
                         fallback.put("name", Translator.get(Keys.CreditsContributors));
@@ -249,21 +249,21 @@ final class ContributorsSheet {
         if (!specialThanks.isEmpty() && (activeFilter[0] == -1 || activeFilter[0] == 1)) {
             LinearLayout specialCard = new LinearLayout(activity);
             specialCard.setOrientation(LinearLayout.VERTICAL);
-            specialCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+            specialCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
             specialCard.setClipToOutline(true);
-            specialCard.addView(CreditsSheet.createSectionHeaderRow(
+            specialCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf,
                     Translator.get(Keys.CreditsSpecialThanks),
                     CreditsSheet.parseColorSafe("#FF9F0A", p.accentBlue),
                     UiDesign.ICON_SPARKLES));
             for (JSONObject item : specialThanks) {
-                specialCard.addView(CreditsSheet.createDivider(activity, p));
+                specialCard.addView(UiSheetComponents.createDivider(activity, p));
                 specialCard.addView(CreditsSheet.buildItemRow(
                         activity, p, mediumTf, boldTf, item, dialog, false));
             }
             LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (addedCard) spLp.topMargin = CreditsSheet.dp(activity, 12);
+            if (addedCard) spLp.topMargin = UiSheetComponents.dp(activity, 12);
             bodyContainer.addView(specialCard, spLp);
         }
     }
@@ -281,13 +281,13 @@ final class ContributorsSheet {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         GradientDrawable capsuleBg = new GradientDrawable();
-        capsuleBg.setCornerRadius(CreditsSheet.dp(activity, 3));
+        capsuleBg.setCornerRadius(UiSheetComponents.dp(activity, 3));
         capsuleBg.setColor(p.divider);
         bar.setBackground(capsuleBg);
         bar.setClipToOutline(true);
 
         int tailColor = p.light ? Color.argb(90, 130, 140, 155) : Color.argb(95, 154, 167, 184);
-        int gapPx = CreditsSheet.dp(activity, 2);
+        int gapPx = UiSheetComponents.dp(activity, 2);
         int count = segments.size();
         for (int idx = 0; idx < count; idx++) {
             int segPos = rtl ? (count - 1 - idx) : idx;
@@ -307,9 +307,9 @@ final class ContributorsSheet {
         }
 
         LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, CreditsSheet.dp(activity, 6));
-        barLp.setMargins(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 2),
-                CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
+                ViewGroup.LayoutParams.MATCH_PARENT, UiSheetComponents.dp(activity, 6));
+        barLp.setMargins(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 2),
+                UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
         bar.setLayoutParams(barLp);
 
         if (animate && areAnimationsEnabled(activity)) {
@@ -350,10 +350,10 @@ final class ContributorsSheet {
 
         LinearLayout grid = new LinearLayout(activity);
         grid.setOrientation(LinearLayout.VERTICAL);
-        int pad = CreditsSheet.dp(activity, 12);
+        int pad = UiSheetComponents.dp(activity, 12);
         grid.setPadding(pad, pad, pad, pad);
 
-        int gapPx = CreditsSheet.dp(activity, 10);
+        int gapPx = UiSheetComponents.dp(activity, 10);
         for (int i = 0; i < contributors.size(); i += 2) {
             LinearLayout row = new LinearLayout(activity);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -413,9 +413,9 @@ final class ContributorsSheet {
 
         LinearLayout tile = new LinearLayout(activity);
         tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setPadding(CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 12),
-                CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 12));
-        float tileRadius = CreditsSheet.dp(activity, p.usesFloatingChrome ? 16 : 12);
+        tile.setPadding(UiSheetComponents.dp(activity, 12), UiSheetComponents.dp(activity, 12),
+                UiSheetComponents.dp(activity, 12), UiSheetComponents.dp(activity, 12));
+        float tileRadius = UiSheetComponents.dp(activity, p.usesFloatingChrome ? 16 : 12);
         tile.setBackground(UiDesign.createInsetSurfaceDrawable(p, tileRadius));
         tile.setForeground(UiDesign.createPillRippleOverlay(p.ripple, tileRadius));
         tile.setClipToOutline(true);
@@ -441,15 +441,15 @@ final class ContributorsSheet {
         rankPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
         rankPill.setTypeface(boldTf);
         rankPill.setSingleLine(true);
-        rankPill.setPadding(CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 3),
-                CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 3));
+        rankPill.setPadding(UiSheetComponents.dp(activity, 8), UiSheetComponents.dp(activity, 3),
+                UiSheetComponents.dp(activity, 8), UiSheetComponents.dp(activity, 3));
         GradientDrawable rankBg = new GradientDrawable();
-        rankBg.setCornerRadius(CreditsSheet.dp(activity, 9));
+        rankBg.setCornerRadius(UiSheetComponents.dp(activity, 9));
         rankBg.setColor(rankSoft);
         rankPill.setBackground(rankBg);
 
         LinearLayout.LayoutParams orbLp = new LinearLayout.LayoutParams(
-                CreditsSheet.dp(activity, 40), CreditsSheet.dp(activity, 40));
+                UiSheetComponents.dp(activity, 40), UiSheetComponents.dp(activity, 40));
         LinearLayout.LayoutParams spacerLp = new LinearLayout.LayoutParams(0, 1, 1f);
         LinearLayout.LayoutParams rankLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -477,7 +477,7 @@ final class ContributorsSheet {
         nameTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nameLp.topMargin = CreditsSheet.dp(activity, 10);
+        nameLp.topMargin = UiSheetComponents.dp(activity, 10);
         tile.addView(nameTv, nameLp);
 
         JSONObject meta = contributorMeta != null
@@ -496,7 +496,7 @@ final class ContributorsSheet {
             roleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams roleLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            roleLp.topMargin = CreditsSheet.dp(activity, 2);
+            roleLp.topMargin = UiSheetComponents.dp(activity, 2);
             tile.addView(roleTv, roleLp);
         }
 
@@ -515,7 +515,7 @@ final class ContributorsSheet {
         dotBg.setShape(GradientDrawable.OVAL);
         dotBg.setColor(avatarColor);
         dot.setBackground(dotBg);
-        int dotSize = CreditsSheet.dp(activity, 7);
+        int dotSize = UiSheetComponents.dp(activity, 7);
         LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dotSize, dotSize);
 
         TextView statsTv = new TextView(activity);
@@ -531,17 +531,17 @@ final class ContributorsSheet {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
 
         if (rtl) {
-            dotLp.leftMargin = CreditsSheet.dp(activity, 6);
+            dotLp.leftMargin = UiSheetComponents.dp(activity, 6);
             bottomRow.addView(statsTv, statsLp);
             bottomRow.addView(dot, dotLp);
         } else {
-            dotLp.rightMargin = CreditsSheet.dp(activity, 6);
+            dotLp.rightMargin = UiSheetComponents.dp(activity, 6);
             bottomRow.addView(dot, dotLp);
             bottomRow.addView(statsTv, statsLp);
         }
         LinearLayout.LayoutParams botLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        botLp.topMargin = CreditsSheet.dp(activity, 6);
+        botLp.topMargin = UiSheetComponents.dp(activity, 6);
         tile.addView(bottomRow, botLp);
 
         tile.setOnClickListener(v -> CreditsSheet.openUrl(activity, contributor.url, dialog));

@@ -220,7 +220,7 @@ final class BugReportSheet {
         logsValueTv = addInfoRow(card, Translator.get(Keys.BugReportLogsLabel), "");
 
         // Expandable live preview toggle
-        card.addView(CreditsSheet.createDivider(activity, p));
+        card.addView(UiSheetComponents.createDivider(activity, p));
         LinearLayout toggleRow = new LinearLayout(activity);
         toggleRow.setOrientation(LinearLayout.HORIZONTAL);
         toggleRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -278,7 +278,7 @@ final class BugReportSheet {
     }
 
     private TextView addInfoRow(LinearLayout card, String label, String value) {
-        card.addView(CreditsSheet.createDivider(activity, p));
+        card.addView(UiSheetComponents.createDivider(activity, p));
 
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -326,7 +326,7 @@ final class BugReportSheet {
         LinearLayout card = CreditsSheet.createOptionsCard(
                 activity, p, mediumTf, Color.rgb(52, 199, 89), UiDesign.ICON_VAULT, Keys.BugReportSectionPrivacy);
 
-        card.addView(CreditsSheet.createDivider(activity, p));
+        card.addView(UiSheetComponents.createDivider(activity, p));
         card.addView(CreditsSheet.createSwitchRow(
                 activity, p, Keys.BugReportIncludeFeatures, Keys.BugReportIncludeFeaturesDesc,
                 includeFeatures, checked -> {
@@ -334,7 +334,7 @@ final class BugReportSheet {
                     refreshDynamicViews();
                 }));
 
-        card.addView(CreditsSheet.createDivider(activity, p));
+        card.addView(UiSheetComponents.createDivider(activity, p));
         card.addView(CreditsSheet.createSwitchRow(
                 activity, p, Keys.BugReportIncludeLogs, Keys.BugReportIncludeLogsDesc,
                 includeLogs, checked -> {
@@ -680,7 +680,7 @@ final class BugReportSheet {
     }
 
     private int dp(float v) {
-        return CreditsSheet.dp(activity, v);
+        return UiSheetComponents.dp(activity, v);
     }
 
     private static LinearLayout.LayoutParams matchWrap() {

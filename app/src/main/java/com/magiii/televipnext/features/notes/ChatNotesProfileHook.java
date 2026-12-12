@@ -19,6 +19,7 @@ import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.ui.ShowProfileIdDc;
@@ -469,16 +470,8 @@ public final class ChatNotesProfileHook {
     }
 
     private static int resolveProfileAccount(Object profileObj) {
-        try {
-            String fld = Obfuscate.getFieldName("BaseFragment", "currentAccount");
-            if (ReflectHelper.findFieldIfExists(profileObj.getClass(), fld) != null) {
-                return ReflectHelper.getIntField(profileObj, fld);
-            }
-            if (ReflectHelper.findFieldIfExists(profileObj.getClass(), "currentAccount") != null) {
-                return ReflectHelper.getIntField(profileObj, "currentAccount");
-            }
-        } catch (Throwable ignored) {}
-        return UserConfig.getSelectedAccount();
+        int acct = MappedReflect.getInt(profileObj, "BaseFragment", "currentAccount", -1);
+        return acct >= 0 ? acct : UserConfig.getSelectedAccount();
     }
 
     private static Integer getNoteRow(Object profileObj) {

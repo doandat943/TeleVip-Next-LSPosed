@@ -90,7 +90,7 @@ final class CleanLinksSheet {
             content.addView(toggleCard, UiSheetComponents.matchWrap());
 
             // 2. Cleaning, Routing & Preview Options Card
-            optionsCard.addView(CreditsSheet.createSectionHeaderRow(
+            optionsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.CleanLinksOptionsSection),
                     Color.rgb(139, 107, 255), UiDesign.ICON_CONNECTIONS));
 
@@ -142,7 +142,7 @@ final class CleanLinksSheet {
             content.addView(optionsCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // 3. ClearURLs Custom Rules File Card
-            clearUrlsCard.addView(CreditsSheet.createSectionHeaderRow(
+            clearUrlsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.CleanLinksClearUrlsSection),
                     Color.rgb(42, 196, 155), UiDesign.ICON_VAULT));
 

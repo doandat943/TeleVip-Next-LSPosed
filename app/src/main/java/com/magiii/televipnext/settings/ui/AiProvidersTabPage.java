@@ -67,7 +67,7 @@ final class AiProvidersTabPage {
         AiConfig.State state = AiConfig.getState();
 
         LinearLayout listCard = UiSheetComponents.createCard(activity, p);
-        listCard.addView(CreditsSheet.createSectionHeaderRow(
+        listCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.AiTabProviders),
                 Color.rgb(124, 77, 255), UiDesign.ICON_SPARKLES));
 
@@ -88,7 +88,7 @@ final class AiProvidersTabPage {
             String defaultProvId = def != null ? def.getProviderId() : "";
             for (int i = 0; i < state.providers.size(); i++) {
                 final AiProvider prov = state.providers.get(i);
-                listCard.addView(CreditsSheet.createDivider(activity, p));
+                listCard.addView(UiSheetComponents.createDivider(activity, p));
                 listCard.addView(buildProviderRow(
                         activity, p, mediumTf, rtl, prov, prov.id.equals(defaultProvId),
                         () -> openProviderDetailPage(activity, sheet, p, mediumTf, rtl, prov.copy(), false,
@@ -334,7 +334,7 @@ final class AiProvidersTabPage {
 
         // Card 2: Managed Models List (1 -> N)
         LinearLayout modelsCard = UiSheetComponents.createCard(activity, p);
-        modelsCard.addView(CreditsSheet.createSectionHeaderRow(
+        modelsCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.AiModelsSection),
                 Color.rgb(14, 165, 233), UiDesign.ICON_SPARKLES));
 
@@ -390,7 +390,7 @@ final class AiProvidersTabPage {
             }
             for (int i = 0; i < draft.models.size(); i++) {
                 final AiModelEntry m = draft.models.get(i);
-                modelsListBox.addView(CreditsSheet.createDivider(activity, p));
+                modelsListBox.addView(UiSheetComponents.createDivider(activity, p));
                 modelsListBox.addView(buildManagedModelRow(
                         activity, p, mediumTf, rtl, m,
                         () -> openModelDetailPage(activity, sheet, p, mediumTf, rtl, m.copy(),
@@ -713,7 +713,7 @@ final class AiProvidersTabPage {
                 totalMatched++;
                 if (shown >= SYNC_MODELS_PAGE_LIMIT) continue;
 
-                if (shown > 0) listCard.addView(CreditsSheet.createDivider(activity, p));
+                if (shown > 0) listCard.addView(UiSheetComponents.createDivider(activity, p));
                 LinearLayout row = new LinearLayout(activity);
                 row.setOrientation(LinearLayout.VERTICAL);
                 row.setMinimumHeight(AiPlatformSheet.dp(activity, 48));
@@ -781,7 +781,7 @@ final class AiProvidersTabPage {
                         AiPlatformSheet.dp(activity, 16), AiPlatformSheet.dp(activity, 16));
                 listCard.addView(empty, UiSheetComponents.matchWrap());
             } else if (totalMatched > SYNC_MODELS_PAGE_LIMIT) {
-                listCard.addView(CreditsSheet.createDivider(activity, p));
+                listCard.addView(UiSheetComponents.createDivider(activity, p));
                 TextView more = new TextView(activity);
                 more.setText("+" + (totalMatched - SYNC_MODELS_PAGE_LIMIT) + " (" + Translator.get(Keys.AiSearchModelsHint) + ")");
                 more.setTextColor(p.textMuted);

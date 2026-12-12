@@ -608,19 +608,8 @@ public final class GhostQuickToggle {
     }
 
     private static int resolveFragmentAccount(Object fragment) {
-        if (fragment != null) {
-            try {
-                String fld = Obfuscate.getFieldName("BaseFragment", "currentAccount");
-                if (ReflectHelper.findFieldIfExists(fragment.getClass(), fld) != null) {
-                    return ReflectHelper.getIntField(fragment, fld);
-                }
-                if (!"currentAccount".equals(fld)
-                        && ReflectHelper.findFieldIfExists(fragment.getClass(), "currentAccount") != null) {
-                    return ReflectHelper.getIntField(fragment, "currentAccount");
-                }
-            } catch (Throwable ignored) {}
-        }
-        return UserConfig.getSelectedAccount();
+        int acct = MappedReflect.getInt(fragment, "BaseFragment", "currentAccount", -1);
+        return acct >= 0 ? acct : UserConfig.getSelectedAccount();
     }
 
     private static ViewGroup obtainActionBarMenu(Object actionBar) {

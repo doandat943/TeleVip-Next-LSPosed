@@ -67,7 +67,7 @@ final class SupportedClientsSheet {
                     thirdPartyClients, currentPkg, mainHandler, toastView, hideToastHolder);
             LinearLayout.LayoutParams tpLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            tpLp.topMargin = CreditsSheet.dp(activity, 12);
+            tpLp.topMargin = UiSheetComponents.dp(activity, 12);
             page.addView(thirdPartyCard, tpLp);
         } catch (Throwable t) {
             Logger.e(t);
@@ -89,10 +89,10 @@ final class SupportedClientsSheet {
             Runnable[] hideToastHolder) {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+        card.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
         card.setClipToOutline(true);
 
-        LinearLayout headerRow = CreditsSheet.createSectionHeaderRow(
+        LinearLayout headerRow = UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, title, badgeColor, UiDesign.ICON_DEVICES);
         TextView countPill = createPill(
                 activity, mediumTf, String.valueOf(clients.size()), 12f,
@@ -110,7 +110,7 @@ final class SupportedClientsSheet {
         card.addView(headerRow);
 
         for (ClientManager.Client client : clients) {
-            card.addView(CreditsSheet.createDivider(activity, p));
+            card.addView(UiSheetComponents.createDivider(activity, p));
             card.addView(buildClientRow(activity, p, mediumTf, boldTf, rtl, client, currentPkg, mainHandler, toastView, hideToastHolder));
         }
         return card;
@@ -137,8 +137,8 @@ final class SupportedClientsSheet {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(CreditsSheet.dp(activity, rtl ? 14 : 16), CreditsSheet.dp(activity, 11),
-                CreditsSheet.dp(activity, rtl ? 16 : 14), CreditsSheet.dp(activity, 11));
+        row.setPadding(UiSheetComponents.dp(activity, rtl ? 14 : 16), UiSheetComponents.dp(activity, 11),
+                UiSheetComponents.dp(activity, rtl ? 16 : 14), UiSheetComponents.dp(activity, 11));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         TextView orb = new TextView(activity);
@@ -149,7 +149,7 @@ final class SupportedClientsSheet {
         orb.setGravity(Gravity.CENTER);
         orb.setBackground(CreditsSheet.createMonogramOrbDrawable(p, avatarBg));
         LinearLayout.LayoutParams orbLp = new LinearLayout.LayoutParams(
-                CreditsSheet.dp(activity, 34), CreditsSheet.dp(activity, 34));
+                UiSheetComponents.dp(activity, 34), UiSheetComponents.dp(activity, 34));
 
         LinearLayout textCol = new LinearLayout(activity);
         textCol.setOrientation(LinearLayout.VERTICAL);
@@ -183,14 +183,14 @@ final class SupportedClientsSheet {
         if (rtl) {
             if (checkBadge != null) {
                 LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
-                        CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 16));
-                cLp.rightMargin = CreditsSheet.dp(activity, 6);
+                        UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 16));
+                cLp.rightMargin = UiSheetComponents.dp(activity, 6);
                 titleLine.addView(checkBadge, cLp);
             }
             if (varPill != null) {
                 LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                vLp.rightMargin = CreditsSheet.dp(activity, 6);
+                vLp.rightMargin = UiSheetComponents.dp(activity, 6);
                 titleLine.addView(varPill, vLp);
             }
             titleLine.addView(nameTv, nameLp);
@@ -199,13 +199,13 @@ final class SupportedClientsSheet {
             if (varPill != null) {
                 LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                vLp.leftMargin = CreditsSheet.dp(activity, 6);
+                vLp.leftMargin = UiSheetComponents.dp(activity, 6);
                 titleLine.addView(varPill, vLp);
             }
             if (checkBadge != null) {
                 LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
-                        CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 16));
-                cLp.leftMargin = CreditsSheet.dp(activity, 6);
+                        UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 16));
+                cLp.leftMargin = UiSheetComponents.dp(activity, 6);
                 titleLine.addView(checkBadge, cLp);
             }
         }
@@ -222,7 +222,7 @@ final class SupportedClientsSheet {
         pkgTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams pkgLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        pkgLp.topMargin = CreditsSheet.dp(activity, 2);
+        pkgLp.topMargin = UiSheetComponents.dp(activity, 2);
         textCol.addView(pkgTv, pkgLp);
 
         String maxVer = client.getMaxTestedVersion();
@@ -240,14 +240,14 @@ final class SupportedClientsSheet {
         LinearLayout.LayoutParams verLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         if (rtl) {
-            verLp.rightMargin = CreditsSheet.dp(activity, 8);
-            orbLp.leftMargin = CreditsSheet.dp(activity, 12);
+            verLp.rightMargin = UiSheetComponents.dp(activity, 8);
+            orbLp.leftMargin = UiSheetComponents.dp(activity, 12);
             row.addView(verPill, verLp);
             row.addView(textCol, textLp);
             row.addView(orb, orbLp);
         } else {
-            orbLp.rightMargin = CreditsSheet.dp(activity, 12);
-            textLp.rightMargin = CreditsSheet.dp(activity, 8);
+            orbLp.rightMargin = UiSheetComponents.dp(activity, 12);
+            textLp.rightMargin = UiSheetComponents.dp(activity, 8);
             row.addView(orb, orbLp);
             row.addView(textCol, textLp);
             row.addView(verPill, verLp);
@@ -270,7 +270,7 @@ final class SupportedClientsSheet {
         bg.setShape(GradientDrawable.OVAL);
         bg.setColor(p.accentBlue);
         iv.setBackground(bg);
-        int pad = CreditsSheet.dp(activity, 3);
+        int pad = UiSheetComponents.dp(activity, 3);
         iv.setPadding(pad, pad, pad, pad);
         iv.setImageDrawable(UiDesign.UiIcons.checkIcon(p.tokens.onAccentText));
         return iv;
@@ -294,13 +294,13 @@ final class SupportedClientsSheet {
         tv.setTypeface(tf);
         tv.setSingleLine(true);
         tv.setEllipsize(TextUtils.TruncateAt.END);
-        tv.setPadding(CreditsSheet.dp(activity, padHDp), CreditsSheet.dp(activity, padVDp),
-                CreditsSheet.dp(activity, padHDp), CreditsSheet.dp(activity, padVDp));
+        tv.setPadding(UiSheetComponents.dp(activity, padHDp), UiSheetComponents.dp(activity, padVDp),
+                UiSheetComponents.dp(activity, padHDp), UiSheetComponents.dp(activity, padVDp));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(bgColor);
-        bg.setCornerRadius(CreditsSheet.dp(activity, radiusDp));
+        bg.setCornerRadius(UiSheetComponents.dp(activity, radiusDp));
         if (borderColor != 0) {
-            bg.setStroke(Math.max(1, CreditsSheet.dp(activity, 0.75f)), borderColor);
+            bg.setStroke(Math.max(1, UiSheetComponents.dp(activity, 0.75f)), borderColor);
         }
         tv.setBackground(bg);
         return tv;

@@ -61,89 +61,56 @@ public final class CoreFeatureCatalog {
             if (registered) return;
             FeatureRegistry reg = FeatureRegistry.getDefault();
 
-            reg.register(FeatureSpec.builder(
-                            Keys.HidePhone, FeatureSpec.Tab.PRIVACY, Keys.PrivacyProtectionSettings,
-                            FeatureSpec.ControlKind.INLINE_PICKER)
-                    .backup(Keys.HidePhone + "Int", FeatureSpec.BackupType.INT, SettingsBackupCodec.CAT_PRIVACY)
-                    .liveUiRefresher(HidePhone::refreshAll)
-                    .build());
+            reg.register(FeatureSpec.liveRefresh(
+                    Keys.HidePhone, FeatureSpec.Tab.PRIVACY, Keys.PrivacyProtectionSettings,
+                    HidePhone::refreshAll));
 
-            reg.register(FeatureSpec.builder(
-                            Keys.MessageFilters, FeatureSpec.Tab.CHATS, Keys.MessagesSettings,
-                            FeatureSpec.ControlKind.SHEET)
-                    .backup(Keys.MessageFiltersData, FeatureSpec.BackupType.STRUCTURED_JSON, SettingsBackupCodec.CAT_FILTERS)
-                    .liveUiRefresher(MessageFilterHooks::refreshVisibleViews)
-                    .build());
+            reg.register(FeatureSpec.liveRefresh(
+                    Keys.MessageFilters, FeatureSpec.Tab.CHATS, Keys.MessagesSettings,
+                    MessageFilterHooks::refreshVisibleViews));
 
-            reg.register(FeatureSpec.builder(
-                            Keys.CustomMessageTimeFormat, FeatureSpec.Tab.CHATS, Keys.MessagesSettings,
-                            FeatureSpec.ControlKind.SHEET)
-                    .backup(Keys.MessageTimeFormatData, FeatureSpec.BackupType.STRING, SettingsBackupCodec.CAT_MESSAGES)
-                    .liveUiRefresher(MessageTimeModifier::refreshAllVisibleDeletedCells)
-                    .build());
+            reg.register(FeatureSpec.liveRefresh(
+                    Keys.CustomMessageTimeFormat, FeatureSpec.Tab.CHATS, Keys.MessagesSettings,
+                    MessageTimeModifier::refreshAllVisibleDeletedCells));
 
-            reg.register(FeatureSpec.builder(
-                            Keys.DesignStudioTitle, FeatureSpec.Tab.APPEARANCE, Keys.DesignStudioTitle,
-                            FeatureSpec.ControlKind.SHEET)
-                    .backup(Keys.DesignEngineData, FeatureSpec.BackupType.STRING, SettingsBackupCodec.CAT_APPEARANCE)
-                    .liveUiRefresher(TelegramAtmosphereHook::refreshAll)
-                    .build());
+            reg.register(FeatureSpec.liveRefresh(
+                    Keys.DesignStudioTitle, FeatureSpec.Tab.APPEARANCE, Keys.DesignStudioTitle,
+                    TelegramAtmosphereHook::refreshAll));
 
-            reg.register(FeatureSpec.builder(
-                            Keys.LiquidGlass, FeatureSpec.Tab.APPEARANCE, Keys.LiquidGlassSettings,
-                            FeatureSpec.ControlKind.SHEET)
-                    .backup(Keys.LiquidGlass + "Int", FeatureSpec.BackupType.INT, SettingsBackupCodec.CAT_APPEARANCE)
-                    .liveUiRefresher(() -> {
+            reg.register(FeatureSpec.liveRefresh(
+                    Keys.LiquidGlass, FeatureSpec.Tab.APPEARANCE, Keys.LiquidGlassSettings,
+                    () -> {
                         if (LiquidGlass.isSupported()) LiquidGlass.refreshAll();
-                    })
-                    .build());
+                    }));
 
-            reg.register(FeatureSpec.builder(
-                            Keys.CustomAppFont, FeatureSpec.Tab.APPEARANCE, Keys.DisplayFormattingSettings,
-                            FeatureSpec.ControlKind.SHEET)
-                    .backup(FeatureSpec.BackupType.BOOLEAN, SettingsBackupCodec.CAT_APPEARANCE)
-                    .liveUiRefresher(() -> {
+            reg.register(FeatureSpec.liveRefresh(
+                    Keys.CustomAppFont, FeatureSpec.Tab.APPEARANCE, Keys.DisplayFormattingSettings,
+                    () -> {
                         Context ctx = Utils.getCurrentActivity();
                         if (ctx != null) CustomFont.reloadLiveAndSweep(ctx);
-                    })
-                    .build());
+                    }));
 
-            reg.register(FeatureSpec.builder(
-                            Keys.PeerBadges, FeatureSpec.Tab.APPEARANCE, Keys.DisplayFormattingSettings,
-                            FeatureSpec.ControlKind.SHEET)
-                    .backup(FeatureSpec.BackupType.BOOLEAN, SettingsBackupCodec.CAT_APPEARANCE)
-                    .liveUiRefresher(PeerBadges::refreshLiveViews)
-                    .build());
+            reg.register(FeatureSpec.liveRefresh(
+                    Keys.PeerBadges, FeatureSpec.Tab.APPEARANCE, Keys.DisplayFormattingSettings,
+                    PeerBadges::refreshLiveViews));
 
-            reg.register(FeatureSpec.builder(
-                            Keys.HideBottomBarTabs, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
-                            FeatureSpec.ControlKind.SHEET)
-                    .backup(Keys.BottomTabSlot2Mode, FeatureSpec.BackupType.INT, SettingsBackupCodec.CAT_APPEARANCE)
-                    .liveUiRefresher(() -> {
+            reg.register(FeatureSpec.liveRefresh(
+                    Keys.HideBottomBarTabs, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
+                    () -> {
                         if (HideBottomBarTabs.isSupported()) HideBottomBarTabs.refreshAll();
-                    })
-                    .build());
+                    }));
 
-            reg.register(FeatureSpec.builder(
-                            Keys.HideNewChatButton, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
-                            FeatureSpec.ControlKind.SWITCH)
-                    .backup(FeatureSpec.BackupType.BOOLEAN, SettingsBackupCodec.CAT_APPEARANCE)
-                    .liveUiRefresher(HideNewChatButton::refreshAll)
-                    .build());
+            reg.register(FeatureSpec.liveRefresh(
+                    Keys.HideNewChatButton, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
+                    HideNewChatButton::refreshAll));
 
-            reg.register(FeatureSpec.builder(
-                            Keys.AlwaysShowProxy, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
-                            FeatureSpec.ControlKind.INLINE_PICKER)
-                    .backup(Keys.AlwaysShowProxy + "Int", FeatureSpec.BackupType.INT, SettingsBackupCodec.CAT_APPEARANCE)
-                    .liveUiRefresher(AlwaysShowProxy::refreshAll)
-                    .build());
+            reg.register(FeatureSpec.liveRefresh(
+                    Keys.AlwaysShowProxy, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
+                    AlwaysShowProxy::refreshAll));
 
-            reg.register(FeatureSpec.builder(
-                            Keys.AlwaysShowDownloads, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
-                            FeatureSpec.ControlKind.SWITCH)
-                    .backup(FeatureSpec.BackupType.BOOLEAN, SettingsBackupCodec.CAT_APPEARANCE)
-                    .liveUiRefresher(AlwaysShowDownloads::refreshAll)
-                    .build());
+            reg.register(FeatureSpec.liveRefresh(
+                    Keys.AlwaysShowDownloads, FeatureSpec.Tab.APPEARANCE, Keys.InterfaceLayoutSettings,
+                    AlwaysShowDownloads::refreshAll));
 
             registered = true;
         }

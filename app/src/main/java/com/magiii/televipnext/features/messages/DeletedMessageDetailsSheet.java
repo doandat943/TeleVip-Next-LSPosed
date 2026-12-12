@@ -25,6 +25,8 @@ import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiMessage;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
+import com.magiii.televipnext.features.storage.SmartSavePathBuilder;
+import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -690,7 +692,8 @@ public final class DeletedMessageDetailsSheet {
             openBtn.setEnabled(false);
             openBtn.setAlpha(0.55f);
             MessageStorage.getStorage().post(() -> {
-                final VaultMediaStore.ExportResult res = VaultMediaStore.exportToDownloads(activity, mediaFile);
+                String relPath = SmartSavePathBuilder.buildVaultExportRelativePath(StoragePathConfig.load());
+                final VaultMediaStore.ExportResult res = VaultMediaStore.exportToDownloads(activity, mediaFile, relPath);
                 mainHandler.post(() -> {
                     exportInFlight.set(false);
                     if (dismissed.get() || activity.isFinishing()) return;

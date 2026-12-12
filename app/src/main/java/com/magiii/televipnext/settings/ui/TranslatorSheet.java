@@ -220,10 +220,10 @@ public final class TranslatorSheet {
             };
 
             // Build Live Test Card
-            testCard.addView(CreditsSheet.createSectionHeaderRow(
+            testCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.TranslatorSectionTest),
                     Color.rgb(16, 185, 129), UiDesign.ICON_MESSAGES));
-            testCard.addView(CreditsSheet.createDivider(activity, p));
+            testCard.addView(UiSheetComponents.createDivider(activity, p));
 
             LinearLayout testBody = new LinearLayout(activity);
             testBody.setOrientation(LinearLayout.VERTICAL);
@@ -337,11 +337,11 @@ public final class TranslatorSheet {
 
                 // 2. Provider Picker
                 providerCard.removeAllViews();
-                providerCard.addView(CreditsSheet.createSectionHeaderRow(
+                providerCard.addView(UiSheetComponents.createSectionHeaderRow(
                         activity, p, mediumTf, Translator.get(Keys.TranslatorSectionProvider),
                         Color.rgb(59, 130, 246), UiDesign.ICON_LANGUAGE));
                 for (String prov : TranslatorConfig.ALL_PROVIDERS) {
-                    providerCard.addView(CreditsSheet.createDivider(activity, p));
+                    providerCard.addView(UiSheetComponents.createDivider(activity, p));
                     boolean selected = prov.equals(st.provider);
                     providerCard.addView(buildProviderRow(
                             activity, p, mediumTf, rtl,
@@ -366,10 +366,10 @@ public final class TranslatorSheet {
 
                 if (TranslatorConfig.PROVIDER_DEEPL.equals(st.provider)) {
                     credsCard.setVisibility(View.VISIBLE);
-                    credsCard.addView(CreditsSheet.createSectionHeaderRow(
+                    credsCard.addView(UiSheetComponents.createSectionHeaderRow(
                             activity, p, mediumTf, Translator.get(Keys.TranslatorSectionCredentials),
                             Color.rgb(245, 158, 11), UiDesign.ICON_CODE));
-                    credsCard.addView(CreditsSheet.createDivider(activity, p));
+                    credsCard.addView(UiSheetComponents.createDivider(activity, p));
 
                     LinearLayout body = new LinearLayout(activity);
                     body.setOrientation(LinearLayout.VERTICAL);
@@ -404,10 +404,10 @@ public final class TranslatorSheet {
                     credsCard.addView(body, matchWrap());
                 } else if (TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
                     credsCard.setVisibility(View.VISIBLE);
-                    credsCard.addView(CreditsSheet.createSectionHeaderRow(
+                    credsCard.addView(UiSheetComponents.createSectionHeaderRow(
                             activity, p, mediumTf, Translator.get(Keys.TranslatorAiCoreTitle),
                             Color.rgb(124, 77, 255), UiDesign.ICON_SPARKLES));
-                    credsCard.addView(CreditsSheet.createDivider(activity, p));
+                    credsCard.addView(UiSheetComponents.createDivider(activity, p));
 
                     LinearLayout body = new LinearLayout(activity);
                     body.setOrientation(LinearLayout.VERTICAL);
@@ -519,11 +519,11 @@ public final class TranslatorSheet {
             };
 
             // 4. Build Options Card once (in-place switch animations + never wipes unsaved credentials)
-            optionsCard.addView(CreditsSheet.createSectionHeaderRow(
+            optionsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.TranslatorSectionOptions),
                     Color.rgb(139, 92, 246), UiDesign.ICON_SPARKLES));
 
-            optionsCard.addView(CreditsSheet.createDivider(activity, p));
+            optionsCard.addView(UiSheetComponents.createDivider(activity, p));
             optionsCard.addView(buildSwitchRow(
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorUnlockChatTitle),
@@ -537,7 +537,7 @@ public final class TranslatorSheet {
                         notifyChanged.run();
                     }));
 
-            optionsCard.addView(CreditsSheet.createDivider(activity, p));
+            optionsCard.addView(UiSheetComponents.createDivider(activity, p));
             optionsCard.addView(buildSwitchRow(
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorAutoFallbackTitle),
@@ -551,7 +551,7 @@ public final class TranslatorSheet {
                         notifyChanged.run();
                     }));
 
-            optionsCard.addView(CreditsSheet.createDivider(activity, p));
+            optionsCard.addView(UiSheetComponents.createDivider(activity, p));
             optionsCard.addView(buildSwitchRow(
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorBilingualMode),
@@ -565,7 +565,7 @@ public final class TranslatorSheet {
                         notifyChanged.run();
                     }));
 
-            optionsCard.addView(CreditsSheet.createDivider(activity, p));
+            optionsCard.addView(UiSheetComponents.createDivider(activity, p));
             optionsCard.addView(buildSwitchRow(
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorForceGlobalTitle),
@@ -579,7 +579,7 @@ public final class TranslatorSheet {
                         notifyChanged.run();
                     }));
 
-            optionsCard.addView(CreditsSheet.createDivider(activity, p));
+            optionsCard.addView(UiSheetComponents.createDivider(activity, p));
             optionsCard.addView(buildSwitchRow(
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorComposeBtnTitle),
@@ -593,7 +593,7 @@ public final class TranslatorSheet {
                         notifyChanged.run();
                     }));
 
-            optionsCard.addView(CreditsSheet.createDivider(activity, p));
+            optionsCard.addView(UiSheetComponents.createDivider(activity, p));
             optionsCard.addView(buildSwitchRow(
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorAlwaysShow),
@@ -607,7 +607,7 @@ public final class TranslatorSheet {
                         notifyChanged.run();
                     }));
 
-            View reviewDivider = CreditsSheet.createDivider(activity, p);
+            View reviewDivider = UiSheetComponents.createDivider(activity, p);
             View reviewRow = buildSwitchRow(
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorBeforeSendReview),
@@ -623,7 +623,7 @@ public final class TranslatorSheet {
             reviewDivider.setVisibility(initialState.translateBeforeSend ? View.VISIBLE : View.GONE);
             reviewRow.setVisibility(initialState.translateBeforeSend ? View.VISIBLE : View.GONE);
 
-            optionsCard.addView(CreditsSheet.createDivider(activity, p));
+            optionsCard.addView(UiSheetComponents.createDivider(activity, p));
             optionsCard.addView(buildSwitchRow(
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorBeforeSend),
@@ -642,7 +642,7 @@ public final class TranslatorSheet {
             optionsCard.addView(reviewRow);
 
             // Target Language selector row + collapsible chip grid (updates in place, flushes creds)
-            optionsCard.addView(CreditsSheet.createDivider(activity, p));
+            optionsCard.addView(UiSheetComponents.createDivider(activity, p));
             LinearLayout langRow = new LinearLayout(activity);
             langRow.setOrientation(LinearLayout.HORIZONTAL);
             langRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);

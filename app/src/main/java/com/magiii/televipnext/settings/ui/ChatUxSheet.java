@@ -76,7 +76,7 @@ final class ChatUxSheet {
             content.addView(masterCard, UiSheetComponents.matchWrap());
 
             // 1. Composer, Forwarding & Gestures
-            composerCard.addView(CreditsSheet.createSectionHeaderRow(
+            composerCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ChatUxComposerSection),
                     Color.rgb(14, 165, 233), UiDesign.ICON_TELEGRAM));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, composerCard,
@@ -103,7 +103,7 @@ final class ChatUxSheet {
             content.addView(composerCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // 2. Reactions & Stickers
-            reactStickersCard.addView(CreditsSheet.createSectionHeaderRow(
+            reactStickersCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ChatUxReactionsStickersSection),
                     Color.rgb(255, 138, 52), UiDesign.ICON_SPARKLES));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, reactStickersCard,
@@ -148,7 +148,7 @@ final class ChatUxSheet {
             content.addView(reactStickersCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // 3. Chat Declutter, Overflow Tools & Special Contacts Tracker
-            chatUiCard.addView(CreditsSheet.createSectionHeaderRow(
+            chatUiCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ChatUxDeclutterSection),
                     Color.rgb(139, 107, 255), UiDesign.ICON_MESSAGES));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, chatUiCard,

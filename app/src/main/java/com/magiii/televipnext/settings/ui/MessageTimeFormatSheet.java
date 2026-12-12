@@ -56,7 +56,7 @@ final class MessageTimeFormatSheet {
 
             // Live preview card
             LinearLayout previewCard = UiSheetComponents.createCard(activity, p);
-            previewCard.addView(CreditsSheet.createSectionHeaderRow(
+            previewCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf,
                     Translator.get(Keys.MessageTimePreviewLabel), Color.rgb(42, 133, 255), UiDesign.ICON_UI));
             final TextView previewTv = new TextView(activity);
@@ -242,11 +242,11 @@ final class MessageTimeFormatSheet {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 4),
-                CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 14));
+        row.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 4),
+                UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 14));
 
         LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        etLp.setMarginEnd(CreditsSheet.dp(activity, 8));
+        etLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
         row.addView(input, etLp);
 
         TextView applyBtn = UiSheetComponents.createActionButton(
@@ -280,8 +280,8 @@ final class MessageTimeFormatSheet {
             StringSetter setter) {
         LinearLayout section = new LinearLayout(activity);
         section.setOrientation(LinearLayout.VERTICAL);
-        section.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12),
-                CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 8));
+        section.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12),
+                UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 8));
 
         if (!TextUtils.isEmpty(label)) {
             TextView lblTv = new TextView(activity);
@@ -293,7 +293,7 @@ final class MessageTimeFormatSheet {
             lblTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lblLp.bottomMargin = CreditsSheet.dp(activity, 8);
+            lblLp.bottomMargin = UiSheetComponents.dp(activity, 8);
             section.addView(lblTv, lblLp);
         }
 

@@ -1289,7 +1289,7 @@ public class SettingsActivity {
                 : Utils.getCurrentActivity();
         Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
         LinearLayout card = createSurfaceCard(p);
-        card.addView(CreditsSheet.createSectionHeaderRow(
+        card.addView(UiSheetComponents.createSectionHeaderRow(
                 hostAct, p, mediumTf,
                 Translator.get(Keys.QuickPresetsSection),
                 Color.rgb(52, 199, 89), UiDesign.ICON_PALETTE));

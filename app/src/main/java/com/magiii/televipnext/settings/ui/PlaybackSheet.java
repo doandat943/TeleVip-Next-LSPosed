@@ -57,7 +57,7 @@ final class PlaybackSheet {
                     Translator.get(Keys.PlaybackPackHint));
             content.addView(masterCard, UiSheetComponents.matchWrap());
 
-            optionsCard.addView(CreditsSheet.createSectionHeaderRow(
+            optionsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PlaybackControlsSection),
                     Color.rgb(255, 77, 126), UiDesign.ICON_MEDIA));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
@@ -90,7 +90,7 @@ final class PlaybackSheet {
             content.addView(optionsCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // Double-Tap Video Skip Duration Segmented Picker
-            skipCard.addView(CreditsSheet.createSectionHeaderRow(
+            skipCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PlaybackDoubleTapSkipTitle),
                     Color.rgb(14, 165, 233), UiDesign.ICON_MEDIA));
             String[] skipLabels = {"3s", "5s", "10s", "15s", "30s"};

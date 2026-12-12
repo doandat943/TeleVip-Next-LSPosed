@@ -10,6 +10,7 @@ import android.widget.ImageView;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
@@ -767,12 +768,7 @@ public class AlwaysShowProxy {
     }
 
     private static boolean isSearchFieldVisible(Object dialogsActivity) {
-        try {
-            Object actionBar = getActionBar(dialogsActivity);
-            if (actionBar != null && ReflectHelper.findFieldIfExists(actionBar.getClass(), "isSearchFieldVisible") != null) {
-                return ReflectHelper.getBooleanField(actionBar, "isSearchFieldVisible");
-            }
-        } catch (Throwable ignored) {}
-        return false;
+        Object actionBar = getActionBar(dialogsActivity);
+        return actionBar != null && MappedReflect.getBoolean(actionBar, "ActionBar", "isSearchFieldVisible", false);
     }
 }

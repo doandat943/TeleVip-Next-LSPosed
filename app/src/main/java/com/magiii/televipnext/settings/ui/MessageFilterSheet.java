@@ -424,7 +424,7 @@ public final class MessageFilterSheet {
             // Collapsible Live Test Sandbox Card (hidden by default to keep tab clean)
             LinearLayout sandboxCard = UiSheetComponents.createCard(activity, p);
             sandboxCard.setVisibility(View.GONE);
-            sandboxCard.addView(CreditsSheet.createSectionHeaderRow(
+            sandboxCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.FilterTestTitle),
                     Color.rgb(16, 185, 129), UiDesign.ICON_SPARKLES));
             sandboxCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -557,7 +557,7 @@ public final class MessageFilterSheet {
             shadowTab.addView(blockedCard, UiSheetComponents.matchWrap());
 
             LinearLayout banCard = UiSheetComponents.createCard(activity, p);
-            banCard.addView(CreditsSheet.createSectionHeaderRow(
+            banCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.FilterTabShadowBan),
                     Color.rgb(229, 72, 77), UiDesign.ICON_GHOST));
             banCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -697,7 +697,7 @@ public final class MessageFilterSheet {
             // TAB 2: OPTIONS, WHITELISTED CHATS & IMPORT/EXPORT
             // =================================================================
             LinearLayout displayCard = UiSheetComponents.createCard(activity, p);
-            displayCard.addView(CreditsSheet.createSectionHeaderRow(
+            displayCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.FilterDisplayModeTitle),
                     Color.rgb(175, 82, 222), UiDesign.ICON_UI));
             displayCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -784,7 +784,7 @@ public final class MessageFilterSheet {
             optionsTab.addView(behaviorCard, UiSheetComponents.topMarginLp(activity, 12));
 
             LinearLayout whitelistChatsCard = UiSheetComponents.createCard(activity, p);
-            whitelistChatsCard.addView(CreditsSheet.createSectionHeaderRow(
+            whitelistChatsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.FilterWhitelistedChatsTitle),
                     Color.rgb(16, 185, 129), UiDesign.ICON_MESSAGES));
             LinearLayout whitelistChatsList = new LinearLayout(activity);
@@ -793,7 +793,7 @@ public final class MessageFilterSheet {
             optionsTab.addView(whitelistChatsCard, UiSheetComponents.topMarginLp(activity, 12));
 
             LinearLayout ioCard = UiSheetComponents.createCard(activity, p);
-            ioCard.addView(CreditsSheet.createSectionHeaderRow(
+            ioCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.FilterImportExportTitle),
                     Color.rgb(14, 165, 233), UiDesign.ICON_CONNECTIONS));
             ioCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -1057,7 +1057,7 @@ public final class MessageFilterSheet {
                 } else {
                     if (chatDialogId != 0L && !chatRules.isEmpty()) {
                         LinearLayout chatCard = UiSheetComponents.createCard(activity, p);
-                        chatCard.addView(CreditsSheet.createSectionHeaderRow(
+                        chatCard.addView(UiSheetComponents.createSectionHeaderRow(
                                 activity, p, mediumTf,
                                 Translator.get(Keys.FilterSectionChatRules) + " (" + chatRules.size() + ")",
                                 Color.rgb(59, 130, 246), UiDesign.ICON_MESSAGES));
@@ -1076,7 +1076,7 @@ public final class MessageFilterSheet {
                         String rulesHdrKey = chatDialogId != 0L
                                 ? Keys.FilterSectionGlobalRules
                                 : Keys.FilterTabRules;
-                        gCard.addView(CreditsSheet.createSectionHeaderRow(
+                        gCard.addView(UiSheetComponents.createSectionHeaderRow(
                                 activity, p, mediumTf,
                                 Translator.get(rulesHdrKey) + " (" + globalRules.size() + ")",
                                 Color.rgb(139, 92, 246), UiDesign.ICON_MESSAGES));

@@ -7,8 +7,6 @@ import android.net.Uri;
 
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.features.storage.SmartSavePathBuilder;
-import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.DownloadsFileWriter;
@@ -477,11 +475,11 @@ public final class VaultMediaStore {
      * (returning a shareable {@code content://} Uri for {@code ACTION_VIEW}), falling back to
      * app-private external storage if MediaStore insertion fails.
      */
-    public static ExportResult exportToDownloads(Context ctx, File src) {
+    public static ExportResult exportToDownloads(Context ctx, File src, String relativePath) {
         if (ctx == null || src == null || !src.isFile() || src.length() <= 0L) return null;
         String mime = guessMimeType(src.getName());
         String displayName = "TeleVipNext_" + src.getName();
-        String relPath = SmartSavePathBuilder.buildVaultExportRelativePath(StoragePathConfig.load());
+        String relPath = (relativePath != null && !relativePath.trim().isEmpty()) ? relativePath : null;
         DownloadsFileWriter.WriteResult<Void> res = DownloadsFileWriter.writeFile(
                 ctx, displayName, mime, relPath, src);
         if (res == null) {

@@ -58,7 +58,7 @@ final class ConfirmSendingSheet {
 
             // 2. Per-Action Toggles Card
             LinearLayout actionsCard = UiSheetComponents.createCard(activity, p);
-            actionsCard.addView(CreditsSheet.createSectionHeaderRow(
+            actionsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ConfirmSendTypes),
                     Color.rgb(52, 199, 89), UiDesign.ICON_MESSAGES));
 

@@ -70,7 +70,7 @@ final class GhostModeSheet {
             // TAB 0: OPTIONS (Auto Mark as Read + Shortcuts & Indicator)
             // =================================================================
             LinearLayout autoReadCard = UiSheetComponents.createCard(activity, p);
-            autoReadCard.addView(CreditsSheet.createSectionHeaderRow(
+            autoReadCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.GhostAutoReadSection),
                     Color.rgb(52, 199, 89), UiDesign.ICON_MESSAGES));
 
@@ -81,7 +81,7 @@ final class GhostModeSheet {
             optionsPage.addView(autoReadCard, UiSheetComponents.matchWrap());
 
             LinearLayout shortcutsCard = UiSheetComponents.createCard(activity, p);
-            shortcutsCard.addView(CreditsSheet.createSectionHeaderRow(
+            shortcutsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.GhostShortcutsSection),
                     Color.rgb(139, 107, 255), UiDesign.ICON_GHOST));
 
@@ -161,7 +161,7 @@ final class GhostModeSheet {
             Runnable onUpdated) {
         LinearLayout card = UiSheetComponents.createCard(activity, p);
 
-        card.addView(CreditsSheet.createSectionHeaderRow(
+        card.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(titleKey), badgeColor, badgeIcon));
 
         TextView descTv = new TextView(activity);
@@ -195,7 +195,7 @@ final class GhostModeSheet {
             Activity activity, UiDesign.Palette p, Typeface mediumTf, boolean rtl) {
         LinearLayout card = UiSheetComponents.createCard(activity, p);
 
-        card.addView(CreditsSheet.createSectionHeaderRow(
+        card.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.GhostCustomRules),
                 Color.rgb(14, 165, 233), UiDesign.ICON_SPARKLES));
 

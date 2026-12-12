@@ -28,6 +28,7 @@ import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -527,19 +528,7 @@ public final class LoginCompatHooks {
     }
 
     private static int resolveAccount(Object loginActivity) {
-        if (loginActivity == null) return 0;
-        try {
-            String field = Obfuscate.getFieldName("BaseFragment", "currentAccount");
-            if (field != null) {
-                return ReflectHelper.getIntField(loginActivity, field);
-            }
-        } catch (Throwable ignored) {
-        }
-        try {
-            return ReflectHelper.getIntField(loginActivity, "currentAccount");
-        } catch (Throwable ignored) {
-            return 0;
-        }
+        return MappedReflect.getInt(loginActivity, "BaseFragment", "currentAccount", 0);
     }
 
     private static int findFirstLoggedOutAccountSlot() {

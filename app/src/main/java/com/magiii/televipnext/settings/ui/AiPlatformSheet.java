@@ -258,7 +258,7 @@ public final class AiPlatformSheet {
         AiConfig.State state = AiConfig.getState();
 
         LinearLayout card = UiSheetComponents.createCard(activity, p);
-        card.addView(CreditsSheet.createSectionHeaderRow(
+        card.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.AiTabRouting),
                 Color.rgb(14, 165, 233), UiDesign.ICON_CONNECTIONS));
 
@@ -275,7 +275,7 @@ public final class AiPlatformSheet {
             final String titleStr = Translator.get((String) entry[1]);
             final String descStr = Translator.get((String) entry[2]);
 
-            card.addView(CreditsSheet.createDivider(activity, p));
+            card.addView(UiSheetComponents.createDivider(activity, p));
             AiModelRef assignedRef = state.taskRoutes.get(slot.id);
             AiResolvedModel assigned = state.resolveRef(assignedRef);
             String pillLabel;
@@ -311,10 +311,10 @@ public final class AiPlatformSheet {
 
         // Card 2: Automatic Failover / Fallback Model
         LinearLayout fbCard = UiSheetComponents.createCard(activity, p);
-        fbCard.addView(CreditsSheet.createSectionHeaderRow(
+        fbCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.AiFallbackSection),
                 Color.rgb(245, 158, 11), UiDesign.ICON_CONNECTIONS));
-        fbCard.addView(CreditsSheet.createDivider(activity, p));
+        fbCard.addView(UiSheetComponents.createDivider(activity, p));
 
         AiResolvedModel fbResolved = state.resolveRef(state.fallbackModel);
         String fbPill = fbResolved != null ? fbResolved.getModelDisplayName() : Translator.get(Keys.AiNone);

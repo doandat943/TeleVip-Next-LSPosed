@@ -9,10 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Central Single-Source-of-Truth registry for TeleVip Next {@link FeatureSpec} descriptors.
- * <p>
- * Preserves registration order and provides safe lookup, tab/section filtering, backup key
- * aggregation, hook initialization, and live UI refresh dispatch.
+ * Central registry for live-refreshable TeleVip Next {@link FeatureSpec} descriptors.
  */
 public final class FeatureRegistry {
 
@@ -46,49 +43,6 @@ public final class FeatureRegistry {
 
     public synchronized List<FeatureSpec> all() {
         return Collections.unmodifiableList(new ArrayList<>(specs.values()));
-    }
-
-    public synchronized List<FeatureSpec> byTab(FeatureSpec.Tab tab) {
-        if (tab == null) return Collections.emptyList();
-        List<FeatureSpec> out = new ArrayList<>();
-        for (FeatureSpec spec : specs.values()) {
-            if (spec.tab == tab) {
-                out.add(spec);
-            }
-        }
-        return Collections.unmodifiableList(out);
-    }
-
-    public synchronized List<FeatureSpec> bySection(String sectionKey) {
-        if (sectionKey == null) return Collections.emptyList();
-        List<FeatureSpec> out = new ArrayList<>();
-        for (FeatureSpec spec : specs.values()) {
-            if (sectionKey.equals(spec.sectionKey)) {
-                out.add(spec);
-            }
-        }
-        return Collections.unmodifiableList(out);
-    }
-
-    public synchronized Map<String, FeatureSpec.ExtraBackupKey> collectBackupKeys() {
-        Map<String, FeatureSpec.ExtraBackupKey> out = new LinkedHashMap<>();
-        for (FeatureSpec spec : specs.values()) {
-            out.putAll(spec.collectAllBackupKeys());
-        }
-        return Collections.unmodifiableMap(out);
-    }
-
-    public void initAllHooks() {
-        List<FeatureSpec> snapshot = all();
-        for (FeatureSpec spec : snapshot) {
-            if (spec.hookInitializer != null) {
-                try {
-                    spec.hookInitializer.run();
-                } catch (Throwable t) {
-                    Logger.e(t);
-                }
-            }
-        }
     }
 
     public boolean refreshLiveUi(String key) {

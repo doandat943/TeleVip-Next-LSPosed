@@ -11,6 +11,7 @@ import com.magiii.televipnext.hooks.NotificationsPipeline;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -75,7 +76,7 @@ public final class AutoForwardHooks {
 
                                 boolean isOut = MappedReflect.getBoolean(owner, "TLRPC$Message", "out", false);
                                 if (isServiceMessage(owner)) continue;
-                                long sourceDid = resolveDialogId(rawMsgObj, owner);
+                                long sourceDid = MessageObject.resolveDialogId(rawMsgObj, owner);
                                 int msgId = MappedReflect.getInt(owner, "TLRPC$Message", "id", 0);
                                 if (sourceDid == 0L || msgId <= 0) continue;
                                 if (com.magiii.televipnext.core.privacy.PrivacyContext.isHiddenDialog(account, sourceDid)
@@ -285,42 +286,5 @@ public final class AutoForwardHooks {
         if (media == null) return false;
         return !ClassLoad.isTlInstance(media, ClassNames.TLRPC_MESSAGE_MEDIA_EMPTY, "TL_messageMediaEmpty")
                 && !ClassLoad.isTlInstance(media, ClassNames.TLRPC_MESSAGE_MEDIA_WEBPAGE, "TL_messageMediaWebPage");
-    }
-
-    private static long resolveDialogId(Object rawMsgObj, Object owner) {
-        try {
-            String mName = Obfuscate.getMethodName("MessageObject", "getDialogId");
-            for (String candidate : new String[]{mName, "getDialogId"}) {
-                if (candidate == null || candidate.isEmpty()) continue;
-                Method m0 = ReflectHelper.findMethodExactIfExists(rawMsgObj.getClass(), candidate);
-                if (m0 != null && !Modifier.isStatic(m0.getModifiers()) && m0.getReturnType() == long.class) {
-                    Object r = m0.invoke(rawMsgObj);
-                    if (r instanceof Long && (Long) r != 0L) return (Long) r;
-                }
-                if (owner != null) {
-                    for (Method m1 : rawMsgObj.getClass().getDeclaredMethods()) {
-                        if (Modifier.isStatic(m1.getModifiers()) && candidate.equals(m1.getName())
-                                && m1.getParameterCount() == 1 && m1.getReturnType() == long.class
-                                && m1.getParameterTypes()[0].isInstance(owner)) {
-                            m1.setAccessible(true);
-                            Object r = m1.invoke(null, owner);
-                            if (r instanceof Long && (Long) r != 0L) return (Long) r;
-                        }
-                    }
-                }
-            }
-        } catch (Throwable ignored) {}
-        long directDialogId = MappedReflect.getLong(owner, "TLRPC$Message", "dialog_id", 0L);
-        if (directDialogId != 0L) return directDialogId;
-        Object peerId = MappedReflect.getObject(owner, "TLRPC$Message", "peer_id");
-        if (peerId != null) {
-            long uid = MappedReflect.getLong(peerId, "TLRPC$Peer", "user_id", 0L);
-            if (uid > 0L) return uid;
-            long cid = MappedReflect.getLong(peerId, "TLRPC$Peer", "chat_id", 0L);
-            if (cid > 0L) return -cid;
-            long chid = MappedReflect.getLong(peerId, "TLRPC$Peer", "channel_id", 0L);
-            if (chid > 0L) return -chid;
-        }
-        return 0L;
     }
 }

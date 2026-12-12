@@ -798,16 +798,8 @@ public final class HiddenChatsHooks {
     private static ViewGroup findActionModeViewGroup(Object actionBar, String amField) {
         if (actionBar == null) return null;
         try {
-            if (amField != null && !amField.isEmpty()
-                    && ReflectHelper.findFieldIfExists(actionBar.getClass(), amField) != null) {
-                Object v = ReflectHelper.getObjectField(actionBar, amField);
-                if (v instanceof ViewGroup) return (ViewGroup) v;
-            }
-            if (!"actionMode".equals(amField)
-                    && ReflectHelper.findFieldIfExists(actionBar.getClass(), "actionMode") != null) {
-                Object v = ReflectHelper.getObjectField(actionBar, "actionMode");
-                if (v instanceof ViewGroup) return (ViewGroup) v;
-            }
+            Object v = MappedReflect.getObject(actionBar, "ActionBar", "actionMode");
+            if (v instanceof ViewGroup) return (ViewGroup) v;
             // R8 fallback: ActionBar#actionMode is a visible ActionBarMenu child distinct from primary menu
             Class<?> abMenuCls = ClassLoad.getClass(ClassNames.ACTION_BAR_MENU, Utils.classLoader, false);
             if (abMenuCls != null && actionBar instanceof ViewGroup) {

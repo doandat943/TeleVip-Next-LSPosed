@@ -31,7 +31,6 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.MappingKeys;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.ui.AiResponseSheet;
-import com.magiii.televipnext.settings.ui.CreditsSheet;
 import com.magiii.televipnext.settings.ui.FilterKeywordChips.WrapChipGroup;
 import com.magiii.televipnext.settings.ui.UiBottomSheet;
 import com.magiii.televipnext.settings.ui.UiDesign;
@@ -224,7 +223,7 @@ public final class AiChatCatchupHooks {
         sheet.enableKeyboardInsets();
 
         LinearLayout card = UiSheetComponents.createCard(activity, p);
-        card.addView(CreditsSheet.createSectionHeaderRow(
+        card.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.AiCatchupScopeHeader),
                 Color.rgb(59, 130, 246), UiDesign.ICON_MESSAGES));
 
@@ -259,7 +258,7 @@ public final class AiChatCatchupHooks {
         rgLp.setMargins(padH, dp(activity, 4), padH, dp(activity, 12));
         card.addView(rangeGroup, rgLp);
 
-        card.addView(CreditsSheet.createDivider(activity, p));
+        card.addView(UiSheetComponents.createDivider(activity, p));
 
         // Style selection: Brief / Bullets / Detailed
         TextView styleLbl = new TextView(activity);

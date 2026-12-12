@@ -37,7 +37,7 @@ final class AutoSplitSheet {
 
             // 2. Options Card
             LinearLayout optionsCard = UiSheetComponents.createCard(activity, p);
-            optionsCard.addView(CreditsSheet.createSectionHeaderRow(
+            optionsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.AutoSplitOptionsSection),
                     Color.rgb(0, 122, 255), UiDesign.ICON_MESSAGES));
 

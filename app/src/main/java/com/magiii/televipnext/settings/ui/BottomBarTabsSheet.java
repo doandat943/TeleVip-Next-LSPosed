@@ -60,26 +60,26 @@ final class BottomBarTabsSheet {
             // 1. Live Preview Card
             LinearLayout previewCard = new LinearLayout(activity);
             previewCard.setOrientation(LinearLayout.VERTICAL);
-            previewCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+            previewCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
             previewCard.setClipToOutline(true);
-            previewCard.addView(CreditsSheet.createSectionHeaderRow(
+            previewCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.BottomTabsPreview),
                     Color.rgb(42, 196, 155), UiDesign.ICON_UI));
 
             LinearLayout previewShell = new LinearLayout(activity);
             previewShell.setOrientation(LinearLayout.VERTICAL);
             previewShell.setGravity(Gravity.CENTER);
-            previewShell.setPadding(CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 12),
-                    CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 12));
-            previewShell.setBackground(UiDesign.createInsetSurfaceDrawable(p, CreditsSheet.dp(activity, 16)));
+            previewShell.setPadding(UiSheetComponents.dp(activity, 12), UiSheetComponents.dp(activity, 12),
+                    UiSheetComponents.dp(activity, 12), UiSheetComponents.dp(activity, 12));
+            previewShell.setBackground(UiDesign.createInsetSurfaceDrawable(p, UiSheetComponents.dp(activity, 16)));
 
             LinearLayout barPill = new LinearLayout(activity);
             barPill.setOrientation(LinearLayout.HORIZONTAL);
             barPill.setGravity(Gravity.CENTER);
             barPill.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-            barPill.setPadding(CreditsSheet.dp(activity, 6), CreditsSheet.dp(activity, 6),
-                    CreditsSheet.dp(activity, 6), CreditsSheet.dp(activity, 6));
-            barPill.setBackground(UiDesign.createPillDrawable(p, CreditsSheet.dp(activity, 22)));
+            barPill.setPadding(UiSheetComponents.dp(activity, 6), UiSheetComponents.dp(activity, 6),
+                    UiSheetComponents.dp(activity, 6), UiSheetComponents.dp(activity, 6));
+            barPill.setBackground(UiDesign.createPillDrawable(p, UiSheetComponents.dp(activity, 22)));
 
             previewShell.addView(barPill, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -90,15 +90,15 @@ final class BottomBarTabsSheet {
             hiddenBannerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             hiddenBannerTv.setTypeface(mediumTf);
             hiddenBannerTv.setGravity(Gravity.CENTER);
-            hiddenBannerTv.setPadding(CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 8),
-                    CreditsSheet.dp(activity, 8), CreditsSheet.dp(activity, 8));
+            hiddenBannerTv.setPadding(UiSheetComponents.dp(activity, 8), UiSheetComponents.dp(activity, 8),
+                    UiSheetComponents.dp(activity, 8), UiSheetComponents.dp(activity, 8));
             previewShell.addView(hiddenBannerTv, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             LinearLayout.LayoutParams shellLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            shellLp.setMargins(CreditsSheet.dp(activity, 14), 0,
-                    CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 10));
+            shellLp.setMargins(UiSheetComponents.dp(activity, 14), 0,
+                    UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 10));
             previewCard.addView(previewShell, shellLp);
 
             TextView hintTv = new TextView(activity);
@@ -106,22 +106,22 @@ final class BottomBarTabsSheet {
                     (newsSupported || callsTabSupported) ? Keys.BottomTabsHint : (Keys.HideBottomBarTabs + "Desc")));
             hintTv.setTextColor(p.textSecondary);
             hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            hintTv.setLineSpacing(CreditsSheet.dp(activity, 2f), 1.0f);
+            hintTv.setLineSpacing(UiSheetComponents.dp(activity, 2f), 1.0f);
             hintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             hintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            hintLp.setMargins(CreditsSheet.dp(activity, 16), 0,
-                    CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
+            hintLp.setMargins(UiSheetComponents.dp(activity, 16), 0,
+                    UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
             previewCard.addView(hintTv, hintLp);
             content.addView(previewCard);
 
             // 2. Per-Slot Configuration Card
             LinearLayout slotsCard = new LinearLayout(activity);
             slotsCard.setOrientation(LinearLayout.VERTICAL);
-            slotsCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+            slotsCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
             slotsCard.setClipToOutline(true);
-            slotsCard.addView(CreditsSheet.createSectionHeaderRow(
+            slotsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.BottomTabsSlots),
                     Color.rgb(42, 133, 255), UiDesign.ICON_UI));
 
@@ -150,7 +150,7 @@ final class BottomBarTabsSheet {
                 }
             };
 
-            slotsCard.addView(CreditsSheet.createDivider(activity, p));
+            slotsCard.addView(UiSheetComponents.createDivider(activity, p));
             if (newsSupported) {
                 syncTasks.add(buildChipRow(
                         activity, p, mediumTf, rtl, slotsCard,
@@ -189,7 +189,7 @@ final class BottomBarTabsSheet {
                         refreshAll));
             }
 
-            slotsCard.addView(CreditsSheet.createDivider(activity, p));
+            slotsCard.addView(UiSheetComponents.createDivider(activity, p));
             if (callsTabSupported) {
                 syncTasks.add(buildChipRow(
                         activity, p, mediumTf, rtl, slotsCard,
@@ -228,7 +228,7 @@ final class BottomBarTabsSheet {
                         refreshAll));
             }
 
-            slotsCard.addView(CreditsSheet.createDivider(activity, p));
+            slotsCard.addView(UiSheetComponents.createDivider(activity, p));
             syncTasks.add(buildChipRow(
                     activity, p, mediumTf, rtl, slotsCard,
                     Translator.get(Keys.BottomTabsSlot4),
@@ -273,12 +273,12 @@ final class BottomBarTabsSheet {
                     true);
             syncTasks.add(() -> sideMenuSw.setChecked(BottomBarTabsConfig.isSwipeSideMenu(), false));
 
-            slotsCard.addView(CreditsSheet.createDivider(activity, p));
+            slotsCard.addView(UiSheetComponents.createDivider(activity, p));
             resetRow.setOrientation(LinearLayout.HORIZONTAL);
             resetRow.setGravity(Gravity.CENTER);
-            resetRow.setMinimumHeight(CreditsSheet.dp(activity, 46));
-            resetRow.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 10),
-                    CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 10));
+            resetRow.setMinimumHeight(UiSheetComponents.dp(activity, 46));
+            resetRow.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 10),
+                    UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 10));
             resetRow.setBackground(UiDesign.createRowRipple(p.ripple));
             resetTv.setText(Translator.get(Keys.BottomTabsReset));
             resetTv.setTypeface(mediumTf);
@@ -294,7 +294,7 @@ final class BottomBarTabsSheet {
 
             LinearLayout.LayoutParams slotsLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            slotsLp.topMargin = CreditsSheet.dp(activity, 12);
+            slotsLp.topMargin = UiSheetComponents.dp(activity, 12);
             content.addView(slotsCard, slotsLp);
 
             renderUi.run();
@@ -347,12 +347,12 @@ final class BottomBarTabsSheet {
             itemTv.setSingleLine(true);
             itemTv.setEllipsize(TextUtils.TruncateAt.END);
             itemTv.setGravity(Gravity.CENTER);
-            itemTv.setPadding(CreditsSheet.dp(ctx, 6), CreditsSheet.dp(ctx, 7),
-                    CreditsSheet.dp(ctx, 6), CreditsSheet.dp(ctx, 7));
+            itemTv.setPadding(UiSheetComponents.dp(ctx, 6), UiSheetComponents.dp(ctx, 7),
+                    UiSheetComponents.dp(ctx, 6), UiSheetComponents.dp(ctx, 7));
 
             if (tab.selected) {
                 GradientDrawable activeBg = new GradientDrawable();
-                activeBg.setCornerRadius(CreditsSheet.dp(ctx, 16));
+                activeBg.setCornerRadius(UiSheetComponents.dp(ctx, 16));
                 activeBg.setColor(p.accentSoft);
                 itemTv.setBackground(activeBg);
                 itemTv.setTextColor(p.tokens.accentText);
@@ -412,8 +412,8 @@ final class BottomBarTabsSheet {
             Runnable onUpdate) {
         LinearLayout section = new LinearLayout(activity);
         section.setOrientation(LinearLayout.VERTICAL);
-        section.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 11),
-                CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
+        section.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 11),
+                UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
 
         if (!TextUtils.isEmpty(label)) {
             TextView lblTv = new TextView(activity);
@@ -425,7 +425,7 @@ final class BottomBarTabsSheet {
             lblTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lblLp.bottomMargin = CreditsSheet.dp(activity, 8);
+            lblLp.bottomMargin = UiSheetComponents.dp(activity, 8);
             section.addView(lblTv, lblLp);
         }
 
@@ -438,7 +438,7 @@ final class BottomBarTabsSheet {
         chipRow.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
 
         final TextView[] chipViews = new TextView[titles.length];
-        final float chipR = CreditsSheet.dp(activity, 14);
+        final float chipR = UiSheetComponents.dp(activity, 14);
 
         for (int i = 0; i < titles.length; i++) {
             final int val = values[i];
@@ -448,9 +448,9 @@ final class BottomBarTabsSheet {
             chip.setTypeface(mediumTf);
             chip.setGravity(Gravity.CENTER);
             chip.setSingleLine(true);
-            chip.setMinHeight(CreditsSheet.dp(activity, 40));
-            chip.setPadding(CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 9),
-                    CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 9));
+            chip.setMinHeight(UiSheetComponents.dp(activity, 40));
+            chip.setPadding(UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 9),
+                    UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 9));
 
             chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, chipR));
             chip.setClipToOutline(true);
@@ -458,7 +458,7 @@ final class BottomBarTabsSheet {
 
             LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i > 0) cLp.setMarginStart(CreditsSheet.dp(activity, 8));
+            if (i > 0) cLp.setMarginStart(UiSheetComponents.dp(activity, 8));
             chipRow.addView(chip, cLp);
 
             chipViews[i] = chip;
@@ -486,7 +486,7 @@ final class BottomBarTabsSheet {
                     GradientDrawable selBg = new GradientDrawable();
                     selBg.setCornerRadius(chipR);
                     selBg.setColor(p.accentSoft);
-                    selBg.setStroke(Math.max(1, CreditsSheet.dp(activity, 0.8f)),
+                    selBg.setStroke(Math.max(1, UiSheetComponents.dp(activity, 0.8f)),
                             Color.argb(90, Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue)));
                     chipViews[i].setBackground(selBg);
                 } else {

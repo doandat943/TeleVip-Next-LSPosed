@@ -273,7 +273,7 @@ final class LiquidGlassSheet {
 
             // 2. Translucency Card (Glass Tint Opacity + Message Bubble Opacity)
             final LinearLayout translucencyCard = UiSheetComponents.createCard(activity, p);
-            translucencyCard.addView(CreditsSheet.createSectionHeaderRow(
+            translucencyCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf,
                     Translator.get(Keys.LiquidGlassSectionTranslucency),
                     Color.rgb(14, 165, 233), UiDesign.ICON_GLASS));
@@ -311,7 +311,7 @@ final class LiquidGlassSheet {
 
             // 3. Lens & Optics Card (Refraction Intensity, Edge Thickness, Refractive Index, Chromatic Dispersion)
             final LinearLayout opticsCard = UiSheetComponents.createCard(activity, p);
-            opticsCard.addView(CreditsSheet.createSectionHeaderRow(
+            opticsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf,
                     Translator.get(Keys.LiquidGlassSectionOptics),
                     Color.rgb(124, 77, 255), UiDesign.ICON_SPARKLES));
@@ -379,7 +379,7 @@ final class LiquidGlassSheet {
 
             // 4. Coverage & Reset Card
             LinearLayout coverageCard = UiSheetComponents.createCard(activity, p);
-            coverageCard.addView(CreditsSheet.createSectionHeaderRow(
+            coverageCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf,
                     Translator.get(Keys.LiquidGlassSectionCoverage),
                     Color.rgb(42, 196, 155), UiDesign.ICON_UI));

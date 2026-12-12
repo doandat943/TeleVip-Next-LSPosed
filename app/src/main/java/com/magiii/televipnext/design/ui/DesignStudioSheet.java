@@ -28,7 +28,6 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.messages.MessageStorage;
-import com.magiii.televipnext.settings.ui.CreditsSheet;
 import com.magiii.televipnext.settings.ui.UiBottomSheet;
 import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.settings.ui.UiFilePicker;
@@ -353,7 +352,7 @@ public final class DesignStudioSheet {
 
         // 3. Telegram Theme & Surfaces Card (Live Material, Palette, Bubbles, Wallpaper & AMOLED)
         LinearLayout tgThemeCard = UiSheetComponents.createCard(activity, p);
-        tgThemeCard.addView(CreditsSheet.createSectionHeaderRow(
+        tgThemeCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf,
                 Translator.get(Keys.DesignTelegramThemeSection),
                 Color.rgb(14, 165, 233), UiDesign.ICON_TELEGRAM));

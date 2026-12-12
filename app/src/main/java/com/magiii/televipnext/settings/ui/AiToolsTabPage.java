@@ -56,7 +56,7 @@ final class AiToolsTabPage {
 
         // Card 1: Modular Tools & MCP Connectors
         LinearLayout toolsCard = UiSheetComponents.createCard(activity, p);
-        toolsCard.addView(CreditsSheet.createSectionHeaderRow(
+        toolsCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.AiToolsMcpSection),
                 Color.rgb(245, 158, 11), UiDesign.ICON_CONNECTIONS));
 
@@ -73,7 +73,7 @@ final class AiToolsTabPage {
             toolsCard.addView(empty, lp);
         } else {
             for (AiToolConnector tc : state.toolConnectors) {
-                toolsCard.addView(CreditsSheet.createDivider(activity, p));
+                toolsCard.addView(UiSheetComponents.createDivider(activity, p));
                 toolsCard.addView(buildToolConnectorRow(
                         activity, p, mediumTf, rtl, tc,
                         () -> openToolConnectorEditor(
@@ -104,7 +104,7 @@ final class AiToolsTabPage {
 
         // Card 2: Telegram Integrations (in-place switch updates keep 180ms slide animation smooth)
         LinearLayout intCard = UiSheetComponents.createCard(activity, p);
-        intCard.addView(CreditsSheet.createSectionHeaderRow(
+        intCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.AiIntegrationsSection),
                 Color.rgb(99, 102, 241), UiDesign.ICON_SPARKLES));
 
@@ -158,7 +158,7 @@ final class AiToolsTabPage {
 
         // Card 3: Privacy & Guardrails
         LinearLayout privCard = UiSheetComponents.createCard(activity, p);
-        privCard.addView(CreditsSheet.createSectionHeaderRow(
+        privCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.AiTabPrivacy),
                 Color.rgb(52, 199, 89), UiDesign.ICON_VAULT));
 
@@ -182,7 +182,7 @@ final class AiToolsTabPage {
                 },
                 callbacks::onExternalChanged, true);
 
-        privCard.addView(CreditsSheet.createDivider(activity, p));
+        privCard.addView(UiSheetComponents.createDivider(activity, p));
         AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, privCard,
                 Translator.get(Keys.AiMaxConcurrency), padH, AiPlatformSheet.dp(activity, 12));
         TextView cDesc = new TextView(activity);

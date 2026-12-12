@@ -121,7 +121,7 @@ public final class ChatNoteEditorSheet {
             counterTv.setText((existing != null ? existing.noteText.length() : 0) + " / " + VaultBackupCodec.MAX_CHAT_NOTE_LENGTH);
             LinearLayout.LayoutParams cntLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            cntLp.topMargin = CreditsSheet.dp(activity, 4);
+            cntLp.topMargin = UiSheetComponents.dp(activity, 4);
             editorCard.addView(counterTv, cntLp);
 
             noteEt.addTextChangedListener(new TextWatcher() {
@@ -152,9 +152,9 @@ public final class ChatNoteEditorSheet {
             privHint.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams phLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            phLp.topMargin = CreditsSheet.dp(activity, 8);
-            phLp.leftMargin = CreditsSheet.dp(activity, 4);
-            phLp.rightMargin = CreditsSheet.dp(activity, 4);
+            phLp.topMargin = UiSheetComponents.dp(activity, 8);
+            phLp.leftMargin = UiSheetComponents.dp(activity, 4);
+            phLp.rightMargin = UiSheetComponents.dp(activity, 4);
             content.addView(privHint, phLp);
 
             // Action Buttons Row (Save / Copy / Delete)

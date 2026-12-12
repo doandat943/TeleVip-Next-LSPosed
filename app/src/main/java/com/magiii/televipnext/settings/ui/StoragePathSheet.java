@@ -63,13 +63,13 @@ final class StoragePathSheet {
 
             // 2. Mode A — Media Storage Root Card
             LinearLayout modeACard = createCard(activity, p);
-            modeACard.addView(CreditsSheet.createSectionHeaderRow(
+            modeACard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.StorageModeASection),
                     Color.rgb(255, 77, 126), UiDesign.ICON_MEDIA));
 
             // 3. Mode B — Smart Save Folders Card
             LinearLayout modeBCard = createCard(activity, p);
-            modeBCard.addView(CreditsSheet.createSectionHeaderRow(
+            modeBCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.StorageModeBSection),
                     Color.rgb(0, 122, 255), UiDesign.ICON_CONNECTIONS));
 
@@ -137,16 +137,16 @@ final class StoragePathSheet {
             hintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            hLp.setMargins(CreditsSheet.dp(activity, 16), 0, CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
+            hLp.setMargins(UiSheetComponents.dp(activity, 16), 0, UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
             toggleCard.addView(hintTv, hLp);
             content.addView(toggleCard, matchWrap());
 
             // Mode A Preset Chips
-            modeACard.addView(CreditsSheet.createDivider(activity, p));
+            modeACard.addView(UiSheetComponents.createDivider(activity, p));
             LinearLayout modeABox = new LinearLayout(activity);
             modeABox.setOrientation(LinearLayout.VERTICAL);
-            modeABox.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12),
-                    CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
+            modeABox.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12),
+                    UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
 
             List<Integer> modeIds = new ArrayList<>();
             List<String> modeLabels = new ArrayList<>();
@@ -199,14 +199,14 @@ final class StoragePathSheet {
             modeAPreviewTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             modeAPreviewTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams mpLp = matchWrap();
-            mpLp.topMargin = CreditsSheet.dp(activity, 8);
+            mpLp.topMargin = UiSheetComponents.dp(activity, 8);
             modeABox.addView(modeAPreviewTv, mpLp);
 
             // Custom Path Input + Live Probe Button
             LinearLayout customPathBox = new LinearLayout(activity);
             customPathBox.setOrientation(LinearLayout.VERTICAL);
             LinearLayout.LayoutParams cpbLp = matchWrap();
-            cpbLp.topMargin = CreditsSheet.dp(activity, 8);
+            cpbLp.topMargin = UiSheetComponents.dp(activity, 8);
 
             LinearLayout inputRow = new LinearLayout(activity);
             inputRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -221,7 +221,7 @@ final class StoragePathSheet {
             testBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
 
             LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            etLp.setMarginEnd(CreditsSheet.dp(activity, 8));
+            etLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
             inputRow.addView(customPathEt, etLp);
             inputRow.addView(testBtn);
             customPathBox.addView(inputRow, matchWrap());
@@ -232,7 +232,7 @@ final class StoragePathSheet {
             probeStatusTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             probeStatusTv.setVisibility(View.GONE);
             LinearLayout.LayoutParams psLp = matchWrap();
-            psLp.topMargin = CreditsSheet.dp(activity, 6);
+            psLp.topMargin = UiSheetComponents.dp(activity, 6);
             customPathBox.addView(probeStatusTv, psLp);
 
             testBtn.setOnClickListener(v -> {
@@ -288,7 +288,7 @@ final class StoragePathSheet {
             modeBSubGroupHolder[0] = modeBSubGroup;
 
             // Base folder input
-            modeBSubGroup.addView(CreditsSheet.createDivider(activity, p));
+            modeBSubGroup.addView(UiSheetComponents.createDivider(activity, p));
             LinearLayout baseBox = new LinearLayout(activity);
             baseBox.setOrientation(LinearLayout.VERTICAL);
             baseBox.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12),
@@ -321,7 +321,7 @@ final class StoragePathSheet {
                     persistAndRefresh, true);
 
             // Live Smart Save Path Preview
-            modeBSubGroup.addView(CreditsSheet.createDivider(activity, p));
+            modeBSubGroup.addView(UiSheetComponents.createDivider(activity, p));
             TextView smartPreviewTv = new TextView(activity);
             smartPreviewTv.setTextColor(p.tokens.accentText);
             smartPreviewTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
@@ -389,7 +389,7 @@ final class StoragePathSheet {
     private static LinearLayout createCard(Activity act, UiDesign.Palette p) {
         LinearLayout card = new LinearLayout(act);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(act, p.cardRadiusDp)));
+        card.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(act, p.cardRadiusDp)));
         card.setClipToOutline(true);
         return card;
     }
@@ -401,7 +401,7 @@ final class StoragePathSheet {
 
     private static LinearLayout.LayoutParams topMarginLp(Activity act, int dp) {
         LinearLayout.LayoutParams lp = matchWrap();
-        lp.topMargin = CreditsSheet.dp(act, dp);
+        lp.topMargin = UiSheetComponents.dp(act, dp);
         return lp;
     }
 

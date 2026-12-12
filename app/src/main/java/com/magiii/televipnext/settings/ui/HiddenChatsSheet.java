@@ -99,14 +99,14 @@ public final class HiddenChatsSheet {
             // First-time setup flow if PIN not yet configured
             if (!state.hasPinConfigured()) {
                 LinearLayout setupCard = createCard(activity, p);
-                setupCard.setPadding(CreditsSheet.dp(activity, 18), CreditsSheet.dp(activity, 18),
-                        CreditsSheet.dp(activity, 18), CreditsSheet.dp(activity, 18));
+                setupCard.setPadding(UiSheetComponents.dp(activity, 18), UiSheetComponents.dp(activity, 18),
+                        UiSheetComponents.dp(activity, 18), UiSheetComponents.dp(activity, 18));
 
                 TextView descTv = new TextView(activity);
                 descTv.setText(Translator.get(Keys.HiddenChatsSetupHint));
                 descTv.setTextColor(p.textSecondary);
                 descTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-                descTv.setLineSpacing(CreditsSheet.dp(activity, 3f), 1.0f);
+                descTv.setLineSpacing(UiSheetComponents.dp(activity, 3f), 1.0f);
                 descTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
                 descTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 setupCard.addView(descTv, matchWrap());
@@ -165,7 +165,7 @@ public final class HiddenChatsSheet {
                 List<Long> ids = new ArrayList<>(hiddenIds);
                 for (int i = 0; i < ids.size(); i++) {
                     final long did = ids.get(i);
-                    if (i > 0) listCard.addView(CreditsSheet.createDivider(activity, p));
+                    if (i > 0) listCard.addView(UiSheetComponents.createDivider(activity, p));
 
                     String title = LocalDialogCatalog.resolvePeerTitle(did);
                     if (title == null || title.trim().isEmpty()) title = "Chat " + did;
@@ -227,7 +227,7 @@ public final class HiddenChatsSheet {
             addSecurityControls(activity, p, mediumTf, rtl, secCard, state, persistSettings, refreshNotifChips, refreshLockChips);
 
             // PIN & Decoy PIN Actions
-            secCard.addView(CreditsSheet.createDivider(activity, p));
+            secCard.addView(UiSheetComponents.createDivider(activity, p));
             addActionRow(activity, p, mediumTf, rtl, secCard, Translator.get(Keys.HiddenChatsChangePin), p.tokens.accentText, () ->
                     HiddenChatsAuth.promptCreatePin(activity, Translator.get(Keys.HiddenChatsChangePin), null, newPin -> {
                         HiddenChatsConfig.State latest = HiddenChatsConfig.load(activity).copy();
@@ -238,7 +238,7 @@ public final class HiddenChatsSheet {
                         sheet.showToast(Translator.get(Keys.HiddenChatsPinUpdated));
                     }));
 
-            secCard.addView(CreditsSheet.createDivider(activity, p));
+            secCard.addView(UiSheetComponents.createDivider(activity, p));
             final TextView[] decoyRowRef = new TextView[1];
             decoyRowRef[0] = addActionRow(activity, p, mediumTf, rtl, secCard,
                     Translator.get(state.hasDecoyConfigured() ? Keys.HiddenChatsRemoveDecoyPin : Keys.HiddenChatsSetDecoyPin),
@@ -283,7 +283,7 @@ public final class HiddenChatsSheet {
                         }
                     });
 
-            secCard.addView(CreditsSheet.createDivider(activity, p));
+            secCard.addView(UiSheetComponents.createDivider(activity, p));
             addActionRow(activity, p, mediumTf, rtl, secCard,
                     Translator.get(Keys.HiddenChatsDisableVault), p.tokens.dangerRed, () ->
                             new UiDialog.Builder(activity)
@@ -342,7 +342,7 @@ public final class HiddenChatsSheet {
             List<Map.Entry<Long, String>> entries = new ArrayList<>(decoySelected.entrySet());
             for (int i = 0; i < entries.size(); i++) {
                 final long did = entries.get(i).getKey();
-                if (i > 0) listCard.addView(CreditsSheet.createDivider(activity, p));
+                if (i > 0) listCard.addView(UiSheetComponents.createDivider(activity, p));
                 String rawTitle = entries.get(i).getValue();
                 String title = (rawTitle != null && !rawTitle.trim().isEmpty())
                         ? rawTitle : LocalDialogCatalog.resolvePeerTitle(did);
@@ -374,17 +374,17 @@ public final class HiddenChatsSheet {
 
         addSecurityControls(activity, p, mediumTf, rtl, secCard, decoyState, applyInMemoryOnly, refreshNotifChips, refreshLockChips);
 
-        secCard.addView(CreditsSheet.createDivider(activity, p));
+        secCard.addView(UiSheetComponents.createDivider(activity, p));
         addActionRow(activity, p, mediumTf, rtl, secCard, Translator.get(Keys.HiddenChatsChangePin), p.tokens.accentText, () ->
                 HiddenChatsAuth.promptCreatePin(activity, Translator.get(Keys.HiddenChatsChangePin), null,
                         newPin -> sheet.showToast(Translator.get(Keys.HiddenChatsPinUpdated))));
 
-        secCard.addView(CreditsSheet.createDivider(activity, p));
+        secCard.addView(UiSheetComponents.createDivider(activity, p));
         addActionRow(activity, p, mediumTf, rtl, secCard, Translator.get(Keys.HiddenChatsSetDecoyPin), p.textPrimary, () ->
                 HiddenChatsAuth.promptCreatePin(activity, Translator.get(Keys.HiddenChatsSetDecoyPin), null,
                         decoyPin -> sheet.showToast(Translator.get(Keys.HiddenChatsDecoySaved))));
 
-        secCard.addView(CreditsSheet.createDivider(activity, p));
+        secCard.addView(UiSheetComponents.createDivider(activity, p));
         addActionRow(activity, p, mediumTf, rtl, secCard,
                 Translator.get(Keys.HiddenChatsDisableVault), p.tokens.dangerRed, () ->
                         new UiDialog.Builder(activity)
@@ -433,8 +433,8 @@ public final class HiddenChatsSheet {
 
     private static LinearLayout buildEmptyVaultCard(Activity activity, UiDesign.Palette p, int padH, int padV) {
         LinearLayout emptyCard = createCard(activity, p);
-        emptyCard.setPadding(CreditsSheet.dp(activity, padH), CreditsSheet.dp(activity, padV),
-                CreditsSheet.dp(activity, padH), CreditsSheet.dp(activity, padV));
+        emptyCard.setPadding(UiSheetComponents.dp(activity, padH), UiSheetComponents.dp(activity, padV),
+                UiSheetComponents.dp(activity, padH), UiSheetComponents.dp(activity, padV));
         TextView emptyTv = new TextView(activity);
         emptyTv.setText(Translator.get(Keys.HiddenChatsEmpty));
         emptyTv.setTextColor(p.textSecondary);
@@ -528,7 +528,7 @@ public final class HiddenChatsSheet {
             Runnable onMutated,
             Runnable[] refreshNotifChips,
             Runnable[] refreshLockChips) {
-        secCard.addView(CreditsSheet.createSectionHeaderRow(
+        secCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.HiddenChatsSecuritySection),
                 Color.rgb(139, 107, 255), UiDesign.ICON_GHOST));
 
@@ -597,7 +597,7 @@ public final class HiddenChatsSheet {
     private static LinearLayout createCard(Activity act, UiDesign.Palette p) {
         LinearLayout card = new LinearLayout(act);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(act, p.cardRadiusDp)));
+        card.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(act, p.cardRadiusDp)));
         card.setClipToOutline(true);
         return card;
     }
@@ -609,7 +609,7 @@ public final class HiddenChatsSheet {
 
     private static LinearLayout.LayoutParams topMarginLp(Activity act, int dp) {
         LinearLayout.LayoutParams lp = matchWrap();
-        lp.topMargin = CreditsSheet.dp(act, dp);
+        lp.topMargin = UiSheetComponents.dp(act, dp);
         return lp;
     }
 

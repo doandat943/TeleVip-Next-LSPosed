@@ -83,12 +83,12 @@ final class ChatNotesSheet {
             searchEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
             searchEt.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
             searchEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            searchEt.setPadding(CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 10),
-                    CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 10));
-            searchEt.setBackground(UiDesign.createPillDrawable(p, CreditsSheet.dp(activity, 12)));
+            searchEt.setPadding(UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 10),
+                    UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 10));
+            searchEt.setBackground(UiDesign.createPillDrawable(p, UiSheetComponents.dp(activity, 12)));
             LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            sLp.topMargin = CreditsSheet.dp(activity, 12);
+            sLp.topMargin = UiSheetComponents.dp(activity, 12);
             content.addView(searchEt, sLp);
 
             LinearLayout bar = new LinearLayout(activity);
@@ -96,7 +96,7 @@ final class ChatNotesSheet {
             bar.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            bLp.topMargin = CreditsSheet.dp(activity, 10);
+            bLp.topMargin = UiSheetComponents.dp(activity, 10);
 
             final boolean[] pinnedOnly = {false};
             TextView allChip = createChip(activity, p, mediumTf, Translator.get(Keys.ChatNotesFilterAll));

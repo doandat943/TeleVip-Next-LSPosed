@@ -88,7 +88,7 @@ public final class MessageMenuSheet {
             Runnable persistAll) {
         // Card 1: Menu Layout (Chat ⋮ & Message)
         LinearLayout layoutCard = UiSheetComponents.createCard(activity, p);
-        layoutCard.addView(CreditsSheet.createSectionHeaderRow(
+        layoutCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, Translator.get(Keys.MenuHubLayoutMode),
                 Color.rgb(59, 130, 246), UiDesign.ICON_UI));
 
@@ -195,7 +195,7 @@ public final class MessageMenuSheet {
         final Runnable[] renderBookmarks = new Runnable[1];
         renderBookmarks[0] = () -> {
             bookmarksCard.removeAllViews();
-            bookmarksCard.addView(CreditsSheet.createSectionHeaderRow(
+            bookmarksCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.BookmarksTitle),
                     Color.rgb(236, 72, 153), UiDesign.ICON_MESSAGES));
 

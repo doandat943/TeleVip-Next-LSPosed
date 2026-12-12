@@ -38,7 +38,6 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.ui.AiResponseSheet;
-import com.magiii.televipnext.settings.ui.CreditsSheet;
 import com.magiii.televipnext.settings.ui.FilterKeywordChips.WrapChipGroup;
 import com.magiii.televipnext.settings.ui.UiBottomSheet;
 import com.magiii.televipnext.settings.ui.UiDesign;
@@ -247,7 +246,7 @@ public final class AiMessageMenuHooks {
         final long[] filterSenderId = {0L};
         final long msgSenderId = extractRawMessageSenderId(rawMsgObj, dialogId);
         if (recentContextProvider != null && dialogId != 0L) {
-            previewCard.addView(CreditsSheet.createDivider(activity, p));
+            previewCard.addView(UiSheetComponents.createDivider(activity, p));
             WrapChipGroup ctxChips = new WrapChipGroup(activity, 6f, 6f, rtl);
             final Runnable[] syncCtxUi = new Runnable[1];
             View ctxToggleRow = UiSheetComponents.addToggleRow(activity, p, null, rtl, previewCard,
@@ -380,7 +379,7 @@ public final class AiMessageMenuHooks {
         LinearLayout listCard = UiSheetComponents.createCard(activity, p);
         for (int i = 0; i < actions.size(); i++) {
             final AiAction action = actions.get(i);
-            if (i > 0) listCard.addView(CreditsSheet.createDivider(activity, p));
+            if (i > 0) listCard.addView(UiSheetComponents.createDivider(activity, p));
             LinearLayout row = new LinearLayout(activity);
             row.setOrientation(LinearLayout.VERTICAL);
             row.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 12));

@@ -24,7 +24,6 @@ import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.settings.ui.CreditsSheet;
 import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.settings.ui.UiSheetComponents;
 
@@ -237,7 +236,7 @@ final class DesignAtmosphereTabBuilder {
 
         // 4. Telegram Integration Card
         LinearLayout tgCard = UiSheetComponents.createCard(activity, p);
-        tgCard.addView(CreditsSheet.createSectionHeaderRow(
+        tgCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf,
                 Translator.get(Keys.DesignSectionTelegram),
                 Color.rgb(14, 165, 233), UiDesign.ICON_TELEGRAM));

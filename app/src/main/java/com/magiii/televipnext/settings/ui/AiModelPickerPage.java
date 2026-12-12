@@ -150,7 +150,7 @@ public final class AiModelPickerPage {
                     recCard.addView(buildGroupHeader(
                             activity, p, mediumTf, rtl, Translator.get(Keys.AiRecentModels), ""));
                     for (AiResolvedModel rm : recents) {
-                        recCard.addView(CreditsSheet.createDivider(activity, p));
+                        recCard.addView(UiSheetComponents.createDivider(activity, p));
                         boolean sel = rm.toRef().equals(currentSelected);
                         recCard.addView(buildModelRow(
                                 activity, p, mediumTf, rtl, rm.model, rm.getProviderName(), sel, () -> {
@@ -187,7 +187,7 @@ public final class AiModelPickerPage {
                         activity, p, mediumTf, rtl,
                         prov.name, prov.resolveProtocol().displayName));
                 for (AiModelEntry m : matched) {
-                    provCard.addView(CreditsSheet.createDivider(activity, p));
+                    provCard.addView(UiSheetComponents.createDivider(activity, p));
                     AiModelRef ref = AiModelRef.of(prov.id, m.id);
                     boolean sel = ref.equals(currentSelected);
                     String sub = !m.displayName.isEmpty() && !m.displayName.equals(m.id) ? m.id : "";

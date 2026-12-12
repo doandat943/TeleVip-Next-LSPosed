@@ -56,7 +56,7 @@ final class NotificationGuardSheet {
                     Translator.get(Keys.NotificationGuardHint));
             content.addView(masterCard, UiSheetComponents.matchWrap());
 
-            optionsCard.addView(CreditsSheet.createSectionHeaderRow(
+            optionsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.NotificationGuardRulesSection),
                     Color.rgb(90, 145, 255), UiDesign.ICON_MESSAGES));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, optionsCard,
@@ -77,7 +77,7 @@ final class NotificationGuardSheet {
             content.addView(optionsCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // Quick session-only Do Not Disturb toggle right inside the sheet too!
-            dndCard.addView(CreditsSheet.createSectionHeaderRow(
+            dndCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.NotificationGuardDndSection),
                     Color.rgb(235, 110, 90), UiDesign.ICON_VAULT));
             UiSheetComponents.addToggleRow(activity, p, mediumTf, rtl, dndCard,

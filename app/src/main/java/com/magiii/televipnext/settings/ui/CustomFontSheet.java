@@ -81,31 +81,31 @@ final class CustomFontSheet {
                 warnTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
                 warnTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
                 warnTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                warnTv.setPadding(CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 10),
-                        CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 10));
+                warnTv.setPadding(UiSheetComponents.dp(activity, 12), UiSheetComponents.dp(activity, 10),
+                        UiSheetComponents.dp(activity, 12), UiSheetComponents.dp(activity, 10));
                 GradientDrawable wbg = new GradientDrawable();
-                wbg.setCornerRadius(CreditsSheet.dp(activity, 12));
+                wbg.setCornerRadius(UiSheetComponents.dp(activity, 12));
                 wbg.setColor(ContrastGuard.withAlpha(p.tokens.dangerRed, p.light ? 26 : 38));
                 warnTv.setBackground(wbg);
                 LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                wlp.bottomMargin = CreditsSheet.dp(activity, 10);
+                wlp.bottomMargin = UiSheetComponents.dp(activity, 10);
                 content.addView(warnTv, wlp);
             }
 
             // 1. Master Toggle Card
             LinearLayout toggleCard = new LinearLayout(activity);
             toggleCard.setOrientation(LinearLayout.VERTICAL);
-            toggleCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+            toggleCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
             toggleCard.setClipToOutline(true);
 
             // 2. Live Preview Card
             LinearLayout previewCard = new LinearLayout(activity);
             previewCard.setOrientation(LinearLayout.VERTICAL);
-            previewCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+            previewCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
             previewCard.setClipToOutline(true);
-            previewCard.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 14),
-                    CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 14));
+            previewCard.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 14),
+                    UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 14));
 
             TextView prevHeader = new TextView(activity);
             prevHeader.setText(Translator.get(Keys.CustomFontPreviewTitle));
@@ -133,9 +133,9 @@ final class CustomFontSheet {
             // 3. Slots Card
             LinearLayout slotsCard = new LinearLayout(activity);
             slotsCard.setOrientation(LinearLayout.VERTICAL);
-            slotsCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+            slotsCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
             slotsCard.setClipToOutline(true);
-            slotsCard.addView(CreditsSheet.createSectionHeaderRow(
+            slotsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.CustomFontSlotsSection),
                     Color.rgb(42, 196, 155), UiDesign.ICON_UI));
 
@@ -219,9 +219,9 @@ final class CustomFontSheet {
             masterRow.setOrientation(LinearLayout.HORIZONTAL);
             masterRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             masterRow.setGravity(Gravity.CENTER_VERTICAL);
-            masterRow.setMinimumHeight(CreditsSheet.dp(activity, 50));
-            masterRow.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12),
-                    CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
+            masterRow.setMinimumHeight(UiSheetComponents.dp(activity, 50));
+            masterRow.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12),
+                    UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
             masterRow.setBackground(UiDesign.createRowRipple(p.ripple));
 
             TextView masterTitle = new TextView(activity);
@@ -235,13 +235,13 @@ final class CustomFontSheet {
             masterSwHolder[0] = masterSw;
             LinearLayout.LayoutParams mtLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             LinearLayout.LayoutParams msLp = new LinearLayout.LayoutParams(
-                    CreditsSheet.dp(activity, 48), CreditsSheet.dp(activity, 28));
+                    UiSheetComponents.dp(activity, 48), UiSheetComponents.dp(activity, 28));
             if (rtl) {
-                msLp.rightMargin = CreditsSheet.dp(activity, 12);
+                msLp.rightMargin = UiSheetComponents.dp(activity, 12);
                 masterRow.addView(masterSw, msLp);
                 masterRow.addView(masterTitle, mtLp);
             } else {
-                mtLp.rightMargin = CreditsSheet.dp(activity, 12);
+                mtLp.rightMargin = UiSheetComponents.dp(activity, 12);
                 masterRow.addView(masterTitle, mtLp);
                 masterRow.addView(masterSw, msLp);
             }
@@ -268,7 +268,7 @@ final class CustomFontSheet {
             hintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            hLp.setMargins(CreditsSheet.dp(activity, 16), 0, CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
+            hLp.setMargins(UiSheetComponents.dp(activity, 16), 0, UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
             toggleCard.addView(hintTv, hLp);
 
             content.addView(toggleCard, new LinearLayout.LayoutParams(
@@ -285,12 +285,12 @@ final class CustomFontSheet {
             String[] slotFileNames = {"regular.ttf", "bold.ttf", "italic.ttf", "mono.ttf"};
             for (int i = 0; i < 4; i++) {
                 final int idx = i;
-                slotsCard.addView(CreditsSheet.createDivider(activity, p));
+                slotsCard.addView(UiSheetComponents.createDivider(activity, p));
                 LinearLayout row = new LinearLayout(activity);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPaddingRelative(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12),
-                        CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 12));
+                row.setPaddingRelative(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12),
+                        UiSheetComponents.dp(activity, 12), UiSheetComponents.dp(activity, 12));
                 row.setBackground(UiDesign.createRowRipple(p.ripple));
 
                 LinearLayout textCol = new LinearLayout(activity);
@@ -318,9 +318,9 @@ final class CustomFontSheet {
                 clearBtn.setTextColor(p.tokens.dangerRed);
                 clearBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f);
                 clearBtn.setGravity(Gravity.CENTER);
-                clearBtn.setMinWidth(CreditsSheet.dp(activity, 40));
-                clearBtn.setMinHeight(CreditsSheet.dp(activity, 40));
-                clearBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, CreditsSheet.dp(activity, 10)));
+                clearBtn.setMinWidth(UiSheetComponents.dp(activity, 40));
+                clearBtn.setMinHeight(UiSheetComponents.dp(activity, 40));
+                clearBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, UiSheetComponents.dp(activity, 10)));
                 clearBtn.setOnClickListener(v -> {
                     CustomFontConfig.SlotInfo slot = getSlot(state, idx);
                     deleteSlotFile(activity, slot);
@@ -338,15 +338,15 @@ final class CustomFontSheet {
                 pickBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
                 pickBtn.setTypeface(mediumTf);
                 pickBtn.setGravity(Gravity.CENTER);
-                pickBtn.setMinHeight(CreditsSheet.dp(activity, 40));
-                float pickRadius = CreditsSheet.dp(activity, 9);
+                pickBtn.setMinHeight(UiSheetComponents.dp(activity, 40));
+                float pickRadius = UiSheetComponents.dp(activity, 9);
                 GradientDrawable pbg = new GradientDrawable();
                 pbg.setCornerRadius(pickRadius);
                 pbg.setColor(p.accentSoft);
                 pickBtn.setBackground(pbg);
                 pickBtn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, pickRadius));
-                pickBtn.setPadding(CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 8),
-                        CreditsSheet.dp(activity, 12), CreditsSheet.dp(activity, 8));
+                pickBtn.setPadding(UiSheetComponents.dp(activity, 12), UiSheetComponents.dp(activity, 8),
+                        UiSheetComponents.dp(activity, 12), UiSheetComponents.dp(activity, 8));
                 UiDesign.attachPressScale(pickBtn);
 
                 View.OnClickListener pickListener = v -> UiFilePicker.openDocument(activity, "*/*", null, uri -> {
@@ -374,10 +374,10 @@ final class CustomFontSheet {
 
                 LinearLayout.LayoutParams slotTextLp = new LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                slotTextLp.setMarginEnd(CreditsSheet.dp(activity, 8));
+                slotTextLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
                 LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(
-                        CreditsSheet.dp(activity, 40), CreditsSheet.dp(activity, 40));
-                clearLp.setMarginEnd(CreditsSheet.dp(activity, 6));
+                        UiSheetComponents.dp(activity, 40), UiSheetComponents.dp(activity, 40));
+                clearLp.setMarginEnd(UiSheetComponents.dp(activity, 6));
                 row.addView(textCol, slotTextLp);
                 row.addView(clearBtn, clearLp);
                 row.addView(pickBtn);
@@ -420,7 +420,7 @@ final class CustomFontSheet {
 
             LinearLayout.LayoutParams r1 = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            r1.setMarginEnd(CreditsSheet.dp(activity, 8));
+            r1.setMarginEnd(UiSheetComponents.dp(activity, 8));
             footer.addView(resetBtn, r1);
             footer.addView(restartBtn, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));

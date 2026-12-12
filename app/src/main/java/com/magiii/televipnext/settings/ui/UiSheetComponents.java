@@ -10,10 +10,12 @@ import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.language.Translator;
 
 /**
  * Shared, cohesive building blocks for all TeleVip bottom sheets so spacing, typography,
@@ -77,10 +79,51 @@ public final class UiSheetComponents {
         div.setBackgroundColor(p.divider);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(ctx, 0.7f)));
-        lp.leftMargin = dp(ctx, 16);
-        lp.rightMargin = dp(ctx, 16);
+        lp.setMarginStart(dp(ctx, 16));
+        lp.setMarginEnd(dp(ctx, 16));
         div.setLayoutParams(lp);
         return div;
+    }
+
+    /**
+     * Builds a standardized card section header row with a rounded icon badge and accent title.
+     */
+    public static LinearLayout createSectionHeaderRow(
+            Context ctx,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            String title,
+            int badgeColor,
+            int iconType) {
+        final boolean rtl = Translator.isRtl();
+        LinearLayout headerRow = new LinearLayout(ctx);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        headerRow.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
+        headerRow.setPadding(dp(ctx, 16), dp(ctx, 12), dp(ctx, 16), dp(ctx, 10));
+
+        ImageView badge = new ImageView(ctx);
+        badge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+                p, badgeColor, dp(ctx, 6), iconType, ContrastGuard.bestOnColor(badgeColor)));
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(ctx, 22), dp(ctx, 22));
+
+        TextView headerTv = new TextView(ctx);
+        headerTv.setText(title);
+        headerTv.setTextColor(p.tokens.accentText);
+        headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        headerTv.setTypeface(mediumTf);
+        headerTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        headerTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        if (rtl) {
+            badgeLp.leftMargin = dp(ctx, 10);
+            headerRow.addView(headerTv);
+            headerRow.addView(badge, badgeLp);
+        } else {
+            badgeLp.rightMargin = dp(ctx, 10);
+            headerRow.addView(badge, badgeLp);
+            headerRow.addView(headerTv);
+        }
+        return headerRow;
     }
 
     /**

@@ -4,6 +4,7 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
@@ -1524,7 +1525,7 @@ public final class LocalPinnedChats {
     private static long extractDialogId(Object dialog) {
         long did = getLongFieldSafe(dialog, "id");
         if (did != 0L) return did;
-        Object peer = ReflectHelper.getObjectField(dialog, "peer");
+        Object peer = MappedReflect.getObject(dialog, "TLRPC$Dialog", "peer");
         return extractPeerDialogId(peer);
     }
 
@@ -1574,10 +1575,8 @@ public final class LocalPinnedChats {
         try {
             TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
             Object rawUser = user != null ? user.getUser() : null;
-            if (rawUser != null && ReflectHelper.findFieldIfExists(rawUser.getClass(), "premium") != null) {
-                if (ReflectHelper.getBooleanField(rawUser, "premium")) {
-                    return PREMIUM_SERVER_PIN_LIMIT;
-                }
+            if (rawUser != null && MappedReflect.getBoolean(rawUser, "TLRPC$User", "premium", false)) {
+                return PREMIUM_SERVER_PIN_LIMIT;
             }
         } catch (Throwable ignored) {}
         return DEFAULT_SERVER_PIN_LIMIT;

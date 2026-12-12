@@ -7,6 +7,7 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
@@ -196,9 +197,7 @@ public final class LocalFolderOrder {
         try {
             TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
             Object rawUser = user != null ? user.getUser() : null;
-            if (rawUser != null && ReflectHelper.findFieldIfExists(rawUser.getClass(), "premium") != null) {
-                return ReflectHelper.getBooleanField(rawUser, "premium");
-            }
+            return rawUser != null && MappedReflect.getBoolean(rawUser, "TLRPC$User", "premium", false);
         } catch (Throwable ignored) {}
         return false;
     }

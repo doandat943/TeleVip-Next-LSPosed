@@ -67,17 +67,17 @@ final class MediaFileSizeSheet {
             // 1. Live Preview Card
             LinearLayout previewCard = new LinearLayout(activity);
             previewCard.setOrientation(LinearLayout.VERTICAL);
-            previewCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+            previewCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
             previewCard.setClipToOutline(true);
-            previewCard.addView(CreditsSheet.createSectionHeaderRow(
+            previewCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.MediaFileSizePreview),
                     Color.rgb(255, 77, 126), UiDesign.ICON_MEDIA));
 
             LinearLayout previewBox = new LinearLayout(activity);
             previewBox.setOrientation(LinearLayout.VERTICAL);
-            previewBox.setPadding(CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 12),
-                    CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 12));
-            previewBox.setBackground(UiDesign.createInsetSurfaceDrawable(p, CreditsSheet.dp(activity, 14)));
+            previewBox.setPadding(UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 12),
+                    UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 12));
+            previewBox.setBackground(UiDesign.createInsetSurfaceDrawable(p, UiSheetComponents.dp(activity, 14)));
 
             LinearLayout badgeRow = new LinearLayout(activity);
             badgeRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -106,41 +106,41 @@ final class MediaFileSizeSheet {
             TextView inlineRoundTv = createInlinePreviewText(activity, p, rtl);
             LinearLayout.LayoutParams lineLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lineLp.topMargin = CreditsSheet.dp(activity, 8);
+            lineLp.topMargin = UiSheetComponents.dp(activity, 8);
             previewBox.addView(inlineVoiceTv, lineLp);
             previewBox.addView(inlineMusicTv, compactLineLp(activity));
             previewBox.addView(inlineRoundTv, compactLineLp(activity));
 
             LinearLayout.LayoutParams pBoxLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            pBoxLp.setMargins(CreditsSheet.dp(activity, 14), 0, CreditsSheet.dp(activity, 14), CreditsSheet.dp(activity, 8));
+            pBoxLp.setMargins(UiSheetComponents.dp(activity, 14), 0, UiSheetComponents.dp(activity, 14), UiSheetComponents.dp(activity, 8));
             previewCard.addView(previewBox, pBoxLp);
 
             TextView hintTv = new TextView(activity);
             hintTv.setText(Translator.get(Keys.MediaFileSizeHint));
             hintTv.setTextColor(p.textSecondary);
             hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            hintTv.setLineSpacing(CreditsSheet.dp(activity, 2f), 1.0f);
+            hintTv.setLineSpacing(UiSheetComponents.dp(activity, 2f), 1.0f);
             hintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             hintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            hintLp.setMargins(CreditsSheet.dp(activity, 16), 0, CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
+            hintLp.setMargins(UiSheetComponents.dp(activity, 16), 0, UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
             previewCard.addView(hintTv, hintLp);
             content.addView(previewCard);
 
             // 2. Master Toggle Card
             LinearLayout toggleCard = new LinearLayout(activity);
             toggleCard.setOrientation(LinearLayout.VERTICAL);
-            toggleCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+            toggleCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
             toggleCard.setClipToOutline(true);
 
             // 3. Per-Type Toggles Card
             LinearLayout typesCard = new LinearLayout(activity);
             typesCard.setOrientation(LinearLayout.VERTICAL);
-            typesCard.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+            typesCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
             typesCard.setClipToOutline(true);
-            typesCard.addView(CreditsSheet.createSectionHeaderRow(
+            typesCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.MediaFileSizeTypes),
                     Color.rgb(42, 133, 255), UiDesign.ICON_MEDIA));
 
@@ -182,7 +182,7 @@ final class MediaFileSizeSheet {
 
             LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            toggleLp.topMargin = CreditsSheet.dp(activity, 12);
+            toggleLp.topMargin = UiSheetComponents.dp(activity, 12);
             content.addView(toggleCard, toggleLp);
 
             for (TypeEntry entry : TYPE_ENTRIES) {
@@ -192,7 +192,7 @@ final class MediaFileSizeSheet {
 
             LinearLayout.LayoutParams typesLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            typesLp.topMargin = CreditsSheet.dp(activity, 12);
+            typesLp.topMargin = UiSheetComponents.dp(activity, 12);
             content.addView(typesCard, typesLp);
 
             renderUi.run();
@@ -213,10 +213,10 @@ final class MediaFileSizeSheet {
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
         tv.setTypeface(mediumTf);
         tv.setSingleLine(true);
-        tv.setPadding(CreditsSheet.dp(ctx, 7), CreditsSheet.dp(ctx, 3),
-                CreditsSheet.dp(ctx, 7), CreditsSheet.dp(ctx, 3));
+        tv.setPadding(UiSheetComponents.dp(ctx, 7), UiSheetComponents.dp(ctx, 3),
+                UiSheetComponents.dp(ctx, 7), UiSheetComponents.dp(ctx, 3));
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(CreditsSheet.dp(ctx, 10));
+        bg.setCornerRadius(UiSheetComponents.dp(ctx, 10));
         tv.setBackground(bg);
         return tv;
     }
@@ -232,7 +232,7 @@ final class MediaFileSizeSheet {
     private static LinearLayout.LayoutParams pillMarginLp(Context ctx) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMarginStart(CreditsSheet.dp(ctx, 6));
+        lp.setMarginStart(UiSheetComponents.dp(ctx, 6));
         return lp;
     }
 
@@ -250,7 +250,7 @@ final class MediaFileSizeSheet {
     private static LinearLayout.LayoutParams compactLineLp(Context ctx) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = CreditsSheet.dp(ctx, 3);
+        lp.topMargin = UiSheetComponents.dp(ctx, 3);
         return lp;
     }
 

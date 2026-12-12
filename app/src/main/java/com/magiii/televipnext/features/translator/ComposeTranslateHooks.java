@@ -38,7 +38,6 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.settings.ui.CreditsSheet;
 import com.magiii.televipnext.settings.ui.FilterKeywordChips.WrapChipGroup;
 import com.magiii.televipnext.settings.ui.UiBottomSheet;
 import com.magiii.televipnext.settings.ui.UiDesign;
@@ -457,7 +456,7 @@ public final class ComposeTranslateHooks {
 
             // 1. One-tap Translate Current Draft card
             LinearLayout draftCard = UiSheetComponents.createCard(activity, p);
-            draftCard.addView(CreditsSheet.createSectionHeaderRow(
+            draftCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.TranslatorBeforeSendDraft),
                     Color.rgb(14, 165, 233), UiDesign.ICON_MESSAGES));
 
@@ -507,7 +506,7 @@ public final class ComposeTranslateHooks {
 
             // 2. Per-Chat Outgoing Language Picker
             LinearLayout langCard = UiSheetComponents.createCard(activity, p);
-            langCard.addView(CreditsSheet.createSectionHeaderRow(
+            langCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.TranslatorBeforeSendLang),
                     Color.rgb(120, 92, 246), UiDesign.ICON_LANGUAGE));
 

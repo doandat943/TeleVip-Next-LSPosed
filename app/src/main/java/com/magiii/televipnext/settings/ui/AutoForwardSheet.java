@@ -68,7 +68,7 @@ final class AutoForwardSheet {
                     Translator.get(Keys.AutoForwardHint));
             content.addView(masterCard, UiSheetComponents.matchWrap());
 
-            rulesCard.addView(CreditsSheet.createSectionHeaderRow(
+            rulesCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.AutoForwardRulesSection),
                     Color.rgb(14, 165, 233), UiDesign.ICON_TELEGRAM));
 

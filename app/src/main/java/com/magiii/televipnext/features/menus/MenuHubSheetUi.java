@@ -16,7 +16,6 @@ import android.widget.TextView;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.settings.ui.CreditsSheet;
 import com.magiii.televipnext.settings.ui.MessageMenuSheet;
 import com.magiii.televipnext.settings.ui.UiBottomSheet;
 import com.magiii.televipnext.settings.ui.UiDesign;
@@ -72,7 +71,7 @@ final class MenuHubSheetUi {
             int badgeColor,
             int iconType) {
         LinearLayout card = UiSheetComponents.createCard(activity, p);
-        card.addView(CreditsSheet.createSectionHeaderRow(
+        card.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, groupTitle, badgeColor, iconType));
         return card;
     }

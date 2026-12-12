@@ -598,7 +598,7 @@ public final class ChatUxHooks {
                         ChatUxConfig.State cfg = ChatUxConfig.load();
                         if (!cfg.enabled || !cfg.hideSendAsButton || param.thisObject == null) return;
                         try {
-                            Object btn = ReflectHelper.getObjectField(param.thisObject, "sendAsButton");
+                            Object btn = MappedReflect.getObject(param.thisObject, "ChatActivityEnterView", "sendAsButton");
                             if (btn instanceof View) {
                                 ((View) btn).setVisibility(View.GONE);
                             }
@@ -619,7 +619,7 @@ public final class ChatUxHooks {
                         ChatUxConfig.State cfg = ChatUxConfig.load();
                         if (!cfg.enabled || !cfg.hideGreetingStickers || param.thisObject == null) return;
                         try {
-                            Object greet = ReflectHelper.getObjectField(param.thisObject, "greetingsViewContainer");
+                            Object greet = MappedReflect.getObject(param.thisObject, "ChatActivity", "greetingsViewContainer");
                             if (greet instanceof View) {
                                 ((View) greet).setVisibility(View.GONE);
                             }

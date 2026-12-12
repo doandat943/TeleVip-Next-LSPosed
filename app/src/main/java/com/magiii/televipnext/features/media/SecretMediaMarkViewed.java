@@ -9,6 +9,7 @@ import android.widget.Toast;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.features.ghost.HideSeen;
@@ -355,48 +356,18 @@ public class SecretMediaMarkViewed {
     }
 
     private static boolean isOutMessage(Object rawMsg) {
-        if (rawMsg == null) return false;
-        try {
-            String outField = Obfuscate.getFieldName("TLRPC$Message", "out");
-            if (ReflectHelper.findFieldIfExists(rawMsg.getClass(), outField) != null) {
-                return ReflectHelper.getBooleanField(rawMsg, outField);
-            }
-            if (!"out".equals(outField) && ReflectHelper.findFieldIfExists(rawMsg.getClass(), "out") != null) {
-                return ReflectHelper.getBooleanField(rawMsg, "out");
-            }
-        } catch (Throwable ignored) {}
-        return false;
+        return rawMsg != null && MappedReflect.getBoolean(rawMsg, "TLRPC$Message", "out", false);
     }
 
     private static boolean isEmptyMedia(Object rawMsg) {
         if (rawMsg == null) return true;
-        try {
-            String mediaField = Obfuscate.getFieldName("TLRPC$Message", "media");
-            Object media = null;
-            if (ReflectHelper.findFieldIfExists(rawMsg.getClass(), mediaField) != null) {
-                media = ReflectHelper.getObjectField(rawMsg, mediaField);
-            } else if (!"media".equals(mediaField) && ReflectHelper.findFieldIfExists(rawMsg.getClass(), "media") != null) {
-                media = ReflectHelper.getObjectField(rawMsg, "media");
-            }
-            if (media == null) return true;
-            return ClassLoad.isTlInstance(media, ClassNames.TLRPC_MESSAGE_MEDIA_EMPTY, "TL_messageMediaEmpty");
-        } catch (Throwable ignored) {
-            return true;
-        }
+        Object media = MappedReflect.getObject(rawMsg, "TLRPC$Message", "media");
+        if (media == null) return true;
+        return ClassLoad.isTlInstance(media, ClassNames.TLRPC_MESSAGE_MEDIA_EMPTY, "TL_messageMediaEmpty");
     }
 
     private static long getRandomId(Object rawMsg) {
-        if (rawMsg == null) return 0L;
-        try {
-            String field = Obfuscate.getFieldName("TLRPC$Message", "random_id");
-            if (ReflectHelper.findFieldIfExists(rawMsg.getClass(), field) != null) {
-                return ReflectHelper.getLongField(rawMsg, field);
-            }
-            if (!"random_id".equals(field) && ReflectHelper.findFieldIfExists(rawMsg.getClass(), "random_id") != null) {
-                return ReflectHelper.getLongField(rawMsg, "random_id");
-            }
-        } catch (Throwable ignored) {}
-        return 0L;
+        return rawMsg != null ? MappedReflect.getLong(rawMsg, "TLRPC$Message", "random_id", 0L) : 0L;
     }
 
     private static void showToast(String message) {

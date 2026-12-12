@@ -77,7 +77,7 @@ final class PrivacyShieldSheet {
             content.addView(masterCard, UiSheetComponents.matchWrap());
 
             // 2. Telemetry & Leak Protection
-            telemetryCard.addView(CreditsSheet.createSectionHeaderRow(
+            telemetryCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PrivacyShieldTelemetrySection),
                     Color.rgb(90, 145, 255), UiDesign.ICON_VAULT));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, telemetryCard,
@@ -103,7 +103,7 @@ final class PrivacyShieldSheet {
             content.addView(telemetryCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // 3. Camera & Contacts Privacy
-            cameraCard.addView(CreditsSheet.createSectionHeaderRow(
+            cameraCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PrivacyShieldCameraSection),
                     Color.rgb(52, 199, 89), UiDesign.ICON_MEDIA));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, cameraCard,
@@ -129,7 +129,7 @@ final class PrivacyShieldSheet {
             content.addView(cameraCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // 4. Drafts, Search & Secret Chat Guards
-            draftsCard.addView(CreditsSheet.createSectionHeaderRow(
+            draftsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PrivacyShieldDraftsSection),
                     Color.rgb(139, 107, 255), UiDesign.ICON_MESSAGES));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, draftsCard,
@@ -151,7 +151,7 @@ final class PrivacyShieldSheet {
             content.addView(draftsCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // 5. Device, Power-Off Accounts & Duress Safety
-            safetyCard.addView(CreditsSheet.createSectionHeaderRow(
+            safetyCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.PrivacyShieldSafetySection),
                     Color.rgb(235, 110, 90), UiDesign.ICON_DEVICES));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, safetyCard,

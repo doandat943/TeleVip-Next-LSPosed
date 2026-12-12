@@ -93,7 +93,7 @@ public final class ProxyScraperSheet {
 
             // 2. Scrape Options Card (Max New Proxies + Multi-Channel Mode)
             LinearLayout optionsCard = UiSheetComponents.createCard(activity, p);
-            optionsCard.addView(CreditsSheet.createSectionHeaderRow(
+            optionsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ProxyScraperOptionsTitle),
                     Color.rgb(175, 82, 222), UiDesign.ICON_SPARKLES));
 
@@ -101,7 +101,7 @@ public final class ProxyScraperSheet {
             LinearLayout sourcesCard = UiSheetComponents.createCard(activity, p);
 
             // Section header with live count indicator (e.g. 1/10)
-            LinearLayout headerRow = CreditsSheet.createSectionHeaderRow(
+            LinearLayout headerRow = UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ProxyScraperSourcesTitle),
                     Color.rgb(14, 165, 233), UiDesign.ICON_CONNECTIONS);
             TextView countTv = new TextView(activity);
@@ -217,13 +217,13 @@ public final class ProxyScraperSheet {
 
             TextView statusTv = new TextView(activity);
             statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            statusTv.setLineSpacing(CreditsSheet.dp(activity, 2), 1.0f);
+            statusTv.setLineSpacing(UiSheetComponents.dp(activity, 2), 1.0f);
             statusTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             statusTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             statusTv.setVisibility(View.GONE);
             LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            statusLp.topMargin = CreditsSheet.dp(activity, 7);
+            statusLp.topMargin = UiSheetComponents.dp(activity, 7);
             composerBox.addView(statusTv, statusLp);
 
             sourcesCard.addView(composerBox, new LinearLayout.LayoutParams(
@@ -236,13 +236,13 @@ public final class ProxyScraperSheet {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             // Check & prune non-proxy channels row
-            sourcesCard.addView(CreditsSheet.createDivider(activity, p));
+            sourcesCard.addView(UiSheetComponents.createDivider(activity, p));
             LinearLayout verifyAllRow = new LinearLayout(activity);
             verifyAllRow.setOrientation(LinearLayout.HORIZONTAL);
             verifyAllRow.setGravity(Gravity.CENTER);
-            verifyAllRow.setMinimumHeight(CreditsSheet.dp(activity, 46));
-            verifyAllRow.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 10),
-                    CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 10));
+            verifyAllRow.setMinimumHeight(UiSheetComponents.dp(activity, 46));
+            verifyAllRow.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 10),
+                    UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 10));
             verifyAllRow.setBackground(UiDesign.createRowRipple(p.ripple));
 
             TextView verifyAllTv = new TextView(activity);
@@ -254,13 +254,13 @@ public final class ProxyScraperSheet {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             // Reset to Default row
-            sourcesCard.addView(CreditsSheet.createDivider(activity, p));
+            sourcesCard.addView(UiSheetComponents.createDivider(activity, p));
             LinearLayout resetRow = new LinearLayout(activity);
             resetRow.setOrientation(LinearLayout.HORIZONTAL);
             resetRow.setGravity(Gravity.CENTER);
-            resetRow.setMinimumHeight(CreditsSheet.dp(activity, 46));
-            resetRow.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 10),
-                    CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 10));
+            resetRow.setMinimumHeight(UiSheetComponents.dp(activity, 46));
+            resetRow.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 10),
+                    UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 10));
             resetRow.setBackground(UiDesign.createRowRipple(p.ripple));
 
             TextView resetTv = new TextView(activity);
@@ -285,7 +285,7 @@ public final class ProxyScraperSheet {
                 statusTv.setVisibility(View.GONE);
             };
 
-            optionsCard.addView(CreditsSheet.createDivider(activity, p));
+            optionsCard.addView(UiSheetComponents.createDivider(activity, p));
             String[] countTitles = new String[ProxyScraperConfig.MAX_COUNT_OPTIONS.length];
             for (int i = 0; i < ProxyScraperConfig.MAX_COUNT_OPTIONS.length; i++) {
                 countTitles[i] = String.valueOf(ProxyScraperConfig.MAX_COUNT_OPTIONS[i]);
@@ -299,7 +299,7 @@ public final class ProxyScraperSheet {
                     ProxyScraperConfig::setMaxCount,
                     notifyChanged));
 
-            optionsCard.addView(CreditsSheet.createDivider(activity, p));
+            optionsCard.addView(UiSheetComponents.createDivider(activity, p));
             chipSyncTasks.add(buildChipRow(
                     activity, p, mediumTf, rtl, optionsCard,
                     Translator.get(Keys.ProxyScraperFetchModeTitle),
@@ -340,7 +340,7 @@ public final class ProxyScraperSheet {
 
                 channelsContainer.removeAllViews();
                 for (String ch : channels) {
-                    channelsContainer.addView(CreditsSheet.createDivider(activity, p));
+                    channelsContainer.addView(UiSheetComponents.createDivider(activity, p));
                     boolean removable = !isBusy && ProxyScraperConfig.canRemoveChannel(channels, ch);
                     channelsContainer.addView(buildChannelRow(
                             activity, p, rtl, ch, removable, () -> {
@@ -606,12 +606,12 @@ public final class ProxyScraperSheet {
 
             LinearLayout.LayoutParams optionsLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            optionsLp.topMargin = CreditsSheet.dp(activity, 12);
+            optionsLp.topMargin = UiSheetComponents.dp(activity, 12);
             content.addView(optionsCard, optionsLp);
 
             LinearLayout.LayoutParams sourcesLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            sourcesLp.topMargin = CreditsSheet.dp(activity, 12);
+            sourcesLp.topMargin = UiSheetComponents.dp(activity, 12);
             content.addView(sourcesCard, sourcesLp);
 
             sheet.dialog.setOnDismissListener(d -> {

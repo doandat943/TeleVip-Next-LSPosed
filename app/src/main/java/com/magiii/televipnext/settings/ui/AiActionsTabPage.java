@@ -89,7 +89,7 @@ final class AiActionsTabPage {
         String customHeader = customList.isEmpty()
                 ? Translator.get(Keys.AiActionsCustomSection)
                 : (Translator.get(Keys.AiActionsCustomSection) + " (" + customList.size() + ")");
-        customCard.addView(CreditsSheet.createSectionHeaderRow(
+        customCard.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, customHeader,
                 Color.rgb(124, 77, 255), UiDesign.ICON_SPARKLES));
 
@@ -138,7 +138,7 @@ final class AiActionsTabPage {
             customCard.addView(emptyTv, elp);
         } else {
             for (AiAction action : customList) {
-                customCard.addView(CreditsSheet.createDivider(activity, p));
+                customCard.addView(UiSheetComponents.createDivider(activity, p));
                 customCard.addView(buildActionItemRow(
                         activity, p, mediumTf, rtl, action, true, callbacks,
                         () -> openActionEditor(
@@ -147,7 +147,7 @@ final class AiActionsTabPage {
         }
 
         // Secondary JSON import/export utility row (palette-matched secondary buttons + RTL mirrored)
-        customCard.addView(CreditsSheet.createDivider(activity, p));
+        customCard.addView(UiSheetComponents.createDivider(activity, p));
         LinearLayout utilRow = new LinearLayout(activity);
         utilRow.setOrientation(LinearLayout.HORIZONTAL);
         utilRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -240,7 +240,7 @@ final class AiActionsTabPage {
             BiConsumer<String, Boolean> showToast,
             AiPlatformSheet.SheetCallbacks callbacks) {
         LinearLayout card = UiSheetComponents.createCard(activity, p);
-        card.addView(CreditsSheet.createSectionHeaderRow(
+        card.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, sectionTitle, iconBgColor, iconType));
 
         if (!TextUtils.isEmpty(sectionHint)) {
@@ -257,7 +257,7 @@ final class AiActionsTabPage {
         }
 
         for (AiAction action : actions) {
-            card.addView(CreditsSheet.createDivider(activity, p));
+            card.addView(UiSheetComponents.createDivider(activity, p));
             card.addView(buildActionItemRow(
                     activity, p, mediumTf, rtl, action, false, callbacks,
                     () -> openBuiltinActionDetail(

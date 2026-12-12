@@ -68,7 +68,7 @@ final class ChatListUxSheet {
                     Translator.get(Keys.ChatListUxHint));
             content.addView(masterCard, UiSheetComponents.matchWrap());
 
-            togglesCard.addView(CreditsSheet.createSectionHeaderRow(
+            togglesCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ChatListUxControlsSection),
                     Color.rgb(175, 82, 222), UiDesign.ICON_UI));
             UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
@@ -130,7 +130,7 @@ final class ChatListUxSheet {
             content.addView(togglesCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // Tools Card: Open Chat by ID, Rename Peer Locally & 1-Tap Folders by Chat Type
-            toolsCard.addView(CreditsSheet.createSectionHeaderRow(
+            toolsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.ChatListUxToolsSection),
                     Color.rgb(42, 196, 155), UiDesign.ICON_TELEGRAM));
 

@@ -79,7 +79,7 @@ public final class ForwardModePickerSheet {
 
             LinearLayout card = new LinearLayout(activity);
             card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(UiDesign.createCardDrawable(p, CreditsSheet.dp(activity, p.cardRadiusDp)));
+            card.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
             card.setClipToOutline(true);
 
             boolean hasRows = false;
@@ -95,7 +95,7 @@ public final class ForwardModePickerSheet {
             }
 
             if (hasRows) {
-                card.addView(CreditsSheet.createDivider(activity, p));
+                card.addView(UiSheetComponents.createDivider(activity, p));
             }
             addChoiceRow(activity, p, mediumTf, rtl, card,
                     Translator.get(Keys.CopyAttrPickerMessageOnly),
@@ -104,7 +104,7 @@ public final class ForwardModePickerSheet {
                     Color.rgb(175, 82, 222),
                     makeChoiceAction(handled, notifyDismissOnce, sheet, callback, CHOICE_HIDE_SENDER));
 
-            card.addView(CreditsSheet.createDivider(activity, p));
+            card.addView(UiSheetComponents.createDivider(activity, p));
             addChoiceRow(activity, p, mediumTf, rtl, card,
                     Translator.get(Keys.CopyAttrPickerWithInfo),
                     Translator.get(Keys.CopyAttrPickerWithInfoDesc),
@@ -161,9 +161,9 @@ public final class ForwardModePickerSheet {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(CreditsSheet.dp(activity, 58));
-        row.setPadding(CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12),
-                CreditsSheet.dp(activity, 16), CreditsSheet.dp(activity, 12));
+        row.setMinimumHeight(UiSheetComponents.dp(activity, 58));
+        row.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12),
+                UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
         row.setClickable(true);
         row.setFocusable(true);
         row.setBackground(UiDesign.createRowRipple(p.ripple));
@@ -173,12 +173,12 @@ public final class ForwardModePickerSheet {
         dotBg.setShape(GradientDrawable.OVAL);
         dotBg.setColor(dotColor);
         dot.setBackground(dotBg);
-        int dotSize = CreditsSheet.dp(activity, 10);
+        int dotSize = UiSheetComponents.dp(activity, 10);
         LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dotSize, dotSize);
         if (rtl) {
-            dotLp.leftMargin = CreditsSheet.dp(activity, 14);
+            dotLp.leftMargin = UiSheetComponents.dp(activity, 14);
         } else {
-            dotLp.rightMargin = CreditsSheet.dp(activity, 14);
+            dotLp.rightMargin = UiSheetComponents.dp(activity, 14);
         }
 
         LinearLayout textCol = new LinearLayout(activity);
@@ -208,7 +208,7 @@ public final class ForwardModePickerSheet {
             subTv.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            subLp.topMargin = CreditsSheet.dp(activity, 2);
+            subLp.topMargin = UiSheetComponents.dp(activity, 2);
             textCol.addView(subTv, subLp);
         }
 

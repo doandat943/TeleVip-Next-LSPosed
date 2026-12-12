@@ -29,7 +29,6 @@ import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.settings.ui.CreditsSheet;
 import com.magiii.televipnext.settings.ui.UiBottomSheet;
 import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.settings.ui.UiSheetComponents;
@@ -271,7 +270,7 @@ public final class MessageInspector {
 
             // 1. Structured Details Card
             LinearLayout detailsCard = UiSheetComponents.createCard(activity, p);
-            detailsCard.addView(CreditsSheet.createSectionHeaderRow(
+            detailsCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.MsgMenuDetailsSummary),
                     Color.rgb(90, 145, 255), UiDesign.ICON_MESSAGES));
 
@@ -306,7 +305,7 @@ public final class MessageInspector {
 
             // 2. Raw JSON Card with Search + Redaction Toggle + Copy
             LinearLayout jsonCard = UiSheetComponents.createCard(activity, p);
-            jsonCard.addView(CreditsSheet.createSectionHeaderRow(
+            jsonCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.MsgMenuDetailsRawJson),
                     Color.rgb(42, 196, 155), UiDesign.ICON_CODE));
 
