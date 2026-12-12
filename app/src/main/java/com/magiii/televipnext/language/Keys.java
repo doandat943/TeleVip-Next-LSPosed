@@ -24,6 +24,10 @@ public class Keys {
     public static final String HidePhoneOff = "HidePhoneOff";
     public static final String HidePhoneHide = "HidePhoneHide";
     public static final String HidePhoneSpoiler = "HidePhoneSpoiler";
+    public static final String HidePhoneCustom = "HidePhoneCustom";
+    public static final String HidePhoneCustomTitle = "HidePhoneCustomTitle";
+    public static final String HidePhoneCustomHint = "HidePhoneCustomHint";
+    public static final String HidePhoneCustomNumber = "HidePhoneCustomNumber";
     public static final String ShowDeletedMessages = "ShowDeletedMessages";
     public static final String ShowDeletedPrivate = "ShowDeletedPrivate";
     public static final String ShowDeletedGroups = "ShowDeletedGroups";

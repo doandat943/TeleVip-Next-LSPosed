@@ -96,6 +96,7 @@ public final class SettingsBackupCodec {
         allow(Keys.GhostChatIndicator, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.ShowOutgoingReadTime, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.HidePhone + "Int", ValueType.INT, CAT_PRIVACY);
+        allow(Keys.HidePhoneCustomNumber, ValueType.STRING, CAT_PRIVACY);
         allow(Keys.CleanTrackingLinks, ValueType.BOOLEAN, CAT_PRIVACY);
         allow(Keys.CleanTrackingLinksData, ValueType.STRING, CAT_PRIVACY);
         allow(Keys.ClearUrlsCustomRules, ValueType.STRING, CAT_PRIVACY);

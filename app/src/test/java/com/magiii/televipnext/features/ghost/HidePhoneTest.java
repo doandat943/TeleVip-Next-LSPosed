@@ -91,4 +91,19 @@ public class HidePhoneTest {
         assertEquals("", AccountPhoneMatcher.extractDigits("@username"));
         assertEquals("", AccountPhoneMatcher.extractDigits(null));
     }
+
+    @Test
+    public void customPhoneMode_sanitizesAndResolvesDefault() {
+        assertEquals(3, HidePhone.MODE_CUSTOM);
+        assertEquals("", HidePhone.sanitizeCustomPhone(null));
+        assertEquals("", HidePhone.sanitizeCustomPhone("   \n\r  "));
+        assertEquals("+1 555 0100", HidePhone.sanitizeCustomPhone("  +1 555\n0100  "));
+
+        String overlong = "123456789012345678901234567890123456789012345";
+        assertEquals(40, HidePhone.sanitizeCustomPhone(overlong).length());
+
+        assertEquals(HidePhone.DEFAULT_CUSTOM_PHONE, HidePhone.resolveCustomDisplayPhone(""));
+        assertEquals(HidePhone.DEFAULT_CUSTOM_PHONE, HidePhone.resolveCustomDisplayPhone(null));
+        assertEquals("Hidden", HidePhone.resolveCustomDisplayPhone(" Hidden "));
+    }
 }

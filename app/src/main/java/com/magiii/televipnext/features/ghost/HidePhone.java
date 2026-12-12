@@ -11,9 +11,11 @@ import android.widget.TextView;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.ui.ShowProfileIdDc;
 import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
@@ -41,6 +43,9 @@ public class HidePhone {
     public static final int MODE_OFF = 0;
     public static final int MODE_HIDE = 1;
     public static final int MODE_SPOILER = 2;
+    public static final int MODE_CUSTOM = 3;
+    public static final String DEFAULT_CUSTOM_PHONE = "+00 000 000 0000";
+    private static final int MAX_CUSTOM_PHONE_LEN = 40;
 
     /** Returns true when {@code view} carries a phone spoiler managed by TeleVip's HidePhone feature. */
     public static boolean isSpoilerView(View view) {
@@ -79,6 +84,37 @@ public class HidePhone {
             return MODE_OFF;
         }
         return ConfigManager.hidePhone.getIntValue();
+    }
+
+    public static String getCustomPhone() {
+        if (!ConfigPreferences.isInitialized()) {
+            return "";
+        }
+        String stored = ConfigPreferences.getString(Keys.HidePhoneCustomNumber);
+        return sanitizeCustomPhone(stored);
+    }
+
+    public static void setCustomPhone(String raw) {
+        if (!ConfigPreferences.isInitialized()) {
+            return;
+        }
+        ConfigPreferences.putString(Keys.HidePhoneCustomNumber, sanitizeCustomPhone(raw));
+    }
+
+    public static String sanitizeCustomPhone(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String cleaned = raw.replace('\r', ' ').replace('\n', ' ').trim();
+        if (cleaned.length() > MAX_CUSTOM_PHONE_LEN) {
+            cleaned = cleaned.substring(0, MAX_CUSTOM_PHONE_LEN).trim();
+        }
+        return cleaned;
+    }
+
+    public static String resolveCustomDisplayPhone(String raw) {
+        String s = sanitizeCustomPhone(raw);
+        return s.isEmpty() ? DEFAULT_CUSTOM_PHONE : s;
     }
 
     public static void init() {
@@ -518,6 +554,10 @@ public class HidePhone {
                         param.args[0] = "";
                         return;
                     }
+                    if (mode == MODE_CUSTOM) {
+                        param.args[0] = resolveCustomDisplayPhone(getCustomPhone());
+                        return;
+                    }
                     if (SpoilerRenderer.hasSpoilerSpan(text)) {
                         return;
                     }
@@ -671,6 +711,16 @@ public class HidePhone {
                 target.setText("");
                 target.setVisibility(View.GONE);
             }
+            return;
+        }
+
+        if (mode == MODE_CUSTOM) {
+            TextView target = SpoilerRenderer.clearAllAndRestoreIfSwapped(
+                    settingsActivity, subtitleField, subtitleView, null);
+            SpoilerRenderer.markModifiedByHidePhone(target);
+            String replacement = resolveCustomDisplayPhone(getCustomPhone());
+            target.setText(replacement + parts.restPart);
+            target.setVisibility(View.VISIBLE);
             return;
         }
 

@@ -3,11 +3,13 @@ package com.magiii.televipnext.settings.ui;
 import android.app.AlertDialog;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -16,6 +18,7 @@ import android.widget.TextView;
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.NativeFeatureTarget;
+import com.magiii.televipnext.features.ghost.HidePhone;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
@@ -512,7 +515,8 @@ final class SettingsRowBuilder {
                 options = new String[]{
                         Translator.get(Keys.HidePhoneOff),
                         Translator.get(Keys.HidePhoneHide),
-                        Translator.get(Keys.HidePhoneSpoiler)
+                        Translator.get(Keys.HidePhoneSpoiler),
+                        Translator.get(Keys.HidePhoneCustom)
                 };
             } else {
                 options = new String[]{
@@ -524,8 +528,16 @@ final class SettingsRowBuilder {
             int currentVal = item.getIntValue();
             if (currentVal < 0 || currentVal >= options.length) currentVal = 0;
 
+            final java.util.function.IntFunction<String> resolvePillLabel = val -> {
+                if (isHidePhone && val == HidePhone.MODE_CUSTOM) {
+                    String custom = HidePhone.getCustomPhone();
+                    return custom.isEmpty() ? options[val] : custom;
+                }
+                return options[val];
+            };
+
             final UiDesign.ValuePillBadge pillBadge = UiDesign.createExpandableValuePill(
-                    host.context, p, options[currentVal], host.isRtl);
+                    host.context, p, resolvePillLabel.apply(currentVal), host.isRtl);
             if (host.isRtl) {
                 LinearLayout.LayoutParams valLp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -548,16 +560,45 @@ final class SettingsRowBuilder {
                 host.rowUiSyncRunners.put(key, () -> {
                     int v = item.getIntValue();
                     if (v < 0 || v >= options.length) v = 0;
-                    pillBadge.label.setText(options[v]);
+                    pillBadge.label.setText(resolvePillLabel.apply(v));
                     tray.setSelectedIndex(v);
                 });
             }
 
             row.setOnClickListener(v -> tray.toggle());
             tray.setOnOptionSelectListener((which, commitAndCollapse) -> {
+                if (isHidePhone && which == HidePhone.MODE_CUSTOM) {
+                    EditText input = UiDialog.createEditText(
+                            host.context,
+                            Translator.get(Keys.HidePhoneCustomHint),
+                            InputType.TYPE_CLASS_TEXT);
+                    input.setText(HidePhone.getCustomPhone());
+                    input.setSelection(input.getText() != null ? input.getText().length() : 0);
+                    new UiDialog.Builder(host.context)
+                            .setTitle(Translator.get(Keys.HidePhoneCustomTitle))
+                            .setView(input)
+                            .setPositiveButton(Translator.get(Keys.Done), () -> {
+                                String cleaned = HidePhone.sanitizeCustomPhone(
+                                        input.getText() != null ? input.getText().toString() : "");
+                                HidePhone.setCustomPhone(cleaned);
+                                item.setIntValue(HidePhone.MODE_CUSTOM);
+                                item.run();
+                                pillBadge.label.setText(resolvePillLabel.apply(HidePhone.MODE_CUSTOM));
+                                host.nativeChipController.onTeleVipItemEnabled(item);
+                                host.updateHeaderRestartIndicator();
+                                commitAndCollapse.run();
+                            })
+                            .setNegativeButton(Translator.get(Keys.Cancel), () -> {
+                                int prev = item.getIntValue();
+                                if (prev < 0 || prev >= options.length) prev = 0;
+                                tray.setSelectedIndex(prev);
+                            })
+                            .show();
+                    return;
+                }
                 item.setIntValue(which);
                 item.run();
-                pillBadge.label.setText(options[which]);
+                pillBadge.label.setText(resolvePillLabel.apply(which));
                 if (which > 0) {
                     host.nativeChipController.onTeleVipItemEnabled(item);
                 } else {
