@@ -1,10 +1,12 @@
 package com.magiii.televipnext.core.reflect;
 
 import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Single R8-safe mapped reflection utility for TeleVip Next Clean Core v2.
@@ -15,7 +17,25 @@ import java.lang.reflect.Method;
  */
 public final class MappedReflect {
 
+    private static final Object MISSING_SENTINEL = new Object();
+    private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, Object>> FIELD_CACHE =
+            new ConcurrentHashMap<>();
+    private static volatile Object cachedMappingRef;
+
     private MappedReflect() {}
+
+    public static void clearCaches() {
+        FIELD_CACHE.clear();
+        cachedMappingRef = ObfuscationManager.peekCurrent();
+    }
+
+    private static void syncMappingEpoch() {
+        Object cur = ObfuscationManager.peekCurrent();
+        if (cur != cachedMappingRef) {
+            FIELD_CACHE.clear();
+            cachedMappingRef = cur;
+        }
+    }
 
     /**
      * Resolves a field on {@code clazz} using {@link Obfuscate#getFieldName(String, String)},
@@ -23,15 +43,29 @@ public final class MappedReflect {
      */
     public static Field resolveField(Class<?> clazz, String classKey, String rawFieldName) {
         if (clazz == null || rawFieldName == null || rawFieldName.isEmpty()) return null;
+        syncMappingEpoch();
+        String cacheKey = classKey != null ? (classKey + "#" + rawFieldName) : rawFieldName;
+        ConcurrentHashMap<String, Object> perClass = FIELD_CACHE.get(clazz);
+        if (perClass == null) {
+            ConcurrentHashMap<String, Object> created = new ConcurrentHashMap<>();
+            ConcurrentHashMap<String, Object> prev = FIELD_CACHE.putIfAbsent(clazz, created);
+            perClass = prev != null ? prev : created;
+        }
+        Object hit = perClass.get(cacheKey);
+        if (hit != null) {
+            return hit == MISSING_SENTINEL ? null : (Field) hit;
+        }
+
+        Field resolved = null;
         String mapped = classKey != null ? Obfuscate.getFieldName(classKey, rawFieldName) : rawFieldName;
         if (mapped != null && !mapped.isEmpty()) {
-            Field f = ReflectHelper.findFieldIfExists(clazz, mapped);
-            if (f != null) return f;
+            resolved = ReflectHelper.findFieldIfExists(clazz, mapped);
         }
-        if (!rawFieldName.equals(mapped)) {
-            return ReflectHelper.findFieldIfExists(clazz, rawFieldName);
+        if (resolved == null && !rawFieldName.equals(mapped)) {
+            resolved = ReflectHelper.findFieldIfExists(clazz, rawFieldName);
         }
-        return null;
+        perClass.putIfAbsent(cacheKey, resolved != null ? resolved : MISSING_SENTINEL);
+        return resolved;
     }
 
     public static boolean hasField(Object target, String classKey, String rawFieldName) {

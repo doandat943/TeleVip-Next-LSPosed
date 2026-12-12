@@ -3,7 +3,6 @@ package com.magiii.televipnext.features.ai.hooks;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiHttpClient;
@@ -11,7 +10,7 @@ import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
 import com.magiii.televipnext.features.ai.core.AiRequest;
 import com.magiii.televipnext.features.ai.core.AiResponse;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
-import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
@@ -52,7 +51,6 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class NativeTelegramAiHooks {
 
-    private static final AtomicInteger SYNTHETIC_REQ_ID = new AtomicInteger(920_000);
     private static final Set<Object> HANDLED_REQUESTS =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
@@ -69,44 +67,26 @@ public final class NativeTelegramAiHooks {
         if (initialized) return;
         initialized = true;
         try {
-            Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
-            if (cmCls == null) return;
-            String sendName = Obfuscate.getMethodName("ConnectionsManager", "sendRequestInternal");
-            if (sendName == null || sendName.isEmpty()) sendName = "sendRequestInternal";
+            OutgoingRpcPipeline.register("native_telegram_ai", OutgoingRpcPipeline.PRIORITY_NATIVE_AI, ctx -> {
+                AiConfig.State st = AiConfig.getState();
+                if (!st.replaceNativeTelegramAi || !st.hasAnyReadyModel()) return;
+                Object req = ctx.request;
+                Object delegate = ctx.getDelegate();
+                if (req == null || delegate == null) return;
 
-            for (Method m : cmCls.getDeclaredMethods()) {
-                if (!m.getName().equals(sendName)) continue;
-                Class<?>[] pt = m.getParameterTypes();
-                if (pt.length < 2) continue;
-                HMethod.hookMethod(m, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        AiConfig.State st = AiConfig.getState();
-                        if (!st.replaceNativeTelegramAi || !st.hasAnyReadyModel()) return;
-                        if (param.args == null || param.args.length < 2) return;
-                        Object req = param.args[0];
-                        Object delegate = param.args[1];
-                        if (req == null || delegate == null) return;
-
-                        boolean isVoid = (param.method instanceof Method)
-                                && ((Method) param.method).getReturnType() == void.class;
-                        int account = MessagesStorage.resolveAccountFromController(param.thisObject);
-                        if (account < 0) account = UserConfig.getSelectedAccount();
-                        if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_SUMMARIZE_TEXT, "TL_messages_summarizeText")) {
-                            param.setResult(isVoid ? null : SYNTHETIC_REQ_ID.incrementAndGet());
-                            if (HANDLED_REQUESTS.add(req)) {
-                                handleSummarizeText(req, delegate, account);
-                            }
-                        } else if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_COMPOSE_MESSAGE_WITH_AI,
-                                "TL_messages_composeMessageWithAI")) {
-                            param.setResult(isVoid ? null : SYNTHETIC_REQ_ID.incrementAndGet());
-                            if (HANDLED_REQUESTS.add(req)) {
-                                handleComposeWithAi(req, delegate, account);
-                            }
-                        }
+                if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_SUMMARIZE_TEXT, "TL_messages_summarizeText")) {
+                    ctx.cancelWithSyntheticId();
+                    if (HANDLED_REQUESTS.add(req)) {
+                        handleSummarizeText(req, delegate, ctx.account);
                     }
-                });
-            }
+                } else if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_COMPOSE_MESSAGE_WITH_AI,
+                        "TL_messages_composeMessageWithAI")) {
+                    ctx.cancelWithSyntheticId();
+                    if (HANDLED_REQUESTS.add(req)) {
+                        handleComposeWithAi(req, delegate, ctx.account);
+                    }
+                }
+            });
         } catch (Throwable t) {
             Logger.e(t);
         }

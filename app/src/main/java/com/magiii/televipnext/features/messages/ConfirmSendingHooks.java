@@ -18,6 +18,7 @@ import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.core.config.NativeConfigBinding;
 import com.magiii.televipnext.core.config.NativeConfigController;
 import com.magiii.televipnext.base.BaseMethodHook;
+import com.magiii.televipnext.hooks.SendMessagePipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -432,95 +433,67 @@ public final class ConfirmSendingHooks {
 
     private static void installSendMessageHook() {
         try {
-            Class<?> smhClass = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
-            Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
-            if (smhClass == null || paramsCls == null) return;
+            SendMessagePipeline.register("confirm_sending", SendMessagePipeline.PRIORITY_CONFIRM_SENDING, ctx -> {
+                ConfirmSendingConfig.Config cfg = ConfirmSendingConfig.load();
+                if (!cfg.enabled) return;
+                Object sendParams = ctx.sendParams;
+                if (isObjectBypassed(sendParams)) return;
 
-            String sendName = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageParams");
-            if (sendName == null || "sendMessageParams".equals(sendName)) {
-                sendName = "sendMessage";
-            }
+                // Skip failed-message retries so retrying an already-queued message never re-prompts.
+                if (readMappedObject(sendParams, "SendMessageParams", "retryMessageObject") != null) {
+                    return;
+                }
 
-            Method target = findSendMessageParamsMethod(smhClass, sendName, paramsCls);
-            if (target == null) return;
+                Object document = readMappedObject(sendParams, "SendMessageParams", "document");
+                if (document == null) return;
+                if (isObjectBypassed(document)) return;
 
-            XposedCompat.hookMethod(target, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    ConfirmSendingConfig.Config cfg = ConfirmSendingConfig.load();
-                    if (!cfg.enabled) return;
-                    if (param.args == null || param.args.length != 1) return;
-                    Object sendParams = param.args[0];
-                    if (sendParams == null || !paramsCls.isInstance(sendParams)) return;
-                    if (isObjectBypassed(sendParams)) return;
+                boolean hasVideoEditedInfo =
+                        readMappedObject(sendParams, "SendMessageParams", "videoEditedInfo") != null;
+                int kind = classifyDocument(document, hasVideoEditedInfo);
+                if (!cfg.isKindEnabled(kind)) return;
 
-                    // Skip failed-message retries so retrying an already-queued message never re-prompts.
-                    if (readMappedObject(sendParams, "SendMessageParams", "retryMessageObject") != null) {
-                        return;
-                    }
+                long peerId = readMappedLong(sendParams, "SendMessageParams", "peer");
+                if ((kind == ConfirmSendingConfig.KIND_STICKER || kind == ConfirmSendingConfig.KIND_GIF)
+                        && consumeUiConfirmedKind(peerId, kind)) {
+                    return;
+                }
 
-                    Object document = readMappedObject(sendParams, "SendMessageParams", "document");
-                    if (document == null) return;
-                    if (isObjectBypassed(document)) return;
+                String tempFilePath = (kind == ConfirmSendingConfig.KIND_VOICE
+                        || kind == ConfirmSendingConfig.KIND_ROUND_VIDEO)
+                        ? readMappedString(sendParams, "SendMessageParams", "path") : null;
 
-                    boolean hasVideoEditedInfo =
-                            readMappedObject(sendParams, "SendMessageParams", "videoEditedInfo") != null;
-                    int kind = classifyDocument(document, hasVideoEditedInfo);
-                    if (!cfg.isKindEnabled(kind)) return;
+                if (isConfirmDialogShowing()) {
+                    ctx.cancel();
+                    cleanupTempCacheFileIfSafe(Utils.getCurrentActivity(), tempFilePath);
+                    return;
+                }
 
-                    long peerId = readMappedLong(sendParams, "SendMessageParams", "peer");
-                    if ((kind == ConfirmSendingConfig.KIND_STICKER || kind == ConfirmSendingConfig.KIND_GIF)
-                            && consumeUiConfirmedKind(peerId, kind)) {
-                        return;
-                    }
+                Activity activity = Utils.getCurrentActivity();
+                if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                    // Fail-open when no live window can display the prompt.
+                    return;
+                }
 
-                    String tempFilePath = (kind == ConfirmSendingConfig.KIND_VOICE
-                            || kind == ConfirmSendingConfig.KIND_ROUND_VIDEO)
-                            ? readMappedString(sendParams, "SendMessageParams", "path") : null;
+                String durationText = (kind == ConfirmSendingConfig.KIND_VOICE
+                        || kind == ConfirmSendingConfig.KIND_ROUND_VIDEO)
+                        ? extractDocumentDurationText(document) : "";
 
-                    if (isConfirmDialogShowing()) {
-                        param.setResult(null);
-                        cleanupTempCacheFileIfSafe(Utils.getCurrentActivity(), tempFilePath);
-                        return;
-                    }
+                Object smhInstance = ctx.helper;
+                Method hookedMethod = ctx.targetMethod != null ? ctx.targetMethod : SendMessagePipeline.getTargetMethod();
+                ctx.cancel();
 
-                    Activity activity = Utils.getCurrentActivity();
-                    if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
-                        // Fail-open when no live window can display the prompt.
-                        return;
-                    }
-
-                    String durationText = (kind == ConfirmSendingConfig.KIND_VOICE
-                            || kind == ConfirmSendingConfig.KIND_ROUND_VIDEO)
-                            ? extractDocumentDurationText(document) : "";
-
-                    Object smhInstance = param.thisObject;
-                    Method hookedMethod = param.method instanceof Method ? (Method) param.method : target;
-                    param.setResult(null);
-
-                    Runnable showPrompt = () -> presentSendConfirmation(
-                            kind, peerId, durationText, tempFilePath, smhInstance, hookedMethod, sendParams);
-                    if (Looper.myLooper() == Looper.getMainLooper()) {
-                        showPrompt.run();
-                    } else {
-                        MainHandlerHolder.INSTANCE.post(showPrompt);
-                    }
+                Runnable showPrompt = () -> presentSendConfirmation(
+                        kind, peerId, durationText, tempFilePath, smhInstance, hookedMethod, sendParams);
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    showPrompt.run();
+                } else {
+                    MainHandlerHolder.INSTANCE.post(showPrompt);
                 }
             });
         } catch (Throwable t) {
             Logger.e(t);
         }
-    }
-
-    private static Method findSendMessageParamsMethod(Class<?> smhClass, String methodName, Class<?> paramsCls) {
-        try {
-            Method direct = smhClass.getDeclaredMethod(methodName, paramsCls);
-            if (!Modifier.isStatic(direct.getModifiers())) {
-                direct.setAccessible(true);
-                return direct;
-            }
-        } catch (Throwable ignored) {}
-        return null;
     }
 
     private static void presentSendConfirmation(

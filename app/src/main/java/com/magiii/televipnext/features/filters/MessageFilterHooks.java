@@ -20,6 +20,7 @@ import com.magiii.televipnext.features.filters.MessageFilterEngine.MatchResult;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MessageSnapshot;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.hooks.MessageBubblePipeline;
+import com.magiii.televipnext.hooks.NotificationsPipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -43,7 +44,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -402,57 +402,17 @@ public final class MessageFilterHooks {
     // -------------------------------------------------------------------------
 
     private static void hookNotificationsController() {
-        Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATIONS_CONTROLLER, Utils.classLoader, false);
-        if (ncCls == null) return;
-        String mName = Obfuscate.getMethodName("NotificationsController", "processNewMessages");
-        Method m = ReflectHelper.findMethodExactIfExists(
-                ncCls, mName, ArrayList.class, boolean.class, boolean.class, CountDownLatch.class);
-        if (m == null && !"processNewMessages".equals(mName)) {
-            m = ReflectHelper.findMethodExactIfExists(
-                    ncCls, "processNewMessages", ArrayList.class, boolean.class, boolean.class, CountDownLatch.class);
-        }
-        if (m == null) return;
-
-        HMethod.hookMethod(m, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                try {
+        NotificationsPipeline.registerFilter(
+                "message_filter",
+                NotificationsPipeline.PRIORITY_MESSAGE_FILTER,
+                ctx -> {
                     State st = MessageFilterConfig.getState();
                     if (!isRuntimeActive(st) || !st.suppressNotifications) return;
-                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof ArrayList)) return;
-                    ArrayList<?> list = (ArrayList<?>) param.args[0];
-                    if (list.isEmpty()) return;
-
-                    ArrayList<Object> kept = null;
-                    for (int i = 0; i < list.size(); i++) {
-                        Object item = list.get(i);
+                    ctx.dropCompletely(item -> {
                         MessageSnapshot snap = MessageSnapshotExtractor.fromMessageObject(item, null);
-                        boolean filtered = snap != null && MessageFilterEngine.evaluateCached(snap).isMatched();
-                        if (filtered) {
-                            if (kept == null) {
-                                kept = new ArrayList<>(list.size());
-                                for (int j = 0; j < i; j++) {
-                                    kept.add(list.get(j));
-                                }
-                            }
-                        } else if (kept != null) {
-                            kept.add(item);
-                        }
-                    }
-                    if (kept != null) {
-                        if (kept.isEmpty()) {
-                            // Count down latch if caller waits on it before skipping
-                            if (param.args.length >= 4 && param.args[3] instanceof CountDownLatch) {
-                                ((CountDownLatch) param.args[3]).countDown();
-                            }
-                            param.setResult(null);
-                        } else {
-                            param.args[0] = kept;
-                        }
-                    }
-                } catch (Throwable ignored) {}
-            }
-        });
+                        return snap != null && MessageFilterEngine.evaluateCached(snap).isMatched();
+                    });
+                });
     }
 
     // -------------------------------------------------------------------------

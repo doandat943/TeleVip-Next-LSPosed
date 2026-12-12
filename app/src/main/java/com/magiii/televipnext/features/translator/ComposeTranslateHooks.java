@@ -32,6 +32,7 @@ import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.translator.TranslatorConfig.State;
 import com.magiii.televipnext.features.translator.TranslatorEngine.TranslationResponse;
 import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.hooks.SendMessagePipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -97,7 +98,6 @@ public final class ComposeTranslateHooks {
     }
 
     private static volatile boolean initialized = false;
-    private static volatile Method sendParamsMethodObj;
 
     private static final Map<Long, WeakReference<Object>> ACTIVE_CHAT_FRAGMENTS = new ConcurrentHashMap<>();
     private static final Set<Object> BYPASS_PARAMS = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -285,117 +285,99 @@ public final class ComposeTranslateHooks {
     // -------------------------------------------------------------------------
 
     private static void hookSendMessageParams() {
-        Class<?> helperCls = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
-        Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
-        if (helperCls == null || paramsCls == null) return;
-
-        String methodName = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageParams");
-        Method m = ReflectHelper.findMethodInHierarchy(helperCls, methodName, paramsCls);
-        if (m == null) {
-            m = ReflectHelper.findMethodInHierarchy(helperCls, "sendMessage", paramsCls);
-        }
-        if (m == null) return;
-        sendParamsMethodObj = m;
-
-        HMethod.hookMethod(m, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                try {
-                    if (param.args == null || param.args.length == 0) return;
-                    Object paramsObj = param.args[0];
-                    if (paramsObj == null) return;
-                    // Always drain BYPASS_PARAMS before checking isActive() so mid-flight toggle-OFF never leaks entries
-                    synchronized (BYPASS_PARAMS) {
-                        if (BYPASS_PARAMS.remove(paramsObj)) return;
-                    }
-                    if (!isActive()) return;
-
-                    long peer = readMappedLong(paramsObj, "SendMessageParams", "peer", 0L);
-                    if (peer == 0L) return;
-
-                    ChatOutgoingConfig chatCfg = getChatConfig(peer);
-                    if (!chatCfg.auto) return;
-
-                    // Only intercept pure outgoing text (skip edits, retries, and media attachments)
-                    if (readMappedObject(paramsObj, "SendMessageParams", "editingMessageObject") != null
-                            || readMappedObject(paramsObj, "SendMessageParams", "retryMessageObject") != null
-                            || readMappedObject(paramsObj, "SendMessageParams", "path") != null
-                            || readMappedObject(paramsObj, "SendMessageParams", "photo") != null
-                            || readMappedObject(paramsObj, "SendMessageParams", "document") != null) {
-                        return;
-                    }
-
-                    Object rawMsg = readMappedObject(paramsObj, "SendMessageParams", "message");
-                    if (!(rawMsg instanceof String)) return;
-                    String text = (String) rawMsg;
-                    if (text.trim().isEmpty() || TranslatorEngine.shouldSkipTranslation(text)) return;
-
-                    // Anti-double-translate guard (if user already reviewed this exact translated text)
-                    String prevTranslated = LAST_TRANSLATED_DRAFT.get(peer);
-                    if (prevTranslated != null && prevTranslated.equals(text)) {
-                        LAST_TRANSLATED_DRAFT.remove(peer);
-                        return;
-                    }
-
-                    int resolvedAcc = MessagesStorage.resolveAccountFromController(param.thisObject);
-                    final int account = resolvedAcc >= 0 ? resolvedAcc : UserConfig.getSelectedAccount();
-                    final String targetLang = resolveEffectiveOutgoingLang(peer);
-                    final State rawState = TranslatorConfig.getMutableCopy();
-                    // Force requested outgoing language rather than incoming targetLangOverride
-                    rawState.targetLangOverride = targetLang;
-                    final State effectiveState = TranslatorHooks.preparePrivacySafeState(account, peer, rawState);
-                    if (effectiveState == null) {
-                        // Privacy guard blocks cloud translation on Secret/Hidden chats — do not leak to cloud
-                        return;
-                    }
-
-                    final Object helperInstance = param.thisObject;
-                    final boolean reviewFirst = effectiveState.translateBeforeSendReview;
-
-                    param.setResult(null);
-
-                    EXECUTOR.execute(() -> {
-                        try {
-                            TranslationResponse res = TranslatorEngine.translateSingle(effectiveState, text, targetLang);
-                            String translated = res.texts != null && !res.texts.isEmpty() ? res.texts.get(0) : "";
-                            if (translated == null || translated.trim().isEmpty()) {
-                                showShortToast("Translation returned empty text; message not sent");
-                                return;
-                            }
-                            if (reviewFirst) {
-                                postMain(() -> {
-                                    EditText editText = findComposerEditText(peer);
-                                    if (editText != null) {
-                                        LAST_TRANSLATED_DRAFT.put(peer, translated);
-                                        setComposerTextClamped(editText, translated);
-                                        showShortToast(String.format(
-                                                Locale.getDefault(),
-                                                Translator.get(Keys.TranslatorBeforeSendToast),
-                                                targetLang.toUpperCase(Locale.US)));
-                                    } else {
-                                        // Composer unavailable -> dispatch translated directly
-                                        writeMappedField(paramsObj, "SendMessageParams", "message", translated);
-                                        dispatchOriginal(helperInstance, paramsObj);
-                                    }
-                                });
-                            } else {
-                                writeMappedField(paramsObj, "SendMessageParams", "message", translated);
-                                dispatchOriginal(helperInstance, paramsObj);
-                            }
-                        } catch (Throwable err) {
-                            Logger.e(err);
-                            showShortToast(err.getMessage() != null ? err.getMessage() : "Translate failed; message not sent");
-                        }
-                    });
-                } catch (Throwable t) {
-                    Logger.e(t);
+        SendMessagePipeline.register("compose_translate", SendMessagePipeline.PRIORITY_COMPOSE_TRANSLATE, ctx -> {
+            try {
+                Object paramsObj = ctx.sendParams;
+                // Always drain BYPASS_PARAMS before checking isActive() so mid-flight toggle-OFF never leaks entries
+                synchronized (BYPASS_PARAMS) {
+                    if (BYPASS_PARAMS.remove(paramsObj)) return;
                 }
+                if (!isActive()) return;
+
+                long peer = readMappedLong(paramsObj, "SendMessageParams", "peer", 0L);
+                if (peer == 0L) return;
+
+                ChatOutgoingConfig chatCfg = getChatConfig(peer);
+                if (!chatCfg.auto) return;
+
+                // Only intercept pure outgoing text (skip edits, retries, and media attachments)
+                if (readMappedObject(paramsObj, "SendMessageParams", "editingMessageObject") != null
+                        || readMappedObject(paramsObj, "SendMessageParams", "retryMessageObject") != null
+                        || readMappedObject(paramsObj, "SendMessageParams", "path") != null
+                        || readMappedObject(paramsObj, "SendMessageParams", "photo") != null
+                        || readMappedObject(paramsObj, "SendMessageParams", "document") != null) {
+                    return;
+                }
+
+                Object rawMsg = readMappedObject(paramsObj, "SendMessageParams", "message");
+                if (!(rawMsg instanceof String)) return;
+                String text = (String) rawMsg;
+                if (text.trim().isEmpty() || TranslatorEngine.shouldSkipTranslation(text)) return;
+
+                // Anti-double-translate guard (if user already reviewed this exact translated text)
+                String prevTranslated = LAST_TRANSLATED_DRAFT.get(peer);
+                if (prevTranslated != null && prevTranslated.equals(text)) {
+                    LAST_TRANSLATED_DRAFT.remove(peer);
+                    return;
+                }
+
+                final int account = ctx.account;
+                final String targetLang = resolveEffectiveOutgoingLang(peer);
+                final State rawState = TranslatorConfig.getMutableCopy();
+                // Force requested outgoing language rather than incoming targetLangOverride
+                rawState.targetLangOverride = targetLang;
+                final State effectiveState = TranslatorHooks.preparePrivacySafeState(account, peer, rawState);
+                if (effectiveState == null) {
+                    // Privacy guard blocks cloud translation on Secret/Hidden chats — do not leak to cloud
+                    return;
+                }
+
+                final Object helperInstance = ctx.helper;
+                final boolean reviewFirst = effectiveState.translateBeforeSendReview;
+
+                ctx.cancel();
+
+                EXECUTOR.execute(() -> {
+                    try {
+                        TranslationResponse res = TranslatorEngine.translateSingle(effectiveState, text, targetLang);
+                        String translated = res.texts != null && !res.texts.isEmpty() ? res.texts.get(0) : "";
+                        if (translated == null || translated.trim().isEmpty()) {
+                            showShortToast("Translation returned empty text; message not sent");
+                            return;
+                        }
+                        if (reviewFirst) {
+                            postMain(() -> {
+                                EditText editText = findComposerEditText(peer);
+                                if (editText != null) {
+                                    LAST_TRANSLATED_DRAFT.put(peer, translated);
+                                    setComposerTextClamped(editText, translated);
+                                    showShortToast(String.format(
+                                            Locale.getDefault(),
+                                            Translator.get(Keys.TranslatorBeforeSendToast),
+                                            targetLang.toUpperCase(Locale.US)));
+                                } else {
+                                    // Composer unavailable -> dispatch translated directly
+                                    writeMappedField(paramsObj, "SendMessageParams", "message", translated);
+                                    dispatchOriginal(helperInstance, paramsObj);
+                                }
+                            });
+                        } else {
+                            writeMappedField(paramsObj, "SendMessageParams", "message", translated);
+                            dispatchOriginal(helperInstance, paramsObj);
+                        }
+                    } catch (Throwable err) {
+                        Logger.e(err);
+                        showShortToast(err.getMessage() != null ? err.getMessage() : "Translate failed; message not sent");
+                    }
+                });
+            } catch (Throwable t) {
+                Logger.e(t);
             }
         });
     }
 
     private static void dispatchOriginal(Object helperInstance, Object paramsObj) {
-        Method m = sendParamsMethodObj;
+        Method m = SendMessagePipeline.getTargetMethod();
         if (m == null || helperInstance == null || paramsObj == null) return;
         postMain(() -> {
             try {

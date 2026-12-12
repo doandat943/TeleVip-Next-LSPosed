@@ -3,11 +3,10 @@ package com.magiii.televipnext.features.chats;
 import android.os.Handler;
 import android.os.Looper;
 
-import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.hooks.NotificationsPipeline;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
@@ -40,71 +39,51 @@ public final class AutoReplyHooks {
         if (initialized) return;
         initialized = true;
         try {
-            Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATIONS_CONTROLLER, Utils.classLoader, false);
-            if (ncCls == null) {
-                initialized = false;
-                return;
-            }
-            String mName = Obfuscate.getMethodName("NotificationsController", "processNewMessages");
-            Method target = null;
-            for (Method m : ncCls.getDeclaredMethods()) {
-                if (Modifier.isStatic(m.getModifiers())) continue;
-                if (mName.equals(m.getName()) || "processNewMessages".equals(m.getName())) {
-                    Class<?>[] pt = m.getParameterTypes();
-                    if (pt.length >= 1 && ArrayList.class.isAssignableFrom(pt[0])) {
-                        target = m;
-                        break;
-                    }
-                }
-            }
-            if (target == null) return;
+            NotificationsPipeline.registerObserver(
+                    "auto_reply",
+                    NotificationsPipeline.PRIORITY_AUTO_REPLY,
+                    ctx -> {
+                        AutoReplyConfig.State cfg = AutoReplyConfig.peek();
+                        if (!cfg.enabled || cfg.replyText == null || cfg.replyText.trim().isEmpty()) return;
+                        List<Object> list = ctx.getObserverMessages();
+                        if (list.isEmpty()) return;
+                        try {
+                            int account = ctx.account;
+                            long selfId = UserConfig.getInstance(account).getClientUserId();
+                            long now = System.currentTimeMillis();
 
-            HMethod.hookMethod(target, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    AutoReplyConfig.State cfg = AutoReplyConfig.peek();
-                    if (!cfg.enabled || cfg.replyText == null || cfg.replyText.trim().isEmpty()) return;
-                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof List)) return;
-                    try {
-                        int account = MappedReflect.getInt(param.thisObject, "BaseController", "currentAccount",
-                                UserConfig.getSelectedAccount());
-                        long selfId = UserConfig.getInstance(account).getClientUserId();
-                        List<?> list = (List<?>) param.args[0];
-                        long now = System.currentTimeMillis();
+                            for (Object rawMsgObj : list) {
+                                if (rawMsgObj == null) continue;
+                                Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
+                                if (owner == null) continue;
+                                boolean isOut = MappedReflect.getBoolean(owner, "TLRPC$Message", "out", false);
+                                long dialogId = resolveDialogId(rawMsgObj, owner);
+                                if (dialogId == 0L) continue;
+                                if (com.magiii.televipnext.core.privacy.PrivacyContext.isHiddenDialog(account, dialogId)
+                                        || com.magiii.televipnext.core.privacy.PrivacyContext.isEncryptedDialog(dialogId)) {
+                                    continue;
+                                }
 
-                        for (Object rawMsgObj : list) {
-                            if (rawMsgObj == null) continue;
-                            Object owner = MappedReflect.getObject(rawMsgObj, "MessageObject", "messageOwner");
-                            if (owner == null) continue;
-                            boolean isOut = MappedReflect.getBoolean(owner, "TLRPC$Message", "out", false);
-                            long dialogId = resolveDialogId(rawMsgObj, owner);
-                            if (dialogId == 0L) continue;
-                            if (com.magiii.televipnext.core.privacy.PrivacyContext.isHiddenDialog(account, dialogId)
-                                    || com.magiii.televipnext.core.privacy.PrivacyContext.isEncryptedDialog(dialogId)) {
-                                continue;
+                                // Ignore messages older than 90s (sync backlog on reconnect)
+                                int msgDateSec = MappedReflect.getInt(owner, "TLRPC$Message", "date", 0);
+                                if (msgDateSec > 0 && Math.abs((now / 1000L) - msgDateSec) > 90L) continue;
+
+                                boolean isBot = dialogId > 0L && isBotUser(account, dialogId);
+                                String key = account + ":" + dialogId;
+                                long lastTs = LAST_REPLY_MS.getOrDefault(key, 0L);
+                                if (!AutoReplyConfig.shouldAutoReply(cfg, dialogId, selfId, isOut, isBot, lastTs, now)) {
+                                    continue;
+                                }
+                                LAST_REPLY_MS.put(key, now);
+                                final String reply = cfg.replyText.trim();
+                                final int fAcc = account;
+                                final long fDid = dialogId;
+                                MainHandlerHolder.INSTANCE.postDelayed(() -> sendPlainText(fAcc, fDid, reply), 900L);
                             }
-
-                            // Ignore messages older than 90s (sync backlog on reconnect)
-                            int msgDateSec = MappedReflect.getInt(owner, "TLRPC$Message", "date", 0);
-                            if (msgDateSec > 0 && Math.abs((now / 1000L) - msgDateSec) > 90L) continue;
-
-                            boolean isBot = dialogId > 0L && isBotUser(account, dialogId);
-                            String key = account + ":" + dialogId;
-                            long lastTs = LAST_REPLY_MS.getOrDefault(key, 0L);
-                            if (!AutoReplyConfig.shouldAutoReply(cfg, dialogId, selfId, isOut, isBot, lastTs, now)) {
-                                continue;
-                            }
-                            LAST_REPLY_MS.put(key, now);
-                            final String reply = cfg.replyText.trim();
-                            final int fAcc = account;
-                            final long fDid = dialogId;
-                            MainHandlerHolder.INSTANCE.postDelayed(() -> sendPlainText(fAcc, fDid, reply), 900L);
+                        } catch (Throwable t) {
+                            Logger.e(t);
                         }
-                    } catch (Throwable t) {
-                        Logger.e(t);
-                    }
-                }
-            });
+                    });
         } catch (Throwable t) {
             initialized = false;
             Logger.e(t);

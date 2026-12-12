@@ -18,6 +18,20 @@ public class ClassLoad {
 
     private static final Map<ClassLoader, Map<String, Class<?>>> cache =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static volatile ClassLoader primaryLoader;
+    private static volatile ConcurrentHashMap<String, Class<?>> primaryCache;
+    private static final ConcurrentHashMap<String, TlDiscriminator> DISC_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, Field>> DISC_FIELD_CACHE =
+            new ConcurrentHashMap<>();
+    private static final Field MISSING_DISC_FIELD;
+
+    static {
+        Field sentinel = null;
+        try {
+            sentinel = ClassLoad.class.getDeclaredField("cache");
+        } catch (Throwable ignored) {}
+        MISSING_DISC_FIELD = sentinel;
+    }
 
     public static Class<?> getClass(String name) {
         return getClass(name, Utils.classLoader, true);
@@ -32,19 +46,11 @@ public class ClassLoad {
         String resolved = Obfuscate.getClassName(name);
         if (resolved == null) return null;
 
-        Map<String, Class<?>> loaderCache = cache.get(classLoader);
-        if (loaderCache == null) {
-            synchronized (cache) {
-                loaderCache = cache.get(classLoader);
-                if (loaderCache == null) {
-                    loaderCache = new ConcurrentHashMap<>();
-                    cache.put(classLoader, loaderCache);
-                }
-            }
-        }
+        Map<String, Class<?>> loaderCache = getLoaderCache(classLoader);
 
-        if (loaderCache.containsKey(resolved)) {
-            return loaderCache.get(resolved);
+        Class<?> cached = loaderCache.get(resolved);
+        if (cached != null) {
+            return cached;
         }
 
         try {
@@ -68,6 +74,28 @@ public class ClassLoad {
         } catch (Throwable e) {
             Logger.e(e);
             return null;
+        }
+    }
+
+    private static Map<String, Class<?>> getLoaderCache(ClassLoader classLoader) {
+        if (classLoader != null && classLoader == primaryLoader) {
+            ConcurrentHashMap<String, Class<?>> pc = primaryCache;
+            if (pc != null) return pc;
+        }
+        synchronized (cache) {
+            if (classLoader != null && primaryLoader == null) {
+                ConcurrentHashMap<String, Class<?>> pc = new ConcurrentHashMap<>();
+                cache.put(classLoader, pc);
+                primaryCache = pc;
+                primaryLoader = classLoader;
+                return pc;
+            }
+            Map<String, Class<?>> loaderCache = cache.get(classLoader);
+            if (loaderCache == null) {
+                loaderCache = new ConcurrentHashMap<>();
+                cache.put(classLoader, loaderCache);
+            }
+            return loaderCache;
         }
     }
 
@@ -97,20 +125,40 @@ public class ClassLoad {
 
     private static TlDiscriminator parseTlDiscriminator(String disc) {
         if (disc == null) return null;
+        TlDiscriminator cached = DISC_CACHE.get(disc);
+        if (cached != null) return cached;
         int colon = disc.indexOf(':');
         if (colon <= 0 || colon >= disc.length() - 1) return null;
         try {
-            return new TlDiscriminator(disc.substring(0, colon), Integer.parseInt(disc.substring(colon + 1)));
+            TlDiscriminator parsed = new TlDiscriminator(disc.substring(0, colon), Integer.parseInt(disc.substring(colon + 1)));
+            DISC_CACHE.putIfAbsent(disc, parsed);
+            return parsed;
         } catch (NumberFormatException ignored) {
             return null;
         }
+    }
+
+    private static Field resolveDiscriminatorField(Class<?> cls, String fieldName) {
+        ConcurrentHashMap<String, Field> perClass = DISC_FIELD_CACHE.get(cls);
+        if (perClass == null) {
+            ConcurrentHashMap<String, Field> created = new ConcurrentHashMap<>();
+            ConcurrentHashMap<String, Field> prev = DISC_FIELD_CACHE.putIfAbsent(cls, created);
+            perClass = prev != null ? prev : created;
+        }
+        Field f = perClass.get(fieldName);
+        if (f == null) {
+            Field found = ReflectHelper.findFieldIfExists(cls, fieldName);
+            f = found != null ? found : MISSING_DISC_FIELD;
+            perClass.putIfAbsent(fieldName, f);
+        }
+        return f == MISSING_DISC_FIELD ? null : f;
     }
 
     public static boolean matchesTlDiscriminator(Object obj, Class<?> cls, String disc) {
         if (obj == null || cls == null) return false;
         TlDiscriminator parsed = parseTlDiscriminator(disc);
         if (parsed == null) return false;
-        Field f = ReflectHelper.findFieldIfExists(cls, parsed.fieldName);
+        Field f = resolveDiscriminatorField(cls, parsed.fieldName);
         if (f == null) return false;
         try {
             Object val = f.get(obj);
@@ -141,7 +189,7 @@ public class ClassLoad {
 
         try {
             inst = ReflectHelper.newInstance(cls);
-            Field f = ReflectHelper.findFieldIfExists(cls, parsed.fieldName);
+            Field f = resolveDiscriminatorField(cls, parsed.fieldName);
             if (inst != null && f != null) {
                 if (f.getType() == byte.class) {
                     f.setByte(inst, (byte) parsed.value);

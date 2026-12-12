@@ -198,7 +198,16 @@ public final class MessageBubblePipeline {
     private static final CopyOnWriteArrayList<CellBindObserver> BIND_OBSERVERS = new CopyOnWriteArrayList<>();
 
     // Live weak registry of observed ChatMessageCell instances for instant refresh
+    private static final int TAG_LIVE_CELL_REGISTERED = 0x54564D42;
     private static final Map<View, Boolean> LIVE_CELLS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ThreadLocal<Canvas[]> SCRATCH_CANVAS_HOLDER = ThreadLocal.withInitial(() -> new Canvas[1]);
+
+    private static void registerLiveCellOnce(View cell) {
+        if (cell.getTag(TAG_LIVE_CELL_REGISTERED) == null) {
+            cell.setTag(TAG_LIVE_CELL_REGISTERED, Boolean.TRUE);
+            LIVE_CELLS.put(cell, Boolean.TRUE);
+        }
+    }
 
     // Per-hook-group installation flags (each hook group installed at most once)
     private static volatile boolean mdHookAttempted = false;
@@ -875,29 +884,34 @@ public final class MessageBubblePipeline {
 
                 // Step 1: Render interceptors run FIRST (may skip or redirect Canvas to bgNode)
                 if (!RENDER_INTERCEPTORS.isEmpty()) {
-                    Canvas[] holder = new Canvas[]{(Canvas) param.args[cIdx]};
-                    for (int i = 0, n = RENDER_INTERCEPTORS.size(); i < n; i++) {
-                        CellRenderInterceptor ic = RENDER_INTERCEPTORS.get(i);
-                        int action;
-                        try {
-                            action = ic.onBeforeBackgroundDraw(cell, holder, insideOnDraw, returnsBoolean);
-                        } catch (Throwable ignored) {
-                            continue;
-                        }
-                        if (action == BG_SKIP) {
-                            param.setResult(returnsBoolean ? Boolean.FALSE : null);
-                            return;
-                        }
-                        if (action == BG_REDIRECTED) {
-                            param.setObjectExtra(EXTRA_BG_INTERCEPTOR, ic);
-                            param.setObjectExtra(EXTRA_INSIDE_ON_DRAW, insideOnDraw);
-                            if (holder[0] != null && holder[0] != param.args[cIdx]) {
-                                param.setObjectExtra(EXTRA_ORIG_CANVAS, param.args[cIdx]);
-                                param.setObjectExtra(EXTRA_CANVAS_IDX, cIdx);
-                                param.args[cIdx] = holder[0];
+                    Canvas[] holder = SCRATCH_CANVAS_HOLDER.get();
+                    holder[0] = (Canvas) param.args[cIdx];
+                    try {
+                        for (int i = 0, n = RENDER_INTERCEPTORS.size(); i < n; i++) {
+                            CellRenderInterceptor ic = RENDER_INTERCEPTORS.get(i);
+                            int action;
+                            try {
+                                action = ic.onBeforeBackgroundDraw(cell, holder, insideOnDraw, returnsBoolean);
+                            } catch (Throwable ignored) {
+                                continue;
                             }
-                            break;
+                            if (action == BG_SKIP) {
+                                param.setResult(returnsBoolean ? Boolean.FALSE : null);
+                                return;
+                            }
+                            if (action == BG_REDIRECTED) {
+                                param.setObjectExtra(EXTRA_BG_INTERCEPTOR, ic);
+                                param.setObjectExtra(EXTRA_INSIDE_ON_DRAW, insideOnDraw);
+                                if (holder[0] != null && holder[0] != param.args[cIdx]) {
+                                    param.setObjectExtra(EXTRA_ORIG_CANVAS, param.args[cIdx]);
+                                    param.setObjectExtra(EXTRA_CANVAS_IDX, cIdx);
+                                    param.args[cIdx] = holder[0];
+                                }
+                                break;
+                            }
                         }
+                    } finally {
+                        holder[0] = null;
                     }
                 }
 
@@ -988,7 +1002,7 @@ public final class MessageBubblePipeline {
                 protected void beforeMethod(MethodHookParam param) {
                     if (!(param.thisObject instanceof View)) return;
                     View cell = (View) param.thisObject;
-                    LIVE_CELLS.put(cell, Boolean.TRUE);
+                    registerLiveCellOnce(cell);
                     if (RENDER_INTERCEPTORS.isEmpty() || param.args == null || param.args.length < 2) {
                         return;
                     }
@@ -1053,24 +1067,29 @@ public final class MessageBubblePipeline {
                             ? (Canvas) param.args[0] : null;
 
                     if (!RENDER_INTERCEPTORS.isEmpty()) {
-                        Canvas[] holder = new Canvas[]{origCanvas};
-                        for (int i = 0, n = RENDER_INTERCEPTORS.size(); i < n; i++) {
-                            boolean skip;
-                            try {
-                                skip = RENDER_INTERCEPTORS.get(i).onBeforeDraw(cell, holder);
-                            } catch (Throwable ignored) {
-                                continue;
+                        Canvas[] holder = SCRATCH_CANVAS_HOLDER.get();
+                        holder[0] = origCanvas;
+                        try {
+                            for (int i = 0, n = RENDER_INTERCEPTORS.size(); i < n; i++) {
+                                boolean skip;
+                                try {
+                                    skip = RENDER_INTERCEPTORS.get(i).onBeforeDraw(cell, holder);
+                                } catch (Throwable ignored) {
+                                    continue;
+                                }
+                                if (skip) {
+                                    // Do NOT increment depth: ModernXposed skips afterMethod on early return
+                                    param.setResult(null);
+                                    return;
+                                }
+                                if (holder[0] != origCanvas && param.args != null && param.args.length > 0) {
+                                    param.setObjectExtra(EXTRA_ORIG_CANVAS, origCanvas);
+                                    param.args[0] = holder[0];
+                                    break;
+                                }
                             }
-                            if (skip) {
-                                // Do NOT increment depth: ModernXposed skips afterMethod on early return
-                                param.setResult(null);
-                                return;
-                            }
-                            if (holder[0] != origCanvas && param.args != null && param.args.length > 0) {
-                                param.setObjectExtra(EXTRA_ORIG_CANVAS, origCanvas);
-                                param.args[0] = holder[0];
-                                break;
-                            }
+                        } finally {
+                            holder[0] = null;
                         }
                     }
 
@@ -1200,7 +1219,8 @@ public final class MessageBubblePipeline {
         for (Class<?> c = cellCls; c != null && c != View.class && c != android.view.ViewGroup.class && c != Object.class; c = c.getSuperclass()) {
             for (Method m : c.getDeclaredMethods()) {
                 int mod = m.getModifiers();
-                if (Modifier.isStatic(mod) || Modifier.isAbstract(mod) || m.isSynthetic() || m.isBridge()) {
+                if (Modifier.isStatic(mod) || Modifier.isAbstract(mod) || !Modifier.isPublic(mod)
+                        || m.isSynthetic() || m.isBridge() || m.getParameterCount() > 4) {
                     continue;
                 }
                 String name = m.getName();
@@ -1387,7 +1407,7 @@ public final class MessageBubblePipeline {
             protected void afterMethod(MethodHookParam param) {
                 if (!(param.thisObject instanceof View)) return;
                 View cell = (View) param.thisObject;
-                LIVE_CELLS.put(cell, Boolean.TRUE);
+                registerLiveCellOnce(cell);
                 if (BIND_OBSERVERS.isEmpty() || param.args == null || param.args.length == 0) return;
                 Object msgObj = param.args[0];
                 for (int i = 0, n = BIND_OBSERVERS.size(); i < n; i++) {

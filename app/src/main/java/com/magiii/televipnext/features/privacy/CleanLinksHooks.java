@@ -26,6 +26,8 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
+import com.magiii.televipnext.hooks.SendMessagePipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -493,30 +495,15 @@ public final class CleanLinksHooks {
     // -------------------------------------------------------------------------
 
     private static void installOutgoingHook() {
-        Class<?> smhCls = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
-        Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
-        if (smhCls == null || paramsCls == null) return;
-
-        String methodName = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageParams");
-        Method target = ReflectHelper.findMethodExactIfExists(smhCls, methodName, paramsCls);
-        if (target == null && !"sendMessage".equals(methodName)) {
-            target = ReflectHelper.findMethodExactIfExists(smhCls, "sendMessage", paramsCls);
-        }
-        if (target == null) return;
-
-        HMethod.hookMethod(target, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                CleanLinksConfig.State cfg = CleanLinksConfig.load();
-                if (!cfg.enabled || (!cfg.cleanOutgoingSend && !cfg.fixLinkPreviews)
-                        || param.args == null || param.args.length == 0 || param.args[0] == null) {
-                    return;
-                }
-                try {
-                    cleanOutgoingSendParams(param.args[0], cfg);
-                } catch (Throwable t) {
-                    Logger.e(t);
-                }
+        SendMessagePipeline.register("clean_links", SendMessagePipeline.PRIORITY_CLEAN_LINKS, ctx -> {
+            CleanLinksConfig.State cfg = CleanLinksConfig.load();
+            if (!cfg.enabled || (!cfg.cleanOutgoingSend && !cfg.fixLinkPreviews)) {
+                return;
+            }
+            try {
+                cleanOutgoingSendParams(ctx.sendParams, cfg);
+            } catch (Throwable t) {
+                Logger.e(t);
             }
         });
     }
@@ -633,32 +620,15 @@ public final class CleanLinksHooks {
     }
 
     private static void installNoAutoSignInHook() {
-        Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
-        if (cmCls == null) return;
-        Class<?>[] expectedTypes = new Class[]{
-                ClassLoad.getClass(ClassNames.TL_OBJECT),
-                ClassLoad.getClass(ClassNames.REQUEST_DELEGATE),
-                ClassLoad.getClass(ClassNames.REQUEST_DELEGATE_TIMESTAMP),
-                ClassLoad.getClass(ClassNames.QUICK_ACK_DELEGATE),
-                ClassLoad.getClass(ClassNames.WRITE_TO_SOCKET_DELEGATE),
-                int.class, int.class, int.class, boolean.class, int.class
-        };
-        HMethod.hookMethod(
-                cmCls,
-                Obfuscate.getMethodName("ConnectionsManager", "sendRequestInternal"),
-                com.magiii.televipnext.obfuscate.ArgsResolver.merge("sendRequestInternal", expectedTypes, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        if (param.args == null || param.args.length == 0 || param.args[0] == null) return;
-                        CleanLinksConfig.State cfg = CleanLinksConfig.load();
-                        if (!cfg.enabled || !cfg.noTelegramAutoSignIn) return;
-                        Object req = param.args[0];
-                        if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_REQUEST_URL_AUTH, "TL_messages_requestUrlAuth")
-                                || ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_ACCEPT_URL_AUTH, "TL_messages_acceptUrlAuth")) {
-                            param.setResult(null);
-                        }
-                    }
-                }));
+        OutgoingRpcPipeline.register("clean_links_no_auth", OutgoingRpcPipeline.PRIORITY_CLEAN_LINKS, ctx -> {
+            CleanLinksConfig.State cfg = CleanLinksConfig.load();
+            if (!cfg.enabled || !cfg.noTelegramAutoSignIn) return;
+            Object req = ctx.request;
+            if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_REQUEST_URL_AUTH, "TL_messages_requestUrlAuth")
+                    || ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_ACCEPT_URL_AUTH, "TL_messages_acceptUrlAuth")) {
+                ctx.cancelVoid();
+            }
+        });
     }
 
     /**

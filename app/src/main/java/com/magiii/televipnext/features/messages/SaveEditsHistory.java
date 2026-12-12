@@ -10,6 +10,8 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.calendar.ConverterCalendar;
+import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
+import com.magiii.televipnext.hooks.SendMessagePipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -206,54 +208,39 @@ public class SaveEditsHistory {
                 });
             }
 
+            SendMessagePipeline.register("save_edits_send_params", SendMessagePipeline.PRIORITY_SAVE_EDITS, ctx -> {
+                try {
+                    if (ConfigManager.saveEditsHistory == null || !ConfigManager.saveEditsHistory.isEnable()) {
+                        return;
+                    }
+                    Object params = ctx.sendParams;
+                    Object editingMsgObj = getField(params, Obfuscate.getFieldName("SendMessageParams", "editingMessageObject"));
+                    if (editingMsgObj == null) return;
+
+                    TLRPC.Message owner = new MessageObject(editingMsgObj).getMessageOwner();
+                    if (owner == null || owner.get_Message() == null) return;
+
+                    Object rawOwner = owner.get_Message();
+                    int msgId = owner.getId();
+                    long dialogId = resolveDialogId(rawOwner);
+                    String oldText = getMsgText(rawOwner);
+                    String newText = getStringField(params, Obfuscate.getFieldName("SendMessageParams", "message"));
+                    if (newText == null) {
+                        newText = getStringField(params, Obfuscate.getFieldName("SendMessageParams", "caption"));
+                    }
+
+                    if (msgId > 0 && dialogId != 0L && oldText != null && !oldText.isEmpty() && !oldText.equals(newText)) {
+                        long senderId = resolveSenderId(ctx.account, rawOwner, dialogId);
+                        persistEditToVault(ctx.account, dialogId, msgId, senderId,
+                                oldText, newText, isChannelMessage(rawOwner));
+                    }
+                } catch (Throwable t) {
+                    Logger.e(t);
+                }
+            });
+
             Class<?> smhClass = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
             if (smhClass != null) {
-                String sendParamsName = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageParams");
-                if (sendParamsName == null || "sendMessageParams".equals(sendParamsName)) {
-                    sendParamsName = "sendMessage";
-                }
-                XposedCompat.hookAllMethods(smhClass, sendParamsName, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        try {
-                            if (ConfigManager.saveEditsHistory == null || !ConfigManager.saveEditsHistory.isEnable()) {
-                                return;
-                            }
-                            if (param.args == null || param.args.length != 1 || param.args[0] == null) {
-                                return;
-                            }
-                            Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
-                            if (paramsCls == null || !paramsCls.isInstance(param.args[0])) {
-                                return;
-                            }
-                            Object params = param.args[0];
-                            Object editingMsgObj = getField(params, Obfuscate.getFieldName("SendMessageParams", "editingMessageObject"));
-                            if (editingMsgObj == null) return;
-
-                            TLRPC.Message owner = new MessageObject(editingMsgObj).getMessageOwner();
-                            if (owner == null || owner.get_Message() == null) return;
-
-                            Object rawOwner = owner.get_Message();
-                            int msgId = owner.getId();
-                            long dialogId = resolveDialogId(rawOwner);
-                            String oldText = getMsgText(rawOwner);
-                            String newText = getStringField(params, Obfuscate.getFieldName("SendMessageParams", "message"));
-                            if (newText == null) {
-                                newText = getStringField(params, Obfuscate.getFieldName("SendMessageParams", "caption"));
-                            }
-
-                            if (msgId > 0 && dialogId != 0L && oldText != null && !oldText.isEmpty() && !oldText.equals(newText)) {
-                                int resolvedAcc = MessagesStorage.resolveAccountFromController(param.thisObject);
-                                int account = resolvedAcc >= 0 ? resolvedAcc : UserConfig.getSelectedAccount();
-                                long senderId = resolveSenderId(account, rawOwner, dialogId);
-                                persistEditToVault(account, dialogId, msgId, senderId,
-                                        oldText, newText, isChannelMessage(rawOwner));
-                            }
-                        } catch (Throwable t) {
-                            Logger.e(t);
-                        }
-                    }
-                });
 
                 String editMsgName = Obfuscate.getMethodName("SendMessagesHelper", "editMessage");
                 if (TextUtils.isEmpty(editMsgName)) {
@@ -366,39 +353,27 @@ public class SaveEditsHistory {
                 });
             }
 
-            Class<?> cmClass = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER);
-            if (cmClass != null) {
-                String sendReqInternal = Obfuscate.getMethodName("ConnectionsManager", "sendRequestInternal");
-                XposedCompat.hookAllMethods(cmClass, sendReqInternal, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        try {
-                            if (ConfigManager.saveEditsHistory == null || !ConfigManager.saveEditsHistory.isEnable()) {
-                                return;
-                            }
-                            if (param.args == null || param.args.length == 0 || param.args[0] == null) {
-                                return;
-                            }
-                            Object req = param.args[0];
-                            if (ClassLoad.isTlInstance(req, "org.telegram.tgnet.TLRPC$TL_messages_editMessage", "TL_messages_editMessage")) {
-                                int msgId = getIntField(req, Obfuscate.getFieldName("TLRPC$TL_messages_editMessage", "id"));
-                                String newText = getStringField(req, Obfuscate.getFieldName("TLRPC$TL_messages_editMessage", "message"));
-                                Object peer = getMappedObjectField(req, "TLRPC$TL_messages_editMessage", "peer");
-                                long dialogId = resolveInputPeerDialogId(peer);
-                                boolean isChannel = peer != null && getInputPeerLong(peer, "channel_id") != 0L;
-                                if (msgId > 0 && dialogId != 0L) {
-                                    int resolvedAcc = MessagesStorage.resolveAccountFromController(param.thisObject);
-                                    int account = resolvedAcc >= 0 ? resolvedAcc : UserConfig.getSelectedAccount();
-                                    long selfId = resolveClientUserId(account);
-                                    capturePreviousMessageVersion(account, dialogId, msgId, selfId, newText, isChannel, true);
-                                }
-                            }
-                        } catch (Throwable t) {
-                            Logger.e(t);
+            OutgoingRpcPipeline.register("save_edits_rpc", OutgoingRpcPipeline.PRIORITY_SAVE_EDITS, ctx -> {
+                try {
+                    if (ConfigManager.saveEditsHistory == null || !ConfigManager.saveEditsHistory.isEnable()) {
+                        return;
+                    }
+                    Object req = ctx.request;
+                    if (ClassLoad.isTlInstance(req, "org.telegram.tgnet.TLRPC$TL_messages_editMessage", "TL_messages_editMessage")) {
+                        int msgId = getIntField(req, Obfuscate.getFieldName("TLRPC$TL_messages_editMessage", "id"));
+                        String newText = getStringField(req, Obfuscate.getFieldName("TLRPC$TL_messages_editMessage", "message"));
+                        Object peer = getMappedObjectField(req, "TLRPC$TL_messages_editMessage", "peer");
+                        long dialogId = resolveInputPeerDialogId(peer);
+                        boolean isChannel = peer != null && getInputPeerLong(peer, "channel_id") != 0L;
+                        if (msgId > 0 && dialogId != 0L) {
+                            long selfId = resolveClientUserId(ctx.account);
+                            capturePreviousMessageVersion(ctx.account, dialogId, msgId, selfId, newText, isChannel, true);
                         }
                     }
-                });
-            }
+                } catch (Throwable t) {
+                    Logger.e(t);
+                }
+            });
         } catch (Throwable t) {
             Logger.e(t);
         }

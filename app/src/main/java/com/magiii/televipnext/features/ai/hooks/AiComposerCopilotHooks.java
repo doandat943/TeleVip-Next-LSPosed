@@ -9,11 +9,10 @@ import android.widget.Toast;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
 import com.magiii.televipnext.features.ai.media.AiSttEngine;
-import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.hooks.SendMessagePipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -53,68 +52,29 @@ public final class AiComposerCopilotHooks {
         if (initialized) return;
         initialized = true;
         try {
-            Class<?> smhCls = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
-            Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
-            if (smhCls == null || paramsCls == null) return;
+            SendMessagePipeline.register("ai_composer_copilot", SendMessagePipeline.PRIORITY_VOICE_DICTATION, ctx -> {
+                AiConfig.State st = AiConfig.getState();
+                if (!st.enableVoiceDictation || !st.hasAnyReadyModel()) return;
 
-            String sendName = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageParams");
-            Method target = null;
-            for (String candidate : new String[]{sendName, "sendMessage"}) {
-                if (candidate == null || candidate.isEmpty() || "sendMessageParams".equals(candidate)) continue;
-                try {
-                    Method m = smhCls.getDeclaredMethod(candidate, paramsCls);
-                    if (!Modifier.isStatic(m.getModifiers())) {
-                        target = m;
-                        break;
-                    }
-                } catch (Throwable ignored) {}
-            }
-            if (target == null) {
-                for (Method m : smhCls.getDeclaredMethods()) {
-                    if (!Modifier.isStatic(m.getModifiers())
-                            && m.getReturnType() == void.class
-                            && m.getParameterCount() == 1
-                            && m.getParameterTypes()[0] == paramsCls) {
-                        target = m;
-                        break;
-                    }
+                Object sendParams = ctx.sendParams;
+                if (readMappedObject(sendParams, "SendMessageParams", "retryMessageObject") != null
+                        || readMappedObject(sendParams, "SendMessageParams", "editingMessageObject") != null) {
+                    return;
                 }
-            }
-            if (target == null) {
-                Logger.w("AiComposerCopilotHooks: SendMessagesHelper#sendMessage(SendMessageParams) not found");
-                return;
-            }
-            target.setAccessible(true);
+                long peerId = readMappedLong(sendParams, "SendMessageParams", "peer", 0L);
+                if (com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlockedForModel(
+                        ctx.account, peerId, com.magiii.televipnext.features.ai.core.AiTaskSlot.AUDIO_STT, true)) {
+                    return;
+                }
 
-            HMethod.hookMethod(target, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    AiConfig.State st = AiConfig.getState();
-                    if (!st.enableVoiceDictation || !st.hasAnyReadyModel()) return;
-                    if (param.args == null || param.args.length < 1 || param.args[0] == null) return;
-
-                    Object sendParams = param.args[0];
-                    if (readMappedObject(sendParams, "SendMessageParams", "retryMessageObject") != null
-                            || readMappedObject(sendParams, "SendMessageParams", "editingMessageObject") != null) {
-                        return;
-                    }
-                    long peerId = readMappedLong(sendParams, "SendMessageParams", "peer", 0L);
-                    int account = MessagesStorage.resolveAccountFromController(param.thisObject);
-                    if (account < 0) account = UserConfig.getSelectedAccount();
-                    if (com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlockedForModel(
-                            account, peerId, com.magiii.televipnext.features.ai.core.AiTaskSlot.AUDIO_STT, true)) {
-                        return;
-                    }
-
-                    Object document = readMappedObject(sendParams, "SendMessageParams", "document");
-                    if (document != null && isOutgoingVoiceDocument(document)) {
-                        String path = readMappedString(sendParams, "SendMessageParams", "path");
-                        if (path != null && !path.trim().isEmpty()) {
-                            File audioFile = new File(path);
-                            if (audioFile.isFile() && audioFile.length() > 0L) {
-                                param.setResult(null);
-                                handleOutgoingVoiceDictation(audioFile, account, peerId);
-                            }
+                Object document = readMappedObject(sendParams, "SendMessageParams", "document");
+                if (document != null && isOutgoingVoiceDocument(document)) {
+                    String path = readMappedString(sendParams, "SendMessageParams", "path");
+                    if (path != null && !path.trim().isEmpty()) {
+                        File audioFile = new File(path);
+                        if (audioFile.isFile() && audioFile.length() > 0L) {
+                            ctx.cancel();
+                            handleOutgoingVoiceDictation(audioFile, ctx.account, peerId);
                         }
                     }
                 }

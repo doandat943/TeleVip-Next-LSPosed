@@ -7,6 +7,7 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.hooks.SendMessagePipeline;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.obfuscate.Obfuscate;
@@ -63,7 +64,6 @@ public final class AutoSplitHooks {
     private static final Set<Object> BYPASS_PARAMS = Collections.newSetFromMap(new IdentityHashMap<>());
     private static final Map<String, PeerSendQueue> PEER_QUEUES = new ConcurrentHashMap<>();
 
-    private static volatile Method sendParamsMethodObj;
     private static volatile boolean hasGetMaxMessageLengthMethod = true;
 
     private static final class MainHandlerHolder {
@@ -225,34 +225,18 @@ public final class AutoSplitHooks {
     // -------------------------------------------------------------------------
 
     private static void installLayer2SendMessageSplitter() {
-        Class<?> smhCls = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
-        Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
-        if (smhCls == null || paramsCls == null) return;
-
-        String methodName = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageParams");
-        Method target = ReflectHelper.findMethodExactIfExists(smhCls, methodName, paramsCls);
-        if (target == null && !"sendMessage".equals(methodName)) {
-            target = ReflectHelper.findMethodExactIfExists(smhCls, "sendMessage", paramsCls);
-        }
-        if (target == null) return;
-        target.setAccessible(true);
-        sendParamsMethodObj = target;
-
-        HMethod.hookMethod(target, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                if (!AutoSplitConfig.isEnabled() || param.args == null || param.args.length == 0) {
-                    return;
-                }
-                Object paramsObj = param.args[0];
-                if (paramsObj == null || consumeBypass(paramsObj)) {
-                    return;
-                }
-                try {
-                    handleOutgoingParams(param.thisObject, paramsObj);
-                } catch (Throwable t) {
-                    Logger.e(t);
-                }
+        SendMessagePipeline.register("auto_split", SendMessagePipeline.PRIORITY_AUTO_SPLIT, ctx -> {
+            if (!AutoSplitConfig.isEnabled()) {
+                return;
+            }
+            Object paramsObj = ctx.sendParams;
+            if (consumeBypass(paramsObj)) {
+                return;
+            }
+            try {
+                handleOutgoingParams(ctx.helper, paramsObj);
+            } catch (Throwable t) {
+                Logger.e(t);
             }
         });
     }
@@ -435,7 +419,7 @@ public final class AutoSplitHooks {
         }
 
         try {
-            Method m = sendParamsMethodObj;
+            Method m = SendMessagePipeline.getTargetMethod();
             if (m != null && next.helperInstance != null && next.paramsObj != null) {
                 markBypass(next.paramsObj);
                 ConfirmSendingHooks.markBypass(next.paramsObj);

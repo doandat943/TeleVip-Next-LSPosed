@@ -9,8 +9,8 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -111,49 +111,30 @@ public class HideSponsoredAds {
     }
 
     private static void hookConnectionsManager() {
-        Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
-        if (cmCls == null) return;
+        OutgoingRpcPipeline.register("hide_sponsored_ads", OutgoingRpcPipeline.PRIORITY_SPONSORED_ADS, ctx -> {
+            if (!isAnyEnabled()) return;
+            Object req = ctx.request;
 
-        Class<?>[] expectedTypes = new Class[]{
-                ClassLoad.getClass(ClassNames.TL_OBJECT),
-                ClassLoad.getClass(ClassNames.REQUEST_DELEGATE),
-                ClassLoad.getClass(ClassNames.REQUEST_DELEGATE_TIMESTAMP),
-                ClassLoad.getClass(ClassNames.QUICK_ACK_DELEGATE),
-                ClassLoad.getClass(ClassNames.WRITE_TO_SOCKET_DELEGATE),
-                int.class, int.class, int.class, boolean.class, int.class
-        };
-        HMethod.hookMethod(
-                cmCls,
-                Obfuscate.getMethodName("ConnectionsManager", "sendRequestInternal"),
-                ArgsResolver.merge("sendRequestInternal", expectedTypes, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        if (!isAnyEnabled() || param.args == null || param.args.length == 0) return;
-                        Object req = param.args[0];
-                        if (req == null) return;
+            BlockAction action = evaluateAction(
+                    isEnabled(),
+                    isHidePromoBannersEnabled(),
+                    isHideRecommendationsEnabled(),
+                    isSponsoredRequest(req),
+                    isPromoDataRequest(req),
+                    isRecommendationChatsRequest(req),
+                    isPopularAppBotsRequest(req));
+            if (action == BlockAction.ALLOW) return;
 
-                        BlockAction action = evaluateAction(
-                                isEnabled(),
-                                isHidePromoBannersEnabled(),
-                                isHideRecommendationsEnabled(),
-                                isSponsoredRequest(req),
-                                isPromoDataRequest(req),
-                                isRecommendationChatsRequest(req),
-                                isPopularAppBotsRequest(req));
-                        if (action == BlockAction.ALLOW) return;
-
-                        Object delegate = param.args.length > 1 ? param.args[1] : null;
-                        if (action == BlockAction.EMPTY_PROMO_DATA) {
-                            deliverSyntheticEmpty(delegate, ClassNames.TL_HELP_PROMO_DATA_EMPTY, true);
-                        } else if (action == BlockAction.EMPTY_CHATS) {
-                            deliverSyntheticEmpty(delegate, ClassNames.TL_MESSAGES_CHATS, false);
-                        } else if (action == BlockAction.EMPTY_POPULAR_BOTS) {
-                            deliverSyntheticEmpty(delegate, ClassNames.TL_BOTS_POPULAR_APP_BOTS, false);
-                        }
-                        param.setResult(null);
-                    }
-                })
-        );
+            Object delegate = ctx.getDelegate();
+            if (action == BlockAction.EMPTY_PROMO_DATA) {
+                deliverSyntheticEmpty(delegate, ClassNames.TL_HELP_PROMO_DATA_EMPTY, true);
+            } else if (action == BlockAction.EMPTY_CHATS) {
+                deliverSyntheticEmpty(delegate, ClassNames.TL_MESSAGES_CHATS, false);
+            } else if (action == BlockAction.EMPTY_POPULAR_BOTS) {
+                deliverSyntheticEmpty(delegate, ClassNames.TL_BOTS_POPULAR_APP_BOTS, false);
+            }
+            ctx.cancelVoid();
+        });
     }
 
     private static boolean isSponsoredRequest(Object req) {

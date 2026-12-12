@@ -18,6 +18,7 @@ import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.hooks.NotificationsPipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -416,59 +417,30 @@ public final class HiddenChatsHooks {
     // -------------------------------------------------------------------------
 
     private static void installLayer3NotificationHooks() {
-        Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATIONS_CONTROLLER, Utils.classLoader, false);
-        if (ncCls == null) return;
-
-        // 3a. processNewMessages(ArrayList, boolean, boolean, CountDownLatch[, ...])
-        String procName = Obfuscate.getMethodName("NotificationsController", "processNewMessages");
-        if (procName != null && !procName.isEmpty()) {
-            XposedCompat.hookAllMethods(ncCls, procName, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
+        // 3a. processNewMessages via NotificationsPipeline
+        NotificationsPipeline.registerFilter(
+                "hidden_chats",
+                NotificationsPipeline.PRIORITY_HIDDEN_CHATS,
+                ctx -> {
                     HiddenChatsConfig.State cfg = HiddenChatsConfig.load();
                     if (!cfg.enabled || !cfg.hasPinConfigured()
                             || cfg.notificationMode == HiddenChatsConfig.NOTIF_NORMAL) {
                         return;
                     }
-                    if (param.args == null || param.args.length < 4 || !(param.args[0] instanceof ArrayList<?>)) {
-                        return;
-                    }
-                    int acc = MessagesStorage.resolveAccountFromController(param.thisObject);
-                    if (acc < 0) acc = UserConfig.getSelectedAccount();
+                    final int acc = ctx.account;
                     if (!HiddenChatsConfig.hasAnyHiddenInAccount(acc)) return;
 
-                    ArrayList<?> msgs = (ArrayList<?>) param.args[0];
-                    if (msgs.isEmpty()) return;
-
-                    ArrayList<Object> kept = new ArrayList<>(msgs.size());
-                    boolean strippedHidden = false;
-                    for (int i = 0; i < msgs.size(); i++) {
-                        Object mo = msgs.get(i);
+                    int removed = ctx.dropCompletely(mo -> {
                         long did = mo != null ? new MessageObject(mo).getDialogId() : 0L;
-                        if (did != 0L && HiddenChatsConfig.isHidden(acc, did)) {
-                            strippedHidden = true;
-                        } else {
-                            kept.add(mo);
-                        }
-                    }
-                    if (!strippedHidden) return;
-
-                    if (cfg.notificationMode == HiddenChatsConfig.NOTIF_MASKED) {
+                        return did != 0L && HiddenChatsConfig.isHidden(acc, did);
+                    });
+                    if (removed > 0 && cfg.notificationMode == HiddenChatsConfig.NOTIF_MASKED) {
                         postMaskedNotification();
                     }
+                });
 
-                    if (kept.isEmpty()) {
-                        // CRITICAL: decrement CountDownLatch before cancelling call so background thread never deadlocks!
-                        if (param.args[3] instanceof CountDownLatch) {
-                            ((CountDownLatch) param.args[3]).countDown();
-                        }
-                        param.setResult(null);
-                    } else {
-                        param.args[0] = kept;
-                    }
-                }
-            });
-        }
+        Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATIONS_CONTROLLER, Utils.classLoader, false);
+        if (ncCls == null) return;
 
         // 3b. showOrUpdateNotification: scrub pushMessages on cold boot / FCM wake
         String showName = Obfuscate.getMethodName("NotificationsController", "showOrUpdateNotification");

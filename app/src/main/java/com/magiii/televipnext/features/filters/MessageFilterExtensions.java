@@ -7,6 +7,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.State;
 import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -476,34 +477,21 @@ public final class MessageFilterExtensions {
     }
 
     private static void hookPublicSearchResponses() {
-        Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
         Class<?> delegateIface = ClassLoad.getClass(ClassNames.REQUEST_DELEGATE, Utils.classLoader, false);
-        if (cmCls == null || delegateIface == null) return;
+        if (delegateIface == null || !delegateIface.isInterface()) return;
 
-        String sendReqName = Obfuscate.getMethodName("ConnectionsManager", "sendRequestInternal");
-        for (Method m : cmCls.getDeclaredMethods()) {
-            if (Modifier.isStatic(m.getModifiers())) continue;
-            if (!sendReqName.equals(m.getName()) && !"sendRequestInternal".equals(m.getName())) continue;
-            Class<?>[] pt = m.getParameterTypes();
-            int delegateIdx = -1;
-            for (int i = 0; i < pt.length; i++) {
-                if (pt[i] == delegateIface) { delegateIdx = i; break; }
-            }
-            if (delegateIdx < 0) continue;
-
-            final int dIdx = delegateIdx;
-            HMethod.hookMethod(m, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
+        OutgoingRpcPipeline.register(
+                "message_filter_search",
+                OutgoingRpcPipeline.PRIORITY_MESSAGE_FILTER_SEARCH,
+                ctx -> {
                     State st = MessageFilterConfig.getState();
                     if (st == null || !st.enabled || !st.filterPublicSearchChannels) return;
-                    if (param.args == null || param.args.length <= dIdx || param.args[0] == null) return;
-                    Object req = param.args[0];
+                    Object req = ctx.request;
                     if (!isPublicSearchRequest(req)) return;
-                    Object origDelegate = param.args[dIdx];
+                    Object origDelegate = ctx.getDelegate();
                     if (origDelegate == null) return;
 
-                    param.args[dIdx] = Proxy.newProxyInstance(
+                    ctx.setDelegate(Proxy.newProxyInstance(
                             delegateIface.getClassLoader(),
                             new Class<?>[]{delegateIface},
                             (proxy, method, args) -> {
@@ -511,10 +499,8 @@ public final class MessageFilterExtensions {
                                     pruneSearchResponseMessages(args[0], MessageFilterConfig.getState());
                                 }
                                 return method.invoke(origDelegate, args);
-                            });
-                }
-            });
-        }
+                            }));
+                });
     }
 
     static boolean isPublicSearchRequest(Object req) {

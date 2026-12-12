@@ -8,11 +8,10 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
@@ -224,58 +223,31 @@ public final class StoryPostingPremiumGuard {
     }
 
     private static void hookOutgoingSendStoryRequest() {
-        Class<?> cmClass = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
-        if (cmClass == null) return;
-
-        Class<?> tlObjCls = ClassLoad.getClass(ClassNames.TL_OBJECT, Utils.classLoader, false);
-        Class<?> reqDelCls = ClassLoad.getClass(ClassNames.REQUEST_DELEGATE, Utils.classLoader, false);
-        Class<?> reqDelTsCls = ClassLoad.getClass(ClassNames.REQUEST_DELEGATE_TIMESTAMP, Utils.classLoader, false);
-        Class<?> quickAckCls = ClassLoad.getClass(ClassNames.QUICK_ACK_DELEGATE, Utils.classLoader, false);
-        Class<?> writeSockCls = ClassLoad.getClass(ClassNames.WRITE_TO_SOCKET_DELEGATE, Utils.classLoader, false);
-        if (tlObjCls == null || reqDelCls == null) return;
-
-        String methodName = Obfuscate.getMethodName("ConnectionsManager", "sendRequestInternal");
-        Object[] paramsAndHook = ArgsResolver.merge(
-                "sendRequestInternal",
-                new Class[]{tlObjCls, reqDelCls, reqDelTsCls, quickAckCls, writeSockCls,
-                        int.class, int.class, int.class, boolean.class, int.class},
-                new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        handleOutgoingSendStory(param);
-                    }
-                });
-        if (paramsAndHook == null) return;
-
-        HMethod.hookMethod(cmClass, methodName, paramsAndHook);
-    }
-
-    private static void handleOutgoingSendStory(BaseMethodHook.MethodHookParam param) {
-        try {
-            if (!TelePremium.isLocalPremiumEnabled()
-                    || param.args == null || param.args.length == 0) {
-                return;
+        OutgoingRpcPipeline.register("story_posting_guard", OutgoingRpcPipeline.PRIORITY_STORY_GUARD, ctx -> {
+            try {
+                if (!TelePremium.isLocalPremiumEnabled()) {
+                    return;
+                }
+                Object req = ctx.request;
+                if (!ClassLoad.isTlInstance(req, ClassNames.TL_STORIES_SEND_STORY, "TL_stories_sendStory")) {
+                    return;
+                }
+                if (TelePremium.isRealServerPremium(ctx.account)) {
+                    return;
+                }
+                String flagsField = Obfuscate.getFieldName("TL_stories$TL_stories_sendStory", "flags");
+                String periodField = Obfuscate.getFieldName("TL_stories$TL_stories_sendStory", "period");
+                String peerField = Obfuscate.getFieldName("TL_stories$TL_stories_sendStory", "peer");
+                sanitizePersonalStoryPeriod(
+                        req,
+                        flagsField,
+                        periodField,
+                        peerField,
+                        peer -> ClassLoad.isTlInstance(peer, ClassNames.TL_INPUT_PEER_CHANNEL, "TL_inputPeerChannel"));
+            } catch (Throwable t) {
+                Logger.e(t);
             }
-            Object req = param.args[0];
-            if (!ClassLoad.isTlInstance(req, ClassNames.TL_STORIES_SEND_STORY, "TL_stories_sendStory")) {
-                return;
-            }
-            int account = getAccountIndex(param.thisObject);
-            if (TelePremium.isRealServerPremium(account)) {
-                return;
-            }
-            String flagsField = Obfuscate.getFieldName("TL_stories$TL_stories_sendStory", "flags");
-            String periodField = Obfuscate.getFieldName("TL_stories$TL_stories_sendStory", "period");
-            String peerField = Obfuscate.getFieldName("TL_stories$TL_stories_sendStory", "peer");
-            sanitizePersonalStoryPeriod(
-                    req,
-                    flagsField,
-                    periodField,
-                    peerField,
-                    peer -> ClassLoad.isTlInstance(peer, ClassNames.TL_INPUT_PEER_CHANNEL, "TL_inputPeerChannel"));
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
+        });
     }
 
     /**
@@ -379,22 +351,5 @@ public final class StoryPostingPremiumGuard {
             }
         }
         return false;
-    }
-
-    private static int getAccountIndex(Object connectionsManager) {
-        if (connectionsManager != null) {
-            try {
-                Field f = ReflectHelper.findFieldIfExists(connectionsManager.getClass(), "currentAccount");
-                if (f != null) {
-                    return f.getInt(connectionsManager);
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        try {
-            return UserConfig.getSelectedAccount();
-        } catch (Throwable ignored) {
-            return 0;
-        }
     }
 }

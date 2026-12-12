@@ -18,8 +18,8 @@ import com.magiii.televipnext.features.translator.TranslatorConfig.State;
 import com.magiii.televipnext.features.translator.TranslatorEngine.TranslationResponse;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.hooks.MessageBubblePipeline;
+import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
@@ -140,54 +140,34 @@ public final class TranslatorHooks {
     // -------------------------------------------------------------------------
 
     private static void hookConnectionsManager() {
-        Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
-        if (cmCls == null) return;
+        OutgoingRpcPipeline.register("translator", OutgoingRpcPipeline.PRIORITY_TRANSLATOR, ctx -> {
+            try {
+                if (!isFeatureEnabled()) return;
+                Object req = ctx.request;
+                Object delegate = ctx.getDelegate();
+                if (req == null || delegate == null) return;
 
-        Class<?>[] expectedTypes = new Class[]{
-                ClassLoad.getClass(ClassNames.TL_OBJECT),
-                ClassLoad.getClass(ClassNames.REQUEST_DELEGATE),
-                ClassLoad.getClass(ClassNames.REQUEST_DELEGATE_TIMESTAMP),
-                ClassLoad.getClass(ClassNames.QUICK_ACK_DELEGATE),
-                ClassLoad.getClass(ClassNames.WRITE_TO_SOCKET_DELEGATE),
-                int.class, int.class, int.class, boolean.class, int.class
-        };
+                boolean isPlainTranslate = isTranslateTextRequest(req);
+                boolean isRichTranslate = !isPlainTranslate && isTranslateRichRequest(req);
+                if (!isPlainTranslate && !isRichTranslate) return;
 
-        HMethod.hookMethod(
-                cmCls,
-                Obfuscate.getMethodName("ConnectionsManager", "sendRequestInternal"),
-                ArgsResolver.merge("sendRequestInternal", expectedTypes, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        try {
-                            if (!isFeatureEnabled() || param.args == null || param.args.length < 2) return;
-                            Object req = param.args[0];
-                            Object delegate = param.args[1];
-                            if (req == null || delegate == null) return;
+                if (isRichTranslate) {
+                    handleRichTranslateRequest(ctx, req, delegate);
+                    return;
+                }
 
-                            boolean isPlainTranslate = isTranslateTextRequest(req);
-                            boolean isRichTranslate = !isPlainTranslate && isTranslateRichRequest(req);
-                            if (!isPlainTranslate && !isRichTranslate) return;
-
-                            if (isRichTranslate) {
-                                handleRichTranslateRequest(param, req, delegate);
-                                return;
-                            }
-
-                            handlePlainTranslateRequest(param, req, delegate);
-                        } catch (Throwable t) {
-                            Logger.e(t);
-                        }
-                    }
-                })
-        );
+                handlePlainTranslateRequest(ctx, req, delegate);
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        });
     }
 
     private static void handlePlainTranslateRequest(
-            BaseMethodHook.MethodHookParam param, Object req, Object delegate) {
+            OutgoingRpcPipeline.RpcContext ctx, Object req, Object delegate) {
         final String reqToLang = readMappedString(req, "TL_messages_translateText", "to_lang");
         final State snapshotState = TranslatorConfig.getMutableCopy();
-        int resolvedAcc = MessagesStorage.resolveAccountFromController(param.thisObject);
-        final int account = resolvedAcc >= 0 ? resolvedAcc : UserConfig.getSelectedAccount();
+        final int account = ctx.account;
 
         // 1. Direct text array (TranslateAlert2, Polls, Bio, Selected Text)
         Object textFieldVal = readMappedObject(req, "TL_messages_translateText", "text");
@@ -208,7 +188,7 @@ public final class TranslatorHooks {
             }
             Object peerObj = readMappedObject(req, "TL_messages_translateText", "peer");
             final long directDid = peerObj != null ? extractInputPeerDialogId(peerObj) : 0L;
-            param.setResult(null);
+            ctx.cancelVoid();
             EXECUTOR.execute(() -> runPlainTranslationBatch(
                     account, directDid, null, directItems, false, snapshotState, reqToLang, delegate));
             return;
@@ -239,7 +219,7 @@ public final class TranslatorHooks {
         }
 
         // Intercept unconditionally — never fall back to Telegram server (PREMIUM_ACCOUNT_REQUIRED)
-        param.setResult(null);
+        ctx.cancelVoid();
 
         EXECUTOR.execute(() -> {
             if (!missingIds.isEmpty()) {
@@ -694,7 +674,7 @@ public final class TranslatorHooks {
     // -------------------------------------------------------------------------
 
     private static void handleRichTranslateRequest(
-            BaseMethodHook.MethodHookParam param, Object req, Object delegate) {
+            OutgoingRpcPipeline.RpcContext ctx, Object req, Object delegate) {
         Class<?> translatedRichCls = ClassLoad.getClass(
                 ClassNames.TL_MESSAGES_TRANSLATED_RICH_MESSAGE, Utils.classLoader, false);
         Class<?> richMessageCls = ClassLoad.getClass(
@@ -705,8 +685,7 @@ public final class TranslatorHooks {
 
         final String reqToLang = readMappedString(req, "TL_messages_translateRichMessage", "to_lang");
         final State snapshotState = TranslatorConfig.getMutableCopy();
-        int resolvedAcc = MessagesStorage.resolveAccountFromController(param.thisObject);
-        final int account = resolvedAcc >= 0 ? resolvedAcc : UserConfig.getSelectedAccount();
+        final int account = ctx.account;
 
         // 1. Direct inputRichMessage array
         Object textFieldVal = readMappedObject(req, "TL_messages_translateRichMessage", "text");
@@ -720,7 +699,7 @@ public final class TranslatorHooks {
             if (batch == null) return;
             Object peerObj = readMappedObject(req, "TL_messages_translateRichMessage", "peer");
             final long directDid = peerObj != null ? extractInputPeerDialogId(peerObj) : 0L;
-            param.setResult(null);
+            ctx.cancelVoid();
             EXECUTOR.execute(() -> executeRichBatch(account, directDid, batch, translatedRichCls, snapshotState, reqToLang, delegate));
             return;
         }
@@ -750,13 +729,13 @@ public final class TranslatorHooks {
         if (missingIds.isEmpty()) {
             RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(initialRich, richMessageCls);
             if (batch == null) return;
-            param.setResult(null);
+            ctx.cancelVoid();
             EXECUTOR.execute(() -> executeRichBatch(account, dialogId, batch, translatedRichCls, snapshotState, reqToLang, delegate));
             return;
         }
 
         // Has misses -> load from MessagesStorage SQLite on worker thread
-        param.setResult(null);
+        ctx.cancelVoid();
         EXECUTOR.execute(() -> {
             try {
                 loadMessagesFromStorage(account, dialogId, missingIds);

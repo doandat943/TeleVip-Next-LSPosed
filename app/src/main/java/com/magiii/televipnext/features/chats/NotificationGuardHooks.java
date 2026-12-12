@@ -11,6 +11,7 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.hooks.NotificationsPipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -65,101 +66,67 @@ public final class NotificationGuardHooks {
     }
 
     private static void hookNotificationsController() {
-        Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATIONS_CONTROLLER, Utils.classLoader, false);
-        if (ncCls == null) return;
-
-        // 1. Intercept processNewMessages before notification dispatch
-        String procName = Obfuscate.getMethodName("NotificationsController", "processNewMessages");
-        Method procMethod = null;
-        for (Method m : ncCls.getDeclaredMethods()) {
-            if (Modifier.isStatic(m.getModifiers())) continue;
-            if (procName.equals(m.getName()) || "processNewMessages".equals(m.getName())) {
-                Class<?>[] pt = m.getParameterTypes();
-                if (pt.length >= 1 && ArrayList.class.isAssignableFrom(pt[0])) {
-                    procMethod = m;
-                    break;
-                }
-            }
-        }
-        if (procMethod != null) {
-            HMethod.hookMethod(procMethod, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
+        // 1. Intercept processNewMessages via NotificationsPipeline
+        NotificationsPipeline.registerFilter(
+                "notification_guard",
+                NotificationsPipeline.PRIORITY_NOTIFICATION_GUARD,
+                ctx -> {
                     if (NotificationGuardConfig.isDndActive()) {
-                        releaseCountDownLatch(param.args);
-                        param.setResult(null);
+                        ctx.suppressAllNotifications();
                         return;
                     }
                     NotificationGuardConfig.State cfg = NotificationGuardConfig.load();
                     if (!cfg.enabled || (!cfg.silenceNonContacts && !cfg.ignoreMentionsInMuted)) return;
-                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof ArrayList)) return;
 
                     try {
-                        int account = MappedReflect.getInt(param.thisObject, "BaseController", "currentAccount",
-                                UserConfig.getSelectedAccount());
+                        int account = ctx.account;
                         long selfId = UserConfig.getInstance(account).getClientUserId();
                         MessagesController mc = MessagesController.getInstance(account);
-                        ArrayList<?> orig = (ArrayList<?>) param.args[0];
-                        if (orig.isEmpty()) return;
+                        if (mc == null) return;
 
-                        ArrayList<Object> filtered = null;
-                        for (int i = 0; i < orig.size(); i++) {
-                            Object msgObj = orig.get(i);
-                            if (msgObj == null) continue;
-                            Object owner = MappedReflect.getObject(msgObj, "MessageObject", "messageOwner");
-                            if (owner == null) {
-                                if (filtered != null) filtered.add(msgObj);
-                                continue;
-                            }
-                            long did = resolveDialogId(msgObj, owner);
-
-                            // Rule A: Ignore mentions/replies in muted groups/channels
-                            if (did < 0L && cfg.ignoreMentionsInMuted && mc != null) {
+                        // Rule A: Ignore mentions/replies in muted groups/channels (keeps observer pipeline intact)
+                        if (cfg.ignoreMentionsInMuted) {
+                            ctx.suppressNotificationMatching(msgObj -> {
+                                if (msgObj == null) return false;
+                                Object owner = MappedReflect.getObject(msgObj, "MessageObject", "messageOwner");
+                                if (owner == null) return false;
+                                long did = resolveDialogId(msgObj, owner);
+                                if (did >= 0L) return false;
                                 boolean muted = isDialogMuted(mc, did);
                                 boolean mentioned = MappedReflect.getBoolean(owner, "TLRPC$Message", "mentioned", false);
                                 boolean isReply = MappedReflect.getObject(owner, "TLRPC$Message", "reply_to") != null;
-                                if (NotificationGuardConfig.shouldSuppressMutedMention(cfg, did, muted, mentioned || isReply)) {
-                                    if (filtered == null) {
-                                        filtered = new ArrayList<>(orig.subList(0, i));
-                                    }
-                                    continue;
-                                }
-                            }
-
-                            // Rule B: Silence non-contact DMs (keeps bots, contacts, reminders, 777000 audible)
-                            if (did > 0L && cfg.silenceNonContacts && mc != null) {
-                                Object user = mc.getUser(did);
-                                if (user != null) {
-                                    boolean isContact = MappedReflect.getBoolean(user, "TLRPC$User", "contact", false)
-                                            || MappedReflect.getBoolean(user, "TLRPC$User", "mutual_contact", false);
-                                    boolean isBot = MappedReflect.getBoolean(user, "TLRPC$User", "bot", false);
-                                    boolean isSupport = MappedReflect.getBoolean(user, "TLRPC$User", "support", false);
-                                    if (NotificationGuardConfig.shouldSilenceNonContact(
-                                            cfg, did, selfId, isContact, isBot, isSupport)) {
-                                        MappedReflect.setBoolean(owner, "TLRPC$Message", "silent", true);
-                                    }
-                                }
-                            }
-
-                            if (filtered != null) filtered.add(msgObj);
+                                return NotificationGuardConfig.shouldSuppressMutedMention(cfg, did, muted, mentioned || isReply);
+                            });
                         }
 
-                        if (filtered != null) {
-                            if (filtered.isEmpty()) {
-                                releaseCountDownLatch(param.args);
-                                param.setResult(null);
-                            } else {
-                                param.args[0] = filtered;
+                        // Rule B: Silence non-contact DMs (keeps bots, contacts, reminders, 777000 audible)
+                        if (cfg.silenceNonContacts) {
+                            for (Object msgObj : ctx.getNotifyMessages()) {
+                                if (msgObj == null) continue;
+                                Object owner = MappedReflect.getObject(msgObj, "MessageObject", "messageOwner");
+                                if (owner == null) continue;
+                                long did = resolveDialogId(msgObj, owner);
+                                if (did <= 0L) continue;
+                                Object user = mc.getUser(did);
+                                if (user == null) continue;
+                                boolean isContact = MappedReflect.getBoolean(user, "TLRPC$User", "contact", false)
+                                        || MappedReflect.getBoolean(user, "TLRPC$User", "mutual_contact", false);
+                                boolean isBot = MappedReflect.getBoolean(user, "TLRPC$User", "bot", false);
+                                boolean isSupport = MappedReflect.getBoolean(user, "TLRPC$User", "support", false);
+                                if (NotificationGuardConfig.shouldSilenceNonContact(
+                                        cfg, did, selfId, isContact, isBot, isSupport)) {
+                                    MappedReflect.setBoolean(owner, "TLRPC$Message", "silent", true);
+                                }
                             }
                         }
                     } catch (Throwable t) {
                         Logger.e(t);
                     }
-                }
-            });
-        }
+                });
 
         // 2. Suppress in-chat sound while Do Not Disturb is active
+        Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATIONS_CONTROLLER, Utils.classLoader, false);
+        if (ncCls == null) return;
         String soundName = Obfuscate.getMethodName("NotificationsController", "playInChatSound");
         Method soundMethod = ReflectHelper.findMethodExactIfExists(ncCls, soundName);
         if (soundMethod == null && !"playInChatSound".equals(soundName)) {

@@ -30,6 +30,10 @@ public class ObfuscationManager {
         return resolveCurrent(null);
     }
 
+    public static ClientObfuscationData peekCurrent() {
+        return currentClientData;
+    }
+
     private static ClientObfuscationData resolveCurrent(Context appContext) {
         if (currentClientData != null) return currentClientData;
         if (attemptedLoad) return null;

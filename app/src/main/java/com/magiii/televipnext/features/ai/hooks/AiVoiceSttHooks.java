@@ -9,14 +9,13 @@ import android.widget.Toast;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiMessage;
 import com.magiii.televipnext.features.ai.core.AiPrivacyGuard;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ai.media.AiSttEngine;
-import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -73,7 +72,6 @@ public final class AiVoiceSttHooks {
         static final Handler INSTANCE = new Handler(Looper.getMainLooper());
     }
 
-    private static final AtomicInteger SYNTHETIC_REQ_ID = new AtomicInteger(940_000);
     private static final Set<Object> HANDLED_REQUESTS =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
@@ -101,39 +99,22 @@ public final class AiVoiceSttHooks {
     // =========================================================================
 
     private static void hookNativeTranscribeRpc() {
-        Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
-        if (cmCls == null) return;
-        String sendName = Obfuscate.getMethodName("ConnectionsManager", "sendRequestInternal");
-        if (sendName == null || sendName.isEmpty()) sendName = "sendRequestInternal";
+        OutgoingRpcPipeline.register("ai_voice_stt", OutgoingRpcPipeline.PRIORITY_VOICE_STT, ctx -> {
+            AiConfig.State st = AiConfig.getState();
+            if (!st.hijackNativeTranscribe || !AiSttEngine.isAudioSttSupported()) return;
+            Object req = ctx.request;
+            Object delegate = ctx.getDelegate();
+            if (req == null || delegate == null) return;
 
-        for (Method m : cmCls.getDeclaredMethods()) {
-            if (!m.getName().equals(sendName)) continue;
-            if (m.getParameterTypes().length < 2) continue;
-            HMethod.hookMethod(m, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    AiConfig.State st = AiConfig.getState();
-                    if (!st.hijackNativeTranscribe || !AiSttEngine.isAudioSttSupported()) return;
-                    if (param.args == null || param.args.length < 2) return;
-                    Object req = param.args[0];
-                    Object delegate = param.args[1];
-                    if (req == null || delegate == null) return;
-
-                    if (!ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_TRANSCRIBE_AUDIO,
-                            "TL_messages_transcribeAudio")) {
-                        return;
-                    }
-                    boolean isVoid = (param.method instanceof Method)
-                            && ((Method) param.method).getReturnType() == void.class;
-                    param.setResult(isVoid ? null : SYNTHETIC_REQ_ID.incrementAndGet());
-                    if (HANDLED_REQUESTS.add(req)) {
-                        int account = MessagesStorage.resolveAccountFromController(param.thisObject);
-                        if (account < 0) account = UserConfig.getSelectedAccount();
-                        handleNativeTranscribeRequest(req, delegate, account);
-                    }
-                }
-            });
-        }
+            if (!ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_TRANSCRIBE_AUDIO,
+                    "TL_messages_transcribeAudio")) {
+                return;
+            }
+            ctx.cancelWithSyntheticId();
+            if (HANDLED_REQUESTS.add(req)) {
+                handleNativeTranscribeRequest(req, delegate, ctx.account);
+            }
+        });
     }
 
     private static void handleNativeTranscribeRequest(Object req, Object delegate, int account) {

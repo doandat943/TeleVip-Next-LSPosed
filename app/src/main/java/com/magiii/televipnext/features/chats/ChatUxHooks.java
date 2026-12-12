@@ -22,10 +22,11 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ghost.GhostActions;
 import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
+import com.magiii.televipnext.hooks.SendMessagePipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
@@ -115,97 +116,80 @@ public final class ChatUxHooks {
     }
 
     private static void hookMentionById() {
-        Class<?> smhCls = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
-        Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
-        if (smhCls == null || paramsCls == null) return;
+        SendMessagePipeline.register("chat_ux_mention_by_id", SendMessagePipeline.PRIORITY_MENTION_BY_ID, ctx -> {
+            ChatUxConfig.State cfg = ChatUxConfig.load();
+            if (!cfg.enabled || !cfg.mentionById) return;
+            try {
+                Object paramsObj = ctx.sendParams;
+                String msg = MappedReflect.getString(paramsObj, "SendMessageParams", "message");
+                if (msg == null || msg.isEmpty()) return;
+                List<ChatUxConfig.MentionToken> tokens = ChatUxConfig.findMentionByIdTokens(msg);
+                if (tokens.isEmpty()) return;
 
-        String methodName = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageParams");
-        Method target = ReflectHelper.findMethodExactIfExists(smhCls, methodName, paramsCls);
-        if (target == null && !"sendMessage".equals(methodName)) {
-            target = ReflectHelper.findMethodExactIfExists(smhCls, "sendMessage", paramsCls);
-        }
-        if (target == null) return;
+                MessagesController mc = MessagesController.getInstance(ctx.account);
+                if (mc == null) return;
 
-        HMethod.hookMethod(target, new BaseMethodHook() {
-            @Override
-            @SuppressWarnings("unchecked")
-            protected void beforeMethod(MethodHookParam param) {
-                ChatUxConfig.State cfg = ChatUxConfig.load();
-                if (!cfg.enabled || !cfg.mentionById) return;
-                if (param.args == null || param.args.length == 0 || param.args[0] == null) return;
-                try {
-                    Object paramsObj = param.args[0];
-                    String msg = MappedReflect.getString(paramsObj, "SendMessageParams", "message");
-                    if (msg == null || msg.isEmpty()) return;
-                    List<ChatUxConfig.MentionToken> tokens = ChatUxConfig.findMentionByIdTokens(msg);
-                    if (tokens.isEmpty()) return;
+                Object rawEnts = MappedReflect.getObject(paramsObj, "SendMessageParams", "entities");
+                @SuppressWarnings("unchecked")
+                ArrayList<Object> ents = rawEnts instanceof ArrayList
+                        ? (ArrayList<Object>) rawEnts : new ArrayList<>();
 
-                    int account = MappedReflect.getInt(param.thisObject, "BaseController", "currentAccount",
-                            UserConfig.getSelectedAccount());
-                    MessagesController mc = MessagesController.getInstance(account);
-                    if (mc == null) return;
+                StringBuilder sb = new StringBuilder(msg.length());
+                int cursor = 0;
+                List<int[]> replacements = new ArrayList<>();
+                List<Object> newMentionEntities = new ArrayList<>();
 
-                    Object rawEnts = MappedReflect.getObject(paramsObj, "SendMessageParams", "entities");
-                    ArrayList<Object> ents = rawEnts instanceof ArrayList
-                            ? (ArrayList<Object>) rawEnts : new ArrayList<>();
+                for (ChatUxConfig.MentionToken tok : tokens) {
+                    Object user = mc.getUser(tok.userId);
+                    if (user == null) continue;
+                    Object inputUser = buildInputUser(mc, user);
+                    if (inputUser == null) continue;
+                    Object mentionEntity = ClassLoad.newTlInstance(ClassNames.TLRPC_TL_INPUT_MESSAGE_ENTITY_MENTION_NAME);
+                    if (mentionEntity == null) continue;
 
-                    StringBuilder sb = new StringBuilder(msg.length());
-                    int cursor = 0;
-                    List<int[]> replacements = new ArrayList<>();
-                    List<Object> newMentionEntities = new ArrayList<>();
+                    String displayName = formatDisplayName(user, tok.userId);
+                    sb.append(msg, cursor, tok.start);
+                    int newOffset = sb.length();
+                    sb.append(displayName);
+                    cursor = tok.end;
 
-                    for (ChatUxConfig.MentionToken tok : tokens) {
-                        Object user = mc.getUser(tok.userId);
-                        if (user == null) continue;
-                        Object inputUser = buildInputUser(mc, user);
-                        if (inputUser == null) continue;
-                        Object mentionEntity = ClassLoad.newTlInstance(ClassNames.TLRPC_TL_INPUT_MESSAGE_ENTITY_MENTION_NAME);
-                        if (mentionEntity == null) continue;
+                    replacements.add(new int[]{tok.start, tok.end, displayName.length()});
 
-                        String displayName = formatDisplayName(user, tok.userId);
-                        sb.append(msg, cursor, tok.start);
-                        int newOffset = sb.length();
-                        sb.append(displayName);
-                        cursor = tok.end;
+                    MappedReflect.setInt(mentionEntity, "TLRPC$MessageEntity", "offset", newOffset);
+                    MappedReflect.setInt(mentionEntity, "TLRPC$MessageEntity", "length", displayName.length());
+                    MappedReflect.setObject(mentionEntity, "TLRPC$TL_inputMessageEntityMentionName", "user_id", inputUser);
+                    newMentionEntities.add(mentionEntity);
+                }
 
-                        replacements.add(new int[]{tok.start, tok.end, displayName.length()});
-
-                        MappedReflect.setInt(mentionEntity, "TLRPC$MessageEntity", "offset", newOffset);
-                        MappedReflect.setInt(mentionEntity, "TLRPC$MessageEntity", "length", displayName.length());
-                        MappedReflect.setObject(mentionEntity, "TLRPC$TL_inputMessageEntityMentionName", "user_id", inputUser);
-                        newMentionEntities.add(mentionEntity);
-                    }
-
-                    if (!newMentionEntities.isEmpty()) {
-                        // Shift all pre-existing MessageEntity offsets/lengths to stay aligned after replacements
-                        if (!ents.isEmpty()) {
-                            int n = ents.size();
-                            int[] offsets = new int[n];
-                            int[] lengths = new int[n];
-                            for (int i = 0; i < n; i++) {
-                                Object ent = ents.get(i);
-                                if (ent != null) {
-                                    offsets[i] = MappedReflect.getInt(ent, "TLRPC$MessageEntity", "offset", 0);
-                                    lengths[i] = MappedReflect.getInt(ent, "TLRPC$MessageEntity", "length", 0);
-                                }
-                            }
-                            remapEntityRangesForReplacements(offsets, lengths, replacements);
-                            for (int i = 0; i < n; i++) {
-                                Object ent = ents.get(i);
-                                if (ent != null) {
-                                    MappedReflect.setInt(ent, "TLRPC$MessageEntity", "offset", offsets[i]);
-                                    MappedReflect.setInt(ent, "TLRPC$MessageEntity", "length", lengths[i]);
-                                }
+                if (!newMentionEntities.isEmpty()) {
+                    // Shift all pre-existing MessageEntity offsets/lengths to stay aligned after replacements
+                    if (!ents.isEmpty()) {
+                        int n = ents.size();
+                        int[] offsets = new int[n];
+                        int[] lengths = new int[n];
+                        for (int i = 0; i < n; i++) {
+                            Object ent = ents.get(i);
+                            if (ent != null) {
+                                offsets[i] = MappedReflect.getInt(ent, "TLRPC$MessageEntity", "offset", 0);
+                                lengths[i] = MappedReflect.getInt(ent, "TLRPC$MessageEntity", "length", 0);
                             }
                         }
-                        ents.addAll(newMentionEntities);
-                        sb.append(msg, cursor, msg.length());
-                        MappedReflect.setObject(paramsObj, "SendMessageParams", "message", sb.toString());
-                        MappedReflect.setObject(paramsObj, "SendMessageParams", "entities", ents);
+                        remapEntityRangesForReplacements(offsets, lengths, replacements);
+                        for (int i = 0; i < n; i++) {
+                            Object ent = ents.get(i);
+                            if (ent != null) {
+                                MappedReflect.setInt(ent, "TLRPC$MessageEntity", "offset", offsets[i]);
+                                MappedReflect.setInt(ent, "TLRPC$MessageEntity", "length", lengths[i]);
+                            }
+                        }
                     }
-                } catch (Throwable t) {
-                    Logger.e(t);
+                    ents.addAll(newMentionEntities);
+                    sb.append(msg, cursor, msg.length());
+                    MappedReflect.setObject(paramsObj, "SendMessageParams", "message", sb.toString());
+                    MappedReflect.setObject(paramsObj, "SendMessageParams", "entities", ents);
                 }
+            } catch (Throwable t) {
+                Logger.e(t);
             }
         });
     }
@@ -949,39 +933,22 @@ public final class ChatUxHooks {
     }
 
     private static void hookDefaultHideSenderForward() {
-        Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
-        if (cmCls == null) return;
-        Class<?>[] expectedTypes = new Class[]{
-                ClassLoad.getClass(ClassNames.TL_OBJECT),
-                ClassLoad.getClass(ClassNames.REQUEST_DELEGATE),
-                ClassLoad.getClass(ClassNames.REQUEST_DELEGATE_TIMESTAMP),
-                ClassLoad.getClass(ClassNames.QUICK_ACK_DELEGATE),
-                ClassLoad.getClass(ClassNames.WRITE_TO_SOCKET_DELEGATE),
-                int.class, int.class, int.class, boolean.class, int.class
-        };
-        HMethod.hookMethod(
-                cmCls,
-                Obfuscate.getMethodName("ConnectionsManager", "sendRequestInternal"),
-                ArgsResolver.merge("sendRequestInternal", expectedTypes, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        ChatUxConfig.State cfg = ChatUxConfig.load();
-                        if (!cfg.enabled || !cfg.defaultHideSenderForward) return;
-                        if (param.args == null || param.args.length == 0 || param.args[0] == null) return;
-                        Object req = param.args[0];
-                        String fwdClsName = Obfuscate.getClassName(ClassNames.TL_MESSAGES_FORWARD_MESSAGES);
-                        String rn = req.getClass().getName();
-                        if (!rn.equals(fwdClsName) && !rn.contains("TL_messages_forwardMessages")) return;
-                        try {
-                            // Keep sender name when forwarding to Saved Messages (InputPeerSelf)
-                            Object toPeer = ReflectHelper.getObjectField(req, "to_peer");
-                            if (toPeer != null && toPeer.getClass().getSimpleName().contains("Self")) {
-                                return;
-                            }
-                            ReflectHelper.setBooleanField(req, "drop_author", true);
-                        } catch (Throwable ignored) {}
-                    }
-                }));
+        OutgoingRpcPipeline.register("chat_ux_hide_fwd_sender", OutgoingRpcPipeline.PRIORITY_CHAT_UX, ctx -> {
+            ChatUxConfig.State cfg = ChatUxConfig.load();
+            if (!cfg.enabled || !cfg.defaultHideSenderForward) return;
+            Object req = ctx.request;
+            String fwdClsName = Obfuscate.getClassName(ClassNames.TL_MESSAGES_FORWARD_MESSAGES);
+            String rn = req.getClass().getName();
+            if (!rn.equals(fwdClsName) && !rn.contains("TL_messages_forwardMessages")) return;
+            try {
+                // Keep sender name when forwarding to Saved Messages (InputPeerSelf)
+                Object toPeer = ReflectHelper.getObjectField(req, "to_peer");
+                if (toPeer != null && toPeer.getClass().getSimpleName().contains("Self")) {
+                    return;
+                }
+                ReflectHelper.setBooleanField(req, "drop_author", true);
+            } catch (Throwable ignored) {}
+        });
     }
 
     private static void hookComposerTextDirectionMenu() {
@@ -1167,32 +1134,17 @@ public final class ChatUxHooks {
         }
 
         // Prevent SendMessagesHelper#sendMessage(SendMessageParams) from sending uncropped photo right after crop failure
-        Class<?> smhCls = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
-        Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
-        if (smhCls != null && paramsCls != null) {
-            String sendName = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageParams");
-            Method sendM = ReflectHelper.findMethodExactIfExists(smhCls, sendName, paramsCls);
-            if (sendM == null && !"sendMessage".equals(sendName)) {
-                sendM = ReflectHelper.findMethodExactIfExists(smhCls, "sendMessage", paramsCls);
+        SendMessagePipeline.register("chat_ux_crop_guard", SendMessagePipeline.PRIORITY_PHOTO_CROP_GUARD, ctx -> {
+            ChatUxConfig.State cfg = ChatUxConfig.load();
+            if (!cfg.enabled || !cfg.guardPhotoCropAndCaptions) return;
+            if (!isRecentCropFailureActive(lastCropFailureAtMs, System.currentTimeMillis())) return;
+            Object photo = MappedReflect.getObject(ctx.sendParams, "SendMessageParams", "photo");
+            String path = MappedReflect.getString(ctx.sendParams, "SendMessageParams", "path");
+            if (photo != null || (path != null && !path.isEmpty())) {
+                lastCropFailureAtMs = 0L;
+                ctx.cancel();
             }
-            if (sendM != null) {
-                HMethod.hookMethod(sendM, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        ChatUxConfig.State cfg = ChatUxConfig.load();
-                        if (!cfg.enabled || !cfg.guardPhotoCropAndCaptions) return;
-                        if (!isRecentCropFailureActive(lastCropFailureAtMs, System.currentTimeMillis())) return;
-                        if (param.args == null || param.args.length < 1 || param.args[0] == null) return;
-                        Object photo = MappedReflect.getObject(param.args[0], "SendMessageParams", "photo");
-                        String path = MappedReflect.getString(param.args[0], "SendMessageParams", "path");
-                        if (photo != null || (path != null && !path.isEmpty())) {
-                            lastCropFailureAtMs = 0L;
-                            param.setResult(null);
-                        }
-                    }
-                });
-            }
-        }
+        });
     }
 
     static boolean isRecentCropFailureActive(long failedAtMs, long nowMs) {

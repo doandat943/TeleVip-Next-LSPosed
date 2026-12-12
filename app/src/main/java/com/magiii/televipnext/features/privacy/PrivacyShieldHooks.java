@@ -21,10 +21,10 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -149,82 +149,59 @@ public final class PrivacyShieldHooks {
     }
 
     private static void hookConnectionsManager() {
-        Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
-        if (cmCls == null) return;
+        OutgoingRpcPipeline.register("privacy_shield", OutgoingRpcPipeline.PRIORITY_PRIVACY_SHIELD, ctx -> {
+            Object req = ctx.request;
+            PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
+            boolean duressActive = duressSessionActive;
+            if (!cfg.enabled && !duressActive) return;
 
-        Class<?>[] expectedTypes = new Class[]{
-                ClassLoad.getClass(ClassNames.TL_OBJECT),
-                ClassLoad.getClass(ClassNames.REQUEST_DELEGATE),
-                ClassLoad.getClass(ClassNames.REQUEST_DELEGATE_TIMESTAMP),
-                ClassLoad.getClass(ClassNames.QUICK_ACK_DELEGATE),
-                ClassLoad.getClass(ClassNames.WRITE_TO_SOCKET_DELEGATE),
-                int.class, int.class, int.class, boolean.class, int.class
-        };
-        HMethod.hookMethod(
-                cmCls,
-                Obfuscate.getMethodName("ConnectionsManager", "sendRequestInternal"),
-                ArgsResolver.merge("sendRequestInternal", expectedTypes, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        if (param.args == null || param.args.length == 0) return;
-                        Object req = param.args[0];
-                        if (req == null) return;
+            // Power-off accounts: pause network traffic on user-paused account slots
+            if (cfg.enabled) {
+                if (ctx.rawAccount >= 0 && PrivacyShieldConfig.isAccountPaused(cfg, ctx.rawAccount)) {
+                    ctx.cancelVoid();
+                    return;
+                }
 
-                        PrivacyShieldConfig.State cfg = PrivacyShieldConfig.load();
-                        boolean duressActive = duressSessionActive;
-                        if (!cfg.enabled && !duressActive) return;
+                // Don't notify contacts on join / contact sync upload guard
+                if (cfg.dontNotifyContactsOnJoin
+                        && matches(req, ClassNames.TL_CONTACTS_IMPORT_CONTACTS, "TL_contacts_importContacts")) {
+                    BLOCKED_ANALYTICS.incrementAndGet();
+                    ctx.cancelVoid();
+                    return;
+                }
+            }
 
-                        // Power-off accounts: pause network traffic on user-paused account slots
-                        if (cfg.enabled) {
-                            int acct = MappedReflect.getInt(param.thisObject, "BaseController", "currentAccount", -1);
-                            if (acct >= 0 && PrivacyShieldConfig.isAccountPaused(cfg, acct)) {
-                                param.setResult(null);
-                                return;
-                            }
+            boolean isAnalytics = matches(req, ClassNames.TL_HELP_SAVE_APP_LOG, "TL_help_saveAppLog");
+            boolean isCallDebug = matches(req, ClassNames.TL_PHONE_SAVE_CALL_DEBUG, "saveCallDebug")
+                    || matches(req, ClassNames.TL_PHONE_SAVE_CALL_LOG, "saveCallLog");
+            boolean isScreenshot = matches(req, ClassNames.TL_MESSAGES_SEND_SCREENSHOT_NOTIFICATION, "TL_messages_sendScreenshotNotification");
+            boolean isDraft = matches(req, ClassNames.TL_MESSAGES_SAVE_DRAFT, "TL_messages_saveDraft");
+            boolean isPreview = matches(req, ClassNames.TL_ACCOUNT_GET_WEB_PAGE_PREVIEW, "getWebPagePreview");
+            boolean isSearch = matches(req, ClassNames.TL_CONTACTS_SEARCH, "TL_contacts_search")
+                    || matches(req, ClassNames.TL_MESSAGES_SEARCH_GLOBAL, "TL_messages_searchGlobal")
+                    || matches(req, ClassNames.TL_CHANNELS_SEARCH_POSTS, "TL_channels_searchPosts");
+            boolean isAcceptEnc = matches(req, ClassNames.TL_MESSAGES_ACCEPT_ENCRYPTION, "TL_messages_acceptEncryption");
+            boolean isReceiveOnlyAct = isReceiveOnlyMutatingRpc(req);
 
-                            // Don't notify contacts on join / contact sync upload guard
-                            if (cfg.dontNotifyContactsOnJoin
-                                    && matches(req, ClassNames.TL_CONTACTS_IMPORT_CONTACTS, "TL_contacts_importContacts")) {
-                                BLOCKED_ANALYTICS.incrementAndGet();
-                                param.setResult(null);
-                                return;
-                            }
-                        }
+            RpcVerdict verdict = evaluateRpcPolicy(
+                    cfg, isAnalytics, isCallDebug, isScreenshot, isDraft,
+                    isPreview, isSearch, isAcceptEnc, isReceiveOnlyAct, duressActive);
+            if (verdict == RpcVerdict.ALLOW) return;
 
-                        boolean isAnalytics = matches(req, ClassNames.TL_HELP_SAVE_APP_LOG, "TL_help_saveAppLog");
-                        boolean isCallDebug = matches(req, ClassNames.TL_PHONE_SAVE_CALL_DEBUG, "saveCallDebug")
-                                || matches(req, ClassNames.TL_PHONE_SAVE_CALL_LOG, "saveCallLog");
-                        boolean isScreenshot = matches(req, ClassNames.TL_MESSAGES_SEND_SCREENSHOT_NOTIFICATION, "TL_messages_sendScreenshotNotification");
-                        boolean isDraft = matches(req, ClassNames.TL_MESSAGES_SAVE_DRAFT, "TL_messages_saveDraft");
-                        boolean isPreview = matches(req, ClassNames.TL_ACCOUNT_GET_WEB_PAGE_PREVIEW, "getWebPagePreview");
-                        boolean isSearch = matches(req, ClassNames.TL_CONTACTS_SEARCH, "TL_contacts_search")
-                                || matches(req, ClassNames.TL_MESSAGES_SEARCH_GLOBAL, "TL_messages_searchGlobal")
-                                || matches(req, ClassNames.TL_CHANNELS_SEARCH_POSTS, "TL_channels_searchPosts");
-                        boolean isAcceptEnc = matches(req, ClassNames.TL_MESSAGES_ACCEPT_ENCRYPTION, "TL_messages_acceptEncryption");
-                        boolean isReceiveOnlyAct = isReceiveOnlyMutatingRpc(req);
+            if (isAnalytics) BLOCKED_ANALYTICS.incrementAndGet();
+            else if (isCallDebug) BLOCKED_CALL_DEBUG.incrementAndGet();
+            else if (isScreenshot) BLOCKED_SCREENSHOTS.incrementAndGet();
+            else if (isDraft || isPreview) BLOCKED_DRAFTS_AND_PREVIEWS.incrementAndGet();
+            else if (isSearch) BLOCKED_SEARCHES.incrementAndGet();
+            else if (verdict == RpcVerdict.DROP_RECEIVE_ONLY) BLOCKED_OUTGOING_RO.incrementAndGet();
 
-                        RpcVerdict verdict = evaluateRpcPolicy(
-                                cfg, isAnalytics, isCallDebug, isScreenshot, isDraft,
-                                isPreview, isSearch, isAcceptEnc, isReceiveOnlyAct, duressActive);
-                        if (verdict == RpcVerdict.ALLOW) return;
-
-                        if (isAnalytics) BLOCKED_ANALYTICS.incrementAndGet();
-                        else if (isCallDebug) BLOCKED_CALL_DEBUG.incrementAndGet();
-                        else if (isScreenshot) BLOCKED_SCREENSHOTS.incrementAndGet();
-                        else if (isDraft || isPreview) BLOCKED_DRAFTS_AND_PREVIEWS.incrementAndGet();
-                        else if (isSearch) BLOCKED_SEARCHES.incrementAndGet();
-                        else if (verdict == RpcVerdict.DROP_RECEIVE_ONLY) BLOCKED_OUTGOING_RO.incrementAndGet();
-
-                        if (verdict == RpcVerdict.DROP_WITH_BOOL_TRUE) {
-                            Object delegate = param.args.length > 1 ? param.args[1] : null;
-                            deliverSyntheticBoolTrue(delegate);
-                        } else if (verdict == RpcVerdict.DROP_RECEIVE_ONLY) {
-                            notifyReceiveOnlyBlocked();
-                        }
-                        param.setResult(null);
-                    }
-                })
-        );
+            if (verdict == RpcVerdict.DROP_WITH_BOOL_TRUE) {
+                deliverSyntheticBoolTrue(ctx.getDelegate());
+            } else if (verdict == RpcVerdict.DROP_RECEIVE_ONLY) {
+                notifyReceiveOnlyBlocked();
+            }
+            ctx.cancelVoid();
+        });
     }
 
     private static boolean isReceiveOnlyMutatingRpc(Object req) {

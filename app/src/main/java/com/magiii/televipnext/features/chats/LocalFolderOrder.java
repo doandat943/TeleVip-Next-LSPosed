@@ -9,8 +9,8 @@ import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
@@ -146,71 +146,43 @@ public final class LocalFolderOrder {
     }
 
     private static void hookSendRequestInternal() {
-        Class<?> cmClass = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
-        if (cmClass == null) return;
+        OutgoingRpcPipeline.register("local_folder_order", OutgoingRpcPipeline.PRIORITY_FOLDER_ORDER, ctx -> {
+            try {
+                if (!isEnabled()) return;
+                Object req = ctx.request;
 
-        Class<?> tlObjCls = ClassLoad.getClass(ClassNames.TL_OBJECT, Utils.classLoader, false);
-        Class<?> reqDelCls = ClassLoad.getClass(ClassNames.REQUEST_DELEGATE, Utils.classLoader, false);
-        Class<?> reqDelTsCls = ClassLoad.getClass(ClassNames.REQUEST_DELEGATE_TIMESTAMP, Utils.classLoader, false);
-        Class<?> quickAckCls = ClassLoad.getClass(ClassNames.QUICK_ACK_DELEGATE, Utils.classLoader, false);
-        Class<?> writeSockCls = ClassLoad.getClass(ClassNames.WRITE_TO_SOCKET_DELEGATE, Utils.classLoader, false);
-        if (tlObjCls == null || reqDelCls == null) return;
+                Class<?> updateOrderCls = ClassLoad.getClass(
+                        ClassNames.TL_MESSAGES_UPDATE_DIALOG_FILTERS_ORDER, Utils.classLoader, false);
+                if (updateOrderCls != null && updateOrderCls.isInstance(req)) {
+                    recordUpdatedOrder(ctx.account, req);
+                    return;
+                }
 
-        String methodName = Obfuscate.getMethodName("ConnectionsManager", "sendRequestInternal");
-        Object[] paramsAndHook = ArgsResolver.merge(
-                "sendRequestInternal",
-                new Class[]{tlObjCls, reqDelCls, reqDelTsCls, quickAckCls, writeSockCls,
-                        int.class, int.class, int.class, boolean.class, int.class},
-                new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        handleOutgoingRequest(param);
-                    }
-                });
-        if (paramsAndHook == null) return;
-
-        HMethod.hookMethod(cmClass, methodName, paramsAndHook);
-    }
-
-    private static void handleOutgoingRequest(BaseMethodHook.MethodHookParam param) {
-        try {
-            if (!isEnabled() || param.args == null || param.args.length == 0) return;
-            Object req = param.args[0];
-            if (req == null) return;
-
-            Class<?> updateOrderCls = ClassLoad.getClass(
-                    ClassNames.TL_MESSAGES_UPDATE_DIALOG_FILTERS_ORDER, Utils.classLoader, false);
-            if (updateOrderCls != null && updateOrderCls.isInstance(req)) {
-                recordUpdatedOrder(param.thisObject, req);
-                return;
-            }
-
-            Class<?> getFiltersCls = ClassLoad.getClass(
-                    ClassNames.TL_MESSAGES_GET_DIALOG_FILTERS, Utils.classLoader, false);
-            if (getFiltersCls != null && getFiltersCls.isInstance(req) && param.args.length > 1) {
-                Object origDelegate = param.args[1];
-                int account = getAccountIndex(param.thisObject);
-                if (origDelegate != null && loadAllChatsIndex(account) > 0 && !isRealServerPremium(account)) {
-                    Object wrapped = wrapDialogFiltersDelegate(origDelegate, account);
+                Class<?> getFiltersCls = ClassLoad.getClass(
+                        ClassNames.TL_MESSAGES_GET_DIALOG_FILTERS, Utils.classLoader, false);
+                Object origDelegate = ctx.getDelegate();
+                if (getFiltersCls != null && getFiltersCls.isInstance(req)
+                        && origDelegate != null && loadAllChatsIndex(ctx.account) > 0
+                        && !isRealServerPremium(ctx.account)) {
+                    Object wrapped = wrapDialogFiltersDelegate(origDelegate, ctx.account);
                     if (wrapped != null) {
-                        param.args[1] = wrapped;
+                        ctx.setDelegate(wrapped);
                     }
                 }
+            } catch (Throwable t) {
+                Logger.e(t);
             }
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
+        });
     }
 
     @SuppressWarnings("unchecked")
-    private static void recordUpdatedOrder(Object connectionsManager, Object req) {
+    private static void recordUpdatedOrder(int account, Object req) {
         Object orderObj = ReflectHelper.getObjectField(req, "order");
         if (!(orderObj instanceof List<?>)) return;
 
         int idx = findAllChatsIndex((List<?>) orderObj);
         if (idx < 0) return;
 
-        int account = getAccountIndex(connectionsManager);
         saveAllChatsIndex(account, idx);
 
         // Put "All" (0) back at index 0 in the outgoing RPC for non-Premium accounts so
@@ -275,15 +247,6 @@ public final class LocalFolderOrder {
         Class<?> defaultFilterCls = ClassLoad.getClass(
                 ClassNames.TL_DIALOG_FILTER_DEFAULT, Utils.classLoader, false);
         return defaultFilterCls != null && defaultFilterCls.isInstance(filter);
-    }
-
-    private static int getAccountIndex(Object connectionsManager) {
-        if (connectionsManager == null) return 0;
-        try {
-            return ReflectHelper.getIntField(connectionsManager, "currentAccount");
-        } catch (Throwable ignored) {
-            return 0;
-        }
     }
 
     private static Method findMethodWithFallback(

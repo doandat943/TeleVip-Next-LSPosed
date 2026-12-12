@@ -23,6 +23,7 @@ import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
+import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
@@ -172,81 +173,63 @@ public final class OutgoingReadTimeHook {
     // -------------------------------------------------------------------------
 
     private static void hookGetOutboxReadDateRpc() {
-        Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
-        if (cmCls == null) return;
+        OutgoingRpcPipeline.register("outgoing_read_time", OutgoingRpcPipeline.PRIORITY_OUTGOING_READ_TIME, ctx -> {
+            Object req = ctx.request;
+            Object origDelegate = ctx.getDelegate();
+            if (!isEnabled() || origDelegate == null) return;
+            if (!ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_GET_OUTBOX_READ_DATE, "TL_messages_getOutboxReadDate")) {
+                return;
+            }
+            try {
+                final int account = ctx.account;
+                Object peer = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_messages_getOutboxReadDate", "peer");
+                long dialogId = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
+                int msgId = GhostPeerResolver.readMappedInt(req, "TLRPC$TL_messages_getOutboxReadDate", "msg_id");
+                if (dialogId == 0L || msgId <= 0) return;
 
-        HMethod.hookMethod(
-                cmCls,
-                Obfuscate.getMethodName("ConnectionsManager", "sendRequestInternal"),
-                ArgsResolver.merge("sendRequestInternal", new Class[]{
-                        ClassLoad.getClass(ClassNames.TL_OBJECT),
-                        ClassLoad.getClass(ClassNames.REQUEST_DELEGATE),
-                        ClassLoad.getClass(ClassNames.REQUEST_DELEGATE_TIMESTAMP),
-                        ClassLoad.getClass(ClassNames.QUICK_ACK_DELEGATE),
-                        ClassLoad.getClass(ClassNames.WRITE_TO_SOCKET_DELEGATE),
-                        int.class, int.class, int.class, boolean.class, int.class
-                }, new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        if (!isEnabled() || param.args == null || param.args.length < 2) return;
-                        Object req = param.args[0];
-                        Object origDelegate = param.args[1];
-                        if (req == null || origDelegate == null) return;
-                        if (!ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_GET_OUTBOX_READ_DATE, "TL_messages_getOutboxReadDate")) {
-                            return;
-                        }
-                        try {
-                            int resolvedAcc = MessagesStorage.resolveAccountFromController(param.thisObject);
-                            int account = resolvedAcc >= 0 ? resolvedAcc : UserConfig.getSelectedAccount();
-                            Object peer = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_messages_getOutboxReadDate", "peer");
-                            long dialogId = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
-                            int msgId = GhostPeerResolver.readMappedInt(req, "TLRPC$TL_messages_getOutboxReadDate", "msg_id");
-                            if (dialogId == 0L || msgId <= 0) return;
+                Class<?> reqDelegateCls = ClassLoad.getClass(ClassNames.REQUEST_DELEGATE, Utils.classLoader, false);
+                if (reqDelegateCls == null || !reqDelegateCls.isInterface()) return;
 
-                            Class<?> reqDelegateCls = ClassLoad.getClass(ClassNames.REQUEST_DELEGATE, Utils.classLoader, false);
-                            if (reqDelegateCls == null || !reqDelegateCls.isInterface()) return;
-
-                            param.args[1] = Proxy.newProxyInstance(
-                                    reqDelegateCls.getClassLoader(),
-                                    new Class<?>[]{reqDelegateCls},
-                                    (proxy, method, args) -> {
-                                        if (method.getDeclaringClass() == Object.class) {
-                                            return method.invoke(origDelegate, args);
+                ctx.setDelegate(Proxy.newProxyInstance(
+                        reqDelegateCls.getClassLoader(),
+                        new Class<?>[]{reqDelegateCls},
+                        (proxy, method, args) -> {
+                            if (method.getDeclaringClass() == Object.class) {
+                                return method.invoke(origDelegate, args);
+                            }
+                            if (args != null && args.length >= 2) {
+                                Object resp = args[0];
+                                Object err = args[1];
+                                try {
+                                    if (resp != null && err == null
+                                            && ClassLoad.isTlInstance(resp, ClassNames.TL_OUTBOX_READ_DATE, "TL_outboxReadDate")) {
+                                        int srvDate = GhostPeerResolver.readMappedInt(resp, "TLRPC$TL_outboxReadDate", "date");
+                                        if (srvDate > 0) {
+                                            OutgoingReadTimeStore.recordExactServerReadDate(account, dialogId, msgId, srvDate);
                                         }
-                                        if (args != null && args.length >= 2) {
-                                            Object resp = args[0];
-                                            Object err = args[1];
-                                            try {
-                                                if (resp != null && err == null
-                                                        && ClassLoad.isTlInstance(resp, ClassNames.TL_OUTBOX_READ_DATE, "TL_outboxReadDate")) {
-                                                    int srvDate = GhostPeerResolver.readMappedInt(resp, "TLRPC$TL_outboxReadDate", "date");
-                                                    if (srvDate > 0) {
-                                                        OutgoingReadTimeStore.recordExactServerReadDate(account, dialogId, msgId, srvDate);
-                                                    }
-                                                } else if (resp == null || err != null) {
-                                                    OutgoingReadTimeStore.ReadRecord local =
-                                                            OutgoingReadTimeStore.lookup(account, dialogId, msgId, 0L);
-                                                    if (local != null && local.readAtSec > 0L) {
-                                                        Object synth = ClassLoad.newTlInstance(ClassNames.TL_OUTBOX_READ_DATE);
-                                                        if (synth != null) {
-                                                            GhostPeerResolver.setMappedInt(
-                                                                    synth, "TLRPC$TL_outboxReadDate", "date", (int) local.readAtSec);
-                                                            args[0] = synth;
-                                                            args[1] = null;
-                                                        }
-                                                    }
-                                                }
-                                            } catch (Throwable t) {
-                                                Logger.e(t);
+                                    } else if (resp == null || err != null) {
+                                        OutgoingReadTimeStore.ReadRecord local =
+                                                OutgoingReadTimeStore.lookup(account, dialogId, msgId, 0L);
+                                        if (local != null && local.readAtSec > 0L) {
+                                            Object synth = ClassLoad.newTlInstance(ClassNames.TL_OUTBOX_READ_DATE);
+                                            if (synth != null) {
+                                                GhostPeerResolver.setMappedInt(
+                                                        synth, "TLRPC$TL_outboxReadDate", "date", (int) local.readAtSec);
+                                                args[0] = synth;
+                                                args[1] = null;
                                             }
                                         }
-                                        return method.invoke(origDelegate, args);
-                                    });
-                        } catch (Throwable t) {
-                            Logger.e(t);
-                        }
-                    }
-                }));
+                                    }
+                                } catch (Throwable t) {
+                                    Logger.e(t);
+                                }
+                            }
+                            return method.invoke(origDelegate, args);
+                        }));
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
+        });
     }
 
     // -------------------------------------------------------------------------
