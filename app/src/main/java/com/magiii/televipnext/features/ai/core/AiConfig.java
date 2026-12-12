@@ -419,10 +419,16 @@ public final class AiConfig {
             if (p.apiKeys != null && !p.apiKeys.isEmpty()) {
                 p.apiKeys = AiKeyStore.protect(p.apiKeys);
             }
+            if (p.extraHeadersJson != null && !p.extraHeadersJson.isEmpty()) {
+                p.extraHeadersJson = AiKeyStore.protect(p.extraHeadersJson);
+            }
         }
         for (AiToolConnector tc : disk.toolConnectors) {
             if (tc.apiKey != null && !tc.apiKey.isEmpty()) {
                 tc.apiKey = AiKeyStore.protect(tc.apiKey);
+            }
+            if (tc.extraHeadersJson != null && !tc.extraHeadersJson.isEmpty()) {
+                tc.extraHeadersJson = AiKeyStore.protect(tc.extraHeadersJson);
             }
         }
         return disk;
@@ -445,15 +451,23 @@ public final class AiConfig {
             if (s == null) return null;
             if (s.providers != null) {
                 for (AiProvider p : s.providers) {
-                    if (p != null && p.apiKeys != null && !p.apiKeys.isEmpty()) {
-                        p.apiKeys = AiKeyStore.unprotect(p.apiKeys);
+                    if (p == null) continue;
+                    if (p.apiKeys != null && !p.apiKeys.isEmpty()) {
+                        p.apiKeys = AiKeyStore.unprotectOrKeep(p.apiKeys);
+                    }
+                    if (p.extraHeadersJson != null && !p.extraHeadersJson.isEmpty()) {
+                        p.extraHeadersJson = AiKeyStore.unprotectOrKeep(p.extraHeadersJson);
                     }
                 }
             }
             if (s.toolConnectors != null) {
                 for (AiToolConnector tc : s.toolConnectors) {
-                    if (tc != null && tc.apiKey != null && !tc.apiKey.isEmpty()) {
-                        tc.apiKey = AiKeyStore.unprotect(tc.apiKey);
+                    if (tc == null) continue;
+                    if (tc.apiKey != null && !tc.apiKey.isEmpty()) {
+                        tc.apiKey = AiKeyStore.unprotectOrKeep(tc.apiKey);
+                    }
+                    if (tc.extraHeadersJson != null && !tc.extraHeadersJson.isEmpty()) {
+                        tc.extraHeadersJson = AiKeyStore.unprotectOrKeep(tc.extraHeadersJson);
                     }
                 }
             }

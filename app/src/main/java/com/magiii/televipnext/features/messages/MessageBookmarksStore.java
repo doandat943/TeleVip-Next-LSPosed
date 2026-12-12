@@ -53,6 +53,7 @@ public final class MessageBookmarksStore {
             .builder(State.class, JsonConfigStore.configPrefsStorage(Keys.MessageBookmarksData, null), State::new)
             .copy(State::copy)
             .customParser(MessageBookmarksStore::deserialize)
+            .customSerializer(MessageBookmarksStore::serialize)
             .build();
 
     private MessageBookmarksStore() {}

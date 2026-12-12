@@ -195,6 +195,7 @@ public final class MenuHubConfig {
             .builder(State.class, JsonConfigStore.configPrefsStorage(Keys.MenuHubData, null), State::new)
             .copy(State::copy)
             .customParser(MenuHubConfig::deserialize)
+            .customSerializer(MenuHubConfig::serialize)
             .normalizer(MenuHubConfig::normalizeState)
             .build();
 

@@ -42,6 +42,7 @@ public final class JsonConfigStore<T> {
     private final UnaryOperator<T> afterLoad;
     private final UnaryOperator<T> beforeSave;
     private final Function<String, T> customParser;
+    private final Function<T, String> customSerializer;
     private final Predicate<T> mirrorEnabledExtractor;
 
     private final AtomicInteger version = new AtomicInteger(1);
@@ -60,6 +61,7 @@ public final class JsonConfigStore<T> {
         this.afterLoad = b.afterLoad;
         this.beforeSave = b.beforeSave;
         this.customParser = b.customParser;
+        this.customSerializer = b.customSerializer;
         this.mirrorEnabledExtractor = b.mirrorEnabledExtractor;
     }
 
@@ -166,7 +168,9 @@ public final class JsonConfigStore<T> {
             toPersist = beforeSave.apply(toPersist);
         }
         try {
-            String json = gson.toJson(toPersist);
+            String json = customSerializer != null
+                    ? customSerializer.apply(toPersist)
+                    : gson.toJson(toPersist);
             StorageAdapter storage = activeStorage();
             storage.writeJson(json);
             if (mirrorEnabledExtractor != null) {
@@ -206,7 +210,7 @@ public final class JsonConfigStore<T> {
         if (normalizer != null) {
             normalizer.accept(working);
         }
-        return gson.toJson(working);
+        return customSerializer != null ? customSerializer.apply(working) : gson.toJson(working);
     }
 
     public void invalidateCache() {
@@ -339,6 +343,7 @@ public final class JsonConfigStore<T> {
         private UnaryOperator<T> afterLoad;
         private UnaryOperator<T> beforeSave;
         private Function<String, T> customParser;
+        private Function<T, String> customSerializer;
         private Predicate<T> mirrorEnabledExtractor;
 
         private Builder(Class<T> stateClass, StorageAdapter storage, Supplier<T> defaultFactory) {
@@ -377,6 +382,11 @@ public final class JsonConfigStore<T> {
 
         public Builder<T> customParser(Function<String, T> customParser) {
             this.customParser = customParser;
+            return this;
+        }
+
+        public Builder<T> customSerializer(Function<T, String> customSerializer) {
+            this.customSerializer = customSerializer;
             return this;
         }
 

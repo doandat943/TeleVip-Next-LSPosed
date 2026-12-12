@@ -70,6 +70,7 @@ public final class KeywordHighlightConfig {
             .builder(State.class, JsonConfigStore.configPrefsStorage(Keys.KeywordHighlightData, Keys.KeywordHighlight), State::new)
             .copy(State::copy)
             .customParser(KeywordHighlightConfig::deserialize)
+            .customSerializer(KeywordHighlightConfig::serialize)
             .mirrorEnabled(s -> s.enabled && !s.rules.isEmpty())
             .build();
 

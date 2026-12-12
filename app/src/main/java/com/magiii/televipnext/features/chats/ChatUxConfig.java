@@ -122,6 +122,7 @@ public final class ChatUxConfig {
                     State::new)
             .copy(State::copy)
             .customParser(ChatUxConfig::deserialize)
+            .customSerializer(ChatUxConfig::serialize)
             .mirrorEnabled(s -> s.enabled)
             .build();
 

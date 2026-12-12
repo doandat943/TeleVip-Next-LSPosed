@@ -79,9 +79,14 @@ public final class SpecialContactsStore {
                     State::new)
             .copy(State::copy)
             .customParser(SpecialContactsStore::deserialize)
+            .customSerializer(SpecialContactsStore::serialize)
             .build();
 
     private SpecialContactsStore() {}
+
+    public static void invalidateCache() {
+        STORE.invalidateCache();
+    }
 
     public static State load() {
         return STORE.get();

@@ -5,8 +5,12 @@ import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.language.Keys;
 
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Base64;
+
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 
 /**
  * Configuration store for TeleVip Next's Privacy Shield &amp; Anti-Telemetry suite:
@@ -17,7 +21,11 @@ import java.security.MessageDigest;
  */
 public final class PrivacyShieldConfig {
 
-    private static final String DURESS_SALT = "televipnext_duress:";
+    private static final String DURESS_HASH_PREFIX = "pbkdf2$v1$";
+    private static final int DURESS_PBKDF2_ITERATIONS = 100_000;
+    private static final int DURESS_SALT_BYTES = 16;
+    private static final int DURESS_HASH_BITS = 256;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     public static final class State {
         public boolean enabled = false;
@@ -95,6 +103,7 @@ public final class PrivacyShieldConfig {
                     State::new)
             .copy(State::copy)
             .customParser(PrivacyShieldConfig::deserialize)
+            .customSerializer(PrivacyShieldConfig::serialize)
             .mirrorEnabled(s -> s.enabled)
             .build();
 
@@ -143,29 +152,50 @@ public final class PrivacyShieldConfig {
         String trimmed = rawPin.trim();
         if (trimmed.isEmpty()) return "";
         try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] digest = md.digest((DURESS_SALT + trimmed).getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder(digest.length * 2);
-            for (byte b : digest) {
-                sb.append(String.format("%02x", b & 0xFF));
-            }
-            return sb.toString();
+            byte[] salt = new byte[DURESS_SALT_BYTES];
+            SECURE_RANDOM.nextBytes(salt);
+            byte[] derived = deriveDuressKey(trimmed, salt);
+            Base64.Encoder enc = Base64.getEncoder().withoutPadding();
+            return DURESS_HASH_PREFIX + enc.encodeToString(salt) + "$" + enc.encodeToString(derived);
         } catch (Throwable t) {
             return "";
         }
     }
 
     public static boolean matchesDuressPin(State s, String enteredPin) {
-        if (s == null || !s.enabled || s.duressPinHash == null || s.duressPinHash.isEmpty()) {
+        if (s == null || !s.enabled || s.duressPinHash == null || s.duressPinHash.isEmpty() || enteredPin == null) {
             return false;
         }
-        String candidate = hashDuressPin(enteredPin);
-        if (candidate.isEmpty() || candidate.length() != s.duressPinHash.length()) return false;
-        int diff = 0;
-        for (int i = 0; i < candidate.length(); i++) {
-            diff |= candidate.charAt(i) ^ s.duressPinHash.charAt(i);
+        String trimmed = enteredPin.trim();
+        if (trimmed.isEmpty()) return false;
+        String stored = s.duressPinHash;
+        if (!stored.startsWith(DURESS_HASH_PREFIX)) {
+            return false;
         }
-        return diff == 0;
+        String rest = stored.substring(DURESS_HASH_PREFIX.length());
+        int sep = rest.indexOf('$');
+        if (sep <= 0 || sep + 1 >= rest.length()) {
+            return false;
+        }
+        try {
+            Base64.Decoder dec = Base64.getDecoder();
+            byte[] salt = dec.decode(rest.substring(0, sep));
+            byte[] expected = dec.decode(rest.substring(sep + 1));
+            byte[] actual = deriveDuressKey(trimmed, salt);
+            return MessageDigest.isEqual(expected, actual);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static byte[] deriveDuressKey(String pin, byte[] salt) throws Exception {
+        PBEKeySpec spec = new PBEKeySpec(pin.toCharArray(), salt, DURESS_PBKDF2_ITERATIONS, DURESS_HASH_BITS);
+        try {
+            SecretKeyFactory skf = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+            return skf.generateSecret(spec).getEncoded();
+        } finally {
+            spec.clearPassword();
+        }
     }
 
     public static String serialize(State s) {

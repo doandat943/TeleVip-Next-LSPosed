@@ -31,6 +31,7 @@ public final class LocalHiddenMessagesStore {
             .builder(State.class, JsonConfigStore.configPrefsStorage(Keys.LocalHiddenMessagesData, null), State::new)
             .copy(State::copy)
             .customParser(LocalHiddenMessagesStore::deserialize)
+            .customSerializer(LocalHiddenMessagesStore::serialize)
             .build();
 
     private LocalHiddenMessagesStore() {}

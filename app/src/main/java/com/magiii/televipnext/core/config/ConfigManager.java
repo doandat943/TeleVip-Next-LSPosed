@@ -461,7 +461,7 @@ public class ConfigManager {
         // =====================================================================
         built.add(new ConfigItem(ConfigItem.HEADER, Keys.DisplayFormattingSettings));
 
-        customAppFont = new ConfigItem(ConfigItem.TEXT, Keys.CustomAppFont, CustomFontConfig.isEnabled(), CustomFont::init);
+        customAppFont = new ConfigItem(ConfigItem.TEXT, Keys.CustomAppFont, true, CustomFontConfig.isEnabled(), CustomFont::init);
         built.add(customAppFont);
 
         showUserID = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.ShowUserID, true, ConfigPreferences.getBoolean(Keys.ShowUserID), ShowProfileIdDc::init));
@@ -477,7 +477,7 @@ public class ConfigManager {
         disableNumberRounding = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNumberRounding, "5.3K -> 5300", ConfigPreferences.getBoolean(Keys.DisableNumberRounding), DisableNumberRounding::init));
         built.add(disableNumberRounding);
 
-        customCalendar = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.Calendar, true, HijriDate::init));
+        customCalendar = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.Calendar, true, true, HijriDate::init));
         built.add(customCalendar);
         built.add(divider);
 

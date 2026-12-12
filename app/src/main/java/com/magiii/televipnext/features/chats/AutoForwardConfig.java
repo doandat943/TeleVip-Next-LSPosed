@@ -86,6 +86,7 @@ public final class AutoForwardConfig {
                     State::new)
             .copy(State::copy)
             .customParser(AutoForwardConfig::deserialize)
+            .customSerializer(AutoForwardConfig::serialize)
             .mirrorEnabled(s -> s.enabled)
             .build();
 

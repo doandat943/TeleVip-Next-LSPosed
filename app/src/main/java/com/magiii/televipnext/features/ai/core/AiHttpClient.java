@@ -1133,7 +1133,10 @@ public final class AiHttpClient {
     }
 
     public static void applyExtraHeaders(Request.Builder rb, String extraHeadersJson) {
-        if (extraHeadersJson == null || extraHeadersJson.trim().isEmpty()) return;
+        if (extraHeadersJson == null || extraHeadersJson.trim().isEmpty()
+                || AiKeyStore.isProtected(extraHeadersJson.trim())) {
+            return;
+        }
         try {
             JsonElement el = JsonParser.parseString(extraHeadersJson);
             if (!el.isJsonObject()) return;

@@ -1,7 +1,10 @@
 package com.magiii.televipnext.features.translator;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.config.JsonConfigStore;
+import com.magiii.televipnext.features.ai.core.AiKeyStore;
 import com.magiii.televipnext.language.Keys;
 
 import java.util.Locale;
@@ -52,12 +55,17 @@ public final class TranslatorConfig {
             {"th", "ไทย"}
     };
 
+    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
+
     private static final JsonConfigStore<State> STORE = JsonConfigStore
             .builder(State.class,
                     JsonConfigStore.configPrefsStorage(Keys.TranslatorProviderData, Keys.TranslatorProvider),
                     State::new)
+            .gson(GSON)
             .copy(State::copy)
             .normalizer(State::normalize)
+            .customParser(TranslatorConfig::parseFromStorageJson)
+            .beforeSave(TranslatorConfig::protectKeysForStorage)
             .afterLoad(s -> {
                 if (ConfigPreferences.isInitialized() && ConfigPreferences.contains(Keys.TranslatorProvider)) {
                     s.enabled = ConfigPreferences.getBoolean(Keys.TranslatorProvider);
@@ -220,6 +228,35 @@ public final class TranslatorConfig {
 
     private static String safeTrim(String s) {
         return s == null ? "" : s.trim();
+    }
+
+    private static State protectKeysForStorage(State disk) {
+        if (disk == null) return new State();
+        if (disk.deeplApiKey != null && !disk.deeplApiKey.isEmpty()) {
+            disk.deeplApiKey = AiKeyStore.protect(disk.deeplApiKey);
+        }
+        return disk;
+    }
+
+    public static String serializeForStorage(State plainState) {
+        State copy = plainState != null ? plainState.copy() : new State();
+        copy.normalize();
+        return GSON.toJson(protectKeysForStorage(copy));
+    }
+
+    public static State parseFromStorageJson(String rawJson) {
+        if (rawJson == null || rawJson.trim().isEmpty()) return null;
+        try {
+            State s = GSON.fromJson(rawJson, State.class);
+            if (s == null) return null;
+            if (s.deeplApiKey != null && !s.deeplApiKey.isEmpty()) {
+                s.deeplApiKey = AiKeyStore.unprotectOrKeep(s.deeplApiKey);
+            }
+            s.normalize();
+            return s;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     /** Test hook to reset in-memory cached state between unit tests. */

@@ -50,6 +50,7 @@ public final class NotificationGuardConfig {
                     State::new)
             .copy(State::copy)
             .customParser(NotificationGuardConfig::deserialize)
+            .customSerializer(NotificationGuardConfig::serialize)
             .mirrorEnabled(s -> s.enabled)
             .build();
 

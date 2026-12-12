@@ -125,6 +125,12 @@ public final class ComposeTranslateHooks {
 
     private ComposeTranslateHooks() {}
 
+    public static void invalidateCache() {
+        synchronized (CFG_LOCK) {
+            outgoingConfigs = null;
+        }
+    }
+
     public static void init() {
         if (initialized) return;
         initialized = true;

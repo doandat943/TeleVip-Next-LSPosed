@@ -49,7 +49,16 @@ public final class AiKeyStore {
         }
     }
 
-    public static String unprotect(String stored) {
+    public static boolean isProtected(String value) {
+        return value != null && value.startsWith(PREFIX);
+    }
+
+    /**
+     * Decrypts a stored secret, returning {@code ""} only for blank input, plaintext as-is,
+     * decrypted plaintext on success, or {@code null} when ciphertext could not be decrypted
+     * (so passive saves can preserve the ciphertext instead of erasing stored secrets).
+     */
+    public static String unprotectStrict(String stored) {
         if (stored == null || stored.isEmpty()) return "";
         if (!stored.startsWith(PREFIX)) return stored;
         try {
@@ -59,15 +68,26 @@ public final class AiKeyStore {
             byte[] iv = Base64.decode(rest.substring(0, colon), Base64.NO_WRAP);
             byte[] ct = Base64.decode(rest.substring(colon + 1), Base64.NO_WRAP);
             SecretKey key = getExistingKey();
-            if (key == null) return "";
+            if (key == null) return null;
             Cipher cipher = Cipher.getInstance(TRANSFORMATION);
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
             byte[] pt = cipher.doFinal(ct);
             return new String(pt, StandardCharsets.UTF_8);
         } catch (Throwable t) {
             logWarn("AiKeyStore: unprotect failed (" + t.getClass().getSimpleName() + ")");
-            return "";
+            return null;
         }
+    }
+
+    public static String unprotectOrKeep(String stored) {
+        if (stored == null || stored.isEmpty()) return "";
+        String dec = unprotectStrict(stored);
+        return dec != null ? dec : stored;
+    }
+
+    public static String unprotect(String stored) {
+        String dec = unprotectStrict(stored);
+        return dec != null ? dec : "";
     }
 
     private static void logWarn(String msg) {

@@ -3,6 +3,7 @@ package com.magiii.televipnext.core.config;
 import android.content.Context;
 
 import com.magiii.televipnext.BuildConfig;
+import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
@@ -10,7 +11,9 @@ import com.magiii.televipnext.features.chats.AutoForwardConfig;
 import com.magiii.televipnext.features.chats.AutoReplyConfig;
 import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.features.chats.NotificationGuardConfig;
+import com.magiii.televipnext.features.chats.SpecialContactsStore;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
+import com.magiii.televipnext.features.ghost.GhostConfig;
 import com.magiii.televipnext.features.media.PlaybackConfig;
 import com.magiii.televipnext.features.menus.MenuHubConfig;
 import com.magiii.televipnext.features.messages.AutoSplitConfig;
@@ -22,6 +25,7 @@ import com.magiii.televipnext.features.messages.MessageTimeConfig;
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
+import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.ui.ChatListUxConfig;
 import com.magiii.televipnext.features.ui.CustomFontConfig;
@@ -101,12 +105,17 @@ public final class SettingsBackupManager {
      */
     public static boolean factoryResetAllSettings() {
         if (!ConfigPreferences.isInitialized()) return false;
-        boolean written = ConfigPreferences.applyBatch(null, SettingsBackupCodec.getAllSettingsResetKeys());
+        SettingsBackupCodec.ApplyPlan resetPlan =
+                SettingsBackupCodec.buildFactoryResetPlan(ConfigPreferences.getAllSnapshot());
+        boolean written = ConfigPreferences.applyBatch(resetPlan.valuesToWrite, resetPlan.keysToRemove);
         if (!written) return false;
         safeRun(() -> {
             Context ctx = Utils.getCurrentActivity();
+            if (ctx == null) {
+                ctx = ApplicationLoaderHook.peekApplicationContext();
+            }
             if (ctx != null) {
-                CustomFontConfig.save(ctx, new CustomFontConfig.State());
+                CustomFontConfig.clearAll(ctx);
             }
         });
         reloadAllInMemoryConfigs();
@@ -150,6 +159,9 @@ public final class SettingsBackupManager {
         safeRun(MessageTimeConfig::invalidateCache);
         safeRun(PeerBadgesConfig::invalidateCache);
         safeRun(MessageFilterConfig::reloadFromPrefs);
+        safeRun(SpecialContactsStore::invalidateCache);
+        safeRun(GhostConfig::invalidateCache);
+        safeRun(ComposeTranslateHooks::invalidateCache);
         safeRun(AiConfig::reloadFromPrefs);
         safeRun(AiActionRegistry::reloadFromPrefs);
         safeRun(TranslatorConfig::reloadFromPrefs);

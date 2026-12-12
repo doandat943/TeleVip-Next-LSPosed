@@ -131,6 +131,7 @@ public final class MessageMenuConfig {
             .builder(State.class, JsonConfigStore.configPrefsStorage(Keys.MessageMenuData, Keys.MessageContextMenu), State::new)
             .copy(State::copy)
             .customParser(MessageMenuConfig::deserialize)
+            .customSerializer(MessageMenuConfig::serialize)
             .mirrorEnabled(s -> s.enabled)
             .build();
 

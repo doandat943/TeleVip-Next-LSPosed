@@ -41,6 +41,7 @@ public final class AutoReplyConfig {
             .builder(State.class, JsonConfigStore.configPrefsStorage(Keys.AutoReplyData, Keys.AutoReply), State::new)
             .copy(State::copy)
             .customParser(AutoReplyConfig::deserialize)
+            .customSerializer(AutoReplyConfig::serialize)
             .mirrorEnabled(s -> s.enabled && s.replyText != null && !s.replyText.trim().isEmpty())
             .build();
 

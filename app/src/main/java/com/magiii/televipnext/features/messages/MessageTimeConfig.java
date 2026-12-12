@@ -71,6 +71,8 @@ public final class MessageTimeConfig {
                     State::new)
             .copy(State::copy)
             .customParser(MessageTimeConfig::parseState)
+            .customSerializer(MessageTimeConfig::serialize)
+            .mirrorEnabled(State::isEffective)
             .build();
 
     private MessageTimeConfig() {}
@@ -210,6 +212,15 @@ public final class MessageTimeConfig {
             sb.append(slash >= 0 ? tz.substring(slash + 1).replace('_', ' ') : tz);
         }
         return sb.length() > 0 ? sb.toString() : systemTzLabel;
+    }
+
+    public static String serialize(State state) {
+        State s = state != null ? state : new State();
+        JsonObject obj = new JsonObject();
+        obj.addProperty("enabled", s.enabled);
+        obj.addProperty("pattern", sanitizePattern(s.pattern));
+        obj.addProperty("timezoneId", sanitizeTimezoneId(s.timezoneId));
+        return obj.toString();
     }
 
     private static State parseState(String raw) {

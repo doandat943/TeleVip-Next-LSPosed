@@ -32,6 +32,7 @@ public final class LocalPeerAliasStore {
             .builder(State.class, JsonConfigStore.configPrefsStorage(Keys.LocalPeerAliasesData, null), State::new)
             .copy(State::copy)
             .customParser(LocalPeerAliasStore::deserialize)
+            .customSerializer(LocalPeerAliasStore::serialize)
             .build();
 
     private LocalPeerAliasStore() {}

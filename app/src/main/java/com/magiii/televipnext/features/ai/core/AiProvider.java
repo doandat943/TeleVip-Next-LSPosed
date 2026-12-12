@@ -64,7 +64,7 @@ public final class AiProvider {
         String[] parts = apiKeys.split("[,\\r\\n]+");
         for (String part : parts) {
             String trimmed = part != null ? part.trim() : "";
-            if (!trimmed.isEmpty() && !out.contains(trimmed)) {
+            if (!trimmed.isEmpty() && !AiKeyStore.isProtected(trimmed) && !out.contains(trimmed)) {
                 out.add(trimmed);
             }
         }

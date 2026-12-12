@@ -1,6 +1,8 @@
 package com.magiii.televipnext.settings.ui;
 
 import com.magiii.televipnext.core.config.ConfigItem;
+import com.magiii.televipnext.features.ui.CustomFontConfig;
+import com.magiii.televipnext.language.Keys;
 
 import java.util.HashMap;
 import java.util.List;
@@ -61,6 +63,9 @@ public final class RestartChangeTracker {
         if (type == ConfigItem.SWITCH) {
             return Boolean.valueOf(item.isEnable());
         } else if (type == ConfigItem.TEXT) {
+            if (Keys.CustomAppFont.equals(item.getKey())) {
+                return CustomFontConfig.serialize(CustomFontConfig.load(null));
+            }
             return Integer.valueOf(item.getIntValue());
         }
         return null;

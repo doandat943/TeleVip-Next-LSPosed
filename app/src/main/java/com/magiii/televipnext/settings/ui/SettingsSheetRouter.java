@@ -481,6 +481,7 @@ final class SettingsSheetRouter {
                 boolean enabled = CustomFontConfig.isEnabled();
                 item.setEnable(enabled);
                 cb.onLabelChanged(resolveSummaryLabel(context, key));
+                cb.onRestartStateChanged();
             });
         } else if (Keys.CustomStoragePath.equals(key)) {
             StoragePathSheet.show(context, p, () -> {

@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import com.google.gson.Gson;
+import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.utils.Utils;
 
@@ -98,6 +99,9 @@ public final class CustomFontConfig {
         State c = cached;
         if (c != null) return c;
         Context useCtx = ctx != null ? ctx : Utils.getCurrentActivity();
+        if (useCtx == null) {
+            useCtx = ApplicationLoaderHook.peekApplicationContext();
+        }
         State parsed = new State();
         if (useCtx != null) {
             try {
@@ -124,6 +128,9 @@ public final class CustomFontConfig {
         State norm = state != null ? state.copy() : new State();
         cached = norm;
         Context useCtx = ctx != null ? ctx : Utils.getCurrentActivity();
+        if (useCtx == null) {
+            useCtx = ApplicationLoaderHook.peekApplicationContext();
+        }
         if (useCtx != null) {
             try {
                 SharedPreferences sp = useCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -132,6 +139,28 @@ public final class CustomFontConfig {
         }
         if (ConfigManager.customAppFont != null) {
             ConfigManager.customAppFont.setEnable(norm.enabled && norm.hasAnyFont());
+        }
+    }
+
+    public static void clearAll(Context ctx) {
+        Context useCtx = ctx != null ? ctx : Utils.getCurrentActivity();
+        if (useCtx == null) {
+            useCtx = ApplicationLoaderHook.peekApplicationContext();
+        }
+        save(useCtx, new State());
+        if (useCtx != null) {
+            try {
+                File dir = new File(useCtx.getFilesDir(), FONTS_DIR_NAME);
+                File[] files = dir.isDirectory() ? dir.listFiles() : null;
+                if (files != null) {
+                    for (File f : files) {
+                        if (f != null && f.isFile()) {
+                            //noinspection ResultOfMethodCallIgnored
+                            f.delete();
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
         }
     }
 

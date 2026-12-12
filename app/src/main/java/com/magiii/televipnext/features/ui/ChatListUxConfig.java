@@ -77,6 +77,7 @@ public final class ChatListUxConfig {
                     State::new)
             .copy(State::copy)
             .customParser(ChatListUxConfig::deserialize)
+            .customSerializer(ChatListUxConfig::serialize)
             .mirrorEnabled(s -> s.enabled)
             .build();
 

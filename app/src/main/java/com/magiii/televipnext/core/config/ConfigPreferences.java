@@ -151,6 +151,8 @@ public class ConfigPreferences {
                         editor.putBoolean(key, (Boolean) val);
                     } else if (val instanceof Integer) {
                         editor.putInt(key, (Integer) val);
+                    } else if (val instanceof Long) {
+                        editor.putLong(key, (Long) val);
                     } else if (val instanceof String) {
                         editor.putString(key, (String) val);
                     }

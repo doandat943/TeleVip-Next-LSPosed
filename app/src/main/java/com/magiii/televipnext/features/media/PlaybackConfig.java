@@ -69,6 +69,7 @@ public final class PlaybackConfig {
                     State::new)
             .copy(State::copy)
             .customParser(PlaybackConfig::deserialize)
+            .customSerializer(PlaybackConfig::serialize)
             .mirrorEnabled(s -> s.enabled)
             .build();
 

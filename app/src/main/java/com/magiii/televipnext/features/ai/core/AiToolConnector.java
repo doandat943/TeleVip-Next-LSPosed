@@ -89,7 +89,7 @@ public final class AiToolConnector {
     }
 
     public boolean hasApiKey() {
-        return apiKey != null && !apiKey.trim().isEmpty();
+        return apiKey != null && !apiKey.trim().isEmpty() && !AiKeyStore.isProtected(apiKey.trim());
     }
 
     public boolean isReady() {

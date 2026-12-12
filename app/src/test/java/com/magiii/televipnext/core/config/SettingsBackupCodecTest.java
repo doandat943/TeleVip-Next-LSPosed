@@ -384,7 +384,7 @@ public class SettingsBackupCodecTest {
     }
 
     @Test
-    public void exportsNewlyAllowlistedKeysStripsDuressPinAndPreservesInQuickSetupPreset() {
+    public void exportsNewlyAllowlistedKeysStripsDuressPinAndPersonalChatsEvenWithKeys() {
         PrivacyShieldConfig.State ps = new PrivacyShieldConfig.State();
         ps.enabled = true;
         ps.disableAnalytics = true;
@@ -393,26 +393,31 @@ public class SettingsBackupCodecTest {
 
         Map<String, Object> src = new LinkedHashMap<>();
         src.put(Keys.PrivacyShield, true);
-        src.put(Keys.PrivacyShieldData, GSON.toJson(ps));
+        src.put(Keys.PrivacyShieldData, PrivacyShieldConfig.serialize(ps));
         src.put(Keys.AutoForward, true);
-        src.put(Keys.AutoForwardData, "{\"enabled\":true}");
+        src.put(Keys.AutoForwardData, "{\"enabled\":true,\"rules\":[{\"id\":\"r1\",\"sourceDialogId\":-100111,\"sourceTitle\":\"Private Src\",\"targetDialogId\":-100222,\"targetTitle\":\"Private Dst\"}]}");
         src.put(Keys.ClearUrlsCustomRules, "{\"rules\":[\"utm_test\"]}");
-        src.put(Keys.TranslatorOutgoingData, "{\"enabled\":true}");
-        src.put(Keys.PauseTeleVipHooks, false);
+        src.put(Keys.TranslatorOutgoingData, "{\"12345\":{\"auto\":true,\"lang\":\"es\"}}");
+        src.put(Keys.PauseTeleVipHooks, true);
         src.put(Keys.MessageContextMenu, true);
         src.put(Keys.KeywordHighlight, true);
         src.put(Keys.AutoReply, true);
+        src.put(Keys.AutoReplyData, "{\"enabled\":true,\"replyText\":\"AFK\",\"excludedChats\":[{\"id\":999,\"title\":\"Boss\"}]}");
 
-        // 1. Default sanitized export strips duressPinHash & pausedAccountMask while exporting all new keys
+        // 1. Default sanitized export excludes runtime/per-chat personal state AND strips duressPinHash/pausedAccountMask/personal chat rules
         SettingsBackupCodec.ExportOutcome safe = SettingsBackupCodec.exportToJson(src, "2.0.0", false);
         assertFalse(safe.json.contains("deadbeef_secret_hash_1234"));
+        assertFalse(safe.json.contains(Keys.TranslatorOutgoingData));
+        assertFalse(safe.json.contains(Keys.PauseTeleVipHooks));
+        assertFalse(safe.json.contains("Private Src"));
+        assertFalse(safe.json.contains("Boss"));
         SettingsBackupCodec.ParseResult parsedSafe = SettingsBackupCodec.parseFromJson(safe.json);
         assertTrue(parsedSafe.validFormat);
         assertEquals(Boolean.TRUE, parsedSafe.flatSettings.get(Keys.AutoForward));
-        assertEquals("{\"enabled\":true}", parsedSafe.flatSettings.get(Keys.AutoForwardData));
+        assertEquals("{\"enabled\":true,\"rules\":[]}", parsedSafe.flatSettings.get(Keys.AutoForwardData));
         assertEquals("{\"rules\":[\"utm_test\"]}", parsedSafe.flatSettings.get(Keys.ClearUrlsCustomRules));
-        assertEquals("{\"enabled\":true}", parsedSafe.flatSettings.get(Keys.TranslatorOutgoingData));
-        assertEquals(Boolean.FALSE, parsedSafe.flatSettings.get(Keys.PauseTeleVipHooks));
+        assertNull(parsedSafe.flatSettings.get(Keys.TranslatorOutgoingData));
+        assertNull(parsedSafe.flatSettings.get(Keys.PauseTeleVipHooks));
         assertEquals(Boolean.TRUE, parsedSafe.flatSettings.get(Keys.MessageContextMenu));
         assertEquals(Boolean.TRUE, parsedSafe.flatSettings.get(Keys.KeywordHighlight));
         assertEquals(Boolean.TRUE, parsedSafe.flatSettings.get(Keys.AutoReply));
@@ -431,11 +436,21 @@ public class SettingsBackupCodecTest {
         assertEquals("deadbeef_secret_hash_1234", mergedPs.duressPinHash);
         assertEquals(0x05, mergedPs.pausedAccountMask);
 
-        // 3. Export with includeApiKeys = true retains duressPinHash & pausedAccountMask
+        // 3. Export with includeApiKeys = true STILL strips duressPinHash & pausedAccountMask
         SettingsBackupCodec.ExportOutcome withSecrets = SettingsBackupCodec.exportToJson(src, "2.0.0", true);
-        assertTrue(withSecrets.json.contains("deadbeef_secret_hash_1234"));
+        assertFalse(withSecrets.json.contains("deadbeef_secret_hash_1234"));
+        assertFalse(withSecrets.json.contains("Private Src"));
+        assertFalse(withSecrets.json.contains("Boss"));
 
-        // 4. All new keys are covered by factory reset
+        // 4. Factory reset plan preserves duressPinHash & pausedAccountMask while resetting portable toggles
+        SettingsBackupCodec.ApplyPlan resetPlan = SettingsBackupCodec.buildFactoryResetPlan(src);
+        PrivacyShieldConfig.State resetPs = PrivacyShieldConfig.deserialize(
+                (String) resetPlan.valuesToWrite.get(Keys.PrivacyShieldData));
+        assertFalse(resetPs.enabled);
+        assertEquals("deadbeef_secret_hash_1234", resetPs.duressPinHash);
+        assertEquals(0x05, resetPs.pausedAccountMask);
+
+        // 5. All reset keys including runtime/login/ghost pause keys are covered by factory reset
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.AutoForward));
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.AutoForwardData));
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.ClearUrlsCustomRules));
@@ -445,7 +460,7 @@ public class SettingsBackupCodecTest {
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.KeywordHighlight));
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.AutoReply));
 
-        // 5. Privacy Fortress Quick Setup preset preserves existing duressPinHash & pausedAccountMask
+        // 6. Privacy Fortress Quick Setup preset preserves existing duressPinHash & pausedAccountMask
         Map<String, Object> presetVals = QuickSetupPresets.buildPresetValues(
                 QuickSetupPresets.Preset.PRIVACY_FORTRESS, src);
         PrivacyShieldConfig.State fortressPs = GSON.fromJson(

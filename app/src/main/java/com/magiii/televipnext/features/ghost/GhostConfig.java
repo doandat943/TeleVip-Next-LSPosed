@@ -640,6 +640,14 @@ public final class GhostConfig {
         return out;
     }
 
+    public static void invalidateCache() {
+        synchronized (LOCK) {
+            OVERRIDES.clear();
+            overridesLoaded = false;
+            scheduledResumeUntilMs = 0L;
+        }
+    }
+
     static void resetForTest() {
         synchronized (LOCK) {
             OVERRIDES.clear();
