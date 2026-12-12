@@ -42,6 +42,23 @@ public class MenuHubTest {
         assertTrue(MenuHubConfig.toggleMessageHidden(s, MenuHubConfig.MSG_REPEAT));
         assertFalse(MenuHubConfig.toggleMessageHidden(s, MenuHubConfig.MSG_REPLY_IN_PRIVATE));
 
+        // Reorder items across main, chat, and message menus
+        assertTrue(MenuHubConfig.moveMainItem(
+                s,
+                Arrays.asList(MenuHubConfig.MAIN_TELEVIP_SETTINGS, MenuHubConfig.MAIN_PROXY, MenuHubConfig.MAIN_BOOKMARKS),
+                MenuHubConfig.MAIN_BOOKMARKS,
+                Integer.MIN_VALUE));
+        assertTrue(MenuHubConfig.moveChatItem(
+                s,
+                Arrays.asList(MenuHubConfig.CHAT_GHOST_MODE, MenuHubConfig.CHAT_MARK_READ),
+                MenuHubConfig.CHAT_GHOST_MODE,
+                1));
+        assertTrue(MenuHubConfig.moveMessageItem(
+                s,
+                Arrays.asList(MenuHubConfig.MSG_SAVE_TO_SAVED, MenuHubConfig.MSG_FORWARD_NO_QUOTE, MenuHubConfig.MSG_REPEAT),
+                MenuHubConfig.MSG_SAVE_TO_SAVED,
+                1));
+
         String json = MenuHubConfig.serialize(s);
         assertTrue(json.contains("\"pinnedMainIds\""));
         assertTrue(json.contains("\"pinnedChatIds\""));
@@ -49,6 +66,9 @@ public class MenuHubTest {
         assertTrue(json.contains("\"hiddenMainIds\""));
         assertTrue(json.contains("\"hiddenChatIds\""));
         assertTrue(json.contains("\"messageHiddenOverrides\""));
+        assertTrue(json.contains("\"mainOrder\""));
+        assertTrue(json.contains("\"chatOrder\""));
+        assertTrue(json.contains("\"messageOrder\""));
         assertFalse(json.contains("chatPlacements"));
         assertFalse(json.contains("messagePlacements"));
 
@@ -64,16 +84,84 @@ public class MenuHubTest {
         assertTrue(MenuHubConfig.isChatHidden(restored, MenuHubConfig.CHAT_WALLPAPER));
         assertTrue(MenuHubConfig.isMessageHidden(restored, MenuHubConfig.MSG_REPEAT));
         assertFalse(MenuHubConfig.isMessageHidden(restored, MenuHubConfig.MSG_REPLY_IN_PRIVATE));
-        assertEquals(3, MenuHubConfig.countMainCustomizations(restored));
-        assertEquals(3, MenuHubConfig.countChatCustomizations(restored));
-        assertEquals(4, MenuHubConfig.countMessageCustomizations(restored, null));
-        assertEquals(10, MenuHubConfig.countAllCustomizations(restored, null));
+        assertEquals(MenuHubConfig.MAIN_BOOKMARKS, MenuHubConfig.getOrderedMainIds(restored).get(0));
+        assertEquals(MenuHubConfig.CHAT_MARK_READ, MenuHubConfig.getOrderedChatIds(restored).get(0));
+        assertEquals(MenuHubConfig.MSG_FORWARD_NO_QUOTE, MenuHubConfig.getOrderedMessageIds(restored).get(0));
+        assertEquals(4, MenuHubConfig.countMainCustomizations(restored));
+        assertEquals(4, MenuHubConfig.countChatCustomizations(restored));
+        assertEquals(5, MenuHubConfig.countMessageCustomizations(restored, null));
+        assertEquals(13, MenuHubConfig.countAllCustomizations(restored, null));
 
         MenuHubConfig.State malformed = MenuHubConfig.deserialize("{broken-json");
         assertEquals(MenuHubConfig.MODE_HUB, malformed.mainMenuMode);
         assertEquals(MenuHubConfig.MODE_HUB, malformed.chatMenuMode);
         assertEquals(MenuHubConfig.MODE_HUB, malformed.messageMenuMode);
         assertEquals(0, MenuHubConfig.countAllCustomizations(malformed, null));
+    }
+
+    @Test
+    public void reorderingVisibleNeighborJumpToEndsAndResetWork() {
+        MenuHubConfig.State s = new MenuHubConfig.State();
+        List<String> vis = Arrays.asList(
+                MenuHubConfig.MAIN_TELEVIP_SETTINGS,
+                MenuHubConfig.MAIN_PROXY,
+                MenuHubConfig.MAIN_VAULT);
+
+        // Moving earlier from index 0 or later from last index is a no-op
+        assertFalse(MenuHubConfig.moveMainItem(s, vis, MenuHubConfig.MAIN_TELEVIP_SETTINGS, -1));
+        assertFalse(MenuHubConfig.moveMainItem(s, vis, MenuHubConfig.MAIN_VAULT, 1));
+        assertTrue(s.mainOrder.isEmpty());
+
+        // Swap across skipped default item MAIN_BOOKMARKS: [SETTINGS, PROXY, VAULT] -> swap PROXY & VAULT
+        assertTrue(MenuHubConfig.moveMainItem(s, vis, MenuHubConfig.MAIN_PROXY, 1));
+        List<String> orderedAfterSwap = MenuHubConfig.getOrderedMainIds(s);
+        assertTrue(orderedAfterSwap.indexOf(MenuHubConfig.MAIN_VAULT)
+                < orderedAfterSwap.indexOf(MenuHubConfig.MAIN_PROXY));
+        assertFalse(s.mainOrder.isEmpty());
+
+        // Swapping back restores default canonical order and clears custom list cleanly
+        List<String> visAfterSwap = Arrays.asList(
+                MenuHubConfig.MAIN_TELEVIP_SETTINGS,
+                MenuHubConfig.MAIN_VAULT,
+                MenuHubConfig.MAIN_PROXY);
+        assertTrue(MenuHubConfig.moveMainItem(s, visAfterSwap, MenuHubConfig.MAIN_PROXY, -1));
+        assertTrue(s.mainOrder.isEmpty());
+
+        // Jump to last & jump to first propagate through resolveMainRouting
+        assertTrue(MenuHubConfig.moveMainItem(s, vis, MenuHubConfig.MAIN_TELEVIP_SETTINGS, Integer.MAX_VALUE));
+        MenuHubConfig.RoutingResult r = MenuHubConfig.resolveMainRouting(s, vis);
+        assertEquals(Arrays.asList(
+                MenuHubConfig.MAIN_PROXY,
+                MenuHubConfig.MAIN_VAULT,
+                MenuHubConfig.MAIN_TELEVIP_SETTINGS), r.hubIds);
+
+        assertTrue(MenuHubConfig.moveMainItem(
+                s, r.hubIds, MenuHubConfig.MAIN_TELEVIP_SETTINGS, Integer.MIN_VALUE));
+        assertEquals(Arrays.asList(
+                MenuHubConfig.MAIN_TELEVIP_SETTINGS,
+                MenuHubConfig.MAIN_PROXY,
+                MenuHubConfig.MAIN_VAULT), MenuHubConfig.resolveMainRouting(s, vis).hubIds);
+
+        // Chat + Message custom order cleared by resetAllCustomizations
+        MenuHubConfig.moveChatItem(
+                s,
+                Arrays.asList(MenuHubConfig.CHAT_GHOST_MODE, MenuHubConfig.CHAT_MARK_READ),
+                MenuHubConfig.CHAT_MARK_READ, -1);
+        MenuHubConfig.moveMessageItem(
+                s,
+                Arrays.asList(MenuHubConfig.MSG_SAVE_TO_SAVED, MenuHubConfig.MSG_FORWARD_NO_QUOTE),
+                MenuHubConfig.MSG_FORWARD_NO_QUOTE, -1);
+        MessageMenuConfig.State msgCfg = new MessageMenuConfig.State();
+        MessageMenuConfig.moveVisibleNativeOption(msgCfg, Arrays.asList(8, 2, 3), 3, Integer.MIN_VALUE);
+        assertEquals(1, MenuHubConfig.countChatCustomizations(s));
+        assertEquals(2, MenuHubConfig.countMessageCustomizations(s, msgCfg));
+
+        MenuHubConfig.resetAllCustomizations(s, msgCfg);
+        assertEquals(0, MenuHubConfig.countAllCustomizations(s, msgCfg));
+        assertTrue(s.mainOrder.isEmpty());
+        assertTrue(s.chatOrder.isEmpty());
+        assertTrue(s.messageOrder.isEmpty());
+        assertTrue(msgCfg.nativeOptionOrder.isEmpty());
     }
 
     @Test

@@ -1,7 +1,6 @@
 package com.magiii.televipnext.features.menus;
 
 import android.app.Activity;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.widget.LinearLayout;
@@ -38,13 +37,16 @@ public final class ChatToolsHubSheet {
             Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
             boolean rtl = Translator.isRtl();
             String chatTitle = resolveSubtitle(ctx.dialogId);
+            if (TextUtils.isEmpty(chatTitle)) {
+                chatTitle = Translator.get(Keys.MenuHubTabChat);
+            }
             final MenuHubConfig.State[] hubHolder = { MenuHubConfig.load() };
             final boolean[] editMode = { false };
             final Set<String> expandedDrawers = new LinkedHashSet<>();
 
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf,
-                    Translator.get(Keys.MenuHubChatTools),
+                    PopupMenuStyler.HUB_BRAND_TITLE,
                     chatTitle,
                     0.82f, 600);
 
@@ -78,7 +80,6 @@ public final class ChatToolsHubSheet {
 
         MenuHubSheetUi.configureEditHeader(
                 sheet, p,
-                Translator.get(Keys.MenuHubChatTools),
                 normalSubtitle,
                 editMode[0],
                 () -> {
@@ -108,54 +109,36 @@ public final class ChatToolsHubSheet {
 
         List<ChatMenuHubHooks.ChatMenuAction> available = ChatMenuHubHooks.resolveAvailableActionsForContext(ctx);
         List<ChatMenuHubHooks.ChatMenuAction> active = new ArrayList<>();
+        List<String> visibleIds = new ArrayList<>();
         List<ChatMenuHubHooks.ChatMenuAction> hidden = new ArrayList<>();
         for (ChatMenuHubHooks.ChatMenuAction action : available) {
             if (MenuHubConfig.isChatHidden(hubHolder[0], action.id)) {
                 hidden.add(action);
             } else {
                 active.add(action);
+                visibleIds.add(action.id);
             }
         }
 
-        String[] groups = {
-                MenuHubConfig.GROUP_CHAT_PRIVACY,
-                MenuHubConfig.GROUP_CHAT_NAVIGATION,
-                MenuHubConfig.GROUP_CHAT_TOOLS
-        };
-        String[] groupTitleKeys = {
-                Keys.MenuHubGroupPrivacy,
-                Keys.MenuHubGroupNavigation,
-                Keys.MenuHubGroupTools
-        };
-        int[] groupIcons = {
-                UiDesign.ICON_GHOST,
-                UiDesign.ICON_MESSAGES,
-                UiDesign.ICON_SPARKLES
-        };
-        int[] groupColors = {
-                Color.rgb(139, 107, 255),
-                Color.rgb(59, 130, 246),
-                Color.rgb(168, 85, 247)
-        };
-
-        boolean anyActiveGroup = false;
-        for (int g = 0; g < groups.length; g++) {
-            List<ChatMenuHubHooks.ChatMenuAction> inGroup = filterByGroup(active, groups[g]);
-            if (inGroup.isEmpty()) continue;
-
-            LinearLayout card = MenuHubSheetUi.createGroupCard(
-                    activity, p, mediumTf,
-                    Translator.get(groupTitleKeys[g]),
-                    groupColors[g],
-                    groupIcons[g]);
-            List<MenuHubSheetUi.GridActionItem> gridItems = new ArrayList<>(inGroup.size());
-            for (ChatMenuHubHooks.ChatMenuAction action : inGroup) {
+        if (!active.isEmpty()) {
+            LinearLayout card = MenuHubSheetUi.createBrandGroupCard(
+                    activity, p, mediumTf, rtl,
+                    Translator.get(Keys.MenuHubSectionTeleVip),
+                    true, 0, 0, active.size(), null);
+            List<MenuHubSheetUi.GridActionItem> gridItems = new ArrayList<>(active.size());
+            for (int i = 0; i < active.size(); i++) {
+                final int idx = i;
+                final ChatMenuHubHooks.ChatMenuAction action = active.get(i);
                 gridItems.add(new MenuHubSheetUi.GridActionItem(
                         action.resolveLabel(ctx),
                         action.resolveBadge(ctx),
                         action.vectorIcon,
                         action.accentColor,
                         false,
+                        false,
+                        editMode[0],
+                        idx > 0,
+                        idx + 1 < active.size(),
                         () -> MenuHubConfig.isChatPinned(hubHolder[0], action.id),
                         () -> {
                             boolean nowPinned = MenuHubConfig.toggleChatPin(hubHolder[0], action.id);
@@ -169,16 +152,42 @@ public final class ChatToolsHubSheet {
                             ChatMenuHubHooks.syncLiveChatMenu(ctx);
                             rerender.run();
                         } : null,
+                        null,
+                        editMode[0] ? () -> {
+                            if (MenuHubConfig.moveChatItem(hubHolder[0], visibleIds, action.id, -1)) {
+                                MenuHubConfig.save(hubHolder[0]);
+                                ChatMenuHubHooks.syncLiveChatMenu(ctx);
+                                rerender.run();
+                            }
+                        } : null,
+                        editMode[0] ? () -> {
+                            if (MenuHubConfig.moveChatItem(hubHolder[0], visibleIds, action.id, 1)) {
+                                MenuHubConfig.save(hubHolder[0]);
+                                ChatMenuHubHooks.syncLiveChatMenu(ctx);
+                                rerender.run();
+                            }
+                        } : null,
+                        editMode[0] ? () -> {
+                            if (MenuHubConfig.moveChatItem(hubHolder[0], visibleIds, action.id, Integer.MIN_VALUE)) {
+                                MenuHubConfig.save(hubHolder[0]);
+                                ChatMenuHubHooks.syncLiveChatMenu(ctx);
+                                rerender.run();
+                            }
+                        } : null,
+                        editMode[0] ? () -> {
+                            if (MenuHubConfig.moveChatItem(hubHolder[0], visibleIds, action.id, Integer.MAX_VALUE)) {
+                                MenuHubConfig.save(hubHolder[0]);
+                                ChatMenuHubHooks.syncLiveChatMenu(ctx);
+                                rerender.run();
+                            }
+                        } : null,
                         () -> action.executor.accept(ctx)));
             }
             MenuHubSheetUi.addActionGrid(activity, sheet, p, mediumTf, rtl, card, gridItems, editMode[0]);
             sheet.content.addView(card,
                     hasContentAbove ? UiSheetComponents.topMarginLp(activity, 12) : UiSheetComponents.matchWrap());
             hasContentAbove = true;
-            anyActiveGroup = true;
-        }
-
-        if (!anyActiveGroup && !editMode[0]) {
+        } else if (!editMode[0]) {
             MenuHubSheetUi.addEmptyVisibleCard(activity, sheet, p, rtl, hasContentAbove);
             hasContentAbove = true;
         }
@@ -188,41 +197,35 @@ public final class ChatToolsHubSheet {
             drawers.add(new MenuHubSheetUi.DrawerSection(
                     "hidden_televip",
                     Translator.get(Keys.MenuHubDrawerHiddenTeleVip),
-                    Color.rgb(100, 116, 139),
-                    UiDesign.ICON_UI,
+                    true,
+                    0,
+                    0,
                     hidden.size(),
                     body -> {
-                        if (editMode[0]) {
-                            List<MenuHubSheetUi.DrawerChip> chips = new ArrayList<>(hidden.size());
-                            for (ChatMenuHubHooks.ChatMenuAction action : hidden) {
-                                chips.add(new MenuHubSheetUi.DrawerChip(
-                                        "+ " + action.resolveLabel(ctx),
-                                        true,
-                                        () -> {
-                                            MenuHubConfig.setChatHidden(hubHolder[0], action.id, false);
-                                            MenuHubConfig.save(hubHolder[0]);
-                                            ChatMenuHubHooks.syncLiveChatMenu(ctx);
-                                            sheet.showToast(Translator.get(Keys.MenuHubRestoredToast));
-                                            rerender.run();
-                                        }));
-                            }
-                            MenuHubSheetUi.populateChipDrawerBody(
-                                    activity, p, mediumTf, rtl, body, null, chips);
-                        } else {
-                            List<MenuHubSheetUi.GridActionItem> hiddenGrid = new ArrayList<>(hidden.size());
-                            for (ChatMenuHubHooks.ChatMenuAction action : hidden) {
-                                hiddenGrid.add(new MenuHubSheetUi.GridActionItem(
-                                        action.resolveLabel(ctx),
-                                        action.resolveBadge(ctx),
-                                        action.vectorIcon,
-                                        action.accentColor,
-                                        false,
-                                        null, null, null,
-                                        () -> action.executor.accept(ctx)));
-                            }
-                            MenuHubSheetUi.addActionGrid(
-                                    activity, sheet, p, mediumTf, rtl, body, hiddenGrid, false);
+                        List<MenuHubSheetUi.GridActionItem> hiddenGrid = new ArrayList<>(hidden.size());
+                        for (ChatMenuHubHooks.ChatMenuAction action : hidden) {
+                            hiddenGrid.add(new MenuHubSheetUi.GridActionItem(
+                                    action.resolveLabel(ctx),
+                                    action.resolveBadge(ctx),
+                                    action.vectorIcon,
+                                    action.accentColor,
+                                    false,
+                                    false,
+                                    true,
+                                    false,
+                                    false,
+                                    null, null, null,
+                                    editMode[0] ? () -> {
+                                        MenuHubConfig.setChatHidden(hubHolder[0], action.id, false);
+                                        MenuHubConfig.save(hubHolder[0]);
+                                        ChatMenuHubHooks.syncLiveChatMenu(ctx);
+                                        rerender.run();
+                                    } : null,
+                                    null, null, null, null,
+                                    () -> action.executor.accept(ctx)));
                         }
+                        MenuHubSheetUi.addActionGrid(
+                                activity, sheet, p, mediumTf, rtl, body, hiddenGrid, editMode[0]);
                     }));
             MenuHubSheetUi.addExpandableDrawersCard(
                     activity, sheet, p, mediumTf, rtl, drawers, expandedDrawers, hasContentAbove);
@@ -234,18 +237,6 @@ public final class ChatToolsHubSheet {
         if (isReRender) {
             sheet.setActiveScrollY(savedScrollY);
         }
-    }
-
-    private static List<ChatMenuHubHooks.ChatMenuAction> filterByGroup(
-            List<ChatMenuHubHooks.ChatMenuAction> all, String group) {
-        List<ChatMenuHubHooks.ChatMenuAction> out = new ArrayList<>();
-        if (all == null) return out;
-        for (ChatMenuHubHooks.ChatMenuAction action : all) {
-            if (action != null && group.equals(action.group)) {
-                out.add(action);
-            }
-        }
-        return out;
     }
 
     private static String resolveSubtitle(long dialogId) {

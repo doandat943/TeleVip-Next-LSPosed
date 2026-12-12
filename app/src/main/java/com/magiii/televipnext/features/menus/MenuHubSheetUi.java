@@ -2,6 +2,7 @@ package com.magiii.televipnext.features.menus;
 
 import android.app.Activity;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -17,7 +18,6 @@ import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.messages.MessageMenuConfig;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.settings.ui.FilterKeywordChips.WrapChipGroup;
 import com.magiii.televipnext.settings.ui.UiBottomSheet;
 import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.settings.ui.UiSheetComponents;
@@ -30,10 +30,13 @@ import java.util.function.Consumer;
 
 /**
  * Shared interactive UI builders for TeleVip Next's Main, Chat, and Message Hubs:
- * in-header Customize toggle, 2-column action grids with inline Pin/Hide controls,
- * layout-mode/reset bar, and bottom collapsible categorized drawers.
+ * unified {@code TeleVip Next Items} &amp; {@code Telegram Items} 2-column tiles with brand
+ * visual distinction, inline position-reordering arrows, Pin/Hide/Show controls, and
+ * collapsible categorized bottom drawers.
  */
 final class MenuHubSheetUi {
+
+    static final int TELEGRAM_BRAND_BLUE = 0xFF229ED9;
 
     private MenuHubSheetUi() {}
 
@@ -43,9 +46,18 @@ final class MenuHubSheetUi {
         final int iconType;
         final int accentColor;
         final boolean danger;
+        final boolean isTelegramNative;
+        final boolean showSourceTag;
+        final boolean canMoveEarlier;
+        final boolean canMoveLater;
         final BooleanSupplier pinnedGetter;
         final BooleanSupplier onTogglePin;
         final Runnable onHide;
+        final Runnable onRestore;
+        final Runnable onMoveEarlier;
+        final Runnable onMoveLater;
+        final Runnable onMoveToFirst;
+        final Runnable onMoveToLast;
         final Runnable onClick;
 
         GridActionItem(
@@ -54,30 +66,36 @@ final class MenuHubSheetUi {
                 int iconType,
                 int accentColor,
                 boolean danger,
+                boolean isTelegramNative,
+                boolean showSourceTag,
+                boolean canMoveEarlier,
+                boolean canMoveLater,
                 BooleanSupplier pinnedGetter,
                 BooleanSupplier onTogglePin,
                 Runnable onHide,
+                Runnable onRestore,
+                Runnable onMoveEarlier,
+                Runnable onMoveLater,
+                Runnable onMoveToFirst,
+                Runnable onMoveToLast,
                 Runnable onClick) {
             this.label = label;
             this.badgeText = badgeText;
             this.iconType = iconType;
             this.accentColor = accentColor;
             this.danger = danger;
+            this.isTelegramNative = isTelegramNative;
+            this.showSourceTag = showSourceTag;
+            this.canMoveEarlier = canMoveEarlier;
+            this.canMoveLater = canMoveLater;
             this.pinnedGetter = pinnedGetter;
             this.onTogglePin = onTogglePin;
             this.onHide = onHide;
-            this.onClick = onClick;
-        }
-    }
-
-    static final class DrawerChip {
-        final String label;
-        final boolean accent;
-        final Runnable onClick;
-
-        DrawerChip(String label, boolean accent, Runnable onClick) {
-            this.label = label;
-            this.accent = accent;
+            this.onRestore = onRestore;
+            this.onMoveEarlier = onMoveEarlier;
+            this.onMoveLater = onMoveLater;
+            this.onMoveToFirst = onMoveToFirst;
+            this.onMoveToLast = onMoveToLast;
             this.onClick = onClick;
         }
     }
@@ -85,6 +103,7 @@ final class MenuHubSheetUi {
     static final class DrawerSection {
         final String id;
         final String title;
+        final boolean useBrandEmblem;
         final int badgeColor;
         final int iconType;
         final int count;
@@ -93,12 +112,14 @@ final class MenuHubSheetUi {
         DrawerSection(
                 String id,
                 String title,
+                boolean useBrandEmblem,
                 int badgeColor,
                 int iconType,
                 int count,
                 Consumer<LinearLayout> bodyPopulator) {
             this.id = id;
             this.title = title;
+            this.useBrandEmblem = useBrandEmblem;
             this.badgeColor = badgeColor;
             this.iconType = iconType;
             this.count = count;
@@ -109,12 +130,13 @@ final class MenuHubSheetUi {
     static void configureEditHeader(
             UiBottomSheet sheet,
             UiDesign.Palette p,
-            String title,
             String normalSubtitle,
             boolean editMode,
             Runnable onToggleEditMode) {
         if (sheet == null || p == null) return;
-        sheet.setRootHeader(title, editMode ? Translator.get(Keys.MenuHubEditSubtitle) : normalSubtitle);
+        sheet.setRootHeader(
+                PopupMenuStyler.HUB_BRAND_TITLE,
+                editMode ? Translator.get(Keys.MenuHubEditSubtitle) : normalSubtitle);
         sheet.setRootLeftAction(
                 editMode
                         ? UiDesign.UiIcons.checkIcon(p.tokens.onAccentText)
@@ -176,6 +198,106 @@ final class MenuHubSheetUi {
         sheet.content.addView(card, UiSheetComponents.matchWrap());
     }
 
+    static LinearLayout createBrandGroupCard(
+            Activity activity,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            String title,
+            boolean useBrandEmblem,
+            int badgeColor,
+            int iconType,
+            int count,
+            String hintText) {
+        LinearLayout card = UiSheetComponents.createCard(activity, p);
+
+        LinearLayout headerRow = new LinearLayout(activity);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        headerRow.setPadding(
+                UiSheetComponents.dp(activity, 16),
+                UiSheetComponents.dp(activity, 12),
+                UiSheetComponents.dp(activity, 16),
+                UiSheetComponents.dp(activity, TextUtils.isEmpty(hintText) ? 8 : 6));
+
+        ImageView badge = createSectionBadge(activity, p, useBrandEmblem, badgeColor, iconType);
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
+                UiSheetComponents.dp(activity, 22), UiSheetComponents.dp(activity, 22));
+
+        TextView headerTv = new TextView(activity);
+        headerTv.setText(title);
+        headerTv.setTextColor(useBrandEmblem ? p.tokens.accentText : resolveTelegramTextColor(p));
+        headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        headerTv.setTypeface(mediumTf);
+        headerTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        headerTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        headerTv.setSingleLine(true);
+        headerTv.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+
+        TextView countPill = null;
+        if (count > 0) {
+            countPill = new TextView(activity);
+            countPill.setText(String.valueOf(count));
+            countPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            countPill.setTypeface(mediumTf);
+            countPill.setTextColor(useBrandEmblem ? p.tokens.accentText : resolveTelegramTextColor(p));
+            countPill.setSingleLine(true);
+            countPill.setPadding(
+                    UiSheetComponents.dp(activity, 9),
+                    UiSheetComponents.dp(activity, 3),
+                    UiSheetComponents.dp(activity, 9),
+                    UiSheetComponents.dp(activity, 3));
+            GradientDrawable cBg = new GradientDrawable();
+            cBg.setCornerRadius(UiSheetComponents.dp(activity, 10));
+            cBg.setColor(useBrandEmblem
+                    ? p.accentSoft
+                    : ContrastGuard.withAlpha(TELEGRAM_BRAND_BLUE, p.light ? 24 : 38));
+            countPill.setBackground(cBg);
+        }
+
+        if (rtl) {
+            if (countPill != null) {
+                LinearLayout.LayoutParams cLp = UiSheetComponents.wrapWrap();
+                cLp.rightMargin = UiSheetComponents.dp(activity, 8);
+                headerRow.addView(countPill, cLp);
+            }
+            badgeLp.leftMargin = UiSheetComponents.dp(activity, 10);
+            headerRow.addView(headerTv, titleLp);
+            headerRow.addView(badge, badgeLp);
+        } else {
+            badgeLp.rightMargin = UiSheetComponents.dp(activity, 10);
+            headerRow.addView(badge, badgeLp);
+            headerRow.addView(headerTv, titleLp);
+            if (countPill != null) {
+                LinearLayout.LayoutParams cLp = UiSheetComponents.wrapWrap();
+                cLp.leftMargin = UiSheetComponents.dp(activity, 8);
+                headerRow.addView(countPill, cLp);
+            }
+        }
+        card.addView(headerRow, UiSheetComponents.matchWrap());
+
+        if (!TextUtils.isEmpty(hintText)) {
+            TextView hintTv = new TextView(activity);
+            hintTv.setText(hintText);
+            hintTv.setTextColor(p.textSecondary);
+            hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            hintTv.setLineSpacing(UiSheetComponents.dp(activity, 1.5f), 1f);
+            hintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            hintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams hLp = UiSheetComponents.matchWrap();
+            hLp.setMargins(
+                    UiSheetComponents.dp(activity, 16),
+                    0,
+                    UiSheetComponents.dp(activity, 16),
+                    UiSheetComponents.dp(activity, 6));
+            card.addView(hintTv, hLp);
+        }
+        return card;
+    }
+
     static LinearLayout createGroupCard(
             Activity activity,
             UiDesign.Palette p,
@@ -187,6 +309,28 @@ final class MenuHubSheetUi {
         card.addView(UiSheetComponents.createSectionHeaderRow(
                 activity, p, mediumTf, groupTitle, badgeColor, iconType));
         return card;
+    }
+
+    private static ImageView createSectionBadge(
+            Activity activity,
+            UiDesign.Palette p,
+            boolean useBrandEmblem,
+            int badgeColor,
+            int iconType) {
+        ImageView badge = new ImageView(activity);
+        if (useBrandEmblem) {
+            badge.setImageDrawable(UiDesign.UiIcons.brandEmblemDrawable(
+                    p, UiSheetComponents.dp(activity, 6)));
+        } else {
+            badge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+                    p, badgeColor, UiSheetComponents.dp(activity, 6),
+                    iconType, ContrastGuard.bestOnColor(badgeColor)));
+        }
+        return badge;
+    }
+
+    private static int resolveTelegramTextColor(UiDesign.Palette p) {
+        return p.light ? 0xFF0E76A8 : 0xFF56C3F5;
     }
 
     static void addEmptyVisibleCard(
@@ -273,9 +417,13 @@ final class MenuHubSheetUi {
             GridActionItem item,
             boolean editMode) {
         final float radius = UiSheetComponents.dp(activity, 12f);
+        final boolean isTg = item.isTelegramNative;
+        final boolean hasMoveControls = editMode && (item.onMoveEarlier != null || item.onMoveLater != null);
+        final boolean hasBottomControls = editMode && (item.onTogglePin != null || item.onHide != null || item.onRestore != null);
+
         LinearLayout tile = new LinearLayout(activity);
         tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setMinimumHeight(UiSheetComponents.dp(activity, editMode ? 96 : 76));
+        tile.setMinimumHeight(UiSheetComponents.dp(activity, editMode ? 104 : 78));
         int tilePad = UiSheetComponents.dp(activity, 11);
         tile.setPadding(tilePad, tilePad, tilePad, tilePad);
         tile.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
@@ -286,19 +434,33 @@ final class MenuHubSheetUi {
         topRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        int tint = item.danger ? p.tokens.dangerRed : item.accentColor;
+        int tint = isTg
+                ? TELEGRAM_BRAND_BLUE
+                : (item.danger ? p.tokens.dangerRed : item.accentColor);
         ImageView iconView = new ImageView(activity);
-        int softBg = ContrastGuard.withAlpha(tint, p.light ? 26 : 44);
+        int softBg = ContrastGuard.withAlpha(tint, p.light ? 28 : 46);
         iconView.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
-                p, softBg, UiSheetComponents.dp(activity, 8), item.iconType, tint));
+                p, softBg, UiSheetComponents.dp(activity, 8),
+                isTg ? UiDesign.ICON_TELEGRAM : item.iconType,
+                tint));
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(
                 UiSheetComponents.dp(activity, 28), UiSheetComponents.dp(activity, 28));
 
         View spacer = new View(activity);
         LinearLayout.LayoutParams spacerLp = new LinearLayout.LayoutParams(0, 1, 1f);
 
+        View topRightCluster = null;
+        if (hasMoveControls) {
+            topRightCluster = buildMoveArrowsCluster(activity, p, rtl, item);
+        }
+
+        TextView originPill = null;
+        if (item.showSourceTag && !hasMoveControls) {
+            originPill = buildSourcePill(activity, p, mediumTf, isTg);
+        }
+
         TextView pillTv = null;
-        if (item.badgeText != null && !item.badgeText.trim().isEmpty()) {
+        if (!hasMoveControls && item.badgeText != null && !item.badgeText.trim().isEmpty()) {
             pillTv = new TextView(activity);
             pillTv.setText(item.badgeText.trim());
             pillTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
@@ -340,6 +502,11 @@ final class MenuHubSheetUi {
         }
 
         if (rtl) {
+            if (topRightCluster != null) {
+                LinearLayout.LayoutParams mLp = UiSheetComponents.wrapWrap();
+                mLp.rightMargin = UiSheetComponents.dp(activity, 4);
+                topRow.addView(topRightCluster, mLp);
+            }
             if (topPinBadge != null) {
                 LinearLayout.LayoutParams pLp = UiSheetComponents.wrapWrap();
                 pLp.rightMargin = UiSheetComponents.dp(activity, 4);
@@ -350,11 +517,21 @@ final class MenuHubSheetUi {
                 bLp.rightMargin = UiSheetComponents.dp(activity, 4);
                 topRow.addView(pillTv, bLp);
             }
+            if (originPill != null) {
+                LinearLayout.LayoutParams oLp = UiSheetComponents.wrapWrap();
+                oLp.rightMargin = UiSheetComponents.dp(activity, 4);
+                topRow.addView(originPill, oLp);
+            }
             topRow.addView(spacer, spacerLp);
             topRow.addView(iconView, iconLp);
         } else {
             topRow.addView(iconView, iconLp);
             topRow.addView(spacer, spacerLp);
+            if (originPill != null) {
+                LinearLayout.LayoutParams oLp = UiSheetComponents.wrapWrap();
+                oLp.leftMargin = UiSheetComponents.dp(activity, 4);
+                topRow.addView(originPill, oLp);
+            }
             if (pillTv != null) {
                 LinearLayout.LayoutParams bLp = UiSheetComponents.wrapWrap();
                 bLp.leftMargin = UiSheetComponents.dp(activity, 4);
@@ -365,8 +542,28 @@ final class MenuHubSheetUi {
                 pLp.leftMargin = UiSheetComponents.dp(activity, 4);
                 topRow.addView(topPinBadge, pLp);
             }
+            if (topRightCluster != null) {
+                LinearLayout.LayoutParams mLp = UiSheetComponents.wrapWrap();
+                mLp.leftMargin = UiSheetComponents.dp(activity, 4);
+                topRow.addView(topRightCluster, mLp);
+            }
         }
         tile.addView(topRow, UiSheetComponents.matchWrap());
+
+        if (item.showSourceTag && hasMoveControls) {
+            TextView sourceSubTv = new TextView(activity);
+            sourceSubTv.setText(Translator.get(isTg ? Keys.MenuHubSourceTelegram : Keys.MenuHubSourceTeleVip));
+            sourceSubTv.setTextColor(isTg ? resolveTelegramTextColor(p) : p.tokens.accentText);
+            sourceSubTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+            sourceSubTv.setTypeface(mediumTf);
+            sourceSubTv.setSingleLine(true);
+            sourceSubTv.setEllipsize(TextUtils.TruncateAt.END);
+            sourceSubTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            sourceSubTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams sLp = UiSheetComponents.matchWrap();
+            sLp.topMargin = UiSheetComponents.dp(activity, 7);
+            tile.addView(sourceSubTv, sLp);
+        }
 
         TextView titleTv = new TextView(activity);
         titleTv.setText(item.label);
@@ -379,12 +576,11 @@ final class MenuHubSheetUi {
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
         titleTv.setLineSpacing(UiSheetComponents.dp(activity, 1.5f), 1.0f);
         LinearLayout.LayoutParams titleLp = UiSheetComponents.matchWrap();
-        titleLp.topMargin = UiSheetComponents.dp(activity, 8);
+        titleLp.topMargin = UiSheetComponents.dp(activity, (item.showSourceTag && hasMoveControls) ? 2 : 8);
         tile.addView(titleTv, titleLp);
 
         final TextView editPinBtn;
-        final TextView editHideBtn;
-        if (editMode) {
+        if (hasBottomControls) {
             View pushSpacer = new View(activity);
             tile.addView(pushSpacer, new LinearLayout.LayoutParams(1, 0, 1f));
 
@@ -394,42 +590,74 @@ final class MenuHubSheetUi {
             LinearLayout.LayoutParams ctrlLp = UiSheetComponents.matchWrap();
             ctrlLp.topMargin = UiSheetComponents.dp(activity, 10);
 
-            if (item.onTogglePin != null) {
-                editPinBtn = buildMiniControlPill(activity, p, mediumTf, "");
-                ctrlRow.addView(editPinBtn, new LinearLayout.LayoutParams(
+            if (item.onRestore != null) {
+                editPinBtn = null;
+                TextView restoreBtn = buildMiniControlPill(
+                        activity, p, mediumTf,
+                        "+ " + Translator.get(Keys.MenuHubShowAction));
+                float pillR = UiSheetComponents.dp(activity, 8f);
+                GradientDrawable rBg = new GradientDrawable();
+                rBg.setCornerRadius(pillR);
+                if (isTg) {
+                    rBg.setColor(ContrastGuard.withAlpha(TELEGRAM_BRAND_BLUE, p.light ? 26 : 40));
+                    rBg.setStroke(
+                            Math.max(1, UiSheetComponents.dp(activity, 1f)),
+                            ContrastGuard.withAlpha(TELEGRAM_BRAND_BLUE, 110));
+                    restoreBtn.setTextColor(resolveTelegramTextColor(p));
+                } else {
+                    rBg.setColor(p.accentSoft);
+                    rBg.setStroke(
+                            Math.max(1, UiSheetComponents.dp(activity, 1f)),
+                            ContrastGuard.withAlpha(p.accentBlue, 90));
+                    restoreBtn.setTextColor(p.tokens.accentText);
+                }
+                restoreBtn.setBackground(rBg);
+                restoreBtn.setOnClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    sheet.showToast(Translator.get(isTg
+                            ? Keys.MenuHubNativeRestoredToast
+                            : Keys.MenuHubRestoredToast));
+                    item.onRestore.run();
+                });
+                ctrlRow.addView(restoreBtn, new LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             } else {
-                editPinBtn = null;
-            }
-
-            if (item.onHide != null) {
-                editHideBtn = buildMiniControlPill(
-                        activity, p, mediumTf, Translator.get(Keys.MenuHubHideAction));
-                editHideBtn.setTextColor(p.textSecondary);
-                float pillR = UiSheetComponents.dp(activity, 8f);
-                GradientDrawable hideBg = new GradientDrawable();
-                hideBg.setCornerRadius(pillR);
-                hideBg.setColor(p.nativeChipBg);
-                hideBg.setStroke(Math.max(1, UiSheetComponents.dp(activity, 1f)), p.nativeChipBorder);
-                editHideBtn.setBackground(hideBg);
-                LinearLayout.LayoutParams hideLp = new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (editPinBtn != null) {
-                    hideLp.setMarginStart(UiSheetComponents.dp(activity, 6));
+                if (item.onTogglePin != null) {
+                    editPinBtn = buildMiniControlPill(activity, p, mediumTf, "");
+                    ctrlRow.addView(editPinBtn, new LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                } else {
+                    editPinBtn = null;
                 }
-                ctrlRow.addView(editHideBtn, hideLp);
-                editHideBtn.setOnClickListener(v -> {
-                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                    sheet.showToast(Translator.get(Keys.MenuHubHiddenToast));
-                    item.onHide.run();
-                });
-            } else {
-                editHideBtn = null;
+
+                if (item.onHide != null) {
+                    TextView editHideBtn = buildMiniControlPill(
+                            activity, p, mediumTf, Translator.get(Keys.MenuHubHideAction));
+                    editHideBtn.setTextColor(p.textSecondary);
+                    float pillR = UiSheetComponents.dp(activity, 8f);
+                    GradientDrawable hideBg = new GradientDrawable();
+                    hideBg.setCornerRadius(pillR);
+                    hideBg.setColor(p.nativeChipBg);
+                    hideBg.setStroke(Math.max(1, UiSheetComponents.dp(activity, 1f)), p.nativeChipBorder);
+                    editHideBtn.setBackground(hideBg);
+                    LinearLayout.LayoutParams hideLp = new LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    if (editPinBtn != null) {
+                        hideLp.setMarginStart(UiSheetComponents.dp(activity, 6));
+                    }
+                    ctrlRow.addView(editHideBtn, hideLp);
+                    editHideBtn.setOnClickListener(v -> {
+                        v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                        sheet.showToast(Translator.get(isTg
+                                ? Keys.MenuHubNativeHiddenToast
+                                : Keys.MenuHubHiddenToast));
+                        item.onHide.run();
+                    });
+                }
             }
             tile.addView(ctrlRow, ctrlLp);
         } else {
             editPinBtn = null;
-            editHideBtn = null;
         }
 
         final Consumer<Boolean> applyPinStyle = pinned -> {
@@ -440,6 +668,14 @@ final class MenuHubSheetUi {
                 bg.setColor(ContrastGuard.withAlpha(p.accentBlue, p.light ? 18 : 28));
                 bg.setStroke(Math.max(1, UiSheetComponents.dp(activity, 1f)), p.accentBlue);
                 tile.setBackground(bg);
+            } else if (isTg) {
+                GradientDrawable tgBg = new GradientDrawable();
+                tgBg.setCornerRadius(radius);
+                tgBg.setColor(ContrastGuard.withAlpha(TELEGRAM_BRAND_BLUE, p.light ? 16 : 26));
+                tgBg.setStroke(
+                        Math.max(1, UiSheetComponents.dp(activity, 1f)),
+                        ContrastGuard.withAlpha(TELEGRAM_BRAND_BLUE, p.light ? 95 : 120));
+                tile.setBackground(tgBg);
             } else {
                 tile.setBackground(UiDesign.createInsetSurfaceDrawable(p, radius));
             }
@@ -508,6 +744,101 @@ final class MenuHubSheetUi {
         return tile;
     }
 
+    private static View buildMoveArrowsCluster(
+            Activity activity,
+            UiDesign.Palette p,
+            boolean rtl,
+            GridActionItem item) {
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+
+        int size = UiSheetComponents.dp(activity, 26);
+        int gap = UiSheetComponents.dp(activity, 4);
+
+        ImageView earlierBtn = buildArrowButton(
+                activity, p,
+                UiDesign.UiIcons.chevronRight(p.textPrimary, !rtl),
+                item.canMoveEarlier && item.onMoveEarlier != null,
+                item.onMoveEarlier,
+                item.onMoveToFirst);
+        box.addView(earlierBtn, new LinearLayout.LayoutParams(size, size));
+
+        ImageView laterBtn = buildArrowButton(
+                activity, p,
+                UiDesign.UiIcons.chevronRight(p.textPrimary, rtl),
+                item.canMoveLater && item.onMoveLater != null,
+                item.onMoveLater,
+                item.onMoveToLast);
+        LinearLayout.LayoutParams laterLp = new LinearLayout.LayoutParams(size, size);
+        laterLp.setMarginStart(gap);
+        box.addView(laterBtn, laterLp);
+        return box;
+    }
+
+    private static ImageView buildArrowButton(
+            Activity activity,
+            UiDesign.Palette p,
+            Drawable icon,
+            boolean enabled,
+            Runnable onClick,
+            Runnable onLongClick) {
+        float btnRadius = UiSheetComponents.dp(activity, 8f);
+        ImageView btn = new ImageView(activity);
+        btn.setImageDrawable(icon);
+        btn.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int pad = UiSheetComponents.dp(activity, 5);
+        btn.setPadding(pad, pad, pad, pad);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(btnRadius);
+        bg.setColor(p.nativeChipBg);
+        bg.setStroke(Math.max(1, UiSheetComponents.dp(activity, 1f)), p.nativeChipBorder);
+        btn.setBackground(bg);
+        btn.setEnabled(enabled);
+        btn.setAlpha(enabled ? 1f : 0.28f);
+        if (enabled) {
+            btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, btnRadius));
+            UiDesign.attachPressScale(btn);
+            btn.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                onClick.run();
+            });
+            if (onLongClick != null) {
+                btn.setOnLongClickListener(v -> {
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    onLongClick.run();
+                    return true;
+                });
+            }
+        }
+        return btn;
+    }
+
+    private static TextView buildSourcePill(
+            Activity activity, UiDesign.Palette p, Typeface mediumTf, boolean isTelegram) {
+        TextView pill = new TextView(activity);
+        pill.setText(Translator.get(isTelegram ? Keys.MenuHubSourceTelegram : Keys.MenuHubSourceTeleVip));
+        pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+        pill.setTypeface(mediumTf);
+        pill.setTextColor(isTelegram ? resolveTelegramTextColor(p) : p.tokens.accentText);
+        pill.setSingleLine(true);
+        pill.setEllipsize(TextUtils.TruncateAt.END);
+        pill.setMaxWidth(UiSheetComponents.dp(activity, 86));
+        pill.setPadding(
+                UiSheetComponents.dp(activity, 6),
+                UiSheetComponents.dp(activity, 2),
+                UiSheetComponents.dp(activity, 6),
+                UiSheetComponents.dp(activity, 2));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(UiSheetComponents.dp(activity, 8));
+        bg.setColor(isTelegram
+                ? ContrastGuard.withAlpha(TELEGRAM_BRAND_BLUE, p.light ? 24 : 38)
+                : p.accentSoft);
+        pill.setBackground(bg);
+        return pill;
+    }
+
     private static TextView buildMiniControlPill(
             Activity activity, UiDesign.Palette p, Typeface mediumTf, String label) {
         float pillR = UiSheetComponents.dp(activity, 8f);
@@ -560,10 +891,8 @@ final class MenuHubSheetUi {
                     UiSheetComponents.dp(activity, 11));
             headerRow.setBackground(UiDesign.createRowRipple(p.ripple));
 
-            ImageView badge = new ImageView(activity);
-            badge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
-                    p, sec.badgeColor, UiSheetComponents.dp(activity, 6),
-                    sec.iconType, ContrastGuard.bestOnColor(sec.badgeColor)));
+            ImageView badge = createSectionBadge(
+                    activity, p, sec.useBrandEmblem, sec.badgeColor, sec.iconType);
             LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
                     UiSheetComponents.dp(activity, 22), UiSheetComponents.dp(activity, 22));
 
@@ -634,54 +963,6 @@ final class MenuHubSheetUi {
         sheet.content.addView(card,
                 topMargin ? UiSheetComponents.topMarginLp(activity, 12) : UiSheetComponents.matchWrap());
         return card;
-    }
-
-    static void populateChipDrawerBody(
-            Activity activity,
-            UiDesign.Palette p,
-            Typeface mediumTf,
-            boolean rtl,
-            LinearLayout body,
-            String hintText,
-            List<DrawerChip> chips) {
-        if (body == null) return;
-        if (!TextUtils.isEmpty(hintText)) {
-            TextView hintTv = new TextView(activity);
-            hintTv.setText(hintText);
-            hintTv.setTextColor(p.textSecondary);
-            hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            hintTv.setLineSpacing(UiSheetComponents.dp(activity, 1.5f), 1f);
-            hintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
-            hintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams hLp = UiSheetComponents.matchWrap();
-            hLp.setMargins(
-                    UiSheetComponents.dp(activity, 16),
-                    0,
-                    UiSheetComponents.dp(activity, 16),
-                    UiSheetComponents.dp(activity, 8));
-            body.addView(hintTv, hLp);
-        }
-
-        if (chips == null || chips.isEmpty()) return;
-        WrapChipGroup chipGroup = new WrapChipGroup(activity, 8f, 8f, rtl);
-        float chipRadius = UiSheetComponents.dp(activity, 14f);
-        for (DrawerChip dc : chips) {
-            TextView chip = buildChip(activity, p, mediumTf, dc.label, chipRadius, dc.accent);
-            chip.setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                if (dc.onClick != null) {
-                    dc.onClick.run();
-                }
-            });
-            chipGroup.addView(chip);
-        }
-        LinearLayout.LayoutParams cgLp = UiSheetComponents.matchWrap();
-        cgLp.setMargins(
-                UiSheetComponents.dp(activity, 14),
-                UiSheetComponents.dp(activity, 2),
-                UiSheetComponents.dp(activity, 14),
-                UiSheetComponents.dp(activity, 14));
-        body.addView(chipGroup, cgLp);
     }
 
     static TextView buildChip(

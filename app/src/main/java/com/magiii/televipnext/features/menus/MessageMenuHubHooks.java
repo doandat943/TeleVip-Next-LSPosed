@@ -50,7 +50,7 @@ import java.util.function.Predicate;
 /**
  * Unified orchestrator for {@code ChatActivity#fillMessageMenu} and {@code processSelectedOption}.
  * Replaces 9 separate message-menu hook registrations with one registry, native option pruning,
- * one "TeleVip Actions" hub entry ({@link #OPTION_MESSAGE_MENU_HUB}), optional pinned/contextual
+ * one "TeleVip Next" hub entry ({@link #OPTION_MESSAGE_MENU_HUB}), optional pinned/contextual
  * direct entries, and {@link MessageActionsHubSheet}.
  */
 public final class MessageMenuHubHooks {
@@ -476,13 +476,21 @@ public final class MessageMenuHubHooks {
                             icons = null;
                         }
 
-                        // Capture live Telegram native labels & prune hidden native options before injecting TeleVip items
+                        // Capture live Telegram native labels & prune hidden native options first
                         List<MessageMenuConfig.CapturedNativeOption> capturedHidden = new ArrayList<>();
                         List<MessageMenuConfig.CapturedNativeOption> capturedVisible = new ArrayList<>();
                         MessageMenuConfig.pruneAndCaptureHiddenNativeOptions(
                                 items, options, icons,
                                 msgCfg.hiddenNativeOptionIds,
                                 capturedHidden, capturedVisible);
+                        if (!msgCfg.nativeOptionOrder.isEmpty()) {
+                            MessageMenuConfig.reorderNativeOptions(
+                                    items, options, icons, msgCfg.nativeOptionOrder);
+                            MessageMenuConfig.sortCapturedNativeOptions(
+                                    capturedHidden, msgCfg.nativeOptionOrder);
+                            MessageMenuConfig.sortCapturedNativeOptions(
+                                    capturedVisible, msgCfg.nativeOptionOrder);
+                        }
                         lastNativeSnapshot = new CapturedNativeSnapshot(
                                 rawMsgObj, capturedHidden, capturedVisible);
 
@@ -663,7 +671,7 @@ public final class MessageMenuHubHooks {
     private static MenuHubConfig.RoutingResult resolveRoutingForContext(
             MenuHubConfig.State hubCfg, MessageMenuContext ctx, boolean hasHiddenNative) {
         List<String> availableIds = new ArrayList<>();
-        for (MessageMenuAction action : ACTIONS) {
+        for (MessageMenuAction action : resolveOrderedActions(hubCfg)) {
             try {
                 if (action.isAvailable.test(ctx)) {
                     availableIds.add(action.id);
@@ -673,9 +681,22 @@ public final class MessageMenuHubHooks {
         return MenuHubConfig.resolveMessageRouting(hubCfg, availableIds, hasHiddenNative);
     }
 
-    static List<MessageMenuAction> resolveAvailableActionsForContext(MessageMenuContext ctx) {
+    static List<MessageMenuAction> resolveOrderedActions(MenuHubConfig.State hubCfg) {
+        List<String> orderedIds = MenuHubConfig.getOrderedMessageIds(hubCfg);
+        List<MessageMenuAction> out = new ArrayList<>(orderedIds.size());
+        for (String id : orderedIds) {
+            MessageMenuAction action = ACTION_BY_ID.get(id);
+            if (action != null) {
+                out.add(action);
+            }
+        }
+        return out;
+    }
+
+    static List<MessageMenuAction> resolveAvailableActionsForContext(
+            MenuHubConfig.State hubCfg, MessageMenuContext ctx) {
         List<MessageMenuAction> out = new ArrayList<>();
-        for (MessageMenuAction action : ACTIONS) {
+        for (MessageMenuAction action : resolveOrderedActions(hubCfg)) {
             try {
                 if (action.isAvailable.test(ctx)) {
                     out.add(action);

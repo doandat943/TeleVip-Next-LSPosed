@@ -9,6 +9,7 @@ import com.magiii.televipnext.language.Keys;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -127,12 +128,15 @@ public final class MenuHubConfig {
     }
 
     public static final List<ActionMeta> MAIN_ACTION_META;
+    public static final List<String> MAIN_DEFAULT_ORDER;
     private static final Map<String, ActionMeta> MAIN_META_BY_ID;
 
     public static final List<ActionMeta> CHAT_ACTION_META;
+    public static final List<String> CHAT_DEFAULT_ORDER;
     private static final Map<String, ActionMeta> CHAT_META_BY_ID;
 
     public static final List<ActionMeta> MESSAGE_ACTION_META;
+    public static final List<String> MESSAGE_DEFAULT_ORDER;
     private static final Map<String, ActionMeta> MESSAGE_META_BY_ID;
 
     static {
@@ -150,8 +154,13 @@ public final class MenuHubConfig {
         MAIN_ACTION_META = Collections.unmodifiableList(main);
 
         Map<String, ActionMeta> mainMap = new LinkedHashMap<>();
-        for (ActionMeta m : main) mainMap.put(m.id, m);
+        List<String> mainDefOrder = new ArrayList<>(main.size());
+        for (ActionMeta m : main) {
+            mainMap.put(m.id, m);
+            mainDefOrder.add(m.id);
+        }
         MAIN_META_BY_ID = Collections.unmodifiableMap(mainMap);
+        MAIN_DEFAULT_ORDER = Collections.unmodifiableList(mainDefOrder);
 
         List<ActionMeta> chat = new ArrayList<>();
         // Privacy & Status
@@ -176,8 +185,13 @@ public final class MenuHubConfig {
         CHAT_ACTION_META = Collections.unmodifiableList(chat);
 
         Map<String, ActionMeta> chatMap = new LinkedHashMap<>();
-        for (ActionMeta m : chat) chatMap.put(m.id, m);
+        List<String> chatDefOrder = new ArrayList<>(chat.size());
+        for (ActionMeta m : chat) {
+            chatMap.put(m.id, m);
+            chatDefOrder.add(m.id);
+        }
         CHAT_META_BY_ID = Collections.unmodifiableMap(chatMap);
+        CHAT_DEFAULT_ORDER = Collections.unmodifiableList(chatDefOrder);
 
         List<ActionMeta> msg = new ArrayList<>();
         // Save & Forward
@@ -209,8 +223,13 @@ public final class MenuHubConfig {
         MESSAGE_ACTION_META = Collections.unmodifiableList(msg);
 
         Map<String, ActionMeta> msgMap = new LinkedHashMap<>();
-        for (ActionMeta m : msg) msgMap.put(m.id, m);
+        List<String> msgDefOrder = new ArrayList<>(msg.size());
+        for (ActionMeta m : msg) {
+            msgMap.put(m.id, m);
+            msgDefOrder.add(m.id);
+        }
         MESSAGE_META_BY_ID = Collections.unmodifiableMap(msgMap);
+        MESSAGE_DEFAULT_ORDER = Collections.unmodifiableList(msgDefOrder);
     }
 
     public static final class RoutingResult {
@@ -241,6 +260,9 @@ public final class MenuHubConfig {
         public final Set<String> hiddenMainIds = new LinkedHashSet<>();
         public final Set<String> hiddenChatIds = new LinkedHashSet<>();
         public final Map<String, Boolean> messageHiddenOverrides = new LinkedHashMap<>();
+        public final List<String> mainOrder = new ArrayList<>();
+        public final List<String> chatOrder = new ArrayList<>();
+        public final List<String> messageOrder = new ArrayList<>();
 
         public State copy() {
             State c = new State();
@@ -253,6 +275,9 @@ public final class MenuHubConfig {
             c.hiddenMainIds.addAll(this.hiddenMainIds);
             c.hiddenChatIds.addAll(this.hiddenChatIds);
             c.messageHiddenOverrides.putAll(this.messageHiddenOverrides);
+            c.mainOrder.addAll(this.mainOrder);
+            c.chatOrder.addAll(this.chatOrder);
+            c.messageOrder.addAll(this.messageOrder);
             return c;
         }
     }
@@ -302,6 +327,126 @@ public final class MenuHubConfig {
                         || !MESSAGE_META_BY_ID.containsKey(e.getKey())
                         || e.getValue() == null
                         || e.getValue() == defaultMessageHidden(e.getKey()));
+        normalizeOrder(s.mainOrder, MAIN_META_BY_ID.keySet(), MAIN_DEFAULT_ORDER);
+        normalizeOrder(s.chatOrder, CHAT_META_BY_ID.keySet(), CHAT_DEFAULT_ORDER);
+        normalizeOrder(s.messageOrder, MESSAGE_META_BY_ID.keySet(), MESSAGE_DEFAULT_ORDER);
+    }
+
+    public static <T> List<T> mergeOrder(List<T> customOrder, List<T> defaultOrder) {
+        if (defaultOrder == null) return Collections.emptyList();
+        if (customOrder == null || customOrder.isEmpty()) {
+            return new ArrayList<>(defaultOrder);
+        }
+        Set<T> valid = new LinkedHashSet<>(defaultOrder);
+        LinkedHashSet<T> merged = new LinkedHashSet<>();
+        for (T item : customOrder) {
+            if (item != null && valid.contains(item)) {
+                merged.add(item);
+            }
+        }
+        merged.addAll(defaultOrder);
+        return new ArrayList<>(merged);
+    }
+
+    public static <T> void normalizeOrder(
+            List<T> orderTarget, Set<T> validIds, List<T> defaultOrder) {
+        if (orderTarget == null || defaultOrder == null) return;
+        if (orderTarget.isEmpty()) return;
+        List<T> filtered = new ArrayList<>();
+        for (T item : orderTarget) {
+            if (item != null && validIds.contains(item)) {
+                filtered.add(item);
+            }
+        }
+        List<T> merged = mergeOrder(filtered, defaultOrder);
+        orderTarget.clear();
+        if (!merged.equals(defaultOrder)) {
+            orderTarget.addAll(merged);
+        }
+    }
+
+    /**
+     * Moves {@code targetId} within {@code customOrderTarget} relative to {@code visibleIds}:
+     * {@code delta == -1} swaps with previous visible neighbor, {@code +1} with next,
+     * {@code Integer.MIN_VALUE} jumps before first visible, and {@code Integer.MAX_VALUE} jumps after last visible.
+     */
+    public static <T> boolean moveVisibleItem(
+            List<T> customOrderTarget,
+            List<T> defaultOrder,
+            List<T> visibleIds,
+            T targetId,
+            int delta) {
+        if (customOrderTarget == null || defaultOrder == null
+                || visibleIds == null || visibleIds.size() < 2
+                || targetId == null || delta == 0) {
+            return false;
+        }
+        int visIdx = visibleIds.indexOf(targetId);
+        if (visIdx < 0) return false;
+        int targetVisIdx;
+        if (delta == Integer.MIN_VALUE) {
+            targetVisIdx = 0;
+        } else if (delta == Integer.MAX_VALUE) {
+            targetVisIdx = visibleIds.size() - 1;
+        } else {
+            targetVisIdx = Math.max(0, Math.min(visibleIds.size() - 1, visIdx + delta));
+        }
+        if (targetVisIdx == visIdx) return false;
+
+        List<T> full = mergeOrder(customOrderTarget, defaultOrder);
+        if (delta == Integer.MIN_VALUE) {
+            T anchor = visibleIds.get(0);
+            full.remove(targetId);
+            int anchorPos = full.indexOf(anchor);
+            full.add(Math.max(0, anchorPos), targetId);
+        } else if (delta == Integer.MAX_VALUE) {
+            T anchor = visibleIds.get(visibleIds.size() - 1);
+            full.remove(targetId);
+            int anchorPos = full.indexOf(anchor);
+            full.add(anchorPos >= 0 ? anchorPos + 1 : full.size(), targetId);
+        } else {
+            T neighbor = visibleIds.get(targetVisIdx);
+            int posA = full.indexOf(targetId);
+            int posB = full.indexOf(neighbor);
+            if (posA < 0 || posB < 0 || posA == posB) return false;
+            Collections.swap(full, posA, posB);
+        }
+
+        customOrderTarget.clear();
+        if (!full.equals(defaultOrder)) {
+            customOrderTarget.addAll(full);
+        }
+        return true;
+    }
+
+    public static List<String> getOrderedMainIds(State s) {
+        return mergeOrder(s != null ? s.mainOrder : null, MAIN_DEFAULT_ORDER);
+    }
+
+    public static List<String> getOrderedChatIds(State s) {
+        return mergeOrder(s != null ? s.chatOrder : null, CHAT_DEFAULT_ORDER);
+    }
+
+    public static List<String> getOrderedMessageIds(State s) {
+        return mergeOrder(s != null ? s.messageOrder : null, MESSAGE_DEFAULT_ORDER);
+    }
+
+    public static boolean moveMainItem(
+            State s, List<String> visibleIds, String targetId, int delta) {
+        return s != null && moveVisibleItem(
+                s.mainOrder, MAIN_DEFAULT_ORDER, visibleIds, targetId, delta);
+    }
+
+    public static boolean moveChatItem(
+            State s, List<String> visibleIds, String targetId, int delta) {
+        return s != null && moveVisibleItem(
+                s.chatOrder, CHAT_DEFAULT_ORDER, visibleIds, targetId, delta);
+    }
+
+    public static boolean moveMessageItem(
+            State s, List<String> visibleIds, String targetId, int delta) {
+        return s != null && moveVisibleItem(
+                s.messageOrder, MESSAGE_DEFAULT_ORDER, visibleIds, targetId, delta);
     }
 
     public static boolean defaultMessagePinned(String id) {
@@ -441,7 +586,8 @@ public final class MenuHubConfig {
         if (s == null) return 0;
         return (clampMode(s.mainMenuMode) != MODE_HUB ? 1 : 0)
                 + s.pinnedMainIds.size()
-                + s.hiddenMainIds.size();
+                + s.hiddenMainIds.size()
+                + (!s.mainOrder.isEmpty() ? 1 : 0);
     }
 
     public static void resetMainCustomizations(State s) {
@@ -449,13 +595,15 @@ public final class MenuHubConfig {
         s.mainMenuMode = MODE_HUB;
         s.pinnedMainIds.clear();
         s.hiddenMainIds.clear();
+        s.mainOrder.clear();
     }
 
     public static int countChatCustomizations(State s) {
         if (s == null) return 0;
         return (clampMode(s.chatMenuMode) != MODE_HUB ? 1 : 0)
                 + s.pinnedChatIds.size()
-                + s.hiddenChatIds.size();
+                + s.hiddenChatIds.size()
+                + (!s.chatOrder.isEmpty() ? 1 : 0);
     }
 
     public static void resetChatCustomizations(State s) {
@@ -463,14 +611,17 @@ public final class MenuHubConfig {
         s.chatMenuMode = MODE_HUB;
         s.pinnedChatIds.clear();
         s.hiddenChatIds.clear();
+        s.chatOrder.clear();
     }
 
     public static int countMessageCustomizations(State s, MessageMenuConfig.State msgCfg) {
         int hubCount = s == null ? 0 : (
                 (clampMode(s.messageMenuMode) != MODE_HUB ? 1 : 0)
                         + s.messagePinOverrides.size()
-                        + s.messageHiddenOverrides.size());
-        int nativeCount = msgCfg != null ? msgCfg.hiddenNativeOptionIds.size() : 0;
+                        + s.messageHiddenOverrides.size()
+                        + (!s.messageOrder.isEmpty() ? 1 : 0));
+        int nativeCount = msgCfg == null ? 0
+                : (msgCfg.hiddenNativeOptionIds.size() + (!msgCfg.nativeOptionOrder.isEmpty() ? 1 : 0));
         return hubCount + nativeCount;
     }
 
@@ -479,9 +630,11 @@ public final class MenuHubConfig {
             s.messageMenuMode = MODE_HUB;
             s.messagePinOverrides.clear();
             s.messageHiddenOverrides.clear();
+            s.messageOrder.clear();
         }
         if (msgCfg != null) {
             msgCfg.hiddenNativeOptionIds.clear();
+            msgCfg.nativeOptionOrder.clear();
         }
     }
 
@@ -495,22 +648,34 @@ public final class MenuHubConfig {
         resetMessageCustomizations(s, msgCfg);
     }
 
+    private static List<String> orderAvailableIds(List<String> fullOrderedIds, List<String> availableIds) {
+        if (availableIds == null || availableIds.isEmpty()) return Collections.emptyList();
+        if (fullOrderedIds == null || fullOrderedIds.isEmpty()) return availableIds;
+        Map<String, Integer> rank = new HashMap<>(fullOrderedIds.size());
+        for (int i = 0; i < fullOrderedIds.size(); i++) {
+            rank.put(fullOrderedIds.get(i), i);
+        }
+        List<String> sorted = new ArrayList<>(availableIds);
+        sorted.sort((a, b) -> Integer.compare(
+                rank.getOrDefault(a, Integer.MAX_VALUE),
+                rank.getOrDefault(b, Integer.MAX_VALUE)));
+        return sorted;
+    }
+
     public static RoutingResult resolveMainRouting(State s, List<String> availableIds) {
         State st = s != null ? s : new State();
         int mode = clampMode(st.mainMenuMode);
         List<String> direct = new ArrayList<>();
         List<String> hub = new ArrayList<>();
         List<String> hidden = new ArrayList<>();
-        if (availableIds != null) {
-            for (String id : availableIds) {
-                if (id == null) continue;
-                if (isMainHidden(st, id)) {
-                    hidden.add(id);
-                } else if (mode == MODE_FLAT || isMainPinned(st, id)) {
-                    direct.add(id);
-                } else {
-                    hub.add(id);
-                }
+        for (String id : orderAvailableIds(getOrderedMainIds(st), availableIds)) {
+            if (id == null) continue;
+            if (isMainHidden(st, id)) {
+                hidden.add(id);
+            } else if (mode == MODE_FLAT || isMainPinned(st, id)) {
+                direct.add(id);
+            } else {
+                hub.add(id);
             }
         }
         return new RoutingResult(direct, hub, hidden, mode == MODE_HUB && (!hub.isEmpty() || !hidden.isEmpty()));
@@ -522,16 +687,14 @@ public final class MenuHubConfig {
         List<String> direct = new ArrayList<>();
         List<String> hub = new ArrayList<>();
         List<String> hidden = new ArrayList<>();
-        if (availableIds != null) {
-            for (String id : availableIds) {
-                if (id == null) continue;
-                if (isChatHidden(st, id)) {
-                    hidden.add(id);
-                } else if (mode == MODE_FLAT || isChatPinned(st, id)) {
-                    direct.add(id);
-                } else {
-                    hub.add(id);
-                }
+        for (String id : orderAvailableIds(getOrderedChatIds(st), availableIds)) {
+            if (id == null) continue;
+            if (isChatHidden(st, id)) {
+                hidden.add(id);
+            } else if (mode == MODE_FLAT || isChatPinned(st, id)) {
+                direct.add(id);
+            } else {
+                hub.add(id);
             }
         }
         return new RoutingResult(direct, hub, hidden, mode == MODE_HUB && (!hub.isEmpty() || !hidden.isEmpty()));
@@ -548,16 +711,14 @@ public final class MenuHubConfig {
         List<String> direct = new ArrayList<>();
         List<String> hub = new ArrayList<>();
         List<String> hidden = new ArrayList<>();
-        if (availableIds != null) {
-            for (String id : availableIds) {
-                if (id == null) continue;
-                if (isMessageHidden(st, id)) {
-                    hidden.add(id);
-                } else if (mode == MODE_FLAT || isMessagePinned(st, id)) {
-                    direct.add(id);
-                } else {
-                    hub.add(id);
-                }
+        for (String id : orderAvailableIds(getOrderedMessageIds(st), availableIds)) {
+            if (id == null) continue;
+            if (isMessageHidden(st, id)) {
+                hidden.add(id);
+            } else if (mode == MODE_FLAT || isMessagePinned(st, id)) {
+                direct.add(id);
+            } else {
+                hub.add(id);
             }
         }
         return new RoutingResult(
@@ -620,10 +781,19 @@ public final class MenuHubConfig {
             }
         }
         o.add("messageHiddenOverrides", msgHiddenObj);
+        if (!st.mainOrder.isEmpty()) {
+            o.add("mainOrder", toStringArray(st.mainOrder, MAIN_META_BY_ID));
+        }
+        if (!st.chatOrder.isEmpty()) {
+            o.add("chatOrder", toStringArray(st.chatOrder, CHAT_META_BY_ID));
+        }
+        if (!st.messageOrder.isEmpty()) {
+            o.add("messageOrder", toStringArray(st.messageOrder, MESSAGE_META_BY_ID));
+        }
         return o.toString();
     }
 
-    private static JsonArray toStringArray(Set<String> ids, Map<String, ActionMeta> validMeta) {
+    private static JsonArray toStringArray(java.util.Collection<String> ids, Map<String, ActionMeta> validMeta) {
         JsonArray arr = new JsonArray();
         if (ids != null) {
             for (String id : ids) {
@@ -650,6 +820,13 @@ public final class MenuHubConfig {
         readStringArray(o, "hiddenMainIds", id -> setMainHidden(s, id, true));
         readStringArray(o, "hiddenChatIds", id -> setChatHidden(s, id, true));
         readBoolOverrides(o, "messageHiddenOverrides", (k, v) -> setMessageHidden(s, k, v));
+
+        readStringArray(o, "mainOrder", s.mainOrder::add);
+        readStringArray(o, "chatOrder", s.chatOrder::add);
+        readStringArray(o, "messageOrder", s.messageOrder::add);
+        normalizeOrder(s.mainOrder, MAIN_META_BY_ID.keySet(), MAIN_DEFAULT_ORDER);
+        normalizeOrder(s.chatOrder, CHAT_META_BY_ID.keySet(), CHAT_DEFAULT_ORDER);
+        normalizeOrder(s.messageOrder, MESSAGE_META_BY_ID.keySet(), MESSAGE_DEFAULT_ORDER);
         return s;
     }
 

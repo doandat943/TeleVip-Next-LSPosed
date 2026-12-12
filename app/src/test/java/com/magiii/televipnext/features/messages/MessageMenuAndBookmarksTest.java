@@ -129,4 +129,42 @@ public class MessageMenuAndBookmarksTest {
         assertEquals(8, MessageMenuConfig.canonicalNativeOptionId(8));
         assertEquals(MessageMenuConfig.getOptionLabelKey(13), MessageMenuConfig.getOptionLabelKey(14));
     }
+
+    @Test
+    public void nativeOptionOrdering_persistsMovesSortsCapturedAndPreservesUnlistedSlots() {
+        MessageMenuConfig.State s = new MessageMenuConfig.State();
+        List<Integer> visible = Arrays.asList(8, 2, 3, 22, 13, 1);
+
+        // Moving Reply earlier at index 0 is a no-op
+        assertFalse(MessageMenuConfig.moveVisibleNativeOption(s, visible, 8, -1));
+        assertTrue(s.nativeOptionOrder.isEmpty());
+
+        // Jump Copy (3) to first -> [3, 8, 2, ...]
+        assertTrue(MessageMenuConfig.moveVisibleNativeOption(s, visible, 3, Integer.MIN_VALUE));
+        String json = MessageMenuConfig.serialize(s);
+        assertTrue(json.contains("\"nativeOptionOrder\""));
+        MessageMenuConfig.State restored = MessageMenuConfig.deserialize(json);
+        assertEquals(Integer.valueOf(3), MessageMenuConfig.getOrderedCustomizableNativeIds(restored).get(0));
+
+        // Reorder live popup lists while keeping unlisted option 999 pinned in its original slot (index 2)
+        // and mapping paired option 14 (Unpin) -> 13 (Pin)
+        List<String> items = new ArrayList<>(Arrays.asList("Reply", "Forward", "SelectUnlisted", "Unpin", "Copy"));
+        List<Integer> opts = new ArrayList<>(Arrays.asList(8, 2, 999, 14, 3));
+        List<Integer> icons = new ArrayList<>(Arrays.asList(108, 102, 199, 114, 103));
+        MessageMenuConfig.reorderNativeOptions(items, opts, icons, restored.nativeOptionOrder);
+
+        assertEquals(Arrays.asList("Copy", "Reply", "SelectUnlisted", "Forward", "Unpin"), items);
+        assertEquals(Arrays.asList(3, 8, 999, 2, 14), opts);
+        assertEquals(Arrays.asList(103, 108, 199, 102, 114), icons);
+
+        // Sort captured hidden options using same custom order
+        List<MessageMenuConfig.CapturedNativeOption> captured = new ArrayList<>(Arrays.asList(
+                new MessageMenuConfig.CapturedNativeOption(14, "Unpin"),
+                new MessageMenuConfig.CapturedNativeOption(8, "Reply"),
+                new MessageMenuConfig.CapturedNativeOption(3, "Copy")));
+        MessageMenuConfig.sortCapturedNativeOptions(captured, restored.nativeOptionOrder);
+        assertEquals(3, captured.get(0).optionId);
+        assertEquals(8, captured.get(1).optionId);
+        assertEquals(14, captured.get(2).optionId);
+    }
 }

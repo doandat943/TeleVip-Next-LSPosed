@@ -65,20 +65,26 @@ public final class PopupMenuStyler {
     }
 
     private static final class RegisteredMenu {
-        final List<Integer> canonicalTeleVipIds;
+        final Supplier<List<Integer>> canonicalTeleVipIdsSupplier;
         final int hubId;
         final Runnable preSyncCallback;
         final Supplier<String> hubSubtextSupplier;
 
         RegisteredMenu(
-                List<Integer> canonicalTeleVipIds,
+                Supplier<List<Integer>> canonicalTeleVipIdsSupplier,
                 int hubId,
                 Runnable preSyncCallback,
                 Supplier<String> hubSubtextSupplier) {
-            this.canonicalTeleVipIds = canonicalTeleVipIds;
+            this.canonicalTeleVipIdsSupplier = canonicalTeleVipIdsSupplier;
             this.hubId = hubId;
             this.preSyncCallback = preSyncCallback;
             this.hubSubtextSupplier = hubSubtextSupplier;
+        }
+
+        List<Integer> resolveCanonicalIds() {
+            if (canonicalTeleVipIdsSupplier == null) return Collections.emptyList();
+            List<Integer> list = canonicalTeleVipIdsSupplier.get();
+            return list != null ? list : Collections.emptyList();
         }
     }
 
@@ -207,17 +213,37 @@ public final class PopupMenuStyler {
             int hubId,
             Runnable preSyncCallback,
             Supplier<String> hubSubtextSupplier) {
+        final List<Integer> snapshot = canonicalTeleVipIds != null
+                ? Collections.unmodifiableList(new ArrayList<>(canonicalTeleVipIds))
+                : Collections.emptyList();
+        registerActionBarMenu(rawMenuItem, () -> snapshot, hubId, preSyncCallback, hubSubtextSupplier);
+    }
+
+    public static void registerActionBarMenu(
+            Object rawMenuItem,
+            Supplier<List<Integer>> canonicalTeleVipIdsSupplier,
+            int hubId,
+            Runnable preSyncCallback,
+            Supplier<String> hubSubtextSupplier) {
         if (rawMenuItem == null) return;
         ensureActionBarMenuItemHook();
         RegisteredMenu existing = REGISTERED_MENUS.get(rawMenuItem);
-        LinkedHashSet<Integer> mergedIds = new LinkedHashSet<>();
-        if (existing != null && existing.canonicalTeleVipIds != null) {
-            mergedIds.addAll(existing.canonicalTeleVipIds);
+        final Supplier<List<Integer>> resolvedIds;
+        if (existing != null && existing.canonicalTeleVipIdsSupplier != null && canonicalTeleVipIdsSupplier != null) {
+            final Supplier<List<Integer>> prevIds = existing.canonicalTeleVipIdsSupplier;
+            resolvedIds = () -> {
+                LinkedHashSet<Integer> merged = new LinkedHashSet<>();
+                List<Integer> prev = prevIds.get();
+                if (prev != null) merged.addAll(prev);
+                List<Integer> next = canonicalTeleVipIdsSupplier.get();
+                if (next != null) merged.addAll(next);
+                return new ArrayList<>(merged);
+            };
+        } else {
+            resolvedIds = canonicalTeleVipIdsSupplier != null
+                    ? canonicalTeleVipIdsSupplier
+                    : (existing != null ? existing.canonicalTeleVipIdsSupplier : Collections::emptyList);
         }
-        if (canonicalTeleVipIds != null) {
-            mergedIds.addAll(canonicalTeleVipIds);
-        }
-        List<Integer> canonical = Collections.unmodifiableList(new ArrayList<>(mergedIds));
         int resolvedHubId = hubId != 0 ? hubId : (existing != null ? existing.hubId : 0);
         Runnable resolvedPreSync;
         if (existing != null && existing.preSyncCallback != null && preSyncCallback != null
@@ -236,7 +262,7 @@ public final class PopupMenuStyler {
                 ? hubSubtextSupplier
                 : (existing != null ? existing.hubSubtextSupplier : null);
 
-        RegisteredMenu reg = new RegisteredMenu(canonical, resolvedHubId, resolvedPreSync, resolvedSubtext);
+        RegisteredMenu reg = new RegisteredMenu(resolvedIds, resolvedHubId, resolvedPreSync, resolvedSubtext);
         REGISTERED_MENUS.put(rawMenuItem, reg);
         if (findExistingPopupLayout(rawMenuItem) != null) {
             syncActionBarMenuPopupInternal(rawMenuItem, reg);
@@ -277,6 +303,7 @@ public final class PopupMenuStyler {
             LinearLayout container = findPopupLinearLayout(popupLayout);
             if (container == null) return;
 
+            List<Integer> canonicalIds = reg.resolveCanonicalIds();
             boolean hasTeleVipChild = false;
             boolean hasDividerChild = false;
             View hubView = null;
@@ -294,7 +321,7 @@ public final class PopupMenuStyler {
                     } else if (reg.hubId != 0 && id == reg.hubId) {
                         hasTeleVipChild = true;
                         hubView = child;
-                    } else if (reg.canonicalTeleVipIds.contains(id)) {
+                    } else if (canonicalIds.contains(id)) {
                         hasTeleVipChild = true;
                     }
                 }
@@ -327,7 +354,7 @@ public final class PopupMenuStyler {
             }
 
             PopupMenuOrdering.OrderPlan plan = PopupMenuOrdering.planOrder(
-                    entries, ID_TELEVIP_MENU_DIVIDER, reg.canonicalTeleVipIds, reg.hubId);
+                    entries, ID_TELEVIP_MENU_DIVIDER, canonicalIds, reg.hubId);
 
             if (dividerView != null) {
                 dividerView.setVisibility(plan.showDivider ? View.VISIBLE : View.GONE);

@@ -1865,12 +1865,10 @@ public class Keys {
     public static final String MenuHubPinned = "MenuHubPinned";
     public static final String MenuHubInlinePinHint = "MenuHubInlinePinHint";
     public static final String MenuHubResetPins = "MenuHubResetPins";
-    public static final String MenuHubGroupPrivacy = "MenuHubGroupPrivacy";
-    public static final String MenuHubGroupNavigation = "MenuHubGroupNavigation";
-    public static final String MenuHubGroupTools = "MenuHubGroupTools";
-    public static final String MenuHubGroupSaveForward = "MenuHubGroupSaveForward";
-    public static final String MenuHubGroupAiFilter = "MenuHubGroupAiFilter";
-    public static final String MenuHubGroupInspect = "MenuHubGroupInspect";
+    public static final String MenuHubSectionTeleVip = "MenuHubSectionTeleVip";
+    public static final String MenuHubSourceTeleVip = "MenuHubSourceTeleVip";
+    public static final String MenuHubSourceTelegram = "MenuHubSourceTelegram";
+    public static final String MenuHubShowAction = "MenuHubShowAction";
     public static final String AiQuickPresetsLabel = "AiQuickPresetsLabel";
     public static final String AiStopped = "AiStopped";
     public static final String ConfirmSendVoicePreview = "ConfirmSendVoicePreview";

@@ -4,9 +4,13 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.magiii.televipnext.core.config.JsonConfigStore;
+import com.magiii.televipnext.features.menus.MenuHubConfig;
 import com.magiii.televipnext.language.Keys;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -14,7 +18,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Pure-Java store for hidden native Telegram message menu options and URL stripping helpers.
+ * Pure-Java store for hidden native Telegram message menu options, custom native ordering,
+ * and URL stripping helpers.
  */
 public final class MessageMenuConfig {
 
@@ -28,8 +33,9 @@ public final class MessageMenuConfig {
         }
     }
 
-    /** Verified Telegram {@code ChatActivity.OPTION_*} popup IDs that users can optionally hide. */
+    /** Verified Telegram {@code ChatActivity.OPTION_*} popup IDs that users can optionally hide or reorder. */
     public static final Map<Integer, String> CUSTOMIZABLE_NATIVE_OPTIONS;
+    public static final List<Integer> DEFAULT_NATIVE_ORDER;
     static {
         Map<Integer, String> m = new LinkedHashMap<>();
         m.put(8, "Reply");
@@ -50,6 +56,7 @@ public final class MessageMenuConfig {
         m.put(30, "Transcribe");
         m.put(32, "View in Topic");
         CUSTOMIZABLE_NATIVE_OPTIONS = Collections.unmodifiableMap(m);
+        DEFAULT_NATIVE_ORDER = Collections.unmodifiableList(new ArrayList<>(m.keySet()));
     }
 
     /** Returns the TeleVip {@link Keys} constant for a customizable native option ID, or {@code null}. */
@@ -92,10 +99,12 @@ public final class MessageMenuConfig {
 
     public static final class State {
         public final Set<Integer> hiddenNativeOptionIds = new LinkedHashSet<>();
+        public final List<Integer> nativeOptionOrder = new ArrayList<>();
 
         public State copy() {
             State c = new State();
             c.hiddenNativeOptionIds.addAll(this.hiddenNativeOptionIds);
+            c.nativeOptionOrder.addAll(this.nativeOptionOrder);
             return c;
         }
     }
@@ -105,6 +114,7 @@ public final class MessageMenuConfig {
             .copy(State::copy)
             .customParser(MessageMenuConfig::deserialize)
             .customSerializer(MessageMenuConfig::serialize)
+            .normalizer(MessageMenuConfig::normalizeState)
             .build();
 
     private MessageMenuConfig() {}
@@ -125,6 +135,23 @@ public final class MessageMenuConfig {
         return STORE;
     }
 
+    private static void normalizeState(State s) {
+        if (s == null) return;
+        s.hiddenNativeOptionIds.removeIf(id -> id == null || !CUSTOMIZABLE_NATIVE_OPTIONS.containsKey(id));
+        MenuHubConfig.normalizeOrder(
+                s.nativeOptionOrder, CUSTOMIZABLE_NATIVE_OPTIONS.keySet(), DEFAULT_NATIVE_ORDER);
+    }
+
+    public static List<Integer> getOrderedCustomizableNativeIds(State s) {
+        return MenuHubConfig.mergeOrder(s != null ? s.nativeOptionOrder : null, DEFAULT_NATIVE_ORDER);
+    }
+
+    public static boolean moveVisibleNativeOption(
+            State s, List<Integer> visibleIds, int targetId, int delta) {
+        return s != null && MenuHubConfig.moveVisibleItem(
+                s.nativeOptionOrder, DEFAULT_NATIVE_ORDER, visibleIds, targetId, delta);
+    }
+
     public static String serialize(State s) {
         if (s == null) s = new State();
         JsonObject o = new JsonObject();
@@ -133,6 +160,17 @@ public final class MessageMenuConfig {
             if (id != null) arr.add(id);
         }
         o.add("hiddenNativeOptionIds", arr);
+        if (!s.nativeOptionOrder.isEmpty()) {
+            JsonArray ordArr = new JsonArray();
+            for (Integer id : s.nativeOptionOrder) {
+                if (id != null && CUSTOMIZABLE_NATIVE_OPTIONS.containsKey(id)) {
+                    ordArr.add(id);
+                }
+            }
+            if (ordArr.size() > 0) {
+                o.add("nativeOptionOrder", ordArr);
+            }
+        }
         return o.toString();
     }
 
@@ -147,6 +185,14 @@ public final class MessageMenuConfig {
                 } catch (Throwable ignored) {}
             }
         }
+        if (o.has("nativeOptionOrder") && o.get("nativeOptionOrder").isJsonArray()) {
+            for (JsonElement el : o.getAsJsonArray("nativeOptionOrder")) {
+                try {
+                    s.nativeOptionOrder.add(el.getAsInt());
+                } catch (Throwable ignored) {}
+            }
+        }
+        normalizeState(s);
         return s;
     }
 
@@ -207,5 +253,79 @@ public final class MessageMenuConfig {
             }
         }
         return removed;
+    }
+
+    private static final class RankedNativeSlot<T> {
+        final int rank;
+        final int origIdx;
+        final T item;
+        final Integer optionId;
+        final Integer icon;
+
+        RankedNativeSlot(int rank, int origIdx, T item, Integer optionId, Integer icon) {
+            this.rank = rank;
+            this.origIdx = origIdx;
+            this.item = item;
+            this.optionId = optionId;
+            this.icon = icon;
+        }
+    }
+
+    /**
+     * Stably reorders customizable native Telegram options in-place across their original slots
+     * while leaving unlisted native options untouched in place.
+     */
+    public static <T> void reorderNativeOptions(
+            List<T> items,
+            List<Integer> options,
+            List<Integer> icons,
+            List<Integer> customOrder) {
+        if (items == null || options == null || customOrder == null || customOrder.isEmpty()) return;
+        int n = Math.min(items.size(), options.size());
+        if (n < 2) return;
+
+        Map<Integer, Integer> rankById = new HashMap<>(customOrder.size());
+        for (int i = 0; i < customOrder.size(); i++) {
+            Integer id = customOrder.get(i);
+            if (id != null) rankById.putIfAbsent(id, i);
+        }
+
+        List<Integer> slotIndices = new ArrayList<>();
+        List<RankedNativeSlot<T>> slots = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            Integer optId = options.get(i);
+            if (optId == null) continue;
+            Integer rank = rankById.get(canonicalNativeOptionId(optId));
+            if (rank != null) {
+                slotIndices.add(i);
+                Integer icon = (icons != null && i < icons.size()) ? icons.get(i) : null;
+                slots.add(new RankedNativeSlot<>(rank, i, items.get(i), optId, icon));
+            }
+        }
+        if (slots.size() < 2) return;
+
+        slots.sort(Comparator.comparingInt((RankedNativeSlot<T> a) -> a.rank).thenComparingInt(a -> a.origIdx));
+        for (int k = 0; k < slotIndices.size(); k++) {
+            int slot = slotIndices.get(k);
+            RankedNativeSlot<T> entry = slots.get(k);
+            items.set(slot, entry.item);
+            options.set(slot, entry.optionId);
+            if (icons != null && slot < icons.size() && entry.icon != null) {
+                icons.set(slot, entry.icon);
+            }
+        }
+    }
+
+    /** Stably sorts captured native options according to {@code customOrder}. */
+    public static void sortCapturedNativeOptions(
+            List<CapturedNativeOption> list, List<Integer> customOrder) {
+        if (list == null || list.size() < 2 || customOrder == null || customOrder.isEmpty()) return;
+        Map<Integer, Integer> rankById = new HashMap<>(customOrder.size());
+        for (int i = 0; i < customOrder.size(); i++) {
+            Integer id = customOrder.get(i);
+            if (id != null) rankById.putIfAbsent(id, i);
+        }
+        list.sort(Comparator.comparingInt(o ->
+                rankById.getOrDefault(canonicalNativeOptionId(o.optionId), Integer.MAX_VALUE)));
     }
 }

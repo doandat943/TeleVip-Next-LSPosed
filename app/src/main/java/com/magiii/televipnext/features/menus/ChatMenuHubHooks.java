@@ -151,7 +151,6 @@ public final class ChatMenuHubHooks {
     }
 
     private static final List<ChatMenuAction> ACTIONS;
-    private static final List<Integer> CANONICAL_CHAT_MENU_IDS;
     private static final Map<String, ChatMenuAction> ACTION_BY_ID;
     private static final Map<Integer, ChatMenuAction> ACTION_BY_MENU_ID;
 
@@ -307,17 +306,26 @@ public final class ChatMenuHubHooks {
                 ctx -> PerChatWallpaperSheet.show(ctx.chatActivityObj, ctx.account, ctx.dialogId)));
 
         ACTIONS = Collections.unmodifiableList(list);
-        List<Integer> canonicalIds = new ArrayList<>(list.size());
         Map<String, ChatMenuAction> byId = new LinkedHashMap<>();
         Map<Integer, ChatMenuAction> byMenuId = new LinkedHashMap<>();
         for (ChatMenuAction a : list) {
-            canonicalIds.add(a.menuId);
             byId.put(a.id, a);
             byMenuId.put(a.menuId, a);
         }
-        CANONICAL_CHAT_MENU_IDS = Collections.unmodifiableList(canonicalIds);
         ACTION_BY_ID = Collections.unmodifiableMap(byId);
         ACTION_BY_MENU_ID = Collections.unmodifiableMap(byMenuId);
+    }
+
+    static List<Integer> resolveOrderedChatMenuIds() {
+        List<String> ordered = MenuHubConfig.getOrderedChatIds(MenuHubConfig.load());
+        List<Integer> ids = new ArrayList<>(ordered.size());
+        for (String id : ordered) {
+            ChatMenuAction action = ACTION_BY_ID.get(id);
+            if (action != null) {
+                ids.add(action.menuId);
+            }
+        }
+        return ids;
     }
 
     private static final class LiveSubItemEntry {
@@ -423,7 +431,7 @@ public final class ChatMenuHubHooks {
                             final WeakReference<Object> chatRef = new WeakReference<>(param.thisObject);
                             PopupMenuStyler.registerActionBarMenu(
                                     rawHeader,
-                                    CANONICAL_CHAT_MENU_IDS,
+                                    ChatMenuHubHooks::resolveOrderedChatMenuIds,
                                     ID_CHAT_MENU_HUB,
                                     () -> refreshLiveSubItemsForChat(chatRef),
                                     () -> resolveHubSubtextForChat(chatRef));
@@ -461,8 +469,11 @@ public final class ChatMenuHubHooks {
     }
 
     static List<ChatMenuAction> resolveAvailableActionsForContext(ChatMenuContext ctx) {
-        List<ChatMenuAction> out = new ArrayList<>();
-        for (ChatMenuAction action : ACTIONS) {
+        List<String> orderedIds = MenuHubConfig.getOrderedChatIds(MenuHubConfig.load());
+        List<ChatMenuAction> out = new ArrayList<>(orderedIds.size());
+        for (String id : orderedIds) {
+            ChatMenuAction action = ACTION_BY_ID.get(id);
+            if (action == null) continue;
             try {
                 if (action.isAvailable.test(ctx)) {
                     out.add(action);
