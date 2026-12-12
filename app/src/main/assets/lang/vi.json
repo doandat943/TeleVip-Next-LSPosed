@@ -631,6 +631,8 @@
   "DesignAtmosphereChatBgDesc": "Phủ tuyết rơi, cánh sen, hoa đào/mai, lá phong hoặc pháo hoa của Atmosphere Pack ngay phía sau tin nhắn",
   "DesignAtmosphereIntensity": "Mật độ hiệu ứng",
   "DesignAtmosphereOff": "Tắt",
+  "DesignAtmosphereProfile": "Hiệu ứng hạt trên trang Hồ sơ",
+  "DesignAtmosphereProfileDesc": "Hiển thị hiệu ứng hạt không khí trên các trang hồ sơ Telegram",
   "DesignAtmosphereTelegramOverlay": "Áp dụng chủ đề lên Telegram",
   "DesignAtmosphereTelegramOverlayDesc": "Hiển thị họa tiết đầu trang và hiệu ứng nhẹ lên thanh tiêu đề & menu Telegram",
   "DesignAtmosphereTitleHat": "Đội Biểu Tượng Pack Lên Tiêu Đề Chat",

@@ -14,6 +14,7 @@ import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
 import com.magiii.televipnext.design.tokens.PaletteSource;
+import com.magiii.televipnext.features.ui.TelegramAtmosphereHook;
 
 import org.junit.After;
 import org.junit.Before;
@@ -249,5 +250,24 @@ public class DesignEngineTest {
                 assertTrue(ContrastGuard.contrastRatio(textColor, 0xFF141B29) >= 10.0);
             }
         }
+    }
+
+    @Test
+    public void profileAtmosphereSettingPersistsAndEvaluatesGateCleanly() {
+        DesignConfig.State def = DesignConfig.getState();
+        assertTrue(def.applyAtmosphereProfile);
+        assertFalse(TelegramAtmosphereHook.shouldShowProfileAtmosphere(def, true));
+
+        DesignConfig.setApplyAtmosphereToTelegram(true);
+        assertTrue(TelegramAtmosphereHook.shouldShowProfileAtmosphere(DesignConfig.getState(), true));
+        assertFalse(TelegramAtmosphereHook.shouldShowProfileAtmosphere(DesignConfig.getState(), false));
+
+        DesignConfig.setApplyAtmosphereProfile(false);
+        assertFalse(TelegramAtmosphereHook.shouldShowProfileAtmosphere(DesignConfig.getState(), true));
+
+        DesignConfig.State restored = DesignConfig.parseFromJson(DesignConfig.toJson(DesignConfig.getState()));
+        assertFalse(restored.applyAtmosphereProfile);
+        assertTrue(restored.copy().applyAtmosphereToTelegram);
+        assertFalse(restored.copy().applyAtmosphereProfile);
     }
 }

@@ -58,6 +58,8 @@ public final class DesignConfig {
         public boolean applyAtmosphereTitleHat = true;
         /** Project active Atmosphere pack's falling particles onto Telegram's chat wallpaper background. */
         public boolean applyAtmosphereChatBg = true;
+        /** Project active Atmosphere pack's particles onto Telegram profile screens. */
+        public boolean applyAtmosphereProfile = true;
         /** Pure #000000 AMOLED Black surface override for Telegram Night/Dark themes. */
         public boolean amoledBlackTelegram = false;
         /** Master opt-in: project TeleVip's active Surface Material & Color Palette onto Telegram's native UI. */
@@ -95,6 +97,7 @@ public final class DesignConfig {
             c.applyAtmosphereToTelegram = applyAtmosphereToTelegram;
             c.applyAtmosphereTitleHat = applyAtmosphereTitleHat;
             c.applyAtmosphereChatBg = applyAtmosphereChatBg;
+            c.applyAtmosphereProfile = applyAtmosphereProfile;
             c.amoledBlackTelegram = amoledBlackTelegram;
             c.applyThemeToTelegram = applyThemeToTelegram;
             c.telegramThemeAccents = telegramThemeAccents;
@@ -303,6 +306,10 @@ public final class DesignConfig {
 
     public static void setApplyAtmosphereChatBg(boolean enabled) {
         update(s -> s.applyAtmosphereChatBg = enabled);
+    }
+
+    public static void setApplyAtmosphereProfile(boolean enabled) {
+        update(s -> s.applyAtmosphereProfile = enabled);
     }
 
     public static void setAmoledBlackTelegram(boolean enabled) {

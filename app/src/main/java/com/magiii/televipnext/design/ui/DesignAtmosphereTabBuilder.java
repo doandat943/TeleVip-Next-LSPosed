@@ -275,6 +275,15 @@ final class DesignAtmosphereTabBuilder {
                 onDesignChanged,
                 true);
 
+        UiSheetComponents.addToggleRow(
+                activity, p, null, rtl, tgSubGroup,
+                Translator.get(Keys.DesignAtmosphereProfile),
+                Translator.get(Keys.DesignAtmosphereProfileDesc),
+                () -> DesignConfig.getState().applyAtmosphereProfile,
+                DesignConfig::setApplyAtmosphereProfile,
+                onDesignChanged,
+                true);
+
         tgSubGroup.setAlpha(cfg.applyAtmosphereToTelegram ? 1f : 0.45f);
         DesignStudioWidgets.setGroupInteractive(tgSubGroup, cfg.applyAtmosphereToTelegram);
         tgCard.addView(tgSubGroup, UiSheetComponents.matchWrap());

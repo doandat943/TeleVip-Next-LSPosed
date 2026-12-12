@@ -1688,6 +1688,8 @@ public class Keys {
     public static final String DesignAtmosphereTitleHatDesc = "DesignAtmosphereTitleHatDesc";
     public static final String DesignAtmosphereChatBg = "DesignAtmosphereChatBg";
     public static final String DesignAtmosphereChatBgDesc = "DesignAtmosphereChatBgDesc";
+    public static final String DesignAtmosphereProfile = "DesignAtmosphereProfile";
+    public static final String DesignAtmosphereProfileDesc = "DesignAtmosphereProfileDesc";
     public static final String DesignAmoledBlack = "DesignAmoledBlack";
     public static final String DesignAmoledBlackDesc = "DesignAmoledBlackDesc";
     public static final String HidePremiumClutter = "HidePremiumClutter";

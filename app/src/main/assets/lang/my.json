@@ -631,6 +631,8 @@
   "DesignAtmosphereChatBgDesc": "Project the active Atmosphere Pack's snow, petals, lanterns or fireworks behind chat messages",
   "DesignAtmosphereIntensity": "Particle Intensity",
   "DesignAtmosphereOff": "Off",
+  "DesignAtmosphereProfile": "Profile Screen Particles",
+  "DesignAtmosphereProfileDesc": "Project active Atmosphere particles across Telegram profile pages",
   "DesignAtmosphereTelegramOverlay": "Apply Atmosphere to Telegram",
   "DesignAtmosphereTelegramOverlayDesc": "Project subtle header decor and particles onto Telegram's main header and drawer",
   "DesignAtmosphereTitleHat": "Perch Pack Emblem on Chat List Title",

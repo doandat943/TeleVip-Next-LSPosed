@@ -70,12 +70,15 @@ public final class TelegramAtmosphereHook {
     private static final String TAG_TITLE_HAT_OVERLAY = "televipnext_tg_atmosphere_title_hat";
     private static final String TAG_CHAT_WALLPAPER_MOOD = "televipnext_tg_wallpaper_mood";
     private static final String TAG_CHAT_BG_OVERLAY = "televipnext_tg_atmosphere_chat_bg";
+    private static final String TAG_PROFILE_OVERLAY = "televipnext_tg_atmosphere_profile";
     private static final String TAG_DRAWER_OVERLAY = "televipnext_tg_atmosphere_drawer";
 
     private static volatile Handler mainHandler;
     private static final Map<Object, WeakReference<ViewGroup>> ACTIVE_DIALOGS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, WeakReference<ViewGroup>> ACTIVE_CHATS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, WeakReference<ViewGroup>> ACTIVE_PROFILES =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Activity, Boolean> ACTIVE_LAUNCHERS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -96,6 +99,7 @@ public final class TelegramAtmosphereHook {
             DesignConfig.addListener(TelegramAtmosphereHook::refreshAll);
             installDialogsHooks();
             installChatActivityHooks();
+            installProfileActivityHooks();
             installLaunchActivityDrawerHook();
             TelegramThemeEngine.init();
         } catch (Throwable t) {
@@ -155,6 +159,17 @@ public final class TelegramAtmosphereHook {
                 if (e.getKey() != null) {
                     ViewGroup cached = e.getValue() != null ? e.getValue().get() : null;
                     syncChatBackgroundOverlay(e.getKey(), cached);
+                }
+            }
+
+            List<Map.Entry<Object, WeakReference<ViewGroup>>> profiles;
+            synchronized (ACTIVE_PROFILES) {
+                profiles = new ArrayList<>(ACTIVE_PROFILES.entrySet());
+            }
+            for (Map.Entry<Object, WeakReference<ViewGroup>> e : profiles) {
+                if (e.getKey() != null) {
+                    ViewGroup cached = e.getValue() != null ? e.getValue().get() : null;
+                    syncProfileOverlay(e.getKey(), cached);
                 }
             }
 
@@ -239,6 +254,83 @@ public final class TelegramAtmosphereHook {
                 }
             });
         }
+    }
+
+    public static boolean shouldShowProfileAtmosphere(DesignConfig.State cfg, boolean packActive) {
+        return cfg != null && cfg.applyAtmosphereToTelegram && cfg.applyAtmosphereProfile && packActive;
+    }
+
+    private static void installProfileActivityHooks() {
+        final Class<?> profileCls = ClassLoad.getClass(ClassNames.PROFILE_ACTIVITY, Utils.classLoader, false);
+        if (profileCls == null) return;
+
+        Method createView = MappedReflect.resolveMethod(profileCls, "ProfileActivity", "createView", Context.class);
+        if (createView != null) {
+            HMethod.hookMethod(createView, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (param.thisObject == null) return;
+                    final Object profile = param.thisObject;
+                    final ViewGroup returned = param.getResult() instanceof ViewGroup
+                            ? (ViewGroup) param.getResult() : null;
+                    ACTIVE_PROFILES.put(profile, returned != null ? new WeakReference<>(returned) : null);
+                    syncProfileOverlay(profile, returned);
+                    if (returned != null) {
+                        returned.post(() -> syncProfileOverlay(profile, returned));
+                    }
+                }
+            });
+        }
+
+        Method onResume = MappedReflect.resolveMethod(profileCls, MappingKeys.OWNER_BASE_FRAGMENT, MappingKeys.METHOD_ON_RESUME);
+        if (onResume != null) {
+            HMethod.hookMethod(onResume, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (param.thisObject == null || !profileCls.isInstance(param.thisObject)) return;
+                    WeakReference<ViewGroup> prev = ACTIVE_PROFILES.get(param.thisObject);
+                    ViewGroup cached = prev != null ? prev.get() : null;
+                    if (!ACTIVE_PROFILES.containsKey(param.thisObject)) {
+                        ACTIVE_PROFILES.put(param.thisObject, prev);
+                    }
+                    syncProfileOverlay(param.thisObject, cached);
+                }
+            });
+        }
+    }
+
+    private static void syncProfileOverlay(Object profileActivity, ViewGroup fallbackView) {
+        try {
+            ViewGroup contentView = resolveFragmentView(profileActivity, fallbackView);
+            if (contentView == null) return;
+
+            View existing = contentView.findViewWithTag(TAG_PROFILE_OVERLAY);
+            DesignConfig.State cfg = DesignConfig.getState();
+            AtmospherePack pack = AtmosphereEngine.resolveActivePack();
+            boolean show = shouldShowProfileAtmosphere(cfg, pack.isActive());
+            if (!show) {
+                if (existing != null) existing.setVisibility(View.GONE);
+                return;
+            }
+
+            float densityVal = AtmosphereEngine.resolveEffectiveParticleDensity(cfg, pack) * 0.75f;
+            ParticleOverlayView particles;
+            if (existing instanceof ParticleOverlayView) {
+                particles = (ParticleOverlayView) existing;
+                particles.setVisibility(View.VISIBLE);
+            } else {
+                particles = new ParticleOverlayView(contentView.getContext());
+                particles.setTag(TAG_PROFILE_OVERLAY);
+                particles.setClickable(false);
+                particles.setFocusable(false);
+                particles.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                particles.setAlpha(0.85f);
+                contentView.addView(particles, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+            particles.configure(pack, Theme.isLight(), densityVal);
+            particles.bringToFront();
+        } catch (Throwable ignored) {}
     }
 
     private static void installLaunchActivityDrawerHook() {
