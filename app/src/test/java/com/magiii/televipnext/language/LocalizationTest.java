@@ -141,6 +141,58 @@ public class LocalizationTest {
     }
 
     @Test
+    public void mediaManagementMenuUsesTranslatedLabelsInEveryLanguage() throws Exception {
+        File dir = resolveLangDir();
+        JsonObject english = readJson(new File(dir, "en.json"));
+        String[] keys = {
+                Keys.MediaForwardUnverified, Keys.MediaForwardInterrupted,
+                Keys.MediaUiSelectAllHint, Keys.MediaUiJumpBookmark,
+                Keys.MediaBookmarkPhotoOnly, Keys.MediaBookmarkNotLoaded,
+                Keys.MediaUiBookmarkAdded, Keys.MediaUiBookmarkRemoved,
+                Keys.MediaSelectRange, Keys.MediaBookmarkSelected,
+                Keys.MediaBulkForwardPending, Keys.MediaEndpointNotLoaded,
+                Keys.MediaLoadedSelected, Keys.MediaNoLoaded,
+                Keys.MediaOperationFailed
+        };
+        for (String code : Translator.SUPPORTED_LANGS) {
+            if (Translator.LANG_AUTO.equals(code) || "en".equals(code)) continue;
+            JsonObject translated = readJson(new File(dir, code + ".json"));
+            for (String key : keys) {
+                assertFalse(code + " still uses English media-menu label: " + key,
+                        english.get(key).getAsString().equals(
+                                translated.get(key).getAsString()));
+            }
+        }
+    }
+
+    @Test
+    public void mediaManagementSettingsHaveActualTranslationsInEverySupportedLanguage() throws Exception {
+        File dir = resolveLangDir();
+        JsonObject english = readJson(new File(dir, "en.json"));
+        String englishTitle = english.get(Keys.MediaManagement).getAsString();
+        String englishDescription = english.get(Keys.MediaManagementDesc).getAsString();
+        File[] files = dir.listFiles((ignored, name) -> name.endsWith(".json"));
+        assertTrue("No language assets found", files != null && files.length > 0);
+        for (File file : files) {
+            JsonObject translated = readJson(file);
+            assertTrue(file.getName() + " missing media management title",
+                    translated.has(Keys.MediaManagement));
+            assertTrue(file.getName() + " missing media management description",
+                    translated.has(Keys.MediaManagementDesc));
+            String title = translated.get(Keys.MediaManagement).getAsString();
+            String description = translated.get(Keys.MediaManagementDesc).getAsString();
+            assertFalse(file.getName() + " blank title", title.trim().isEmpty());
+            assertFalse(file.getName() + " blank description", description.trim().isEmpty());
+            if (!"en.json".equals(file.getName())) {
+                assertFalse(file.getName() + " title still uses English fallback",
+                        englishTitle.equals(title));
+                assertFalse(file.getName() + " description still uses English fallback",
+                        englishDescription.equals(description));
+            }
+        }
+    }
+
+    @Test
     public void normalizeLangCodeDisplayNamesAndRtlSupportAllLanguages() {
         assertTrue(Translator.SUPPORTED_LANGS.length >= 7);
         Set<String> supportedSet = new HashSet<>();

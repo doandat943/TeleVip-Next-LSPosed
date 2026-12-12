@@ -46,6 +46,7 @@ import com.magiii.televipnext.features.messages.SaveEditsHistory;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
 import com.magiii.televipnext.features.media.SecretMediaSave;
 import com.magiii.televipnext.features.media.ShowMediaFileSize;
+import com.magiii.televipnext.features.media.management.MediaManagementFeature;
 import com.magiii.televipnext.features.other.TelePremium;
 import com.magiii.televipnext.features.media.VoiceToMusicHook;
 import com.magiii.televipnext.features.messages.ForwardedMessageDate;
@@ -123,6 +124,7 @@ public class ConfigManager {
     public static ConfigItem enableSavingStories;
     public static ConfigItem enableVoiceMessageSaving;
     public static ConfigItem showMediaFileSize;
+    public static ConfigItem mediaManagement;
 
     //UI
     public static ConfigItem ui;
@@ -326,6 +328,14 @@ public class ConfigManager {
 
         showMediaFileSize = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ShowMediaFileSize, MediaFileSizeConfig.isEnabled(), ShowMediaFileSize::init));
         items.add(showMediaFileSize);
+
+        mediaManagement = null;
+        if (MediaManagementFeature.supportsPackage(Utils.pkgName)) {
+            mediaManagement = bindNative(new ConfigItem(ConfigItem.SWITCH,
+                    Keys.MediaManagement, true, ConfigPreferences.getBoolean(Keys.MediaManagement),
+                    MediaManagementFeature::init));
+            items.add(mediaManagement);
+        }
 
         items.add(shadows);
 
@@ -925,6 +935,9 @@ public class ConfigManager {
                 ShowMediaFileSize.init();
             }
             ForwardAsCopyHelper.init();
+            if (mediaManagement != null && mediaManagement.isEnable()) {
+                MediaManagementFeature.init();
+            }
         } catch (Throwable e) {
             Logger.e(e);
         }

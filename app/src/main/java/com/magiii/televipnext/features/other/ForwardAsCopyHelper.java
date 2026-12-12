@@ -11,6 +11,7 @@ import com.magiii.televipnext.Class.ClassLoad;
 import com.magiii.televipnext.Class.ClassNames;
 import com.magiii.televipnext.Clients.ClientManager;
 import com.magiii.televipnext.Configs.ConfigManager;
+import com.magiii.televipnext.features.media.management.MediaManagementFeature;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
@@ -109,6 +110,10 @@ public class ForwardAsCopyHelper {
                     if (Boolean.TRUE.equals(BYPASS_INTERCEPT.get())) {
                         return;
                     }
+                    if (MediaManagementFeature.interceptForward(
+                            param, ForwardAsCopyHelper::resolveAccount,
+                            ForwardAsCopyHelper::isRestrictedMessage,
+                            ForwardAsCopyHelper::showToast)) return;
                     boolean removeSaving = ConfigManager.removesContentSaving != null
                             && ConfigManager.removesContentSaving.isEnable();
                     CopyAttributionFormatter.Config attrConfig = CopyAttributionConfig.load();
@@ -667,10 +672,13 @@ public class ForwardAsCopyHelper {
             activePickerBatch = batch;
         }
 
-        int totalCount = restrictedMsgs.size() + normalMsgs.size();
+        int totalCount = MediaManagementFeature.forwardPickerCount(
+                restrictedMsgs.size() + normalMsgs.size());
+        boolean canNativeForAnyBatch = MediaManagementFeature.forwardPickerAllowsNative(
+                allowNative);
         boolean shown = ForwardModePickerSheet.show(
                 totalCount,
-                allowNative,
+                canNativeForAnyBatch,
                 choice -> dispatchBatch(batch, choice),
                 () -> {
                     if (activePickerBatch == batch) {

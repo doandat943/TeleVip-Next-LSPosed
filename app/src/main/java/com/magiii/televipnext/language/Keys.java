@@ -1,6 +1,24 @@
 package com.magiii.televipnext.language;
 
 public class Keys {
+    public static final String MediaManagement = "MediaManagement";
+    public static final String MediaManagementDesc = "MediaManagementDesc";
+    public static final String MediaForwardUnverified = "MediaForwardUnverified";
+    public static final String MediaForwardInterrupted = "MediaForwardInterrupted";
+    public static final String MediaUiSelectAllHint = "MediaUiSelectAllHint";
+    public static final String MediaUiJumpBookmark = "MediaUiJumpBookmark";
+    public static final String MediaBookmarkPhotoOnly = "MediaBookmarkPhotoOnly";
+    public static final String MediaBookmarkNotLoaded = "MediaBookmarkNotLoaded";
+    public static final String MediaUiBookmarkAdded = "MediaUiBookmarkAdded";
+    public static final String MediaUiBookmarkRemoved = "MediaUiBookmarkRemoved";
+    public static final String MediaSelectRange = "MediaSelectRange";
+    public static final String MediaBookmarkSelected = "MediaBookmarkSelected";
+    public static final String MediaBulkForwardPending = "MediaBulkForwardPending";
+    public static final String MediaNoLoaded = "MediaNoLoaded";
+    public static final String MediaLoadedSelected = "MediaLoadedSelected";
+    public static final String MediaEndpointNotLoaded = "MediaEndpointNotLoaded";
+    public static final String MediaOperationFailed = "MediaOperationFailed";
+
 
     public static final String ToTheBeginning = "ToTheBeginning";
     public static final String ToTheMessage = "ToTheMessage";

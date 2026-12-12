@@ -604,6 +604,12 @@ public class DexScanner {
         return null;
     }
 
+    public List<String> getClassDescriptors() {
+        List<String> result = new ArrayList<>();
+        for (DexPart part : parts) result.addAll(part.classDefMap.keySet());
+        return result;
+    }
+
     public List<FieldInfo> getFields(String classDesc) {
         for (DexPart part : parts) {
             Integer idx = part.classDefMap.get(classDesc);
@@ -1216,6 +1222,111 @@ public class DexScanner {
             k += insnWidth(part.buf, insnsOff, k, insnsSize);
         }
         return null;
+    }
+
+    public FieldInfo findInstanceFieldReadAfterString(
+            String classDesc, String methodName, String[] params,
+            String anchor, String targetOwner, String typeDesc, int maxCodeUnits) {
+        MethodInfo method = findCodeMethod(classDesc, methodName, params);
+        if (method == null || anchor == null || maxCodeUnits <= 0) return null;
+        DexPart part = method.dex;
+        int strIdx = part.findStringIndex(anchor);
+        if (strIdx < 0) return null;
+        int size = validInsnsSize(part, method.codeOff);
+        int offset = method.codeOff + 16;
+        int until = -1;
+        FieldInfo found = null;
+        for (int k = 0; k < size;) {
+            int op = part.buf.getShort(offset + k * 2) & 0xFF;
+            int constant = readConstStringIdx(part, offset, k, size, op);
+            if (constant >= 0) {
+                until = constant == strIdx ? k + maxCodeUnits : -1;
+            } else if (until >= k && op >= 0x52 && op <= 0x58 && k + 1 < size) {
+                FieldInfo candidate = dexField(part,
+                        part.buf.getShort(offset + (k + 1) * 2) & 0xFFFF, false);
+                if (candidate != null && candidate.ownerDesc.equals(targetOwner)
+                        && candidate.typeDesc.equals(typeDesc)) {
+                    if (found != null && !found.name.equals(candidate.name)) return null;
+                    found = candidate;
+                    until = -1;
+                }
+            }
+            k += insnWidth(part.buf, offset, k, size);
+        }
+        return found;
+    }
+
+    public FieldInfo findInstanceFieldWrittenBeforeString(
+            String classDesc, String methodName, String[] params,
+            String anchor, String targetOwner, String typeDesc, int maxCodeUnits) {
+        MethodInfo method = findCodeMethod(classDesc, methodName, params);
+        if (method == null || anchor == null || maxCodeUnits <= 0) return null;
+        DexPart part = method.dex;
+        int strIdx = part.findStringIndex(anchor);
+        if (strIdx < 0) return null;
+        int size = validInsnsSize(part, method.codeOff);
+        int offset = method.codeOff + 16;
+        FieldInfo recent = null;
+        int recentAt = -1;
+        FieldInfo found = null;
+        for (int k = 0; k < size;) {
+            int op = part.buf.getShort(offset + k * 2) & 0xFF;
+            if (op >= 0x59 && op <= 0x5f && k + 1 < size) {
+                FieldInfo candidate = dexField(part,
+                        part.buf.getShort(offset + (k + 1) * 2) & 0xFFFF, false);
+                if (candidate != null && candidate.ownerDesc.equals(targetOwner)
+                        && candidate.typeDesc.equals(typeDesc)) {
+                    recent = candidate;
+                    recentAt = k;
+                }
+            }
+            if (readConstStringIdx(part, offset, k, size, op) == strIdx
+                    && recent != null && k - recentAt <= maxCodeUnits) {
+                if (found != null && !found.name.equals(recent.name)) return null;
+                found = recent;
+            }
+            k += insnWidth(part.buf, offset, k, size);
+        }
+        return found;
+    }
+
+    public FieldInfo findInstanceFieldWrittenAfterConstInt(
+            String classDesc, String methodName, String[] params,
+            int anchor, String targetOwner, String typeDesc, int maxCodeUnits) {
+        MethodInfo method = findCodeMethod(classDesc, methodName, params);
+        if (method == null || maxCodeUnits <= 0) return null;
+        DexPart part = method.dex;
+        int size = validInsnsSize(part, method.codeOff);
+        int offset = method.codeOff + 16;
+        int until = -1;
+        FieldInfo found = null;
+        for (int k = 0; k < size;) {
+            int unit = part.buf.getShort(offset + k * 2) & 0xFFFF;
+            int op = unit & 0xFF;
+            if (matchesConstIntAt(part, offset, k, size, unit, op, anchor)) {
+                until = k + maxCodeUnits;
+            } else if (until >= k && op >= 0x59 && op <= 0x5f && k + 1 < size) {
+                FieldInfo candidate = dexField(part,
+                        part.buf.getShort(offset + (k + 1) * 2) & 0xFFFF, false);
+                if (candidate != null && candidate.ownerDesc.equals(targetOwner)
+                        && candidate.typeDesc.equals(typeDesc)) {
+                    if (found != null && !found.name.equals(candidate.name)) return null;
+                    found = candidate;
+                    until = -1;
+                }
+            }
+            k += insnWidth(part.buf, offset, k, size);
+        }
+        return found;
+    }
+
+    private static FieldInfo dexField(DexPart part, int index, boolean staticField) {
+        if (index < 0 || index >= part.fieldSz) return null;
+        int base = part.fieldOff + index * 8;
+        return new FieldInfo(staticField,
+                part.getString(part.buf.getInt(base + 4)),
+                part.getType(part.buf.getShort(base + 2) & 0xFFFF),
+                part.getType(part.buf.getShort(base) & 0xFFFF));
     }
 
     private static int validInsnsSize(DexPart part, int codeOff) {
