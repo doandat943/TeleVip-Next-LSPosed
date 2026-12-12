@@ -101,6 +101,7 @@ public class TelePremium {
     public static void init() {
         ensureUserConfigHookInstalled();
         StoryPostingPremiumGuard.init();
+        LocalPremiumServerGuard.init();
         if (forkPremiumHookInstalled) return;
         try {
             if (ClientManager.is(ClientManager.Client.iMe) || ClientManager.is(ClientManager.Client.iMeWeb)) {

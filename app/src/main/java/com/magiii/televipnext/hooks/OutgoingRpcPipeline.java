@@ -39,6 +39,7 @@ public final class OutgoingRpcPipeline {
     public static final int PRIORITY_VOICE_STT = 320;
     public static final int PRIORITY_CHAT_UX = 400;
     public static final int PRIORITY_STORY_GUARD = 410;
+    public static final int PRIORITY_LOCAL_PREMIUM_GUARD = 415;
     public static final int PRIORITY_FOLDER_ORDER = 420;
     public static final int PRIORITY_SAVE_EDITS = 500;
     public static final int PRIORITY_OUTGOING_READ_TIME = 510;

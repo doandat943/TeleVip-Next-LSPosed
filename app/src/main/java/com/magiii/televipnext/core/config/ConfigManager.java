@@ -54,6 +54,7 @@ import com.magiii.televipnext.features.system.DisableAppLogging;
 import com.magiii.televipnext.features.system.FixTLError;
 import com.magiii.televipnext.features.messages.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.system.HideUpdateApp;
+import com.magiii.televipnext.features.system.LocalPremiumServerGuard;
 import com.magiii.televipnext.features.chats.LocalFolderOrder;
 import com.magiii.televipnext.features.chats.LocalPinnedChats;
 import com.magiii.televipnext.features.media.RemovesContentSaving;
@@ -210,6 +211,7 @@ public class ConfigManager {
 
     // Tab 3 — Tools: Telegram Premium
     public static ConfigItem localPremiumStatus;
+    public static ConfigItem localPremiumServerGuard;
     public static ConfigItem customDefaultFolder;
     public static ConfigItem unlimitedPinnedChats;
 
@@ -589,6 +591,13 @@ public class ConfigManager {
         localPremiumStatus = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.LocalPremiumStatus,
                 ConfigPreferences.getBoolean(Keys.LocalPremiumStatus), TelePremium::init));
         built.add(localPremiumStatus);
+
+        if (!ConfigPreferences.contains(Keys.LocalPremiumServerGuard)) {
+            ConfigPreferences.putBoolean(Keys.LocalPremiumServerGuard, true);
+        }
+        localPremiumServerGuard = new ConfigItem(ConfigItem.SWITCH, Keys.LocalPremiumServerGuard,
+                ConfigPreferences.getBoolean(Keys.LocalPremiumServerGuard), LocalPremiumServerGuard::init);
+        built.add(localPremiumServerGuard);
 
         customDefaultFolder = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.CustomDefaultFolder,
                 ConfigPreferences.getBoolean(Keys.CustomDefaultFolder), LocalFolderOrder::init));

@@ -1,0 +1,64 @@
+package com.magiii.televipnext.features.system;
+
+import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+public class LocalPremiumServerGuardTest {
+
+    @Test
+    public void normalizesTlClassNamesAcrossR8AndLegacyPackages() {
+        assertEquals("TL_account_updateEmojiStatus",
+                LocalPremiumServerGuard.normalizeTlTypeName(
+                        "org.telegram.tgnet.tl.TL_account$updateEmojiStatus"));
+        assertEquals("TL_messages_toggleDialogFilterTags",
+                LocalPremiumServerGuard.normalizeTlTypeName(
+                        "org.telegram.tgnet.TLRPC$TL_messages_toggleDialogFilterTags"));
+        assertEquals("TL_channels_updateColor",
+                LocalPremiumServerGuard.normalizeTlTypeName(
+                        "org.telegram.tgnet.TLRPC$TL_channels_updateColor"));
+    }
+
+    @Test
+    public void identifiesPersonalServerOnlyPremiumRpcsAndSkipsChannelBoostAndStories() {
+        assertTrue(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(
+                "org.telegram.tgnet.tl.TL_account$updateEmojiStatus"));
+        assertTrue(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(
+                "org.telegram.tgnet.tl.TL_account$updateColor"));
+        assertTrue(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(
+                "org.telegram.tgnet.tl.TL_account$updatePersonalChannel"));
+        assertTrue(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(
+                "org.telegram.tgnet.TLRPC$TL_messages_toggleDialogFilterTags"));
+        assertTrue(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(
+                "org.telegram.tgnet.tl.TL_account$updateBusinessWorkHours"));
+        assertTrue(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(
+                "org.telegram.tgnet.tl.TL_account$toggleConnectedBotPaused"));
+
+        // Channel boost features & story posting must NOT be blocked here
+        assertFalse(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(
+                "org.telegram.tgnet.TLRPC$TL_channels_updateColor"));
+        assertFalse(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(
+                "org.telegram.tgnet.TLRPC$TL_channels_updateEmojiStatus"));
+        assertFalse(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(
+                "org.telegram.tgnet.tl.TL_stories$TL_stories_sendStory"));
+        assertFalse(LocalPremiumServerGuard.isServerOnlyPersonalPremiumRequest(null));
+    }
+
+    @Test
+    public void matchesAndHumanizesPremiumRejectionCodes() {
+        assertTrue(LocalPremiumServerGuard.isPremiumServerRejection("PREMIUM_ACCOUNT_REQUIRED"));
+        assertTrue(LocalPremiumServerGuard.isPremiumServerRejection("USER_PREMIUM_REQUIRED"));
+        assertTrue(LocalPremiumServerGuard.isPremiumServerRejection("DIALOG_FILTERS_TOO_MUCH"));
+        assertTrue(LocalPremiumServerGuard.isPremiumServerRejection("PINNED_DIALOGS_TOO_MUCH"));
+        assertTrue(LocalPremiumServerGuard.isPremiumServerRejection("STORY_CAPTION_TOO_LONG"));
+        assertFalse(LocalPremiumServerGuard.isPremiumServerRejection("FLOOD_WAIT_30"));
+        assertFalse(LocalPremiumServerGuard.isPremiumServerRejection(""));
+        assertFalse(LocalPremiumServerGuard.isPremiumServerRejection(null));
+
+        assertEquals("PREMIUM_ACCOUNT_REQUIRED", LocalPremiumServerGuard.humanizePremiumError(null));
+        assertEquals("DIALOG_FILTERS_TOO_MUCH",
+                LocalPremiumServerGuard.humanizePremiumError(" DIALOG_FILTERS_TOO_MUCH "));
+    }
+}

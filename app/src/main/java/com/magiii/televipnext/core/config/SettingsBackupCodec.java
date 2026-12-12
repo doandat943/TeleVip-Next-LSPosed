@@ -234,6 +234,7 @@ public final class SettingsBackupCodec {
         // Premium toggles, Copy Attribution, Updates & Experimental
         // (LocalPinnedDialogIds_* and LocalAllChatsIndex_* are strictly excluded -> Vault)
         allow(Keys.LocalPremiumStatus, ValueType.BOOLEAN, CAT_OTHER);
+        allow(Keys.LocalPremiumServerGuard, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.CustomDefaultFolder, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.UnlimitedPinnedChats, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.RemovesContentSaving, ValueType.BOOLEAN, CAT_OTHER);
