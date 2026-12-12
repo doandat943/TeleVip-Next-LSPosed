@@ -9,28 +9,6 @@ import static org.junit.Assert.assertTrue;
 public class Wave3FeaturesTest {
 
     @Test
-    public void muteBarLabel_classifiesMultilingualLabelsSafely() {
-        assertTrue(ChatMuteGuardHooks.isMuteBarLabel("Mute"));
-        assertTrue(ChatMuteGuardHooks.isMuteBarLabel("\uFFFC Mute"));
-        assertTrue(ChatMuteGuardHooks.isMuteBarLabel("UNMUTE"));
-        assertTrue(ChatMuteGuardHooks.isMuteBarLabel("Tắt tiếng"));
-        assertTrue(ChatMuteGuardHooks.isMuteBarLabel("\uFFFC Tắt tiếng"));
-        assertTrue(ChatMuteGuardHooks.isMuteBarLabel("静音"));
-        assertTrue(ChatMuteGuardHooks.isMuteBarLabel("Выключить звук"));
-        assertFalse(ChatMuteGuardHooks.isMuteBarLabel("Join Channel"));
-        assertFalse(ChatMuteGuardHooks.isMuteBarLabel("\uFFFC Join Channel"));
-        assertFalse(ChatMuteGuardHooks.isMuteBarLabel("Start"));
-        assertFalse(ChatMuteGuardHooks.isMuteBarLabel("Unblock"));
-
-        assertTrue(ChatMuteGuardHooks.matchesLocalizedMuteLabel(
-                "\uFFFC Tắt thông báo", "Tắt thông báo", "Bật thông báo"));
-        assertTrue(ChatMuteGuardHooks.matchesLocalizedMuteLabel(
-                "Silenciar", "Silenciar", "Ativar som"));
-        assertFalse(ChatMuteGuardHooks.matchesLocalizedMuteLabel(
-                "Discuss", "Mute", "Unmute"));
-    }
-
-    @Test
     public void autoReply_enforcesSafetyGuardsAndCooldown() {
         AutoReplyConfig.State s = new AutoReplyConfig.State();
         s.enabled = true;

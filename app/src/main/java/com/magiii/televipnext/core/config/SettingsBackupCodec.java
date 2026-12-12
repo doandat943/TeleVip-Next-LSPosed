@@ -149,7 +149,6 @@ public final class SettingsBackupCodec {
         allow(Keys.ChatUxPack, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.ChatUxPackData, ValueType.STRING, CAT_MESSAGES);
         allow(Keys.LockMuteToggle, ValueType.BOOLEAN, CAT_MESSAGES);
-        allow(Keys.HideBottomMuteBar, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.CustomMessageTimeFormat, ValueType.BOOLEAN, CAT_MESSAGES);
         allow(Keys.MessageTimeFormatData, ValueType.STRING, CAT_MESSAGES);
         allow(Keys.VaultUnlimitedStorage, ValueType.BOOLEAN, CAT_MESSAGES);

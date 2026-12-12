@@ -1392,7 +1392,6 @@ public class Keys {
     public static final String LockMuteToggle = "LockMuteToggle";
     public static final String LockMuteConfirmMsg = "LockMuteConfirmMsg";
     public static final String LockMuteConfirmGeneric = "LockMuteConfirmGeneric";
-    public static final String HideBottomMuteBar = "HideBottomMuteBar";
     public static final String AutoReply = "AutoReply";
     public static final String AutoReplyDesc = "AutoReplyDesc";
     public static final String AutoReplyData = "AutoReplyData";

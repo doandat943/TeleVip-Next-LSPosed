@@ -1055,8 +1055,6 @@
   "HiddenChatsWrongPin": "Неверный PIN-код",
   "HideBottomBarTabs": "Нижняя панель навигации",
   "HideBottomBarTabsDesc": "Настройка или скрытие вкладок нижней панели (Контакты/Новости, Настройки/Звонки, Профиль)",
-  "HideBottomMuteBar": "Скрыть нижнюю панель звука",
-  "HideBottomMuteBarDesc": "Скрыть кнопку «Выкл./Вкл. звук» внизу каналов и групп",
   "HideBottomTabContacts": "Контакты",
   "HideBottomTabProfile": "Профиль",
   "HideBottomTabSettingsCalls": "Настройки / Звонки",

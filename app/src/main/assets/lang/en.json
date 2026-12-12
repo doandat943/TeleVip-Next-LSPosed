@@ -1055,8 +1055,6 @@
   "HiddenChatsWrongPin": "Incorrect PIN",
   "HideBottomBarTabs": "Bottom Navigation Bar",
   "HideBottomBarTabsDesc": "Customize or hide bottom navigation tabs (Contacts/News, Settings/Calls, Profile)",
-  "HideBottomMuteBar": "Hide Bottom Mute Bar",
-  "HideBottomMuteBarDesc": "Hide the Mute / Unmute bar at the bottom of channels and groups",
   "HideBottomTabContacts": "Contacts",
   "HideBottomTabProfile": "Profile",
   "HideBottomTabSettingsCalls": "Settings / Calls",

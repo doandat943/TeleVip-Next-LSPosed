@@ -157,7 +157,6 @@ public class ConfigManager {
     public static ConfigItem notificationGuard;
     public static ConfigItem chatUxPack;
     public static ConfigItem lockMuteToggle;
-    public static ConfigItem hideBottomMuteBar;
     public static ConfigItem revealSpoilers;
 
     // Tab 1 — Chats: Media & Saving
@@ -456,9 +455,6 @@ public class ConfigManager {
 
         notificationGuard = new ConfigItem(ConfigItem.TEXT, Keys.NotificationGuard, NotificationGuardConfig.isEnabled(), NotificationGuardHooks::init);
         built.add(notificationGuard);
-
-        hideBottomMuteBar = new ConfigItem(ConfigItem.SWITCH, Keys.HideBottomMuteBar, ConfigPreferences.getBoolean(Keys.HideBottomMuteBar), ChatMuteGuardHooks::init);
-        built.add(hideBottomMuteBar);
 
         lockMuteToggle = new ConfigItem(ConfigItem.SWITCH, Keys.LockMuteToggle, ConfigPreferences.getBoolean(Keys.LockMuteToggle), ChatMuteGuardHooks::init);
         built.add(lockMuteToggle);

@@ -1055,8 +1055,6 @@
   "HiddenChatsWrongPin": "Incorrect PIN",
   "HideBottomBarTabs": "하단 탐색 바",
   "HideBottomBarTabsDesc": "하단 탐색 탭을 사용자 지정하거나 숨깁니다 (연락처/뉴스, 설정/통화, 프로필)",
-  "HideBottomMuteBar": "하단 음소거 바 숨기기",
-  "HideBottomMuteBarDesc": "Hide the Mute / Unmute bar at the bottom of channels and groups",
   "HideBottomTabContacts": "연락처",
   "HideBottomTabProfile": "프로필",
   "HideBottomTabSettingsCalls": "설정 / 통화",

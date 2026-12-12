@@ -1055,8 +1055,6 @@
   "HiddenChatsWrongPin": "Incorrect PIN",
   "HideBottomBarTabs": "แถบนำทางด้านล่าง",
   "HideBottomBarTabsDesc": "ปรับแต่งหรือซ่อนแท็บนำทางด้านล่าง (รายชื่อ/ข่าวสาร, การตั้งค่า/การโทร, โปรไฟล์)",
-  "HideBottomMuteBar": "ซ่อนแถบปิดเสียงด้านล่าง",
-  "HideBottomMuteBarDesc": "Hide the Mute / Unmute bar at the bottom of channels and groups",
   "HideBottomTabContacts": "รายชื่อ",
   "HideBottomTabProfile": "โปรไฟล์",
   "HideBottomTabSettingsCalls": "การตั้งค่า / โทร",

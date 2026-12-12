@@ -1055,8 +1055,6 @@
   "HiddenChatsWrongPin": "Incorrect PIN",
   "HideBottomBarTabs": "下部ナビゲーションバー",
   "HideBottomBarTabsDesc": "下部ナビゲーションタブのカスタマイズや非表示を設定します（連絡先/ニュース、設定/通話、プロフィール）",
-  "HideBottomMuteBar": "下部ミュートバーを非表示",
-  "HideBottomMuteBarDesc": "チャンネルやグループ下部のミュート／解除バーを非表示にします",
   "HideBottomTabContacts": "連絡先",
   "HideBottomTabProfile": "プロフィール",
   "HideBottomTabSettingsCalls": "設定/通話",

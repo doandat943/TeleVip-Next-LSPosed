@@ -197,7 +197,7 @@ public final class FeatureHookBootstrapper {
         if (StoragePathConfig.isEnabled()) ensureHooked("StoragePathHooks", StoragePathHooks::init);
         ensureHooked("ForwardAsCopyHelper", ForwardAsCopyHelper::init);
         if (AutoReplyConfig.isEnabled()) ensureHooked("AutoReplyHooks", AutoReplyHooks::init);
-        if (ChatMuteGuardHooks.isLockMuteEnabled() || ChatMuteGuardHooks.isHideBottomMuteBarEnabled()) {
+        if (ChatMuteGuardHooks.isLockMuteEnabled()) {
             ensureHooked("ChatMuteGuardHooks", ChatMuteGuardHooks::init);
         }
         if (SuppressLanguagePopup.isEnabled()) ensureHooked("SuppressLanguagePopup", SuppressLanguagePopup::init);

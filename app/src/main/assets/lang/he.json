@@ -1055,8 +1055,6 @@
   "HiddenChatsWrongPin": "Incorrect PIN",
   "HideBottomBarTabs": "סרגל ניווט תחתון",
   "HideBottomBarTabsDesc": "התאם אישית או הסתר לשוניות ניווט תחתונות (אנשי קשר/חדשות, הגדרות/שיחות, פרופיל)",
-  "HideBottomMuteBar": "הסתר סרגל השתקה תחתון",
-  "HideBottomMuteBarDesc": "Hide the Mute / Unmute bar at the bottom of channels and groups",
   "HideBottomTabContacts": "אנשי קשר",
   "HideBottomTabProfile": "פרופיל",
   "HideBottomTabSettingsCalls": "הגדרות / שיחות",
