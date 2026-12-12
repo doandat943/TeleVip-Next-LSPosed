@@ -8,7 +8,7 @@ import com.magiii.televipnext.language.Keys;
 /**
  * Configuration store for Chat List &amp; Navigation UX enhancements:
  * swipe/haptics guards, folder tab counters, custom main-header title/emoji,
- * long-press settings shortcut, disable pull-to-archive, hide "Your contacts on Telegram",
+ * disable pull-to-archive, hide "Your contacts on Telegram",
  * quiet contacts permission nag, styled Unicode name search, chat preview buttons, and unread pinning.
  */
 public final class ChatListUxConfig {
@@ -21,7 +21,6 @@ public final class ChatListUxConfig {
         public boolean disableChatSwipeActions = false;
         public boolean disableHapticFeedback = false;
         public boolean hideFolderTabCounters = false;
-        public boolean longPressTitleOpensSettings = true;
         public String customTitle = "";
         public String titleEmoji = "";
         // Wave 2 Chat List & Navigation UX
@@ -38,7 +37,6 @@ public final class ChatListUxConfig {
             c.disableChatSwipeActions = this.disableChatSwipeActions;
             c.disableHapticFeedback = this.disableHapticFeedback;
             c.hideFolderTabCounters = this.hideFolderTabCounters;
-            c.longPressTitleOpensSettings = this.longPressTitleOpensSettings;
             c.customTitle = sanitizeTitle(this.customTitle);
             c.titleEmoji = sanitizeEmoji(this.titleEmoji);
             c.disablePullToArchive = this.disablePullToArchive;
@@ -55,7 +53,6 @@ public final class ChatListUxConfig {
             if (disableChatSwipeActions) n++;
             if (disableHapticFeedback) n++;
             if (hideFolderTabCounters) n++;
-            if (longPressTitleOpensSettings) n++;
             if (!customTitle.isEmpty() || !titleEmoji.isEmpty()) n++;
             if (disablePullToArchive) n++;
             if (hideContactsOnTelegram) n++;
@@ -142,7 +139,6 @@ public final class ChatListUxConfig {
         o.addProperty("disableChatSwipeActions", s.disableChatSwipeActions);
         o.addProperty("disableHapticFeedback", s.disableHapticFeedback);
         o.addProperty("hideFolderTabCounters", s.hideFolderTabCounters);
-        o.addProperty("longPressTitleOpensSettings", s.longPressTitleOpensSettings);
         o.addProperty("customTitle", sanitizeTitle(s.customTitle));
         o.addProperty("titleEmoji", sanitizeEmoji(s.titleEmoji));
         o.addProperty("disablePullToArchive", s.disablePullToArchive);
@@ -162,7 +158,6 @@ public final class ChatListUxConfig {
         s.disableChatSwipeActions = JsonConfigStore.optBool(o, "disableChatSwipeActions", false);
         s.disableHapticFeedback = JsonConfigStore.optBool(o, "disableHapticFeedback", false);
         s.hideFolderTabCounters = JsonConfigStore.optBool(o, "hideFolderTabCounters", false);
-        s.longPressTitleOpensSettings = JsonConfigStore.optBool(o, "longPressTitleOpensSettings", true);
         s.customTitle = sanitizeTitle(JsonConfigStore.optString(o, "customTitle", ""));
         s.titleEmoji = sanitizeEmoji(JsonConfigStore.optString(o, "titleEmoji", ""));
         s.disablePullToArchive = JsonConfigStore.optBool(o, "disablePullToArchive", false);

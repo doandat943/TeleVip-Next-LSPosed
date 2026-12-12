@@ -355,8 +355,6 @@
   "ChatListUxHideFolderCounters": "Hide Folder Tab Unread Counters",
   "ChatListUxHideFolderCountersDesc": "Hide unread badge counts on chat folder tabs for a calmer top bar",
   "ChatListUxHint": "خصّص إيماءات قائمة المحادثات، وعدادات المجلدات، وتثبيت غير المقروء وعنوان \"Telegram\" في الشاشة الرئيسية.",
-  "ChatListUxLongPressTitle": "Long-Press Title for TeleVip Next",
-  "ChatListUxLongPressTitleDesc": "Long-press the chat list header title to open TeleVip Next Settings directly",
   "ChatListUxPinUnreadTop": "تثبيت الدردشات غير المقروءة بالأعلى",
   "ChatListUxPinUnreadTopDesc": "إبقاء الدردشات غير المقروءة غير المكتومة أسفل المثبتة مباشرة",
   "ChatListUxPreviewButtons": "Chat Preview Action Buttons",

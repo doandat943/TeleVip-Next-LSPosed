@@ -95,9 +95,6 @@ final class ChatListUxSheet {
             UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
                     Translator.get(Keys.ChatListUxPinUnreadTop), Translator.get(Keys.ChatListUxPinUnreadTopDesc),
                     () -> state.pinUnreadChatsOnTop, v -> { if (v) ensureMasterEnabled.run(); state.pinUnreadChatsOnTop = v; }, persist, true);
-            UiSheetComponents.addToggleRow(activity, p, null, rtl, togglesCard,
-                    Translator.get(Keys.ChatListUxLongPressTitle), Translator.get(Keys.ChatListUxLongPressTitleDesc),
-                    () -> state.longPressTitleOpensSettings, v -> { if (v) ensureMasterEnabled.run(); state.longPressTitleOpensSettings = v; }, persist, true);
 
             TextView titleBtn = UiSheetComponents.createActionButton(
                     activity, p, mediumTf, formatCustomTitleBtnLabel(state), UiSheetComponents.BUTTON_SECONDARY);

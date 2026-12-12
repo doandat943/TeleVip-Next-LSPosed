@@ -355,8 +355,6 @@
   "ChatListUxHideFolderCounters": "Hide Folder Tab Unread Counters",
   "ChatListUxHideFolderCountersDesc": "Hide unread badge counts on chat folder tabs for a calmer top bar",
   "ChatListUxHint": "చాట్ జాబితా సంజ్ఞలు, ఫోల్డర్ కౌంటర్లు, చదవని వాటిని పిన్ చేయడం మరియు పై \"Telegram\" శీర్షికను అనుకూలీకరించండి.",
-  "ChatListUxLongPressTitle": "Long-Press Title for TeleVip Next",
-  "ChatListUxLongPressTitleDesc": "Long-press the chat list header title to open TeleVip Next Settings directly",
   "ChatListUxPinUnreadTop": "చదవని చాట్‌లను పైకి పిన్ చేయి",
   "ChatListUxPinUnreadTopDesc": "మ్యూట్ చేయని చదవని చాట్‌లను పిన్ చేసిన వాటి క్రిందే ఉంచు",
   "ChatListUxPreviewButtons": "Chat Preview Action Buttons",

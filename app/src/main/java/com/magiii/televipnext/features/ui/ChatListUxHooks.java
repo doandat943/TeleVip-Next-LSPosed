@@ -58,7 +58,7 @@ import java.util.WeakHashMap;
  * <ul>
  *     <li>Disable Chat Swipe Actions ({@code SharedConfig#getChatSwipeAction})</li>
  *     <li>Turn off View haptic feedback</li>
- *     <li>Custom Chat List Title / Emoji + Long-Press Title Shortcut to TeleVip Settings</li>
+ *     <li>Custom Chat List Title / Emoji</li>
  *     <li>Hide Folder Tab Unread Counters</li>
  *     <li>Disable Pull-to-Archive gesture</li>
  *     <li>Hide "Your contacts on Telegram" section in short chat lists</li>
@@ -172,7 +172,7 @@ public final class ChatListUxHooks {
             });
         }
 
-        // 2. Title customization, long-press settings shortcut & edge-swipe quick Side Menu
+        // 2. Title customization, Hidden Chats title trigger & edge-swipe quick Side Menu
         String createViewName = Obfuscate.getMethodName("DialogsActivity", "createView");
         Method createViewM = ReflectHelper.findMethodInHierarchy(dialogsCls, createViewName, Context.class);
         if (createViewM == null && !"createView".equals(createViewName)) {
@@ -476,8 +476,7 @@ public final class ChatListUxHooks {
     }
 
     /**
-     * Unified title long-press handler shared by {@link ChatListUxHooks} and {@link HiddenChatsHooks}
-     * so neither clobbers the other and toggling either feature OFF takes effect immediately.
+     * Attaches the header title long-press handler for {@link HiddenChatsHooks}.
      */
     public static void attachUnifiedTitleLongPress(View titleView) {
         if (titleView == null || Boolean.TRUE.equals(titleView.getTag(TAG_TITLE_LONG_PRESS))) return;
@@ -488,12 +487,6 @@ public final class ChatListUxHooks {
             if (hs.enabled && hs.hasPinConfigured() && hs.triggerTitleLongPress) {
                 v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 HiddenChatsHooks.openVaultWithAuth(Utils.getCurrentActivity());
-                return true;
-            }
-            ChatListUxConfig.State cs = ChatListUxConfig.load();
-            if (cs.enabled && cs.longPressTitleOpensSettings) {
-                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                openTeleVipNextSettings();
                 return true;
             }
             return false;

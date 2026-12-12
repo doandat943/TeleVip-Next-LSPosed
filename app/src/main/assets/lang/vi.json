@@ -355,8 +355,6 @@
   "ChatListUxHideFolderCounters": "Ẩn Số Chưa Đọc Trên Tab Thư Mục",
   "ChatListUxHideFolderCountersDesc": "Ẩn huy hiệu đếm tin chưa đọc trên các tab thư mục để thanh trên gọn gàng hơn",
   "ChatListUxHint": "Tùy chỉnh thao tác danh sách chat, số đếm thư mục, ghim tin chưa đọc và tiêu đề \"Telegram\" ở đầu màn hình chính.",
-  "ChatListUxLongPressTitle": "Nhấn Giữ Tiêu Đề Để Mở TeleVip Next",
-  "ChatListUxLongPressTitleDesc": "Nhấn giữ tiêu đề ở danh sách chat để mở thẳng Cài Đặt TeleVip Next",
   "ChatListUxPinUnreadTop": "Ghim chat chưa đọc lên đầu",
   "ChatListUxPinUnreadTopDesc": "Giữ các cuộc trò chuyện chưa đọc (chưa tắt tiếng) ngay dưới mục đã ghim",
   "ChatListUxPreviewButtons": "Nút Hành Động Khi Xem Trước Chat",
