@@ -418,10 +418,6 @@ final class CorePhotoAndChatMappingResolver {
                 : scanner.findSingleMethod(chatActDesc, false, "Landroid/view/View;", "Landroid/content/Context;");
         ctx.addMethod("ChatActivity", "createView", chatCreateView);
 
-        String chatSwipeBack = scanner.findSingleMethod(chatActDesc, false, "Z", "Landroid/view/MotionEvent;");
-        if (chatSwipeBack == null) chatSwipeBack = ctx.methodMap.get("BaseFragment#isSwipeBackEnabled");
-        if (chatSwipeBack != null) ctx.addMethod("ChatActivity", "isSwipeBackEnabled", chatSwipeBack);
-
         String scrollToMsg = CorePrivacyAndStorageMappingResolver.resolveScrollToMessageIdMethod(scanner, chatActDesc);
         if (scrollToMsg != null) {
             ctx.addMethod("ChatActivity", "scrollToMessageId", scrollToMsg);

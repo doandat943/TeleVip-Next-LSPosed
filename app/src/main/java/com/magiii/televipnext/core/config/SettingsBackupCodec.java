@@ -200,8 +200,6 @@ public final class SettingsBackupCodec {
         allow(Keys.HideStoryCameraFab, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.QuickSettingsInMainMenu, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HidePinnedMessages, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.DisableChannelSwipeBack, ValueType.BOOLEAN, CAT_APPEARANCE);
-        allow(Keys.DisableProfileSwipeBack, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisableNextChannel, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.DisablePredictiveBack, ValueType.BOOLEAN, CAT_APPEARANCE);
         allow(Keys.HideProxySponsor, ValueType.BOOLEAN, CAT_APPEARANCE);

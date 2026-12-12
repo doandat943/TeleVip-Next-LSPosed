@@ -347,6 +347,104 @@ public final class UiSheetComponents {
     }
 
     /**
+     * Adds a standardized tappable row with title, optional subtitle, trailing accent-tinted value
+     * pill, and chevron icon to {@code card}. Returns the value pill {@link TextView} so callers
+     * can update its label in-place after edits.
+     */
+    public static TextView addValueRow(
+            Context ctx,
+            UiDesign.Palette p,
+            Typeface titleTf,
+            boolean rtl,
+            LinearLayout card,
+            String title,
+            String desc,
+            String value,
+            Runnable onClick,
+            boolean withDivider) {
+        if (withDivider) {
+            card.addView(createDivider(ctx, p));
+        }
+
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(ctx, 50));
+        row.setPadding(dp(ctx, 16), dp(ctx, 11), dp(ctx, 16), dp(ctx, 11));
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
+        row.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            if (onClick != null) onClick.run();
+        });
+
+        LinearLayout textCol = new LinearLayout(ctx);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+
+        TextView titleTv = new TextView(ctx);
+        titleTv.setText(title);
+        titleTv.setTextColor(p.textPrimary);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        if (titleTf != null) {
+            titleTv.setTypeface(titleTf);
+        }
+        titleTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        textCol.addView(titleTv);
+
+        if (desc != null && !desc.isEmpty()) {
+            TextView descTv = new TextView(ctx);
+            descTv.setText(desc);
+            descTv.setTextColor(p.textSecondary);
+            descTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            descTv.setLineSpacing(dp(ctx, 1.5f), 1f);
+            descTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            descTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams dlp = matchWrap();
+            dlp.topMargin = dp(ctx, 2);
+            textCol.addView(descTv, dlp);
+        }
+
+        TextView valueTv = new TextView(ctx);
+        valueTv.setText(value != null ? value : "");
+        valueTv.setTextColor(p.tokens.accentText);
+        valueTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        valueTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        valueTv.setSingleLine(true);
+        valueTv.setEllipsize(TextUtils.TruncateAt.END);
+        valueTv.setMaxWidth(dp(ctx, 135));
+        valueTv.setPadding(dp(ctx, 10), dp(ctx, 4), dp(ctx, 10), dp(ctx, 4));
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setCornerRadius(dp(ctx, 10));
+        pillBg.setColor(p.accentSoft);
+        valueTv.setBackground(pillBg);
+
+        ImageView chev = new ImageView(ctx);
+        chev.setImageDrawable(UiDesign.UiIcons.chevronRight(p.textMuted, rtl));
+        LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(ctx, 14), dp(ctx, 14));
+
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams valLp = wrapWrap();
+        if (rtl) {
+            chevLp.rightMargin = dp(ctx, 6);
+            valLp.rightMargin = dp(ctx, 12);
+            row.addView(chev, chevLp);
+            row.addView(valueTv, valLp);
+            row.addView(textCol, textLp);
+        } else {
+            textLp.rightMargin = dp(ctx, 12);
+            valLp.rightMargin = dp(ctx, 6);
+            row.addView(textCol, textLp);
+            row.addView(valueTv, valLp);
+            row.addView(chev, chevLp);
+        }
+
+        card.addView(row, matchWrap());
+        return valueTv;
+    }
+
+    /**
      * Creates a tactile pill button with consistent corner radius, ripple overlay, and press-scale.
      */
     public static TextView createActionButton(

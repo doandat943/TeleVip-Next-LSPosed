@@ -293,7 +293,6 @@ public class ConfigItemNativeOverrideTest {
 
         String[] exclusiveKeys = {
                 Keys.ShowMediaFileSize, Keys.ShowMessageID,
-                Keys.DisableChannelSwipeBack, Keys.DisableProfileSwipeBack,
                 Keys.DisableNextChannel, Keys.AlwaysShowProxy, Keys.Calendar,
                 Keys.SayWhereCopyCameFrom, Keys.FixTLError,
                 Keys.CustomDefaultFolder

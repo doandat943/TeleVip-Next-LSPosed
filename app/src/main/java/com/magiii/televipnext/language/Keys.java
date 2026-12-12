@@ -138,8 +138,6 @@ public class Keys {
     public static final String MarkReadAfterSend = "MarkReadAfterSend";
     public static final String OfflineVisibilityInfo = "OfflineVisibilityInfo";
     public static final String HidePinnedMessages = "HidePinnedMessages";
-    public static final String DisableChannelSwipeBack = "DisableChannelSwipeBack";
-    public static final String DisableProfileSwipeBack = "DisableProfileSwipeBack";
     public static final String DisableNextChannel = "DisableNextChannel";
     public static final String DisablePredictiveBack = "DisablePredictiveBack";
     public static final String DisablePredictiveBackDesc = "DisablePredictiveBackDesc";

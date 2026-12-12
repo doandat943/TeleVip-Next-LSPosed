@@ -33,7 +33,6 @@ final class ChatListUxSheet {
                     activity, p, mediumTf, Translator.get(Keys.ChatListUx), 0.90f, 660);
             sheet.enableKeyboardInsets();
             LinearLayout content = sheet.content;
-            int pad = UiSheetComponents.dp(activity, 14);
 
             final ChatListUxConfig.State state = ChatListUxConfig.loadCopy();
 
@@ -41,13 +40,13 @@ final class ChatListUxSheet {
             LinearLayout togglesCard = UiSheetComponents.createCard(activity, p);
 
             final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
-            final TextView[] titleBtnRef = new TextView[1];
+            final TextView[] titleValueRef = new TextView[1];
             Runnable persist = () -> {
                 ChatListUxConfig.save(state);
                 ChatListUxHooks.refreshLiveDialogsHeaderTitle();
                 ChatListUxHooks.refreshFolderTabsOnActiveDialogs();
-                if (titleBtnRef[0] != null) {
-                    titleBtnRef[0].setText(formatCustomTitleBtnLabel(state));
+                if (titleValueRef[0] != null) {
+                    titleValueRef[0].setText(formatCustomTitleValue(state));
                 }
                 togglesCard.setAlpha(state.enabled ? 1.0f : 0.55f);
                 if (onChanged != null) onChanged.run();
@@ -100,18 +99,18 @@ final class ChatListUxSheet {
                     Translator.get(Keys.ChatListUxPinUnreadTop), Translator.get(Keys.ChatListUxPinUnreadTopDesc),
                     () -> state.pinUnreadChatsOnTop, v -> { if (v) ensureMasterEnabled.run(); state.pinUnreadChatsOnTop = v; }, persist, true);
 
-            TextView titleBtn = UiSheetComponents.createActionButton(
-                    activity, p, mediumTf, formatCustomTitleBtnLabel(state), UiSheetComponents.BUTTON_SECONDARY);
-            titleBtnRef[0] = titleBtn;
-            titleBtn.setOnClickListener(v -> showCustomTitleDialog(activity, p, state, () -> {
-                if (!state.customTitle.isEmpty() || !state.titleEmoji.isEmpty()) {
-                    ensureMasterEnabled.run();
-                }
-                persist.run();
-            }));
-            LinearLayout.LayoutParams tlp = UiSheetComponents.matchWrap();
-            tlp.setMargins(pad, UiSheetComponents.dp(activity, 8), pad, pad);
-            togglesCard.addView(titleBtn, tlp);
+            titleValueRef[0] = UiSheetComponents.addValueRow(
+                    activity, p, null, rtl, togglesCard,
+                    Translator.get(Keys.ChatListUxCustomTitleBtn),
+                    Translator.get(Keys.ChatListUxCustomTitleHint),
+                    formatCustomTitleValue(state),
+                    () -> showCustomTitleDialog(activity, p, state, () -> {
+                        if (!state.customTitle.isEmpty() || !state.titleEmoji.isEmpty()) {
+                            ensureMasterEnabled.run();
+                        }
+                        persist.run();
+                    }),
+                    true);
             content.addView(togglesCard, UiSheetComponents.topMarginLp(activity, 12));
 
             togglesCard.setAlpha(state.enabled ? 1.0f : 0.55f);
@@ -121,14 +120,13 @@ final class ChatListUxSheet {
         }
     }
 
-    private static String formatCustomTitleBtnLabel(ChatListUxConfig.State state) {
-        String base = Translator.get(Keys.ChatListUxCustomTitleBtn);
+    private static String formatCustomTitleValue(ChatListUxConfig.State state) {
         if (state != null && (!state.customTitle.isEmpty() || !state.titleEmoji.isEmpty())) {
             ChatListUxConfig.State preview = state.copy();
             preview.enabled = true;
-            return base + ": " + ChatListUxConfig.formatCustomChatListTitle(preview, "Telegram");
+            return ChatListUxConfig.formatCustomChatListTitle(preview, "Telegram");
         }
-        return base;
+        return Translator.get(Keys.BottomTabsDefault);
     }
 
     private static void showCustomTitleDialog(

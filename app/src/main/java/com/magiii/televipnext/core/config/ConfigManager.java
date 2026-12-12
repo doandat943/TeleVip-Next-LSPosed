@@ -76,11 +76,9 @@ import com.magiii.televipnext.features.ui.ChatListUxConfig;
 import com.magiii.televipnext.features.ui.ChatListUxHooks;
 import com.magiii.televipnext.features.ui.CustomFont;
 import com.magiii.televipnext.features.ui.CustomFontConfig;
-import com.magiii.televipnext.features.ui.DisableChannelSwipeBack;
 import com.magiii.televipnext.features.ui.DisableNextChannel;
 import com.magiii.televipnext.features.ui.DisableNumberRounding;
 import com.magiii.televipnext.features.ui.DisablePredictiveBack;
-import com.magiii.televipnext.features.ui.DisableProfileSwipeBack;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.HideNewChatButton;
 import com.magiii.televipnext.features.ui.HidePinnedMessages;
@@ -189,8 +187,6 @@ public class ConfigManager {
     public static ConfigItem hideStoriesRings;
     public static ConfigItem hideStoriesProfile;
     public static ConfigItem disableStoriesPosting;
-    public static ConfigItem disableChannelSwipeBack;
-    public static ConfigItem disableProfileSwipeBack;
     public static ConfigItem disableNextChannel;
     public static ConfigItem disablePredictiveBack;
     public static ConfigItem hideNewChatButton;
@@ -551,13 +547,9 @@ public class ConfigManager {
         built.add(new ConfigItem(ConfigItem.HEADER, Keys.NavigationShortcutsSettings));
 
         List<ConfigItem> childrenGestures = new ArrayList<>();
-        disableChannelSwipeBack = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableChannelSwipeBack, ConfigPreferences.getBoolean(Keys.DisableChannelSwipeBack), DisableChannelSwipeBack::init));
-        disableProfileSwipeBack = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableProfileSwipeBack, ConfigPreferences.getBoolean(Keys.DisableProfileSwipeBack), DisableProfileSwipeBack::init));
         disableNextChannel = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNextChannel, ConfigPreferences.getBoolean(Keys.DisableNextChannel), DisableNextChannel::init));
         disablePredictiveBack = new ConfigItem(ConfigItem.SWITCH, Keys.DisablePredictiveBack, true,
                 ConfigPreferences.getBoolean(Keys.DisablePredictiveBack), DisablePredictiveBack::init);
-        childrenGestures.add(disableChannelSwipeBack);
-        childrenGestures.add(disableProfileSwipeBack);
         childrenGestures.add(disableNextChannel);
         childrenGestures.add(disablePredictiveBack);
         built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.DisableGesturesGroup, childrenGestures));

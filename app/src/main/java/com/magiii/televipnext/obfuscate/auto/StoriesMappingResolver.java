@@ -864,11 +864,6 @@ final class StoriesMappingResolver {
         if (profCreateView != null) {
             ctx.addMethod("ProfileActivity", "createView", profCreateView);
         }
-        String profSwipeBack = scanner.findSingleMethod(profileDesc, false, "Z", "Landroid/view/MotionEvent;");
-        if (profSwipeBack == null) profSwipeBack = ctx.methodMap.get("BaseFragment#isSwipeBackEnabled");
-        if (profSwipeBack != null) {
-            ctx.addMethod("ProfileActivity", "isSwipeBackEnabled", profSwipeBack);
-        }
 
         String updRows = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(profileDesc)) {
@@ -906,11 +901,15 @@ final class StoriesMappingResolver {
                 break;
             }
         }
-        if (smRow == null && profSwipeBack != null) {
-            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(profileDesc, profSwipeBack, new String[]{"Landroid/view/MotionEvent;"}, profileDesc)) {
-                if ("I".equals(rf.typeDesc)) {
-                    smRow = rf.name;
-                    break;
+        if (smRow == null) {
+            String profSwipeBack = scanner.findSingleMethod(profileDesc, false, "Z", "Landroid/view/MotionEvent;");
+            if (profSwipeBack == null) profSwipeBack = ctx.methodMap.get("BaseFragment#isSwipeBackEnabled");
+            if (profSwipeBack != null) {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(profileDesc, profSwipeBack, new String[]{"Landroid/view/MotionEvent;"}, profileDesc)) {
+                    if ("I".equals(rf.typeDesc)) {
+                        smRow = rf.name;
+                        break;
+                    }
                 }
             }
         }
