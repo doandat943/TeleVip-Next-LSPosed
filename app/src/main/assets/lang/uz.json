@@ -497,6 +497,8 @@
   "CopyAttrChat": "Chat / kanal nomi",
   "CopyAttrContent": "Qoʻshiladigan maʼlumot",
   "CopyAttrDate": "Asl sana (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "Bosiladigan havolalar",
   "CopyAttrMessageId": "Xabar ID (#123)",
   "CopyAttrOff": "Oʻchiq",

@@ -497,6 +497,8 @@
   "CopyAttrChat": "Име на чат / канал",
   "CopyAttrContent": "Включена информация",
   "CopyAttrDate": "Оригинална дата (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "Активни връзки",
   "CopyAttrMessageId": "ID на съобщение (#123)",
   "CopyAttrOff": "Изкл.",

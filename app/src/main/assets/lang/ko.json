@@ -497,6 +497,8 @@
   "CopyAttrChat": "채팅 / 채널 이름",
   "CopyAttrContent": "포함할 정보",
   "CopyAttrDate": "원본 날짜 (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "클릭 가능한 링크",
   "CopyAttrMessageId": "메시지 ID (#123)",
   "CopyAttrOff": "끄기",

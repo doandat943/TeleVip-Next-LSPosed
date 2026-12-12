@@ -497,6 +497,8 @@
   "CopyAttrChat": "نام گفتگو / کانال",
   "CopyAttrContent": "اطلاعات نمایش‌داده‌شده",
   "CopyAttrDate": "تاریخ اصلی (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "لینک‌های قابل کلیک",
   "CopyAttrMessageId": "شناسه پیام (#123)",
   "CopyAttrOff": "خاموش",

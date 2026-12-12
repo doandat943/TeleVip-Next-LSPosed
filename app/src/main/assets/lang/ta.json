@@ -497,6 +497,8 @@
   "CopyAttrChat": "அரட்டை / சேனல் பெயர்",
   "CopyAttrContent": "சேர்க்கப்படும் தகவல்",
   "CopyAttrDate": "அசல் தேதி (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "கிளிக் செய்யக்கூடிய இணைப்புகள்",
   "CopyAttrMessageId": "செய்தி ID (#123)",
   "CopyAttrOff": "ஆஃப்",

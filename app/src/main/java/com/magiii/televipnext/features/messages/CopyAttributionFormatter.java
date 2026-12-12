@@ -33,6 +33,21 @@ public final class CopyAttributionFormatter {
     public static final int SPACING_BLANK_LINE = 0;
     public static final int SPACING_NEWLINE = 1;
 
+    public static final int DEFAULT_MODE_ASK = 0;
+    public static final int DEFAULT_MODE_SOURCE = 1;
+    public static final int DEFAULT_MODE_NATIVE = 2;
+    public static final int DEFAULT_MODE_HIDE_SENDER = 3;
+
+    public static int resolveAutoForwardChoice(int defaultMode, boolean allowNative) {
+        if (defaultMode == DEFAULT_MODE_SOURCE || defaultMode == DEFAULT_MODE_HIDE_SENDER) {
+            return defaultMode;
+        }
+        if (defaultMode == DEFAULT_MODE_NATIVE && allowNative) {
+            return DEFAULT_MODE_NATIVE;
+        }
+        return DEFAULT_MODE_ASK;
+    }
+
     public static final int MAX_TEXT_LENGTH = 4096;
     public static final int MAX_CAPTION_LENGTH = 1024;
 

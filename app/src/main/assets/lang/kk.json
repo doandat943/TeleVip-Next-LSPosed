@@ -497,6 +497,8 @@
   "CopyAttrChat": "Чат / арна атауы",
   "CopyAttrContent": "Қосылатын ақпарат",
   "CopyAttrDate": "Бастапқы күн (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "Басылатын сілтемелер",
   "CopyAttrMessageId": "Хабарлама ID (#123)",
   "CopyAttrOff": "Өшірулі",

@@ -497,6 +497,8 @@
   "CopyAttrChat": "Csevegés / csatorna neve",
   "CopyAttrContent": "Megjelenített adatok",
   "CopyAttrDate": "Eredeti dátum (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "Kattintható hivatkozások",
   "CopyAttrMessageId": "Üzenetazonosító (#123)",
   "CopyAttrOff": "Ki",

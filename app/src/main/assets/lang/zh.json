@@ -497,6 +497,8 @@
   "CopyAttrChat": "群组 / 频道名称",
   "CopyAttrContent": "包含的信息",
   "CopyAttrDate": "原始日期 (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "可点击链接",
   "CopyAttrMessageId": "消息 ID (#123)",
   "CopyAttrOff": "关闭",

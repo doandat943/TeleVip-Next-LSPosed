@@ -497,6 +497,8 @@
   "CopyAttrChat": "Chat- / kanaalnaam",
   "CopyAttrContent": "Opgenomen informatie",
   "CopyAttrDate": "Oorspronkelijke datum (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "Klikbare links",
   "CopyAttrMessageId": "Bericht-ID (#123)",
   "CopyAttrOff": "Uit",

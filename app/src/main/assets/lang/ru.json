@@ -497,6 +497,8 @@
   "CopyAttrChat": "Название чата / канала",
   "CopyAttrContent": "Включаемая информация",
   "CopyAttrDate": "Исходная дата (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "Кликабельные ссылки",
   "CopyAttrMessageId": "ID сообщения (#123)",
   "CopyAttrOff": "Выкл",

@@ -272,6 +272,21 @@ public class CopyAttributionFormatterTest {
     }
 
     @Test
+    public void resolveAutoForwardChoiceSkipsPickerAndHandlesNativeRestriction() {
+        assertEquals(CopyAttributionFormatter.DEFAULT_MODE_ASK,
+                CopyAttributionFormatter.resolveAutoForwardChoice(CopyAttributionFormatter.DEFAULT_MODE_ASK, true));
+        assertEquals(CopyAttributionFormatter.DEFAULT_MODE_SOURCE,
+                CopyAttributionFormatter.resolveAutoForwardChoice(CopyAttributionFormatter.DEFAULT_MODE_SOURCE, false));
+        assertEquals(CopyAttributionFormatter.DEFAULT_MODE_HIDE_SENDER,
+                CopyAttributionFormatter.resolveAutoForwardChoice(CopyAttributionFormatter.DEFAULT_MODE_HIDE_SENDER, false));
+        assertEquals(CopyAttributionFormatter.DEFAULT_MODE_NATIVE,
+                CopyAttributionFormatter.resolveAutoForwardChoice(CopyAttributionFormatter.DEFAULT_MODE_NATIVE, true));
+        // Native mode unavailable for restricted media -> fall back to Ask
+        assertEquals(CopyAttributionFormatter.DEFAULT_MODE_ASK,
+                CopyAttributionFormatter.resolveAutoForwardChoice(CopyAttributionFormatter.DEFAULT_MODE_NATIVE, false));
+    }
+
+    @Test
     public void hiddenAccountForwardedSenderOmitsMentionEntityWhilePreservingChatLink() {
         CopyAttributionFormatter.SourceMeta hiddenMeta = new CopyAttributionFormatter.SourceMeta(
                 "Hidden Sender",

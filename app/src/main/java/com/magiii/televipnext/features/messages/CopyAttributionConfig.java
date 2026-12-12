@@ -100,6 +100,17 @@ public final class CopyAttributionConfig {
         ConfigPreferences.putInt(Keys.CopyAttrSpacing, v);
     }
 
+    public static int getDefaultForwardMode() {
+        return getIntClamped(
+                Keys.CopyAttrDefaultMode,
+                CopyAttributionFormatter.DEFAULT_MODE_ASK,
+                CopyAttributionFormatter.DEFAULT_MODE_HIDE_SENDER);
+    }
+
+    public static void setDefaultForwardMode(int v) {
+        ConfigPreferences.putInt(Keys.CopyAttrDefaultMode, v);
+    }
+
     public static String getForwardedPrefixLabel() {
         return Translator.getOrDefault(
                 Keys.CopyAttrPrefixForwarded,

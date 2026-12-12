@@ -497,6 +497,8 @@
   "CopyAttrChat": "שם צ'אט / ערוץ",
   "CopyAttrContent": "מידע כלול",
   "CopyAttrDate": "תאריך מקורי (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "קישורים לחיצים",
   "CopyAttrMessageId": "מזהה הודעה (#123)",
   "CopyAttrOff": "כבוי",

@@ -497,6 +497,8 @@
   "CopyAttrChat": "Jina la gumzo / kituo",
   "CopyAttrContent": "Taarifa zilizojumuishwa",
   "CopyAttrDate": "Tarehe ya awali (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "Viungo vinavyobofyeka",
   "CopyAttrMessageId": "Kitambulisho cha ujumbe (#123)",
   "CopyAttrOff": "Zima",

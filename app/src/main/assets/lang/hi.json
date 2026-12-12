@@ -497,6 +497,8 @@
   "CopyAttrChat": "चैट / चैनल नाम",
   "CopyAttrContent": "शामिल जानकारी",
   "CopyAttrDate": "मूल दिनांक (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "क्लिक करने योग्य लिंक",
   "CopyAttrMessageId": "संदेश ID (#123)",
   "CopyAttrOff": "बंद",

@@ -163,6 +163,28 @@ final class CopyAttributionSheet {
             toggleCard.addView(hintTv, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+            toggleCard.addView(UiSheetComponents.createDivider(activity, p));
+            syncTasks.add(buildChipRow(
+                    activity, p, mediumTf, rtl, toggleCard, Translator.get(Keys.CopyAttrDefaultMode),
+                    new String[]{
+                            Translator.get(Keys.CopyAttrDefaultModeAsk),
+                            Translator.get(Keys.CopyAttrPickerWithInfo),
+                            Translator.get(Keys.CopyAttrPickerNative),
+                            Translator.get(Keys.CopyAttrPickerMessageOnly)
+                    },
+                    new int[]{
+                            CopyAttributionFormatter.DEFAULT_MODE_ASK,
+                            CopyAttributionFormatter.DEFAULT_MODE_SOURCE,
+                            CopyAttributionFormatter.DEFAULT_MODE_NATIVE,
+                            CopyAttributionFormatter.DEFAULT_MODE_HIDE_SENDER
+                    },
+                    CopyAttributionConfig::getDefaultForwardMode,
+                    val -> {
+                        if (val != CopyAttributionFormatter.DEFAULT_MODE_ASK) ensureMasterEnabled.run();
+                        CopyAttributionConfig.setDefaultForwardMode(val);
+                    },
+                    refreshAll));
+
             LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             toggleLp.topMargin = UiSheetComponents.dp(activity, 12);

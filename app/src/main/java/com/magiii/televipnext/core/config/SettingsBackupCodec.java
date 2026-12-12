@@ -248,6 +248,7 @@ public final class SettingsBackupCodec {
         allow(Keys.CopyAttrStyle, ValueType.INT, CAT_OTHER);
         allow(Keys.CopyAttrPosition, ValueType.INT, CAT_OTHER);
         allow(Keys.CopyAttrSpacing, ValueType.INT, CAT_OTHER);
+        allow(Keys.CopyAttrDefaultMode, ValueType.INT, CAT_OTHER);
         allow(Keys.HideUpdateApp, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.SuppressLanguagePopup, ValueType.BOOLEAN, CAT_OTHER);
         allow(Keys.FixStuckMentions, ValueType.BOOLEAN, CAT_OTHER);

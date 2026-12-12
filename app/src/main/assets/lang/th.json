@@ -497,6 +497,8 @@
   "CopyAttrChat": "ชื่อแชท / ช่อง",
   "CopyAttrContent": "ข้อมูลที่แสดง",
   "CopyAttrDate": "วันที่ต้นฉบับ (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "ลิงก์ที่กดได้",
   "CopyAttrMessageId": "ID ข้อความ (#123)",
   "CopyAttrOff": "ปิด",

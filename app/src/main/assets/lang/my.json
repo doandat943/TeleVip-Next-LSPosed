@@ -497,6 +497,8 @@
   "CopyAttrChat": "ချတ် / ချန်နယ် အမည်",
   "CopyAttrContent": "ထည့်သွင်းမည့် အချက်အလက်",
   "CopyAttrDate": "မူရင်းရက်စွဲ (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "နှိပ်နိုင်သော လင့်ခ်များ",
   "CopyAttrMessageId": "မက်ဆေ့ချ် ID (#123)",
   "CopyAttrOff": "ပိတ်",

@@ -497,6 +497,8 @@
   "CopyAttrChat": "ചാറ്റ് / ചാനൽ പേര്",
   "CopyAttrContent": "ഉൾപ്പെടുത്തേണ്ട വിവരങ്ങൾ",
   "CopyAttrDate": "യഥാർത്ഥ തീയതി (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "ക്ലിക്ക് ചെയ്യാവുന്ന ലിങ്കുകൾ",
   "CopyAttrMessageId": "മെസ്സേജ് ഐഡി (#123)",
   "CopyAttrOff": "ഓഫ്",

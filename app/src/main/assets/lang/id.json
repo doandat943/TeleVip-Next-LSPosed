@@ -497,6 +497,8 @@
   "CopyAttrChat": "Nama obrolan / saluran",
   "CopyAttrContent": "Informasi yang disertakan",
   "CopyAttrDate": "Tanggal asli (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "Tautan dapat diklik",
   "CopyAttrMessageId": "ID Pesan (#123)",
   "CopyAttrOff": "Mati",

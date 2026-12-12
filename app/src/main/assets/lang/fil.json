@@ -497,6 +497,8 @@
   "CopyAttrChat": "Pangalan ng chat / channel",
   "CopyAttrContent": "Kasamang impormasyon",
   "CopyAttrDate": "Orihinal na petsa (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "Mga naki-click na link",
   "CopyAttrMessageId": "Message ID (#123)",
   "CopyAttrOff": "Naka-off",

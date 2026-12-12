@@ -497,6 +497,8 @@
   "CopyAttrChat": "Nume chat / canal",
   "CopyAttrContent": "Informații incluse",
   "CopyAttrDate": "Data inițială (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "Linkuri clicabile",
   "CopyAttrMessageId": "ID mesaj (#123)",
   "CopyAttrOff": "Oprit",

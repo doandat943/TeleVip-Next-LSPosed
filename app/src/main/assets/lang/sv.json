@@ -497,6 +497,8 @@
   "CopyAttrChat": "Chatt- / kanalnamn",
   "CopyAttrContent": "Inkluderad information",
   "CopyAttrDate": "Ursprungsdatum (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "Klickbara länkar",
   "CopyAttrMessageId": "Meddelande-ID (#123)",
   "CopyAttrOff": "Av",

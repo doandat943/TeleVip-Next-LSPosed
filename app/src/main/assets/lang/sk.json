@@ -497,6 +497,8 @@
   "CopyAttrChat": "Názov četu / kanála",
   "CopyAttrContent": "Zahrnuté informácie",
   "CopyAttrDate": "Pôvodný dátum (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "Klikateľné odkazy",
   "CopyAttrMessageId": "ID správy (#123)",
   "CopyAttrOff": "Vypnuté",

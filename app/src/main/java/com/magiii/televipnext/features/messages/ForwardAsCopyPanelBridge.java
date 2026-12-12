@@ -261,6 +261,17 @@ final class ForwardAsCopyPanelBridge {
                 smhRef, hookedMethod, rawArgs, restrictedMsgs, normalMsgs, removeSaving,
                 peer, hideCaption, notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, attrConfig);
 
+        int autoChoice = CopyAttributionFormatter.resolveAutoForwardChoice(
+                CopyAttributionConfig.getDefaultForwardMode(), allowNative);
+        if (autoChoice != CopyAttributionFormatter.DEFAULT_MODE_ASK) {
+            dispatchTarget(target, autoChoice);
+            ChatForwardPanelSnapshot panel = ACTIVE_CHAT_PANEL.get();
+            if (panel != null) {
+                panel.dismissTopViewAfterSend();
+            }
+            return true;
+        }
+
         if (Looper.myLooper() == Looper.getMainLooper() && activePickerBatch != null) {
             activePickerBatch.targets.add(target);
             return true;

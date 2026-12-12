@@ -497,6 +497,8 @@
   "CopyAttrChat": "Nama sembang / saluran",
   "CopyAttrContent": "Maklumat disertakan",
   "CopyAttrDate": "Tarikh asal (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "Pautan boleh diklik",
   "CopyAttrMessageId": "ID Mesej (#123)",
   "CopyAttrOff": "Mati",

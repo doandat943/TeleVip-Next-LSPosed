@@ -497,6 +497,8 @@
   "CopyAttrChat": "Nome chat / canale",
   "CopyAttrContent": "Informazioni incluse",
   "CopyAttrDate": "Data originale (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "Link cliccabili",
   "CopyAttrMessageId": "ID messaggio (#123)",
   "CopyAttrOff": "Disattivato",

@@ -497,6 +497,8 @@
   "CopyAttrChat": "چیٹ / چینل کا نام",
   "CopyAttrContent": "شامل معلومات",
   "CopyAttrDate": "اصل تاریخ (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "کلک کے قابل لنکس",
   "CopyAttrMessageId": "میسج آئی ڈی (#123)",
   "CopyAttrOff": "بند",

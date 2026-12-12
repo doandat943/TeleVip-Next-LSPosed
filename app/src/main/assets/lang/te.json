@@ -497,6 +497,8 @@
   "CopyAttrChat": "చాట్ / ఛానెల్ పేరు",
   "CopyAttrContent": "చేర్చబడిన సమాచారం",
   "CopyAttrDate": "అసలు తేదీ (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "క్లిక్ చేయగల లింక్‌లు",
   "CopyAttrMessageId": "సందేశ ID (#123)",
   "CopyAttrOff": "ఆఫ్",

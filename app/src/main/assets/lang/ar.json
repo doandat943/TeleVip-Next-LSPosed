@@ -497,6 +497,8 @@
   "CopyAttrChat": "اسم المجموعة / القناة",
   "CopyAttrContent": "المعلومات المضمنة",
   "CopyAttrDate": "التاريخ الأصلي (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "روابط قابلة للنقر",
   "CopyAttrMessageId": "معرّف الرسالة (#123)",
   "CopyAttrOff": "إيقاف",

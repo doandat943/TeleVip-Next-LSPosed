@@ -497,6 +497,8 @@
   "CopyAttrChat": "Όνομα συνομιλίας / καναλιού",
   "CopyAttrContent": "Πληροφορίες",
   "CopyAttrDate": "Αρχική ημερομηνία (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "Ενεργοί σύνδεσμοι",
   "CopyAttrMessageId": "ID μηνύματος (#123)",
   "CopyAttrOff": "Ανενεργό",

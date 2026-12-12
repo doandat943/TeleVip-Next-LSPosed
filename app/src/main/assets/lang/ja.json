@@ -497,6 +497,8 @@
   "CopyAttrChat": "チャット名/チャンネル名",
   "CopyAttrContent": "含める情報",
   "CopyAttrDate": "元の送信日 (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "タップ可能なリンク",
   "CopyAttrMessageId": "メッセージID(#123)",
   "CopyAttrOff": "オフ",

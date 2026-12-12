@@ -497,6 +497,8 @@
   "CopyAttrChat": "Keskustelun / kanavan nimi",
   "CopyAttrContent": "Näytettävät tiedot",
   "CopyAttrDate": "Alkuperäinen päiväys (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "Klikattavat linkit",
   "CopyAttrMessageId": "Viestin tunnus (#123)",
   "CopyAttrOff": "Pois",

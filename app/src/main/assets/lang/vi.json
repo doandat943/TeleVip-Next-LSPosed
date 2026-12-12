@@ -497,6 +497,8 @@
   "CopyAttrChat": "Tên nhóm / kênh",
   "CopyAttrContent": "Thông tin hiển thị",
   "CopyAttrDate": "Ngày gốc (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Chế độ chuyển tiếp mặc định",
+  "CopyAttrDefaultModeAsk": "Hỏi mỗi lần",
   "CopyAttrLinks": "Liên kết bấm được",
   "CopyAttrMessageId": "ID tin nhắn (#123)",
   "CopyAttrOff": "Tắt",

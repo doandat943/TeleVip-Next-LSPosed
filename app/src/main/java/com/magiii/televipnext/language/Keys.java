@@ -300,6 +300,8 @@ public class Keys {
     public static final String CopyAttrPickerMessageOnlyDesc = "CopyAttrPickerMessageOnlyDesc";
     public static final String CopyAttrPickerWithInfo = "CopyAttrPickerWithInfo";
     public static final String CopyAttrPickerWithInfoDesc = "CopyAttrPickerWithInfoDesc";
+    public static final String CopyAttrDefaultMode = "CopyAttrDefaultMode";
+    public static final String CopyAttrDefaultModeAsk = "CopyAttrDefaultModeAsk";
     public static final String SettingsTitle = "SettingsTitle";
     public static final String TabPrivacy = "TabPrivacy";
     public static final String TabChats = "TabChats";

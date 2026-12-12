@@ -497,6 +497,8 @@
   "CopyAttrChat": "Sohbet / Kanal adı",
   "CopyAttrContent": "Eklenen bilgiler",
   "CopyAttrDate": "Orijinal tarih (YYYY-MM-DD)",
+  "CopyAttrDefaultMode": "Default Forward Mode",
+  "CopyAttrDefaultModeAsk": "Ask Every Time",
   "CopyAttrLinks": "Tıklanabilir bağlantılar",
   "CopyAttrMessageId": "Mesaj ID (#123)",
   "CopyAttrOff": "Kapalı",
