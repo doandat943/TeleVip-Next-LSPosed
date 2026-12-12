@@ -4,7 +4,6 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
@@ -14,15 +13,12 @@ import com.magiii.televipnext.virtuals.sqlite.SQLiteDatabase;
 import com.magiii.televipnext.virtuals.sqlite.SQLitePreparedStatement;
 import com.magiii.televipnext.virtuals.messenger.DispatchQueue;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -53,13 +49,13 @@ public final class LocalPinnedChats {
     private static final String EXTRA_DID = "tv_local_pin_did";
     private static final String EXTRA_CALLER_KIND = "tv_local_pin_caller_kind";
 
-    private static final Object LOCK = new Object();
-    private static final ThreadLocal<Boolean> SUPPRESS_TOGGLE_PIN_RPC = new ThreadLocal<>();
-    private static final ThreadLocal<Boolean> SUPPRESS_REORDER_PIN_RPC = new ThreadLocal<>();
-    private static final ThreadLocal<Boolean> IN_INTERNAL_SORT = new ThreadLocal<>();
+    static final Object LOCK = new Object();
+    static final ThreadLocal<Boolean> SUPPRESS_TOGGLE_PIN_RPC = new ThreadLocal<>();
+    static final ThreadLocal<Boolean> SUPPRESS_REORDER_PIN_RPC = new ThreadLocal<>();
+    static final ThreadLocal<Boolean> IN_INTERNAL_SORT = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> IN_USER_PIN_DIALOG = new ThreadLocal<>();
 
-    private static final Map<Integer, List<Long>> LAST_CLOUD_ORDER = new ConcurrentHashMap<>();
+    static final Map<Integer, List<Long>> LAST_CLOUD_ORDER = new ConcurrentHashMap<>();
     private static final Set<Integer> CLOUD_DIRTY_ACCOUNTS = ConcurrentHashMap.newKeySet();
     private static final Map<Object, Boolean> APP_CONFIG_MATCH_CACHE =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -67,22 +63,6 @@ public final class LocalPinnedChats {
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private static volatile boolean loaded = false;
-    private static volatile int cachedDialogsNeedReloadId = Integer.MIN_VALUE;
-    private static volatile Method cachedReorderMethod;
-    private static volatile Method cachedSortDialogsMethod;
-    private static volatile Method cachedGetDialogsMethod;
-    private static volatile Method cachedLsaGetMethod;
-    private static volatile Method cachedLsaSizeMethod;
-    private static volatile Method cachedLsaValueAtMethod;
-    private static volatile Method cachedSetDialogsPinnedMethod;
-    private static volatile Class<?> cachedMsgCtrlClass;
-    private static volatile Class<?> cachedMsgStorageClass;
-    private static volatile Class<?> cachedGetPinnedClass;
-    private static volatile Class<?> cachedGetDialogsClass;
-    private static volatile Class<?> cachedLeaveChannelClass;
-    private static volatile Class<?> cachedDeleteHistoryClass;
-    private static volatile Class<?> cachedDialogFolderClass;
-    private static volatile boolean dialogFolderClassResolved = false;
 
     enum PinCallerKind {
         USER_DIRECT,
@@ -149,7 +129,7 @@ public final class LocalPinnedChats {
                 hookSortDialogs();
                 hookDeleteDialog();
                 hookMessagesStorage();
-                hookConnectionsManager();
+                LocalPinnedChatsRpc.hookConnectionsManager();
             } catch (Throwable t) {
                 loaded = false;
                 Logger.e(t);
@@ -372,7 +352,7 @@ public final class LocalPinnedChats {
         String getMeth = Obfuscate.getMethodName("AppConfigInt", "get");
         String getKeyMeth = Obfuscate.getMethodName("AppConfigInt", "getKey");
         if (intCfgCls != null && getMeth != null) {
-            Method m = findZeroArgIntMethod(intCfgCls, getMeth);
+            Method m = LocalPinnedChatsReflect.findZeroArgIntMethod(intCfgCls, getMeth);
             if (m != null) {
                 HMethod.hookMethod(m, new BaseMethodHook() {
                     @Override
@@ -387,7 +367,7 @@ public final class LocalPinnedChats {
         }
 
         // Legacy MessagesController int fields (Telegram <= 13.3 & forks)
-        Class<?> mcCls = getMessagesControllerClass();
+        Class<?> mcCls = LocalPinnedChatsReflect.getMessagesControllerClass();
         if (mcCls == null) return;
         if (hasAnyLegacyLimitField(mcCls)) {
             for (Constructor<?> ctor : mcCls.getDeclaredConstructors()) {
@@ -411,7 +391,7 @@ public final class LocalPinnedChats {
     }
 
     private static void applyLiveLimits() {
-        Class<?> mcCls = getMessagesControllerClass();
+        Class<?> mcCls = LocalPinnedChatsReflect.getMessagesControllerClass();
         if (mcCls == null || !hasAnyLegacyLimitField(mcCls)) return;
 
         String getInstName = Obfuscate.getMethodName("MessagesController", "getInstance");
@@ -546,10 +526,10 @@ public final class LocalPinnedChats {
     // -------------------------------------------------------------------------
 
     private static void hookPinDialog() {
-        Class<?> mcCls = getMessagesControllerClass();
+        Class<?> mcCls = LocalPinnedChatsReflect.getMessagesControllerClass();
         if (mcCls == null) return;
         String pinName = Obfuscate.getMethodName("MessagesController", "pinDialog");
-        Method target = findPinDialogMethod(mcCls, pinName);
+        Method target = LocalPinnedChatsReflect.findPinDialogMethod(mcCls, pinName);
         if (target == null) return;
 
         HMethod.hookMethod(target, new BaseMethodHook() {
@@ -563,13 +543,13 @@ public final class LocalPinnedChats {
                 long taskId = (Long) param.args[3];
                 if (isEncryptedDialog(did)) return;
 
-                Object dialog = lookupDialog(param.thisObject, did);
-                if (dialog == null || getDialogFolderId(dialog) != 0) return;
-                if (isDialogPinned(dialog) == pin) return;
+                Object dialog = LocalPinnedChatsReflect.lookupDialog(param.thisObject, did);
+                if (dialog == null || LocalPinnedChatsReflect.getDialogFolderId(dialog) != 0) return;
+                if (LocalPinnedChatsReflect.isDialogPinned(dialog) == pin) return;
 
                 param.setObjectExtra(EXTRA_DID, did);
 
-                boolean fromMsgCtrl = taskId == -1L && isCalledFromMessagesController(
+                boolean fromMsgCtrl = taskId == -1L && LocalPinnedChatsReflect.isCalledFromMessagesController(
                         param.thisObject.getClass(), target.getName());
                 PinCallerKind kind = classifyPinDialogCaller(taskId, fromMsgCtrl);
                 param.setObjectExtra(EXTRA_CALLER_KIND, kind);
@@ -581,11 +561,11 @@ public final class LocalPinnedChats {
                 param.setObjectExtra(EXTRA_FROM_USER, Boolean.TRUE);
                 IN_USER_PIN_DIALOG.set(Boolean.TRUE);
 
-                int account = getAccountIndex(param.thisObject);
-                int serverLimit = getRealServerPinLimit(account);
+                int account = LocalPinnedChatsReflect.getAccountIndex(param.thisObject);
+                int serverLimit = LocalPinnedChatsReflect.getRealServerPinLimit(account);
                 synchronized (LOCK) {
                     List<Long> localIds = loadLocalExtraPinsLocked(account);
-                    List<Long> cloudIds = collectCloudPinnedIds(param.thisObject, localIds);
+                    List<Long> cloudIds = LocalPinnedChatsReflect.collectCloudPinnedIds(param.thisObject, localIds);
                     if (pin) {
                         PinActionPlan plan = planPin(cloudIds, localIds, did, serverLimit);
                         saveLocalExtraPinsLocked(account, plan.localIds);
@@ -617,7 +597,7 @@ public final class LocalPinnedChats {
                     PinCallerKind kind = param.getObjectExtra(EXTRA_CALLER_KIND) instanceof PinCallerKind
                             ? (PinCallerKind) param.getObjectExtra(EXTRA_CALLER_KIND)
                             : PinCallerKind.SERVER_OR_REPLAY;
-                    int account = getAccountIndex(param.thisObject);
+                    int account = LocalPinnedChatsReflect.getAccountIndex(param.thisObject);
 
                     if (!fromUser) {
                         synchronized (LOCK) {
@@ -627,7 +607,7 @@ public final class LocalPinnedChats {
                                 saveLocalExtraPinsLocked(account, localIds);
                             }
                             if (!localIds.isEmpty()) {
-                                List<Long> cloudIds = collectCloudPinnedIds(param.thisObject, localIds);
+                                List<Long> cloudIds = LocalPinnedChatsReflect.collectCloudPinnedIds(param.thisObject, localIds);
                                 if (!cloudIds.isEmpty() && !CLOUD_DIRTY_ACCOUNTS.contains(account)) {
                                     LAST_CLOUD_ORDER.put(account, cloudIds);
                                 }
@@ -644,7 +624,7 @@ public final class LocalPinnedChats {
                         List<Long> localIds;
                         synchronized (LOCK) {
                             localIds = loadLocalExtraPinsLocked(account);
-                            cloudIds = collectCloudPinnedIds(param.thisObject, localIds);
+                            cloudIds = LocalPinnedChatsReflect.collectCloudPinnedIds(param.thisObject, localIds);
                             if (kind == PinCallerKind.USER_BATCHED_UI) {
                                 if (plan.action == RpcAction.NORMAL_RPC) {
                                     CLOUD_DIRTY_ACCOUNTS.add(account);
@@ -680,7 +660,7 @@ public final class LocalPinnedChats {
                             }
                         }
                         if (plan.action == RpcAction.REORDER_CLOUD_RPC && kind == PinCallerKind.USER_DIRECT) {
-                            invokeReorderPinnedDialogs(param.thisObject, 0);
+                            LocalPinnedChatsReflect.invokeReorderPinnedDialogs(param.thisObject, 0);
                         }
                     }
                 } catch (Throwable t) {
@@ -694,9 +674,9 @@ public final class LocalPinnedChats {
     }
 
     private static void hookReorderPinnedDialogs() {
-        Class<?> mcCls = getMessagesControllerClass();
+        Class<?> mcCls = LocalPinnedChatsReflect.getMessagesControllerClass();
         if (mcCls == null) return;
-        Method target = getReorderPinnedDialogsMethod(mcCls);
+        Method target = LocalPinnedChatsReflect.getReorderPinnedDialogsMethod(mcCls);
         if (target == null) return;
 
         Class<?>[] pTypes = target.getParameterTypes();
@@ -712,9 +692,9 @@ public final class LocalPinnedChats {
                 long taskId = (Long) param.args[taskIdx];
                 if (folderId != 0 || taskId != 0L) return;
 
-                int account = getAccountIndex(param.thisObject);
-                int serverLimit = getRealServerPinLimit(account);
-                List<Long> visualPinnedIds = collectAllPinnedIdsInDisplayOrder(param.thisObject);
+                int account = LocalPinnedChatsReflect.getAccountIndex(param.thisObject);
+                int serverLimit = LocalPinnedChatsReflect.getRealServerPinLimit(account);
+                List<Long> visualPinnedIds = LocalPinnedChatsReflect.collectAllPinnedIdsInDisplayOrder(param.thisObject);
 
                 ReorderPlan plan;
                 synchronized (LOCK) {
@@ -738,7 +718,7 @@ public final class LocalPinnedChats {
                 try {
                     if (param.getObjectExtra(EXTRA_REORDER_PLAN) instanceof ReorderPlan) {
                         ReorderPlan plan = (ReorderPlan) param.getObjectExtra(EXTRA_REORDER_PLAN);
-                        int account = getAccountIndex(param.thisObject);
+                        int account = LocalPinnedChatsReflect.getAccountIndex(param.thisObject);
                         if (!plan.newLocal.isEmpty()) {
                             persistPinnedState(account, plan.newCloud, plan.newLocal);
                         }
@@ -751,9 +731,9 @@ public final class LocalPinnedChats {
     }
 
     private static void hookSortDialogs() {
-        Class<?> mcCls = getMessagesControllerClass();
+        Class<?> mcCls = LocalPinnedChatsReflect.getMessagesControllerClass();
         if (mcCls == null) return;
-        Method target = getSortDialogsMethod(mcCls);
+        Method target = LocalPinnedChatsReflect.getSortDialogsMethod(mcCls);
         if (target == null) return;
 
         HMethod.hookMethod(target, new BaseMethodHook() {
@@ -762,7 +742,7 @@ public final class LocalPinnedChats {
                 if (!isEnabled() || param.thisObject == null || Boolean.TRUE.equals(IN_INTERNAL_SORT.get())) {
                     return;
                 }
-                int account = getAccountIndex(param.thisObject);
+                int account = LocalPinnedChatsReflect.getAccountIndex(param.thisObject);
                 List<Long> localIds;
                 synchronized (LOCK) {
                     localIds = loadLocalExtraPinsLocked(account);
@@ -776,13 +756,14 @@ public final class LocalPinnedChats {
 
                 for (int i = localIds.size() - 1; i >= 0; i--) {
                     long did = localIds.get(i);
-                    Object d = lookupDialog(param.thisObject, did);
+                    Object d = LocalPinnedChatsReflect.lookupDialog(param.thisObject, did);
                     if (d == null) continue;
-                    if (getDialogFolderId(d) != 0) {
+                    if (LocalPinnedChatsReflect.getDialogFolderId(d) != 0) {
                         localIds.remove(i);
                         listChanged = true;
-                    } else if (!isDialogPinned(d) || getDialogPinnedNum(d) <= 0
-                            || (inUserPin && getDialogPinnedNum(d) > localIds.size())) {
+                    } else if (!LocalPinnedChatsReflect.isDialogPinned(d)
+                            || LocalPinnedChatsReflect.getDialogPinnedNum(d) <= 0
+                            || (inUserPin && LocalPinnedChatsReflect.getDialogPinnedNum(d) > localIds.size())) {
                         needsRepair = true;
                     }
                 }
@@ -795,13 +776,14 @@ public final class LocalPinnedChats {
                     localSet = new HashSet<>(localIds);
                 }
 
-                boolean collision = !needsRepair && hasPinnedNumCollision(param.thisObject, localSet, localIds.size());
+                boolean collision = !needsRepair
+                        && LocalPinnedChatsReflect.hasPinnedNumCollision(param.thisObject, localSet, localIds.size());
                 if (collision) {
                     needsRepair = true;
                 }
                 if (!needsRepair) return;
 
-                List<Long> cloudIds = collectCloudPinnedIds(param.thisObject, localIds);
+                List<Long> cloudIds = LocalPinnedChatsReflect.collectCloudPinnedIds(param.thisObject, localIds);
                 synchronized (LOCK) {
                     if (!cloudIds.isEmpty() && !CLOUD_DIRTY_ACCOUNTS.contains(account)) {
                         LAST_CLOUD_ORDER.put(account, new ArrayList<>(cloudIds));
@@ -816,7 +798,7 @@ public final class LocalPinnedChats {
     }
 
     private static void hookDeleteDialog() {
-        Class<?> mcCls = getMessagesControllerClass();
+        Class<?> mcCls = LocalPinnedChatsReflect.getMessagesControllerClass();
         if (mcCls == null) return;
         String delName = Obfuscate.getMethodName("MessagesController", "deleteDialog");
         if (delName == null) return;
@@ -829,7 +811,7 @@ public final class LocalPinnedChats {
                         protected void beforeMethod(MethodHookParam param) {
                             if (!isEnabled() || param.args == null || param.args.length == 0) return;
                             if (param.args[0] instanceof Long) {
-                                int account = getAccountIndex(param.thisObject);
+                                int account = LocalPinnedChatsReflect.getAccountIndex(param.thisObject);
                                 removeLocalExtraPin(account, (Long) param.args[0]);
                             }
                         }
@@ -844,14 +826,14 @@ public final class LocalPinnedChats {
     // -------------------------------------------------------------------------
 
     private static void hookMessagesStorage() {
-        Class<?> msCls = getMessagesStorageClass();
+        Class<?> msCls = LocalPinnedChatsReflect.getMessagesStorageClass();
         if (msCls == null) return;
 
         // putDialogsInternal(TLRPC$messages_Dialogs, int) or (int, TLRPC$messages_Dialogs)
         String putName = Obfuscate.getMethodName("MessagesStorage", "putDialogsInternal");
         Class<?> tlDlgsCls = ClassLoad.getClass(ClassNames.TL_MESSAGES_DIALOGS, Utils.classLoader, false);
         if (putName != null && tlDlgsCls != null) {
-            Method putMethod = findTwoArgMethodMatching(msCls, putName, tlDlgsCls, int.class);
+            Method putMethod = LocalPinnedChatsReflect.findTwoArgMethodMatching(msCls, putName, tlDlgsCls, int.class);
             if (putMethod != null) {
                 HMethod.hookMethod(putMethod, new BaseMethodHook() {
                     @Override
@@ -859,7 +841,7 @@ public final class LocalPinnedChats {
                         if (!isEnabled() || param.args == null || param.args.length < 2) return;
                         Object tlDialogs = tlDlgsCls.isInstance(param.args[0]) ? param.args[0] : param.args[1];
                         if (tlDialogs == null) return;
-                        int account = getAccountIndex(param.thisObject);
+                        int account = LocalPinnedChatsReflect.getAccountIndex(param.thisObject);
                         restoreLocalPinsInDialogsResponse(account, tlDialogs, true);
                     }
                 });
@@ -869,7 +851,7 @@ public final class LocalPinnedChats {
         // unpinAllDialogsExceptNew(ArrayList<Long>, int) or (int, ArrayList<Long>)
         String unpinName = Obfuscate.getMethodName("MessagesStorage", "unpinAllDialogsExceptNew");
         Method unpinMethod = unpinName != null
-                ? findTwoArgMethodMatching(msCls, unpinName, ArrayList.class, int.class)
+                ? LocalPinnedChatsReflect.findTwoArgMethodMatching(msCls, unpinName, ArrayList.class, int.class)
                 : null;
         if (unpinMethod != null) {
             final int listIdx = unpinMethod.getParameterTypes()[0] == ArrayList.class ? 0 : 1;
@@ -916,7 +898,7 @@ public final class LocalPinnedChats {
     private static void mergeLocalPinsIntoUnpinArgs(
             Object msgStorageObj, Object[] args, int folderIdx, int listIdx) {
         if (!(args[folderIdx] instanceof Integer) || (Integer) args[folderIdx] != 0) return;
-        int account = getAccountIndex(msgStorageObj);
+        int account = LocalPinnedChatsReflect.getAccountIndex(msgStorageObj);
         List<Long> localIds;
         synchronized (LOCK) {
             localIds = loadLocalExtraPinsLocked(account);
@@ -925,214 +907,17 @@ public final class LocalPinnedChats {
 
         Object rawList = args[listIdx];
         List<Long> serverIds = rawList instanceof List<?>
-                ? castLongList((List<?>) rawList)
+                ? LocalPinnedChatsReflect.castLongList((List<?>) rawList)
                 : Collections.emptyList();
         List<Long> merged = mergeUnpinExclusionList(serverIds, localIds);
         args[listIdx] = new ArrayList<>(merged);
     }
 
     // -------------------------------------------------------------------------
-    // ConnectionsManager Hook
-    // -------------------------------------------------------------------------
-
-    private static void hookConnectionsManager() {
-        Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
-        if (cmCls == null) return;
-
-        Class<?> tlObjCls = ClassLoad.getClass(ClassNames.TL_OBJECT, Utils.classLoader, false);
-        Class<?> reqDelCls = ClassLoad.getClass(ClassNames.REQUEST_DELEGATE, Utils.classLoader, false);
-        if (tlObjCls == null || reqDelCls == null) return;
-
-        // Hook the synchronous 9-arg sendRequest hub on caller's thread so SUPPRESS_* ThreadLocals
-        // intercept pin/reorder RPCs before they are posted to Utilities.stageQueue.
-        Method hubMethod = findSendRequestHubMethod(cmCls, tlObjCls, reqDelCls);
-        if (hubMethod == null) return;
-        cachedGetPinnedClass = ClassLoad.getClass(ClassNames.TL_MESSAGES_GET_PINNED_DIALOGS, Utils.classLoader, false);
-        cachedGetDialogsClass = ClassLoad.getClass(ClassNames.TL_MESSAGES_GET_DIALOGS, Utils.classLoader, false);
-        cachedLeaveChannelClass = ClassLoad.getClass(ClassNames.TL_CHANNELS_LEAVE_CHANNEL, Utils.classLoader, false);
-        cachedDeleteHistoryClass = ClassLoad.getClass(ClassNames.TL_MESSAGES_DELETE_HISTORY, Utils.classLoader, false);
-        HMethod.hookMethod(hubMethod, new BaseMethodHook() {
-            @Override
-            protected void beforeMethod(MethodHookParam param) {
-                handleOutgoingRpc(param);
-            }
-        });
-    }
-
-    private static Method findSendRequestHubMethod(
-            Class<?> cmCls, Class<?> tlObjCls, Class<?> reqDelCls) {
-        Method firstMatch = null;
-        for (Method m : cmCls.getDeclaredMethods()) {
-            if (!Modifier.isStatic(m.getModifiers())
-                    && m.getReturnType() == int.class && m.getParameterCount() == 9) {
-                Class<?>[] p = m.getParameterTypes();
-                if (p[0] == tlObjCls && p[1] == reqDelCls
-                        && p[5] == int.class && p[6] == int.class
-                        && p[7] == int.class && p[8] == boolean.class) {
-                    m.setAccessible(true);
-                    if ("sendRequest".equals(m.getName())) {
-                        return m;
-                    }
-                    if (firstMatch == null) {
-                        firstMatch = m;
-                    }
-                }
-            }
-        }
-        return firstMatch;
-    }
-
-    private static void handleOutgoingRpc(BaseMethodHook.MethodHookParam param) {
-        try {
-            if (!isEnabled() || param.args == null || param.args.length < 2) return;
-            Object req = param.args[0];
-            Object origDelegate = param.args[1];
-            if (req == null) return;
-            int account = getAccountIndex(param.thisObject);
-
-            // 1. Toggle dialog pin RPC
-            if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_TOGGLE_DIALOG_PIN, "TL_messages_toggleDialogPin")) {
-                if (Boolean.TRUE.equals(SUPPRESS_TOGGLE_PIN_RPC.get())) {
-                    param.setResult(0);
-                    invokeDelegateWithBoolTrue(origDelegate);
-                }
-                return;
-            }
-
-            // 2. Reorder pinned dialogs RPC (folder_id == 0)
-            if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_REORDER_PINNED_DIALOGS, "TL_messages_reorderPinnedDialogs")) {
-                if (getIntFieldSafe(req, "folder_id") != 0) return;
-                if (Boolean.TRUE.equals(SUPPRESS_REORDER_PIN_RPC.get())) {
-                    param.setResult(0);
-                    invokeDelegateWithBoolTrue(origDelegate);
-                    return;
-                }
-                Object orderObj = ReflectHelper.getObjectField(req, "order");
-                if (orderObj instanceof List<?>) {
-                    int limit = getRealServerPinLimit(account);
-                    trimListToLimit((List<?>) orderObj, limit);
-                }
-                return;
-            }
-
-            // 3. Get pinned dialogs RPC (folder_id == 0)
-            if (cachedGetPinnedClass != null && cachedGetPinnedClass.isInstance(req) && origDelegate != null) {
-                if (getIntFieldSafe(req, "folder_id") == 0) {
-                    Object wrapped = wrapGetPinnedDelegate(origDelegate, account);
-                    if (wrapped != null) param.args[1] = wrapped;
-                }
-                return;
-            }
-
-            // 4. Get dialogs RPC (folder_id == 0)
-            if (cachedGetDialogsClass != null && cachedGetDialogsClass.isInstance(req) && origDelegate != null) {
-                if (getIntFieldSafe(req, "folder_id") == 0) {
-                    Object wrapped = wrapGetDialogsDelegate(origDelegate, account);
-                    if (wrapped != null) param.args[1] = wrapped;
-                }
-                return;
-            }
-
-            // 5. Leave channel / delete history cleanup
-            if (cachedLeaveChannelClass != null && cachedLeaveChannelClass.isInstance(req)) {
-                Object channelObj = ReflectHelper.getObjectField(req, "channel");
-                long chId = getLongFieldSafe(channelObj, "channel_id");
-                if (chId > 0L) removeLocalExtraPin(account, -chId);
-                return;
-            }
-
-            if (cachedDeleteHistoryClass != null && cachedDeleteHistoryClass.isInstance(req)) {
-                Object peerObj = ReflectHelper.getObjectField(req, "peer");
-                long did = extractPeerDialogId(peerObj);
-                if (did != 0L) removeLocalExtraPin(account, did);
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
-    }
-
-    private static Object wrapGetPinnedDelegate(Object origDelegate, int account) {
-        Class<?> peerDialogsCls = ClassLoad.getClass(ClassNames.TL_MESSAGES_PEER_DIALOGS, Utils.classLoader, false);
-        return createDelegateProxy(origDelegate, (response, error) -> {
-            if (response != null && isEnabled() && peerDialogsCls != null && peerDialogsCls.isInstance(response)) {
-                Object dlgsObj = ReflectHelper.getObjectField(response, "dialogs");
-                if (dlgsObj instanceof List<?>) {
-                    List<Long> serverCloudIds = extractNonFolderDialogIds((List<?>) dlgsObj);
-                    synchronized (LOCK) {
-                        LAST_CLOUD_ORDER.put(account, serverCloudIds);
-                        List<Long> curLocal = loadLocalExtraPinsLocked(account);
-                        List<Long> reconciled = reconcileRemoteCloudPins(serverCloudIds, curLocal);
-                        if (!reconciled.equals(curLocal)) {
-                            saveLocalExtraPinsLocked(account, reconciled);
-                        }
-                    }
-                }
-            }
-        });
-    }
-
-    private static Object wrapGetDialogsDelegate(Object origDelegate, int account) {
-        Class<?> tlDlgsCls = ClassLoad.getClass(ClassNames.TL_MESSAGES_DIALOGS, Utils.classLoader, false);
-        return createDelegateProxy(origDelegate, (response, error) -> {
-            if (response != null && isEnabled() && tlDlgsCls != null && tlDlgsCls.isInstance(response)) {
-                restoreLocalPinsInDialogsResponse(account, response, false);
-            }
-        });
-    }
-
-    private interface DelegateInterceptor {
-        void onResponse(Object response, Object error);
-    }
-
-    private static Object createDelegateProxy(Object origDelegate, DelegateInterceptor interceptor) {
-        if (origDelegate == null || interceptor == null) return null;
-        Class<?> delegateIface = ClassLoad.getClass(ClassNames.REQUEST_DELEGATE, Utils.classLoader, false);
-        if (delegateIface == null || !delegateIface.isInterface() || !delegateIface.isInstance(origDelegate)) {
-            return null;
-        }
-        String runMethodName = Obfuscate.getMethodName("RequestDelegate", "run");
-        return Proxy.newProxyInstance(
-                delegateIface.getClassLoader(),
-                new Class<?>[]{delegateIface},
-                (proxy, method, args) -> {
-                    if (method.getDeclaringClass() == Object.class) {
-                        return method.invoke(origDelegate, args);
-                    }
-                    if (args != null && args.length == 2
-                            && (runMethodName == null || runMethodName.equals(method.getName()))) {
-                        try {
-                            interceptor.onResponse(args[0], args[1]);
-                        } catch (Throwable t) {
-                            Logger.e(t);
-                        }
-                    }
-                    return method.invoke(origDelegate, args);
-                });
-    }
-
-    private static void invokeDelegateWithBoolTrue(Object origDelegate) {
-        if (origDelegate == null) return;
-        try {
-            Class<?> boolTrueCls = ClassLoad.getClass(ClassNames.TL_BOOL_TRUE, Utils.classLoader, false);
-            if (boolTrueCls == null) return;
-            Object resp = boolTrueCls.getDeclaredConstructor().newInstance();
-            String runName = Obfuscate.getMethodName("RequestDelegate", "run");
-            for (Method m : origDelegate.getClass().getMethods()) {
-                if ((runName == null || runName.equals(m.getName())) && m.getParameterCount() == 2) {
-                    m.invoke(origDelegate, resp, null);
-                    return;
-                }
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
-    }
-
-    // -------------------------------------------------------------------------
     // Dialog / Storage Reconciliation & Helpers
     // -------------------------------------------------------------------------
 
-    private static void restoreLocalPinsInDialogsResponse(
+    static void restoreLocalPinsInDialogsResponse(
             int account, Object tlDialogs, boolean fromStoragePut) {
         Object listObj = ReflectHelper.getObjectField(tlDialogs, "dialogs");
         if (!(listObj instanceof List<?>)) return;
@@ -1147,13 +932,13 @@ public final class LocalPinnedChats {
             boolean changed = false;
             Set<Long> localSet = new HashSet<>(localIds);
             for (Object d : dialogs) {
-                if (d == null || isFolderDialog(d)) continue;
-                long did = extractDialogId(d);
+                if (d == null || LocalPinnedChatsReflect.isFolderDialog(d)) continue;
+                long did = LocalPinnedChatsReflect.extractDialogId(d);
                 if (did == 0L) continue;
                 if (localSet.contains(did)) {
-                    if (getDialogFolderId(d) != 0) {
+                    if (LocalPinnedChatsReflect.getDialogFolderId(d) != 0) {
                         if (localIds.remove(did)) changed = true;
-                    } else if (!fromStoragePut && isDialogPinned(d)) {
+                    } else if (!fromStoragePut && LocalPinnedChatsReflect.isDialogPinned(d)) {
                         // Server returned this chat as genuinely pinned
                         if (localIds.remove(did)) changed = true;
                     }
@@ -1167,11 +952,14 @@ public final class LocalPinnedChats {
 
         Map<Long, Integer> canonical = computeCanonicalPinnedNums(Collections.emptyList(), localIds);
         for (Object d : dialogs) {
-            if (d == null || isFolderDialog(d) || getDialogFolderId(d) != 0) continue;
-            long did = extractDialogId(d);
+            if (d == null || LocalPinnedChatsReflect.isFolderDialog(d)
+                    || LocalPinnedChatsReflect.getDialogFolderId(d) != 0) {
+                continue;
+            }
+            long did = LocalPinnedChatsReflect.extractDialogId(d);
             Integer pNum = canonical.get(did);
             if (pNum != null) {
-                setDialogPinnedState(d, true, pNum);
+                LocalPinnedChatsReflect.setDialogPinnedState(d, true, pNum);
             }
         }
     }
@@ -1181,11 +969,11 @@ public final class LocalPinnedChats {
         boolean changed = applyCanonicalOrderInMemory(mc, cloudIds, localIds);
         boolean needSort = changed || !isPinnedPrefixSorted(mc, cloudIds, localIds);
         if (needSort) {
-            invokeSortDialogs(mc);
+            LocalPinnedChatsReflect.invokeSortDialogs(mc);
         }
         persistPinnedState(account, cloudIds, localIds);
         if (changed) {
-            postDialogsNeedReload(account);
+            LocalPinnedChatsReflect.postDialogsNeedReload(account);
         }
     }
 
@@ -1197,17 +985,17 @@ public final class LocalPinnedChats {
                 expected.add(id);
             }
         }
-        List<?> dialogs = getFolderZeroDialogs(mc);
+        List<?> dialogs = LocalPinnedChatsReflect.getFolderZeroDialogs(mc);
         if (dialogs == null) return false;
         int limit = expected.size() + 1;
         List<Long> ids = new ArrayList<>(limit);
         List<Boolean> pinnedFlags = new ArrayList<>(limit);
         for (Object d : dialogs) {
-            if (d == null || isFolderDialog(d)) continue;
-            long did = extractDialogId(d);
+            if (d == null || LocalPinnedChatsReflect.isFolderDialog(d)) continue;
+            long did = LocalPinnedChatsReflect.extractDialogId(d);
             if (did == 0L || isEncryptedDialog(did)) continue;
             ids.add(did);
-            pinnedFlags.add(isDialogPinned(d));
+            pinnedFlags.add(LocalPinnedChatsReflect.isDialogPinned(d));
             if (ids.size() >= limit) break;
         }
         return isPinnedOrderClean(ids, pinnedFlags, expected);
@@ -1218,67 +1006,17 @@ public final class LocalPinnedChats {
         boolean changed = false;
         Map<Long, Integer> map = computeCanonicalPinnedNums(cloudIds, localIds);
         for (Map.Entry<Long, Integer> e : map.entrySet()) {
-            Object d = lookupDialog(mc, e.getKey());
-            if (d != null && getDialogFolderId(d) == 0) {
+            Object d = LocalPinnedChatsReflect.lookupDialog(mc, e.getKey());
+            if (d != null && LocalPinnedChatsReflect.getDialogFolderId(d) == 0) {
                 int targetNum = e.getValue();
-                if (!isDialogPinned(d) || getDialogPinnedNum(d) != targetNum) {
-                    setDialogPinnedState(d, true, targetNum);
+                if (!LocalPinnedChatsReflect.isDialogPinned(d)
+                        || LocalPinnedChatsReflect.getDialogPinnedNum(d) != targetNum) {
+                    LocalPinnedChatsReflect.setDialogPinnedState(d, true, targetNum);
                     changed = true;
                 }
             }
         }
         return changed;
-    }
-
-    private static void postDialogsNeedReload(int account) {
-        try {
-            int notifId = getDialogsNeedReloadId();
-            if (notifId < 0) return;
-            Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER, Utils.classLoader, false);
-            if (ncCls == null) return;
-            String getInst = Obfuscate.getMethodName("NotificationCenter", "getInstance");
-            if (ReflectHelper.findMethodExactIfExists(ncCls, getInst, int.class) == null) return;
-            Object instance = ReflectHelper.callStaticMethod(ncCls, getInst, account);
-            if (instance == null) return;
-            String postName = Obfuscate.getMethodName("NotificationCenter", "postNotificationName");
-            Method postMethod = postName != null
-                    ? ReflectHelper.findMethodExactIfExists(ncCls, postName, int.class, Object[].class)
-                    : null;
-            boolean reversed = false;
-            if (postMethod == null && postName != null) {
-                postMethod = ReflectHelper.findMethodExactIfExists(ncCls, postName, Object[].class, int.class);
-                if (postMethod != null) {
-                    reversed = true;
-                }
-            }
-            if (postMethod == null && !"postNotificationName".equals(postName)) {
-                postMethod = ReflectHelper.findMethodExactIfExists(ncCls, "postNotificationName", int.class, Object[].class);
-            }
-            if (postMethod == null) return;
-            postMethod.setAccessible(true);
-            if (reversed) {
-                postMethod.invoke(instance, (Object) new Object[0], notifId);
-            } else {
-                postMethod.invoke(instance, notifId, (Object) new Object[0]);
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    private static int getDialogsNeedReloadId() {
-        if (cachedDialogsNeedReloadId == Integer.MIN_VALUE) {
-            try {
-                Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER, Utils.classLoader, false);
-                String fName = Obfuscate.getFieldName("NotificationCenter", "dialogsNeedReload");
-                if (ncCls != null && ReflectHelper.findFieldIfExists(ncCls, fName) != null) {
-                    cachedDialogsNeedReloadId = ReflectHelper.getStaticIntField(ncCls, fName);
-                } else {
-                    cachedDialogsNeedReloadId = -1;
-                }
-            } catch (Throwable ignored) {
-                cachedDialogsNeedReloadId = -1;
-            }
-        }
-        return cachedDialogsNeedReloadId;
     }
 
     private static void persistPinnedState(int account, List<Long> cloudIds, List<Long> localIds) {
@@ -1292,9 +1030,9 @@ public final class LocalPinnedChats {
         }
         try {
             MessagesStorage msWrap = MessagesStorage.getInstance(account);
-            Object rawMs = getRawStorageObject(msWrap);
+            Object rawMs = LocalPinnedChatsReflect.getRawStorageObject(msWrap);
             if (rawMs != null) {
-                Method setPinnedM = getSetDialogsPinnedMethod(rawMs.getClass());
+                Method setPinnedM = LocalPinnedChatsReflect.getSetDialogsPinnedMethod(rawMs.getClass());
                 if (setPinnedM != null) {
                     setPinnedM.invoke(rawMs, dids, nums);
                     return;
@@ -1335,257 +1073,6 @@ public final class LocalPinnedChats {
         }
     }
 
-    private static boolean isCalledFromMessagesController(Class<?> mcCls, String pinMethodName) {
-        if (mcCls == null || pinMethodName == null) return false;
-        String mcName = mcCls.getName();
-        String selfName = LocalPinnedChats.class.getName();
-        StackTraceElement[] stack = Thread.currentThread().getStackTrace();
-        int checked = 0;
-        for (StackTraceElement ste : stack) {
-            if (ste == null) continue;
-            String clsName = ste.getClassName();
-            if (clsName.startsWith(selfName)
-                    || "dalvik.system.VMStack".equals(clsName)
-                    || "java.lang.Thread".equals(clsName)
-                    || clsName.startsWith("io.github.libxposed")
-                    || clsName.startsWith("LSPHooker_")) {
-                continue;
-            }
-            if (mcName.equals(clsName) && pinMethodName.equals(ste.getMethodName())) {
-                continue;
-            }
-            if (mcName.equals(clsName)) {
-                return true;
-            }
-            if (++checked >= 12) {
-                break;
-            }
-        }
-        return false;
-    }
-
-    private static boolean hasPinnedNumCollision(Object mc, Set<Long> localSet, int localCount) {
-        List<?> dialogs = getFolderZeroDialogsOrDict(mc);
-        if (dialogs == null || localCount <= 0) return false;
-        List<Integer> cloudPinnedNums = new ArrayList<>();
-        for (Object d : dialogs) {
-            if (d == null || isFolderDialog(d) || !isDialogPinned(d)) continue;
-            long did = extractDialogId(d);
-            if (did == 0L || isEncryptedDialog(did) || localSet.contains(did)) continue;
-            cloudPinnedNums.add(getDialogPinnedNum(d));
-        }
-        return detectPinnedNumCollision(cloudPinnedNums, localCount);
-    }
-
-    private static List<Long> collectCloudPinnedIds(Object mc, List<Long> localIds) {
-        Set<Long> localSet = new HashSet<>(localIds);
-        List<Long> all = collectAllPinnedIdsInDisplayOrder(mc);
-        List<Long> cloud = new ArrayList<>();
-        for (Long id : all) {
-            if (!localSet.contains(id)) {
-                cloud.add(id);
-            }
-        }
-        return cloud;
-    }
-
-    private static List<Long> collectAllPinnedIdsInDisplayOrder(Object mc) {
-        List<?> dialogs = getFolderZeroDialogsOrDict(mc);
-        if (dialogs == null || dialogs.isEmpty()) return new ArrayList<>();
-        List<Object> pinned = new ArrayList<>();
-        for (Object d : dialogs) {
-            if (d == null || isFolderDialog(d)) continue;
-            if (!isDialogPinned(d)) continue;
-            long did = extractDialogId(d);
-            if (did == 0L || isEncryptedDialog(did)) continue;
-            pinned.add(d);
-        }
-        pinned.sort((a, b) -> Integer.compare(getDialogPinnedNum(b), getDialogPinnedNum(a)));
-        List<Long> ids = new ArrayList<>(pinned.size());
-        for (Object d : pinned) {
-            long did = extractDialogId(d);
-            if (did != 0L && !ids.contains(did)) ids.add(did);
-        }
-        return ids;
-    }
-
-    private static List<?> getFolderZeroDialogsOrDict(Object mc) {
-        List<?> dialogs = getFolderZeroDialogs(mc);
-        if (dialogs != null && !dialogs.isEmpty()) {
-            return dialogs;
-        }
-        try {
-            Object dict = getDialogsDict(mc);
-            if (dict == null) return dialogs;
-            Method sizeM = getLsaSizeMethod(dict.getClass());
-            Method valAtM = getLsaValueAtMethod(dict.getClass());
-            if (sizeM == null || valAtM == null) return dialogs;
-            int size = (Integer) sizeM.invoke(dict);
-            if (size <= 0) return dialogs;
-            List<Object> out = new ArrayList<>(size);
-            for (int i = 0; i < size; i++) {
-                Object d = valAtM.invoke(dict, i);
-                if (d != null && getDialogFolderId(d) == 0) {
-                    out.add(d);
-                }
-            }
-            return out;
-        } catch (Throwable ignored) {}
-        return dialogs;
-    }
-
-    private static Object getDialogsDict(Object mc) {
-        if (mc == null) return null;
-        try {
-            String dictField = Obfuscate.getFieldName("MessagesController", "dialogs_dict");
-            Field f = ReflectHelper.findFieldIfExists(mc.getClass(), dictField);
-            return f != null ? f.get(mc) : null;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private static List<?> getFolderZeroDialogs(Object mc) {
-        try {
-            Method m = getGetDialogsMethod(mc.getClass());
-            if (m == null) return null;
-            Object res = m.invoke(mc, 0);
-            return res instanceof List<?> ? (List<?>) res : null;
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
-    private static void invokeSortDialogs(Object mc) {
-        try {
-            Method m = getSortDialogsMethod(mc.getClass());
-            if (m == null) return;
-            Object emptyChats = null;
-            try {
-                Class<?> lsaCls = ClassLoad.getClass(ClassNames.LONG_SPARES_ARRAY, Utils.classLoader, false);
-                if (lsaCls != null) {
-                    emptyChats = lsaCls.getDeclaredConstructor().newInstance();
-                }
-            } catch (Throwable ignored) {}
-            IN_INTERNAL_SORT.set(Boolean.TRUE);
-            m.invoke(mc, new Object[]{emptyChats});
-        } catch (Throwable t) {
-            Logger.e(t);
-        } finally {
-            IN_INTERNAL_SORT.remove();
-        }
-    }
-
-    private static void invokeReorderPinnedDialogs(Object mc, int folderId) {
-        try {
-            Method m = getReorderPinnedDialogsMethod(mc.getClass());
-            if (m == null) return;
-            Class<?>[] p = m.getParameterTypes();
-            if (p.length == 3 && p[1] == long.class) {
-                m.invoke(mc, folderId, 0L, null);
-            } else if (p.length == 3) {
-                m.invoke(mc, folderId, null, 0L);
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
-    }
-
-    private static Object lookupDialog(Object mc, long did) {
-        try {
-            Object dict = getDialogsDict(mc);
-            if (dict == null) return null;
-            Method getM = getLsaGetMethod(dict.getClass());
-            return getM != null ? getM.invoke(dict, did) : null;
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
-    private static List<Long> extractNonFolderDialogIds(List<?> dialogs) {
-        List<Long> ids = new ArrayList<>(dialogs.size());
-        for (Object d : dialogs) {
-            if (d == null || isFolderDialog(d)) continue;
-            long did = extractDialogId(d);
-            if (did != 0L && !isEncryptedDialog(did) && !ids.contains(did)) {
-                ids.add(did);
-            }
-        }
-        return ids;
-    }
-
-    private static boolean isFolderDialog(Object d) {
-        if (!dialogFolderClassResolved) {
-            cachedDialogFolderClass = ClassLoad.getClass(ClassNames.TLRPC_TL_DIALOG_FOLDER, Utils.classLoader, false);
-            dialogFolderClassResolved = true;
-        }
-        return cachedDialogFolderClass != null && cachedDialogFolderClass.isInstance(d);
-    }
-
-    private static long extractDialogId(Object dialog) {
-        long did = getLongFieldSafe(dialog, "id");
-        if (did != 0L) return did;
-        Object peer = MappedReflect.getObject(dialog, "TLRPC$Dialog", "peer");
-        return extractPeerDialogId(peer);
-    }
-
-    private static long extractPeerDialogId(Object peer) {
-        if (peer == null) return 0L;
-        long uid = getLongFieldSafe(peer, "user_id");
-        if (uid != 0L) return uid;
-        long cid = getLongFieldSafe(peer, "chat_id");
-        if (cid != 0L) return -cid;
-        long chId = getLongFieldSafe(peer, "channel_id");
-        return chId != 0L ? -chId : 0L;
-    }
-
-    private static int getDialogFolderId(Object d) {
-        return getIntFieldSafe(d, "folder_id");
-    }
-
-    private static boolean isDialogPinned(Object d) {
-        if (d == null) return false;
-        try {
-            Field f = ReflectHelper.findFieldIfExists(d.getClass(), "pinned");
-            return f != null && f.getBoolean(d);
-        } catch (Throwable ignored) {}
-        return false;
-    }
-
-    private static int getDialogPinnedNum(Object d) {
-        return getIntFieldSafe(d, "pinnedNum");
-    }
-
-    private static void setDialogPinnedState(Object d, boolean pinned, int pinnedNum) {
-        if (d == null) return;
-        try {
-            Class<?> cls = d.getClass();
-            Field pinnedF = ReflectHelper.findFieldIfExists(cls, "pinned");
-            if (pinnedF != null) {
-                pinnedF.setBoolean(d, pinned);
-            }
-            Field pinnedNumF = ReflectHelper.findFieldIfExists(cls, "pinnedNum");
-            if (pinnedNumF != null) {
-                pinnedNumF.setInt(d, pinnedNum);
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    private static int getRealServerPinLimit(int account) {
-        try {
-            TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
-            Object rawUser = user != null ? user.getUser() : null;
-            if (rawUser != null && MappedReflect.getBoolean(rawUser, "TLRPC$User", "premium", false)) {
-                return PREMIUM_SERVER_PIN_LIMIT;
-            }
-        } catch (Throwable ignored) {}
-        return DEFAULT_SERVER_PIN_LIMIT;
-    }
-
-    private static int getAccountIndex(Object baseController) {
-        return getIntFieldSafe(baseController, "currentAccount");
-    }
-
     public static List<Long> getLocalPinnedDialogIds(int account) {
         synchronized (LOCK) {
             return loadLocalExtraPinsLocked(account);
@@ -1598,12 +1085,12 @@ public final class LocalPinnedChats {
         }
     }
 
-    private static List<Long> loadLocalExtraPinsLocked(int account) {
+    static List<Long> loadLocalExtraPinsLocked(int account) {
         if (!ConfigPreferences.isInitialized()) return new ArrayList<>();
         return parseDialogIdList(ConfigPreferences.getString(PREF_KEY_PREFIX + account));
     }
 
-    private static void saveLocalExtraPinsLocked(int account, List<Long> ids) {
+    static void saveLocalExtraPinsLocked(int account, List<Long> ids) {
         if (!ConfigPreferences.isInitialized()) return;
         String serialized = serializeDialogIdList(ids);
         if (serialized.isEmpty()) {
@@ -1613,7 +1100,7 @@ public final class LocalPinnedChats {
         }
     }
 
-    private static void removeLocalExtraPin(int account, long did) {
+    static void removeLocalExtraPin(int account, long did) {
         if (did == 0L) return;
         synchronized (LOCK) {
             List<Long> ids = loadLocalExtraPinsLocked(account);
@@ -1621,223 +1108,5 @@ public final class LocalPinnedChats {
                 saveLocalExtraPinsLocked(account, ids);
             }
         }
-    }
-
-    private static List<Long> castLongList(List<?> raw) {
-        List<Long> out = new ArrayList<>(raw.size());
-        for (Object item : raw) {
-            if (item instanceof Long) out.add((Long) item);
-        }
-        return out;
-    }
-
-    private static int getIntFieldSafe(Object obj, String field) {
-        if (obj == null) return 0;
-        try {
-            Field f = ReflectHelper.findFieldIfExists(obj.getClass(), field);
-            if (f != null) {
-                return f.getInt(obj);
-            }
-        } catch (Throwable ignored) {}
-        return 0;
-    }
-
-    private static long getLongFieldSafe(Object obj, String field) {
-        if (obj == null) return 0L;
-        try {
-            Field f = ReflectHelper.findFieldIfExists(obj.getClass(), field);
-            if (f != null) {
-                return f.getLong(obj);
-            }
-        } catch (Throwable ignored) {}
-        return 0L;
-    }
-
-    private static Object getRawStorageObject(MessagesStorage wrapper) {
-        if (wrapper == null) return null;
-        try {
-            Field f = MessagesStorage.class.getDeclaredField("messagesStorage");
-            f.setAccessible(true);
-            return f.get(wrapper);
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // Method Lookup Helpers
-    // -------------------------------------------------------------------------
-
-    private static Class<?> getMessagesControllerClass() {
-        if (cachedMsgCtrlClass == null) {
-            cachedMsgCtrlClass = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER, Utils.classLoader, false);
-        }
-        return cachedMsgCtrlClass;
-    }
-
-    private static Class<?> getMessagesStorageClass() {
-        if (cachedMsgStorageClass == null) {
-            cachedMsgStorageClass = ClassLoad.getClass(ClassNames.MESSAGES_STORAGE, Utils.classLoader, false);
-        }
-        return cachedMsgStorageClass;
-    }
-
-    private static Method findZeroArgIntMethod(Class<?> cls, String name) {
-        for (Method m : cls.getDeclaredMethods()) {
-            if (!Modifier.isStatic(m.getModifiers()) && m.getName().equals(name)
-                    && m.getParameterCount() == 0 && m.getReturnType() == int.class) {
-                m.setAccessible(true);
-                return m;
-            }
-        }
-        return null;
-    }
-
-    private static Method findPinDialogMethod(Class<?> mcCls, String name) {
-        if (name == null) return null;
-        for (Method m : mcCls.getDeclaredMethods()) {
-            if (!Modifier.isStatic(m.getModifiers()) && name.equals(m.getName())
-                    && m.getReturnType() == boolean.class) {
-                Class<?>[] p = m.getParameterTypes();
-                if (p.length == 4 && p[0] == long.class && p[1] == boolean.class && p[3] == long.class) {
-                    m.setAccessible(true);
-                    return m;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static Method getReorderPinnedDialogsMethod(Class<?> mcCls) {
-        if (cachedReorderMethod != null) return cachedReorderMethod;
-        String name = Obfuscate.getMethodName("MessagesController", "reorderPinnedDialogs");
-        if (name == null) return null;
-        for (Method m : mcCls.getDeclaredMethods()) {
-            if (!Modifier.isStatic(m.getModifiers()) && name.equals(m.getName())
-                    && m.getReturnType() == void.class) {
-                Class<?>[] p = m.getParameterTypes();
-                if (p.length == 3 && p[0] == int.class
-                        && ((p[1] == ArrayList.class && p[2] == long.class)
-                        || (p[1] == long.class && p[2] == ArrayList.class))) {
-                    m.setAccessible(true);
-                    cachedReorderMethod = m;
-                    return m;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static Method getSortDialogsMethod(Class<?> mcCls) {
-        if (cachedSortDialogsMethod != null) return cachedSortDialogsMethod;
-        String name = Obfuscate.getMethodName("MessagesController", "sortDialogs");
-        Class<?> lsaCls = ClassLoad.getClass(ClassNames.LONG_SPARES_ARRAY, Utils.classLoader, false);
-        if (name == null || lsaCls == null) return null;
-        Method m = ReflectHelper.findMethodExactIfExists(mcCls, name, lsaCls);
-        if (m != null) {
-            m.setAccessible(true);
-            cachedSortDialogsMethod = m;
-        }
-        return m;
-    }
-
-    private static Method getGetDialogsMethod(Class<?> mcCls) {
-        if (cachedGetDialogsMethod != null) return cachedGetDialogsMethod;
-        String name = Obfuscate.getMethodName("MessagesController", "getDialogs");
-        if (name == null) return null;
-        Method m = ReflectHelper.findMethodExactIfExists(mcCls, name, int.class);
-        if (m != null && ArrayList.class.isAssignableFrom(m.getReturnType())) {
-            m.setAccessible(true);
-            cachedGetDialogsMethod = m;
-            return m;
-        }
-        return null;
-    }
-
-    private static Method getLsaGetMethod(Class<?> lsaCls) {
-        if (cachedLsaGetMethod != null) return cachedLsaGetMethod;
-        String name = Obfuscate.getMethodName("LongSparseArray", "get");
-        if (name != null) {
-            Method m = ReflectHelper.findMethodExactIfExists(lsaCls, name, long.class);
-            if (m != null) {
-                m.setAccessible(true);
-                cachedLsaGetMethod = m;
-                return m;
-            }
-        }
-        for (Method m : lsaCls.getDeclaredMethods()) {
-            if (!Modifier.isStatic(m.getModifiers()) && m.getReturnType() == Object.class
-                    && m.getParameterCount() == 1 && m.getParameterTypes()[0] == long.class) {
-                m.setAccessible(true);
-                cachedLsaGetMethod = m;
-                return m;
-            }
-        }
-        return null;
-    }
-
-    private static Method getLsaSizeMethod(Class<?> lsaCls) {
-        if (cachedLsaSizeMethod != null) return cachedLsaSizeMethod;
-        Method exact = ReflectHelper.findMethodExactIfExists(lsaCls, "size");
-        if (exact != null && exact.getReturnType() == int.class) {
-            exact.setAccessible(true);
-            cachedLsaSizeMethod = exact;
-            return exact;
-        }
-        for (Method m : lsaCls.getDeclaredMethods()) {
-            if (!Modifier.isStatic(m.getModifiers()) && m.getReturnType() == int.class
-                    && m.getParameterCount() == 0 && !"hashCode".equals(m.getName())) {
-                m.setAccessible(true);
-                cachedLsaSizeMethod = m;
-                return m;
-            }
-        }
-        return null;
-    }
-
-    private static Method getLsaValueAtMethod(Class<?> lsaCls) {
-        if (cachedLsaValueAtMethod != null) return cachedLsaValueAtMethod;
-        Method exact = ReflectHelper.findMethodExactIfExists(lsaCls, "valueAt", int.class);
-        if (exact != null && exact.getReturnType() == Object.class) {
-            exact.setAccessible(true);
-            cachedLsaValueAtMethod = exact;
-            return exact;
-        }
-        for (Method m : lsaCls.getDeclaredMethods()) {
-            if (!Modifier.isStatic(m.getModifiers()) && m.getReturnType() == Object.class
-                    && m.getParameterCount() == 1 && m.getParameterTypes()[0] == int.class) {
-                m.setAccessible(true);
-                cachedLsaValueAtMethod = m;
-                return m;
-            }
-        }
-        return null;
-    }
-
-    private static Method getSetDialogsPinnedMethod(Class<?> msCls) {
-        if (cachedSetDialogsPinnedMethod != null) return cachedSetDialogsPinnedMethod;
-        String name = Obfuscate.getMethodName("MessagesStorage", "setDialogsPinned");
-        if (name == null) return null;
-        Method m = ReflectHelper.findMethodExactIfExists(msCls, name, ArrayList.class, ArrayList.class);
-        if (m != null) {
-            m.setAccessible(true);
-            cachedSetDialogsPinnedMethod = m;
-        }
-        return m;
-    }
-
-    private static Method findTwoArgMethodMatching(
-            Class<?> cls, String name, Class<?> typeA, Class<?> typeB) {
-        for (Method m : cls.getDeclaredMethods()) {
-            if (!Modifier.isStatic(m.getModifiers()) && name.equals(m.getName())
-                    && m.getReturnType() == void.class && m.getParameterCount() == 2) {
-                Class<?>[] p = m.getParameterTypes();
-                if ((p[0] == typeA && p[1] == typeB) || (p[0] == typeB && p[1] == typeA)) {
-                    m.setAccessible(true);
-                    return m;
-                }
-            }
-        }
-        return null;
     }
 }

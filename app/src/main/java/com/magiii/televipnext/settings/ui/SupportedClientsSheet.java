@@ -131,7 +131,7 @@ final class SupportedClientsSheet {
         String name = client.getDisplayName();
         String variant = client.getVariantTag();
         boolean active = client.hasPackage(currentPkg);
-        int avatarBg = CreditsSheet.resolveAutoAvatarColor(pkg, p.accentBlue);
+        int avatarBg = CreditsItemRenderer.resolveAutoAvatarColor(pkg, p.accentBlue);
 
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -142,12 +142,12 @@ final class SupportedClientsSheet {
         row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         TextView orb = new TextView(activity);
-        orb.setText(CreditsSheet.extractInitial(name, pkg));
-        orb.setTextColor(CreditsSheet.monogramTextColor(p, avatarBg));
+        orb.setText(CreditsItemRenderer.extractInitial(name, pkg));
+        orb.setTextColor(CreditsItemRenderer.monogramTextColor(p, avatarBg));
         orb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
         orb.setTypeface(boldTf);
         orb.setGravity(Gravity.CENTER);
-        orb.setBackground(CreditsSheet.createMonogramOrbDrawable(p, avatarBg));
+        orb.setBackground(CreditsItemRenderer.createMonogramOrbDrawable(p, avatarBg));
         LinearLayout.LayoutParams orbLp = new LinearLayout.LayoutParams(
                 UiSheetComponents.dp(activity, 34), UiSheetComponents.dp(activity, 34));
 

@@ -65,7 +65,7 @@ final class MessageFilterRuleEditorPage {
         final EditText[] activeInputHolder = new EditText[1];
         LinearLayout page = sheet.pushPage(
                 Translator.get(isEditing ? Keys.FilterEditTitle : Keys.FilterAddTitle),
-                () -> MessageFilterSheet.hideKeyboard(activity, activeInputHolder[0]));
+                () -> MessageFilterSheetWidgets.hideKeyboard(activity, activeInputHolder[0]));
         if (page == null) return;
 
         populateRuleEditorContent(
@@ -191,7 +191,7 @@ final class MessageFilterRuleEditorPage {
             typeMask[0] = tpl.getEffectiveTypeMask();
             initialBlockPattern = tpl.getEffectiveBlockPattern();
             initialWhitePattern = tpl.getEffectiveWhitelistPattern();
-            initialLabel = MessageFilterSheet.templateDisplayLabel(initialTemplate);
+            initialLabel = MessageFilterSheetWidgets.templateDisplayLabel(initialTemplate);
         }
 
         // ---------------------------------------------------------------------
@@ -200,7 +200,7 @@ final class MessageFilterRuleEditorPage {
         final TextView[] editorErrorHolder = new TextView[1];
         FilterScopePicker scopePicker = new FilterScopePicker(
                 activity, sheet, p, mediumTf, rtl, initialScopeMask, initialTargetChats,
-                () -> MessageFilterSheet.hideKeyboard(activity, activeInputHolder[0]),
+                () -> MessageFilterSheetWidgets.hideKeyboard(activity, activeInputHolder[0]),
                 () -> {
                     if (editorErrorHolder[0] != null) editorErrorHolder[0].setVisibility(View.GONE);
                 });
@@ -230,7 +230,7 @@ final class MessageFilterRuleEditorPage {
         kwHeaderRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         kwHeaderRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView kwTitle = MessageFilterSheet.makeFieldLabel(
+        TextView kwTitle = MessageFilterSheetWidgets.makeFieldLabel(
                 activity, p, mediumTf, rtl, Translator.get(Keys.FilterKeywordsTitle));
         TextView kwCountTv = new TextView(activity);
         kwCountTv.setTextColor(p.textMuted);
@@ -264,11 +264,11 @@ final class MessageFilterRuleEditorPage {
             if (blkCnt > 0 || whtCnt > 0) {
                 SpannableStringBuilder sb = new SpannableStringBuilder();
                 if (blkCnt > 0) {
-                    MessageFilterSheet.appendColoredSegment(sb, String.format(Locale.getDefault(),
+                    MessageFilterSheetWidgets.appendColoredSegment(sb, String.format(Locale.getDefault(),
                             Translator.get(Keys.FilterRuleBlockCount), blkCnt), errorColor, p.textMuted);
                 }
                 if (whtCnt > 0) {
-                    MessageFilterSheet.appendColoredSegment(sb, String.format(Locale.getDefault(),
+                    MessageFilterSheetWidgets.appendColoredSegment(sb, String.format(Locale.getDefault(),
                             Translator.get(Keys.FilterRuleWhitelistCount), whtCnt), successColor, p.textMuted);
                 }
                 kwCountTv.setText(sb);
@@ -306,7 +306,7 @@ final class MessageFilterRuleEditorPage {
         kwCard.addView(editorErrorTv, UiSheetComponents.topMarginLp(activity, 6));
 
         // Quick Templates (normal add) OR Auto-Extracted Suggestions (message context)
-        final EditText labelEt = MessageFilterSheet.buildInputField(
+        final EditText labelEt = MessageFilterSheetWidgets.buildInputField(
                 activity, p, rtl, Translator.get(Keys.FilterLabelHint));
         if (!initialLabel.isEmpty()) {
             labelEt.setText(initialLabel);
@@ -323,7 +323,7 @@ final class MessageFilterRuleEditorPage {
             sugSection.setOrientation(LinearLayout.VERTICAL);
             sugSectionHolder[0] = sugSection;
 
-            TextView sugTitle = MessageFilterSheet.makeFieldLabel(
+            TextView sugTitle = MessageFilterSheetWidgets.makeFieldLabel(
                     activity, p, mediumTf, rtl, Translator.get(Keys.FilterQuickSuggestions));
             LinearLayout.LayoutParams stLp = UiSheetComponents.matchWrap();
             stLp.bottomMargin = UiSheetComponents.dp(activity, 6);
@@ -331,10 +331,10 @@ final class MessageFilterRuleEditorPage {
 
             WrapChipGroup sugGroup = new WrapChipGroup(activity, 6f, 6f, rtl);
             for (String tok : suggestions) {
-                TextView chip = MessageFilterSheet.makeChip(activity, p, mediumTf, tok);
+                TextView chip = MessageFilterSheetWidgets.makeChip(activity, p, mediumTf, tok);
                 chip.setMaxWidth(UiSheetComponents.dp(activity, 180));
                 chip.setEllipsize(TextUtils.TruncateAt.END);
-                MessageFilterSheet.styleChip(activity, p, chip, false);
+                MessageFilterSheetWidgets.styleChip(activity, p, chip, false);
                 chip.setOnClickListener(v -> tagEditor.toggleBlockToken(tok));
                 chip.setOnLongClickListener(v -> {
                     v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
@@ -347,7 +347,7 @@ final class MessageFilterRuleEditorPage {
             sugSection.addView(sugGroup, UiSheetComponents.matchWrap());
             kwCard.addView(sugSection, UiSheetComponents.topMarginLp(activity, 10));
         } else if (sourceSnapshot == null && !isEditing) {
-            TextView tplHdr = MessageFilterSheet.makeFieldLabel(
+            TextView tplHdr = MessageFilterSheetWidgets.makeFieldLabel(
                     activity, p, mediumTf, rtl, Translator.get(Keys.FilterPresetsTitle));
             LinearLayout.LayoutParams thLp = UiSheetComponents.matchWrap();
             thLp.topMargin = UiSheetComponents.dp(activity, 12);
@@ -366,8 +366,8 @@ final class MessageFilterRuleEditorPage {
             List<PresetPack> packs = MessageFilterConfig.getBuiltinPresets();
             for (int i = 0; i < packs.size(); i++) {
                 PresetPack pack = packs.get(i);
-                TextView tChip = MessageFilterSheet.makeChip(
-                        activity, p, mediumTf, MessageFilterSheet.templateDisplayLabel(pack));
+                TextView tChip = MessageFilterSheetWidgets.makeChip(
+                        activity, p, mediumTf, MessageFilterSheetWidgets.templateDisplayLabel(pack));
                 tChip.setOnClickListener(v -> {
                     if (pack.rules == null || pack.rules.isEmpty()) return;
                     v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -378,10 +378,10 @@ final class MessageFilterRuleEditorPage {
                         advExpanded[0] = true;
                     }
                     tagEditor.setPatterns(tpl.getEffectiveBlockPattern(), tpl.getEffectiveWhitelistPattern());
-                    labelEt.setText(MessageFilterSheet.templateDisplayLabel(pack));
+                    labelEt.setText(MessageFilterSheetWidgets.templateDisplayLabel(pack));
                     if (syncEditorUiHolder[0] != null) syncEditorUiHolder[0].run();
                 });
-                tplRow.addView(tChip, i == 0 ? UiSheetComponents.wrapWrap() : MessageFilterSheet.startMarginLp(activity, 6));
+                tplRow.addView(tChip, i == 0 ? UiSheetComponents.wrapWrap() : MessageFilterSheetWidgets.startMarginLp(activity, 6));
             }
             tplScroll.addView(tplRow, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -456,7 +456,7 @@ final class MessageFilterRuleEditorPage {
         typeHdrRow.setOrientation(LinearLayout.HORIZONTAL);
         typeHdrRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         typeHdrRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView typeTitleTv = MessageFilterSheet.makeFieldLabel(
+        TextView typeTitleTv = MessageFilterSheetWidgets.makeFieldLabel(
                 activity, p, mediumTf, rtl, Translator.get(Keys.FilterTypeConditionTitle));
 
         float clearPillR = UiSheetComponents.dp(activity, 12);
@@ -491,7 +491,7 @@ final class MessageFilterRuleEditorPage {
         typeHdrRow.addView(typeStatusTv, UiSheetComponents.wrapWrap());
         typeBox.addView(typeHdrRow, UiSheetComponents.matchWrap());
 
-        TextView typeDescTv = MessageFilterSheet.makeFieldHint(
+        TextView typeDescTv = MessageFilterSheetWidgets.makeFieldHint(
                 activity, p, rtl, Translator.get(Keys.FilterTypeConditionDesc));
         typeBox.addView(typeDescTv, UiSheetComponents.topMarginLp(activity, 2));
 
@@ -515,7 +515,7 @@ final class MessageFilterRuleEditorPage {
         final TextView[] typeChips = new TextView[typeBits.length];
         for (int i = 0; i < typeBits.length; i++) {
             final int bit = typeBits[i];
-            typeChips[i] = MessageFilterSheet.makeChip(activity, p, mediumTf, typeLabels[i]);
+            typeChips[i] = MessageFilterSheetWidgets.makeChip(activity, p, mediumTf, typeLabels[i]);
             typeChips[i].setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 typeMask[0] ^= bit;
@@ -546,7 +546,7 @@ final class MessageFilterRuleEditorPage {
                 UiSheetComponents.dp(activity, 10),
                 UiSheetComponents.dp(activity, 14),
                 UiSheetComponents.dp(activity, 12));
-        lblBox.addView(MessageFilterSheet.wrapInputWithClear(activity, p, rtl, labelEt), UiSheetComponents.matchWrap());
+        lblBox.addView(MessageFilterSheetWidgets.wrapInputWithClear(activity, p, rtl, labelEt), UiSheetComponents.matchWrap());
         advBody.addView(lblBox, UiSheetComponents.matchWrap());
 
         advCard.addView(advBody, UiSheetComponents.matchWrap());
@@ -597,7 +597,7 @@ final class MessageFilterRuleEditorPage {
                 return;
             }
             saveBtn.setEnabled(false);
-            MessageFilterSheet.hideKeyboard(activity, tagEditor.inputEt);
+            MessageFilterSheetWidgets.hideKeyboard(activity, tagEditor.inputEt);
             if (onChanged != null) onChanged.run();
             UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
                     Translator.get(Keys.FilterRuleSaved));
@@ -611,7 +611,7 @@ final class MessageFilterRuleEditorPage {
             delRuleBtn.setTextColor(p.tokens.dangerRed);
             delRuleBtn.setMinimumHeight(UiSheetComponents.dp(activity, 42));
             delRuleBtn.setOnClickListener(v -> {
-                MessageFilterSheet.hideKeyboard(activity, tagEditor.inputEt);
+                MessageFilterSheetWidgets.hideKeyboard(activity, tagEditor.inputEt);
                 new UiDialog.Builder(activity)
                         .setTitle(Translator.get(Keys.FilterDeleteRule))
                         .setMessage(existingRule.getDisplayLabel())
@@ -632,7 +632,7 @@ final class MessageFilterRuleEditorPage {
             for (int i = 0; i < typeBits.length; i++) {
                 boolean on = (typeMask[0] & typeBits[i]) != 0;
                 if (on) selectedTypeCount++;
-                MessageFilterSheet.styleChip(activity, p, typeChips[i], on);
+                MessageFilterSheetWidgets.styleChip(activity, p, typeChips[i], on);
             }
             if (selectedTypeCount == 0) {
                 typeStatusTv.setVisibility(View.GONE);
@@ -654,10 +654,10 @@ final class MessageFilterRuleEditorPage {
 
             StringBuilder sum = new StringBuilder();
             if (typeMask[0] != MessageFilterConfig.TYPE_MASK_ANY) {
-                MessageFilterSheet.appendMeta(sum, MessageFilterSheet.formatTypeMaskShort(typeMask[0]));
+                MessageFilterSheetWidgets.appendMeta(sum, MessageFilterSheetWidgets.formatTypeMaskShort(typeMask[0]));
             }
             if (caseSensitive[0]) {
-                MessageFilterSheet.appendMeta(sum, Translator.get(Keys.FilterModeCase));
+                MessageFilterSheetWidgets.appendMeta(sum, Translator.get(Keys.FilterModeCase));
             }
             advSummaryTv.setText(sum.length() > 0 ? sum.toString() : Translator.get(Keys.FilterAdvancedDefault));
             syncKeywordCount.run();

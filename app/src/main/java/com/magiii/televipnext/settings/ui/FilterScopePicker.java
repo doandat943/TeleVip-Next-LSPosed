@@ -122,7 +122,7 @@ final class FilterScopePicker {
         WrapChipGroup categoryGroup = new WrapChipGroup(activity, 6f, 6f, rtl);
         for (int i = 0; i < CATEGORY_BITS.length; i++) {
             final int bit = CATEGORY_BITS[i];
-            TextView chip = MessageFilterSheet.makeChip(activity, p, mediumTf, catLabels[i]);
+            TextView chip = MessageFilterSheetWidgets.makeChip(activity, p, mediumTf, catLabels[i]);
             chip.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 chatScopeMask ^= bit;
@@ -160,7 +160,7 @@ final class FilterScopePicker {
 
     private void render() {
         for (int i = 0; i < CATEGORY_BITS.length; i++) {
-            MessageFilterSheet.styleChip(activity, p, categoryChips[i], (chatScopeMask & CATEGORY_BITS[i]) != 0);
+            MessageFilterSheetWidgets.styleChip(activity, p, categoryChips[i], (chatScopeMask & CATEGORY_BITS[i]) != 0);
         }
 
         chatsChipGroup.removeAllViews();

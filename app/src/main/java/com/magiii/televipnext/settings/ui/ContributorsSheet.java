@@ -179,7 +179,7 @@ final class ContributorsSheet {
             LinearLayout headerRow = UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf,
                     Translator.get(Keys.CreditsContributors),
-                    CreditsSheet.parseColorSafe("#2A85FF", p.accentBlue),
+                    CreditsItemRenderer.parseColorSafe("#2A85FF", p.accentBlue),
                     UiDesign.ICON_CODE);
             if (!ghContributors.isEmpty()) {
                 TextView countPill = new TextView(activity);
@@ -236,7 +236,7 @@ final class ContributorsSheet {
                         fallback.put("avatarBg", "#2A85FF");
                         fallback.put("url", ContributorsRepository.CONTRIBUTORS_WEB_URL);
                     } catch (Throwable ignored) {}
-                    ghCard.addView(CreditsSheet.buildItemRow(
+                    ghCard.addView(CreditsItemRenderer.buildItemRow(
                             activity, p, mediumTf, boldTf, fallback, dialog));
                 }
             }
@@ -254,11 +254,11 @@ final class ContributorsSheet {
             specialCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf,
                     Translator.get(Keys.CreditsSpecialThanks),
-                    CreditsSheet.parseColorSafe("#FF9F0A", p.accentBlue),
+                    CreditsItemRenderer.parseColorSafe("#FF9F0A", p.accentBlue),
                     UiDesign.ICON_SPARKLES));
             for (JSONObject item : specialThanks) {
                 specialCard.addView(UiSheetComponents.createDivider(activity, p));
-                specialCard.addView(CreditsSheet.buildItemRow(
+                specialCard.addView(CreditsItemRenderer.buildItemRow(
                         activity, p, mediumTf, boldTf, item, dialog, false));
             }
             LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
@@ -293,7 +293,7 @@ final class ContributorsSheet {
             int segPos = rtl ? (count - 1 - idx) : idx;
             ContributorsRepository.ShareSegment seg = segments.get(segPos);
             int color = seg.contributorIndex >= 0
-                    ? CreditsSheet.resolveAutoAvatarColor(contributors.get(seg.contributorIndex).login, p.accentBlue)
+                    ? CreditsItemRenderer.resolveAutoAvatarColor(contributors.get(seg.contributorIndex).login, p.accentBlue)
                     : tailColor;
 
             View segView = new View(activity);
@@ -403,7 +403,7 @@ final class ContributorsSheet {
             int totalCommits,
             Dialog dialog) {
         final boolean rtl = Translator.isRtl();
-        int avatarColor = CreditsSheet.resolveAutoAvatarColor(contributor.login, p.accentBlue);
+        int avatarColor = CreditsItemRenderer.resolveAutoAvatarColor(contributor.login, p.accentBlue);
         int rank = index + 1;
         int rankAccent = resolveRankAccent(rank, p.light, p.tokens.accentText);
         int baseSurface = ContrastGuard.compositeOver(p.cardFillTop, p.baseBg);
@@ -428,12 +428,12 @@ final class ContributorsSheet {
         topRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
 
         TextView orb = new TextView(activity);
-        orb.setText(CreditsSheet.extractInitial(contributor.login, ""));
-        orb.setTextColor(CreditsSheet.monogramTextColor(p, avatarColor));
+        orb.setText(CreditsItemRenderer.extractInitial(contributor.login, ""));
+        orb.setTextColor(CreditsItemRenderer.monogramTextColor(p, avatarColor));
         orb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
         orb.setTypeface(boldTf);
         orb.setGravity(Gravity.CENTER);
-        orb.setBackground(CreditsSheet.createMonogramOrbDrawable(p, avatarColor));
+        orb.setBackground(CreditsItemRenderer.createMonogramOrbDrawable(p, avatarColor));
 
         TextView rankPill = new TextView(activity);
         rankPill.setText("#" + rank);
@@ -483,7 +483,7 @@ final class ContributorsSheet {
         JSONObject meta = contributorMeta != null
                 ? contributorMeta.get(contributor.login.toLowerCase(Locale.ROOT))
                 : null;
-        String roleLabel = meta != null ? CreditsSheet.resolveItemRole(meta) : "";
+        String roleLabel = meta != null ? CreditsItemRenderer.resolveItemRole(meta) : "";
         if (!TextUtils.isEmpty(roleLabel)) {
             TextView roleTv = new TextView(activity);
             roleTv.setText(roleLabel);
@@ -544,7 +544,7 @@ final class ContributorsSheet {
         botLp.topMargin = UiSheetComponents.dp(activity, 6);
         tile.addView(bottomRow, botLp);
 
-        tile.setOnClickListener(v -> CreditsSheet.openUrl(activity, contributor.url, dialog));
+        tile.setOnClickListener(v -> CreditsItemRenderer.openUrl(activity, contributor.url, dialog));
         return tile;
     }
 

@@ -1,0 +1,776 @@
+package com.magiii.televipnext.settings.ui;
+
+import android.app.AlertDialog;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import com.magiii.televipnext.core.config.ConfigItem;
+import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.config.NativeFeatureTarget;
+import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.ui.RestartTrampolineActivity;
+import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.virtuals.messenger.browser.Browser;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Package-internal builders for switch rows, expandable group rows, picker/action rows,
+ * and section footnotes rendered by {@link SettingsActivity}.
+ */
+final class SettingsRowBuilder {
+
+    private SettingsRowBuilder() {}
+
+    static View buildSwitchItemContainer(
+            SettingsActivity host, ConfigItem item, UiDesign.Palette p, boolean hideTopDivider) {
+        LinearLayout wrapper = new LinearLayout(host.context);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+
+        if (!hideTopDivider) {
+            wrapper.addView(host.createHairlineDivider(p));
+        }
+
+        LinearLayout row = new LinearLayout(host.context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(host.dp(16), host.dp(13), host.dp(16), host.dp(13));
+        row.setMinimumHeight(host.dp(52));
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
+
+        LinearLayout textCol = new LinearLayout(host.context);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
+
+        TextView titleTv = new TextView(host.context);
+        titleTv.setText(Translator.get(item.getKey()));
+        titleTv.setTextColor(p.textPrimary);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        textCol.addView(titleTv);
+
+        String subtitle = buildSubtitleText(item);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView subTv = new TextView(host.context);
+            subTv.setText(subtitle);
+            subTv.setTextColor(p.textSecondary);
+            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            subTv.setLineSpacing(host.dp(2f), 1.0f);
+            subTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
+            subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            subLp.topMargin = host.dp(2.5f);
+            textCol.addView(subTv, subLp);
+        }
+        if (item.isRestartRequired()) {
+            attachRestartRequiredBadge(host, textCol, p);
+        }
+        if (item.hasNativeEquivalent()) {
+            host.nativeChipController.attachNativeHintChip(textCol, null, item, item.getNativeTarget(), p);
+        }
+
+        UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(host.context, item.isEnable(), p);
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(host.dp(48), host.dp(28));
+        if (host.isRtl) {
+            swLp.rightMargin = host.dp(14);
+            row.addView(sw, swLp);
+            row.addView(textCol, textLp);
+        } else {
+            textLp.rightMargin = host.dp(14);
+            row.addView(textCol, textLp);
+            row.addView(sw, swLp);
+        }
+
+        final String itemKey = item.getKey();
+        if (itemKey != null) {
+            host.rowUiSyncRunners.put(itemKey, () -> {
+                sw.setChecked(item.isEnable(), true);
+                notifyDependentRows(host, itemKey);
+            });
+        }
+
+        if (Keys.ProfileIdAtTop.equals(itemKey)) {
+            Runnable syncDep = () -> {
+                boolean parentOn = ConfigManager.showUserID != null && ConfigManager.showUserID.isEnable();
+                row.setAlpha(parentOn ? 1f : 0.45f);
+                row.setEnabled(parentOn);
+                row.setClickable(parentOn);
+                sw.setDisabled(!parentOn);
+            };
+            syncDep.run();
+            host.dependentRowSyncRunners
+                    .computeIfAbsent(Keys.ShowUserID, k -> new ArrayList<>())
+                    .add(syncDep);
+        }
+
+        row.setOnClickListener(v -> {
+            if (sw.isDisabled()) return;
+            boolean next = !sw.isChecked();
+            if (Keys.PauseTeleVipHooks.equals(itemKey) && next) {
+                new AlertDialog.Builder(host.context)
+                        .setTitle(Translator.get(Keys.SafeModeConfirmTitle))
+                        .setMessage(Translator.get(Keys.SafeModeConfirmMessage))
+                        .setPositiveButton(Translator.get(Keys.SafeModeConfirmEnable), (d, which) -> {
+                            sw.setChecked(true, true);
+                            sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                            ConfigManager.setPauseTeleVipHooksEnabled(true);
+                            item.run();
+                            RestartTrampolineActivity.restartHost(Utils.getCurrentActivity());
+                        })
+                        .setNegativeButton(Translator.get(Keys.Cancel), null)
+                        .show();
+                return;
+            }
+            sw.setChecked(next, true);
+            sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            item.setEnable(next);
+            item.run();
+            if (next) {
+                host.nativeChipController.onTeleVipItemEnabled(item);
+            } else {
+                host.nativeChipController.refreshNativeChipStates();
+            }
+            notifyDependentRows(host, itemKey);
+            host.updateHeaderRestartIndicator();
+        });
+
+        wrapper.addView(row);
+        host.searchController.registerSearchEntry(itemKey, row, Translator.get(itemKey), subtitle, null, null);
+        return wrapper;
+    }
+
+    static View buildExpandableItemContainer(
+            SettingsActivity host, ConfigItem parentItem, UiDesign.Palette p, boolean hideTopDivider) {
+        List<ConfigItem> children = parentItem.getChildren();
+
+        final int totalSwitchChildren = parentItem.getActiveSwitchChildCount();
+        final int initialEnabled = parentItem.getEnabledActiveSwitchChildCount();
+        parentItem.setEnable(initialEnabled > 0);
+
+        LinearLayout wrapper = new LinearLayout(host.context);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+
+        if (!hideTopDivider) {
+            wrapper.addView(host.createHairlineDivider(p));
+        }
+
+        LinearLayout childrenContainer = new LinearLayout(host.context);
+        childrenContainer.setOrientation(LinearLayout.VERTICAL);
+        childrenContainer.setVisibility(View.GONE);
+
+        LinearLayout parentRow = new LinearLayout(host.context);
+        parentRow.setOrientation(LinearLayout.HORIZONTAL);
+        parentRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        parentRow.setGravity(Gravity.CENTER_VERTICAL);
+        parentRow.setPadding(host.dp(16), host.dp(13), host.dp(16), host.dp(13));
+        parentRow.setMinimumHeight(host.dp(52));
+        parentRow.setBackground(UiDesign.createRowRipple(p.ripple));
+
+        LinearLayout textCol = new LinearLayout(host.context);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
+
+        LinearLayout titleRow = new LinearLayout(host.context);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView titleTv = new TextView(host.context);
+        titleTv.setText(Translator.get(parentItem.getKey()));
+        titleTv.setTextColor(p.textPrimary);
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        LinearLayout.LayoutParams titleTvLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+
+        final UiDesign.ValuePillBadge countBadge = totalSwitchChildren > 0
+                ? UiDesign.createCompactExpandableCountPill(
+                        host.context, p, initialEnabled + "/" + totalSwitchChildren, host.isRtl)
+                : null;
+        if (countBadge != null) {
+            LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (host.isRtl) {
+                badgeLp.rightMargin = host.dp(8);
+                titleRow.addView(countBadge.root, badgeLp);
+                titleRow.addView(titleTv, titleTvLp);
+            } else {
+                badgeLp.leftMargin = host.dp(8);
+                titleRow.addView(titleTv, titleTvLp);
+                titleRow.addView(countBadge.root, badgeLp);
+            }
+        } else {
+            titleRow.addView(titleTv, titleTvLp);
+        }
+
+        LinearLayout.LayoutParams titleRowLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        titleRowLp.gravity = host.isRtl ? Gravity.RIGHT : Gravity.LEFT;
+        textCol.addView(titleRow, titleRowLp);
+
+        String subtitle = buildSubtitleText(parentItem);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView subTv = new TextView(host.context);
+            subTv.setText(subtitle);
+            subTv.setTextColor(p.textSecondary);
+            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            subTv.setLineSpacing(host.dp(2f), 1.0f);
+            subTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
+            subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            subLp.topMargin = host.dp(2.5f);
+            textCol.addView(subTv, subLp);
+        }
+        if (parentItem.isRestartRequired()) {
+            attachRestartRequiredBadge(host, textCol, p);
+        }
+        NativeFeatureTarget unifiedNativeTarget = parentItem.getUnifiedNativeEquivalentChildrenTarget();
+        if (unifiedNativeTarget != null) {
+            host.nativeChipController.attachNativeHintChip(textCol, null, parentItem, unifiedNativeTarget, p);
+        }
+
+        UiDesign.PillSwitchView parentSw = new UiDesign.PillSwitchView(host.context, initialEnabled > 0, p);
+        FrameLayout parentSwHitZone = new FrameLayout(host.context);
+        parentSwHitZone.setMinimumWidth(host.dp(52));
+        parentSwHitZone.setMinimumHeight(host.dp(44));
+        parentSwHitZone.setForeground(UiDesign.createPillRippleOverlay(p.ripple, host.dp(12)));
+        parentSwHitZone.addView(parentSw, new FrameLayout.LayoutParams(
+                host.dp(48), host.dp(28), Gravity.CENTER));
+        View vDivider = new View(host.context);
+        vDivider.setBackgroundColor(p.divider);
+        LinearLayout.LayoutParams vDivLp = new LinearLayout.LayoutParams(Math.max(1, host.dp(0.7f)), host.dp(26));
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams pSwLp = new LinearLayout.LayoutParams(host.dp(52), host.dp(44));
+        if (host.isRtl) {
+            pSwLp.rightMargin = host.dp(10);
+            textLp.leftMargin = host.dp(12);
+            parentRow.addView(parentSwHitZone, pSwLp);
+            parentRow.addView(vDivider, vDivLp);
+            parentRow.addView(textCol, textLp);
+        } else {
+            textLp.rightMargin = host.dp(12);
+            pSwLp.leftMargin = host.dp(10);
+            parentRow.addView(textCol, textLp);
+            parentRow.addView(vDivider, vDivLp);
+            parentRow.addView(parentSwHitZone, pSwLp);
+        }
+
+        wrapper.addView(parentRow);
+        wrapper.addView(childrenContainer);
+
+        final UiDesign.PillSwitchView[] childSwitches = children != null
+                ? new UiDesign.PillSwitchView[children.size()]
+                : new UiDesign.PillSwitchView[0];
+
+        final Runnable syncExpandableUi = () -> {
+            int count = 0;
+            if (children != null) {
+                for (int i = 0; i < children.size(); i++) {
+                    ConfigItem c = children.get(i);
+                    if (c == null || c.getType() != ConfigItem.SWITCH) continue;
+                    boolean on = c.isEnable();
+                    if (on) count++;
+                    if (childSwitches[i] != null) childSwitches[i].setChecked(on, true);
+                }
+            }
+            parentItem.setEnable(count > 0);
+            parentSw.setChecked(count > 0, true);
+            if (countBadge != null) {
+                countBadge.label.setText(count + "/" + totalSwitchChildren);
+            }
+        };
+        if (parentItem.getKey() != null) {
+            host.rowUiSyncRunners.put(parentItem.getKey(), syncExpandableUi);
+        }
+
+        if (children != null) {
+            for (int i = 0; i < children.size(); i++) {
+                final ConfigItem child = children.get(i);
+
+                childrenContainer.addView(host.createHairlineDivider(p, host.dp(32)));
+
+                LinearLayout childRow = new LinearLayout(host.context);
+                childRow.setOrientation(LinearLayout.HORIZONTAL);
+                childRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                childRow.setGravity(Gravity.CENTER_VERTICAL);
+                childRow.setPadding(
+                        host.isRtl ? host.dp(16) : host.dp(32),
+                        host.dp(13),
+                        host.isRtl ? host.dp(32) : host.dp(16),
+                        host.dp(13));
+                childRow.setMinimumHeight(host.dp(50));
+                childRow.setBackground(UiDesign.createRowRipple(p.ripple));
+
+                LinearLayout cTextCol = new LinearLayout(host.context);
+                cTextCol.setOrientation(LinearLayout.VERTICAL);
+                cTextCol.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
+
+                TextView childTitle = new TextView(host.context);
+                childTitle.setText(Translator.get(child.getKey()));
+                childTitle.setTextColor(p.textPrimary);
+                childTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+                childTitle.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
+                childTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+                cTextCol.addView(childTitle);
+                String childSub = buildSubtitleText(child);
+                if (childSub != null && !childSub.isEmpty()) {
+                    TextView childSubTv = new TextView(host.context);
+                    childSubTv.setText(childSub);
+                    childSubTv.setTextColor(p.textSecondary);
+                    childSubTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f);
+                    childSubTv.setLineSpacing(host.dp(1.5f), 1.0f);
+                    childSubTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
+                    childSubTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+                    LinearLayout.LayoutParams csLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    csLp.topMargin = host.dp(2f);
+                    cTextCol.addView(childSubTv, csLp);
+                }
+                if (child.isRestartRequired()) {
+                    attachRestartRequiredBadge(host, cTextCol, p);
+                }
+                if (child.hasNativeEquivalent()) {
+                    host.nativeChipController.attachNativeHintChip(cTextCol, null, child, child.getNativeTarget(), p);
+                }
+
+                UiDesign.PillSwitchView childSw = new UiDesign.PillSwitchView(host.context, child.isEnable(), p);
+                childSwitches[i] = childSw;
+                if (child.getKey() != null) {
+                    host.rowUiSyncRunners.put(child.getKey(), syncExpandableUi);
+                }
+                LinearLayout.LayoutParams cTextLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                LinearLayout.LayoutParams cSwLp = new LinearLayout.LayoutParams(host.dp(48), host.dp(28));
+                if (host.isRtl) {
+                    cSwLp.rightMargin = host.dp(14);
+                    childRow.addView(childSw, cSwLp);
+                    childRow.addView(cTextCol, cTextLp);
+                } else {
+                    cTextLp.rightMargin = host.dp(14);
+                    childRow.addView(cTextCol, cTextLp);
+                    childRow.addView(childSw, cSwLp);
+                }
+
+                childRow.setOnClickListener(v -> {
+                    boolean next = !childSw.isChecked();
+                    child.setEnable(next);
+                    syncExpandableUi.run();
+                    childSw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    child.run();
+                    if (next) {
+                        host.nativeChipController.onTeleVipItemEnabled(child);
+                    } else {
+                        host.nativeChipController.refreshNativeChipStates();
+                    }
+                    host.updateHeaderRestartIndicator();
+                });
+
+                childrenContainer.addView(childRow);
+                host.searchController.registerSearchEntry(child.getKey(), childRow, Translator.get(child.getKey()),
+                        buildSubtitleText(child), parentItem.getKey(), null);
+            }
+        }
+
+        parentSwHitZone.setOnClickListener(v -> {
+            boolean next = !parentSw.isChecked();
+            parentSw.setChecked(next, true);
+            parentSw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            parentItem.setEnable(next);
+            if (children != null) {
+                for (int i = 0; i < children.size(); i++) {
+                    ConfigItem c = children.get(i);
+                    if (c.getType() != ConfigItem.SWITCH) continue;
+                    c.setEnable(next);
+                    c.run();
+                    if (childSwitches[i] != null) childSwitches[i].setChecked(next, true);
+                }
+                if (countBadge != null) {
+                    countBadge.label.setText((next ? totalSwitchChildren : 0) + "/" + totalSwitchChildren);
+                }
+            }
+            if (next) {
+                host.nativeChipController.onTeleVipItemEnabled(parentItem);
+            } else {
+                host.nativeChipController.refreshNativeChipStates();
+            }
+            host.updateHeaderRestartIndicator();
+        });
+
+        parentRow.setOnClickListener(v -> {
+            boolean show = childrenContainer.getVisibility() != View.VISIBLE;
+            childrenContainer.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (countBadge != null) {
+                countBadge.chevron.animate().rotation(show ? 180f : 0f).setDuration(180).start();
+            }
+        });
+
+        host.searchController.registerSearchEntry(parentItem.getKey(), parentRow, Translator.get(parentItem.getKey()), subtitle,
+                null, host.searchController.collectChildrenSearchTerms(children));
+        host.searchController.registerExpandableOpenRunner(parentItem.getKey(), () -> {
+            if (childrenContainer.getVisibility() != View.VISIBLE) {
+                childrenContainer.setVisibility(View.VISIBLE);
+                if (countBadge != null) {
+                    countBadge.chevron.setRotation(180f);
+                }
+            }
+        });
+
+        return wrapper;
+    }
+
+    static View buildTextItemContainer(
+            SettingsActivity host, ConfigItem item, UiDesign.Palette p, boolean hideTopDivider) {
+        LinearLayout wrapper = new LinearLayout(host.context);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+
+        if (!hideTopDivider) {
+            wrapper.addView(host.createHairlineDivider(p));
+        }
+
+        LinearLayout row = new LinearLayout(host.context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(host.dp(16), host.dp(13), host.dp(16), host.dp(13));
+        row.setMinimumHeight(host.dp(52));
+        row.setBackground(UiDesign.createRowRipple(p.ripple));
+
+        String key = item.getKey();
+        boolean isChannel = Keys.DeveloperChannel.equals(key);
+        boolean isRestart = Keys.RestartApp.equals(key);
+        boolean isFactoryReset = Keys.FactoryResetSettings.equals(key);
+        boolean isCalendar = Keys.Calendar.equals(key);
+        boolean isDownloadSpeed = Keys.DownloadSpeed.equals(key);
+        boolean isAlwaysShowProxy = Keys.AlwaysShowProxy.equals(key);
+        boolean isHidePhone = Keys.HidePhone.equals(key);
+
+        ImageView iconBadge = null;
+        LinearLayout.LayoutParams iconLp = null;
+        if (isChannel || isRestart || isFactoryReset) {
+            iconBadge = new ImageView(host.context);
+            if (isChannel) {
+                iconBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+                        p, p.accentBlue, host.dp(9), UiDesign.ICON_TELEGRAM, p.tokens.onAccentText));
+            } else {
+                int dangerBg = p.tokens.dangerRed;
+                iconBadge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
+                        p, dangerBg, host.dp(9), UiDesign.ICON_RESTART, ContrastGuard.bestOnColor(dangerBg)));
+            }
+            iconLp = new LinearLayout.LayoutParams(host.dp(32), host.dp(32));
+        }
+
+        LinearLayout textCol = new LinearLayout(host.context);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        textCol.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
+
+        TextView titleTv = new TextView(host.context);
+        titleTv.setText(Translator.get(key));
+        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+        titleTv.setTextColor(isChannel ? p.tokens.accentText : (isFactoryReset ? p.tokens.dangerRed : p.textPrimary));
+        titleTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        if (isChannel || isRestart || isFactoryReset) {
+            titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        }
+        textCol.addView(titleTv);
+
+        String subtitle = buildSubtitleText(item);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView subTv = new TextView(host.context);
+            subTv.setText(subtitle);
+            subTv.setTextColor(p.textSecondary);
+            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            subTv.setLineSpacing(host.dp(2f), 1.0f);
+            subTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
+            subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+            LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            subLp.topMargin = host.dp(2f);
+            textCol.addView(subTv, subLp);
+        }
+        if (item.isRestartRequired()) {
+            attachRestartRequiredBadge(host, textCol, p);
+        }
+        if (item.hasNativeEquivalent()) {
+            host.nativeChipController.attachNativeHintChip(textCol, null, item, item.getNativeTarget(), p);
+        }
+
+        boolean isInlinePicker = isCalendar || isDownloadSpeed || isAlwaysShowProxy || isHidePhone;
+        boolean isSheetPicker = SettingsSheetRouter.isSheetKey(key);
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+
+        if (isInlinePicker) {
+            final String[] options;
+            if (isCalendar) {
+                options = new String[]{
+                        Translator.get(Keys.Gregorian),
+                        Translator.get(Keys.Hijri),
+                        Translator.get(Keys.Persian),
+                        Translator.get(Keys.Lunisolar)
+                };
+            } else if (isDownloadSpeed) {
+                options = new String[]{
+                        Translator.get(Keys.SpeedOff),
+                        Translator.get(Keys.SpeedFast),
+                        Translator.get(Keys.SpeedUltra)
+                };
+            } else if (isHidePhone) {
+                options = new String[]{
+                        Translator.get(Keys.HidePhoneOff),
+                        Translator.get(Keys.HidePhoneHide),
+                        Translator.get(Keys.HidePhoneSpoiler)
+                };
+            } else {
+                options = new String[]{
+                        Translator.get(Keys.ProxyDisplayOff),
+                        Translator.get(Keys.ProxyDisplayMenu),
+                        Translator.get(Keys.ProxyDisplayTopBar)
+                };
+            }
+            int currentVal = item.getIntValue();
+            if (currentVal < 0 || currentVal >= options.length) currentVal = 0;
+
+            final UiDesign.ValuePillBadge pillBadge = UiDesign.createExpandableValuePill(
+                    host.context, p, options[currentVal], host.isRtl);
+            if (host.isRtl) {
+                LinearLayout.LayoutParams valLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                valLp.rightMargin = host.dp(12);
+                row.addView(pillBadge.root, valLp);
+                row.addView(textCol, textLp);
+            } else {
+                textLp.rightMargin = host.dp(12);
+                row.addView(textCol, textLp);
+                row.addView(pillBadge.root);
+            }
+            wrapper.addView(row);
+
+            final UiDesign.ExpandableOptionTray tray = new UiDesign.ExpandableOptionTray(
+                    host.context, options, currentVal, p, host.isRtl, pillBadge.chevron);
+            wrapper.addView(tray, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+            if (key != null) {
+                host.rowUiSyncRunners.put(key, () -> {
+                    int v = item.getIntValue();
+                    if (v < 0 || v >= options.length) v = 0;
+                    pillBadge.label.setText(options[v]);
+                    tray.setSelectedIndex(v);
+                });
+            }
+
+            row.setOnClickListener(v -> tray.toggle());
+            tray.setOnOptionSelectListener((which, commitAndCollapse) -> {
+                item.setIntValue(which);
+                item.run();
+                pillBadge.label.setText(options[which]);
+                if (which > 0) {
+                    host.nativeChipController.onTeleVipItemEnabled(item);
+                } else {
+                    host.nativeChipController.refreshNativeChipStates();
+                }
+                host.updateHeaderRestartIndicator();
+                commitAndCollapse.run();
+            });
+            host.searchController.registerSearchEntry(key, row, Translator.get(key), subtitle, null, String.join(" ", options));
+            return wrapper;
+        } else if (isSheetPicker) {
+            TextView valTv = new TextView(host.context);
+            valTv.setTextColor(p.tokens.accentText);
+            valTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+            valTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            valTv.setSingleLine(true);
+            valTv.setEllipsize(TextUtils.TruncateAt.END);
+            valTv.setMaxWidth(host.dp(145));
+            GradientDrawable pill = new GradientDrawable();
+            pill.setColor(p.accentSoft);
+            pill.setCornerRadius(host.dp(10));
+            valTv.setBackground(pill);
+            valTv.setPadding(host.dp(10), host.dp(4), host.dp(10), host.dp(4));
+
+            valTv.setText(SettingsSheetRouter.resolveSummaryLabel(host.context, key));
+            if (SettingsSheetRouter.isAsyncSummaryKey(key)) {
+                SettingsSheetRouter.loadSummaryLabelAsync(host.context, key, label -> {
+                    if (host.isViewAttached() && valTv.isAttachedToWindow()) {
+                        valTv.setText(label);
+                    }
+                });
+            }
+
+            if (host.isRtl) {
+                LinearLayout.LayoutParams valLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                valLp.rightMargin = host.dp(12);
+                row.addView(valTv, valLp);
+                row.addView(textCol, textLp);
+            } else {
+                textLp.rightMargin = host.dp(12);
+                row.addView(textCol, textLp);
+                row.addView(valTv);
+            }
+
+            final Runnable syncSheetLabel = () -> {
+                if (SettingsSheetRouter.isAsyncSummaryKey(key)) {
+                    SettingsSheetRouter.loadSummaryLabelAsync(host.context, key, label -> {
+                        if (host.isViewAttached() && valTv.isAttachedToWindow()) {
+                            valTv.setText(label);
+                        }
+                    });
+                } else {
+                    valTv.setText(SettingsSheetRouter.resolveSummaryLabel(host.context, key));
+                }
+            };
+            if (key != null) {
+                host.rowUiSyncRunners.put(key, syncSheetLabel);
+            }
+
+            row.setOnClickListener(v -> SettingsSheetRouter.openSheet(
+                    host.context, item, p, new SettingsSheetRouter.HostCallbacks() {
+                        @Override public void onLabelChanged(String newLabel) { valTv.setText(newLabel); }
+                        @Override public void onRestartStateChanged() { host.updateHeaderRestartIndicator(); }
+                        @Override public void onNativeItemEnabled(ConfigItem target) {
+                            host.nativeChipController.onTeleVipItemEnabled(target);
+                        }
+                        @Override public void onRefreshNativeChips() {
+                            host.nativeChipController.refreshNativeChipStates();
+                        }
+                    }));
+        } else {
+            if (iconBadge != null && iconLp != null) {
+                if (host.isRtl) {
+                    iconLp.leftMargin = host.dp(14);
+                    row.addView(textCol, textLp);
+                    row.addView(iconBadge, iconLp);
+                } else {
+                    iconLp.rightMargin = host.dp(14);
+                    row.addView(iconBadge, iconLp);
+                    row.addView(textCol, textLp);
+                }
+            } else {
+                row.addView(textCol, textLp);
+            }
+            if (isChannel) {
+                row.setOnClickListener(v -> {
+                    try {
+                        Browser.openUrl(host.context, "https://t.me/televipnext");
+                    } catch (Throwable t) {
+                        Logger.e(t);
+                    }
+                });
+            } else if (isRestart) {
+                row.setOnClickListener(v -> host.restartHostApp(row));
+            } else if (isFactoryReset) {
+                row.setOnClickListener(v -> host.confirmAndFactoryReset());
+            }
+        }
+
+        wrapper.addView(row);
+        String extraTerms = SettingsSheetRouter.resolveExtraSearchTerms(key);
+        host.searchController.registerSearchEntry(key, row, Translator.get(key), subtitle, null, extraTerms);
+        return wrapper;
+    }
+
+    static TextView buildFootnoteView(SettingsActivity host, ConfigItem item, UiDesign.Palette p) {
+        TextView tv = new TextView(host.context);
+        tv.setText(Translator.get(item.getKey()));
+        tv.setTextColor(p.textSecondary);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        tv.setLineSpacing(host.dp(2f), 1.0f);
+        tv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+        tv.setPadding(host.dp(4), host.dp(4), host.dp(4), host.dp(4));
+        tv.setBackground(UiDesign.createPillRippleOverlay(p.ripple, host.dp(8)));
+        tv.setMaxLines(2);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        final boolean[] expanded = {false};
+        tv.setOnClickListener(v -> {
+            expanded[0] = !expanded[0];
+            if (expanded[0]) {
+                tv.setMaxLines(Integer.MAX_VALUE);
+                tv.setEllipsize(null);
+            } else {
+                tv.setMaxLines(2);
+                tv.setEllipsize(TextUtils.TruncateAt.END);
+            }
+        });
+        return tv;
+    }
+
+    static void notifyDependentRows(SettingsActivity host, String parentKey) {
+        if (parentKey == null) return;
+        List<Runnable> deps = host.dependentRowSyncRunners.get(parentKey);
+        if (deps != null) {
+            for (Runnable r : deps) {
+                r.run();
+            }
+        }
+    }
+
+    private static void attachRestartRequiredBadge(SettingsActivity host, LinearLayout textCol, UiDesign.Palette p) {
+        LinearLayout badgeBox = new LinearLayout(host.context);
+        badgeBox.setOrientation(LinearLayout.HORIZONTAL);
+        badgeBox.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        badgeBox.setGravity(Gravity.CENTER_VERTICAL);
+        badgeBox.setPadding(host.dp(8), host.dp(3.5f), host.dp(8), host.dp(3.5f));
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setCornerRadius(host.dp(6));
+        badgeBg.setColor(p.restartBadgeBg);
+        badgeBg.setStroke(Math.max(1, host.dp(0.75f)), p.restartBadgeBorder);
+        badgeBox.setBackground(badgeBg);
+
+        ImageView iconIv = new ImageView(host.context);
+        iconIv.setImageDrawable(UiDesign.UiIcons.restartIcon(p.restartBadgeText));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(host.dp(11), host.dp(11));
+
+        TextView labelTv = new TextView(host.context);
+        labelTv.setText(Translator.get(Keys.RestartRequired));
+        labelTv.setTextColor(p.restartBadgeText);
+        labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        labelTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        labelTv.setSingleLine(true);
+        labelTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
+        labelTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
+
+        if (host.isRtl) {
+            iconLp.leftMargin = host.dp(5);
+            badgeBox.addView(labelTv);
+            badgeBox.addView(iconIv, iconLp);
+        } else {
+            iconLp.rightMargin = host.dp(5);
+            badgeBox.addView(iconIv, iconLp);
+            badgeBox.addView(labelTv);
+        }
+
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        badgeLp.topMargin = host.dp(6f);
+        badgeLp.gravity = host.isRtl ? Gravity.RIGHT : Gravity.LEFT;
+        textCol.addView(badgeBox, badgeLp);
+    }
+
+    static String buildSubtitleText(ConfigItem item) {
+        String desc = Translator.getOrDefault(item.getKey() + "Desc", null);
+        if (desc == null || desc.isEmpty()) {
+            desc = item.getValue();
+        }
+        return desc;
+    }
+}

@@ -197,7 +197,7 @@ final class BugReportSheet {
     }
 
     private View buildDiagnosticsCard() {
-        LinearLayout card = CreditsSheet.createOptionsCard(
+        LinearLayout card = CreditsItemRenderer.createOptionsCard(
                 activity, p, mediumTf, BUG_BADGE_COLOR, UiDesign.ICON_BUG, Keys.BugReportSectionDiagnostics);
 
         String modValue = snapshot.xposedBackend.isEmpty()
@@ -323,11 +323,11 @@ final class BugReportSheet {
     }
 
     private View buildPrivacyCard() {
-        LinearLayout card = CreditsSheet.createOptionsCard(
+        LinearLayout card = CreditsItemRenderer.createOptionsCard(
                 activity, p, mediumTf, Color.rgb(52, 199, 89), UiDesign.ICON_VAULT, Keys.BugReportSectionPrivacy);
 
         card.addView(UiSheetComponents.createDivider(activity, p));
-        card.addView(CreditsSheet.createSwitchRow(
+        card.addView(CreditsItemRenderer.createSwitchRow(
                 activity, p, Keys.BugReportIncludeFeatures, Keys.BugReportIncludeFeaturesDesc,
                 includeFeatures, checked -> {
                     includeFeatures = checked;
@@ -335,7 +335,7 @@ final class BugReportSheet {
                 }));
 
         card.addView(UiSheetComponents.createDivider(activity, p));
-        card.addView(CreditsSheet.createSwitchRow(
+        card.addView(CreditsItemRenderer.createSwitchRow(
                 activity, p, Keys.BugReportIncludeLogs, Keys.BugReportIncludeLogsDesc,
                 includeLogs, checked -> {
                     includeLogs = checked;
@@ -576,7 +576,7 @@ final class BugReportSheet {
             }
         }
         String url = DiagnosticReportBuilder.buildTelegramBotUrl(displayHandle);
-        CreditsSheet.openUrl(activity, url, null);
+        CreditsItemRenderer.openUrl(activity, url, null);
     }
 
     private void fallbackShareOrOpenBot(String fullReport, String caption) {
@@ -615,7 +615,7 @@ final class BugReportSheet {
                             Translator.get(Keys.BugReportSavedFile, exported.displayPath));
                 }
                 String url = DiagnosticReportBuilder.buildTelegramBotUrl(displayHandle);
-                CreditsSheet.openUrl(activity, url, sheet.dialog);
+                CreditsItemRenderer.openUrl(activity, url, sheet.dialog);
             });
         });
     }
