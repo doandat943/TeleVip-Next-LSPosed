@@ -2,6 +2,7 @@ package com.magiii.televipnext.design.ui;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -184,6 +185,13 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
                 GradientDrawable.Orientation.LEFT_RIGHT, new int[]{cardBase, startFill, endFill});
         bg.setCornerRadius(dp(CARD_RADIUS_DP));
         setBackground(bg);
+
+        int borderAlpha = light ? (activePack.isActive() ? 44 : 34) : (amoledDark ? 52 : 56);
+        GradientDrawable borderOverlay = new GradientDrawable();
+        borderOverlay.setColor(Color.TRANSPARENT);
+        borderOverlay.setCornerRadius(dp(CARD_RADIUS_DP));
+        borderOverlay.setStroke(Math.max(1, dp(0.85f)), ContrastGuard.withAlpha(accent, borderAlpha));
+        setForeground(borderOverlay);
 
         badgeDecodeGeneration++;
         removeAllViews();
