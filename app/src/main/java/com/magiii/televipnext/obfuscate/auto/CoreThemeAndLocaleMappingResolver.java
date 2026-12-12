@@ -349,7 +349,9 @@ final class CoreThemeAndLocaleMappingResolver {
         String chatTimePaint = MappingContext.hasFieldNamed(scanner, themeDesc, "chat_timePaint")
                 ? "chat_timePaint"
                 : scanner.findSingleField(themeDesc, true, "Landroid/text/TextPaint;");
-        ctx.addField("Theme", "chat_timePaint", chatTimePaint);
+        if (chatTimePaint != null) {
+            ctx.addField("Theme", "chat_timePaint", chatTimePaint);
+        }
 
         String getThemeMethod = null;
         String themeInfoDesc = null;

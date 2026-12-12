@@ -395,7 +395,6 @@ final class CoreMediaMappingResolver {
                 if (firstLong != null) ctx.addField("SendMessageParams", "peer", firstLong);
                 if (firstList != null) ctx.addField("SendMessageParams", "entities", firstList);
                 if (writtenMsgObjs.size() >= 1) ctx.addField("SendMessageParams", "replyToMsg", writtenMsgObjs.get(0));
-                if (writtenMsgObjs.size() >= 2) ctx.addField("SendMessageParams", "replyToTopMsg", writtenMsgObjs.get(1));
                 if (writtenMsgObjs.size() >= 3) {
                     // masterFactory writes [replyToMsg, replyToTopMsg, retryMessageObject]
                     ctx.addField("SendMessageParams", "retryMessageObject", writtenMsgObjs.get(2));

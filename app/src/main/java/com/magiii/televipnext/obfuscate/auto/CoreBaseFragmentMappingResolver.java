@@ -456,12 +456,6 @@ final class CoreBaseFragmentMappingResolver {
                 ctx.addMethod("ActionBar$ActionBarMenuOnItemClick", "onItemClick", onItemClickName);
             }
             if (actionBarDesc != null) {
-                String setCb = MappingContext.hasMethodNamed(scanner, actionBarDesc, "setActionBarMenuOnItemClick")
-                        ? "setActionBarMenuOnItemClick"
-                        : scanner.findSingleMethod(actionBarDesc, false, "V", abMenuClickDesc);
-                if (setCb != null) {
-                    ctx.addMethod("ActionBar", "setActionBarMenuOnItemClick", setCb);
-                }
                 String cbField = abMenuClickFieldHint != null
                         ? abMenuClickFieldHint
                         : (MappingContext.hasFieldNamed(scanner, actionBarDesc, "actionBarMenuOnItemClick")

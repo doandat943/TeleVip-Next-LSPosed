@@ -763,11 +763,6 @@ final class UiMappingResolver {
                 false, "V", "I");
         ctx.addMethod("RecyclerView", "scrollToPosition", scrollToPos);
 
-        String smoothScrollToPos = scanner.findMethodByString(rvDesc,
-                "Cannot smooth scroll without a LayoutManager set. Call setLayoutManager with a non-null argument.",
-                false, "V", "I");
-        ctx.addMethod("RecyclerView", "smoothScrollToPosition", smoothScrollToPos);
-
         // mLayout & LayoutManager descriptor
         String lmDesc = null;
         String mLayoutField = null;

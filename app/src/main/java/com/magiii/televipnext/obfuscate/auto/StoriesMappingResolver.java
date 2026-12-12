@@ -858,28 +858,7 @@ final class StoriesMappingResolver {
 
     static void resolveProfileStoriesRows(MappingContext ctx, DexScanner scanner, String smlDesc) {
         String profileDesc = DexScanner.javaToDesc(ClassNames.PROFILE_ACTIVITY);
-        String profCreateView = MappingContext.hasMethodNamed(scanner, profileDesc, "createView")
-                ? "createView"
-                : scanner.findSingleMethod(profileDesc, false, "Landroid/view/View;", "Landroid/content/Context;");
-        if (profCreateView != null) {
-            ctx.addMethod("ProfileActivity", "createView", profCreateView);
-        }
-
-        String updRows = null;
-        for (DexScanner.MethodInfo m : scanner.getMethods(profileDesc)) {
-            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0
-                    && m.readsFieldNamed("common_chats_count")
-                    && m.readsFieldNamed("stories_pinned_available")) {
-                updRows = m.name;
-                ctx.addMethod("ProfileActivity", "updateRowsIds", updRows);
-                break;
-            }
-        }
-
-        String userInfoField = scanner.findSingleField(profileDesc, false, "Lorg/telegram/tgnet/TLRPC$UserFull;");
-        String chatInfoField = scanner.findSingleField(profileDesc, false, "Lorg/telegram/tgnet/TLRPC$ChatFull;");
-        ctx.addField("ProfileActivity", "userInfo", userInfoField);
-        ctx.addField("ProfileActivity", "chatInfo", chatInfoField);
+        String updRows = ctx.methodMap.get("ProfileActivity#updateRowsIds");
 
         for (DexScanner.MethodInfo m : scanner.getMethods(profileDesc)) {
             if ("V".equals(m.returnDesc) && m.usesString("HideStoriesFromAlbum") && m.usesString("ArchiveStories")) {

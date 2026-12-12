@@ -101,6 +101,17 @@ final class ProfileMappingResolver {
 
         String profileDesc = DexScanner.javaToDesc(ClassNames.PROFILE_ACTIVITY);
         List<DexScanner.MethodInfo> profileMethods = scanner.getMethods(profileDesc);
+        String profCreateView = MappingContext.hasMethodNamed(scanner, profileDesc, "createView")
+                ? "createView"
+                : scanner.findSingleMethod(profileDesc, false, "Landroid/view/View;", "Landroid/content/Context;");
+        if (profCreateView != null) {
+            ctx.addMethod("ProfileActivity", "createView", profCreateView);
+        }
+        ctx.addField("ProfileActivity", "userInfo",
+                scanner.findSingleField(profileDesc, false, ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER_FULL)));
+        ctx.addField("ProfileActivity", "chatInfo",
+                scanner.findSingleField(profileDesc, false, ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT_FULL)));
+
         DexScanner.MethodInfo bestUpdateData = null;
         for (DexScanner.MethodInfo m : profileMethods) {
             if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1 || !"Z".equals(m.paramDescs[0])) continue;
@@ -320,23 +331,34 @@ final class ProfileMappingResolver {
     static void resolveProfileIdDc(MappingContext ctx, DexScanner scanner) {
         String profileDesc = DexScanner.javaToDesc(ClassNames.PROFILE_ACTIVITY);
 
-        // 1. Resolve ProfileActivity#updateRowsIds (reuse existing if found, else fallback to max unique int field writes)
+        // 1. Resolve ProfileActivity#updateRowsIds once (stories anchor first, else max unique int field writes)
         String updRows = ctx.methodMap.get("ProfileActivity#updateRowsIds");
         if (updRows == null) {
-            int bestWrites = 59;
-            for (DexScanner.MethodInfo m : scanner.getMethods(profileDesc)) {
-                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0 || m.getInsnsSize() <= 300) {
-                    continue;
-                }
-                Set<String> intFields = new HashSet<>();
-                for (DexScanner.FieldInfo fi : scanner.getWrittenFieldsInMethod(profileDesc, m.name, new String[0], profileDesc)) {
-                    if ("I".equals(fi.typeDesc)) {
-                        intFields.add(fi.name);
-                    }
-                }
-                if (intFields.size() > bestWrites) {
-                    bestWrites = intFields.size();
+            List<DexScanner.MethodInfo> methods = scanner.getMethods(profileDesc);
+            for (DexScanner.MethodInfo m : methods) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0
+                        && m.readsFieldNamed("common_chats_count")
+                        && m.readsFieldNamed("stories_pinned_available")) {
                     updRows = m.name;
+                    break;
+                }
+            }
+            if (updRows == null) {
+                int bestWrites = 59;
+                for (DexScanner.MethodInfo m : methods) {
+                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0 || m.getInsnsSize() <= 300) {
+                        continue;
+                    }
+                    Set<String> intFields = new HashSet<>();
+                    for (DexScanner.FieldInfo fi : scanner.getWrittenFieldsInMethod(profileDesc, m.name, new String[0], profileDesc)) {
+                        if ("I".equals(fi.typeDesc)) {
+                            intFields.add(fi.name);
+                        }
+                    }
+                    if (intFields.size() > bestWrites) {
+                        bestWrites = intFields.size();
+                        updRows = m.name;
+                    }
                 }
             }
             if (updRows != null) {
@@ -491,15 +513,13 @@ final class ProfileMappingResolver {
         String chatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT);
         resolveEntityPhotoDc(ctx, scanner, chatDesc, "TLRPC$Chat",
                 ClassNames.TLRPC_CHAT_PHOTO, "TLRPC$ChatPhoto");
-        resolveChatTitleAndDate(ctx, scanner, chatDesc);
+        TgnetMappingResolver.resolveChatTitleAndDate(ctx, scanner, chatDesc);
 
         // 6. Resolve automatic (non-toggleable) native ID/DC targets only
         //    (toggleable clients are delegated via NativeFeatureRegistry + Experimental mode)
         resolveAutomaticNativeIdDc(
                 ctx, scanner, profileDesc, laDesc, rowFieldSet,
                 bindCandidate, getTypeCandidate, syntheticRowGetters);
-        String resolvedSimpleTv = ctx.classMap.get("org.telegram.ui.ActionBar.SimpleTextView");
-        resolveUserCell(ctx, scanner, resolvedSimpleTv != null ? DexScanner.javaToDesc(resolvedSimpleTv) : null);
     }
 
     private static void resolveAutomaticNativeIdDc(
@@ -569,176 +589,6 @@ final class ProfileMappingResolver {
             }
         }
         return syntheticRowGetters;
-    }
-
-    private static final class UserCellCandidate {
-        final String desc;
-        final int bestSigTier;
-        final boolean hasEncChatField;
-        final boolean hasTextViewField;
-        final int instanceFieldCount;
-
-        UserCellCandidate(String desc, int bestSigTier,
-                          boolean hasEncChatField, boolean hasTextViewField, int instanceFieldCount) {
-            this.desc = desc;
-            this.bestSigTier = bestSigTier;
-            this.hasEncChatField = hasEncChatField;
-            this.hasTextViewField = hasTextViewField;
-            this.instanceFieldCount = instanceFieldCount;
-        }
-    }
-
-    private static void resolveUserCell(MappingContext ctx, DexScanner scanner, String simpleTextViewDesc) {
-        String stdDesc = "Lorg/telegram/ui/Cells/UserCell;";
-        String userCellDesc = MappingContext.hasClass(scanner, stdDesc) ? stdDesc : null;
-        if (userCellDesc == null && simpleTextViewDesc != null) {
-            String encChatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_ENCRYPTED_CHAT);
-            List<UserCellCandidate> candidates = new ArrayList<>();
-            scanner.findClassByPredicate(null, (desc, fields, methods) -> {
-                if (!"Landroid/widget/FrameLayout;".equals(scanner.getSuperClass(desc))) return false;
-                int stvCount = 0;
-                int instanceFieldCount = 0;
-                boolean hasObjectField = false;
-                boolean hasEncChatField = false;
-                boolean hasTextViewField = false;
-                for (DexScanner.FieldInfo f : fields) {
-                    if (f.isStatic) continue;
-                    instanceFieldCount++;
-                    if (scanner.isSubclassOf(f.typeDesc, simpleTextViewDesc)) {
-                        stvCount++;
-                    }
-                    if ("Ljava/lang/Object;".equals(f.typeDesc)) {
-                        hasObjectField = true;
-                    }
-                    if (encChatDesc != null && encChatDesc.equals(f.typeDesc)) {
-                        hasEncChatField = true;
-                    }
-                    if ("Landroid/widget/TextView;".equals(f.typeDesc)
-                            || scanner.isSubclassOf(f.typeDesc, "Landroid/widget/TextView;")) {
-                        hasTextViewField = true;
-                    }
-                }
-                if (stvCount < 2 || !hasObjectField) return false;
-                int bestTier = 0;
-                for (DexScanner.MethodInfo m : methods) {
-                    if (!m.isStatic && "V".equals(m.returnDesc)) {
-                        int tier = classifyUserCellSetDataSig(m.paramDescs);
-                        if (tier > bestTier) {
-                            bestTier = tier;
-                        }
-                    }
-                }
-                if (bestTier > 0) {
-                    candidates.add(new UserCellCandidate(
-                            desc, bestTier, hasEncChatField, hasTextViewField, instanceFieldCount));
-                }
-                return false;
-            });
-
-            if (!candidates.isEmpty()) {
-                // Prefer UserCell's unique EncryptedChat field first (handles Telegram 13.4+ 4-arg-Z directly
-                // without colliding with ManageChatUserCell), then setData signature specificity.
-                candidates.sort((a, b) -> {
-                    int cmp = Boolean.compare(b.hasEncChatField, a.hasEncChatField);
-                    if (cmp != 0) return cmp;
-                    cmp = Integer.compare(b.bestSigTier, a.bestSigTier);
-                    if (cmp != 0) return cmp;
-                    cmp = Boolean.compare(b.hasTextViewField, a.hasTextViewField);
-                    if (cmp != 0) return cmp;
-                    cmp = Integer.compare(b.instanceFieldCount, a.instanceFieldCount);
-                    if (cmp != 0) return cmp;
-                    return a.desc.compareTo(b.desc);
-                });
-                userCellDesc = candidates.get(0).desc;
-            }
-        }
-        if (userCellDesc == null) return;
-
-        ctx.addClass(ClassNames.USER_CELL, userCellDesc);
-        String currentObjField = MappingContext.hasFieldNamed(scanner, userCellDesc, "currentObject")
-                ? "currentObject"
-                : null;
-        if (currentObjField == null) {
-            List<DexScanner.MethodInfo> setDataMethods = new ArrayList<>();
-            for (DexScanner.MethodInfo m : scanner.getMethods(userCellDesc)) {
-                if (!m.isStatic && "V".equals(m.returnDesc) && classifyUserCellSetDataSig(m.paramDescs) > 0) {
-                    setDataMethods.add(m);
-                }
-            }
-            setDataMethods.sort((a, b) -> {
-                int cmp = Integer.compare(classifyUserCellSetDataSig(b.paramDescs), classifyUserCellSetDataSig(a.paramDescs));
-                if (cmp != 0) return cmp;
-                cmp = Integer.compare(b.getInsnsSize(), a.getInsnsSize());
-                if (cmp != 0) return cmp;
-                return a.name.compareTo(b.name);
-            });
-            for (DexScanner.MethodInfo target : setDataMethods) {
-                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
-                        userCellDesc, target.name, target.paramDescs, userCellDesc)) {
-                    if ("Ljava/lang/Object;".equals(wf.typeDesc)) {
-                        currentObjField = wf.name;
-                        break;
-                    }
-                }
-                if (currentObjField != null) break;
-            }
-        }
-        if (currentObjField != null) {
-            ctx.addField("UserCell", "currentObject", currentObjField);
-        }
-    }
-
-    private static boolean isUserCellSecondaryObjType(String desc) {
-        return "Ljava/lang/Object;".equals(desc)
-                || (desc != null && desc.startsWith("L")
-                && !desc.startsWith("Ljava/")
-                && !desc.startsWith("Landroid/")
-                && !desc.startsWith("Landroidx/"));
-    }
-
-    /**
-     * Classifies a UserCell#setData parameter list by specificity:
-     * 4 = 6-arg (Object, Object|EncChat, CharSequence, CharSequence, I, Z)
-     * 3 = 5-arg (Object, Object|EncChat, CharSequence, CharSequence, I|Z) or (Object, CharSequence, CharSequence, I, Z)
-     * 2 = 4-arg-I (Object, CharSequence, CharSequence, I)
-     * 1 = 4-arg-Z (Object, CharSequence, CharSequence, Z) — Telegram 13.4+ R8 shape (disambiguated from ManageChatUserCell via EncryptedChat field)
-     * 0 = no match
-     */
-    private static int classifyUserCellSetDataSig(String[] p) {
-        if (p.length == 6) {
-            if ("Ljava/lang/Object;".equals(p[0])
-                    && isUserCellSecondaryObjType(p[1])
-                    && "Ljava/lang/CharSequence;".equals(p[2])
-                    && "Ljava/lang/CharSequence;".equals(p[3])
-                    && "I".equals(p[4])
-                    && "Z".equals(p[5])) {
-                return 4;
-            }
-            return 0;
-        }
-        if (p.length == 5) {
-            boolean twoObj = "Ljava/lang/Object;".equals(p[0])
-                    && isUserCellSecondaryObjType(p[1])
-                    && "Ljava/lang/CharSequence;".equals(p[2])
-                    && "Ljava/lang/CharSequence;".equals(p[3])
-                    && ("I".equals(p[4]) || "Z".equals(p[4]));
-            boolean oneObjIntBool = "Ljava/lang/Object;".equals(p[0])
-                    && "Ljava/lang/CharSequence;".equals(p[1])
-                    && "Ljava/lang/CharSequence;".equals(p[2])
-                    && "I".equals(p[3])
-                    && "Z".equals(p[4]);
-            return (twoObj || oneObjIntBool) ? 3 : 0;
-        }
-        if (p.length == 4) {
-            if ("Ljava/lang/Object;".equals(p[0])
-                    && "Ljava/lang/CharSequence;".equals(p[1])
-                    && "Ljava/lang/CharSequence;".equals(p[2])
-                    && "Z".equals(p[3])) {
-                return 1;
-            }
-            return 0;
-        }
-        return 0;
     }
 
     private static void resolveTelegraphInlineDc(MappingContext ctx, DexScanner scanner, String profileDesc) {
@@ -857,85 +707,6 @@ final class ProfileMappingResolver {
             return false;
         });
         return subDc[0] != null ? subDc[0] : found;
-    }
-
-    static void resolveChatTitleAndDate(MappingContext ctx, DexScanner scanner, String chatDesc) {
-        if (chatDesc == null) return;
-        String titleField = MappingContext.hasFieldNamed(scanner, chatDesc, "title") ? "title" : null;
-        String dateField = MappingContext.hasFieldNamed(scanner, chatDesc, "date") ? "date" : null;
-        String creatorField = MappingContext.hasFieldNamed(scanner, chatDesc, "creator") ? "creator" : null;
-        String leftField = MappingContext.hasFieldNamed(scanner, chatDesc, "left") ? "left" : null;
-
-        if (titleField == null || dateField == null || creatorField == null || leftField == null) {
-            final String photoField = ctx.fieldMap.get("TLRPC$Chat#photo");
-            final String chatPhotoDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT_PHOTO);
-            final int[] bestSize = {0};
-            final String[] bestTitle = {null};
-            final String[] bestDate = {null};
-            final String[] bestCreator = {null};
-            final String[] bestLeft = {null};
-
-            scanner.findClassByPredicate(null, chatDesc, (desc, fields, methods) -> {
-                for (DexScanner.MethodInfo m : methods) {
-                    if (m.isStatic || !"V".equals(m.returnDesc)
-                            || m.paramDescs.length != 2 || !"Z".equals(m.paramDescs[1])) {
-                        continue;
-                    }
-                    List<DexScanner.FieldInfo> writes = scanner.getWrittenFieldsInMethod(
-                            desc, m.name, m.paramDescs, chatDesc);
-                    if (writes.size() < 20 || writes.size() <= bestSize[0]) continue;
-
-                    String firstStr = null;
-                    String dateAfterPhoto = null;
-                    String candCreator = null;
-                    String candLeft = null;
-                    boolean seenPhoto = false;
-                    for (DexScanner.FieldInfo wf : writes) {
-                        if ("Z".equals(wf.typeDesc)) {
-                            if (candCreator == null) {
-                                candCreator = wf.name;
-                            } else if (candLeft == null) {
-                                candLeft = wf.name;
-                            }
-                        } else if (firstStr == null && "Ljava/lang/String;".equals(wf.typeDesc)) {
-                            firstStr = wf.name;
-                        }
-                        if ((photoField != null && photoField.equals(wf.name))
-                                || (chatPhotoDesc != null && chatPhotoDesc.equals(wf.typeDesc))) {
-                            seenPhoto = true;
-                        } else if (seenPhoto && dateAfterPhoto == null && "I".equals(wf.typeDesc)) {
-                            dateAfterPhoto = wf.name;
-                        }
-                    }
-                    if (firstStr != null && dateAfterPhoto != null) {
-                        bestSize[0] = writes.size();
-                        bestTitle[0] = firstStr;
-                        bestDate[0] = dateAfterPhoto;
-                        bestCreator[0] = candCreator;
-                        bestLeft[0] = candLeft;
-                    }
-                }
-                return false;
-            });
-
-            if (titleField == null) titleField = bestTitle[0];
-            if (dateField == null) dateField = bestDate[0];
-            if (creatorField == null) creatorField = bestCreator[0];
-            if (leftField == null) leftField = bestLeft[0];
-        }
-
-        if (titleField != null) {
-            ctx.addField("TLRPC$Chat", "title", titleField);
-        }
-        if (dateField != null) {
-            ctx.addField("TLRPC$Chat", "date", dateField);
-        }
-        if (creatorField != null) {
-            ctx.addField("TLRPC$Chat", "creator", creatorField);
-        }
-        if (leftField != null) {
-            ctx.addField("TLRPC$Chat", "left", leftField);
-        }
     }
 
     static boolean hasProfileListAdapterShape(DexScanner scanner, String clsDesc, String paDesc, String rowCountFld) {

@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Resolves PhotoViewer, SecretMediaViewer, MessageObject, ChatActivity, and PhotoViewerProvider mappings.
+ * Resolves PhotoViewer, SecretMediaViewer, MessageObject, and ChatActivity mappings.
  */
 final class CorePhotoAndChatMappingResolver {
 
@@ -22,13 +22,11 @@ final class CorePhotoAndChatMappingResolver {
         final String photoViewerDesc;
         final String msgObjDesc;
         final String chatActDesc;
-        final String pvProviderDesc;
 
-        PhotoChatTargets(String photoViewerDesc, String msgObjDesc, String chatActDesc, String pvProviderDesc) {
+        PhotoChatTargets(String photoViewerDesc, String msgObjDesc, String chatActDesc) {
             this.photoViewerDesc = photoViewerDesc;
             this.msgObjDesc = msgObjDesc;
             this.chatActDesc = chatActDesc;
-            this.pvProviderDesc = pvProviderDesc;
         }
     }
 
@@ -74,11 +72,7 @@ final class CorePhotoAndChatMappingResolver {
             resolveChatActivity(ctx, scanner, chatActDesc, msgObjDesc, baseFragmentDesc);
         }
 
-        if (pvProviderDesc != null) {
-            resolvePhotoViewerProvider(ctx, scanner, pvProviderDesc, msgObjDesc);
-        }
-
-        return new PhotoChatTargets(photoViewerDesc, msgObjDesc, chatActDesc, pvProviderDesc);
+        return new PhotoChatTargets(photoViewerDesc, msgObjDesc, chatActDesc);
     }
 
     private static void resolvePhotoViewerMethods(
@@ -273,8 +267,11 @@ final class CorePhotoAndChatMappingResolver {
                 }
             }
         }
-        ctx.addField("MessageObject", "messageOwner",
-                scanner.findSingleField(msgObjDesc, false, DexScanner.javaToDesc(ClassNames.MESSAGE)));
+        String rawMsgDesc = DexScanner.javaToDesc(ClassNames.MESSAGE);
+        if (MappingContext.hasClass(scanner, rawMsgDesc)) {
+            ctx.addField("MessageObject", "messageOwner",
+                    scanner.findSingleField(msgObjDesc, false, rawMsgDesc));
+        }
 
         // MessageObject#replyMessageObject: unique self-typed instance field
         String replyMsgObjField = MappingContext.hasFieldNamed(scanner, msgObjDesc, "replyMessageObject")
@@ -332,9 +329,7 @@ final class CorePhotoAndChatMappingResolver {
         String secretMsgDesc = "Lorg/telegram/tgnet/TLRPC$TL_message_secret;";
         for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
             if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0) {
-                if (m.readsFieldNamed("voice")) {
-                    ctx.addMethod("MessageObject", "isVoice", m.name);
-                } else if ("canForwardMessage".equals(m.name)) {
+                if ("canForwardMessage".equals(m.name)) {
                     bestCanForward = m;
                     exactCanForward = true;
                 } else if (!exactCanForward && m.readsFieldNamed("noforwards")) {
@@ -636,54 +631,6 @@ final class CorePhotoAndChatMappingResolver {
                 ? "openSearchWithChat"
                 : scanner.findSingleMethod(chatActDesc, false, "V", chatDesc);
         ctx.addMethod("ChatActivity", "openSearchWithChat", openChatM);
-
-        String openTextM = null;
-        if (MappingContext.hasMethodNamed(scanner, chatActDesc, "openSearchWithText")) {
-            openTextM = "openSearchWithText";
-        } else {
-            Set<String> userIzCallees = new HashSet<>();
-            if (openUserM != null) {
-                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                        chatActDesc, openUserM, new String[]{userDesc}, chatActDesc)) {
-                    if ("V".equals(ref.returnDesc) && ref.paramDescs.length == 2
-                            && "I".equals(ref.paramDescs[0]) && "Z".equals(ref.paramDescs[1])) {
-                        userIzCallees.add(ref.name);
-                    }
-                }
-            }
-            String mdcDesc = ctx.resolvedDescOrRaw("org.telegram.messenger.MediaDataController");
-            String bestFallback = null;
-            for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
-                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1
-                        || !"Ljava/lang/String;".equals(m.paramDescs[0])) {
-                    continue;
-                }
-                if (!m.usesString("")) continue;
-
-                boolean callsMdc = false;
-                boolean callsSharedIz = false;
-                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                        chatActDesc, m.name, m.paramDescs, null)) {
-                    if ("getMediaDataController".equals(ref.name)
-                            || (mdcDesc != null && mdcDesc.equals(ref.returnDesc) && ref.paramDescs.length == 0)) {
-                        callsMdc = true;
-                    } else if (chatActDesc.equals(ref.ownerDesc) && userIzCallees.contains(ref.name)
-                            && "V".equals(ref.returnDesc) && ref.paramDescs.length == 2
-                            && "I".equals(ref.paramDescs[0]) && "Z".equals(ref.paramDescs[1])) {
-                        callsSharedIz = true;
-                    }
-                }
-                if (callsMdc && callsSharedIz) {
-                    openTextM = m.name;
-                    break;
-                }
-                if (bestFallback == null && (callsMdc || callsSharedIz)) {
-                    bestFallback = m.name;
-                }
-            }
-            if (openTextM == null) openTextM = bestFallback;
-        }
-        ctx.addMethod("ChatActivity", "openSearchWithText", openTextM);
     }
 
     static void resolveChatActivityThemeDelegate(
@@ -815,27 +762,6 @@ final class CorePhotoAndChatMappingResolver {
             }
             if (chosenField != null) {
                 ctx.addField("ChatActivity", "themeDelegate", chosenField);
-            }
-        }
-    }
-
-    private static void resolvePhotoViewerProvider(
-            MappingContext ctx, DexScanner scanner, String pvProviderDesc, String msgObjDesc) {
-        ctx.addClass(ClassNames.PHOTO_VIEWER_PROVIDER, pvProviderDesc);
-        if (msgObjDesc == null) return;
-        for (DexScanner.MethodInfo m : scanner.getMethods(pvProviderDesc)) {
-            if (!m.isStatic && m.paramDescs.length == 5 && msgObjDesc.equals(m.paramDescs[0])
-                    && "I".equals(m.paramDescs[2]) && "Z".equals(m.paramDescs[3]) && "Z".equals(m.paramDescs[4])) {
-                ctx.addMethod("PhotoViewer$PhotoViewerProvider", "getPlaceForPhoto", m.name);
-                String placeDesc = m.returnDesc;
-                if (placeDesc != null && placeDesc.startsWith("L")) {
-                    ctx.addClass("org.telegram.ui.PhotoViewer$PlaceProviderObject", placeDesc);
-                    String imgRecvField = scanner.findSingleField(placeDesc, false, "Lorg/telegram/messenger/ImageReceiver;");
-                    if (imgRecvField != null) {
-                        ctx.addField("PhotoViewer$PlaceProviderObject", "imageReceiver", imgRecvField);
-                    }
-                }
-                break;
             }
         }
     }

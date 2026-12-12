@@ -299,7 +299,9 @@ final class TgnetConstructorMappingResolver {
                 ? DexScanner.javaToDesc(ctx.classMap.get("org.telegram.tgnet.TLRPC$Peer"))
                 : (found.get(PEER_USER_KEY) != null ? scanner.getSuperClass(found.get(PEER_USER_KEY)) : null);
         if (peerDesc != null) {
-            ctx.addClass("org.telegram.tgnet.TLRPC$Peer", peerDesc);
+            if (!ctx.classMap.containsKey("org.telegram.tgnet.TLRPC$Peer")) {
+                ctx.addClass("org.telegram.tgnet.TLRPC$Peer", peerDesc);
+            }
             ctx.addField("TLRPC$Peer", "user_id", MappingContext.findFirstReadLongField(scanner, found.get(PEER_USER_KEY), peerDesc));
             ctx.addField("TLRPC$Peer", "chat_id", MappingContext.findFirstReadLongField(scanner, found.get(PEER_CHAT_KEY), peerDesc));
             ctx.addField("TLRPC$Peer", "channel_id", MappingContext.findFirstReadLongField(scanner, found.get(PEER_CHANNEL_KEY), peerDesc));

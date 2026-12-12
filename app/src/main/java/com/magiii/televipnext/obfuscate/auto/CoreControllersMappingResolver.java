@@ -424,14 +424,16 @@ final class CoreControllersMappingResolver {
                 userFullDesc = resolvedUf;
             }
         }
-        String getUserFullM = null;
+        String getUserFullM = ctx.methodMap.get("MessagesController#getUserFull");
         String isUserNoForwardsM = null;
         if (MappingContext.hasClass(scanner, userFullDesc)) {
-            getUserFullM = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "getUserFull")
-                    ? "getUserFull"
-                    : scanner.findSingleMethod(msgCtrlDesc, false, userFullDesc, "J");
-            if (getUserFullM != null) {
-                ctx.addMethod("MessagesController", "getUserFull", getUserFullM);
+            if (getUserFullM == null) {
+                getUserFullM = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "getUserFull")
+                        ? "getUserFull"
+                        : scanner.findSingleMethod(msgCtrlDesc, false, userFullDesc, "J");
+                if (getUserFullM != null) {
+                    ctx.addMethod("MessagesController", "getUserFull", getUserFullM);
+                }
             }
             isUserNoForwardsM = CorePrivacyAndStorageMappingResolver.resolveIsUserNoForwards(
                     ctx, scanner, msgCtrlDesc, userFullDesc);

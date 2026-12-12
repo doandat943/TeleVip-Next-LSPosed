@@ -179,7 +179,7 @@ final class CoreChatCellMappingResolver {
                 ctx.addField("ImageReceiver", "isVisible", isVisibleField);
             }
 
-            // ImageReceiver#setImageCoords(F,F,F,F)V, #getAlpha()F, #overrideAlpha, #getImageLocation()
+            // ImageReceiver#setImageCoords(F,F,F,F)V, #getAlpha()F, #overrideAlpha
             String setCoordsM = MappingContext.hasMethodNamed(scanner, imageReceiverDesc, "setImageCoords")
                     ? "setImageCoords"
                     : scanner.findSingleMethod(imageReceiverDesc, false, "V", "F", "F", "F", "F");
@@ -204,14 +204,6 @@ final class CoreChatCellMappingResolver {
             }
             if (overrideAlphaField != null) {
                 ctx.addField("ImageReceiver", "overrideAlpha", overrideAlphaField);
-            }
-            String imgLocDesc = ctx.resolvedDescOrRaw(ClassNames.IMAGE_LOCATION);
-            String getImgLocM = MappingContext.hasZeroArgMethodNamed(scanner, imageReceiverDesc, "getImageLocation")
-                    ? "getImageLocation"
-                    : (MappingContext.hasClass(scanner, imgLocDesc)
-                            ? scanner.findSingleMethod(imageReceiverDesc, false, imgLocDesc) : null);
-            if (getImgLocM != null) {
-                ctx.addMethod("ImageReceiver", "getImageLocation", getImgLocM);
             }
 
             // ChatMessageCell#getAvatarImage() -> ImageReceiver (guards hasAvatar, insns >= 5)
@@ -788,8 +780,8 @@ final class CoreChatCellMappingResolver {
             if (measureTimeMeth != null) {
                 ctx.addMethod("ChatMessageCell", "measureTime", measureTimeMeth.name);
 
-                // Only infer Theme#chat_timePaint from measureTime when not already resolved by exact name
-                if (themeDesc != null && !MappingContext.hasFieldNamed(scanner, themeDesc, "chat_timePaint")) {
+                // Only infer Theme#chat_timePaint from measureTime when not already resolved
+                if (themeDesc != null && !ctx.fieldMap.containsKey("Theme#chat_timePaint")) {
                     Map<String, Integer> paintReads = new HashMap<>();
                     for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
                             chatMsgCellDesc, measureTimeMeth.name, new String[]{msgObjDesc}, themeDesc)) {

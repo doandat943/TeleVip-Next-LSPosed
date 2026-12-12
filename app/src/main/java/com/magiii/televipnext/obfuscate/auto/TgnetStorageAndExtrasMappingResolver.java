@@ -560,7 +560,8 @@ final class TgnetStorageAndExtrasMappingResolver {
                     }
                     if (len == 2 && intCount == 1 && dlgParam != null) {
                         ctx.addMethod("MessagesStorage", "putDialogsInternal", m.name);
-                        if (!tlDialogsRawDesc.equals(dlgParam)) {
+                        if (!tlDialogsRawDesc.equals(dlgParam)
+                                && !ctx.classMap.containsKey(ClassNames.TL_MESSAGES_DIALOGS)) {
                             ctx.addClass(ClassNames.TL_MESSAGES_DIALOGS, dlgParam);
                         }
                         fallbackPut3 = null;
@@ -573,7 +574,8 @@ final class TgnetStorageAndExtrasMappingResolver {
                 }
                 if (fallbackPut3 != null && !ctx.methodMap.containsKey("MessagesStorage#putDialogsInternal")) {
                     ctx.addMethod("MessagesStorage", "putDialogsInternal", fallbackPut3.name);
-                    if (!tlDialogsRawDesc.equals(fallbackDlgParam3)) {
+                    if (!tlDialogsRawDesc.equals(fallbackDlgParam3)
+                            && !ctx.classMap.containsKey(ClassNames.TL_MESSAGES_DIALOGS)) {
                         ctx.addClass(ClassNames.TL_MESSAGES_DIALOGS, fallbackDlgParam3);
                     }
                 }
@@ -858,6 +860,89 @@ final class TgnetStorageAndExtrasMappingResolver {
                     return;
                 }
             }
+        }
+    }
+
+    static void resolveChatTitleAndDate(MappingContext ctx, DexScanner scanner, String chatDesc) {
+        if (chatDesc == null) return;
+        String titleField = ctx.fieldMap.get("TLRPC$Chat#title");
+        if (titleField == null && MappingContext.hasFieldNamed(scanner, chatDesc, "title")) titleField = "title";
+        String dateField = ctx.fieldMap.get("TLRPC$Chat#date");
+        if (dateField == null && MappingContext.hasFieldNamed(scanner, chatDesc, "date")) dateField = "date";
+        String creatorField = ctx.fieldMap.get("TLRPC$Chat#creator");
+        if (creatorField == null && MappingContext.hasFieldNamed(scanner, chatDesc, "creator")) creatorField = "creator";
+        String leftField = ctx.fieldMap.get("TLRPC$Chat#left");
+        if (leftField == null && MappingContext.hasFieldNamed(scanner, chatDesc, "left")) leftField = "left";
+
+        if (titleField == null || dateField == null || creatorField == null || leftField == null) {
+            final String photoField = ctx.fieldMap.get("TLRPC$Chat#photo");
+            final String chatPhotoDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT_PHOTO);
+            final int[] bestSize = {0};
+            final String[] bestTitle = {null};
+            final String[] bestDate = {null};
+            final String[] bestCreator = {null};
+            final String[] bestLeft = {null};
+
+            scanner.findClassByPredicate(null, chatDesc, (desc, fields, methods) -> {
+                for (DexScanner.MethodInfo m : methods) {
+                    if (m.isStatic || !"V".equals(m.returnDesc)
+                            || m.paramDescs.length != 2 || !"Z".equals(m.paramDescs[1])) {
+                        continue;
+                    }
+                    List<DexScanner.FieldInfo> writes = scanner.getWrittenFieldsInMethod(
+                            desc, m.name, m.paramDescs, chatDesc);
+                    if (writes.size() < 20 || writes.size() <= bestSize[0]) continue;
+
+                    String firstStr = null;
+                    String dateAfterPhoto = null;
+                    String candCreator = null;
+                    String candLeft = null;
+                    boolean seenPhoto = false;
+                    for (DexScanner.FieldInfo wf : writes) {
+                        if ("Z".equals(wf.typeDesc)) {
+                            if (candCreator == null) {
+                                candCreator = wf.name;
+                            } else if (candLeft == null) {
+                                candLeft = wf.name;
+                            }
+                        } else if (firstStr == null && "Ljava/lang/String;".equals(wf.typeDesc)) {
+                            firstStr = wf.name;
+                        }
+                        if ((photoField != null && photoField.equals(wf.name))
+                                || (chatPhotoDesc != null && chatPhotoDesc.equals(wf.typeDesc))) {
+                            seenPhoto = true;
+                        } else if (seenPhoto && dateAfterPhoto == null && "I".equals(wf.typeDesc)) {
+                            dateAfterPhoto = wf.name;
+                        }
+                    }
+                    if (firstStr != null && dateAfterPhoto != null) {
+                        bestSize[0] = writes.size();
+                        bestTitle[0] = firstStr;
+                        bestDate[0] = dateAfterPhoto;
+                        bestCreator[0] = candCreator;
+                        bestLeft[0] = candLeft;
+                    }
+                }
+                return false;
+            });
+
+            if (titleField == null) titleField = bestTitle[0];
+            if (dateField == null) dateField = bestDate[0];
+            if (creatorField == null) creatorField = bestCreator[0];
+            if (leftField == null) leftField = bestLeft[0];
+        }
+
+        if (titleField != null && !ctx.fieldMap.containsKey("TLRPC$Chat#title")) {
+            ctx.addField("TLRPC$Chat", "title", titleField);
+        }
+        if (dateField != null && !ctx.fieldMap.containsKey("TLRPC$Chat#date")) {
+            ctx.addField("TLRPC$Chat", "date", dateField);
+        }
+        if (creatorField != null && !ctx.fieldMap.containsKey("TLRPC$Chat#creator")) {
+            ctx.addField("TLRPC$Chat", "creator", creatorField);
+        }
+        if (leftField != null && !ctx.fieldMap.containsKey("TLRPC$Chat#left")) {
+            ctx.addField("TLRPC$Chat", "left", leftField);
         }
     }
 }

@@ -202,13 +202,9 @@ final class UiChatTargetsMappingResolver {
         }
         String pullDrawFld = null;
         if (pullDrawDesc != null) {
-            ctx.addClass(ClassNames.CHAT_PULLING_DOWN_DRAWABLE, pullDrawDesc);
             pullDrawFld = MappingContext.hasFieldNamed(scanner, chatActDesc, "pullingDownDrawable")
                     ? "pullingDownDrawable"
                     : scanner.findSingleField(chatActDesc, false, pullDrawDesc);
-            if (pullDrawFld != null) {
-                ctx.addField("ChatActivity", "pullingDownDrawable", pullDrawFld);
-            }
         }
 
         // 2. Resolve ChatActivity's GridLayoutManagerFixed inner class and scrollVerticallyBy(int, Recycler, State) -> int

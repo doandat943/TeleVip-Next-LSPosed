@@ -16,7 +16,7 @@ final class CoreMappingResolver {
         CoreBaseFragmentMappingResolver.BaseTargets base =
                 CoreBaseFragmentMappingResolver.resolveBaseAndFragment(ctx, scanner, classLoader);
 
-        // 2. PhotoViewer, SecretMediaViewer, MessageObject, ChatActivity, PhotoViewerProvider
+        // 2. PhotoViewer, SecretMediaViewer, MessageObject, ChatActivity
         CorePhotoAndChatMappingResolver.PhotoChatTargets pc =
                 CorePhotoAndChatMappingResolver.resolvePhotoAndChat(ctx, scanner, base.baseFragmentDesc);
 
@@ -52,9 +52,6 @@ final class CoreMappingResolver {
 
         // 7. SQLite, obfuscated chat flags & sponsored messages
         TgnetMappingResolver.resolveSQLite(ctx, scanner);
-        if (ctrl.tgnetObfuscated) {
-            TgnetMappingResolver.resolveObfuscatedChatFlags(ctx, scanner);
-        }
         TgnetMappingResolver.resolveSponsoredMessagesMethod(ctx, scanner, ctrl.msgCtrlDesc, ctrl.sponsoredReqDescHint);
 
         // 8. RecyclerView, HidePhone, Spoiler, AutoSplit, Privacy/UX extras & Client Native Settings

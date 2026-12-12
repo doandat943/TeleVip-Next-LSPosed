@@ -1276,7 +1276,7 @@ final class CorePrivacyAndStorageMappingResolver {
     /**
      * Resolves {@code SecretChatHelper} ({@code sendScreenshotMessage}, {@code processUpdateEncryption},
      * {@code performSendEncryptedRequest}), {@code SharedConfig} privacy/UX symbols
-     * ({@code getChatSwipeAction}, {@code appLocked}, {@code autoLockIn}, {@code passcodeHash},
+     * ({@code getChatSwipeAction}, {@code appLocked}, {@code passcodeHash},
      * {@code saveConfig}), {@code NotificationsController#playInChatSound}, {@code MediaController}
      * playback symbols, {@code ChatMessageCell} declutter hooks, and {@code PhotoViewer#seekVideoOrWebTo}.
      */
@@ -1391,7 +1391,7 @@ final class CorePrivacyAndStorageMappingResolver {
             }
         }
 
-        // 2. SharedConfig extras (chatSwipeAction, getChatSwipeAction, appLocked, autoLockIn, passcodeHash, saveConfig)
+        // 2. SharedConfig extras (getChatSwipeAction, appLocked, passcodeHash, saveConfig)
         if (sharedConfigDesc != null) {
             DexScanner.MethodInfo loadConfigM = null;
             DexScanner.MethodInfo saveConfigM = null;
@@ -1414,18 +1414,11 @@ final class CorePrivacyAndStorageMappingResolver {
                 if (appLockedF != null) {
                     ctx.addField("SharedConfig", "appLocked", appLockedF.name);
                 }
-                DexScanner.FieldInfo autoLockF = scanner.findStaticFieldWrittenAfterString(
-                        sharedConfigDesc, loadConfigM.name, loadConfigM.paramDescs,
-                        "autoLockIn", sharedConfigDesc, "I", 24);
-                if (autoLockF != null) {
-                    ctx.addField("SharedConfig", "autoLockIn", autoLockF.name);
-                }
                 DexScanner.FieldInfo swipeF = scanner.findStaticFieldWrittenAfterString(
                         sharedConfigDesc, loadConfigM.name, loadConfigM.paramDescs,
                         "ChatSwipeAction", sharedConfigDesc, "I", 24);
                 if (swipeF != null) {
                     chatSwipeField = swipeF.name;
-                    ctx.addField("SharedConfig", "chatSwipeAction", swipeF.name);
                 }
             }
 
@@ -1466,9 +1459,6 @@ final class CorePrivacyAndStorageMappingResolver {
             }
             if (MappingContext.hasFieldNamed(scanner, sharedConfigDesc, "appLocked")) {
                 ctx.addField("SharedConfig", "appLocked", "appLocked");
-            }
-            if (MappingContext.hasFieldNamed(scanner, sharedConfigDesc, "autoLockIn")) {
-                ctx.addField("SharedConfig", "autoLockIn", "autoLockIn");
             }
             if (MappingContext.hasFieldNamed(scanner, sharedConfigDesc, "passcodeHash")) {
                 ctx.addField("SharedConfig", "passcodeHash", "passcodeHash");

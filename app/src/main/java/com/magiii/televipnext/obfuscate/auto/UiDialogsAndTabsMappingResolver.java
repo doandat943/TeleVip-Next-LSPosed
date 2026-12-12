@@ -497,12 +497,6 @@ final class UiDialogsAndTabsMappingResolver {
             if (ftvHasTab != null) {
                 ctx.addMethod("FilterTabsView", "hasTab", ftvHasTab);
             }
-            String ftvSelectTab = MappingContext.hasMethodNamed(scanner, filterTabsDesc, "selectTabWithId")
-                    ? "selectTabWithId"
-                    : scanner.findSingleMethod(filterTabsDesc, false, "V", "I", "F");
-            if (ftvSelectTab != null) {
-                ctx.addMethod("FilterTabsView", "selectTabWithId", ftvSelectTab);
-            }
         }
 
         String dialogsActDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/DialogsActivity;")
@@ -562,27 +556,6 @@ final class UiDialogsAndTabsMappingResolver {
         }
         if (folderIdField != null) {
             ctx.addField("DialogsActivity", "folderId", folderIdField);
-        }
-
-        // DialogsActivity#filterTabsView (may be an anonymous subclass of FilterTabsView on R8!)
-        String daFtvField = MappingContext.hasFieldNamed(scanner, dialogsActDesc, "filterTabsView")
-                ? "filterTabsView" : null;
-        if (daFtvField == null && filterTabsDesc != null) {
-            String uniqueFtv = null;
-            int ftvCnt = 0;
-            for (DexScanner.FieldInfo f : scanner.getFields(dialogsActDesc)) {
-                if (!f.isStatic && (filterTabsDesc.equals(f.typeDesc)
-                        || scanner.isSubclassOf(f.typeDesc, filterTabsDesc))) {
-                    uniqueFtv = f.name;
-                    ftvCnt++;
-                }
-            }
-            if (ftvCnt == 1) {
-                daFtvField = uniqueFtv;
-            }
-        }
-        if (daFtvField != null) {
-            ctx.addField("DialogsActivity", "filterTabsView", daFtvField);
         }
 
         String dialogsCreateView = scanner.findSingleMethod(

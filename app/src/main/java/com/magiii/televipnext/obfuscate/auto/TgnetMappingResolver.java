@@ -249,7 +249,9 @@ final class TgnetMappingResolver {
                     ctx.addField("TLRPC$UserFull", "voice_messages_forbidden", ufBools.get(6));
                     ctx.addField("TLRPC$UserFull", "contact_require_premium", ufBools.get(11));
                     ctx.addField("TLRPC$UserFull", "read_dates_private", ufBools.get(12));
-                    ctx.addField("TLRPC$UserFull", "noforwards_peer_enabled", ufBools.get(18));
+                    if (!ctx.fieldMap.containsKey("TLRPC$UserFull#noforwards_peer_enabled")) {
+                        ctx.addField("TLRPC$UserFull", "noforwards_peer_enabled", ufBools.get(18));
+                    }
                 }
                 break;
             }
@@ -325,7 +327,9 @@ final class TgnetMappingResolver {
                 }
 
                 if (chatFullDesc != null) {
-                    ctx.addClass(ClassNames.TLRPC_CHAT_FULL, chatFullDesc);
+                    if (!ctx.classMap.containsKey(ClassNames.TLRPC_CHAT_FULL)) {
+                        ctx.addClass(ClassNames.TLRPC_CHAT_FULL, chatFullDesc);
+                    }
                     for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, m.name, m.paramDescs, chatFullDesc)) {
                         if (rf.typeDesc != null && rf.typeDesc.startsWith("L")
                                 && !rf.typeDesc.startsWith("Ljava/") && !rf.typeDesc.startsWith("Landroid/")) {
@@ -517,12 +521,11 @@ final class TgnetMappingResolver {
                     }
                 }
 
-                // TLRPC$Message#readAttachPath: instance (?, J) -> V (writes message="", then attachPath=trim())
+                // Resolve TLRPC$Message#attachPath from readAttachPath(?, J) -> V
                 String attachPathCandidate = null;
                 for (DexScanner.MethodInfo mm : scanner.getMethods(bestMsgDesc)) {
                     if (!mm.isStatic && "V".equals(mm.returnDesc) && mm.paramDescs.length == 2
                             && "J".equals(mm.paramDescs[1])) {
-                        ctx.addMethod("TLRPC$Message", "readAttachPath", mm.name);
                         for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(bestMsgDesc, mm.name, mm.paramDescs, bestMsgDesc)) {
                             if ("Ljava/lang/String;".equals(wf.typeDesc)) {
                                 attachPathCandidate = wf.name;
@@ -853,5 +856,9 @@ final class TgnetMappingResolver {
     static void resolveSponsoredMessagesMethod(
             MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String reqDescHint) {
         TgnetStorageAndExtrasMappingResolver.resolveSponsoredMessagesMethod(ctx, scanner, msgCtrlDesc, reqDescHint);
+    }
+
+    static void resolveChatTitleAndDate(MappingContext ctx, DexScanner scanner, String chatDesc) {
+        TgnetStorageAndExtrasMappingResolver.resolveChatTitleAndDate(ctx, scanner, chatDesc);
     }
 }

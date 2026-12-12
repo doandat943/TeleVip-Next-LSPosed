@@ -41,7 +41,6 @@ public class ClassNames {
     public static final String MESSAGE_FWD_HEADER = "org.telegram.tgnet.TLRPC$MessageFwdHeader";
     public static final String SECRET_MEDIA_VIEWER = "org.telegram.ui.SecretMediaViewer";
     public static final String PHOTO_VIEWER = "org.telegram.ui.PhotoViewer";
-    public static final String PHOTO_VIEWER_PROVIDER = "org.telegram.ui.PhotoViewer$PhotoViewerProvider";
     public static final String VIDEO_PLAYER = "org.telegram.ui.Components.VideoPlayer";
     public static final String USER_CONFIG = "org.telegram.messenger.UserConfig";
     public static final String TL_MESSAGES_MESSAGES = "org.telegram.tgnet.TLRPC$messages_Messages";
@@ -157,7 +156,6 @@ public class ClassNames {
     public static final String TL_MESSAGES_GET_DIALOG_FILTERS = "org.telegram.tgnet.TLRPC$TL_messages_getDialogFilters";
     public static final String TL_MESSAGES_DIALOG_FILTERS = "org.telegram.tgnet.TLRPC$TL_messages_dialogFilters";
     public static final String TL_DIALOG_FILTER_DEFAULT = "org.telegram.tgnet.TLRPC$TL_dialogFilterDefault";
-    public static final String USER_CELL = "org.telegram.ui.Cells.UserCell";
     public static final String TLRPC_TL_DIALOG_FOLDER = "org.telegram.tgnet.TLRPC$TL_dialogFolder";
     public static final String TL_MESSAGES_TOGGLE_DIALOG_PIN = "org.telegram.tgnet.TLRPC$TL_messages_toggleDialogPin";
     public static final String TL_MESSAGES_REORDER_PINNED_DIALOGS = "org.telegram.tgnet.TLRPC$TL_messages_reorderPinnedDialogs";
@@ -200,7 +198,6 @@ public class ClassNames {
     public static final String TL_IV_RICH_MESSAGE = "org.telegram.tgnet.tl.TL_iv$RichMessage";
     public static final String TL_TEXT_WITH_ENTITIES = "org.telegram.tgnet.TLRPC$TL_textWithEntities";
     public static final String TL_ERROR = "org.telegram.tgnet.TLRPC$TL_error";
-    public static final String CHAT_PULLING_DOWN_DRAWABLE = "org.telegram.ui.ChatPullingDownDrawable";
     public static final String CHAT_LAYOUT_MANAGER = "org.telegram.ui.ChatActivity$ChatLayoutManager";
     public static final String CHAT_ACTIVITY_THEME_DELEGATE = "org.telegram.ui.ChatActivity$ThemeDelegate";
     public static final String TLRPC_MESSAGE_MEDIA = "org.telegram.tgnet.TLRPC$MessageMedia";
