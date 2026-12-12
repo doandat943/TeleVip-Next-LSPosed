@@ -1,29 +1,36 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Preserve generic type signatures for Gson List<T>/Map<K,V> fields and readable stack traces for BugReport diagnostics
+-keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
+-keepattributes SourceFile,LineNumberTable
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
-
--dontwarn io.github.libxposed.annotation.**
+# Modern Xposed API 101/102 (compileOnly libxposed-api)
+-dontwarn io.github.libxposed.**
 -adaptresourcefilecontents META-INF/xposed/java_init.list
--keep,allowoptimization,allowobfuscation public class * extends io.github.libxposed.api.XposedModule {
+-keep public class com.magiii.televipnext.ModernMainHook {
     public <init>();
 }
--keep class com.magiii.televipnext.features.filters.MessageFilterConfig$* { *; }
--keep class com.magiii.televipnext.features.translator.TranslatorConfig$* { *; }
+-keep public class * extends io.github.libxposed.api.XposedModule {
+    public <init>();
+}
+
+# Client parameter resolvers invoked via reflection in ResolverRegistry & DiagnosticReportBuilder
+-keep class com.magiii.televipnext.clients.Momogram {
+    public static void loadParameter();
+}
+-keep class com.magiii.televipnext.clients.Momogram$ParameterResolver {
+    public static boolean has(java.lang.String);
+    public static java.lang.Class[] resolve(java.lang.String);
+}
+
+# Gson-serialized Config/Store State POJOs and top-level DTO models
+-keep class com.magiii.televipnext.**Config$* { *; }
+-keep class com.magiii.televipnext.**Store$* { *; }
+-keep class com.magiii.televipnext.design.custom.CustomThemeSpec { *; }
+-keep class com.magiii.televipnext.design.custom.CustomThemeSpec$* { *; }
+-keep class com.magiii.televipnext.features.ai.core.AiProvider { *; }
+-keep class com.magiii.televipnext.features.ai.core.AiModelEntry { *; }
+-keep class com.magiii.televipnext.features.ai.core.AiModelRef { *; }
+-keep class com.magiii.televipnext.features.ai.core.AiToolConnector { *; }
+-keep class com.magiii.televipnext.features.ai.core.AiToolConnector$* { *; }
+-keep class com.magiii.televipnext.features.ai.actions.AiAction { *; }
+-keep class com.magiii.televipnext.features.ai.actions.AiAction$* { *; }
+-keep class com.magiii.televipnext.features.ai.actions.AiActionRegistry$* { *; }

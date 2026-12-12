@@ -1,8 +1,5 @@
 package com.magiii.televipnext.features.ai.core;
 
-import com.magiii.televipnext.features.ghost.GhostPeerResolver;
-import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
-
 /**
  * Runtime privacy guard enforcing {@link AiConfig.State#blockSecretChats} and
  * {@link AiConfig.State#blockHiddenChats} across all AI entry points.

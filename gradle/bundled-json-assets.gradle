@@ -1,7 +1,8 @@
-// Embeds app/src/main/assets/{credits.json,lang/*.json} as plain UTF-8 string literals
-// inside generated DEX class BundledJsonAssets so module assets never break on stale APK
-// paths, InMemoryDexClassLoader, or Android 11+ Package Visibility restrictions, while
-// relying solely on the APK ZIP container for compression (no GZIP/Base64 blobs in DEX).
+// Embeds app/src/main/assets/{credits.json,lang/*.json} as compact UTF-8 string literals
+// (with non-English language JSONs deduplicated against en.json) inside generated DEX class
+// BundledJsonAssets so module assets never break on stale APK paths, InMemoryDexClassLoader,
+// or Android 11+ Package Visibility restrictions, while relying solely on the APK ZIP
+// container for compression (no GZIP/Base64 blobs in DEX).
 
 def bundledAssetsDir = layout.buildDirectory.dir("generated/source/bundledAssets")
 
@@ -103,10 +104,34 @@ def generateBundledJsonAssets = tasks.register("generateBundledJsonAssets") {
         def outFile = new File(bundledAssetsDir.get().asFile, "com/magiii/televipnext/utils/BundledJsonAssets.java")
         outFile.parentFile.mkdirs()
 
+        def slurper = new groovy.json.JsonSlurper()
+        def jsonGen = new groovy.json.JsonGenerator.Options()
+                .disableUnicodeEscaping()
+                .build()
+        def enFile = new File(assetsRoot, "lang/en.json")
+        @SuppressWarnings("unchecked")
+        Map<String, Object> enMap = (Map<String, Object>) slurper.parse(enFile, "UTF-8")
+
         def entries = inputTree.files
                 .collect { f ->
                     def rel = "assets/" + assetsRoot.toPath().relativize(f.toPath()).toString().replace('\\', '/')
-                    [rel: rel, method: toMethodName(rel), raw: f.getText("UTF-8")]
+                    String rawJson
+                    if (rel == "assets/lang/en.json") {
+                        rawJson = jsonGen.toJson(enMap)
+                    } else if (rel.startsWith("assets/lang/") && rel.endsWith(".json")) {
+                        @SuppressWarnings("unchecked")
+                        Map<String, Object> langMap = (Map<String, Object>) slurper.parse(f, "UTF-8")
+                        def diffMap = new LinkedHashMap<String, Object>()
+                        langMap.each { k, v ->
+                            if (!enMap.containsKey(k) || !java.util.Objects.equals(enMap.get(k), v)) {
+                                diffMap.put(k, v)
+                            }
+                        }
+                        rawJson = jsonGen.toJson(diffMap)
+                    } else {
+                        rawJson = jsonGen.toJson(slurper.parse(f, "UTF-8"))
+                    }
+                    [rel: rel, method: toMethodName(rel), raw: rawJson]
                 }
                 .sort { it.rel }
 
