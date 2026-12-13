@@ -140,7 +140,7 @@ public final class MessageTimeFormatSheet {
                     () -> working.pattern,
                     val -> {
                         working.pattern = val;
-                        working.enabled = true;
+                        if (!val.isEmpty()) working.enabled = true;
                         patternEt.setText(val);
                         persist.run();
                     });
@@ -195,6 +195,35 @@ public final class MessageTimeFormatSheet {
                 sheet.showToast(Translator.get(Keys.Done));
             });
             content.addView(tzCard, UiSheetComponents.topMarginLp(activity, 12));
+
+            if (sheet.dialog != null) {
+                sheet.dialog.setOnDismissListener(d -> {
+                    boolean changed = false;
+                    if (patternEt != null) {
+                        String rawPattern = patternEt.getText() != null ? patternEt.getText().toString().trim() : "";
+                        if (!rawPattern.equals(working.pattern) && MessageTimeConfig.isValidPattern(rawPattern)) {
+                            working.pattern = rawPattern;
+                            if (!rawPattern.isEmpty()) working.enabled = true;
+                            changed = true;
+                        }
+                    }
+                    if (tzEt != null) {
+                        String rawTz = tzEt.getText() != null ? tzEt.getText().toString().trim() : "";
+                        if (rawTz.isEmpty() || MessageTimeConfig.parseTimeZoneId(rawTz) != null) {
+                            String normTz = MessageTimeConfig.sanitizeTimezoneId(rawTz);
+                            if (!normTz.equals(working.timezoneId)) {
+                                working.timezoneId = normTz;
+                                if (!normTz.isEmpty()) working.enabled = true;
+                                changed = true;
+                            }
+                        }
+                    }
+                    if (changed) {
+                        MessageTimeConfig.save(working);
+                        if (onChanged != null) onChanged.run();
+                    }
+                });
+            }
 
             syncDimming.run();
             updatePreview.run();
@@ -337,7 +366,7 @@ public final class MessageTimeFormatSheet {
             String cur = getter.get();
             if (cur == null) cur = "";
             for (int i = 0; i < chipViews.length; i++) {
-                boolean selected = cur.equalsIgnoreCase(values[i]);
+                boolean selected = cur.equals(values[i]);
                 chipViews[i].setTextColor(selected ? p.tokens.accentText : p.textSecondary);
                 chipBgs[i].setColor(selected ? p.accentSoft : p.divider);
                 chipBgs[i].setStroke(

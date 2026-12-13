@@ -21,8 +21,11 @@ import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
@@ -43,6 +46,11 @@ public final class PrivacyShieldSheet {
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.PrivacyShield), 0.90f, 680);
+            final AtomicBoolean dismissed = new AtomicBoolean(false);
+            final AtomicBoolean duressBusy = new AtomicBoolean(false);
+            if (sheet.dialog != null) {
+                sheet.dialog.setOnDismissListener(d -> dismissed.set(true));
+            }
 
             final PrivacyShieldConfig.State state = PrivacyShieldConfig.loadCopy();
 
@@ -180,7 +188,7 @@ public final class PrivacyShieldSheet {
                     Translator.get(Keys.PrivacyShieldDuressPinBtn),
                     Translator.get(Keys.PrivacyShieldDuressPinHint),
                     formatDuressStatus(state),
-                    () -> showDuressPinDialog(activity, sheet, state, duressValueRef[0], () -> {
+                    () -> showDuressPinDialog(activity, sheet, state, duressValueRef[0], dismissed, duressBusy, () -> {
                         if (state.duressPinHash != null && !state.duressPinHash.isEmpty()) {
                             ensureMasterEnabled.run();
                         }
@@ -249,6 +257,8 @@ public final class PrivacyShieldSheet {
             UiBottomSheet sheet,
             PrivacyShieldConfig.State state,
             TextView valueRef,
+            AtomicBoolean dismissed,
+            AtomicBoolean duressBusy,
             Runnable persistAndRefresh) {
         final boolean hadPin = state.duressPinHash != null && !state.duressPinHash.isEmpty();
         EditText et = UiDialog.createEditText(
@@ -280,10 +290,29 @@ public final class PrivacyShieldSheet {
                         }
                         return;
                     }
-                    state.duressPinHash = PrivacyShieldConfig.hashDuressPin(raw);
-                    persistAndRefresh.run();
-                    if (valueRef != null) valueRef.setText(formatDuressStatus(state));
-                    sheet.showToast(Translator.get(Keys.PrivacyShieldDuressPinSet));
+                    if (raw.length() < 4) {
+                        sheet.showToast(Translator.get(Keys.HiddenChatsPinLengthHint));
+                        return;
+                    }
+                    if (!duressBusy.compareAndSet(false, true)) return;
+                    ModuleStorage.getStorage().post(() -> {
+                        String hashed = PrivacyShieldConfig.hashDuressPin(raw);
+                        MainThread.post(() -> {
+                            duressBusy.set(false);
+                            if (dismissed.get() || activity.isFinishing()
+                                    || (sheet.dialog != null && !sheet.dialog.isShowing())) {
+                                return;
+                            }
+                            if (hashed == null || hashed.isEmpty()) {
+                                sheet.showToast(Translator.get(Keys.HiddenChatsPinLengthHint));
+                                return;
+                            }
+                            state.duressPinHash = hashed;
+                            persistAndRefresh.run();
+                            if (valueRef != null) valueRef.setText(formatDuressStatus(state));
+                            sheet.showToast(Translator.get(Keys.PrivacyShieldDuressPinSet));
+                        });
+                    });
                 })
                 .setNegativeButton(Translator.get(Keys.Cancel), null);
         if (hadPin) {

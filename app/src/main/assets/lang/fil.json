@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "Puwang 4 · Profile",
   "BottomTabsSlots": "Mga Puwang ng Nabigasyon",
   "BugReportClearLogs": "Burahin ang Kamakailang Logs",
+  "BugReportClearLogsConfirm": "Burahin ang lahat ng naitalang babala at log ng error sa device na ito?",
   "BugReportClientLabel": "Host Client",
   "BugReportCopiedFull": "Nakopya ang buong diagnostic report",
   "BugReportCopyFull": "Kopyahin ang Buong Ulat",

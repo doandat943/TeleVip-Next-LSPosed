@@ -42,6 +42,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.features.ai.ui.AiPlatformSheet;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
@@ -117,30 +119,41 @@ public final class TranslatorSheet {
                 }
             };
 
-            // Mutable references for dynamic credential fields so Save, toggles & Live Test never lose unsaved edits
+            // Single working snapshot mutated on MainThread and persisted asynchronously on ModuleStorage
+            final State working = TranslatorConfig.getMutableCopy();
             final EditText[] deeplKeyEtRef = new EditText[1];
             final EditText[] deeplUrlEtRef = new EditText[1];
             final EditText[] openaiPromptEtRef = new EditText[1];
             final boolean[] langExpanded = new boolean[]{false};
 
-            Runnable flushCredentialEdits = () -> {
-                State st = TranslatorConfig.getMutableCopy();
+            java.util.function.BooleanSupplier captureCredentialEdits = () -> {
                 boolean changed = false;
                 if (deeplKeyEtRef[0] != null) {
                     String v = deeplKeyEtRef[0].getText().toString().trim();
-                    if (!v.equals(st.deeplApiKey)) { st.deeplApiKey = v; changed = true; }
+                    if (!v.equals(working.deeplApiKey)) { working.deeplApiKey = v; changed = true; }
                 }
                 if (deeplUrlEtRef[0] != null) {
                     String v = deeplUrlEtRef[0].getText().toString().trim();
-                    if (!v.equals(st.deeplCustomUrl)) { st.deeplCustomUrl = v; changed = true; }
+                    if (!v.equals(working.deeplCustomUrl)) { working.deeplCustomUrl = v; changed = true; }
                 }
                 if (openaiPromptEtRef[0] != null) {
                     String v = openaiPromptEtRef[0].getText().toString().trim();
-                    if (!v.equals(st.openaiPrompt)) { st.openaiPrompt = v; changed = true; }
+                    if (!v.equals(working.openaiPrompt)) { working.openaiPrompt = v; changed = true; }
                 }
-                if (changed) {
-                    TranslatorConfig.saveState(st);
-                    notifyChanged.run();
+                return changed;
+            };
+
+            Runnable persistStateAsync = () -> {
+                final State snap = working.copy();
+                ModuleStorage.getStorage().post(() -> {
+                    TranslatorConfig.saveState(snap);
+                    MainThread.post(notifyChanged);
+                });
+            };
+
+            Runnable flushCredentialEdits = () -> {
+                if (captureCredentialEdits.getAsBoolean()) {
+                    persistStateAsync.run();
                 }
             };
 
@@ -237,7 +250,7 @@ public final class TranslatorSheet {
                     testEt.setText(sample);
                 }
                 final String query = sample;
-                final State snap = TranslatorConfig.getMutableCopy();
+                final State snap = working.copy();
                 String fallbackLang = Locale.getDefault().getLanguage();
                 if (fallbackLang == null || fallbackLang.isEmpty()) fallbackLang = "en";
                 final String reqLang = !snap.targetLangOverride.isEmpty() ? snap.targetLangOverride : fallbackLang;
@@ -268,33 +281,29 @@ public final class TranslatorSheet {
                             testBtn.setAlpha(1f);
                             if (dismissed.get()) return;
                             testResultTv.setTextColor(errorColor);
-                            testResultTv.setText(String.format(Locale.getDefault(),
-                                    Translator.get(Keys.TranslatorTestError), msg));
+                            testResultTv.setText(Translator.get(Keys.TranslatorTestError, msg));
                         });
                     }
                 });
             });
 
             // Build Master Toggle Card once (in-place switch animation + live dimming)
-            State initialState = TranslatorConfig.getState();
             toggleCard.addView(buildSwitchRow(
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorEnableTitle),
                     Translator.get(Keys.TranslatorEnableDesc),
-                    initialState.enabled,
+                    working.enabled,
                     next -> {
-                        flushCredentialEdits.run();
-                        State cur = TranslatorConfig.getMutableCopy();
-                        cur.enabled = next;
-                        TranslatorConfig.saveState(cur);
+                        captureCredentialEdits.getAsBoolean();
+                        working.enabled = next;
+                        persistStateAsync.run();
                         applyMasterDimming.accept(next);
-                        notifyChanged.run();
                     }));
 
             // Dynamic Provider & Credentials Rebuild Controller (always flushes before rebuilding)
             Runnable[] rebuildProviderAndCreds = new Runnable[1];
             rebuildProviderAndCreds[0] = () -> {
-                State st = TranslatorConfig.getState();
+                State st = working;
 
                 // 2. Provider Picker
                 providerCard.removeAllViews();
@@ -310,11 +319,9 @@ public final class TranslatorSheet {
                             providerDescription(prov),
                             selected,
                             () -> {
-                                flushCredentialEdits.run();
-                                State cur = TranslatorConfig.getMutableCopy();
-                                cur.provider = prov;
-                                TranslatorConfig.saveState(cur);
-                                notifyChanged.run();
+                                captureCredentialEdits.getAsBoolean();
+                                working.provider = prov;
+                                persistStateAsync.run();
                                 rebuildProviderAndCreds[0].run();
                             }));
                 }
@@ -430,14 +437,12 @@ public final class TranslatorSheet {
                                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                             }
                             activeCtx[0] = n;
-                            flushCredentialEdits.run();
-                            State cur = TranslatorConfig.getMutableCopy();
-                            cur.contextWindow = n;
-                            TranslatorConfig.saveState(cur);
+                            captureCredentialEdits.getAsBoolean();
+                            working.contextWindow = n;
+                            persistStateAsync.run();
                             for (int k = 0; k < ctxOpts.length; k++) {
                                 styleSmallChip(activity, p, ctxChipViews.get(k), ctxOpts[k] == n);
                             }
-                            notifyChanged.run();
                         });
                         ctxChips.addView(chip);
                     }
@@ -489,13 +494,11 @@ public final class TranslatorSheet {
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorUnlockChatTitle),
                     Translator.get(Keys.TranslatorUnlockChatDesc),
-                    initialState.unlockChatTranslate,
+                    working.unlockChatTranslate,
                     next -> {
-                        flushCredentialEdits.run();
-                        State cur = TranslatorConfig.getMutableCopy();
-                        cur.unlockChatTranslate = next;
-                        TranslatorConfig.saveState(cur);
-                        notifyChanged.run();
+                        captureCredentialEdits.getAsBoolean();
+                        working.unlockChatTranslate = next;
+                        persistStateAsync.run();
                     }));
 
             optionsCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -503,13 +506,11 @@ public final class TranslatorSheet {
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorAutoFallbackTitle),
                     Translator.get(Keys.TranslatorAutoFallbackDesc),
-                    initialState.autoFallback,
+                    working.autoFallback,
                     next -> {
-                        flushCredentialEdits.run();
-                        State cur = TranslatorConfig.getMutableCopy();
-                        cur.autoFallback = next;
-                        TranslatorConfig.saveState(cur);
-                        notifyChanged.run();
+                        captureCredentialEdits.getAsBoolean();
+                        working.autoFallback = next;
+                        persistStateAsync.run();
                     }));
 
             optionsCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -517,13 +518,11 @@ public final class TranslatorSheet {
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorBilingualMode),
                     Translator.get(Keys.TranslatorBilingualModeDesc),
-                    initialState.bilingualMode,
+                    working.bilingualMode,
                     next -> {
-                        flushCredentialEdits.run();
-                        State cur = TranslatorConfig.getMutableCopy();
-                        cur.bilingualMode = next;
-                        TranslatorConfig.saveState(cur);
-                        notifyChanged.run();
+                        captureCredentialEdits.getAsBoolean();
+                        working.bilingualMode = next;
+                        persistStateAsync.run();
                     }));
 
             optionsCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -531,13 +530,11 @@ public final class TranslatorSheet {
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorForceGlobalTitle),
                     Translator.get(Keys.TranslatorForceGlobalDesc),
-                    initialState.forceGlobalTranslate,
+                    working.forceGlobalTranslate,
                     next -> {
-                        flushCredentialEdits.run();
-                        State cur = TranslatorConfig.getMutableCopy();
-                        cur.forceGlobalTranslate = next;
-                        TranslatorConfig.saveState(cur);
-                        notifyChanged.run();
+                        captureCredentialEdits.getAsBoolean();
+                        working.forceGlobalTranslate = next;
+                        persistStateAsync.run();
                     }));
 
             optionsCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -545,13 +542,11 @@ public final class TranslatorSheet {
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorComposeBtnTitle),
                     Translator.get(Keys.TranslatorComposeBtnDesc),
-                    initialState.showComposeTranslateButton,
+                    working.showComposeTranslateButton,
                     next -> {
-                        flushCredentialEdits.run();
-                        State cur = TranslatorConfig.getMutableCopy();
-                        cur.showComposeTranslateButton = next;
-                        TranslatorConfig.saveState(cur);
-                        notifyChanged.run();
+                        captureCredentialEdits.getAsBoolean();
+                        working.showComposeTranslateButton = next;
+                        persistStateAsync.run();
                     }));
 
             optionsCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -559,13 +554,11 @@ public final class TranslatorSheet {
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorAlwaysShow),
                     Translator.get(Keys.TranslatorAlwaysShowDesc),
-                    initialState.alwaysShowTranslate,
+                    working.alwaysShowTranslate,
                     next -> {
-                        flushCredentialEdits.run();
-                        State cur = TranslatorConfig.getMutableCopy();
-                        cur.alwaysShowTranslate = next;
-                        TranslatorConfig.saveState(cur);
-                        notifyChanged.run();
+                        captureCredentialEdits.getAsBoolean();
+                        working.alwaysShowTranslate = next;
+                        persistStateAsync.run();
                     }));
 
             View reviewDivider = UiSheetComponents.createDivider(activity, p);
@@ -573,31 +566,27 @@ public final class TranslatorSheet {
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorBeforeSendReview),
                     Translator.get(Keys.TranslatorBeforeSendReviewDesc),
-                    initialState.translateBeforeSendReview,
+                    working.translateBeforeSendReview,
                     next -> {
-                        flushCredentialEdits.run();
-                        State cur = TranslatorConfig.getMutableCopy();
-                        cur.translateBeforeSendReview = next;
-                        TranslatorConfig.saveState(cur);
-                        notifyChanged.run();
+                        captureCredentialEdits.getAsBoolean();
+                        working.translateBeforeSendReview = next;
+                        persistStateAsync.run();
                     });
-            reviewDivider.setVisibility(initialState.translateBeforeSend ? View.VISIBLE : View.GONE);
-            reviewRow.setVisibility(initialState.translateBeforeSend ? View.VISIBLE : View.GONE);
+            reviewDivider.setVisibility(working.translateBeforeSend ? View.VISIBLE : View.GONE);
+            reviewRow.setVisibility(working.translateBeforeSend ? View.VISIBLE : View.GONE);
 
             optionsCard.addView(UiSheetComponents.createDivider(activity, p));
             optionsCard.addView(buildSwitchRow(
                     activity, p, mediumTf, rtl,
                     Translator.get(Keys.TranslatorBeforeSend),
                     Translator.get(Keys.TranslatorBeforeSendDesc),
-                    initialState.translateBeforeSend,
+                    working.translateBeforeSend,
                     next -> {
-                        flushCredentialEdits.run();
-                        State cur = TranslatorConfig.getMutableCopy();
-                        cur.translateBeforeSend = next;
-                        TranslatorConfig.saveState(cur);
+                        captureCredentialEdits.getAsBoolean();
+                        working.translateBeforeSend = next;
+                        persistStateAsync.run();
                         reviewDivider.setVisibility(next ? View.VISIBLE : View.GONE);
                         reviewRow.setVisibility(next ? View.VISIBLE : View.GONE);
-                        notifyChanged.run();
                     }));
             optionsCard.addView(reviewDivider);
             optionsCard.addView(reviewRow);
@@ -621,7 +610,7 @@ public final class TranslatorSheet {
             langTitle.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
             final String autoText = Translator.get(Keys.TranslatorTargetLangAuto);
-            final String[] selectedLangCode = new String[]{initialState.targetLangOverride};
+            final String[] selectedLangCode = new String[]{working.targetLangOverride};
             TextView langPill = makeSmallChip(activity, p, mediumTf,
                     TranslatorConfig.getTargetLangLabel(selectedLangCode[0], autoText) + " \u25BE", true);
 
@@ -655,11 +644,10 @@ public final class TranslatorSheet {
                 langChipViews.add(chip);
                 chip.setOnClickListener(v -> {
                     v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                    flushCredentialEdits.run();
+                    captureCredentialEdits.getAsBoolean();
                     selectedLangCode[0] = code;
-                    State cur = TranslatorConfig.getMutableCopy();
-                    cur.targetLangOverride = code;
-                    TranslatorConfig.saveState(cur);
+                    working.targetLangOverride = code;
+                    persistStateAsync.run();
                     for (int k = 0; k < TranslatorConfig.TARGET_LANG_OPTIONS.length; k++) {
                         String optCode = TranslatorConfig.TARGET_LANG_OPTIONS[k][0];
                         styleSmallChip(activity, p, langChipViews.get(k), optCode.equalsIgnoreCase(code));
@@ -667,7 +655,6 @@ public final class TranslatorSheet {
                     langExpanded[0] = false;
                     langGrid.setVisibility(View.GONE);
                     syncLangPill.run();
-                    notifyChanged.run();
                 });
                 langGrid.addView(chip);
             }

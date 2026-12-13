@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "ช่อง 4 · โปรไฟล์",
   "BottomTabsSlots": "ตำแหน่งแท็บนำทาง",
   "BugReportClearLogs": "ล้างล็อกล่าสุด",
+  "BugReportClearLogsConfirm": "ล้างคำเตือนและบันทึกข้อผิดพลาดทั้งหมดที่บันทึกไว้ในอุปกรณ์นี้หรือไม่?",
   "BugReportClientLabel": "แอป Telegram",
   "BugReportCopiedFull": "คัดลอกรายงานวินิจฉัยฉบับเต็มแล้ว",
   "BugReportCopyFull": "คัดลอกรายงานทั้งหมด",

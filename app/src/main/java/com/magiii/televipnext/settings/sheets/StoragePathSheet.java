@@ -29,8 +29,11 @@ import com.magiii.televipnext.core.utils.Utils;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
@@ -58,7 +61,8 @@ public final class StoragePathSheet {
             LinearLayout content = sheet.content;
 
             final StoragePathConfig.State state = StoragePathConfig.load().copy();
-            final boolean hasSdCard = StoragePathHooks.findRemovableSdCardMediaDir(activity) != null;
+            final AtomicBoolean dismissed = new AtomicBoolean(false);
+            final AtomicInteger previewGen = new AtomicInteger(0);
 
             // 1. Master Toggle Card
             LinearLayout toggleCard = UiSheetComponents.createCard(activity, p);
@@ -77,10 +81,12 @@ public final class StoragePathSheet {
 
             final Runnable[] refreshChips = new Runnable[1];
             final Runnable[] refreshPreview = new Runnable[1];
+            final Runnable[] captureInputs = new Runnable[1];
             final LinearLayout[] customPathBoxHolder = new LinearLayout[1];
             final LinearLayout[] modeBSubGroupHolder = new LinearLayout[1];
-            final Runnable[] pendingBaseSave = new Runnable[1];
-            final boolean[] baseDirty = {false};
+            final Runnable[] pendingTextSave = new Runnable[1];
+            final boolean[] textDirty = {false};
+            final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
 
             Runnable syncDimming = () -> {
                 float alpha = state.enabled ? 1.0f : 0.55f;
@@ -91,33 +97,42 @@ public final class StoragePathSheet {
                 }
             };
 
-            Runnable flushBaseSave = () -> {
-                if (pendingBaseSave[0] != null) {
-                    mainHandler.removeCallbacks(pendingBaseSave[0]);
-                    pendingBaseSave[0] = null;
+            Runnable ensureMasterEnabled = () -> {
+                if (!state.enabled) {
+                    state.enabled = true;
+                    if (masterSwRef[0] != null) masterSwRef[0].setChecked(true, true);
                 }
-                if (!baseDirty[0]) return;
-                baseDirty[0] = false;
+            };
+
+            Runnable flushTextSave = () -> {
+                if (pendingTextSave[0] != null) {
+                    mainHandler.removeCallbacks(pendingTextSave[0]);
+                    pendingTextSave[0] = null;
+                }
+                if (captureInputs[0] != null) captureInputs[0].run();
+                if (!textDirty[0]) return;
+                textDirty[0] = false;
                 final StoragePathConfig.State snapshot = state.copy();
                 ModuleStorage.getStorage().post(() -> {
                     StoragePathConfig.save(snapshot);
-                    mainHandler.post(() -> {
+                    MainThread.post(() -> {
+                        if (snapshot.enabled) {
+                            StoragePathHooks.init();
+                            StoragePathHooks.applyLiveMediaPathsRefresh(activity);
+                        }
                         if (onChanged != null) onChanged.run();
                     });
                 });
             };
 
             Runnable persistAndRefresh = () -> {
-                if (pendingBaseSave[0] != null) {
-                    mainHandler.removeCallbacks(pendingBaseSave[0]);
-                    pendingBaseSave[0] = null;
+                if (pendingTextSave[0] != null) {
+                    mainHandler.removeCallbacks(pendingTextSave[0]);
+                    pendingTextSave[0] = null;
                 }
-                baseDirty[0] = false;
-                StoragePathConfig.save(state);
-                if (state.enabled) {
-                    StoragePathHooks.init();
-                }
-                StoragePathHooks.applyLiveMediaPathsRefresh(activity);
+                if (captureInputs[0] != null) captureInputs[0].run();
+                textDirty[0] = false;
+                final StoragePathConfig.State snapshot = state.copy();
                 syncDimming.run();
                 if (refreshChips[0] != null) refreshChips[0].run();
                 if (customPathBoxHolder[0] != null) {
@@ -125,10 +140,19 @@ public final class StoragePathSheet {
                             state.mediaMode == StoragePathConfig.MEDIA_MODE_CUSTOM ? View.VISIBLE : View.GONE);
                 }
                 if (refreshPreview[0] != null) refreshPreview[0].run();
-                if (onChanged != null) onChanged.run();
+                ModuleStorage.getStorage().post(() -> {
+                    StoragePathConfig.save(snapshot);
+                    MainThread.post(() -> {
+                        if (snapshot.enabled) {
+                            StoragePathHooks.init();
+                            StoragePathHooks.applyLiveMediaPathsRefresh(activity);
+                        }
+                        if (onChanged != null) onChanged.run();
+                    });
+                });
             };
 
-            UiSheetComponents.addKeyToggleRow(activity, p, rtl, toggleCard, Keys.CustomStoragePath, null,
+            masterSwRef[0] = UiSheetComponents.addKeyToggleRow(activity, p, rtl, toggleCard, Keys.CustomStoragePath, null,
                     () -> state.enabled, v -> state.enabled = v, persistAndRefresh, false);
 
             TextView hintTv = new TextView(activity);
@@ -156,10 +180,8 @@ public final class StoragePathSheet {
             modeLabels.add(Translator.get(Keys.StoragePresetDefault));
             modeIds.add(StoragePathConfig.MEDIA_MODE_ACCESSIBLE);
             modeLabels.add(Translator.get(Keys.StoragePresetAccessible));
-            if (hasSdCard) {
-                modeIds.add(StoragePathConfig.MEDIA_MODE_SDCARD);
-                modeLabels.add(Translator.get(Keys.StoragePresetSdCard));
-            }
+            modeIds.add(StoragePathConfig.MEDIA_MODE_SDCARD);
+            modeLabels.add(Translator.get(Keys.StoragePresetSdCard));
             modeIds.add(StoragePathConfig.MEDIA_MODE_CUSTOM);
             modeLabels.add(Translator.get(Keys.StoragePresetCustom));
 
@@ -185,14 +207,31 @@ public final class StoragePathSheet {
                     if (state.mediaMode != modeVal) {
                         v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                     }
+                    ensureMasterEnabled.run();
                     state.mediaMode = modeVal;
                     persistAndRefresh.run();
                 });
+                if (modeVal == StoragePathConfig.MEDIA_MODE_SDCARD
+                        && state.mediaMode != StoragePathConfig.MEDIA_MODE_SDCARD) {
+                    chip.setVisibility(View.GONE);
+                }
                 chips[i] = chip;
                 LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                 if (i > 0) clp.setMarginStart(UiSheetComponents.dp(activity, 6));
                 chipRow.addView(chip, clp);
             }
+            ModuleStorage.getStorage().post(() -> {
+                boolean hasSd = StoragePathHooks.findRemovableSdCardMediaDir(activity) != null;
+                MainThread.post(() -> {
+                    if (dismissed.get() || activity.isFinishing()) return;
+                    int sdIdx = modeIds.indexOf(StoragePathConfig.MEDIA_MODE_SDCARD);
+                    if (sdIdx >= 0 && chips[sdIdx] != null) {
+                        chips[sdIdx].setVisibility(
+                                hasSd || state.mediaMode == StoragePathConfig.MEDIA_MODE_SDCARD
+                                        ? View.VISIBLE : View.GONE);
+                    }
+                });
+            });
             modeABox.addView(chipRow, UiSheetComponents.matchWrap());
 
             TextView modeAPreviewTv = new TextView(activity);
@@ -246,18 +285,24 @@ public final class StoragePathSheet {
                     probeStatusTv.setVisibility(View.VISIBLE);
                     return;
                 }
+                ensureMasterEnabled.run();
+                if (captureInputs[0] != null) captureInputs[0].run();
                 state.customMediaPath = norm;
+                textDirty[0] = false;
+                syncDimming.run();
                 final StoragePathConfig.State snap = state.copy();
                 ModuleStorage.getStorage().post(() -> {
                     StoragePathConfig.save(snap);
                     boolean ok = StoragePathHooks.probeWritableDirectory(new File(norm));
-                    mainHandler.post(() -> {
-                        if (activity.isFinishing()) return;
+                    MainThread.post(() -> {
+                        if (dismissed.get() || activity.isFinishing()) return;
                         probeStatusTv.setVisibility(View.VISIBLE);
                         if (ok) {
                             probeStatusTv.setTextColor(p.tokens.successGreen);
                             probeStatusTv.setText(Translator.get(Keys.StorageProbeWritable));
-                            StoragePathHooks.applyLiveMediaPathsRefresh(activity);
+                            if (snap.enabled) {
+                                StoragePathHooks.applyLiveMediaPathsRefresh(activity);
+                            }
                         } else {
                             probeStatusTv.setTextColor(p.tokens.dangerRed);
                             probeStatusTv.setText(Translator.get(Keys.StorageProbeDenied));
@@ -274,7 +319,7 @@ public final class StoragePathSheet {
 
             UiSheetComponents.addKeyToggleRow(activity, p, rtl, modeACard,
                     Keys.StorageNoMedia, Keys.StorageNoMediaDesc,
-                    () -> state.createNoMediaFile, v -> state.createNoMediaFile = v,
+                    () -> state.createNoMediaFile, v -> { ensureMasterEnabled.run(); state.createNoMediaFile = v; },
                     persistAndRefresh, true);
 
             content.addView(modeACard, UiSheetComponents.topMarginLp(activity, 12));
@@ -282,7 +327,7 @@ public final class StoragePathSheet {
             // Mode B — Smart Save Folders controls
             UiSheetComponents.addKeyToggleRow(activity, p, rtl, modeBCard,
                     Keys.StorageSmartSave, Keys.StorageSmartSaveDesc,
-                    () -> state.smartSaveEnabled, v -> state.smartSaveEnabled = v,
+                    () -> state.smartSaveEnabled, v -> { if (v) ensureMasterEnabled.run(); state.smartSaveEnabled = v; },
                     persistAndRefresh, true);
 
             LinearLayout modeBSubGroup = new LinearLayout(activity);
@@ -314,12 +359,12 @@ public final class StoragePathSheet {
 
             UiSheetComponents.addKeyToggleRow(activity, p, rtl, modeBSubGroup,
                     Keys.StorageOrganizeByChat, Keys.StorageOrganizeByChatDesc,
-                    () -> state.organizeByChat, v -> state.organizeByChat = v,
+                    () -> state.organizeByChat, v -> { if (v) ensureMasterEnabled.run(); state.organizeByChat = v; },
                     persistAndRefresh, true);
 
             UiSheetComponents.addKeyToggleRow(activity, p, rtl, modeBSubGroup,
                     Keys.StorageSaveAllDownloads, Keys.StorageSaveAllDownloadsDesc,
-                    () -> state.saveAllToDownloads, v -> state.saveAllToDownloads = v,
+                    () -> state.saveAllToDownloads, v -> { if (v) ensureMasterEnabled.run(); state.saveAllToDownloads = v; },
                     persistAndRefresh, true);
 
             // Live Smart Save Path Preview
@@ -336,21 +381,66 @@ public final class StoragePathSheet {
             modeBCard.addView(modeBSubGroup, UiSheetComponents.matchWrap());
             content.addView(modeBCard, UiSheetComponents.topMarginLp(activity, 12));
 
+            captureInputs[0] = () -> {
+                String rawBase = baseEt.getText() != null ? baseEt.getText().toString() : "";
+                String nextBase = SmartSavePathBuilder.sanitizeFolderSegment(
+                        rawBase, StoragePathConfig.DEFAULT_BASE_FOLDER);
+                if (!nextBase.equals(state.saveBaseFolder)) {
+                    state.saveBaseFolder = nextBase;
+                    textDirty[0] = true;
+                }
+                String rawCustom = customPathEt.getText() != null ? customPathEt.getText().toString().trim() : "";
+                String nextCustom = rawCustom.isEmpty() ? "" : SmartSavePathBuilder.normalizeCustomPath(rawCustom);
+                if (!nextCustom.isEmpty() || rawCustom.isEmpty()) {
+                    if (!nextCustom.equals(state.customMediaPath)) {
+                        state.customMediaPath = nextCustom;
+                        textDirty[0] = true;
+                    }
+                }
+            };
+
+            Runnable scheduleTextSave = () -> {
+                textDirty[0] = true;
+                if (refreshPreview[0] != null) refreshPreview[0].run();
+                if (pendingTextSave[0] != null) mainHandler.removeCallbacks(pendingTextSave[0]);
+                pendingTextSave[0] = flushTextSave;
+                mainHandler.postDelayed(pendingTextSave[0], 350L);
+            };
+
             baseEt.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
                 @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
                 @Override public void afterTextChanged(Editable s) {
                     state.saveBaseFolder = SmartSavePathBuilder.sanitizeFolderSegment(
                             s != null ? s.toString() : "", StoragePathConfig.DEFAULT_BASE_FOLDER);
-                    baseDirty[0] = true;
-                    if (refreshPreview[0] != null) refreshPreview[0].run();
-                    if (pendingBaseSave[0] != null) mainHandler.removeCallbacks(pendingBaseSave[0]);
-                    pendingBaseSave[0] = flushBaseSave;
-                    mainHandler.postDelayed(pendingBaseSave[0], 350L);
+                    scheduleTextSave.run();
                 }
             });
 
-            sheet.dialog.setOnDismissListener(d -> flushBaseSave.run());
+            customPathEt.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+                @Override public void afterTextChanged(Editable s) {
+                    String raw = s != null ? s.toString().trim() : "";
+                    if (raw.isEmpty()) {
+                        state.customMediaPath = "";
+                        scheduleTextSave.run();
+                    } else {
+                        String norm = SmartSavePathBuilder.normalizeCustomPath(raw);
+                        if (!norm.isEmpty()) {
+                            state.customMediaPath = norm;
+                            scheduleTextSave.run();
+                        }
+                    }
+                }
+            });
+
+            if (sheet.dialog != null) {
+                sheet.dialog.setOnDismissListener(d -> {
+                    dismissed.set(true);
+                    flushTextSave.run();
+                });
+            }
 
             refreshChips[0] = () -> {
                 for (int i = 0; i < modeIds.size(); i++) {
@@ -364,17 +454,25 @@ public final class StoragePathSheet {
             };
 
             refreshPreview[0] = () -> {
-                File resolvedRoot = StoragePathHooks.resolveModeATargetRoot(activity, state);
-                modeAPreviewTv.setText(resolvedRoot != null
-                        ? resolvedRoot.getAbsolutePath()
-                        : Translator.get(Keys.StorageDefaultPathPreview));
-
                 StoragePathConfig.State previewCfg = state.copy();
                 previewCfg.enabled = true;
                 String picDir = SmartSavePathBuilder.buildRelativePath(
                         previewCfg.saveAllToDownloads ? "Download" : "Pictures", previewCfg, "Saved Messages");
                 String docDir = SmartSavePathBuilder.buildRelativePath("Download", previewCfg, "Saved Messages");
                 smartPreviewTv.setText(picDir + "/\n" + docDir + "/");
+
+                final int gen = previewGen.incrementAndGet();
+                final StoragePathConfig.State modeASnap = state.copy();
+                ModuleStorage.getStorage().post(() -> {
+                    File resolvedRoot = StoragePathHooks.resolveModeATargetRoot(activity, modeASnap);
+                    final String rootLabel = resolvedRoot != null
+                            ? resolvedRoot.getAbsolutePath()
+                            : Translator.get(Keys.StorageDefaultPathPreview);
+                    MainThread.post(() -> {
+                        if (dismissed.get() || activity.isFinishing() || previewGen.get() != gen) return;
+                        modeAPreviewTv.setText(rootLabel);
+                    });
+                });
             };
 
             syncDimming.run();

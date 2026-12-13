@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "Position 4 · Profil",
   "BottomTabsSlots": "Navigationspositionen",
   "BugReportClearLogs": "Letzte Logs löschen",
+  "BugReportClearLogsConfirm": "Alle auf diesem Gerät aufgezeichneten Warnungs- und Fehlerprotokolle löschen?",
   "BugReportClientLabel": "Host-Client",
   "BugReportCopiedFull": "Vollständiger Diagnosebericht kopiert",
   "BugReportCopyFull": "Vollbericht kopieren",

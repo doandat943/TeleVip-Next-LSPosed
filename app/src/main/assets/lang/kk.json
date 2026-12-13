@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "Орын 4 · Профиль",
   "BottomTabsSlots": "Шарлау орындары",
   "BugReportClearLogs": "Соңғы журналдарды тазалау",
+  "BugReportClearLogsConfirm": "Осы құрылғыда жазылған барлық ескерту мен қате журналдарын тазалау керек пе?",
   "BugReportClientLabel": "Telegram клиенті",
   "BugReportCopiedFull": "Толық диагностика есебі көшірілді",
   "BugReportCopyFull": "Толық есепті көшіру",

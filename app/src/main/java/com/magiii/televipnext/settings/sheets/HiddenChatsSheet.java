@@ -32,8 +32,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiChatPickerPage;
 import com.magiii.televipnext.design.uikit.UiDesign;
@@ -65,33 +68,43 @@ public final class HiddenChatsSheet {
         if (activity == null || activity.isFinishing()) return;
         HiddenChatsConfig.State st = HiddenChatsConfig.load(activity);
         if (!st.hasPinConfigured()) {
-            showSetupOrUnlocked(activity, false, onChanged);
+            showSetupOrUnlocked(activity, p, false, onChanged);
             return;
         }
         if (HiddenChatsSession.isUnlocked()) {
-            showSetupOrUnlocked(activity, HiddenChatsSession.isDecoySession(), onChanged);
+            showSetupOrUnlocked(activity, p, HiddenChatsSession.isDecoySession(), onChanged);
             return;
         }
         HiddenChatsAuth.promptUnlock(activity, true, decoy -> {
             if (!decoy) HiddenChatsHooks.cancelMaskedNotifications(activity);
-            showSetupOrUnlocked(activity, decoy, onChanged);
+            showSetupOrUnlocked(activity, p, decoy, onChanged);
         });
     }
 
     public static void showSetupOrUnlocked(Activity activity, boolean decoyMode, Runnable onChanged) {
+        showSetupOrUnlocked(activity, null, decoyMode, onChanged);
+    }
+
+    public static void showSetupOrUnlocked(
+            Activity activity, UiDesign.Palette callerPalette, boolean decoyMode, Runnable onChanged) {
         if (activity == null || activity.isFinishing()) return;
         try {
-            UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
+            final UiDesign.Palette p = callerPalette != null ? callerPalette : UiDesign.Palette.of(Theme.isLight());
             Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             int account = UserConfig.getSelectedAccount();
+            final AtomicBoolean dismissed = new AtomicBoolean(false);
+            final AtomicBoolean pinOpBusy = new AtomicBoolean(false);
 
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.HiddenChatsVault), 0.90f, 680);
             sheet.enableKeyboardInsets();
             if (sheet.dialog != null) {
                 HiddenChatsSession.registerProtectedSheet(sheet.dialog, sheet::dismiss);
-                sheet.dialog.setOnDismissListener(d -> HiddenChatsSession.unregisterProtectedSheet(sheet.dialog));
+                sheet.dialog.setOnDismissListener(d -> {
+                    dismissed.set(true);
+                    HiddenChatsSession.unregisterProtectedSheet(sheet.dialog);
+                });
                 if (sheet.dialog.getWindow() != null && HiddenChatsConfig.load(activity).flagSecureEnabled) {
                     sheet.dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
                 }
@@ -119,16 +132,26 @@ public final class HiddenChatsSheet {
                         Translator.get(Keys.HiddenChatsSetPinBtn), UiSheetComponents.BUTTON_PRIMARY);
                 setupBtn.setOnClickListener(v -> HiddenChatsAuth.promptCreatePin(
                         activity, Translator.get(Keys.HiddenChatsCreatePinTitle), null, pin -> {
-                            String[] hs = HiddenChatsConfig.hashPin(pin);
-                            state.pinHash = hs[0];
-                            state.pinSalt = hs[1];
-                            state.enabled = true;
-                            HiddenChatsConfig.save(activity, state);
-                            HiddenChatsHooks.init();
-                            HiddenChatsSession.markUnlocked(false);
-                            sheet.dismiss();
-                            if (onChanged != null) onChanged.run();
-                            showSetupOrUnlocked(activity, false, onChanged);
+                            if (!pinOpBusy.compareAndSet(false, true)) return;
+                            ModuleStorage.getStorage().post(() -> {
+                                String[] hs = HiddenChatsConfig.hashPin(pin);
+                                MainThread.post(() -> {
+                                    pinOpBusy.set(false);
+                                    if (dismissed.get() || activity.isFinishing()
+                                            || (sheet.dialog != null && !sheet.dialog.isShowing())) {
+                                        return;
+                                    }
+                                    state.pinHash = hs[0];
+                                    state.pinSalt = hs[1];
+                                    state.enabled = true;
+                                    HiddenChatsConfig.save(activity, state);
+                                    HiddenChatsHooks.init();
+                                    HiddenChatsSession.markUnlocked(false);
+                                    sheet.dismiss();
+                                    if (onChanged != null) onChanged.run();
+                                    showSetupOrUnlocked(activity, p, false, onChanged);
+                                });
+                            });
                         }));
                 setupBtn.setMinimumHeight(UiSheetComponents.dp(activity, 44));
                 LinearLayout.LayoutParams sLp = UiSheetComponents.topMarginLp(activity, 16);
@@ -234,17 +257,28 @@ public final class HiddenChatsSheet {
             secCard.addView(UiSheetComponents.createDivider(activity, p));
             addActionRow(activity, p, mediumTf, rtl, secCard, Translator.get(Keys.HiddenChatsChangePin), p.tokens.accentText, () ->
                     HiddenChatsAuth.promptCreatePin(activity, Translator.get(Keys.HiddenChatsChangePin), null, newPin -> {
-                        HiddenChatsConfig.State latest = HiddenChatsConfig.load(activity).copy();
-                        if (latest.hasDecoyConfigured()
-                                && HiddenChatsConfig.verifyPinHash(newPin, latest.decoyPinHash, latest.decoyPinSalt)) {
-                            sheet.showToast(Translator.get(Keys.HiddenChatsDecoySameError));
-                            return;
-                        }
-                        String[] hs = HiddenChatsConfig.hashPin(newPin);
-                        latest.pinHash = hs[0];
-                        latest.pinSalt = hs[1];
-                        HiddenChatsConfig.save(activity, latest);
-                        sheet.showToast(Translator.get(Keys.HiddenChatsPinUpdated));
+                        if (!pinOpBusy.compareAndSet(false, true)) return;
+                        ModuleStorage.getStorage().post(() -> {
+                            HiddenChatsConfig.State latest = HiddenChatsConfig.load(activity).copy();
+                            boolean sameAsDecoy = latest.hasDecoyConfigured()
+                                    && HiddenChatsConfig.verifyPinHash(newPin, latest.decoyPinHash, latest.decoyPinSalt);
+                            String[] hs = sameAsDecoy ? null : HiddenChatsConfig.hashPin(newPin);
+                            MainThread.post(() -> {
+                                pinOpBusy.set(false);
+                                if (dismissed.get() || activity.isFinishing()
+                                        || (sheet.dialog != null && !sheet.dialog.isShowing())) {
+                                    return;
+                                }
+                                if (sameAsDecoy) {
+                                    sheet.showToast(Translator.get(Keys.HiddenChatsDecoySameError));
+                                    return;
+                                }
+                                latest.pinHash = hs[0];
+                                latest.pinSalt = hs[1];
+                                HiddenChatsConfig.save(activity, latest);
+                                sheet.showToast(Translator.get(Keys.HiddenChatsPinUpdated));
+                            });
+                        });
                     }));
 
             secCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -273,21 +307,32 @@ public final class HiddenChatsSheet {
                                     .show();
                         } else {
                             HiddenChatsAuth.promptCreatePin(activity, Translator.get(Keys.HiddenChatsSetDecoyPin), null, decoyPin -> {
-                                HiddenChatsConfig.State cur = HiddenChatsConfig.load(activity).copy();
-                                if (HiddenChatsConfig.verifyPinHash(decoyPin, cur.pinHash, cur.pinSalt)) {
-                                    sheet.showToast(Translator.get(Keys.HiddenChatsDecoySameError));
-                                    return;
-                                }
-                                String[] hs = HiddenChatsConfig.hashPin(decoyPin);
-                                cur.decoyPinHash = hs[0];
-                                cur.decoyPinSalt = hs[1];
-                                HiddenChatsConfig.save(activity, cur);
-                                state.decoyPinHash = hs[0];
-                                state.decoyPinSalt = hs[1];
-                                if (decoyRowRef[0] != null) {
-                                    decoyRowRef[0].setText(Translator.get(Keys.HiddenChatsRemoveDecoyPin));
-                                }
-                                sheet.showToast(Translator.get(Keys.HiddenChatsDecoySaved));
+                                if (!pinOpBusy.compareAndSet(false, true)) return;
+                                ModuleStorage.getStorage().post(() -> {
+                                    HiddenChatsConfig.State cur = HiddenChatsConfig.load(activity).copy();
+                                    boolean sameAsReal = HiddenChatsConfig.verifyPinHash(decoyPin, cur.pinHash, cur.pinSalt);
+                                    String[] hs = sameAsReal ? null : HiddenChatsConfig.hashPin(decoyPin);
+                                    MainThread.post(() -> {
+                                        pinOpBusy.set(false);
+                                        if (dismissed.get() || activity.isFinishing()
+                                                || (sheet.dialog != null && !sheet.dialog.isShowing())) {
+                                            return;
+                                        }
+                                        if (sameAsReal) {
+                                            sheet.showToast(Translator.get(Keys.HiddenChatsDecoySameError));
+                                            return;
+                                        }
+                                        cur.decoyPinHash = hs[0];
+                                        cur.decoyPinSalt = hs[1];
+                                        HiddenChatsConfig.save(activity, cur);
+                                        state.decoyPinHash = hs[0];
+                                        state.decoyPinSalt = hs[1];
+                                        if (decoyRowRef[0] != null) {
+                                            decoyRowRef[0].setText(Translator.get(Keys.HiddenChatsRemoveDecoyPin));
+                                        }
+                                        sheet.showToast(Translator.get(Keys.HiddenChatsDecoySaved));
+                                    });
+                                });
                             });
                         }
                     });

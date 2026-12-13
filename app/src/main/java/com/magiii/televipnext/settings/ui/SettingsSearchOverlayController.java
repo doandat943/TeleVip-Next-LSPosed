@@ -75,6 +75,9 @@ final class SettingsSearchOverlayController {
 
     private static final float PULL_MAX_DP = 96f;
     private static final float PULL_TRIGGER_DP = 62f;
+    private static final int TAG_HIGHLIGHT_ANIMATOR = 0x5456_5401;
+    private static final int TAG_HIGHLIGHT_ORIG_FG = 0x5456_5402;
+    private static final Object NO_FOREGROUND_MARKER = new Object();
 
     private final Host host;
     private final List<SettingsSearchIndex.Entry> searchEntries = new ArrayList<>();
@@ -132,9 +135,8 @@ final class SettingsSearchOverlayController {
     }
 
     void onHostDestroy() {
-        hideSearchKeyboard();
-        isSearchActive = false;
-        searchAnimGeneration++;
+        cancelSearchAnimations();
+        resetForRebuild(0, 0);
     }
 
     void setIndexingContext(int tabIndex, String tabTitle, String sectionTitle) {
@@ -529,6 +531,12 @@ final class SettingsSearchOverlayController {
         }
         isSearchActive = true;
         searchAnimGeneration++;
+        for (int i = 0; i < host.getTabCount(); i++) {
+            ScrollView sv = host.getTabScrollView(i);
+            if (sv instanceof PullToSearchScrollView) {
+                ((PullToSearchScrollView) sv).resetPullState();
+            }
+        }
         searchOverlay.resetPullState();
         cancelSearchAnimations();
         hidePullHint();
@@ -883,7 +891,17 @@ final class SettingsSearchOverlayController {
 
     private void pulseHighlightRow(final View target, UiDesign.Palette p) {
         if (target == null || p == null) return;
-        final Drawable prevFg = target.getForeground();
+        Object oldAnim = target.getTag(TAG_HIGHLIGHT_ANIMATOR);
+        if (oldAnim instanceof ValueAnimator) {
+            ((ValueAnimator) oldAnim).cancel();
+        }
+        Object storedOrig = target.getTag(TAG_HIGHLIGHT_ORIG_FG);
+        if (storedOrig == null) {
+            Drawable orig = target.getForeground();
+            storedOrig = orig != null ? orig : NO_FOREGROUND_MARKER;
+            target.setTag(TAG_HIGHLIGHT_ORIG_FG, storedOrig);
+        }
+        final Drawable prevFg = storedOrig == NO_FOREGROUND_MARKER ? null : (Drawable) storedOrig;
         final ColorDrawable overlay = new ColorDrawable(Color.argb(
                 p.light ? 56 : 78,
                 Color.red(p.accentBlue),
@@ -896,16 +914,25 @@ final class SettingsSearchOverlayController {
         anim.setDuration(750);
         anim.addUpdateListener(a -> overlay.setAlpha((Integer) a.getAnimatedValue()));
         anim.addListener(new AnimatorListenerAdapter() {
+            private void restore() {
+                if (target.getTag(TAG_HIGHLIGHT_ANIMATOR) == anim) {
+                    target.setTag(TAG_HIGHLIGHT_ANIMATOR, null);
+                    target.setTag(TAG_HIGHLIGHT_ORIG_FG, null);
+                    target.setForeground(prevFg);
+                }
+            }
+
             @Override
             public void onAnimationEnd(Animator animation) {
-                target.setForeground(prevFg);
+                restore();
             }
 
             @Override
             public void onAnimationCancel(Animator animation) {
-                target.setForeground(prevFg);
+                restore();
             }
         });
+        target.setTag(TAG_HIGHLIGHT_ANIMATOR, anim);
         anim.start();
     }
 
@@ -1039,6 +1066,14 @@ final class SettingsSearchOverlayController {
             if (openAfterSnap) {
                 openSearch();
             }
+        }
+
+        void resetPullState() {
+            isPulling = false;
+            hapticFired = false;
+            currentDamped = 0f;
+            pullTarget.animate().cancel();
+            pullTarget.setTranslationY(0f);
         }
     }
 

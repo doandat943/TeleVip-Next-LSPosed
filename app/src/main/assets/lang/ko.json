@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "슬롯 4 · 프로필",
   "BottomTabsSlots": "탐색 슬롯",
   "BugReportClearLogs": "최근 로그 지우기",
+  "BugReportClearLogsConfirm": "이 기기에 기록된 모든 경고 및 오류 로그를 지우시겠습니까?",
   "BugReportClientLabel": "호스트 클라이언트",
   "BugReportCopiedFull": "전체 진단 보고서가 복사되었습니다",
   "BugReportCopyFull": "전체 보고서 복사",

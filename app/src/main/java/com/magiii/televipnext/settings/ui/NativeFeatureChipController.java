@@ -122,7 +122,7 @@ final class NativeFeatureChipController {
         textCol.addView(chipBox, chipLp);
 
         NativeChipHandle handle = new NativeChipHandle(
-                item, target, chipTv, chipIcon, chipBg, jumpable);
+                item, target, chipTv, chipIcon, chipBg, jumpable, hasBinding);
         nativeChips.add(handle);
         applyNativeChipAppearance(handle);
 
@@ -192,7 +192,7 @@ final class NativeFeatureChipController {
         if (handle == null || currentPalette == null) return;
         UiDesign.Palette p = currentPalette;
         String clientName = getClientDisplayName();
-        if (!handle.jumpable) {
+        if (!handle.jumpable && !handle.hasBinding) {
             handle.chipTv.setText(Translator.get(Keys.NativeBuiltInHintNoJump, clientName));
             handle.chipBg.setColor(p.nativeMutedPillBg);
             handle.chipBg.setStroke(0, Color.TRANSPARENT);
@@ -319,6 +319,7 @@ final class NativeFeatureChipController {
         final ImageView chipIcon;
         final GradientDrawable chipBg;
         final boolean jumpable;
+        final boolean hasBinding;
 
         NativeChipHandle(
                 ConfigItem item,
@@ -326,13 +327,15 @@ final class NativeFeatureChipController {
                 TextView chipTv,
                 ImageView chipIcon,
                 GradientDrawable chipBg,
-                boolean jumpable) {
+                boolean jumpable,
+                boolean hasBinding) {
             this.item = item;
             this.target = target;
             this.chipTv = chipTv;
             this.chipIcon = chipIcon;
             this.chipBg = chipBg;
             this.jumpable = jumpable;
+            this.hasBinding = hasBinding;
         }
     }
 }

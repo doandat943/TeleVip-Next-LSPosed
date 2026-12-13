@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "4. hely · Profil",
   "BottomTabsSlots": "Navigációs helyek",
   "BugReportClearLogs": "Legutóbbi naplók törlése",
+  "BugReportClearLogsConfirm": "Törli az ezen az eszközön rögzített összes figyelmeztetési és hibanaplót?",
   "BugReportClientLabel": "Telegram kliens",
   "BugReportCopiedFull": "Teljes diagnosztikai jelentés másolva",
   "BugReportCopyFull": "Teljes jelentés másolása",

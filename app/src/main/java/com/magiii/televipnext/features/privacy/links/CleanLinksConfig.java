@@ -30,6 +30,8 @@ public final class CleanLinksConfig {
             .mirrorEnabled(s -> s.enabled)
             .build();
 
+    public static final int TOTAL_FEATURES = 9;
+
     public static final class State {
         public boolean enabled = false;
         public boolean cleanIncomingOpen = true;
@@ -97,6 +99,14 @@ public final class CleanLinksConfig {
         STORE.invalidateCache();
     }
 
+    public static void setStateForTests(State state) {
+        STORE.setStateForTests(state);
+    }
+
+    public static void resetForTests() {
+        STORE.resetForTests();
+    }
+
     public static String serialize(State state) {
         return STORE.toJson(state);
     }
@@ -110,14 +120,20 @@ public final class CleanLinksConfig {
         if (state == null || !state.enabled) return offLabel;
         int count = state.activeFeatureCount();
         if (count <= 0) return offLabel;
-        return onLabel + " (" + count + "/9)";
+        return onLabel + " (" + count + "/" + TOTAL_FEATURES + ")";
     }
 
     public static void saveCustomClearUrlsJson(String json) {
+        ClearUrlsRuleEngine.RuleSet parsed = (json == null || json.trim().isEmpty())
+                ? null : ClearUrlsRuleEngine.parseClearUrlsJson(json);
+        saveCustomClearUrlsJson(json, parsed);
+    }
+
+    public static void saveCustomClearUrlsJson(String json, ClearUrlsRuleEngine.RuleSet preParsed) {
         if (ConfigPreferences.isInitialized()) {
             ConfigPreferences.putString(Keys.ClearUrlsCustomRules, json != null ? json : "");
         }
-        loadCustomClearUrlsIntoEngine();
+        ClearUrlsRuleEngine.setCustomRuleSet(preParsed != null && !preParsed.isEmpty() ? preParsed : null);
     }
 
     public static void loadCustomClearUrlsIntoEngine() {

@@ -3,9 +3,11 @@ package com.magiii.televipnext.settings.about;
 import org.junit.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class ContributorsRepositoryTest {
@@ -120,5 +122,33 @@ public class ContributorsRepositoryTest {
         assertEquals(1, ContributorsRepository.computeSharePercent(1, 1000));
         assertEquals(66, ContributorsRepository.computeSharePercent(122, 184));
         assertEquals(100, ContributorsRepository.computeSharePercent(100, 100));
+    }
+
+    @Test
+    public void minimalCacheRoundTripAndRateLimitCooldownClampWork() {
+        List<ContributorsRepository.Contributor> input = Arrays.asList(
+                new ContributorsRepository.Contributor("doandat943", "https://github.com/doandat943", 62),
+                new ContributorsRepository.Contributor("mustafa1dev", "https://github.com/mustafa1dev", 122)
+        );
+        String json = ContributorsRepository.serializeMinimalCacheJson(input);
+        assertFalse(json.contains("avatar_url"));
+        assertFalse(json.contains("node_id"));
+
+        List<ContributorsRepository.Contributor> parsed = ContributorsRepository.parseContributorsJson(json);
+        assertEquals(2, parsed.size());
+        assertEquals("mustafa1dev", parsed.get(0).login);
+        assertEquals(122, parsed.get(0).contributions);
+        assertEquals("doandat943", parsed.get(1).login);
+
+        assertEquals(ContributorsRepository.DEFAULT_RATE_LIMIT_COOLDOWN_MS,
+                ContributorsRepository.computeRateLimitCooldownMs(null));
+        assertEquals(ContributorsRepository.DEFAULT_RATE_LIMIT_COOLDOWN_MS,
+                ContributorsRepository.computeRateLimitCooldownMs("invalid"));
+        assertEquals(ContributorsRepository.MIN_RATE_LIMIT_COOLDOWN_MS,
+                ContributorsRepository.computeRateLimitCooldownMs("5"));
+        assertEquals(120_000L,
+                ContributorsRepository.computeRateLimitCooldownMs("120"));
+        assertEquals(ContributorsRepository.MAX_RATE_LIMIT_COOLDOWN_MS,
+                ContributorsRepository.computeRateLimitCooldownMs("999999"));
     }
 }

@@ -7,6 +7,8 @@ import android.graphics.Typeface;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -127,6 +129,15 @@ public final class AutoForwardSheet {
                     row.setOrientation(LinearLayout.VERTICAL);
                     row.setPadding(pad, UiSheetComponents.dp(activity, 10), pad, UiSheetComponents.dp(activity, 10));
 
+                    LinearLayout headerRow = new LinearLayout(activity);
+                    headerRow.setOrientation(LinearLayout.HORIZONTAL);
+                    headerRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                    headerRow.setGravity(Gravity.CENTER_VERTICAL);
+
+                    LinearLayout textCol = new LinearLayout(activity);
+                    textCol.setOrientation(LinearLayout.VERTICAL);
+                    textCol.setAlpha(rule.enabled ? 1.0f : 0.55f);
+
                     String src = !rule.sourceTitle.isEmpty() ? rule.sourceTitle : String.valueOf(rule.sourceDialogId);
                     String dst = !rule.targetTitle.isEmpty() ? rule.targetTitle : String.valueOf(rule.targetDialogId);
                     String ruleArrow = rtl ? "  \u2190  " : "  \u2192  ";
@@ -138,7 +149,7 @@ public final class AutoForwardSheet {
                     title.setTypeface(mediumTf);
                     title.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
                     title.setTextAlignment(android.view.View.TEXT_ALIGNMENT_GRAVITY);
-                    row.addView(title, UiSheetComponents.matchWrap());
+                    textCol.addView(title, UiSheetComponents.matchWrap());
 
                     StringBuilder meta = new StringBuilder();
                     meta.append(rule.mediaOnly
@@ -155,7 +166,34 @@ public final class AutoForwardSheet {
                     sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f);
                     sub.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
                     sub.setTextAlignment(android.view.View.TEXT_ALIGNMENT_GRAVITY);
-                    row.addView(sub, UiSheetComponents.matchWrap());
+                    textCol.addView(sub, UiSheetComponents.matchWrap());
+
+                    UiDesign.PillSwitchView ruleSw = new UiDesign.PillSwitchView(activity, rule.enabled, p);
+                    LinearLayout.LayoutParams tcLp = new LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
+                            UiSheetComponents.dp(activity, 48), UiSheetComponents.dp(activity, 28));
+                    if (rtl) {
+                        swLp.rightMargin = UiSheetComponents.dp(activity, 12);
+                        headerRow.addView(ruleSw, swLp);
+                        headerRow.addView(textCol, tcLp);
+                    } else {
+                        tcLp.rightMargin = UiSheetComponents.dp(activity, 12);
+                        headerRow.addView(textCol, tcLp);
+                        headerRow.addView(ruleSw, swLp);
+                    }
+                    View.OnClickListener toggleRule = v -> {
+                        rule.enabled = !rule.enabled;
+                        ruleSw.setChecked(rule.enabled, true);
+                        ruleSw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                        textCol.setAlpha(rule.enabled ? 1.0f : 0.55f);
+                        if (rule.enabled) {
+                            ensureMasterEnabled.run();
+                        }
+                        persist.run();
+                    };
+                    ruleSw.setOnClickListener(toggleRule);
+                    row.addView(headerRow, UiSheetComponents.matchWrap());
 
                     LinearLayout actions = new LinearLayout(activity);
                     actions.setOrientation(LinearLayout.HORIZONTAL);

@@ -1,5 +1,9 @@
 package com.magiii.televipnext.core.logging;
 
+import com.magiii.televipnext.core.config.ConfigItem;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.features.privacy.hidephone.HidePhone;
+import com.magiii.televipnext.features.privacy.links.CleanLinksConfig;
 import com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData;
 import com.magiii.televipnext.xposed.XposedCompat;
 
@@ -10,7 +14,9 @@ import org.junit.rules.TemporaryFolder;
 import java.io.File;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -283,5 +289,54 @@ public class BugReportDiagnosticsTest {
         assertTrue(report.contains("[DEX Mapping Misses (2)]"));
         assertTrue(report.contains("M:ChatActivity#missingMethod"));
         assertTrue(report.contains("F:User#missingField"));
+    }
+
+    @Test
+    public void redactSensitiveTextScrubsAllProxyScraperHandlesAndEndpoints() {
+        String raw = "2026-12-10 [W] ProxyScraper: failed adding proxy1.example.com:8443 and 192.168.1.10:1080 "
+                + "and [2001:db8::1]:443 from @chan_alpha @chan_beta";
+        String clean = DiagnosticReportBuilder.redactSensitiveText(raw);
+        assertFalse(clean.contains("proxy1.example.com:8443"));
+        assertFalse(clean.contains("192.168.1.10:1080"));
+        assertFalse(clean.contains("[2001:db8::1]:443"));
+        assertFalse(clean.contains("@chan_alpha"));
+        assertFalse(clean.contains("@chan_beta"));
+        assertTrue(clean.contains("@[CHANNEL]"));
+        assertTrue(clean.contains("[PROXY]"));
+    }
+
+    @Test
+    public void addComplexFeatureSummaryReportsHidePhoneCustomAndAllCleanLinksFeatures() {
+        CleanLinksConfig.resetForTests();
+        try {
+            CleanLinksConfig.State st = new CleanLinksConfig.State();
+            st.enabled = true;
+            st.cleanIncomingOpen = true;
+            st.cleanOutgoingSend = true;
+            st.cleanClipboardCopy = true;
+            st.safeLinkPreview = true;
+            st.unwrapRedirects = true;
+            st.cleanOnPaste = true;
+            st.openLinksExternally = true;
+            st.noTelegramAutoSignIn = true;
+            st.fixLinkPreviews = true;
+            CleanLinksConfig.setStateForTests(st);
+
+            Set<String> active = new LinkedHashSet<>();
+            ConfigItem cleanItem = new ConfigItem(ConfigItem.TEXT, Keys.CleanTrackingLinks, true, null);
+            DiagnosticReportBuilder.addComplexFeatureSummary(active, cleanItem, Keys.CleanTrackingLinks);
+            assertTrue(active.contains("CleanTrackingLinks (9/9)"));
+
+            ConfigItem hidePhoneItem = new ConfigItem(ConfigItem.TEXT, Keys.HidePhone, true, null) {
+                @Override
+                public int getIntValue() {
+                    return HidePhone.MODE_CUSTOM;
+                }
+            };
+            DiagnosticReportBuilder.addComplexFeatureSummary(active, hidePhoneItem, Keys.HidePhone);
+            assertTrue(active.contains("HidePhone (Custom)"));
+        } finally {
+            CleanLinksConfig.resetForTests();
+        }
     }
 }

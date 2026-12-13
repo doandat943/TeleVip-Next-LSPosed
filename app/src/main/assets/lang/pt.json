@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "Posição 4 · Perfil",
   "BottomTabsSlots": "Posições de navegação",
   "BugReportClearLogs": "Limpar logs recentes",
+  "BugReportClearLogsConfirm": "Limpar todos os avisos e registos de erros gravados neste dispositivo?",
   "BugReportClientLabel": "Cliente Telegram",
   "BugReportCopiedFull": "Relatório completo de diagnóstico copiado",
   "BugReportCopyFull": "Copiar relatório completo",

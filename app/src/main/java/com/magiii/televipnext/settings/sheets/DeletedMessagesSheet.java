@@ -640,8 +640,8 @@ public final class DeletedMessagesSheet {
                 MainThread.post(() -> {
                     if (dismissed.get() || activity.isFinishing()) return;
                     if (st.totalItems() > 0) {
-                        vSub.setText(String.format(Locale.getDefault(),
-                                Translator.get(Keys.VaultCardSummaryFormat),
+                        vSub.setText(Translator.get(
+                                Keys.VaultCardSummaryFormat,
                                 st.deletedCount, st.editedMessageCount, VaultSheet.formatSize(st.totalBytes())));
                     } else {
                         vSub.setText(Translator.get(Keys.VaultSubtitle));

@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "4番目のタブ: プロフィール",
   "BottomTabsSlots": "タブの配置",
   "BugReportClearLogs": "最近のログを消去",
+  "BugReportClearLogsConfirm": "この端末に記録されたすべての警告とエラーログを消去しますか？",
   "BugReportClientLabel": "ホストクライアント",
   "BugReportCopiedFull": "完全な診断レポートをコピーしました",
   "BugReportCopyFull": "完全レポートをコピー",

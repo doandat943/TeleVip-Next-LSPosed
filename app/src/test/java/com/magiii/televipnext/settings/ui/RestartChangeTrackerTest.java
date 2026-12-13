@@ -95,4 +95,20 @@ public class RestartChangeTrackerTest {
         nativeRestart.setEnable(true);
         assertFalse(tracker.hasPendingChanges(items));
     }
+
+    @Test
+    public void ensureBaselineCapturedPreservesInitialBaselineAcrossReopen() {
+        ConfigItem restartSwitch = new ConfigItem(ConfigItem.SWITCH, "HideOnline", true, false, null);
+        List<ConfigItem> initial = Collections.singletonList(restartSwitch);
+
+        RestartChangeTracker tracker = new RestartChangeTracker();
+        tracker.ensureBaselineCaptured(initial);
+        assertFalse(tracker.hasPendingChanges(initial));
+
+        // User enables option, closes and reopens settings -> ensureBaselineCaptured must NOT wipe baseline
+        ConfigItem reopened = new ConfigItem(ConfigItem.SWITCH, "HideOnline", true, true, null);
+        List<ConfigItem> reopenedList = Collections.singletonList(reopened);
+        tracker.ensureBaselineCaptured(reopenedList);
+        assertTrue(tracker.hasPendingChanges(reopenedList));
+    }
 }

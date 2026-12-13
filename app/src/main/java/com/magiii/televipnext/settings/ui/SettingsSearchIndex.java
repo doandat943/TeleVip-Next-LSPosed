@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
  */
 public final class SettingsSearchIndex {
 
-    private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
+    private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{M}+");
     private static final Pattern NON_ALNUM = Pattern.compile("[^\\p{IsAlphabetic}\\p{IsDigit}]+");
 
     private SettingsSearchIndex() {}

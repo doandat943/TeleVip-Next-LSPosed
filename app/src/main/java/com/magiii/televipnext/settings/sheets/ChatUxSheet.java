@@ -198,7 +198,8 @@ public final class ChatUxSheet {
                     Translator.get(Keys.SpecialContactsBtn),
                     null,
                     String.valueOf(getVisibleSpecialContactsCount()),
-                    () -> showSpecialContactsDialog(activity, sheet, p, mediumTf, rtl, specialValRef[0]),
+                    () -> showSpecialContactsDialog(
+                            activity, sheet, p, mediumTf, rtl, specialValRef[0], ensureMasterEnabled, persist),
                     true);
             tc.pages[2].addView(toolsCard, UiSheetComponents.topMarginLp(activity, 12));
 
@@ -212,8 +213,15 @@ public final class ChatUxSheet {
         }
     }
 
-            private static void showSpecialContactsDialog(
-            Activity activity, UiBottomSheet sheet, UiDesign.Palette p, Typeface mediumTf, boolean rtl, TextView valueRef) {
+    private static void showSpecialContactsDialog(
+            Activity activity,
+            UiBottomSheet sheet,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            TextView valueRef,
+            Runnable ensureMasterEnabled,
+            Runnable persist) {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
 
@@ -253,7 +261,7 @@ public final class ChatUxSheet {
         final android.app.Dialog[] dlgRef = new android.app.Dialog[1];
         addBtn.setOnClickListener(v -> {
             if (dlgRef[0] != null) dlgRef[0].dismiss();
-            pickSpecialContact(activity, sheet, p, mediumTf, rtl, valueRef);
+            pickSpecialContact(activity, sheet, p, mediumTf, rtl, valueRef, ensureMasterEnabled, persist);
         });
 
         UiDialog.Builder b = new UiDialog.Builder(activity)
@@ -276,7 +284,14 @@ public final class ChatUxSheet {
     }
 
     private static void pickSpecialContact(
-            Activity activity, UiBottomSheet sheet, UiDesign.Palette p, Typeface mediumTf, boolean rtl, TextView valueRef) {
+            Activity activity,
+            UiBottomSheet sheet,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            TextView valueRef,
+            Runnable ensureMasterEnabled,
+            Runnable persist) {
         final Map<Long, String> picked = new LinkedHashMap<>();
         SpecialContactsStore.State scState = SpecialContactsStore.load();
         int acc = com.magiii.televipnext.telegram.virtuals.messenger.UserConfig.getSelectedAccount();
@@ -303,6 +318,8 @@ public final class ChatUxSheet {
                         SpecialContactsStore.toggleTracked(dialogId, clean, username != null ? username : "");
                     }
                     picked.put(dialogId, clean);
+                    if (ensureMasterEnabled != null) ensureMasterEnabled.run();
+                    if (persist != null) persist.run();
                     sheet.showToast(Translator.get(Keys.SpecialContactsTrackedToast));
                 } else {
                     if (SpecialContactsStore.isTracked(dialogId)) {

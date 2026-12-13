@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import com.google.gson.Gson;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.Utils;
 
 import java.io.File;
@@ -129,7 +130,12 @@ public final class CustomFontConfig {
         if (useCtx != null) {
             try {
                 SharedPreferences sp = useCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                sp.edit().putString(KEY_STATE_JSON, serialize(norm)).apply();
+                SharedPreferences.Editor ed = sp.edit().putString(KEY_STATE_JSON, serialize(norm));
+                if (MainThread.isMainThread()) {
+                    ed.apply();
+                } else {
+                    ed.commit();
+                }
             } catch (Throwable ignored) {}
         }
         if (ConfigManager.customAppFont != null) {

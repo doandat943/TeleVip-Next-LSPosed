@@ -60,6 +60,7 @@ public final class WelcomeGate {
 
     public interface Callbacks {
         void onUnlocked(boolean justJoined);
+        default void onJoinedInBackground() {}
         void onCloseRequested();
     }
 
@@ -573,21 +574,18 @@ public final class WelcomeGate {
 
     private void onContinueClicked() {
         if (unlocked || destroyed || joining) return;
-        if (resolveContinueAction(joinOptIn, alreadyMember) == ContinueAction.UNLOCK_IMMEDIATELY) {
-            unlock(false, true);
-            return;
-        }
-
+        boolean joinNow = resolveContinueAction(joinOptIn, alreadyMember) == ContinueAction.JOIN_AND_UNLOCK;
         cancelActiveHandle();
-        joining = true;
-        syncUiState(false);
-
-        activeHandle = TelegramChannelClient.joinChannel(OFFICIAL_CHANNEL_USERNAME, knownPeer, outcome -> {
-            activeHandle = null;
-            if (unlocked || destroyed) return;
-            joining = false;
-            unlock(shouldToastJoined(outcome), true);
-        });
+        if (joinNow) {
+            activeHandle = TelegramChannelClient.joinChannel(OFFICIAL_CHANNEL_USERNAME, knownPeer, outcome -> {
+                activeHandle = null;
+                if (destroyed) return;
+                if (shouldToastJoined(outcome) && callbacks != null) {
+                    callbacks.onJoinedInBackground();
+                }
+            });
+        }
+        unlock(false, true);
     }
 
     private void syncUiState(boolean animateCheckbox) {
@@ -626,7 +624,6 @@ public final class WelcomeGate {
     private void unlock(boolean justJoined, boolean persistDismissed) {
         if (unlocked || destroyed) return;
         unlocked = true;
-        cancelActiveHandle();
         if (persistDismissed) {
             ConfigPreferences.putBoolean(PREF_JOIN_DISMISSED, true);
         }

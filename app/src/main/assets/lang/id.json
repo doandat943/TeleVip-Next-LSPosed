@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "Slot 4 · Profil",
   "BottomTabsSlots": "Slot Navigasi",
   "BugReportClearLogs": "Hapus Log Terbaru",
+  "BugReportClearLogsConfirm": "Hapus semua log peringatan dan error yang tercatat dari perangkat ini?",
   "BugReportClientLabel": "Klien Telegram",
   "BugReportCopiedFull": "Laporan diagnostik lengkap disalin",
   "BugReportCopyFull": "Salin Laporan Penuh",

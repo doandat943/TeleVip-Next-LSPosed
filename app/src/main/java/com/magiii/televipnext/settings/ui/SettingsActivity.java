@@ -84,7 +84,7 @@ public class SettingsActivity {
     final SettingsSearchOverlayController searchController;
     private TextView floatingToastView;
     private Runnable hideToastRunnable;
-    private final RestartChangeTracker restartTracker = new RestartChangeTracker();
+    private final RestartChangeTracker restartTracker = RestartChangeTracker.processInstance();
     private ImageView headerRestartBtn;
     private LinearLayout headerRestartBanner;
     private TextView headerRestartBannerText;
@@ -92,6 +92,8 @@ public class SettingsActivity {
     private Runnable onWelcomeUnlocked;
     private WelcomeGate welcomeGate;
     private boolean welcomeUnlockedForSession = false;
+    private boolean destroyed = false;
+    private Runnable pendingThemeRebuild;
     private boolean lastLightTheme;
     private LinearLayout normalHeader;
 
@@ -197,6 +199,8 @@ public class SettingsActivity {
     }
 
     public void onHostDestroy() {
+        destroyed = true;
+        cancelPendingThemeRebuild();
         destroyWelcomeGate();
         searchController.onHostDestroy();
         clearTransientFeedback();
@@ -207,14 +211,25 @@ public class SettingsActivity {
             UpdateManager.removeListener(updateListener);
             updateListener = null;
         }
+        rootView = null;
+    }
+
+    private void cancelPendingThemeRebuild() {
+        if (pendingThemeRebuild != null) {
+            if (rootView != null) {
+                rootView.removeCallbacks(pendingThemeRebuild);
+            }
+            pendingThemeRebuild = null;
+        }
     }
 
     public View createView(Runnable onBackClick) {
+        destroyed = false;
         this.onBackClick = onBackClick;
         if (!ConfigManager.isAllowNativeClientFeatures()) {
             ConfigManager.reconcileMutualExclusion(context);
         }
-        restartTracker.captureBaseline(ConfigManager.getItems());
+        restartTracker.ensureBaselineCaptured(ConfigManager.getItems());
         rootView = new FrameLayout(context);
         rootView.setClickable(true);
         rootView.setFocusable(true);
@@ -279,8 +294,13 @@ public class SettingsActivity {
             rebuildUi(nowLight);
         } else {
             rebuildUi(!wasLight);
-            if (rootView != null) {
-                rootView.postDelayed(this::rebuildUi, 250);
+            if (!destroyed && rootView != null) {
+                cancelPendingThemeRebuild();
+                pendingThemeRebuild = () -> {
+                    pendingThemeRebuild = null;
+                    rebuildUi();
+                };
+                rootView.postDelayed(pendingThemeRebuild, 250);
             }
         }
     }
@@ -290,7 +310,8 @@ public class SettingsActivity {
     }
 
     private void rebuildUi(boolean light) {
-        if (rootView == null) return;
+        if (destroyed || rootView == null) return;
+        cancelPendingThemeRebuild();
         clearTransientFeedback();
         nativeChipController.clear();
         if (updateListener != null) {
@@ -412,6 +433,13 @@ public class SettingsActivity {
                                 }
                                 if (onWelcomeUnlocked != null) {
                                     onWelcomeUnlocked.run();
+                                }
+                            }
+
+                            @Override
+                            public void onJoinedInBackground() {
+                                if (!destroyed && rootView != null) {
+                                    showFloatingToast(Translator.get(Keys.JoinedTeleVip), 2200L);
                                 }
                             }
 
@@ -1120,17 +1148,21 @@ public class SettingsActivity {
                 creditsSection, toolsTab,
                 "channel telegram televipnext news updates",
                 openCredits);
+        String selectedLang = Translator.getSelectedLanguage();
+        String langSubtitle = Translator.LANG_AUTO.equals(selectedLang)
+                ? Translator.get(Keys.LanguageAuto)
+                : Translator.getLanguageDisplayName(selectedLang);
         searchController.registerActionEntry(
                 Keys.Language, TAB_TOOLS,
                 Translator.get(Keys.Language),
-                Translator.get(Keys.LanguageAuto),
+                langSubtitle,
                 creditsSection, toolsTab,
                 "language locale translation english vietnamese arabic russian spanish german french",
                 () -> CreditsSheet.show(context, this::rebuildUi, Keys.Language));
         searchController.registerActionEntry(
                 Keys.CheckForUpdates, TAB_TOOLS,
                 Translator.get(Keys.CheckForUpdates),
-                Translator.get(Keys.CheckForUpdatesDesc),
+                Translator.get(Keys.CheckForUpdatesDesc, UpdateManager.getCurrentVersionTag()),
                 creditsSection, toolsTab,
                 "update version release download install auto check",
                 openCredits);

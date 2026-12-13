@@ -46,6 +46,7 @@ public class SettingsHook {
 
     static final int MAX_BUILTIN_VIEW_TYPE = 1000;
     private static final int TELEVIPNEXT_ITEM_ID = 8353847;
+    private static final int TELEVIPNEXT_SHADOW_ITEM_ID = 8353848;
     private static final String TAG_BANNER_VIEW = "televipnext_settings_banner";
     private static final int TAG_BANNER_ACTIVE = 0x5456_5301;
     private static final int TAG_SAVED_PADDING = 0x5456_5302;
@@ -70,6 +71,17 @@ public class SettingsHook {
             List<Method> factoryBindMethods = findFactoryBindViewMethods(SettingsActivity$SettingCell$FactoryClass, bindName);
             if (!factoryBindMethods.isEmpty() && XposedCompat.getBackend() != null) {
                 BaseMethodHook bindHook = new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (param.args != null && param.args.length >= 1
+                                && param.args[0] instanceof ViewGroup) {
+                            ViewGroup cell = (ViewGroup) param.args[0];
+                            if (Boolean.TRUE.equals(cell.getTag(TAG_BANNER_ACTIVE))) {
+                                restoreBannerCell(cell);
+                            }
+                        }
+                    }
+
                     @Override
                     protected void afterMethod(MethodHookParam param) {
                         if (param.args != null && param.args.length >= 2
@@ -96,6 +108,7 @@ public class SettingsHook {
             }
 
             final Class<?> UItemClass = ClassLoad.getClass(ClassNames.UITEM);
+            if (UItemClass == null) return;
 
             final String ofName = Obfuscate.getMethodName("SettingsActivity$SettingCell$Factory", "of");
             Class<?> fillTargetClass = ReflectHelper.findClassIfExists(
@@ -157,7 +170,7 @@ public class SettingsHook {
 
                                 for (Object existing : arrayList) {
                                     if (existing != null && UItemClass != null && UItemClass.isInstance(existing)) {
-                                        if (new UItem(existing).getID() == 8353847) return;
+                                        if (new UItem(existing).getID() == TELEVIPNEXT_ITEM_ID) return;
                                     }
                                 }
 
@@ -218,8 +231,8 @@ public class SettingsHook {
                             }
                             if (rawItem != null) {
                                 UItem uItem = new UItem(rawItem);
-                                if (uItem.getID() == 8353847) {
-                                    Logger.w("SettingsHook: opening TeleVip Settings via " + param.method.getName());
+                                if (uItem.getID() == TELEVIPNEXT_ITEM_ID) {
+                                    Logger.l("SettingsHook: opening TeleVip Settings via " + param.method.getName());
                                     settingsController.openView();
                                 }
                             }
@@ -525,21 +538,43 @@ public class SettingsHook {
         return insertPos;
     }
 
+    private static Object allocateSectionInstance(Class<?> secClass) {
+        try {
+            Constructor<?> ctor = secClass.getDeclaredConstructor();
+            ctor.setAccessible(true);
+            return ctor.newInstance();
+        } catch (Throwable ignored) {
+            return ReflectHelper.allocateInstance(secClass);
+        }
+    }
+
     private static void adjustAdapterSections(Object adapter, int insertPos, int insertedCount) {
         if (adapter == null || insertedCount <= 0) return;
-        try {
-            for (SectionListInfo info : findSectionLists(adapter)) {
+        for (SectionListInfo info : findSectionLists(adapter)) {
+            try {
                 boolean hasSectionStartingAtInsertPos = false;
                 int newSecIdx = -1;
                 for (int i = 0; i < info.list.size(); i++) {
                     Object sec = info.list.get(i);
                     if (sec == null || !info.secClass.isInstance(sec)) continue;
-                    int oldStart = info.startField.getInt(sec);
-                    int oldEnd = info.endField.getInt(sec);
-                    if (oldStart == insertPos && !hasSectionStartingAtInsertPos) {
+                    if (info.startField.getInt(sec) == insertPos) {
                         hasSectionStartingAtInsertPos = true;
                         newSecIdx = i;
+                        break;
                     }
+                }
+                Object newSec = null;
+                if (hasSectionStartingAtInsertPos && newSecIdx >= 0) {
+                    newSec = allocateSectionInstance(info.secClass);
+                    if (newSec == null) continue;
+                    info.startField.setInt(newSec, insertPos);
+                    info.endField.setInt(newSec, insertPos);
+                }
+                for (int i = 0; i < info.list.size(); i++) {
+                    Object sec = info.list.get(i);
+                    if (sec == null || !info.secClass.isInstance(sec)) continue;
+                    int oldStart = info.startField.getInt(sec);
+                    int oldEnd = info.endField.getInt(sec);
                     if (oldStart >= insertPos) {
                         info.startField.setInt(sec, oldStart + insertedCount);
                         if (oldEnd >= 0) {
@@ -549,16 +584,11 @@ public class SettingsHook {
                         info.endField.setInt(sec, oldEnd + insertedCount);
                     }
                 }
-                if (hasSectionStartingAtInsertPos && newSecIdx >= 0) {
-                    Constructor<?> ctor = info.secClass.getDeclaredConstructor();
-                    ctor.setAccessible(true);
-                    Object newSec = ctor.newInstance();
-                    info.startField.setInt(newSec, insertPos);
-                    info.endField.setInt(newSec, insertPos);
+                if (newSec != null && newSecIdx >= 0) {
                     info.list.add(newSecIdx, newSec);
                 }
+            } catch (Throwable ignored) {
             }
-        } catch (Throwable ignored) {
         }
     }
 
@@ -568,9 +598,42 @@ public class SettingsHook {
             Field idField = ReflectHelper.findFieldIfExists(uItemClass, idFieldName);
             if (idField != null) {
                 idField.setAccessible(true);
-                idField.setInt(shadow, 8353848);
+                idField.setInt(shadow, TELEVIPNEXT_SHADOW_ITEM_ID);
             }
         } catch (Throwable ignored) {}
+    }
+
+    private static void restoreBannerCell(ViewGroup cell) {
+        cell.setTag(TAG_BANNER_ACTIVE, Boolean.FALSE);
+        View existing = cell.findViewWithTag(TAG_BANNER_VIEW);
+        if (existing != null) {
+            existing.setVisibility(View.GONE);
+        }
+        for (int i = 0; i < cell.getChildCount(); i++) {
+            View child = cell.getChildAt(i);
+            if (child == existing) continue;
+            Object savedVis = child.getTag(TAG_SAVED_CHILD_VIS);
+            int vis = (savedVis instanceof Integer) ? (Integer) savedVis : View.VISIBLE;
+            child.setVisibility(vis);
+        }
+        Object savedPad = cell.getTag(TAG_SAVED_PADDING);
+        if (savedPad instanceof int[] && ((int[]) savedPad).length == 4) {
+            int[] pads = (int[]) savedPad;
+            cell.setPadding(pads[0], pads[1], pads[2], pads[3]);
+        }
+        Object savedMinH = cell.getTag(TAG_SAVED_MIN_HEIGHT);
+        if (savedMinH instanceof Integer) {
+            cell.setMinimumHeight((Integer) savedMinH);
+        }
+        Object savedH = cell.getTag(TAG_SAVED_HEIGHT);
+        ViewGroup.LayoutParams lp = cell.getLayoutParams();
+        if (lp != null && savedH instanceof Integer && (Integer) savedH != Integer.MIN_VALUE) {
+            if (lp.height != (Integer) savedH) {
+                lp.height = (Integer) savedH;
+                cell.setLayoutParams(lp);
+            }
+        }
+        cell.requestLayout();
     }
 
     private static void syncTeleVipNextEntryBanner(Object cellObj, boolean isTeleVipNextRow) {
@@ -581,36 +644,7 @@ public class SettingsHook {
 
             if (!isTeleVipNextRow) {
                 if (!wasActive) return;
-                cell.setTag(TAG_BANNER_ACTIVE, Boolean.FALSE);
-                View existing = cell.findViewWithTag(TAG_BANNER_VIEW);
-                if (existing != null) {
-                    existing.setVisibility(View.GONE);
-                }
-                for (int i = 0; i < cell.getChildCount(); i++) {
-                    View child = cell.getChildAt(i);
-                    if (child == existing) continue;
-                    Object savedVis = child.getTag(TAG_SAVED_CHILD_VIS);
-                    int vis = (savedVis instanceof Integer) ? (Integer) savedVis : View.VISIBLE;
-                    child.setVisibility(vis);
-                }
-                Object savedPad = cell.getTag(TAG_SAVED_PADDING);
-                if (savedPad instanceof int[] && ((int[]) savedPad).length == 4) {
-                    int[] pads = (int[]) savedPad;
-                    cell.setPadding(pads[0], pads[1], pads[2], pads[3]);
-                }
-                Object savedMinH = cell.getTag(TAG_SAVED_MIN_HEIGHT);
-                if (savedMinH instanceof Integer) {
-                    cell.setMinimumHeight((Integer) savedMinH);
-                }
-                Object savedH = cell.getTag(TAG_SAVED_HEIGHT);
-                ViewGroup.LayoutParams lp = cell.getLayoutParams();
-                if (lp != null && savedH instanceof Integer && (Integer) savedH != Integer.MIN_VALUE) {
-                    if (lp.height != (Integer) savedH) {
-                        lp.height = (Integer) savedH;
-                        cell.setLayoutParams(lp);
-                    }
-                }
-                cell.requestLayout();
+                restoreBannerCell(cell);
                 return;
             }
 
@@ -815,7 +849,7 @@ public class SettingsHook {
                                     ? "TeleVip Next (" + Translator.get(Keys.SafeModeBadge) + ")"
                                     : "TeleVip Next";
                             Object newItem = itemConstructor.newInstance(
-                                    8353847,
+                                    TELEVIPNEXT_ITEM_ID,
                                     formatEntryTitle(drawerLabel, LocaleController.isRTL()),
                                     TelegramDrawableResolver.getIconSettings());
 
@@ -834,11 +868,11 @@ public class SettingsHook {
                     Object Launch = param.thisObject;
 
                     Object drawerLayoutAdapter = ReflectHelper.getObjectField(Launch, Obfuscate.getFieldName("LaunchActivity", "drawerLayoutAdapter"));
-                    if (drawerLayoutAdapter != null) {
+                    if (drawerLayoutAdapter != null && param.args != null && param.args.length >= 2) {
                         Object args = param.args[1];
 
-                        int id = (int) ReflectHelper.callMethod(drawerLayoutAdapter, Obfuscate.getMethodName("DrawerLayoutAdapter", "getId"), args);
-                        if (id == 8353847) {
+                        Object res = ReflectHelper.callMethod(drawerLayoutAdapter, Obfuscate.getMethodName("DrawerLayoutAdapter", "getId"), args);
+                        if (res instanceof Integer && (Integer) res == TELEVIPNEXT_ITEM_ID) {
 
                             Object drawerLayoutContainer = ReflectHelper.getObjectField(Launch, Obfuscate.getFieldName("LaunchActivity", "drawerLayoutContainer"));
                             if (drawerLayoutContainer != null) {
@@ -861,11 +895,19 @@ public class SettingsHook {
             if (ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY) != null) {
 
                 Method onCreateMethod = null;
-                Class<?>[] onCreateParamTypes = new Class[]{android.view.View.class, int.class, float.class, float.class};
-                for (Method method : ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY).getDeclaredMethods()) {
-                    if (Arrays.equals(method.getParameterTypes(), onCreateParamTypes)) {
-                        onCreateMethod = method;
-                        break;
+                Class<?> launchCls = ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY);
+                if (launchCls != null) {
+                    Class<?>[] onCreateParamTypes = new Class[]{android.view.View.class, int.class, float.class, float.class};
+                    String expectedOnCreate = Obfuscate.getMethodName("LaunchActivity", "onCreate");
+                    for (Method method : launchCls.getDeclaredMethods()) {
+                        int mod = method.getModifiers();
+                        if (Modifier.isStatic(mod) || method.getReturnType() != void.class) continue;
+                        if (Arrays.equals(method.getParameterTypes(), onCreateParamTypes)) {
+                            onCreateMethod = method;
+                            if (expectedOnCreate != null && expectedOnCreate.equals(method.getName())) {
+                                break;
+                            }
+                        }
                     }
                 }
 

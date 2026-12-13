@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "Plats 4 · Profil",
   "BottomTabsSlots": "Navigeringsplatser",
   "BugReportClearLogs": "Rensa senaste loggar",
+  "BugReportClearLogsConfirm": "Rensa alla registrerade varningar och felloggar från den här enheten?",
   "BugReportClientLabel": "Telegram-klient",
   "BugReportCopiedFull": "Fullständig diagnostikrapport kopierad",
   "BugReportCopyFull": "Kopiera hela rapporten",

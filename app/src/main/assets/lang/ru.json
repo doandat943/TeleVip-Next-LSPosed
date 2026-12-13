@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "Слот 4 · Профиль",
   "BottomTabsSlots": "Слоты навигации",
   "BugReportClearLogs": "Очистить недавние логи",
+  "BugReportClearLogsConfirm": "Очистить все записанные предупреждения и журналы ошибок с этого устройства?",
   "BugReportClientLabel": "Клиент Telegram",
   "BugReportCopiedFull": "Полный диагностический отчёт скопирован",
   "BugReportCopyFull": "Копировать полный отчёт",

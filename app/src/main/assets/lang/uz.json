@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "O'rin 4 · Profil",
   "BottomTabsSlots": "Navigatsiya o'rinlari",
   "BugReportClearLogs": "So'nggi jurnallarni tozalash",
+  "BugReportClearLogsConfirm": "Ushbu qurilmada saqlangan barcha ogohlantirish va xato jurnallari tozalansinmi?",
   "BugReportClientLabel": "Telegram mijozi",
   "BugReportCopiedFull": "To'liq diagnostika hisoboti nusxalandi",
   "BugReportCopyFull": "To'liq hisobotni nusxalash",

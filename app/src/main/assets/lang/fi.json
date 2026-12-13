@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "Paikka 4 · Profiili",
   "BottomTabsSlots": "Navigointipaikat",
   "BugReportClearLogs": "Tyhjennä viimeisimmät lokit",
+  "BugReportClearLogsConfirm": "Tyhjennetäänkö kaikki tälle laitteelle tallennetut varoitus- ja virhelokit?",
   "BugReportClientLabel": "Telegram-sovellus",
   "BugReportCopiedFull": "Täysi diagnostiikkaraportti kopioitu",
   "BugReportCopyFull": "Kopioi täysi raportti",

@@ -18,7 +18,7 @@ import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
- * Bottom sheet for Media Playback, Video Double-Tap Skip, Data Saver Guard, and On-Demand Lyrics.
+ * Bottom sheet for Media Playback, Video Double-Tap Skip, and Data Saver Guard.
  */
 public final class PlaybackSheet {
 

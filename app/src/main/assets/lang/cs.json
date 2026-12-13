@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "Pozice 4 · Profil",
   "BottomTabsSlots": "Navigační pozice",
   "BugReportClearLogs": "Vymazat nedávné logy",
+  "BugReportClearLogsConfirm": "Vymazat z tohoto zařízení všechny zaznamenané protokoly varování a chyb?",
   "BugReportClientLabel": "Klient Telegram",
   "BugReportCopiedFull": "Celý diagnostický report zkopírován",
   "BugReportCopyFull": "Kopírovat celý report",

@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "Позиция 4 · Профил",
   "BottomTabsSlots": "Позиции в навигацията",
   "BugReportClearLogs": "Изчисти последните логове",
+  "BugReportClearLogsConfirm": "Да се изчистят ли всички записани предупреждения и логове за грешки от това устройство?",
   "BugReportClientLabel": "Telegram клиент",
   "BugReportCopiedFull": "Пълният диагностичен отчет е копиран",
   "BugReportCopyFull": "Копирай пълния отчет",

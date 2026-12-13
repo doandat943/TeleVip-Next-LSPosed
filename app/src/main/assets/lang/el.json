@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "Θέση 4 · Προφίλ",
   "BottomTabsSlots": "Θέσεις πλοήγησης",
   "BugReportClearLogs": "Εκκαθάριση πρόσφατων logs",
+  "BugReportClearLogsConfirm": "Εκκαθάριση όλων των καταγεγραμμένων προειδοποιήσεων και αρχείων σφαλμάτων από αυτή τη συσκευή;",
   "BugReportClientLabel": "Πελάτης Telegram",
   "BugReportCopiedFull": "Αντιγράφηκε η πλήρης διαγνωστική αναφορά",
   "BugReportCopyFull": "Αντιγραφή πλήρους αναφοράς",

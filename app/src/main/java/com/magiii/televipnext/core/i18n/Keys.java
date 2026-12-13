@@ -661,6 +661,7 @@ public class Keys {
     public static final String BugReportSavedFile = "BugReportSavedFile";
     public static final String BugReportSaveFailed = "BugReportSaveFailed";
     public static final String BugReportClearLogs = "BugReportClearLogs";
+    public static final String BugReportClearLogsConfirm = "BugReportClearLogsConfirm";
     public static final String BugReportLogsCleared = "BugReportLogsCleared";
 
     // Centralized Vault

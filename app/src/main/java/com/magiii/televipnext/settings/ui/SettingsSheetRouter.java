@@ -91,6 +91,7 @@ final class SettingsSheetRouter {
     interface HostCallbacks {
         void onLabelChanged(String newLabel);
         void onRestartStateChanged();
+        void onRebuildRequested();
         void onNativeItemEnabled(ConfigItem item);
         void onRefreshNativeChips();
     }
@@ -274,11 +275,14 @@ final class SettingsSheetRouter {
             int exceptions = GhostConfig.getVisibleOverrideCount(HiddenChatsSession.getConcealedDialogs(account));
             return GhostConfig.formatOptionsAndExceptionsSummary(active, 4, exceptions);
         }
-        return BottomBarTabsConfig.formatSummaryLabel(
-                BottomBarTabsConfig.load(),
-                Translator.get(Keys.BottomTabsDefault),
-                Translator.get(Keys.BottomTabsCustom),
-                Translator.get(Keys.BottomTabsHidden));
+        if (Keys.HideBottomBarTabs.equals(key)) {
+            return BottomBarTabsConfig.formatSummaryLabel(
+                    BottomBarTabsConfig.load(),
+                    Translator.get(Keys.BottomTabsDefault),
+                    Translator.get(Keys.BottomTabsCustom),
+                    Translator.get(Keys.BottomTabsHidden));
+        }
+        return "";
     }
 
     static void openSheet(
@@ -292,7 +296,6 @@ final class SettingsSheetRouter {
                 item.setEnable(enabled);
                 cb.onLabelChanged(resolveSummaryLabel(context, key));
                 ForwardAsCopyHelper.init();
-                cb.onRestartStateChanged();
             });
         } else if (Keys.ShowMediaFileSize.equals(key)) {
             MediaFileSizeSheet.show(context, p, () -> {
@@ -445,10 +448,16 @@ final class SettingsSheetRouter {
                 if (enabled) StoragePathHooks.init();
             });
         } else if (Keys.HiddenChatsVault.equals(key)) {
+            final boolean[] lastStealth = { HiddenChatsConfig.isStealthHiddenInSettings() };
             HiddenChatsSheet.openFromSettings(context, p, () -> {
                 boolean enabled = HiddenChatsConfig.isEnabled();
                 item.setEnable(enabled);
                 cb.onLabelChanged(resolveSummaryLabel(context, key));
+                boolean curStealth = HiddenChatsConfig.isStealthHiddenInSettings();
+                if (curStealth != lastStealth[0]) {
+                    lastStealth[0] = curStealth;
+                    cb.onRebuildRequested();
+                }
             });
         } else if (Keys.GhostOptionsAndExceptions.equals(key)) {
             GhostModeSheet.show(context, p, () -> {
@@ -459,7 +468,7 @@ final class SettingsSheetRouter {
                     cb.onRefreshNativeChips();
                 }
             });
-        } else {
+        } else if (Keys.HideBottomBarTabs.equals(key)) {
             BottomBarTabsSheet.show(context, p, () -> {
                 boolean customized = BottomBarTabsConfig.isCustomized();
                 item.setEnable(customized);

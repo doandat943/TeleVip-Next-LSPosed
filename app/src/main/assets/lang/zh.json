@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "位置 4 · 个人资料",
   "BottomTabsSlots": "导航栏位置",
   "BugReportClearLogs": "清除近期日志",
+  "BugReportClearLogsConfirm": "清除此设备上记录的所有警告和错误日志？",
   "BugReportClientLabel": "宿主客户端",
   "BugReportCopiedFull": "已复制完整诊断报告",
   "BugReportCopyFull": "复制完整报告",

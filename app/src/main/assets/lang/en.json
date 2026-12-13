@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "Slot 4 · Profile",
   "BottomTabsSlots": "Navigation Slots",
   "BugReportClearLogs": "Clear Recent Logs",
+  "BugReportClearLogsConfirm": "Clear all recorded warnings and error logs from this device?",
   "BugReportClientLabel": "Host Client",
   "BugReportCopiedFull": "Copied full diagnostic report",
   "BugReportCopyFull": "Copy Full Report",

@@ -15,9 +15,21 @@ import java.util.Objects;
  */
 public final class RestartChangeTracker {
 
+    private static final RestartChangeTracker PROCESS_INSTANCE = new RestartChangeTracker();
+
     private final Map<String, Object> baselineValues = new HashMap<>();
 
-    public void captureBaseline(List<ConfigItem> items) {
+    public static RestartChangeTracker processInstance() {
+        return PROCESS_INSTANCE;
+    }
+
+    public synchronized void ensureBaselineCaptured(List<ConfigItem> items) {
+        if (baselineValues.isEmpty()) {
+            recordItems(items);
+        }
+    }
+
+    public synchronized void captureBaseline(List<ConfigItem> items) {
         baselineValues.clear();
         recordItems(items);
     }
@@ -26,7 +38,7 @@ public final class RestartChangeTracker {
         return countPendingChanges(items) > 0;
     }
 
-    public int countPendingChanges(List<ConfigItem> items) {
+    public synchronized int countPendingChanges(List<ConfigItem> items) {
         return countChangedItems(items);
     }
 

@@ -261,6 +261,13 @@ public final class ProxyScraperSheet {
 
             final List<Runnable> chipSyncTasks = new ArrayList<>();
             final Runnable[] renderUiHolder = new Runnable[1];
+            final UiDesign.PillSwitchView[] masterSwRef = new UiDesign.PillSwitchView[1];
+            final Runnable ensureMasterEnabled = () -> {
+                if (!ProxyScraperConfig.isEnabled()) {
+                    ProxyScraperConfig.setEnabled(true);
+                    if (masterSwRef[0] != null) masterSwRef[0].setChecked(true, true);
+                }
+            };
             final Runnable notifyChanged = () -> {
                 renderUiHolder[0].run();
                 if (onChanged != null) {
@@ -284,7 +291,10 @@ public final class ProxyScraperSheet {
                     countTitles,
                     ProxyScraperConfig.MAX_COUNT_OPTIONS,
                     ProxyScraperConfig::getMaxCount,
-                    ProxyScraperConfig::setMaxCount,
+                    v -> {
+                        ensureMasterEnabled.run();
+                        ProxyScraperConfig.setMaxCount(v);
+                    },
                     notifyChanged));
 
             optionsCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -300,7 +310,10 @@ public final class ProxyScraperSheet {
                             ProxyScraperConfig.MODE_SEQUENTIAL
                     },
                     ProxyScraperConfig::getFetchMode,
-                    ProxyScraperConfig::setFetchMode,
+                    v -> {
+                        ensureMasterEnabled.run();
+                        ProxyScraperConfig.setFetchMode(v);
+                    },
                     notifyChanged));
 
             renderUiHolder[0] = () -> {
@@ -403,9 +416,8 @@ public final class ProxyScraperSheet {
                 List<String> existing = ProxyScraperConfig.getChannels();
                 int remainingSlots = ProxyScraperConfig.MAX_SOURCE_CHANNELS - existing.size();
                 if (remainingSlots <= 0) {
-                    String msg = String.format(
-                            Locale.getDefault(),
-                            Translator.get(Keys.ProxyScraperSourcesLimit),
+                    String msg = Translator.get(
+                            Keys.ProxyScraperSourcesLimit,
                             ProxyScraperConfig.MAX_SOURCE_CHANNELS);
                     showInlineStatus(statusTv, errorColor, msg);
                     return;
@@ -427,8 +439,8 @@ public final class ProxyScraperSheet {
                 if (toVerify.isEmpty()) {
                     String msg = duplicates > 0
                             ? Translator.get(Keys.ProxyScraperChannelExists)
-                            : String.format(Locale.getDefault(),
-                                    Translator.get(Keys.ProxyScraperSourcesLimit),
+                            : Translator.get(
+                                    Keys.ProxyScraperSourcesLimit,
                                     ProxyScraperConfig.MAX_SOURCE_CHANNELS);
                     showInlineStatus(statusTv, errorColor, msg);
                     return;
@@ -458,6 +470,7 @@ public final class ProxyScraperSheet {
                             busy.set(false);
 
                             if (!verifiedNames.isEmpty()) {
+                                ensureMasterEnabled.run();
                                 ProxyScraperConfig.MergeResult merged = ProxyScraperConfig.addVerifiedChannels(verifiedNames);
                                 ProxyScraper.refreshActiveInstances();
                                 inputEt.setText("");
@@ -470,15 +483,13 @@ public final class ProxyScraperSheet {
 
                                 String toast;
                                 if (verifiedNames.size() == 1 && merged.addedCount == 1) {
-                                    toast = String.format(
-                                            Locale.getDefault(),
-                                            Translator.get(Keys.ProxyScraperChannelAdded),
+                                    toast = Translator.get(
+                                            Keys.ProxyScraperChannelAdded,
                                             verifiedNames.get(0),
                                             lastProxyCount[0]);
                                 } else {
-                                    toast = String.format(
-                                            Locale.getDefault(),
-                                            Translator.get(Keys.ProxyScraperSourcesSaved),
+                                    toast = Translator.get(
+                                            Keys.ProxyScraperSourcesSaved,
                                             merged.channels.size());
                                 }
                                 sheet.showToast(toast);
@@ -539,16 +550,12 @@ public final class ProxyScraperSheet {
 
                             String msg;
                             if (pruned > 0) {
-                                msg = String.format(
-                                        Locale.getDefault(),
-                                        Translator.get(Keys.ProxyScraperChannelsPruned),
-                                        pruned);
-                            } else if (netErrors[0] > 0) {
+                                msg = Translator.get(Keys.ProxyScraperChannelsPruned, pruned);
+                            } else if (!deadList.isEmpty() || netErrors[0] > 0) {
                                 msg = Translator.get(Keys.ProxyScraperVerifyFailed);
                             } else {
-                                msg = String.format(
-                                        Locale.getDefault(),
-                                        Translator.get(Keys.ProxyScraperAllValid),
+                                msg = Translator.get(
+                                        Keys.ProxyScraperAllValid,
                                         ProxyScraperConfig.getChannels().size());
                             }
                             sheet.showToast(msg);
@@ -569,8 +576,7 @@ public final class ProxyScraperSheet {
                             ProxyScraper.refreshActiveInstances();
                             clearStatus.run();
                             notifyChanged.run();
-                            String msg = String.format(
-                                    Locale.getDefault(), Translator.get(Keys.ProxyScraperSourcesSaved), 1);
+                            String msg = Translator.get(Keys.ProxyScraperSourcesSaved, 1);
                             sheet.showToast(msg);
                         })
                         .setNegativeButton(Translator.get(Keys.Cancel), null)
@@ -578,7 +584,7 @@ public final class ProxyScraperSheet {
             });
 
             // Build master toggle row & scope hint via UiSheetComponents (48x28dp switch + CLOCK_TICK haptic + mediumTf)
-            UiSheetComponents.addToggleRow(
+            masterSwRef[0] = UiSheetComponents.addToggleRow(
                     activity, p, mediumTf, rtl, toggleCard,
                     Translator.get(Keys.ProxyScraper), null,
                     ProxyScraperConfig::isEnabled,
@@ -682,11 +688,9 @@ public final class ProxyScraperSheet {
         if (res == null) return Translator.get(Keys.ProxyScraperVerifyFailed);
         switch (res.status) {
             case NOT_FOUND:
-                return String.format(Locale.getDefault(),
-                        Translator.get(Keys.ProxyScraperChannelNotFound), res.username);
+                return Translator.get(Keys.ProxyScraperChannelNotFound, res.username);
             case NO_PROXIES:
-                return String.format(Locale.getDefault(),
-                        Translator.get(Keys.ProxyScraperChannelNoProxies), res.username);
+                return Translator.get(Keys.ProxyScraperChannelNoProxies, res.username);
             default:
                 return Translator.get(Keys.ProxyScraperVerifyFailed);
         }

@@ -217,7 +217,6 @@ final class SettingsEntryCardBuilder {
                     host.nativeChipController.refreshNativeChipStates();
                 }
             }
-            host.updateHeaderRestartIndicator();
         }));
         card.addView(row);
         return card;
@@ -260,7 +259,19 @@ final class SettingsEntryCardBuilder {
                 });
             });
         };
-        refreshSummary.run();
+        subTv.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                refreshSummary.run();
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+            }
+        });
+        if (subTv.isAttachedToWindow()) {
+            refreshSummary.run();
+        }
 
         row.setOnClickListener(v -> VaultSheet.show(host.context, p, refreshSummary));
         card.addView(row);

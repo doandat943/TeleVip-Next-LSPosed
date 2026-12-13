@@ -52,6 +52,7 @@ public final class MinimalDexBuilder {
         public final String onFragmentDestroyMethod;
         public final String isSupportEdgeToEdgeMethod;
         public final String drawEdgeNavigationBarMethod;
+        public final boolean onBackPressedZeroArg;
 
         public HostFragmentSpec(
                 String classDesc,
@@ -65,6 +66,24 @@ public final class MinimalDexBuilder {
                 String onFragmentDestroyMethod,
                 String isSupportEdgeToEdgeMethod,
                 String drawEdgeNavigationBarMethod) {
+            this(classDesc, superDesc, actionBarDesc, createViewMethod, createActionBarMethod,
+                    onBackPressedMethod, isSwipeBackEnabledMethod, onResumeMethod, onFragmentDestroyMethod,
+                    isSupportEdgeToEdgeMethod, drawEdgeNavigationBarMethod, false);
+        }
+
+        public HostFragmentSpec(
+                String classDesc,
+                String superDesc,
+                String actionBarDesc,
+                String createViewMethod,
+                String createActionBarMethod,
+                String onBackPressedMethod,
+                String isSwipeBackEnabledMethod,
+                String onResumeMethod,
+                String onFragmentDestroyMethod,
+                String isSupportEdgeToEdgeMethod,
+                String drawEdgeNavigationBarMethod,
+                boolean onBackPressedZeroArg) {
             this.classDesc = classDesc;
             this.superDesc = superDesc;
             this.actionBarDesc = actionBarDesc;
@@ -76,6 +95,7 @@ public final class MinimalDexBuilder {
             this.onFragmentDestroyMethod = onFragmentDestroyMethod;
             this.isSupportEdgeToEdgeMethod = isSupportEdgeToEdgeMethod;
             this.drawEdgeNavigationBarMethod = drawEdgeNavigationBarMethod;
+            this.onBackPressedZeroArg = onBackPressedZeroArg;
         }
     }
 
@@ -252,10 +272,18 @@ public final class MinimalDexBuilder {
             methods.add(mHostCreateAb);
         }
 
+        MethodKey mSuperBack = null;
         MethodKey mHostBack = null;
         if (spec.onBackPressedMethod != null) {
-            mHostBack = new MethodKey(spec.classDesc, spec.onBackPressedMethod, pBackBool);
-            methods.add(mHostBack);
+            if (spec.onBackPressedZeroArg) {
+                mSuperBack = new MethodKey(spec.superDesc, spec.onBackPressedMethod, pBoolGet);
+                mHostBack = new MethodKey(spec.classDesc, spec.onBackPressedMethod, pBoolGet);
+                methods.add(mSuperBack);
+                methods.add(mHostBack);
+            } else {
+                mHostBack = new MethodKey(spec.classDesc, spec.onBackPressedMethod, pBackBool);
+                methods.add(mHostBack);
+            }
         }
 
         MethodKey mHostSwipe = null;
@@ -397,18 +425,35 @@ public final class MinimalDexBuilder {
                     new CodeSpec(3, 2, 0, new short[]{0x0012, 0x0011})));
         }
         if (mHostBack != null) {
-            virtualMethods.add(new EncodedMethodSpec(
-                    mHostBack,
-                    ACC_PUBLIC,
-                    new CodeSpec(3, 2, 2, new short[]{
-                            0x1054, (short) fieldIdx.get(fOnBack).intValue(),
-                            0x0038, 0x0007,
-                            0x2072, (short) methodIdx.get(mIntPredTest).intValue(), 0x0020,
-                            0x000a,
-                            0x000f,
-                            0x1012,
-                            0x000f
-                    })));
+            if (spec.onBackPressedZeroArg) {
+                virtualMethods.add(new EncodedMethodSpec(
+                        mHostBack,
+                        ACC_PUBLIC,
+                        new CodeSpec(3, 1, 2, new short[]{
+                                0x2054, (short) fieldIdx.get(fOnBack).intValue(),
+                                0x0038, 0x0008,
+                                0x1112,
+                                0x2072, (short) methodIdx.get(mIntPredTest).intValue(), 0x0010,
+                                0x000a,
+                                0x000f,
+                                0x106f, (short) methodIdx.get(mSuperBack).intValue(), 0x0002,
+                                0x000a,
+                                0x000f
+                        })));
+            } else {
+                virtualMethods.add(new EncodedMethodSpec(
+                        mHostBack,
+                        ACC_PUBLIC,
+                        new CodeSpec(3, 2, 2, new short[]{
+                                0x1054, (short) fieldIdx.get(fOnBack).intValue(),
+                                0x0038, 0x0007,
+                                0x2072, (short) methodIdx.get(mIntPredTest).intValue(), 0x0020,
+                                0x000a,
+                                0x000f,
+                                0x1012,
+                                0x000f
+                        })));
+            }
         }
         if (mHostSwipe != null) {
             virtualMethods.add(new EncodedMethodSpec(

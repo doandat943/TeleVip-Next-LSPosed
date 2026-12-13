@@ -1,6 +1,6 @@
 package com.magiii.televipnext.settings.ui;
 
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -121,10 +121,10 @@ final class SettingsRowBuilder {
             if (sw.isDisabled()) return;
             boolean next = !sw.isChecked();
             if (Keys.PauseTeleVipHooks.equals(itemKey) && next) {
-                new AlertDialog.Builder(host.context)
+                new UiDialog.Builder(host.context)
                         .setTitle(Translator.get(Keys.SafeModeConfirmTitle))
                         .setMessage(Translator.get(Keys.SafeModeConfirmMessage))
-                        .setPositiveButton(Translator.get(Keys.SafeModeConfirmEnable), (d, which) -> {
+                        .setPositiveButton(Translator.get(Keys.SafeModeConfirmEnable), () -> {
                             sw.setChecked(true, true);
                             sw.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                             ConfigManager.setPauseTeleVipHooksEnabled(true);
@@ -558,11 +558,18 @@ final class SettingsRowBuilder {
             row.setOnClickListener(v -> tray.toggle());
             tray.setOnOptionSelectListener((which, commitAndCollapse) -> {
                 if (isHidePhone && which == HidePhone.MODE_CUSTOM) {
+                    int prevIdx = item.getIntValue();
+                    final int prevMode = (prevIdx >= 0 && prevIdx < options.length) ? prevIdx : 0;
+                    final boolean[] committed = {false};
+
                     EditText input = UiDialog.createEditText(
                             host.context,
                             Translator.get(Keys.HidePhoneCustomHint),
                             InputType.TYPE_CLASS_TEXT);
-                    String initialPhone = HidePhone.generateRandomFakePhone();
+                    String savedPhone = HidePhone.getCustomPhone();
+                    String initialPhone = !TextUtils.isEmpty(savedPhone)
+                            ? savedPhone
+                            : HidePhone.generateRandomFakePhone();
                     input.setText(initialPhone);
                     input.setSelection(initialPhone.length());
 
@@ -606,10 +613,11 @@ final class SettingsRowBuilder {
                         inputRow.addView(randomBtn, rndLp);
                     }
 
-                    new UiDialog.Builder(host.context)
+                    Dialog customDialog = new UiDialog.Builder(host.context)
                             .setTitle(Translator.get(Keys.HidePhoneCustomTitle))
                             .setView(inputRow)
                             .setPositiveButton(Translator.get(Keys.Done), () -> {
+                                committed[0] = true;
                                 String cleaned = HidePhone.sanitizeCustomPhone(
                                         input.getText() != null ? input.getText().toString() : "");
                                 HidePhone.setCustomPhone(cleaned);
@@ -620,12 +628,15 @@ final class SettingsRowBuilder {
                                 host.updateHeaderRestartIndicator();
                                 commitAndCollapse.run();
                             })
-                            .setNegativeButton(Translator.get(Keys.Cancel), () -> {
-                                int prev = item.getIntValue();
-                                if (prev < 0 || prev >= options.length) prev = 0;
-                                tray.setSelectedIndex(prev);
-                            })
+                            .setNegativeButton(Translator.get(Keys.Cancel), null)
                             .show();
+                    if (customDialog != null) {
+                        customDialog.setOnDismissListener(d -> {
+                            if (!committed[0]) {
+                                tray.setSelectedIndex(prevMode);
+                            }
+                        });
+                    }
                     return;
                 }
                 item.setIntValue(which);
@@ -679,6 +690,10 @@ final class SettingsRowBuilder {
                     host.context, item, p, new SettingsSheetRouter.HostCallbacks() {
                         @Override public void onLabelChanged(String newLabel) { valTv.setText(newLabel); }
                         @Override public void onRestartStateChanged() { host.updateHeaderRestartIndicator(); }
+                        @Override public void onRebuildRequested() {
+                            ConfigManager.load();
+                            host.rebuildUi();
+                        }
                         @Override public void onNativeItemEnabled(ConfigItem target) {
                             host.nativeChipController.onTeleVipItemEnabled(target);
                         }

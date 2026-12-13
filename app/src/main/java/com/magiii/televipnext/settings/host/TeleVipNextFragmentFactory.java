@@ -12,6 +12,8 @@ import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.nio.ByteBuffer;
 import java.util.function.Function;
 import java.util.function.IntPredicate;
@@ -120,11 +122,21 @@ public final class TeleVipNextFragmentFactory {
         }
 
         String actionBarName = Obfuscate.getClassName("org.telegram.ui.ActionBar.ActionBar");
-        String actionBarDesc = (actionBarName != null && ReflectHelper.findClassIfExists(actionBarName, cl) != null)
-                ? toDesc(actionBarName) : null;
-        String createViewM = Obfuscate.getMethodName("BaseFragment", "createView");
-        String createAbM = actionBarDesc != null
-                ? fragmentMethodExists(cl, baseFragName, "createActionBar", Context.class) : null;
+        Class<?> actionBarCls = actionBarName != null ? ReflectHelper.findClassIfExists(actionBarName, cl) : null;
+        String actionBarDesc = actionBarCls != null ? toDesc(actionBarName) : null;
+        String createViewM = fragmentMethodExists(cl, baseFragName, "createView", View.class, Context.class);
+        if (createViewM == null) {
+            Logger.w("TeleVipNextFragmentFactory: BaseFragment.createView missing on " + baseFragName);
+            return null;
+        }
+        String createAbM = actionBarCls != null
+                ? fragmentMethodExists(cl, baseFragName, "createActionBar", actionBarCls, Context.class) : null;
+        String onBackM = fragmentMethodExists(cl, baseFragName, "onBackPressed", boolean.class, boolean.class);
+        boolean onBackZeroArg = false;
+        if (onBackM == null) {
+            onBackM = fragmentMethodExists(cl, baseFragName, "onBackPressed", boolean.class);
+            onBackZeroArg = onBackM != null;
+        }
 
         MinimalDexBuilder.HostFragmentSpec spec = new MinimalDexBuilder.HostFragmentSpec(
                 HOST_CLASS_DESC,
@@ -132,12 +144,13 @@ public final class TeleVipNextFragmentFactory {
                 actionBarDesc,
                 createViewM,
                 createAbM,
-                fragmentMethodExists(cl, baseFragName, "onBackPressed", boolean.class),
-                fragmentMethodExists(cl, baseFragName, "isSwipeBackEnabled", MotionEvent.class),
-                fragmentMethodExists(cl, baseFragName, "onResume"),
-                fragmentMethodExists(cl, baseFragName, "onFragmentDestroy"),
-                fragmentMethodExists(cl, baseFragName, "isSupportEdgeToEdge"),
-                fragmentMethodExists(cl, baseFragName, "drawEdgeNavigationBar")
+                onBackM,
+                fragmentMethodExists(cl, baseFragName, "isSwipeBackEnabled", boolean.class, MotionEvent.class),
+                fragmentMethodExists(cl, baseFragName, "onResume", void.class),
+                fragmentMethodExists(cl, baseFragName, "onFragmentDestroy", void.class),
+                fragmentMethodExists(cl, baseFragName, "isSupportEdgeToEdge", boolean.class),
+                fragmentMethodExists(cl, baseFragName, "drawEdgeNavigationBar", boolean.class),
+                onBackZeroArg
         );
 
         byte[] dexBytes = MinimalDexBuilder.buildHostFragmentDex(spec);
@@ -153,12 +166,22 @@ public final class TeleVipNextFragmentFactory {
         }
     }
 
-    private static String fragmentMethodExists(ClassLoader cl, String className, String key, Class<?>... params) {
+    private static String fragmentMethodExists(
+            ClassLoader cl, String className, String key, Class<?> expectedReturnType, Class<?>... params) {
         String methodName = Obfuscate.getMethodName("BaseFragment", key);
         if (methodName == null) return null;
         Class<?> cls = ReflectHelper.findClassIfExists(className, cl);
         if (cls == null) return null;
-        return ReflectHelper.findMethodInHierarchy(cls, methodName, false, params) != null ? methodName : null;
+        Method method = ReflectHelper.findMethodInHierarchy(cls, methodName, false, params);
+        if (method == null) return null;
+        int mod = method.getModifiers();
+        if (Modifier.isFinal(mod) || Modifier.isStatic(mod) || Modifier.isPrivate(mod)) {
+            return null;
+        }
+        if (expectedReturnType != null && method.getReturnType() != expectedReturnType) {
+            return null;
+        }
+        return methodName;
     }
 
     private static String toDesc(String javaName) {

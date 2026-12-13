@@ -230,10 +230,27 @@ public final class TranslatorConfig {
         return s == null ? "" : s.trim();
     }
 
+    private static volatile String cachedPlainDeeplKey;
+    private static volatile String cachedProtectedDeeplKey;
+
     private static State protectKeysForStorage(State disk) {
         if (disk == null) return new State();
         if (disk.deeplApiKey != null && !disk.deeplApiKey.isEmpty()) {
-            disk.deeplApiKey = AiKeyStore.protect(disk.deeplApiKey);
+            String plain = disk.deeplApiKey;
+            String cachedProt = cachedProtectedDeeplKey;
+            if (plain.equals(cachedPlainDeeplKey) && cachedProt != null && !cachedProt.isEmpty()) {
+                disk.deeplApiKey = cachedProt;
+            } else {
+                String enc = AiKeyStore.protect(plain);
+                if (!plain.equals(enc)) {
+                    cachedPlainDeeplKey = plain;
+                    cachedProtectedDeeplKey = enc;
+                }
+                disk.deeplApiKey = enc;
+            }
+        } else {
+            cachedPlainDeeplKey = "";
+            cachedProtectedDeeplKey = "";
         }
         return disk;
     }
@@ -250,7 +267,13 @@ public final class TranslatorConfig {
             State s = GSON.fromJson(rawJson, State.class);
             if (s == null) return null;
             if (s.deeplApiKey != null && !s.deeplApiKey.isEmpty()) {
-                s.deeplApiKey = AiKeyStore.unprotectOrKeep(s.deeplApiKey);
+                String stored = s.deeplApiKey;
+                String unprot = AiKeyStore.unprotectOrKeep(stored);
+                if (AiKeyStore.isProtected(stored) && !stored.equals(unprot)) {
+                    cachedPlainDeeplKey = unprot;
+                    cachedProtectedDeeplKey = stored;
+                }
+                s.deeplApiKey = unprot;
             }
             s.normalize();
             return s;
@@ -261,6 +284,8 @@ public final class TranslatorConfig {
 
     /** Test hook to reset in-memory cached state between unit tests. */
     static void resetForTests(State state) {
+        cachedPlainDeeplKey = null;
+        cachedProtectedDeeplKey = null;
         STORE.setStateForTests(state);
     }
 }

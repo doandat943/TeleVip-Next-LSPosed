@@ -301,6 +301,15 @@ public final class SettingsBackupSheet {
                                                     Logger.e(t);
                                                 }
                                             }
+                                            if (!activity.isFinishing() && !activity.isDestroyed()) {
+                                                new UiDialog.Builder(activity)
+                                                        .setTitle(Translator.get(Keys.FactoryResetSuccess))
+                                                        .setMessage(Translator.get(Keys.RestartRequiredPromptMessage))
+                                                        .setPositiveButton(Translator.get(Keys.RestartApp),
+                                                                () -> RestartTrampolineActivity.restartHost(activity))
+                                                        .setNegativeButton(Translator.get(Keys.RestartLater), null)
+                                                        .show();
+                                            }
                                         }
                                     } finally {
                                         ioBusy.set(false);

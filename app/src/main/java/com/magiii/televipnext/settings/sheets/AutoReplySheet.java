@@ -208,6 +208,9 @@ public final class AutoReplySheet {
                 if (!latestReply.equals(prevReply) || !latestKw.equals(prevKw)) {
                     state.replyText = latestReply;
                     state.keywordFilter = latestKw;
+                    if (!latestReply.isEmpty() || !latestKw.isEmpty()) {
+                        ensureMasterEnabled.run();
+                    }
                     persist.run();
                 }
             });

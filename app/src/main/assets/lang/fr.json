@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "Emplacement 4 · Profil",
   "BottomTabsSlots": "Emplacements de navigation",
   "BugReportClearLogs": "Effacer les logs récents",
+  "BugReportClearLogsConfirm": "Effacer tous les avertissements et journaux d'erreurs enregistrés sur cet appareil ?",
   "BugReportClientLabel": "Client Telegram",
   "BugReportCopiedFull": "Rapport de diagnostic complet copié",
   "BugReportCopyFull": "Copier tout le rapport",

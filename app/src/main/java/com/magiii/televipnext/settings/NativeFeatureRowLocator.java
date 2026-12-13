@@ -164,9 +164,12 @@ final class NativeFeatureRowLocator {
             if (uItemCls == null) return -1;
             Object adapter = getRecyclerViewAdapter(rv);
             if (adapter == null) return -1;
+            int expectedCount = getRecyclerViewItemCount(rv);
 
-            int bestTextPos = -1;
-            int bestTextScore = 0;
+            List<List<?>> preferredExact = new ArrayList<>();
+            List<List<?>> otherExact = new ArrayList<>();
+            List<List<?>> preferredAny = new ArrayList<>();
+            List<List<?>> otherAny = new ArrayList<>();
 
             for (Class<?> cur = adapter.getClass(); cur != null && cur != Object.class; cur = cur.getSuperclass()) {
                 for (Field f : cur.getDeclaredFields()) {
@@ -187,26 +190,52 @@ final class NativeFeatureRowLocator {
                     }
                     if (sample == null || !uItemCls.isInstance(sample)) continue;
 
-                    for (int i = 0; i < list.size(); i++) {
-                        Object elem = list.get(i);
-                        if (elem == null || !uItemCls.isInstance(elem)) continue;
-                        UItem uItem = new UItem(elem);
-                        if (!uItemIds.isEmpty()) {
-                            try {
-                                if (uItemIds.contains(uItem.getID())) {
-                                    return i;
-                                }
-                            } catch (Throwable ignored) {}
-                        }
-                        if (!expectedLabels.isEmpty()) {
-                            try {
-                                int score = scoreTextAgainstLabels(uItem.getText(), expectedLabels);
-                                if (score > bestTextScore) {
-                                    bestTextScore = score;
-                                    bestTextPos = i;
-                                }
-                            } catch (Throwable ignored) {}
-                        }
+                    String name = f.getName();
+                    boolean isOldItems = "oldItems".equals(name);
+                    boolean isItems = "items".equals(name);
+                    boolean sizeMatches = expectedCount < 0 || list.size() == expectedCount;
+                    if (sizeMatches) {
+                        if (isItems) preferredExact.add(0, list);
+                        else if (!isOldItems) preferredExact.add(list);
+                        else otherExact.add(list);
+                    } else {
+                        if (isItems) preferredAny.add(0, list);
+                        else if (!isOldItems) preferredAny.add(list);
+                        else otherAny.add(list);
+                    }
+                }
+            }
+
+            List<List<?>> candidates = new ArrayList<>();
+            candidates.addAll(preferredExact);
+            candidates.addAll(otherExact);
+            if (candidates.isEmpty()) {
+                candidates.addAll(preferredAny);
+                candidates.addAll(otherAny);
+            }
+
+            int bestTextPos = -1;
+            int bestTextScore = 0;
+            for (List<?> list : candidates) {
+                for (int i = 0; i < list.size(); i++) {
+                    Object elem = list.get(i);
+                    if (elem == null || !uItemCls.isInstance(elem)) continue;
+                    UItem uItem = new UItem(elem);
+                    if (!uItemIds.isEmpty()) {
+                        try {
+                            if (uItemIds.contains(uItem.getID())) {
+                                return i;
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                    if (!expectedLabels.isEmpty()) {
+                        try {
+                            int score = scoreTextAgainstLabels(uItem.getText(), expectedLabels);
+                            if (score > bestTextScore) {
+                                bestTextScore = score;
+                                bestTextPos = i;
+                            }
+                        } catch (Throwable ignored) {}
                     }
                 }
             }

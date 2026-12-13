@@ -196,7 +196,7 @@ public final class CleanLinksSheet {
                                         : null;
                                 boolean valid = parsed != null && !parsed.isEmpty();
                                 if (valid) {
-                                    CleanLinksConfig.saveCustomClearUrlsJson(json);
+                                    CleanLinksConfig.saveCustomClearUrlsJson(json, parsed);
                                 }
                                 final int provCount = valid ? parsed.providers.size() : 0;
                                 final int skipCount = valid ? parsed.skippedUnsafeCount : 0;
@@ -209,6 +209,8 @@ public final class CleanLinksSheet {
                                         sheet.showToast(Translator.get(Keys.CleanLinksClearUrlsInvalid));
                                         return;
                                     }
+                                    ensureMasterEnabled.run();
+                                    persistAndRefresh.run();
                                     refreshClearUrlsStatus.run();
                                     sheet.showToast(Translator.get(Keys.CleanLinksClearUrlsLoaded,
                                             String.valueOf(provCount),
@@ -231,9 +233,14 @@ public final class CleanLinksSheet {
                         .setMessage(Translator.get(Keys.CleanLinksClearUrlsStatusBuiltin))
                         .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
                             if (dismissed.get()) return;
-                            CleanLinksConfig.saveCustomClearUrlsJson("");
-                            refreshClearUrlsStatus.run();
-                            sheet.showToast(Translator.get(Keys.CleanLinksClearUrlsStatusBuiltin));
+                            ModuleStorage.getStorage().post(() -> {
+                                CleanLinksConfig.saveCustomClearUrlsJson("", null);
+                                MainThread.post(() -> {
+                                    if (dismissed.get() || activity.isFinishing()) return;
+                                    refreshClearUrlsStatus.run();
+                                    sheet.showToast(Translator.get(Keys.CleanLinksClearUrlsStatusBuiltin));
+                                });
+                            });
                         })
                         .setNegativeButton(Translator.get(Keys.Cancel), null)
                         .show();

@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "Yuva 4 · Profil",
   "BottomTabsSlots": "Gezinme Yuvaları",
   "BugReportClearLogs": "Son Günlükleri Temizle",
+  "BugReportClearLogsConfirm": "Bu cihazda kayıtlı tüm uyarılar ve hata günlükleri temizlensin mi?",
   "BugReportClientLabel": "Telegram İstemcisi",
   "BugReportCopiedFull": "Tam tanılama raporu kopyalandı",
   "BugReportCopyFull": "Tam Raporu Kopyala",

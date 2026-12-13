@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "الموضع 4 · الملف الشخصي",
   "BottomTabsSlots": "مواضع التنقل",
   "BugReportClearLogs": "مسح السجلات الأخيرة",
+  "BugReportClearLogsConfirm": "هل تريد مسح جميع التحذيرات وسجلات الأخطاء المسجلة من هذا الجهاز؟",
   "BugReportClientLabel": "عميل تيليجرام",
   "BugReportCopiedFull": "تم نسخ تقرير التشخيص الكامل",
   "BugReportCopyFull": "نسخ التقرير الكامل",

@@ -31,6 +31,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -58,6 +60,7 @@ public final class CustomFontSheet {
             Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             AtomicBoolean dismissed = new AtomicBoolean(false);
+            AtomicBoolean importBusy = new AtomicBoolean(false);
             AtomicInteger previewGen = new AtomicInteger(0);
 
             UiBottomSheet sheet = UiBottomSheet.create(
@@ -206,12 +209,11 @@ public final class CustomFontSheet {
                 });
             };
 
-            Runnable persistAndApply = () -> {
-                CustomFontConfig.save(activity, state);
-                CustomFont.reloadLiveAndSweep(activity);
-                refreshUi.run();
-                if (onChanged != null) onChanged.run();
-            };
+            Runnable persistAndApply = () -> persistStateAsync(
+                    activity, state, dismissed, () -> {
+                        refreshUi.run();
+                        if (onChanged != null) onChanged.run();
+                    });
 
             // Master Toggle Row
             LinearLayout masterRow = new LinearLayout(activity);
@@ -321,12 +323,16 @@ public final class CustomFontSheet {
                 clearBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, UiSheetComponents.dp(activity, 10)));
                 clearBtn.setOnClickListener(v -> {
                     CustomFontConfig.SlotInfo slot = getSlot(state, idx);
-                    deleteSlotFile(activity, slot);
+                    CustomFontConfig.SlotInfo clearedCopy = slot.copy();
                     slot.fileName = "";
                     slot.displayName = "";
                     slot.variableFont = false;
                     if (!state.hasAnyFont()) state.enabled = false;
-                    persistAndApply.run();
+                    refreshUi.run();
+                    persistStateAsync(activity, state, dismissed, () -> {
+                        refreshUi.run();
+                        if (onChanged != null) onChanged.run();
+                    }, clearedCopy);
                 });
                 slotClears[i] = clearBtn;
 
@@ -347,24 +353,33 @@ public final class CustomFontSheet {
                         UiSheetComponents.dp(activity, 12), UiSheetComponents.dp(activity, 8));
                 UiDesign.attachPressScale(pickBtn);
 
-                View.OnClickListener pickListener = v -> UiFilePicker.openDocument(activity, "*/*", null, uri -> {
-                    if (uri == null) return;
-                    ModuleStorage.getStorage().post(() -> importFontFromUri(
-                            activity, uri, slotFileNames[idx], (ok, displayName, isVar) -> MainThread.post(() -> {
-                                if (dismissed.get() || activity.isFinishing()) return;
-                                if (!ok) {
-                                    sheet.showToast(Translator.get(Keys.CustomFontInvalidFile));
-                                    return;
-                                }
-                                CustomFontConfig.SlotInfo slot = getSlot(state, idx);
-                                slot.fileName = slotFileNames[idx];
-                                slot.displayName = displayName;
-                                slot.variableFont = isVar;
-                                state.enabled = true;
-                                persistAndApply.run();
-                                sheet.showToast(Translator.get(Keys.CustomFontAppliedToast));
-                            })));
-                });
+                View.OnClickListener pickListener = v -> {
+                    if (importBusy.get()) {
+                        sheet.showToast(Translator.get(Keys.CustomFontImportBtn));
+                        return;
+                    }
+                    UiFilePicker.openDocument(activity, "*/*", null, uri -> {
+                        if (uri == null || dismissed.get()) return;
+                        if (!importBusy.compareAndSet(false, true)) return;
+                        ModuleStorage.getStorage().post(() -> importFontFromUri(
+                                activity, uri, slotFileNames[idx], dismissed, (ok, displayName, isVar) -> MainThread.post(() -> {
+                                    importBusy.set(false);
+                                    if (dismissed.get() || activity.isFinishing()) return;
+                                    if (!ok) {
+                                        sheet.showToast(Translator.get(Keys.CustomFontInvalidFile));
+                                        return;
+                                    }
+                                    CustomFontConfig.SlotInfo slot = getSlot(state, idx);
+                                    slot.fileName = slotFileNames[idx];
+                                    slot.displayName = displayName;
+                                    slot.variableFont = isVar;
+                                    state.enabled = true;
+                                    refreshUi.run();
+                                    persistAndApply.run();
+                                    sheet.showToast(Translator.get(Keys.CustomFontAppliedToast));
+                                })));
+                    });
+                };
                 row.setOnClickListener(pickListener);
                 pickBtn.setOnClickListener(pickListener);
 
@@ -394,16 +409,20 @@ public final class CustomFontSheet {
                         .setMessage(Translator.get(Keys.CustomAppFontHint))
                         .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
                             if (dismissed.get()) return;
-                            deleteSlotFile(activity, state.regular);
-                            deleteSlotFile(activity, state.bold);
-                            deleteSlotFile(activity, state.italic);
-                            deleteSlotFile(activity, state.mono);
+                            CustomFontConfig.SlotInfo oldReg = state.regular.copy();
+                            CustomFontConfig.SlotInfo oldBold = state.bold.copy();
+                            CustomFontConfig.SlotInfo oldItalic = state.italic.copy();
+                            CustomFontConfig.SlotInfo oldMono = state.mono.copy();
                             state.enabled = false;
                             state.regular = new CustomFontConfig.SlotInfo();
                             state.bold = new CustomFontConfig.SlotInfo();
                             state.italic = new CustomFontConfig.SlotInfo();
                             state.mono = new CustomFontConfig.SlotInfo();
-                            persistAndApply.run();
+                            refreshUi.run();
+                            persistStateAsync(activity, state, dismissed, () -> {
+                                refreshUi.run();
+                                if (onChanged != null) onChanged.run();
+                            }, oldReg, oldBold, oldItalic, oldMono);
                         })
                         .setNegativeButton(Translator.get(Keys.Cancel), null)
                         .show();
@@ -429,11 +448,38 @@ public final class CustomFontSheet {
         }
     }
 
+    private static void persistStateAsync(
+            Activity activity,
+            CustomFontConfig.State state,
+            AtomicBoolean dismissed,
+            Runnable onAppliedUi,
+            CustomFontConfig.SlotInfo... slotsToDelete) {
+        final CustomFontConfig.State snap = state.copy();
+        final List<CustomFontConfig.SlotInfo> toDelete = new ArrayList<>();
+        if (slotsToDelete != null) {
+            for (CustomFontConfig.SlotInfo s : slotsToDelete) {
+                if (s != null && s.isSet()) toDelete.add(s.copy());
+            }
+        }
+        ModuleStorage.getStorage().post(() -> {
+            for (CustomFontConfig.SlotInfo s : toDelete) {
+                deleteSlotFile(activity, s);
+            }
+            CustomFontConfig.save(activity, snap);
+            MainThread.post(() -> {
+                if (dismissed.get() || activity.isFinishing()) return;
+                CustomFont.reloadLiveAndSweep(activity);
+                if (onAppliedUi != null) onAppliedUi.run();
+            });
+        });
+    }
+
     private interface ImportCallback {
         void onResult(boolean ok, String displayName, boolean isVariableFont);
     }
 
-    private static void importFontFromUri(Context ctx, Uri uri, String targetFileName, ImportCallback cb) {
+    private static void importFontFromUri(
+            Context ctx, Uri uri, String targetFileName, AtomicBoolean dismissed, ImportCallback cb) {
         File dir = CustomFontConfig.getFontsDir(ctx);
         if (dir == null) {
             cb.onResult(false, "", false);
@@ -452,6 +498,12 @@ public final class CustomFontSheet {
                 byte[] buf = new byte[16 * 1024];
                 int n;
                 while ((n = is.read(buf)) > 0) {
+                    if (dismissed.get()) {
+                        //noinspection ResultOfMethodCallIgnored
+                        tempFile.delete();
+                        cb.onResult(false, "", false);
+                        return;
+                    }
                     total += n;
                     if (total > CustomFontValidator.MAX_FONT_BYTES) {
                         //noinspection ResultOfMethodCallIgnored
@@ -463,7 +515,7 @@ public final class CustomFontSheet {
                 }
             }
             CustomFontValidator.ValidationResult vr = CustomFontValidator.validateFontFile(tempFile);
-            if (!vr.valid) {
+            if (!vr.valid || dismissed.get()) {
                 //noinspection ResultOfMethodCallIgnored
                 tempFile.delete();
                 cb.onResult(false, "", false);

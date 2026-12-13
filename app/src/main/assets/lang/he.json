@@ -304,6 +304,7 @@
   "BottomTabsSlot4": "מיקום 4 · פרופיל",
   "BottomTabsSlots": "מיקומי ניווט",
   "BugReportClearLogs": "נקה יומנים אחרונים",
+  "BugReportClearLogsConfirm": "למחוק את כל האזהרות ויומני השגיאות שנשמרו במכשיר זה?",
   "BugReportClientLabel": "לקוח טלגרם",
   "BugReportCopiedFull": "דוח האבחון המלא הועתק",
   "BugReportCopyFull": "העתק דוח מלא",

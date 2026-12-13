@@ -13,6 +13,7 @@ import com.magiii.televipnext.features.chats.ChatUxHooks;
 import com.magiii.televipnext.features.chats.FixStuckMentions;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardConfig;
 import com.magiii.televipnext.features.chats.automation.NotificationGuardHooks;
+import com.magiii.televipnext.features.chats.automation.SpecialContactsStore;
 import com.magiii.televipnext.features.connections.CallPeerInfoHook;
 import com.magiii.televipnext.features.connections.proxy.ProxyScraper;
 import com.magiii.televipnext.features.connections.proxy.ProxyVpnGuard;
@@ -183,7 +184,9 @@ public final class FeatureHookBootstrapper {
         if (PrivacyShieldConfig.isEnabled()) ensureHooked("PrivacyShieldHooks", PrivacyShieldHooks::init);
         if (NotificationGuardConfig.isEnabled()) ensureHooked("NotificationGuardHooks", NotificationGuardHooks::init);
         if (AutoForwardConfig.isEnabled()) ensureHooked("AutoForwardHooks", AutoForwardHooks::init);
-        if (ChatUxConfig.isEnabled()) ensureHooked("ChatUxHooks", ChatUxHooks::init);
+        if (ChatUxConfig.isEnabled() || SpecialContactsStore.getTrackedCount() > 0) {
+            ensureHooked("ChatUxHooks", ChatUxHooks::init);
+        }
         if (ChatUxConfig.isDisablePullToNextTopic()) {
             ensureHooked(Keys.DisableNextChannel, DisableNextChannel::init);
         }

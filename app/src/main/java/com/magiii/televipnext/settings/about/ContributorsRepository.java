@@ -1,12 +1,15 @@
 package com.magiii.televipnext.settings.about;
 
+import android.content.Context;
+import android.content.SharedPreferences;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.magiii.televipnext.BuildConfig;
-import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.utils.HostApplicationContext;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -66,23 +69,53 @@ public final class ContributorsRepository {
             "https://api.github.com/repos/doandat943/TeleVip-Next-LSPosed/contributors?per_page=100";
     private static final String GITHUB_PREFIX = "https://github.com/";
 
+    private static final String CACHE_PREFS_NAME = "televip_contributors_cache";
     private static final String PREF_ETAG = "ContributorsETag";
     private static final String PREF_CACHED_JSON = "ContributorsCachedJson";
     private static final String PREF_LAST_FETCH_MS = "ContributorsLastFetchMs";
+    private static final String PREF_BACKOFF_UNTIL_MS = "ContributorsBackoffUntilMs";
 
     private static final long CACHE_TTL_MS = 6L * 60L * 60L * 1000L;
+    static final long DEFAULT_RATE_LIMIT_COOLDOWN_MS = 15L * 60L * 1000L;
+    static final long MIN_RATE_LIMIT_COOLDOWN_MS = 60_000L;
+    static final long MAX_RATE_LIMIT_COOLDOWN_MS = CACHE_TTL_MS;
 
     private static final CopyOnWriteArrayList<WeakReference<Listener>> LISTENERS =
             new CopyOnWriteArrayList<>();
 
     private static ExecutorService executor;
     private static OkHttpClient client;
+    private static volatile SharedPreferences cachePrefsForTests;
 
     private static volatile List<Contributor> memoryCache = null;
     private static final AtomicBoolean FETCH_RUNNING = new AtomicBoolean(false);
     private static volatile long lastFetchMs = 0L;
+    private static volatile long backoffUntilMs = 0L;
 
     private ContributorsRepository() {}
+
+    static void setCachePrefsForTests(SharedPreferences prefs) {
+        cachePrefsForTests = prefs;
+        memoryCache = null;
+        lastFetchMs = 0L;
+        backoffUntilMs = 0L;
+    }
+
+    private static SharedPreferences getCachePrefs() {
+        SharedPreferences testPrefs = cachePrefsForTests;
+        if (testPrefs != null) {
+            return testPrefs;
+        }
+        Context ctx = HostApplicationContext.peekApplicationContext();
+        if (ctx == null) {
+            return null;
+        }
+        try {
+            return ctx.getSharedPreferences(CACHE_PREFS_NAME, Context.MODE_PRIVATE);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
 
     /** Returns the cached list of contributors synchronously (from memory or persisted JSON). */
     public static List<Contributor> getCached() {
@@ -90,7 +123,8 @@ public final class ContributorsRepository {
         if (cached != null) {
             return cached;
         }
-        String raw = ConfigPreferences.getString(PREF_CACHED_JSON);
+        SharedPreferences prefs = getCachePrefs();
+        String raw = prefs != null ? prefs.getString(PREF_CACHED_JSON, null) : null;
         List<Contributor> parsed = parseContributorsJson(raw);
         if (!parsed.isEmpty()) {
             memoryCache = parsed;
@@ -130,6 +164,10 @@ public final class ContributorsRepository {
     public static void refreshIfNeeded() {
         List<Contributor> cached = getCached();
         long now = System.currentTimeMillis();
+        long effectiveBackoff = resolveBackoffUntilMs();
+        if (effectiveBackoff > now) {
+            return;
+        }
         long effectiveLastFetch = resolveLastFetchMs();
         if (!cached.isEmpty() && effectiveLastFetch > 0L) {
             long elapsed = now - effectiveLastFetch;
@@ -256,9 +294,40 @@ public final class ContributorsRepository {
         return Math.max(1, Math.min(100, rounded));
     }
 
+    static String serializeMinimalCacheJson(List<Contributor> contributors) {
+        if (contributors == null || contributors.isEmpty()) {
+            return "[]";
+        }
+        JsonArray arr = new JsonArray();
+        for (Contributor c : contributors) {
+            if (c == null || isBlank(c.login) || c.contributions <= 0) continue;
+            JsonObject obj = new JsonObject();
+            obj.addProperty("login", c.login);
+            obj.addProperty("html_url", c.url);
+            obj.addProperty("contributions", c.contributions);
+            arr.add(obj);
+        }
+        return arr.toString();
+    }
+
+    static long computeRateLimitCooldownMs(String retryAfterHeader) {
+        if (!isBlank(retryAfterHeader)) {
+            try {
+                long seconds = Long.parseLong(retryAfterHeader.trim());
+                if (seconds > 0L) {
+                    long ms = seconds * 1000L;
+                    return Math.max(MIN_RATE_LIMIT_COOLDOWN_MS, Math.min(MAX_RATE_LIMIT_COOLDOWN_MS, ms));
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return DEFAULT_RATE_LIMIT_COOLDOWN_MS;
+    }
+
     private static void fetchFromGitHub() {
-        String savedEtag = ConfigPreferences.getString(PREF_ETAG);
-        String savedJson = ConfigPreferences.getString(PREF_CACHED_JSON);
+        SharedPreferences prefs = getCachePrefs();
+        String savedEtag = prefs != null ? prefs.getString(PREF_ETAG, null) : null;
+        String savedJson = prefs != null ? prefs.getString(PREF_CACHED_JSON, null) : null;
         boolean hasCache = !isBlank(savedEtag) && !isBlank(savedJson);
 
         Request.Builder rb = new Request.Builder()
@@ -272,6 +341,7 @@ public final class ContributorsRepository {
         try (Response resp = getClient().newCall(rb.build()).execute()) {
             int code = resp.code();
             if (code == 304) {
+                recordBackoffUntil(0L);
                 recordFetchTimestamp(System.currentTimeMillis());
                 return;
             }
@@ -280,13 +350,24 @@ public final class ContributorsRepository {
                 List<Contributor> parsed = parseContributorsJson(body);
                 if (!parsed.isEmpty()) {
                     memoryCache = parsed;
-                    String etag = resp.header("ETag");
-                    if (!isBlank(etag)) {
-                        ConfigPreferences.putString(PREF_ETAG, etag);
+                    String minimalJson = serializeMinimalCacheJson(parsed);
+                    if (prefs != null) {
+                        SharedPreferences.Editor ed = prefs.edit();
+                        String etag = resp.header("ETag");
+                        if (!isBlank(etag)) {
+                            ed.putString(PREF_ETAG, etag);
+                        }
+                        ed.putString(PREF_CACHED_JSON, minimalJson);
+                        ed.putLong(PREF_LAST_FETCH_MS, System.currentTimeMillis());
+                        ed.remove(PREF_BACKOFF_UNTIL_MS);
+                        ed.apply();
                     }
-                    ConfigPreferences.putString(PREF_CACHED_JSON, body);
-                    recordFetchTimestamp(System.currentTimeMillis());
+                    lastFetchMs = System.currentTimeMillis();
+                    backoffUntilMs = 0L;
                 }
+            } else if (code == 403 || code == 429) {
+                long cooldownMs = computeRateLimitCooldownMs(resp.header("Retry-After"));
+                recordBackoffUntil(System.currentTimeMillis() + cooldownMs);
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -296,20 +377,47 @@ public final class ContributorsRepository {
     private static long resolveLastFetchMs() {
         long mem = lastFetchMs;
         if (mem > 0L) return mem;
-        String raw = ConfigPreferences.getString(PREF_LAST_FETCH_MS);
-        if (isBlank(raw)) return 0L;
-        try {
-            long parsed = Long.parseLong(raw.trim());
-            lastFetchMs = parsed;
-            return parsed;
-        } catch (Throwable ignored) {
-            return 0L;
+        SharedPreferences prefs = getCachePrefs();
+        if (prefs == null) return 0L;
+        long stored = prefs.getLong(PREF_LAST_FETCH_MS, 0L);
+        if (stored > 0L) {
+            lastFetchMs = stored;
         }
+        return stored;
     }
 
     private static void recordFetchTimestamp(long ts) {
         lastFetchMs = ts;
-        ConfigPreferences.putString(PREF_LAST_FETCH_MS, String.valueOf(ts));
+        SharedPreferences prefs = getCachePrefs();
+        if (prefs != null) {
+            prefs.edit().putLong(PREF_LAST_FETCH_MS, ts).apply();
+        }
+    }
+
+    private static long resolveBackoffUntilMs() {
+        long mem = backoffUntilMs;
+        if (mem > 0L) return mem;
+        SharedPreferences prefs = getCachePrefs();
+        if (prefs == null) return 0L;
+        long stored = prefs.getLong(PREF_BACKOFF_UNTIL_MS, 0L);
+        if (stored > 0L) {
+            backoffUntilMs = stored;
+        }
+        return stored;
+    }
+
+    private static void recordBackoffUntil(long ts) {
+        backoffUntilMs = ts;
+        SharedPreferences prefs = getCachePrefs();
+        if (prefs != null) {
+            SharedPreferences.Editor ed = prefs.edit();
+            if (ts > 0L) {
+                ed.putLong(PREF_BACKOFF_UNTIL_MS, ts);
+            } else {
+                ed.remove(PREF_BACKOFF_UNTIL_MS);
+            }
+            ed.apply();
+        }
     }
 
     private static void notifyListeners(List<Contributor> contributors, boolean loading) {

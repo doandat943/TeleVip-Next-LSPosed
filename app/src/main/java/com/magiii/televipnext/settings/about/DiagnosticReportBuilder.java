@@ -19,16 +19,29 @@ import com.magiii.televipnext.features.vault.VaultPaths;
 import com.magiii.televipnext.features.connections.DownloadSpeed;
 import com.magiii.televipnext.features.connections.proxy.ProxyScraperConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
+import com.magiii.televipnext.features.ghost.GhostConfig;
+import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.privacy.hidephone.HidePhone;
 import com.magiii.televipnext.features.media.MediaFileSizeConfig;
+import com.magiii.televipnext.features.media.PlaybackConfig;
+import com.magiii.televipnext.features.menus.MenuHubConfig;
 import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.confirm.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.deleted.DeletedMessagesConfig;
 import com.magiii.televipnext.features.messages.forward.CopyAttributionConfig;
+import com.magiii.televipnext.features.messages.menu.MessageMenuConfig;
+import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
+import com.magiii.televipnext.features.chats.ChatUxConfig;
+import com.magiii.televipnext.features.chats.automation.AutoForwardConfig;
+import com.magiii.televipnext.features.chats.automation.AutoReplyConfig;
+import com.magiii.televipnext.features.chats.automation.NotificationGuardConfig;
 import com.magiii.televipnext.features.privacy.links.CleanLinksConfig;
 import com.magiii.televipnext.features.storage.StoragePathConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.ui.chatlist.BottomBarTabsConfig;
+import com.magiii.televipnext.features.ui.chatlist.ChatListUxConfig;
+import com.magiii.televipnext.features.ui.font.CustomFontConfig;
+import com.magiii.televipnext.features.ui.peerbadges.PeerBadgesConfig;
 import com.magiii.televipnext.features.ui.theming.LiquidGlass;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
@@ -54,6 +67,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
 
@@ -67,6 +82,12 @@ public final class DiagnosticReportBuilder {
     public static final String DEFAULT_SUPPORT_BOT = "@televipnext_bot";
     private static final String REPORTS_DIR_NAME = "reports";
     private static final int MAX_CACHED_REPORTS = 5;
+    private static final Pattern PROXY_SCRAPER_LINE_PATTERN =
+            Pattern.compile("(?im)^([^\\n]*ProxyScraper[^\\n]*)$");
+    private static final Pattern AT_HANDLE_PATTERN =
+            Pattern.compile("@[A-Za-z0-9_]{4,}");
+    private static final Pattern PROXY_ENDPOINT_PATTERN =
+            Pattern.compile("(?:\\[[0-9a-fA-F:]+\\]|(?:[A-Za-z0-9-]+\\.)+[A-Za-z]{2,}|(?:\\d{1,3}\\.){3}\\d{1,3}):\\d{1,5}\\b");
 
     public static final class ExportedReport {
         public final Uri contentUri;
@@ -376,11 +397,30 @@ public final class DiagnosticReportBuilder {
                 "$1=[ID]");
         s = s.replaceAll("\\bacc\\d+_-?\\d+_\\d+(?:\\.[A-Za-z0-9]+)?\\b", "[VAULT_FILE]");
         s = s.replaceAll("(?:/storage/emulated/\\d+|/sdcard|/data/(?:user/\\d+|data))/[^\\s,;)}\"']+", "[PATH]");
-        s = s.replaceAll("(?i)(ProxyScraper[^\\n]*?)@[A-Za-z0-9_]{4,}", "$1@[CHANNEL]");
+        s = redactProxyScraperLines(s);
         s = s.replaceAll("(?i)(phone)\\s*[=:]\\s*\\+?\\d[\\d\\s-]{5,}", "$1=[PHONE]");
         s = s.replaceAll("(?i)https?://(?:t|telegram)\\.me/(?:\\+|joinchat/)[A-Za-z0-9_-]+", "https://t.me/[INVITE]");
         s = s.replaceAll("(?<!\\d)\\+\\d{7,15}(?!\\d)", "[PHONE]");
         return s;
+    }
+
+    private static String redactProxyScraperLines(String input) {
+        Matcher lineMatcher = PROXY_SCRAPER_LINE_PATTERN.matcher(input);
+        StringBuffer out = null;
+        while (lineMatcher.find()) {
+            if (out == null) {
+                out = new StringBuffer(input.length());
+            }
+            String line = lineMatcher.group(1);
+            String scrubbed = AT_HANDLE_PATTERN.matcher(line).replaceAll("@[CHANNEL]");
+            scrubbed = PROXY_ENDPOINT_PATTERN.matcher(scrubbed).replaceAll("[PROXY]");
+            lineMatcher.appendReplacement(out, Matcher.quoteReplacement(scrubbed));
+        }
+        if (out == null) {
+            return input;
+        }
+        lineMatcher.appendTail(out);
+        return out.toString();
     }
 
     private static void appendAlignedLine(StringBuilder sb, String label, String value) {
@@ -778,7 +818,7 @@ public final class DiagnosticReportBuilder {
         nativeOut.addAll(nativeSet);
     }
 
-    private static void addComplexFeatureSummary(Set<String> active, ConfigItem item, String key) {
+    public static void addComplexFeatureSummary(Set<String> active, ConfigItem item, String key) {
         try {
             if (Keys.ShowDeletedMessages.equals(key)) {
                 if (ConfigManager.isShowDeletedAnyEnabled()) {
@@ -796,6 +836,7 @@ public final class DiagnosticReportBuilder {
                 int mode = item.getIntValue();
                 if (mode == HidePhone.MODE_HIDE) active.add(key + " (Hide)");
                 else if (mode == HidePhone.MODE_SPOILER) active.add(key + " (Spoiler)");
+                else if (mode == HidePhone.MODE_CUSTOM) active.add(key + " (Custom)");
             } else if (Keys.DownloadSpeed.equals(key)) {
                 int mode = item.getIntValue();
                 if (mode == DownloadSpeed.MODE_FAST) active.add(key + " (Fast)");
@@ -842,12 +883,79 @@ public final class DiagnosticReportBuilder {
             } else if (Keys.CleanTrackingLinks.equals(key)) {
                 CleanLinksConfig.State st = CleanLinksConfig.load();
                 if (st.enabled) {
-                    active.add(key + " (" + st.activeFeatureCount() + "/4)");
+                    active.add(key + " (" + st.activeFeatureCount() + "/" + CleanLinksConfig.TOTAL_FEATURES + ")");
                 }
             } else if (Keys.CustomStoragePath.equals(key)) {
                 StoragePathConfig.State st = StoragePathConfig.load();
                 if (st.enabled) {
                     active.add(key + " (mode=" + st.mediaMode + ",smart=" + st.smartSaveEnabled + ")");
+                }
+            } else if (Keys.GhostOptionsAndExceptions.equals(key)) {
+                GhostConfig.Snapshot gs = GhostConfig.loadSnapshot();
+                int ov = GhostConfig.getTotalOverrideCount();
+                if (gs.masterPaused || gs.markReadAfterSend || gs.markReadOnReaction || ov > 0) {
+                    active.add(key + " (paused=" + gs.masterPaused + ",overrides=" + ov + ")");
+                }
+            } else if (Keys.PrivacyShield.equals(key)) {
+                PrivacyShieldConfig.State st = PrivacyShieldConfig.load();
+                if (st.enabled) {
+                    active.add(key + " (" + st.activeGuardCount() + " guards)");
+                }
+            } else if (Keys.CustomMessageTimeFormat.equals(key)) {
+                MessageTimeConfig.State st = MessageTimeConfig.load();
+                if (st.isEffective()) {
+                    active.add(key + " (pattern=" + st.hasCustomPattern() + ",tz=" + st.hasCustomTimezone() + ")");
+                }
+            } else if (Keys.PlaybackPack.equals(key)) {
+                PlaybackConfig.State st = PlaybackConfig.load();
+                if (st.enabled) {
+                    active.add(key + " (" + st.activeFeatureCount() + " opts)");
+                }
+            } else if (Keys.ChatUxPack.equals(key)) {
+                ChatUxConfig.State st = ChatUxConfig.load();
+                if (st.enabled) {
+                    active.add(key + " (" + st.activeCount() + " opts)");
+                }
+            } else if (Keys.MessageContextMenu.equals(key)) {
+                MenuHubConfig.State hub = MenuHubConfig.load();
+                MessageMenuConfig.State msgMenu = MessageMenuConfig.load();
+                int customCount = MenuHubConfig.countAllCustomizations(hub, msgMenu);
+                boolean customMode = hub != null
+                        && (hub.mainMenuMode != MenuHubConfig.MODE_HUB
+                        || hub.chatMenuMode != MenuHubConfig.MODE_HUB
+                        || hub.messageMenuMode != MenuHubConfig.MODE_HUB);
+                if (customCount > 0 || customMode) {
+                    active.add(key + " (custom=" + customCount + ")");
+                }
+            } else if (Keys.AutoReply.equals(key)) {
+                AutoReplyConfig.State st = AutoReplyConfig.load();
+                if (st.enabled) {
+                    active.add(key + " (privOnly=" + st.privateChatsOnly + ")");
+                }
+            } else if (Keys.AutoForward.equals(key)) {
+                AutoForwardConfig.State st = AutoForwardConfig.load();
+                if (st.enabled) {
+                    active.add(key + " (" + st.activeRuleCount() + " rules)");
+                }
+            } else if (Keys.NotificationGuard.equals(key)) {
+                NotificationGuardConfig.State st = NotificationGuardConfig.load();
+                if (st.enabled) {
+                    active.add(key + " (" + st.activeCount() + " opts)");
+                }
+            } else if (Keys.ChatListUx.equals(key)) {
+                ChatListUxConfig.State st = ChatListUxConfig.load();
+                if (st.enabled) {
+                    active.add(key + " (" + st.activeCount() + " opts)");
+                }
+            } else if (Keys.PeerBadges.equals(key)) {
+                if (PeerBadgesConfig.isEnabled()) {
+                    active.add(key + " (" + PeerBadgesConfig.getEnabledBadgeCount()
+                            + "/" + PeerBadgesConfig.getTotalBadgeCount() + ")");
+                }
+            } else if (Keys.CustomAppFont.equals(key)) {
+                if (CustomFontConfig.isEnabled()) {
+                    CustomFontConfig.State st = CustomFontConfig.load(null);
+                    active.add(key + " (" + st.configuredSlotCount() + " slots)");
                 }
             }
         } catch (Throwable ignored) {}
