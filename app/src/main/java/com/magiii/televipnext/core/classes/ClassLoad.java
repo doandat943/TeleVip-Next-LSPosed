@@ -28,17 +28,9 @@ public class ClassLoad {
     private static volatile ClassLoader primaryLoader;
     private static volatile ConcurrentHashMap<String, Class<?>> primaryCache;
     private static final ConcurrentHashMap<String, TlDiscriminator> DISC_CACHE = new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, Field>> DISC_FIELD_CACHE =
+    private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, Object>> DISC_FIELD_CACHE =
             new ConcurrentHashMap<>();
-    private static final Field MISSING_DISC_FIELD;
-
-    static {
-        Field sentinel = null;
-        try {
-            sentinel = ClassLoad.class.getDeclaredField("cache");
-        } catch (Throwable ignored) {}
-        MISSING_DISC_FIELD = sentinel;
-    }
+    private static final Object MISSING_DISC_FIELD = new Object();
 
     public static List<String> getRuntimeMissesSnapshot() {
         synchronized (RUNTIME_CLASS_MISSES) {
@@ -163,19 +155,19 @@ public class ClassLoad {
     }
 
     private static Field resolveDiscriminatorField(Class<?> cls, String fieldName) {
-        ConcurrentHashMap<String, Field> perClass = DISC_FIELD_CACHE.get(cls);
+        ConcurrentHashMap<String, Object> perClass = DISC_FIELD_CACHE.get(cls);
         if (perClass == null) {
-            ConcurrentHashMap<String, Field> created = new ConcurrentHashMap<>();
-            ConcurrentHashMap<String, Field> prev = DISC_FIELD_CACHE.putIfAbsent(cls, created);
+            ConcurrentHashMap<String, Object> created = new ConcurrentHashMap<>();
+            ConcurrentHashMap<String, Object> prev = DISC_FIELD_CACHE.putIfAbsent(cls, created);
             perClass = prev != null ? prev : created;
         }
-        Field f = perClass.get(fieldName);
-        if (f == null) {
+        Object cached = perClass.get(fieldName);
+        if (cached == null) {
             Field found = ReflectHelper.findFieldIfExists(cls, fieldName);
-            f = found != null ? found : MISSING_DISC_FIELD;
-            perClass.putIfAbsent(fieldName, f);
+            cached = found != null ? found : MISSING_DISC_FIELD;
+            perClass.putIfAbsent(fieldName, cached);
         }
-        return f == MISSING_DISC_FIELD ? null : f;
+        return cached instanceof Field ? (Field) cached : null;
     }
 
     public static boolean matchesTlDiscriminator(Object obj, Class<?> cls, String disc) {

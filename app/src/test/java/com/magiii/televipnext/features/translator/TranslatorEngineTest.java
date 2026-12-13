@@ -253,6 +253,8 @@ public class TranslatorEngineTest {
         google.provider = TranslatorConfig.PROVIDER_GOOGLE;
         google.autoFallback = true;
         assertNull(TranslatorHooks.preparePrivacySafeState(0, secretDialogId, google));
+        assertNull("Unknown dialogId == 0L MUST fail closed when privacy guards are enabled",
+                TranslatorHooks.preparePrivacySafeState(0, 0L, google));
 
         State cloudAiNoFallback = new State();
         cloudAiNoFallback.provider = TranslatorConfig.PROVIDER_OPENAI;

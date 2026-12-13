@@ -21,6 +21,7 @@ import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.ai.actions.AiAction;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
@@ -40,7 +41,6 @@ import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.TelegramDrawableResolver;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.telegram.virtuals.ui.PhotoViewer;
 import com.magiii.televipnext.xposed.XposedCompat;
 
@@ -154,14 +154,6 @@ public final class AiPhotoViewerHooks {
             } catch (Throwable t) {
                 Logger.w("AiPhotoViewerHooks: failed to read dialogId from MessageObject: " + t.getMessage());
             }
-        }
-        if (dialogId == 0L) {
-            try {
-                Object activeChat = AiChatCatchupHooks.getLastActiveChatFragment();
-                if (activeChat != null) {
-                    dialogId = new ChatActivity(activeChat).getDialogId();
-                }
-            } catch (Throwable ignored) {}
         }
 
         boolean hasCandidateImage = rawMsgObj != null || fallbackPath != null;
@@ -493,6 +485,10 @@ public final class AiPhotoViewerHooks {
     private static Object findCurrentMessageObject(Object rawPhotoViewer) {
         Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT, Utils.classLoader, false);
         if (msgObjCls == null) return null;
+        Object mapped = MappedReflect.getObject(rawPhotoViewer, "PhotoViewer", "currentMessageObject");
+        if (mapped != null && msgObjCls.isInstance(mapped)) {
+            return mapped;
+        }
         try {
             // Check named field first, then scan fields of type MessageObject
             for (Class<?> c = rawPhotoViewer.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {

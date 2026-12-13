@@ -33,6 +33,7 @@ final class AiToolLoopExecutor {
             long startNs = System.nanoTime();
             try {
                 AiResolvedModel primary = AiHttpClient.resolveEffectiveModel(request);
+                AiHttpClient.enforceLocalOnly(primary, request);
                 AtomicBoolean emittedAny = new AtomicBoolean(false);
                 try {
                     runToolLoopWithModel(primary, request, tools, executor, handle, listener, emittedAny, startNs, false);
@@ -43,7 +44,7 @@ final class AiToolLoopExecutor {
                             && !emittedAny.get()
                             && AiHttpClient.shouldFailoverToFallbackModel(primaryErr)) {
                         AiResolvedModel fallback = AiConfig.resolveFallbackModel(primary);
-                        if (fallback != null) {
+                        if (AiHttpClient.canFailoverTo(primary, fallback, request)) {
                             runToolLoopWithModel(fallback, request, tools, executor, handle, listener, emittedAny, startNs, true);
                             return;
                         }
@@ -92,7 +93,10 @@ final class AiToolLoopExecutor {
             } catch (AiHttpClient.HttpStatusException hse) {
                 if (hse.statusCode == 400 && round == 0 && AiProtocolCodec.isToolsUnsupportedError(hse.responseBody)) {
                     emittedAny.set(true);
-                    runSinglePrefetchFallback(request, tools.get(0), executor, handle, listener, startNs);
+                    AiResponse plain = AiHttpClient.streamWithModel(resolved, request, handle, listener, startNs);
+                    if (!handle.isCancelled() && listener != null) {
+                        listener.onComplete(usedFallback ? plain.withUsedFallback(true) : plain);
+                    }
                     return;
                 }
                 if (hse.statusCode == 400 && includeOptional
@@ -232,66 +236,6 @@ final class AiToolLoopExecutor {
             if (gc.size() == 0) {
                 body.remove("generationConfig");
             }
-        }
-    }
-
-    private static void runSinglePrefetchFallback(
-            AiRequest originalReq,
-            AiToolDefinition firstTool,
-            AiHttpClient.ToolExecutor executor,
-            AiCallHandle handle,
-            AiStreamListener listener,
-            long startNs) throws IOException {
-        List<AiMessage> msgs = new ArrayList<>(originalReq.messages);
-        if (!msgs.isEmpty()) {
-            AiMessage last = msgs.get(msgs.size() - 1);
-            if (AiMessage.ROLE_USER.equals(last.role) && !last.text.isEmpty()) {
-                String q = last.text.length() > 240 ? last.text.substring(0, 240) : last.text;
-                JsonObject args = new JsonObject();
-                args.addProperty("query", q);
-                String stepId = "step_prefetch";
-                String summary = AiProtocolCodec.summarizeToolArgs(AiHttpClient.GSON.toJson(args));
-                if (listener != null) {
-                    listener.onToolStep(new AiToolStepEvent(
-                            stepId, firstTool.name, summary, AiToolStepEvent.Status.RUNNING, ""));
-                }
-                try {
-                    String out = executor.execute(firstTool.name, AiHttpClient.GSON.toJson(args), handle);
-                    if (handle.isCancelled()) return;
-                    if (listener != null && !handle.isCancelled()) {
-                        listener.onToolStep(new AiToolStepEvent(
-                                stepId, firstTool.name, summary, AiToolStepEvent.Status.DONE, out));
-                    }
-                    if (out != null && !out.isEmpty()) {
-                        String aug = "External tool results (" + firstTool.name + "):\n" + out
-                                + "\n\nUser request:\n" + last.text;
-                        msgs.set(msgs.size() - 1, last.hasImage()
-                                ? AiMessage.userWithImage(aug, last.imageBase64, last.imageMimeType)
-                                : AiMessage.user(aug));
-                    }
-                } catch (Throwable t) {
-                    if (listener != null && !handle.isCancelled()) {
-                        listener.onToolStep(new AiToolStepEvent(
-                                stepId, firstTool.name, summary, AiToolStepEvent.Status.ERROR,
-                                t.getMessage() != null ? t.getMessage() : "Error"));
-                    }
-                }
-            }
-        }
-        AiRequest fallbackReq = AiRequest.builder()
-                .model(originalReq.model)
-                .taskSlot(originalReq.taskSlot)
-                .systemPrompt(originalReq.systemPrompt)
-                .messages(msgs)
-                .temperature(originalReq.temperatureOverride)
-                .reasoning(originalReq.reasoningOverride)
-                .maxTokens(originalReq.maxTokensOverride)
-                .allowFallback(originalReq.allowFallback)
-                .build();
-        AiResolvedModel resolved = AiHttpClient.resolveEffectiveModel(fallbackReq);
-        AiResponse res = AiHttpClient.streamWithModel(resolved, fallbackReq, handle, listener, startNs);
-        if (!handle.isCancelled() && listener != null) {
-            listener.onComplete(res);
         }
     }
 

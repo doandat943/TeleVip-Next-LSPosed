@@ -237,13 +237,15 @@ final class AiResponseSubPages {
 
     static void openProfilePicker(AiResponseSheet.SessionController host) {
         AiModelRef currentRef = host.activeModel != null ? host.activeModel.toRef() : null;
+        boolean localOnly = AiResponseSheet.isDialogLocalOnly(host.spec.account, host.spec.dialogId);
         AiModelPickerPage.push(
                 host.activity, host.sheet, host.p, host.mediumTf, host.rtl,
                 Translator.get(Keys.AiPickModelTitle),
-                currentRef, null, true, picked -> {
+                currentRef, null, true, localOnly, picked -> {
                     if (picked == null || picked.isEmpty()) return;
                     AiResolvedModel resolved = AiConfig.resolveModel(picked);
                     if (resolved == null || !resolved.isReady()) return;
+                    if (localOnly && !resolved.isLocalEndpoint()) return;
                     host.activeModel = resolved;
                     AiConfig.recordRecentModel(picked);
                     host.refreshProfileChip();

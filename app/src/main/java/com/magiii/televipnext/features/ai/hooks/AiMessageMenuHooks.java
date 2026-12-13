@@ -25,6 +25,8 @@ import com.magiii.televipnext.features.ai.context.ChatContextCollector;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiMessage;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
+import com.magiii.televipnext.features.ai.core.AiProvider;
+import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -186,10 +188,31 @@ public final class AiMessageMenuHooks {
         if (rawMsgObj == null) return;
         MessageObject msgObj = new MessageObject(rawMsgObj);
         long did = dialogId != 0L ? dialogId : msgObj.getDialogId();
+        boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, did, true);
+        if (localOnly && !hasAnyLocalReadyModel()) {
+            MainThread.post(() -> {
+                Activity a = Utils.getCurrentActivity();
+                if (a != null && !a.isFinishing()) {
+                    Toast.makeText(a, Translator.get(Keys.AiCatchupPrivacyBlocked), Toast.LENGTH_SHORT).show();
+                }
+            });
+            return;
+        }
         String text = extractMessageText(msgObj);
         boolean hasImage = visionExtractor != null && visionExtractor.hasInspectableImage(rawMsgObj);
         MainThread.post(() -> showActionGateSheet(
                 chatFrag, rawMsgObj, account, did, text != null ? text : "", hasImage));
+    }
+
+    private static boolean hasAnyLocalReadyModel() {
+        AiConfig.State st = AiConfig.getState();
+        if (st == null || st.providers == null) return false;
+        for (AiProvider p : st.providers) {
+            if (p != null && p.enabled && p.isLocalEndpoint() && p.isConnectionReady() && p.hasAnyReadyModel()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // =========================================================================
@@ -445,6 +468,16 @@ public final class AiMessageMenuHooks {
             long filterSenderId,
             AiAction chosen,
             List<AiAction> switchableList) {
+        AiTaskSlot chosenSlot = chosen != null ? chosen.resolveTaskSlot() : AiTaskSlot.DEFAULT_CHAT;
+        AiResolvedModel chosenModel = AiConfig.resolveModel(chosenSlot);
+        if (PrivacyContext.isExternalAiBlockedForModel(account, dialogId, chosenModel, true)) {
+            MainThread.post(() -> {
+                if (activity != null && !activity.isFinishing()) {
+                    Toast.makeText(activity, Translator.get(Keys.AiCatchupPrivacyBlocked), Toast.LENGTH_SHORT).show();
+                }
+            });
+            return;
+        }
 
         final WeakReference<Activity> actRef = new WeakReference<>(activity);
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);

@@ -21,6 +21,7 @@ import android.widget.TextView;
 
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.ai.core.AiHttpClient;
+import com.magiii.televipnext.features.ai.core.AiKeyStore;
 import com.magiii.televipnext.features.ai.core.AiModelEntry;
 import com.magiii.televipnext.features.ai.core.AiProtocol;
 import com.magiii.televipnext.features.ai.core.AiProvider;
@@ -284,8 +285,12 @@ final class AiProvidersTabPage {
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, padH, AndroidHelpers.dp(activity, 10));
         urlEtRef[0] = urlEt;
 
+        final String lockedApiKeys = AiKeyStore.isProtected(draft.apiKeys) ? draft.apiKeys : null;
+        final String lockedHeaders = AiKeyStore.isProtected(draft.extraHeadersJson) ? draft.extraHeadersJson : null;
+
         EditText keysEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, connCard,
-                Translator.get(Keys.AiApiKeysLabel), draft.apiKeys, Translator.get(Keys.AiApiKeysHint),
+                Translator.get(Keys.AiApiKeysLabel), lockedApiKeys != null ? "" : draft.apiKeys,
+                Translator.get(Keys.AiApiKeysHint),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
                 padH, AndroidHelpers.dp(activity, 10));
         keysEt.setMinLines(1);
@@ -322,7 +327,7 @@ final class AiProvidersTabPage {
         connCard.addView(keysVisToggle, kvtLp);
 
         EditText headersEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, connCard,
-                Translator.get(Keys.AiExtraHeadersLabel), draft.extraHeadersJson,
+                Translator.get(Keys.AiExtraHeadersLabel), lockedHeaders != null ? "" : draft.extraHeadersJson,
                 "{\"HTTP-Referer\":\"https://example.com\"}",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, AndroidHelpers.dp(activity, 10));
         headersEt.setMinLines(1);
@@ -435,8 +440,10 @@ final class AiProvidersTabPage {
             out.name = nameEt.getText().toString().trim();
             out.protocol = protoRef[0];
             out.baseUrl = urlEt.getText().toString().trim();
-            out.apiKeys = keysEt.getText().toString().trim();
-            out.extraHeadersJson = headersEt.getText().toString().trim();
+            String enteredKeys = keysEt.getText().toString().trim();
+            out.apiKeys = (enteredKeys.isEmpty() && lockedApiKeys != null) ? lockedApiKeys : enteredKeys;
+            String enteredHeaders = headersEt.getText().toString().trim();
+            out.extraHeadersJson = (enteredHeaders.isEmpty() && lockedHeaders != null) ? lockedHeaders : enteredHeaders;
             out.normalize();
             return out;
         };

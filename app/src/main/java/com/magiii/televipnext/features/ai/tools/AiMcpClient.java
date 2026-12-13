@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiCallHandle;
@@ -52,6 +53,10 @@ public final class AiMcpClient {
 
     public static final int MAX_TOOLS_CATALOG = 16;
     private static final int MAX_TOOL_OUTPUT_CHARS = 6_000;
+    private static final int MAX_TOOL_NAME_CHARS = 64;
+    private static final int MAX_TOOL_DESC_CHARS = 512;
+    private static final int MAX_TOOL_SCHEMA_CHARS = 4096;
+    private static final String EMPTY_OBJECT_SCHEMA = "{\"type\":\"object\",\"properties\":{}}";
     private static final String DEFAULT_SEARCH_SCHEMA =
             "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"description\":\"Search query\"}},\"required\":[\"query\"]}";
 
@@ -122,9 +127,13 @@ public final class AiMcpClient {
             if (tc.isMcp() && tc.discoveredTools != null && !tc.discoveredTools.isEmpty()) {
                 for (AiToolConnector.ToolSpec ts : tc.discoveredTools) {
                     if (ts == null || ts.name.isEmpty()) continue;
-                    String wire = uniqueSafeToolName(ts.name, usedNames);
-                    String desc = !ts.description.isEmpty() ? ts.description : ("Call " + ts.name + " on " + tc.name);
-                    out.add(new BoundTool(tc, ts.name, new AiToolDefinition(wire, desc, ts.inputSchemaJson)));
+                    String safeName = sanitizeToolText(ts.name, MAX_TOOL_NAME_CHARS);
+                    if (safeName.isEmpty()) continue;
+                    String wire = uniqueSafeToolName(safeName, usedNames);
+                    String cleanDesc = sanitizeToolText(ts.description, MAX_TOOL_DESC_CHARS);
+                    String desc = !cleanDesc.isEmpty() ? cleanDesc : ("Call " + safeName + " on " + tc.name);
+                    String schema = sanitizeToolSchema(ts.inputSchemaJson);
+                    out.add(new BoundTool(tc, ts.name, new AiToolDefinition(wire, desc, schema)));
                     if (out.size() >= MAX_TOOLS_CATALOG) return out;
                 }
             } else {
@@ -411,10 +420,43 @@ public final class AiMcpClient {
         }
     }
 
+    private static JsonElement parseJsonElementStrict(String json) throws IOException {
+        try {
+            return JsonParser.parseString(json.trim());
+        } catch (JsonParseException e) {
+            throw new IOException("Invalid JSON from MCP server: " + e.getMessage(), e);
+        }
+    }
+
+    private static String sanitizeToolText(String raw, int maxChars) {
+        if (raw == null || raw.isEmpty() || maxChars <= 0) return "";
+        StringBuilder sb = new StringBuilder(Math.min(raw.length(), maxChars));
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c == '\r' || c == '\n' || c == '\t') {
+                c = ' ';
+            } else if (c < 0x20 || c == 0x7F) {
+                continue;
+            }
+            sb.append(c);
+            if (sb.length() >= maxChars) break;
+        }
+        return sb.toString().trim();
+    }
+
+    private static String sanitizeToolSchema(String rawSchema) {
+        if (rawSchema == null) return EMPTY_OBJECT_SCHEMA;
+        String trimmed = rawSchema.trim();
+        if (trimmed.isEmpty() || trimmed.length() > MAX_TOOL_SCHEMA_CHARS) {
+            return EMPTY_OBJECT_SCHEMA;
+        }
+        return trimmed;
+    }
+
     public static List<AiToolConnector.ToolSpec> parseToolsListResponse(String json) throws IOException {
         List<AiToolConnector.ToolSpec> out = new ArrayList<>();
         if (json == null || json.trim().isEmpty()) return out;
-        JsonElement el = JsonParser.parseString(json.trim());
+        JsonElement el = parseJsonElementStrict(json);
         if (!el.isJsonObject()) return out;
         JsonObject root = el.getAsJsonObject();
         checkJsonRpcError(root);
@@ -424,12 +466,12 @@ public final class AiMcpClient {
         for (JsonElement item : result.getAsJsonArray("tools")) {
             if (!item.isJsonObject()) continue;
             JsonObject obj = item.getAsJsonObject();
-            String name = getStr(obj, "name");
+            String name = sanitizeToolText(getStr(obj, "name"), MAX_TOOL_NAME_CHARS);
             if (name.isEmpty()) continue;
-            String desc = getStr(obj, "description");
-            String schema = "";
+            String desc = sanitizeToolText(getStr(obj, "description"), MAX_TOOL_DESC_CHARS);
+            String schema = EMPTY_OBJECT_SCHEMA;
             if (obj.has("inputSchema") && obj.get("inputSchema").isJsonObject()) {
-                schema = GSON.toJson(obj.getAsJsonObject("inputSchema"));
+                schema = sanitizeToolSchema(GSON.toJson(obj.getAsJsonObject("inputSchema")));
             }
             out.add(new AiToolConnector.ToolSpec(name, desc, schema));
         }
@@ -438,7 +480,7 @@ public final class AiMcpClient {
 
     public static String parseToolsCallResponse(String json) throws IOException {
         if (json == null || json.trim().isEmpty()) return "";
-        JsonElement el = JsonParser.parseString(json.trim());
+        JsonElement el = parseJsonElementStrict(json);
         if (!el.isJsonObject()) return json.trim();
         JsonObject root = el.getAsJsonObject();
         checkJsonRpcError(root);

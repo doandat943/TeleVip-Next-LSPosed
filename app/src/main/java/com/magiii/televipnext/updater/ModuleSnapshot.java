@@ -237,10 +237,6 @@ public final class ModuleSnapshot {
             if (nonEmpty(baseline.pmSourceDir) && !newSourceDir.equals(baseline.pmSourceDir)) {
                 return true;
             }
-            if (baseline.pmLastUpdateTime > 0 && newLastUpdateTime > 0
-                    && newLastUpdateTime != baseline.pmLastUpdateTime) {
-                return true;
-            }
             if (baseline.pmVersionCode > 0 && newVersionCode > 0
                     && newVersionCode != baseline.pmVersionCode) {
                 return true;
@@ -248,6 +244,15 @@ public final class ModuleSnapshot {
             if (nonEmpty(baseline.pmVersionName) && nonEmpty(newVersionName)
                     && !newVersionName.equals(baseline.pmVersionName)) {
                 return true;
+            }
+            if (baseline.moduleFileExists) {
+                if (baseline.moduleFileSize > 0 && newFileSize > 0 && newFileSize != baseline.moduleFileSize) {
+                    return true;
+                }
+                if (baseline.moduleFileLastModified > 0 && newFileMtime > 0
+                        && newFileMtime != baseline.moduleFileLastModified) {
+                    return true;
+                }
             }
             return false;
         }
@@ -273,12 +278,18 @@ public final class ModuleSnapshot {
                 && !newVersionName.equals(baseline.loadedVersionName)) {
             return true;
         }
-        return newLastUpdateTime > 0 && baseline.capturedAtWallMs > 0
-                && newLastUpdateTime > baseline.capturedAtWallMs - 2_000L;
+        return false;
     }
 
     public static boolean isDataAppApkPath(String path) {
-        return nonEmpty(path) && path.startsWith("/data/app/") && path.endsWith(".apk");
+        return nonEmpty(path)
+                && !path.contains("..")
+                && !path.contains("//")
+                && path.indexOf('\0') < 0
+                && path.indexOf('\n') < 0
+                && path.indexOf('\r') < 0
+                && path.startsWith("/data/app/")
+                && path.endsWith(".apk");
     }
 
     private static boolean nonEmpty(String s) {

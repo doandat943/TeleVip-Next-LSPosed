@@ -186,7 +186,7 @@ public final class TranslatorHooks {
                 }
             }
             Object peerObj = MappedReflect.getObject(req, "TL_messages_translateText", "peer");
-            final long directDid = peerObj != null ? extractInputPeerDialogId(peerObj) : 0L;
+            final long directDid = peerObj != null ? GhostPeerResolver.dialogIdFromInputPeer(peerObj, account) : 0L;
             ctx.cancelVoid();
             EXECUTOR.execute(() -> runPlainTranslationBatch(
                     account, directDid, null, directItems, false, snapshotState, reqToLang, delegate));
@@ -199,7 +199,7 @@ public final class TranslatorHooks {
         if (peerObj == null || !(idsObj instanceof List) || ((List<?>) idsObj).isEmpty()) {
             return;
         }
-        final long dialogId = extractInputPeerDialogId(peerObj);
+        final long dialogId = GhostPeerResolver.dialogIdFromInputPeer(peerObj, account);
         if (dialogId == 0L) return;
 
         List<?> rawIds = (List<?>) idsObj;
@@ -320,17 +320,12 @@ public final class TranslatorHooks {
      */
     static State preparePrivacySafeState(int account, long dialogId, State st) {
         if (st == null) return null;
-        long effectiveDid = dialogId;
-        if (effectiveDid == 0L) {
+        if (dialogId == 0L) {
             AiConfig.State aiCfg = AiConfig.getState();
             if (!aiCfg.blockSecretChats && !aiCfg.blockHiddenChats) {
                 return st;
             }
-            effectiveDid = com.magiii.televipnext.features.ai.hooks.AiChatCatchupHooks.getActiveChatDialogId();
-            if (effectiveDid != 0L && !PrivacyContext.isExternalAiBlocked(account, effectiveDid)) {
-                return st;
-            }
-            // Fail closed when indeterminate (effectiveDid == 0L) or blocked: permit ONLY local AI endpoints
+            // Fail closed when indeterminate (dialogId == 0L): permit ONLY local AI endpoints
             if (TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
                 AiResolvedModel active = TranslatorEngine.resolveTranslationAiModel(st);
                 if (active != null && active.isLocalEndpoint()) {
@@ -341,7 +336,7 @@ public final class TranslatorHooks {
             }
             return null;
         }
-        if (!PrivacyContext.isExternalAiBlocked(account, effectiveDid)) {
+        if (!PrivacyContext.isExternalAiBlocked(account, dialogId)) {
             return st;
         }
         if (TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
@@ -375,7 +370,16 @@ public final class TranslatorHooks {
 
         hookTcBool(tcCls, "isChatTranslateEnabled", "isChatTranslateEnabled", unlockHook);
         hookTcBool(tcCls, "isFeatureAvailable0", "isFeatureAvailable", unlockHook);
-        hookTcBool(tcCls, "isFeatureAvailable1", "isFeatureAvailable", unlockHook, long.class);
+        hookTcBool(tcCls, "isFeatureAvailable1", "isFeatureAvailable", new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                if (!isFeatureEnabled()) return;
+                State st = TranslatorConfig.getState();
+                if (st.unlockChatTranslate && !isDialogPrivacyBlockedFromHook(param, st)) {
+                    param.setResult(Boolean.TRUE);
+                }
+            }
+        }, long.class);
 
         hookTcBool(tcCls, "isLanguageRestricted", "isLanguageRestricted", new BaseMethodHook() {
             @Override
@@ -697,7 +701,7 @@ public final class TranslatorHooks {
             RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(direct, richMessageCls);
             if (batch == null) return;
             Object peerObj = MappedReflect.getObject(req, "TL_messages_translateRichMessage", "peer");
-            final long directDid = peerObj != null ? extractInputPeerDialogId(peerObj) : 0L;
+            final long directDid = peerObj != null ? GhostPeerResolver.dialogIdFromInputPeer(peerObj, account) : 0L;
             ctx.cancelVoid();
             EXECUTOR.execute(() -> executeRichBatch(account, directDid, batch, translatedRichCls, snapshotState, reqToLang, delegate));
             return;
@@ -709,7 +713,7 @@ public final class TranslatorHooks {
         if (peerObj == null || !(idsObj instanceof List) || ((List<?>) idsObj).isEmpty()) {
             return;
         }
-        final long dialogId = extractInputPeerDialogId(peerObj);
+        final long dialogId = GhostPeerResolver.dialogIdFromInputPeer(peerObj, account);
         if (dialogId == 0L) return;
 
         List<?> rawIds = (List<?>) idsObj;
@@ -894,20 +898,5 @@ public final class TranslatorHooks {
 
     private static boolean isTranslateRichRequest(Object req) {
         return ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_TRANSLATE_RICH_MESSAGE, "TL_messages_translateRichMessage");
-    }
-
-    private static long extractInputPeerDialogId(Object inputPeer) {
-        if (inputPeer == null) return 0L;
-        long cid = MappedReflect.getLong(inputPeer, "TLRPC$InputPeer", "channel_id", 0L);
-        if (cid != 0L) return -Math.abs(cid);
-        long gid = MappedReflect.getLong(inputPeer, "TLRPC$InputPeer", "chat_id", 0L);
-        if (gid != 0L) return -Math.abs(gid);
-        long uid = MappedReflect.getLong(inputPeer, "TLRPC$InputPeer", "user_id", 0L);
-        if (uid != 0L) return Math.abs(uid);
-        try {
-            UserConfig uc = UserConfig.getUserConfig();
-            if (uc != null) return uc.getClientUserId();
-        } catch (Throwable ignored) {}
-        return 0L;
     }
 }

@@ -368,8 +368,15 @@ public final class DiagnosticReportBuilder {
     public static String redactSensitiveText(String raw) {
         if (raw == null || raw.isEmpty()) return "";
         String s = raw;
-        s = s.replaceAll("(?i)(access_hash|api_hash|api_id|apiKey|bot_token|token|password|secret)\\s*[=:]\\s*[^\\s,;)}\"']+", "$1=[REDACTED]");
-        s = s.replaceAll("(?i)(dialogId|dialog_id|chat_id|channel_id|peer_id|user_id|uid)\\s*[=:]\\s*-?\\d{5,}", "$1=[ID]");
+        s = s.replaceAll(
+                "(?i)(\"?(?:access_hash|accessHash|api_hash|api_id|apiKey|api_key|bot_token|botToken|token|password|passcode|secret|pin)\"?\\s*[=:]\\s*)([\"']?)[^\\s,;)}\"']+\\2",
+                "$1[REDACTED]");
+        s = s.replaceAll(
+                "(?i)(dialogId|dialog_id|chat_id|chatId|channel_id|channelId|peer_id|peerId|user_id|userId|peer|uid)\\s*[=:]\\s*-?\\d{5,}",
+                "$1=[ID]");
+        s = s.replaceAll("\\bacc\\d+_-?\\d+_\\d+(?:\\.[A-Za-z0-9]+)?\\b", "[VAULT_FILE]");
+        s = s.replaceAll("(?:/storage/emulated/\\d+|/sdcard|/data/(?:user/\\d+|data))/[^\\s,;)}\"']+", "[PATH]");
+        s = s.replaceAll("(?i)(ProxyScraper[^\\n]*?)@[A-Za-z0-9_]{4,}", "$1@[CHANNEL]");
         s = s.replaceAll("(?i)(phone)\\s*[=:]\\s*\\+?\\d[\\d\\s-]{5,}", "$1=[PHONE]");
         s = s.replaceAll("(?i)https?://(?:t|telegram)\\.me/(?:\\+|joinchat/)[A-Za-z0-9_-]+", "https://t.me/[INVITE]");
         s = s.replaceAll("(?<!\\d)\\+\\d{7,15}(?!\\d)", "[PHONE]");

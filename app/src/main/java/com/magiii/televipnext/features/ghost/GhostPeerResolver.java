@@ -45,7 +45,9 @@ public final class GhostPeerResolver {
         if (chatId > 0L) return -chatId;
         long userId = MappedReflect.getLong(rawPeer, "TLRPC$InputPeer", "user_id");
         if (userId > 0L) return userId;
-        if (rawPeer.getClass().getSimpleName().contains("Self")) {
+        if (com.magiii.televipnext.core.classes.ClassLoad.isTlInstance(
+                rawPeer, "org.telegram.tgnet.TLRPC$TL_inputPeerSelf", "TL_inputPeerSelf")
+                || rawPeer.getClass().getSimpleName().contains("Self")) {
             return resolveSelfUserId(account);
         }
         return 0L;

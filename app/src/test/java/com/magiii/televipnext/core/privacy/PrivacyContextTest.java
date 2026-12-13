@@ -5,6 +5,7 @@ import com.magiii.televipnext.features.ai.core.AiModelEntry;
 import com.magiii.televipnext.features.ai.core.AiModelRef;
 import com.magiii.televipnext.features.ai.core.AiProtocol;
 import com.magiii.televipnext.features.ai.core.AiProvider;
+import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ghost.GhostPeerResolver;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
@@ -116,6 +117,14 @@ public class PrivacyContextTest {
         assertFalse(PrivacyContext.isExternalAiBlockedForModel(0, SECRET_DIALOG_ID, AiTaskSlot.DEFAULT_CHAT, true));
         assertFalse(PrivacyContext.isExternalAiBlockedForModel(0, HIDDEN_DIALOG_ID, AiTaskSlot.DEFAULT_CHAT, true));
         assertFalse(PrivacyContext.isExternalAiBlockedForModel(0, 0L, AiTaskSlot.DEFAULT_CHAT, true));
+
+        // Concrete-model overload defeats slot/UI model-picker override
+        AiConfig.State localSlotWithGuards = makeAiState(true, true, true);
+        AiConfig.resetForTests(localSlotWithGuards);
+        AiResolvedModel localModel = localSlotWithGuards.resolveModel(AiTaskSlot.DEFAULT_CHAT);
+        AiResolvedModel cloudModel = makeAiState(false, true, true).resolveModel(AiTaskSlot.DEFAULT_CHAT);
+        assertFalse(PrivacyContext.isExternalAiBlockedForModel(0, SECRET_DIALOG_ID, localModel, true));
+        assertTrue(PrivacyContext.isExternalAiBlockedForModel(0, SECRET_DIALOG_ID, cloudModel, true));
     }
 
     @Test

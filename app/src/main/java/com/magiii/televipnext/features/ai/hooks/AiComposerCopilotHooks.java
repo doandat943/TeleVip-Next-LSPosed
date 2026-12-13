@@ -82,7 +82,9 @@ public final class AiComposerCopilotHooks {
             try {
                 Activity act = Utils.getCurrentActivity();
                 File cacheDir = act != null ? act.getCacheDir() : audioFile.getParentFile();
-                AiSttEngine.SttResult res = AiSttEngine.transcribeFile(audioFile, cacheDir, true);
+                boolean localOnly = com.magiii.televipnext.core.privacy.PrivacyContext
+                        .isLocalOnlyRequired(account, dialogId, true);
+                AiSttEngine.SttResult res = AiSttEngine.transcribeFile(audioFile, cacheDir, true, localOnly);
                 if (res != null && !TextUtils.isEmpty(res.transcript)) {
                     AiMessageMenuHooks.insertIntoComposer(null, dialogId, res.transcript);
                     showShortToast(Translator.get(Keys.AiVoiceDictatedReady));

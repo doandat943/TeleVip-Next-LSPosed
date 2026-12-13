@@ -7,9 +7,11 @@ import android.app.PendingIntent;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
 import android.content.res.ColorStateList;
@@ -42,6 +44,7 @@ import java.security.MessageDigest;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -84,6 +87,13 @@ public class UpdateInstallerActivity extends Activity {
     private static final String KEY_PENDING_APK_TS = "pending_apk_ts";
     private static final String ACTION_INSTALL_SESSION_STATUS =
             "com.magiii.televipnext.INSTALL_SESSION_STATUS";
+    private static final String EXTRA_SESSION_NONCE = "session_nonce";
+
+    private static final OkHttpClient DOWNLOAD_HTTP = new OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build();
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private volatile Call activeCall;
@@ -95,7 +105,8 @@ public class UpdateInstallerActivity extends Activity {
     private boolean restoredPendingUnknownPerm = false;
     private boolean installLaunched = false;
     private boolean sessionFallbackUsed = false;
-    private int activeSessionId = -1;
+    private volatile int activeSessionId = -1;
+    private final String sessionCallbackNonce = UUID.randomUUID().toString();
     private String expectedSha256;
     private String msgSignMismatch;
     private String msgAllowUnknown;
@@ -379,23 +390,20 @@ public class UpdateInstallerActivity extends Activity {
     }
 
     private boolean downloadFromUrl(String url, File targetApk, File updatesDir) throws SignatureMismatchException {
+        if (!UpdateVersion.isAllowedDownloadUrl(url)) {
+            return false;
+        }
         File staging = new File(updatesDir, ".tmp-" + targetApk.getName());
         deleteQuietly(staging);
 
         MainThread.post(() -> showProgressDialog(msgDownloading));
-
-        OkHttpClient client = new OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(45, TimeUnit.SECONDS)
-                .followRedirects(true)
-                .build();
 
         Request request = new Request.Builder()
                 .url(url)
                 .header("User-Agent", "TeleVip-Next/" + BuildConfig.VERSION_NAME)
                 .build();
 
-        Call call = client.newCall(request);
+        Call call = DOWNLOAD_HTTP.newCall(request);
         activeCall = call;
         try (Response response = call.execute()) {
             if (!response.isSuccessful()) return false;
@@ -534,6 +542,7 @@ public class UpdateInstallerActivity extends Activity {
 
                 Intent statusIntent = new Intent(this, UpdateInstallerActivity.class);
                 statusIntent.setAction(ACTION_INSTALL_SESSION_STATUS);
+                statusIntent.putExtra(EXTRA_SESSION_NONCE, sessionCallbackNonce);
                 int piFlags = PendingIntent.FLAG_UPDATE_CURRENT
                         | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0);
                 PendingIntent sender = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
@@ -563,7 +572,10 @@ public class UpdateInstallerActivity extends Activity {
             return;
         }
         int receivedSession = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
-        if (activeSessionId >= 0 && receivedSession >= 0 && receivedSession != activeSessionId) {
+        if (activeSessionId < 0
+                || receivedSession != activeSessionId
+                || !sessionCallbackNonce.equals(intent.getStringExtra(EXTRA_SESSION_NONCE))) {
+            finishSilently();
             return;
         }
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
@@ -571,7 +583,7 @@ public class UpdateInstallerActivity extends Activity {
             if (isFinishing() || isDestroyed()) return;
             @SuppressWarnings("deprecation")
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
-            if (confirm != null) {
+            if (isTrustedInstallerConfirmIntent(confirm)) {
                 try {
                     startActivity(confirm);
                     return;
@@ -589,6 +601,19 @@ public class UpdateInstallerActivity extends Activity {
         } else {
             fallbackToActionViewOnce(pendingApkFile);
         }
+    }
+
+    private boolean isTrustedInstallerConfirmIntent(Intent confirm) {
+        if (confirm == null) return false;
+        int grantFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+        if ((confirm.getFlags() & grantFlags) != 0) return false;
+        ResolveInfo ri = getPackageManager().resolveActivity(confirm, PackageManager.MATCH_DEFAULT_ONLY);
+        if (ri == null || ri.activityInfo == null || ri.activityInfo.applicationInfo == null) {
+            return false;
+        }
+        if (getPackageName().equals(ri.activityInfo.packageName)) return false;
+        int flags = ri.activityInfo.applicationInfo.flags;
+        return (flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
     }
 
     private void fallbackToActionViewOnce(File apkFile) {

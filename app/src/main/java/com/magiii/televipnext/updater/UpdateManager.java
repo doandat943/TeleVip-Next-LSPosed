@@ -10,6 +10,8 @@ import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
+import android.content.pm.Signature;
+import android.content.pm.SigningInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.SystemClock;
@@ -42,8 +44,10 @@ import java.io.InputStream;
 import java.lang.ref.WeakReference;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -226,46 +230,57 @@ public final class UpdateManager {
         }
     }
 
+    private enum DownloadResult {
+        SUCCESS,
+        NETWORK_ERROR,
+        VERIFICATION_FAILED
+    }
+
     private static void onModuleUpdatedBroadcast(Context ctx, Intent intent) {
         if (ctx == null || intent == null || !ACTION_MODULE_UPDATED.equals(intent.getAction())) {
             return;
         }
-        try {
-            ensureBaselineCaptured(ctx);
-            String newSourceDir = intent.getStringExtra(EXTRA_MODULE_SOURCE_DIR);
-            if (!ModuleSnapshot.isDataAppApkPath(newSourceDir)) return;
+        final Context appCtx = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+        final String rawSourceDir = intent.getStringExtra(EXTRA_MODULE_SOURCE_DIR);
+        if (!ModuleSnapshot.isDataAppApkPath(rawSourceDir)) return;
 
-            File newApkFile = new File(newSourceDir);
-            if (!newApkFile.isFile()) return;
-            PackageInfo archiveInfo = ctx.getPackageManager().getPackageArchiveInfo(newSourceDir, 0);
-            boolean archiveValid = archiveInfo != null && MODULE_PACKAGE.equals(archiveInfo.packageName);
-            if (!archiveValid) return;
+        EXECUTOR.execute(() -> {
+            try {
+                ensureBaselineCaptured(appCtx);
+                File newApkFile = new File(rawSourceDir).getCanonicalFile();
+                String newSourceDir = newApkFile.getPath();
+                if (!ModuleSnapshot.isDataAppApkPath(newSourceDir) || !newApkFile.isFile()) return;
 
-            long archiveVersionCode = archiveInfo.getLongVersionCode();
-            String archiveVersionName = archiveInfo.versionName;
-            long newLastUpdateTime = intent.getLongExtra(EXTRA_MODULE_LAST_UPDATE_TIME, 0L);
+                PackageManager pm = appCtx.getPackageManager();
+                PackageInfo archiveInfo = pm.getPackageArchiveInfo(newSourceDir, 0);
+                boolean archiveValid = archiveInfo != null && MODULE_PACKAGE.equals(archiveInfo.packageName);
+                if (!archiveValid) return;
+                if (!archiveMatchesLoadedSigningCerts(pm, newSourceDir, startupBaseline)) {
+                    Logger.w("UpdateManager: ignoring module broadcast with mismatched signing certificate");
+                    return;
+                }
 
-            if (!ModuleSnapshot.isVerifiedBroadcastReplacement(
-                    startupBaseline,
-                    newSourceDir,
-                    newLastUpdateTime,
-                    archiveVersionCode,
-                    archiveVersionName,
-                    newApkFile.length(),
-                    newApkFile.lastModified(),
-                    true)) {
-                return;
+                long archiveVersionCode = archiveInfo.getLongVersionCode();
+                String archiveVersionName = archiveInfo.versionName;
+
+                if (!ModuleSnapshot.isVerifiedBroadcastReplacement(
+                        startupBaseline,
+                        newSourceDir,
+                        0L,
+                        archiveVersionCode,
+                        archiveVersionName,
+                        newApkFile.length(),
+                        newApkFile.lastModified(),
+                        true)) {
+                    return;
+                }
+
+                String label = formatDetectedVersionLabel(archiveVersionName);
+                markModuleInstalledNeedsRestart(appCtx, label, "broadcast", true);
+            } catch (Throwable t) {
+                Logger.e(t);
             }
-
-            String displayTag = intent.getStringExtra(EXTRA_MODULE_DISPLAY_TAG);
-            String label = !TextUtils.isEmpty(displayTag)
-                    ? displayTag.trim()
-                    : formatDetectedVersionLabel(archiveVersionName);
-
-            markModuleInstalledNeedsRestart(ctx.getApplicationContext(), label, "broadcast", true);
-        } catch (Throwable t) {
-            Logger.e(t);
-        }
+        });
     }
 
     public static State getState() {
@@ -476,6 +491,14 @@ public final class UpdateManager {
                     return;
                 }
 
+                if (!UpdateVersion.isAllowedDownloadUrl(release.apkUrl)) {
+                    readyApkFile = null;
+                    readyApkAuthority = null;
+                    Logger.w("UpdateManager: blocked non-allowlisted release URL");
+                    updateState(State.IDLE, null);
+                    return;
+                }
+
                 ensureProviderResolved(appCtx);
                 File updateDir = resolveUpdateDir(appCtx);
                 if (!updateDir.exists()) {
@@ -487,10 +510,16 @@ public final class UpdateManager {
                         "TeleVip-Next-" + UpdateVersion.sanitizeVersionToken(release.tag) + ".apk");
 
                 if (!verifyDownloadedApk(targetApk, release.apkSize, release.apkSha256, appCtx)) {
-                    if (cachedProviderAuthority != null && UpdateVersion.isAllowedDownloadUrl(release.apkUrl)) {
+                    if (cachedProviderAuthority != null) {
                         updateState(State.DOWNLOADING, release);
-                        boolean ok = downloadApk(release, targetApk, updateDir, appCtx);
-                        if (!ok) {
+                        DownloadResult dlRes = downloadApk(release, targetApk, updateDir, appCtx);
+                        if (dlRes == DownloadResult.VERIFICATION_FAILED) {
+                            readyApkFile = null;
+                            readyApkAuthority = null;
+                            Logger.w("UpdateManager: downloaded APK failed verification");
+                            updateState(State.IDLE, null);
+                            return;
+                        } else if (dlRes == DownloadResult.NETWORK_ERROR) {
                             readyApkFile = null;
                             readyApkAuthority = null;
                             // Still allow manual/1-tap handoff to UpdateInstallerActivity fallback downloader
@@ -681,7 +710,7 @@ public final class UpdateManager {
         if (d.toLowerCase(Locale.ROOT).startsWith("sha256:")) {
             d = d.substring("sha256:".length()).trim();
         }
-        return d.length() == 64 ? d : null;
+        return d.isEmpty() ? null : d;
     }
 
     private static ReleaseInfo fetchLatestViaHeadRedirect() {
@@ -698,7 +727,10 @@ public final class UpdateManager {
             String tag = location.substring(idx + "/releases/tag/".length()).trim();
             int queryIdx = tag.indexOf('?');
             if (queryIdx >= 0) tag = tag.substring(0, queryIdx);
-            if (tag.isEmpty()) return null;
+            int hashIdx = tag.indexOf('#');
+            if (hashIdx >= 0) tag = tag.substring(0, hashIdx);
+            tag = tag.trim();
+            if (tag.isEmpty() || tag.contains("/") || tag.contains("..")) return null;
 
             ReleaseInfo cached = parseReleaseJson(ConfigPreferences.getString(PREF_CACHED_JSON));
             if (cached != null && tag.equals(cached.tag)) {
@@ -708,6 +740,7 @@ public final class UpdateManager {
             String version = UpdateVersion.normalize(tag);
             String apkName = "TeleVip-Next-" + tag + ".apk";
             String apkUrl = UpdateVersion.ALLOWED_DOWNLOAD_PREFIX + tag + "/" + apkName;
+            if (!UpdateVersion.isAllowedDownloadUrl(apkUrl)) return null;
             return new ReleaseInfo(tag, version, "", apkUrl, apkName, 0L, null, location);
         } catch (Throwable t) {
             Logger.e(t);
@@ -715,7 +748,10 @@ public final class UpdateManager {
         }
     }
 
-    private static boolean downloadApk(ReleaseInfo release, File targetApk, File updateDir, Context appCtx) {
+    private static DownloadResult downloadApk(ReleaseInfo release, File targetApk, File updateDir, Context appCtx) {
+        if (release == null || !UpdateVersion.isAllowedDownloadUrl(release.apkUrl)) {
+            return DownloadResult.VERIFICATION_FAILED;
+        }
         // Keep the .apk suffix on the staging file so PackageManager.getPackageArchiveInfo() works on Android 11+.
         File staging = new File(updateDir, ".tmp-" + targetApk.getName());
         deleteQuietly(staging);
@@ -724,9 +760,9 @@ public final class UpdateManager {
                 .header("User-Agent", "TeleVip-Next/" + BuildConfig.VERSION_NAME)
                 .build();
         try (Response resp = DOWNLOAD_CLIENT.newCall(req).execute()) {
-            if (!resp.isSuccessful()) return false;
+            if (!resp.isSuccessful()) return DownloadResult.NETWORK_ERROR;
             ResponseBody body = resp.body();
-            if (body == null) return false;
+            if (body == null) return DownloadResult.NETWORK_ERROR;
             try (InputStream in = body.byteStream(); FileOutputStream out = new FileOutputStream(staging)) {
                 byte[] buf = new byte[16 * 1024];
                 int read;
@@ -737,17 +773,17 @@ public final class UpdateManager {
             }
             if (!verifyDownloadedApk(staging, release.apkSize, release.apkSha256, appCtx)) {
                 deleteQuietly(staging);
-                return false;
+                return DownloadResult.VERIFICATION_FAILED;
             }
             if (targetApk.exists() && !targetApk.delete()) {
                 deleteQuietly(staging);
-                return false;
+                return DownloadResult.NETWORK_ERROR;
             }
-            return staging.renameTo(targetApk);
+            return staging.renameTo(targetApk) ? DownloadResult.SUCCESS : DownloadResult.NETWORK_ERROR;
         } catch (Throwable t) {
             Logger.e(t);
             deleteQuietly(staging);
-            return false;
+            return DownloadResult.NETWORK_ERROR;
         }
     }
 
@@ -758,25 +794,94 @@ public final class UpdateManager {
         if (expectedSize > 0 && file.length() != expectedSize) {
             return false;
         }
-        if (!TextUtils.isEmpty(expectedSha256) && expectedSha256.length() == 64) {
+        if (expectedSha256 != null && !expectedSha256.trim().isEmpty()) {
+            String trimmedSha = expectedSha256.trim();
+            if (trimmedSha.length() != 64) {
+                return false;
+            }
             String actual = computeSha256(file);
-            if (actual == null || !expectedSha256.equalsIgnoreCase(actual)) {
+            if (actual == null || !trimmedSha.equalsIgnoreCase(actual)) {
                 return false;
             }
         }
         try {
-            PackageInfo archiveInfo = ctx.getPackageManager().getPackageArchiveInfo(file.getAbsolutePath(), 0);
+            PackageManager pm = ctx.getPackageManager();
+            PackageInfo archiveInfo = pm.getPackageArchiveInfo(file.getAbsolutePath(), 0);
             if (archiveInfo == null || !MODULE_PACKAGE.equals(archiveInfo.packageName)) {
                 return false;
             }
-            if (!TextUtils.isEmpty(archiveInfo.versionName)
-                    && !UpdateVersion.isNewer(archiveInfo.versionName, BuildConfig.VERSION_NAME)) {
+            if (TextUtils.isEmpty(archiveInfo.versionName)
+                    || !UpdateVersion.isNewer(archiveInfo.versionName, BuildConfig.VERSION_NAME)) {
                 return false;
             }
-            return true;
+            ensureBaselineCaptured(ctx);
+            return archiveMatchesLoadedSigningCerts(pm, file.getAbsolutePath(), startupBaseline);
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    private static boolean archiveMatchesLoadedSigningCerts(
+            PackageManager pm, String candidateApkPath, ModuleSnapshot baseline) {
+        if (pm == null || TextUtils.isEmpty(candidateApkPath)) return false;
+        try {
+            Set<String> baselineDigests = resolveBaselineCertDigests(pm, baseline);
+            if (baselineDigests.isEmpty()) {
+                return true;
+            }
+            PackageInfo candidateInfo = pm.getPackageArchiveInfo(
+                    candidateApkPath, PackageManager.GET_SIGNING_CERTIFICATES);
+            Set<String> candidateDigests = extractCertDigests(candidateInfo);
+            return !candidateDigests.isEmpty() && baselineDigests.equals(candidateDigests);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static Set<String> resolveBaselineCertDigests(PackageManager pm, ModuleSnapshot baseline) {
+        if (baseline != null) {
+            if (ModuleSnapshot.isDataAppApkPath(baseline.pmSourceDir)) {
+                Set<String> s = extractCertDigests(pm.getPackageArchiveInfo(
+                        baseline.pmSourceDir, PackageManager.GET_SIGNING_CERTIFICATES));
+                if (!s.isEmpty()) return s;
+            }
+            if (ModuleSnapshot.isDataAppApkPath(baseline.modulePath)) {
+                Set<String> s = extractCertDigests(pm.getPackageArchiveInfo(
+                        baseline.modulePath, PackageManager.GET_SIGNING_CERTIFICATES));
+                if (!s.isEmpty()) return s;
+            }
+        }
+        try {
+            PackageInfo installed = pm.getPackageInfo(MODULE_PACKAGE, PackageManager.GET_SIGNING_CERTIFICATES);
+            return extractCertDigests(installed);
+        } catch (Throwable ignored) {
+            return new HashSet<>();
+        }
+    }
+
+    private static Set<String> extractCertDigests(PackageInfo info) {
+        Set<String> out = new HashSet<>();
+        if (info == null) return out;
+        SigningInfo si = info.signingInfo;
+        if (si == null) return out;
+        Signature[] signers = si.hasMultipleSigners()
+                ? si.getApkContentsSigners()
+                : si.getSigningCertificateHistory();
+        if (signers == null) return out;
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            for (Signature sig : signers) {
+                if (sig == null) continue;
+                byte[] digest = md.digest(sig.toByteArray());
+                md.reset();
+                StringBuilder sb = new StringBuilder(digest.length * 2);
+                for (byte b : digest) {
+                    sb.append(String.format(Locale.ROOT, "%02x", b & 0xff));
+                }
+                out.add(sb.toString());
+            }
+        } catch (Throwable ignored) {}
+        return out;
     }
 
     private static synchronized void ensureProviderResolved(Context appCtx) {

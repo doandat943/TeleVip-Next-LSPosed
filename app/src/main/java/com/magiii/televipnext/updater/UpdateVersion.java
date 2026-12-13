@@ -1,5 +1,6 @@
 package com.magiii.televipnext.updater;
 
+import java.net.URI;
 import java.util.Locale;
 
 /**
@@ -49,7 +50,41 @@ public final class UpdateVersion {
     }
 
     public static boolean isAllowedDownloadUrl(String url) {
-        return url != null && url.startsWith(ALLOWED_DOWNLOAD_PREFIX) && url.length() > ALLOWED_DOWNLOAD_PREFIX.length();
+        if (url == null || url.isEmpty()) return false;
+        for (int i = 0; i < url.length(); i++) {
+            char c = url.charAt(i);
+            if (Character.isWhitespace(c) || c == '\\') return false;
+        }
+        if (url.contains("..") || url.contains("%2e") || url.contains("%2E")
+                || url.contains("%2f") || url.contains("%2F")
+                || url.contains("%5c") || url.contains("%5C")
+                || url.contains("?") || url.contains("#")) {
+            return false;
+        }
+        final URI uri;
+        try {
+            uri = URI.create(url);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+        if (!"https".equalsIgnoreCase(uri.getScheme())) return false;
+        if (!"github.com".equalsIgnoreCase(uri.getHost())) return false;
+        if (uri.getPort() != -1) return false;
+        if (uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null) {
+            return false;
+        }
+        String rawPath = uri.getRawPath();
+        String normPath = uri.normalize().getRawPath();
+        if (rawPath == null || normPath == null || !rawPath.equals(normPath)) return false;
+        if (!normPath.startsWith("/doandat943/TeleVip-Next-LSPosed/releases/download/") || normPath.contains("//")) {
+            return false;
+        }
+        String[] segs = normPath.substring(1).split("/", -1);
+        if (segs.length != 6) return false;
+        String tag = segs[4];
+        String filename = segs[5];
+        if (tag.isEmpty() || ".".equals(tag) || "..".equals(tag)) return false;
+        return filename.endsWith(".apk") && filename.length() > 4;
     }
 
     public static String sanitizeVersionToken(String raw) {

@@ -32,25 +32,56 @@ public final class AiKeyStore {
 
     public static String protect(String plaintext) {
         if (plaintext == null || plaintext.isEmpty()) return "";
-        if (plaintext.startsWith(PREFIX)) return plaintext;
+        if (isProtected(plaintext)) return plaintext;
+        Throwable failure = null;
         try {
             SecretKey key = getOrCreateKey();
-            if (key == null) return plaintext;
-            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.ENCRYPT_MODE, key);
-            byte[] iv = cipher.getIV();
-            byte[] ct = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
-            String ivB64 = Base64.encodeToString(iv, Base64.NO_WRAP);
-            String ctB64 = Base64.encodeToString(ct, Base64.NO_WRAP);
-            return PREFIX + ivB64 + ":" + ctB64;
+            if (key != null) {
+                Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+                cipher.init(Cipher.ENCRYPT_MODE, key);
+                byte[] iv = cipher.getIV();
+                byte[] ct = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
+                String ivB64 = Base64.encodeToString(iv, Base64.NO_WRAP);
+                String ctB64 = Base64.encodeToString(ct, Base64.NO_WRAP);
+                return PREFIX + ivB64 + ":" + ctB64;
+            }
         } catch (Throwable t) {
-            Logger.w("AiKeyStore: protect fell back to plaintext (" + t.getClass().getSimpleName() + ")");
+            failure = t;
+        }
+        String errDesc = failure != null ? failure.getClass().getSimpleName() : "missing key";
+        if (!isAndroidRuntime()) {
+            Logger.w("AiKeyStore: protect fell back to plaintext (" + errDesc + ")");
             return plaintext;
         }
+        Logger.w("AiKeyStore: refusing plaintext downgrade (" + errDesc + ")");
+        throw new IllegalStateException("AndroidKeyStore encryption unavailable", failure);
     }
 
     public static boolean isProtected(String value) {
-        return value != null && value.startsWith(PREFIX);
+        if (value == null || !value.startsWith(PREFIX)) return false;
+        String rest = value.substring(PREFIX.length());
+        int colon = rest.indexOf(':');
+        if (colon <= 0 || colon + 1 >= rest.length() || rest.indexOf(':', colon + 1) >= 0) {
+            return false;
+        }
+        return isBase64Segment(rest, 0, colon) && isBase64Segment(rest, colon + 1, rest.length());
+    }
+
+    private static boolean isBase64Segment(String s, int start, int end) {
+        for (int i = start; i < end; i++) {
+            char c = s.charAt(i);
+            boolean ok = (c >= 'A' && c <= 'Z')
+                    || (c >= 'a' && c <= 'z')
+                    || (c >= '0' && c <= '9')
+                    || c == '+' || c == '/' || c == '=' || c == '_' || c == '-';
+            if (!ok) return false;
+        }
+        return true;
+    }
+
+    private static boolean isAndroidRuntime() {
+        String vm = System.getProperty("java.vm.name");
+        return vm != null && vm.toLowerCase(java.util.Locale.ROOT).contains("dalvik");
     }
 
     /**

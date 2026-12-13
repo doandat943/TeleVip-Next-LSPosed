@@ -116,14 +116,22 @@ public class PrivacyShieldTest {
 
     @Test
     public void diagnosticRedactionScrubsSensitiveTokensAndIds() {
-        String raw = "Failed for dialogId=-1001234567890 access_hash=987654321012345 phone=+84901234567 "
-                + "invite https://t.me/+AbCdEf12345 apiKey=sk-secret999 v13.4.6";
+        String raw = "Failed for dialogId=-1001234567890 peer=-10099887766 access_hash=987654321012345 phone=+84901234567 "
+                + "invite https://t.me/+AbCdEf12345 apiKey=sk-secret999 {\"token\": \"quotedTok\", \"api_key\":\"quotedKey\"} "
+                + "vault=acc0_-100123456_789.jpg path=/storage/emulated/0/Download/secret_chat.pdf "
+                + "ProxyScraper failed for @my_private_proxy v13.4.6";
         String redacted = DiagnosticReportBuilder.redactSensitiveText(raw);
         assertFalse(redacted.contains("1234567890"));
+        assertFalse(redacted.contains("99887766"));
         assertFalse(redacted.contains("987654321012345"));
         assertFalse(redacted.contains("84901234567"));
         assertFalse(redacted.contains("AbCdEf12345"));
         assertFalse(redacted.contains("sk-secret999"));
+        assertFalse(redacted.contains("quotedTok"));
+        assertFalse(redacted.contains("quotedKey"));
+        assertFalse(redacted.contains("acc0_-100123456_789"));
+        assertFalse(redacted.contains("secret_chat.pdf"));
+        assertFalse(redacted.contains("my_private_proxy"));
         assertTrue(redacted.contains("v13.4.6"));
     }
 

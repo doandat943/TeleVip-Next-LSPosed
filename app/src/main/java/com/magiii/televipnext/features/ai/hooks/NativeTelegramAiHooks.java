@@ -2,6 +2,7 @@ package com.magiii.televipnext.features.ai.hooks;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiConfig;
@@ -9,14 +10,16 @@ import com.magiii.televipnext.features.ai.core.AiHttpClient;
 import com.magiii.televipnext.features.ai.core.AiRequest;
 import com.magiii.televipnext.features.ai.core.AiResponse;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
+import com.magiii.televipnext.features.ghost.GhostPeerResolver;
 import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
-import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteCursor;
-import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteDatabase;
 import com.magiii.televipnext.telegram.virtuals.messenger.DispatchQueue;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteCursor;
+import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteDatabase;
 import com.magiii.televipnext.telegram.virtuals.tgnet.NativeByteBuffer;
 import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
@@ -214,11 +217,12 @@ public final class NativeTelegramAiHooks {
         final int msgId = MappedReflect.getInt(req, "TL_messages_summarizeText", "id");
         final String toLang = MappedReflect.getString(req, "TL_messages_summarizeText", "to_lang");
         final String tone = MappedReflect.getString(req, "TL_messages_summarizeText", "tone");
-        final long dialogId = extractInputPeerDialogId(peer);
+        final long dialogId = extractInputPeerDialogId(peer, account);
+        final boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, dialogId, true);
 
         EXECUTOR.execute(() -> {
             try {
-                if (com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlockedForModel(
+                if (PrivacyContext.isExternalAiBlockedForModel(
                         account, dialogId, AiTaskSlot.DEEP_SUMMARY, true)) {
                     Logger.w("NativeTelegramAiHooks: summarizeText blocked by AI privacy guard dialogId=" + dialogId);
                     invokeDelegate(delegate, null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
@@ -232,6 +236,7 @@ public final class NativeTelegramAiHooks {
                 }
                 AiRequest aiReq = AiRequest.builder()
                         .taskSlot(AiTaskSlot.DEEP_SUMMARY)
+                        .localOnly(localOnly)
                         .systemPrompt(buildSummarizeSystemPrompt(toLang, tone))
                         .userText(AiActionRegistry.wrapUntrustedData(msgText))
                         .build();
@@ -260,10 +265,11 @@ public final class NativeTelegramAiHooks {
         final Object rawTone = MappedReflect.getObject(req, "TL_messages_composeMessageWithAI", "tone");
         final String tone = extractToneDescriptor(rawTone);
         final long activeDialogId = resolveActiveChatDialogId();
+        final boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, activeDialogId, true);
 
         EXECUTOR.execute(() -> {
             try {
-                if (com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlockedForModel(
+                if (PrivacyContext.isExternalAiBlockedForModel(
                         account, activeDialogId, AiTaskSlot.DEFAULT_CHAT, true)) {
                     Logger.w("NativeTelegramAiHooks: composeMessageWithAI blocked by AI privacy guard dialogId=" + activeDialogId);
                     invokeDelegate(delegate, null, buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
@@ -276,6 +282,7 @@ public final class NativeTelegramAiHooks {
                 }
                 AiRequest aiReq = AiRequest.builder()
                         .taskSlot(AiTaskSlot.DEFAULT_CHAT)
+                        .localOnly(localOnly)
                         .systemPrompt(buildComposeSystemPrompt(proofread, emojify, toLang, tone))
                         .userText(AiActionRegistry.wrapUntrustedData(sourceText))
                         .build();
@@ -449,14 +456,11 @@ public final class NativeTelegramAiHooks {
     }
 
     public static long extractInputPeerDialogId(Object inputPeer) {
-        if (inputPeer == null) return 0L;
-        long cid = MappedReflect.getLong(inputPeer, "TLRPC$InputPeer", "channel_id", 0L);
-        if (cid != 0L) return -Math.abs(cid);
-        long gid = MappedReflect.getLong(inputPeer, "TLRPC$InputPeer", "chat_id", 0L);
-        if (gid != 0L) return -Math.abs(gid);
-        long uid = MappedReflect.getLong(inputPeer, "TLRPC$InputPeer", "user_id", 0L);
-        if (uid != 0L) return Math.abs(uid);
-        return 0L;
+        return extractInputPeerDialogId(inputPeer, UserConfig.getSelectedAccount());
+    }
+
+    public static long extractInputPeerDialogId(Object inputPeer, int account) {
+        return GhostPeerResolver.dialogIdFromInputPeer(inputPeer, account);
     }
 
 }

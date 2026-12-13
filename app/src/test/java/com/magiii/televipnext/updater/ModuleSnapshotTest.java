@@ -121,5 +121,19 @@ public class ModuleSnapshotTest {
         // New /data/app/.../base.apk path with valid com.magiii.televipnext archive accepted (adb install -r!)
         assertTrue(ModuleSnapshot.isVerifiedBroadcastReplacement(
                 baseline, NEW_APK, 20_000L, 21, "1.5.1", 6_510_000L, 20_000L, true));
+
+        // Traversal path & unchanged APK with spoofed broadcast timestamp rejected
+        assertFalse(ModuleSnapshot.isDataAppApkPath("/data/app/../../sdcard/evil.apk"));
+        assertFalse(ModuleSnapshot.isVerifiedBroadcastReplacement(
+                baseline, "/data/app/../../sdcard/evil.apk", 99_999L, 21, "1.5.1", 6_500_000L, 1_000L, true));
+        assertFalse(ModuleSnapshot.isVerifiedBroadcastReplacement(
+                baseline, OLD_APK, 99_999L, 21, "1.5.1", 6_500_000L, 1_000L, true));
+
+        ModuleSnapshot pmVisibleBaseline = new ModuleSnapshot(
+                true, 21, "1.5.1", 1_000L, OLD_APK,
+                OLD_APK, true, 6_500_000L, 1_000L,
+                21, "1.5.1", 10_000L);
+        assertFalse(ModuleSnapshot.isVerifiedBroadcastReplacement(
+                pmVisibleBaseline, OLD_APK, 99_999L, 21, "1.5.1", 6_500_000L, 1_000L, true));
     }
 }

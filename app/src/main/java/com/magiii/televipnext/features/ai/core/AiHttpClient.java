@@ -54,22 +54,25 @@ public final class AiHttpClient {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(45, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)
-            .followRedirects(true)
+            .followRedirects(false)
+            .followSslRedirects(false)
             .build();
 
     static final OkHttpClient STREAM_HTTP = new OkHttpClient.Builder()
             .connectTimeout(25, TimeUnit.SECONDS)
             .readTimeout(300, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
-            .callTimeout(0, TimeUnit.MILLISECONDS)
-            .followRedirects(true)
+            .callTimeout(10, TimeUnit.MINUTES)
+            .followRedirects(false)
+            .followSslRedirects(false)
             .build();
 
     private static final OkHttpClient AUDIO_HTTP = new OkHttpClient.Builder()
             .connectTimeout(25, TimeUnit.SECONDS)
             .readTimeout(180, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
-            .followRedirects(true)
+            .followRedirects(false)
+            .followSslRedirects(false)
             .build();
 
     static final ExecutorService STREAM_EXECUTOR = Executors.newCachedThreadPool(r -> {
@@ -201,9 +204,23 @@ public final class AiHttpClient {
         return execute(request, null);
     }
 
+    static void enforceLocalOnly(AiResolvedModel resolved, AiRequest request) throws IOException {
+        if (request != null && request.localOnly && (resolved == null || !resolved.isLocalEndpoint())) {
+            throw new IOException("Blocked by AI privacy guard: local endpoint required");
+        }
+    }
+
+    static boolean canFailoverTo(AiResolvedModel primary, AiResolvedModel fallback, AiRequest request) {
+        if (fallback == null) return false;
+        boolean mustStayLocal = (request != null && request.localOnly)
+                || (primary != null && primary.isLocalEndpoint());
+        return !mustStayLocal || fallback.isLocalEndpoint();
+    }
+
     public static AiResponse execute(AiRequest request, AiCallHandle handle) throws IOException {
         long startNs = System.nanoTime();
         AiResolvedModel primary = resolveEffectiveModel(request);
+        enforceLocalOnly(primary, request);
         try {
             return executeWithModel(primary, request, handle, startNs);
         } catch (IOException primaryErr) {
@@ -211,7 +228,7 @@ public final class AiHttpClient {
                     && (handle == null || !handle.isCancelled())
                     && shouldFailoverToFallbackModel(primaryErr)) {
                 AiResolvedModel fallback = AiConfig.resolveFallbackModel(primary);
-                if (fallback != null) {
+                if (canFailoverTo(primary, fallback, request)) {
                     AiResponse fbRes = executeWithModel(fallback, request, handle, startNs);
                     return fbRes.withUsedFallback(true);
                 }
@@ -282,6 +299,7 @@ public final class AiHttpClient {
             long startNs = System.nanoTime();
             try {
                 AiResolvedModel primary = resolveEffectiveModel(request);
+                enforceLocalOnly(primary, request);
                 AtomicBoolean emittedAny = new AtomicBoolean(false);
                 AiStreamListener trackingListener = new AiStreamListener() {
                     @Override
@@ -319,7 +337,7 @@ public final class AiHttpClient {
                             && !emittedAny.get()
                             && shouldFailoverToFallbackModel(primaryErr)) {
                         AiResolvedModel fallback = AiConfig.resolveFallbackModel(primary);
-                        if (fallback != null) {
+                        if (canFailoverTo(primary, fallback, request)) {
                             AiResponse fbRes = streamWithModel(
                                     fallback, request, handle, trackingListener, startNs);
                             if (!handle.isCancelled() && listener != null) {

@@ -63,6 +63,21 @@ public final class AiModelPickerPage {
             String clearOptionLabel,
             boolean readyOnly,
             Consumer<AiModelRef> onSelected) {
+        push(activity, sheet, p, mediumTf, rtl, title, currentSelected, clearOptionLabel, readyOnly, false, onSelected);
+    }
+
+    public static void push(
+            Activity activity,
+            UiBottomSheet sheet,
+            UiDesign.Palette p,
+            Typeface mediumTf,
+            boolean rtl,
+            String title,
+            AiModelRef currentSelected,
+            String clearOptionLabel,
+            boolean readyOnly,
+            boolean localOnly,
+            Consumer<AiModelRef> onSelected) {
         final Runnable[] pendingRenderRef = new Runnable[1];
 
         LinearLayout page = sheet.pushPage(
@@ -147,6 +162,15 @@ public final class AiModelPickerPage {
             // 2. Recent MRU section (when search is empty)
             if (q.isEmpty()) {
                 List<AiResolvedModel> recents = state.listRecentReadyModels();
+                if (localOnly && !recents.isEmpty()) {
+                    List<AiResolvedModel> filteredRecents = new ArrayList<>();
+                    for (AiResolvedModel rm : recents) {
+                        if (rm != null && rm.isLocalEndpoint()) {
+                            filteredRecents.add(rm);
+                        }
+                    }
+                    recents = filteredRecents;
+                }
                 if (!recents.isEmpty()) {
                     LinearLayout recCard = UiSheetComponents.createCard(activity, p);
                     recCard.addView(buildGroupHeader(
@@ -172,6 +196,7 @@ public final class AiModelPickerPage {
             for (AiProvider prov : state.providers) {
                 if (prov == null || !prov.enabled) continue;
                 if (readyOnly && !prov.isConnectionReady()) continue;
+                if (localOnly && !prov.isLocalEndpoint()) continue;
                 List<AiModelEntry> enabledModels = prov.getEnabledModels();
                 if (enabledModels.isEmpty()) continue;
                 hasAnyAvailableModel = true;

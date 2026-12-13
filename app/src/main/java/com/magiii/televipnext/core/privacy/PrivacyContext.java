@@ -61,31 +61,30 @@ public final class PrivacyContext {
         return st.blockHiddenChats && isHiddenDialog(account, dialogId);
     }
 
+    public static boolean isLocalOnlyRequired(int account, long dialogId, boolean failClosedOnUnknownDialog) {
+        AiConfig.State st = AiConfig.getState();
+        if (dialogId != 0L) {
+            return isExternalAiBlocked(account, dialogId);
+        }
+        return failClosedOnUnknownDialog && st != null && (st.blockSecretChats || st.blockHiddenChats);
+    }
+
     /**
      * Fails closed when {@code dialogId} is blocked or unresolvable (if {@code failClosedOnUnknownDialog}
      * is {@code true} and privacy guards are active), permitting ONLY verified local LAN/loopback models.
      */
     public static boolean isExternalAiBlockedForModel(
-            int account, long dialogId, AiTaskSlot slot, boolean failClosedOnUnknownDialog) {
-        AiConfig.State st = AiConfig.getState();
-        if (dialogId != 0L) {
-            if (!isExternalAiBlocked(account, dialogId)) {
-                return false;
-            }
-            return !isResolvedModelLocal(st, slot);
-        }
-        if (!failClosedOnUnknownDialog) {
+            int account, long dialogId, AiResolvedModel concreteModel, boolean failClosedOnUnknownDialog) {
+        if (!isLocalOnlyRequired(account, dialogId, failClosedOnUnknownDialog)) {
             return false;
         }
-        if (!st.blockSecretChats && !st.blockHiddenChats) {
-            return false;
-        }
-        return !isResolvedModelLocal(st, slot);
+        return concreteModel == null || !concreteModel.isLocalEndpoint();
     }
 
-    private static boolean isResolvedModelLocal(AiConfig.State st, AiTaskSlot slot) {
-        if (st == null || slot == null) return false;
-        AiResolvedModel model = st.resolveModel(slot);
-        return model != null && model.isLocalEndpoint();
+    public static boolean isExternalAiBlockedForModel(
+            int account, long dialogId, AiTaskSlot slot, boolean failClosedOnUnknownDialog) {
+        AiConfig.State st = AiConfig.getState();
+        AiResolvedModel model = (st != null && slot != null) ? st.resolveModel(slot) : null;
+        return isExternalAiBlockedForModel(account, dialogId, model, failClosedOnUnknownDialog);
     }
 }

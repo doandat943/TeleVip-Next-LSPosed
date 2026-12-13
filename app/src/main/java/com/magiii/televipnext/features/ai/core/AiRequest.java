@@ -18,6 +18,7 @@ public final class AiRequest {
     public final Integer maxTokensOverride;
     public final boolean quickTimeout;
     public final boolean allowFallback;
+    public final boolean localOnly;
 
     private AiRequest(Builder b) {
         this.model = b.model != null ? b.model.copy() : null;
@@ -29,6 +30,7 @@ public final class AiRequest {
         this.maxTokensOverride = b.maxTokensOverride;
         this.quickTimeout = b.quickTimeout;
         this.allowFallback = b.allowFallback;
+        this.localOnly = b.localOnly;
     }
 
     public static Builder builder() {
@@ -45,6 +47,7 @@ public final class AiRequest {
         private Integer maxTokensOverride;
         private boolean quickTimeout = false;
         private boolean allowFallback = true;
+        private boolean localOnly = false;
 
         public Builder model(AiResolvedModel model) {
             this.model = model;
@@ -99,6 +102,11 @@ public final class AiRequest {
 
         public Builder allowFallback(boolean allow) {
             this.allowFallback = allow;
+            return this;
+        }
+
+        public Builder localOnly(boolean localOnly) {
+            this.localOnly = localOnly;
             return this;
         }
 

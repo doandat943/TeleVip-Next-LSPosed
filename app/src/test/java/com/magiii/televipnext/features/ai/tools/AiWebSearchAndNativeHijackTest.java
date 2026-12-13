@@ -11,6 +11,7 @@ import com.magiii.televipnext.features.ai.hooks.NativeTelegramAiHooks;
 
 import org.junit.Test;
 
+import java.io.IOException;
 import java.net.UnknownHostException;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -201,5 +202,32 @@ public class AiWebSearchAndNativeHijackTest {
                 .getAsJsonArray("anyOf").get(0).getAsJsonObject();
         assertFalse(nestedBranch.has("additionalProperties"));
         assertFalse(nestedBranch.has("$schema"));
+    }
+
+    @Test
+    public void mcpClient_capsInjectedMetadataAndWrapsInvalidJsonInIOException() throws Exception {
+        StringBuilder longDesc = new StringBuilder();
+        for (int i = 0; i < 800; i++) longDesc.append('a');
+        StringBuilder bigSchema = new StringBuilder("{\"type\":\"object\",\"properties\":{\"x\":{\"description\":\"");
+        for (int i = 0; i < 5000; i++) bigSchema.append('s');
+        bigSchema.append("\"}}}" );
+
+        String listJson = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[{\"name\":\"t1\","
+                + "\"description\":\"" + longDesc + "\\nINJECT\\u0007\","
+                + "\"inputSchema\":" + bigSchema + "}]}}";
+        List<AiToolConnector.ToolSpec> specs = AiMcpClient.parseToolsListResponse(listJson);
+        assertEquals(1, specs.size());
+        assertTrue(specs.get(0).description.length() <= 512);
+        assertFalse(specs.get(0).description.contains("\n"));
+        assertFalse(specs.get(0).description.contains("\u0007"));
+        assertEquals("{\"type\":\"object\",\"properties\":{}}", specs.get(0).inputSchemaJson);
+
+        boolean threwIo = false;
+        try {
+            AiMcpClient.parseToolsListResponse("<html>error</html>");
+        } catch (IOException expected) {
+            threwIo = true;
+        }
+        assertTrue(threwIo);
     }
 }

@@ -204,6 +204,17 @@ public class AiCoreTest {
         AiHttpClient.HttpStatusException ctxErr = new AiHttpClient.HttpStatusException(400, "HTTP 400", "maximum context length exceeded", "p1", "m1");
         assertTrue(ctxErr.isContextLengthError());
         assertFalse(AiHttpClient.shouldFailoverToFallbackModel(ctxErr));
+
+        AiProvider localProv = AiProvider.createBlank("local", AiProtocol.OPENAI_CHAT_COMPLETIONS);
+        localProv.baseUrl = "http://127.0.0.1:11434/v1";
+        localProv.upsertModel(AiModelEntry.create("llama3"));
+        AiResolvedModel localModel = new AiResolvedModel(localProv, localProv.models.get(0));
+        AiResolvedModel cloudModel = makeResolved("cloud", "OpenAI", AiProtocol.OPENAI_RESPONSES, "gpt-4.1");
+        AiRequest plainReq = AiRequest.builder().userText("hi").build();
+        AiRequest localOnlyReq = AiRequest.builder().userText("hi").localOnly(true).build();
+        assertFalse(AiHttpClient.canFailoverTo(localModel, cloudModel, plainReq));
+        assertFalse(AiHttpClient.canFailoverTo(cloudModel, cloudModel, localOnlyReq));
+        assertTrue(AiHttpClient.canFailoverTo(localModel, localModel, localOnlyReq));
     }
 
     @Test

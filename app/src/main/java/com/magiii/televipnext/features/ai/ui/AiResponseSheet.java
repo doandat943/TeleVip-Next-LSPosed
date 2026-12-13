@@ -102,8 +102,7 @@ public final class AiResponseSheet {
         return th != null && th.isAvailable();
     }
 
-    private static boolean isDialogPrivacyBlocked(int specAccount, long dialogId, AiTaskSlot slot) {
-        if (dialogId == 0L) return false;
+    private static int resolvePrivacyAccount(int specAccount) {
         int account = specAccount;
         if (account < 0) {
             try {
@@ -112,21 +111,21 @@ public final class AiResponseSheet {
                 account = 0;
             }
         }
+        return account;
+    }
+
+    static boolean isDialogLocalOnly(int specAccount, long dialogId) {
         return com.magiii.televipnext.core.privacy.PrivacyContext
-                .isExternalAiBlockedForModel(account, dialogId, slot, false);
+                .isLocalOnlyRequired(resolvePrivacyAccount(specAccount), dialogId, true);
+    }
+
+    private static boolean isModelPrivacyBlocked(int specAccount, long dialogId, AiResolvedModel concreteModel) {
+        return com.magiii.televipnext.core.privacy.PrivacyContext
+                .isExternalAiBlockedForModel(resolvePrivacyAccount(specAccount), dialogId, concreteModel, true);
     }
 
     private static boolean isToolsPrivacyBlocked(int specAccount, long dialogId) {
-        if (dialogId == 0L) return false;
-        int account = specAccount;
-        if (account < 0) {
-            try {
-                account = UserConfig.getSelectedAccount();
-            } catch (Throwable ignored) {
-                account = 0;
-            }
-        }
-        return com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlocked(account, dialogId);
+        return isDialogLocalOnly(specAccount, dialogId);
     }
 
     /**
@@ -336,7 +335,10 @@ public final class AiResponseSheet {
         if (spec == null) return;
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
-        if (isDialogPrivacyBlocked(spec.account, spec.dialogId, spec.taskSlot)) {
+        AiResolvedModel launchModel = spec.initialModel != null
+                ? spec.initialModel
+                : AiConfig.resolveModel(spec.taskSlot);
+        if (isModelPrivacyBlocked(spec.account, spec.dialogId, launchModel)) {
             Toast.makeText(activity, Translator.get(Keys.AiCatchupPrivacyBlocked), Toast.LENGTH_SHORT).show();
             return;
         }
@@ -597,7 +599,11 @@ public final class AiResponseSheet {
 
         private void switchAction(ActionOption opt) {
             if (opt == null) return;
-            if (isDialogPrivacyBlocked(spec.account, spec.dialogId, opt.taskSlot)) {
+            AiResolvedModel slotModel = AiConfig.resolveModel(opt.taskSlot);
+            boolean localOnly = isDialogLocalOnly(spec.account, spec.dialogId);
+            AiResolvedModel candidateModel = (slotModel != null && slotModel.isReady()) ? slotModel : activeModel;
+            if (isModelPrivacyBlocked(spec.account, spec.dialogId, candidateModel)
+                    || (localOnly && candidateModel != null && !candidateModel.isLocalEndpoint())) {
                 cancelActiveStream();
                 showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
                 return;
@@ -606,8 +612,7 @@ public final class AiResponseSheet {
             activeActionId = opt.id;
             activeSystemPrompt = opt.systemPrompt;
             activeSlot = opt.taskSlot;
-            AiResolvedModel slotModel = AiConfig.resolveModel(activeSlot);
-            if (slotModel != null && slotModel.isReady()) {
+            if (slotModel != null && slotModel.isReady() && (!localOnly || slotModel.isLocalEndpoint())) {
                 activeModel = slotModel;
                 refreshProfileChip();
             }
@@ -857,14 +862,13 @@ public final class AiResponseSheet {
             String q = followUpEt.getText() != null ? followUpEt.getText().toString().trim() : "";
             if (q.isEmpty()) return;
 
-            if (isDialogPrivacyBlocked(spec.account, spec.dialogId, activeSlot)) {
-                showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
-                return;
-            }
-
             if (activeModel == null || !activeModel.isReady()) {
                 activeModel = AiConfig.resolveModel(activeSlot);
                 refreshProfileChip();
+            }
+            if (isModelPrivacyBlocked(spec.account, spec.dialogId, activeModel)) {
+                showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
+                return;
             }
             if (activeModel == null || !activeModel.isReady()) {
                 showToast(Translator.get(Keys.AiNotConfiguredTitle), true);
@@ -1010,13 +1014,18 @@ public final class AiResponseSheet {
 
         void switchModelAndRetryTurn(int assistantIndex) {
             AiModelRef currentRef = activeModel != null ? activeModel.toRef() : null;
+            boolean localOnly = isDialogLocalOnly(spec.account, spec.dialogId);
             AiModelPickerPage.push(
                     activity, sheet, p, mediumTf, rtl,
                     Translator.get(Keys.AiTryAnotherModel),
-                    currentRef, null, true, picked -> {
+                    currentRef, null, true, localOnly, picked -> {
                         if (picked == null || picked.isEmpty()) return;
                         AiResolvedModel resolved = AiConfig.resolveModel(picked);
                         if (resolved == null || !resolved.isReady()) return;
+                        if (localOnly && !resolved.isLocalEndpoint()) {
+                            showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
+                            return;
+                        }
                         activeModel = resolved;
                         AiConfig.recordRecentModel(picked);
                         refreshProfileChip();
@@ -1050,14 +1059,18 @@ public final class AiResponseSheet {
 
         void streamForCurrentHistory() {
             cancelActiveStream();
-            if (isDialogPrivacyBlocked(spec.account, spec.dialogId, activeSlot)) {
+            if (activeModel == null || !activeModel.isReady()) {
+                if (isDialogLocalOnly(spec.account, spec.dialogId)) {
+                    showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
+                    return;
+                }
+                renderNotConfiguredCard();
+                return;
+            }
+            if (isModelPrivacyBlocked(spec.account, spec.dialogId, activeModel)) {
                 webSearchEnabled = false;
                 syncInlineControlChips();
                 showToast(Translator.get(Keys.AiCatchupPrivacyBlocked), true);
-                return;
-            }
-            if (activeModel == null || !activeModel.isReady()) {
-                renderNotConfiguredCard();
                 return;
             }
 
@@ -1091,9 +1104,10 @@ public final class AiResponseSheet {
             activeTimerRunnable = timerRef[0];
             main.postDelayed(timerRef[0], 200L);
 
+            final boolean localOnly = isDialogLocalOnly(spec.account, spec.dialogId);
             Runnable launchHttp = () -> {
                 if (dismissed.get() || streamGen.get() != gen) return;
-                if (isDialogPrivacyBlocked(spec.account, spec.dialogId, activeSlot)) {
+                if (isModelPrivacyBlocked(spec.account, spec.dialogId, chosenModel)) {
                     stopElapsedTimer();
                     streaming = false;
                     activeHandle = null;
@@ -1110,6 +1124,7 @@ public final class AiResponseSheet {
                         .reasoning(sessionReasoningOverride)
                         .temperature(sessionTemperatureOverride)
                         .maxTokens(sessionMaxTokensOverride)
+                        .localOnly(localOnly)
                         .build();
 
                 final StringBuilder textBuf = new StringBuilder();

@@ -109,11 +109,12 @@ public final class AiVoiceSttHooks {
     private static void handleNativeTranscribeRequest(Object req, Object delegate, int account) {
         final Object peer = MappedReflect.getObject(req, "TL_messages_transcribeAudio", "peer");
         final int msgId = MappedReflect.getInt(req, "TL_messages_transcribeAudio", "msg_id");
-        final long dialogId = NativeTelegramAiHooks.extractInputPeerDialogId(peer);
+        final long dialogId = NativeTelegramAiHooks.extractInputPeerDialogId(peer, account);
+        final boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, dialogId, true);
 
         EXECUTOR.execute(() -> {
             try {
-                if (com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlockedForModel(
+                if (PrivacyContext.isExternalAiBlockedForModel(
                         account, dialogId, AiTaskSlot.AUDIO_STT, true)) {
                     NativeTelegramAiHooks.invokeDelegate(delegate, null,
                             NativeTelegramAiHooks.buildTlError(403, "TELEVIP_AI_PRIVACY_BLOCKED"));
@@ -129,7 +130,7 @@ public final class AiVoiceSttHooks {
 
                 Activity act = Utils.getCurrentActivity();
                 File cacheDir = act != null ? act.getCacheDir() : mediaFile.getParentFile();
-                AiSttEngine.SttResult res = AiSttEngine.transcribeFile(mediaFile, cacheDir, true);
+                AiSttEngine.SttResult res = AiSttEngine.transcribeFile(mediaFile, cacheDir, true, localOnly);
 
                 Object resp = createTranscribedAudioResponse(res.transcript);
                 if (resp != null) {
@@ -196,6 +197,7 @@ public final class AiVoiceSttHooks {
 
         final WeakReference<Activity> actRef = new WeakReference<>(act);
         final WeakReference<Object> chatRef = new WeakReference<>(chatFrag);
+        final boolean localOnly = PrivacyContext.isLocalOnlyRequired(account, dialogId, true);
         Toast.makeText(act, Translator.get(Keys.AiVoiceTranscribingToast), Toast.LENGTH_SHORT).show();
         EXECUTOR.execute(() -> {
             try {
@@ -216,7 +218,7 @@ public final class AiVoiceSttHooks {
 
                 Activity curAct = actRef.get();
                 File cacheDir = curAct != null ? curAct.getCacheDir() : mediaFile.getParentFile();
-                AiSttEngine.SttResult res = AiSttEngine.transcribeFile(mediaFile, cacheDir, true);
+                AiSttEngine.SttResult res = AiSttEngine.transcribeFile(mediaFile, cacheDir, true, localOnly);
 
                 if (TextUtils.isEmpty(res.transcript)) {
                     MainThread.post(() -> {

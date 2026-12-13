@@ -144,6 +144,8 @@ public class AiOpenAiChatAndKeyStoreTest {
     public void aiKeyStoreHandlesPlaintextStrictFailClosedAndPreservationOnJvm() {
         assertFalse(AiKeyStore.isProtected(null));
         assertFalse(AiKeyStore.isProtected("sk-plain"));
+        assertFalse(AiKeyStore.isProtected("enc:v1:abc:def\nsk-new"));
+        assertFalse(AiKeyStore.isProtected("enc:v1:abc:def:extra"));
         assertTrue(AiKeyStore.isProtected("enc:v1:abc:def"));
 
         assertEquals("", AiKeyStore.protect(null));
@@ -151,6 +153,7 @@ public class AiOpenAiChatAndKeyStoreTest {
         assertEquals("enc:v1:abc:def", AiKeyStore.protect("enc:v1:abc:def"));
         // On JVM without AndroidKeyStore, protect falls back cleanly without losing plaintext
         assertEquals("sk-test-1234", AiKeyStore.protect("sk-test-1234"));
+        assertEquals("enc:v1:abc:def\nsk-new", AiKeyStore.protect("enc:v1:abc:def\nsk-new"));
 
         assertEquals("", AiKeyStore.unprotectStrict(null));
         assertEquals("", AiKeyStore.unprotectStrict(""));
