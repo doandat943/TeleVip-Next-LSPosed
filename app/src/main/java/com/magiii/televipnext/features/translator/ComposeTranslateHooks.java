@@ -27,6 +27,9 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.xposed.BaseMethodHook;
+import com.magiii.televipnext.features.translator.TranslationEntityCodec.DecodedText;
+import com.magiii.televipnext.features.translator.TranslationEntityCodec.EncodedText;
+import com.magiii.televipnext.features.translator.TranslationEntityCodec.EntitySpan;
 import com.magiii.televipnext.features.translator.TranslatorConfig.State;
 import com.magiii.televipnext.features.translator.TranslatorEngine.TranslationResponse;
 import com.magiii.televipnext.xposed.HMethod;
@@ -42,14 +45,17 @@ import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -90,13 +96,17 @@ public final class ComposeTranslateHooks {
 
     private static volatile boolean initialized = false;
 
-    private static final Map<Long, WeakReference<Object>> ACTIVE_CHAT_FRAGMENTS = new ConcurrentHashMap<>();
+    private static String dialogKey(int account, long dialogId) {
+        return account + ":" + dialogId;
+    }
+
+    private static final Map<String, WeakReference<Object>> ACTIVE_CHAT_FRAGMENTS = new ConcurrentHashMap<>();
     private static final Set<Object> BYPASS_PARAMS = Collections.newSetFromMap(new IdentityHashMap<>());
-    /** Anti-double-translate guard (dialogId -> last translated text inserted into composer). */
-    private static final Map<Long, String> LAST_TRANSLATED_DRAFT = Collections.synchronizedMap(
-            new LinkedHashMap<Long, String>(32, 0.75f, true) {
+    /** Anti-double-translate guard (account:dialogId -> last translated text inserted into composer). */
+    private static final Map<String, String> LAST_TRANSLATED_DRAFT = Collections.synchronizedMap(
+            new LinkedHashMap<String, String>(32, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(Map.Entry<Long, String> eldest) {
+                protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
                     return size() > 64;
                 }
             });
@@ -113,11 +123,11 @@ public final class ComposeTranslateHooks {
         }
     }
 
-    /** Bounded per-dialog 1-tap undo buffer (dialogId -> original & translated draft). */
-    private static final Map<Long, DraftUndoEntry> LAST_DRAFT_UNDO = Collections.synchronizedMap(
-            new LinkedHashMap<Long, DraftUndoEntry>(16, 0.75f, true) {
+    /** Bounded per-dialog 1-tap undo buffer (account:dialogId -> original & translated draft). */
+    private static final Map<String, DraftUndoEntry> LAST_DRAFT_UNDO = Collections.synchronizedMap(
+            new LinkedHashMap<String, DraftUndoEntry>(16, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(Map.Entry<Long, DraftUndoEntry> eldest) {
+                protected boolean removeEldestEntry(Map.Entry<String, DraftUndoEntry> eldest) {
                     return size() > 32;
                 }
             });
@@ -141,8 +151,18 @@ public final class ComposeTranslateHooks {
                 && currentText.equals(entry.translated);
     }
 
+    static boolean shouldApplyAsyncDraft(
+            String expectedOriginal, String currentDraft, boolean allowEmptyAfterSend) {
+        if (expectedOriginal == null) return false;
+        String cur = currentDraft != null ? currentDraft : "";
+        if (cur.isEmpty()) {
+            return allowEmptyAfterSend;
+        }
+        return cur.equals(expectedOriginal);
+    }
+
     private static final Object CFG_LOCK = new Object();
-    private static volatile Map<Long, ChatOutgoingConfig> outgoingConfigs;
+    private static volatile Map<String, ChatOutgoingConfig> outgoingConfigs;
 
     public static final class ChatOutgoingConfig {
         public boolean auto;
@@ -181,12 +201,12 @@ public final class ComposeTranslateHooks {
     // Per-chat outgoing translate config persistence
     // -------------------------------------------------------------------------
 
-    private static Map<Long, ChatOutgoingConfig> loadConfigs() {
-        Map<Long, ChatOutgoingConfig> map = outgoingConfigs;
+    private static Map<String, ChatOutgoingConfig> loadConfigs() {
+        Map<String, ChatOutgoingConfig> map = outgoingConfigs;
         if (map != null) return map;
         synchronized (CFG_LOCK) {
             if (outgoingConfigs != null) return outgoingConfigs;
-            LinkedHashMap<Long, ChatOutgoingConfig> loaded = new LinkedHashMap<>();
+            LinkedHashMap<String, ChatOutgoingConfig> loaded = new LinkedHashMap<>();
             try {
                 if (ConfigPreferences.isInitialized()) {
                     String raw = ConfigPreferences.getString(Keys.TranslatorOutgoingData);
@@ -195,13 +215,14 @@ public final class ComposeTranslateHooks {
                         if (el.isJsonObject()) {
                             for (Map.Entry<String, JsonElement> e : el.getAsJsonObject().entrySet()) {
                                 try {
-                                    long did = Long.parseLong(e.getKey());
+                                    String rawKey = e.getKey();
+                                    if (!isValidOutgoingKey(rawKey)) continue;
                                     if (e.getValue().isJsonObject()) {
                                         JsonObject obj = e.getValue().getAsJsonObject();
                                         boolean auto = obj.has("auto") && obj.get("auto").getAsBoolean();
                                         String lang = obj.has("lang") && obj.get("lang").isJsonPrimitive()
                                                 ? obj.get("lang").getAsString() : "";
-                                        loaded.put(did, new ChatOutgoingConfig(auto, lang));
+                                        loaded.put(rawKey, new ChatOutgoingConfig(auto, lang));
                                     }
                                 } catch (Throwable ignored) {}
                             }
@@ -214,25 +235,55 @@ public final class ComposeTranslateHooks {
         }
     }
 
+    private static boolean isValidOutgoingKey(String rawKey) {
+        if (rawKey == null || rawKey.isEmpty()) return false;
+        int colon = rawKey.indexOf(':');
+        try {
+            if (colon < 0) {
+                Long.parseLong(rawKey);
+                return true;
+            }
+            Integer.parseInt(rawKey.substring(0, colon));
+            Long.parseLong(rawKey.substring(colon + 1));
+            return true;
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
+    }
+
     public static ChatOutgoingConfig getChatConfig(long dialogId) {
+        return getChatConfig(UserConfig.getSelectedAccount(), dialogId);
+    }
+
+    public static ChatOutgoingConfig getChatConfig(int account, long dialogId) {
         synchronized (CFG_LOCK) {
-            ChatOutgoingConfig c = loadConfigs().get(dialogId);
+            Map<String, ChatOutgoingConfig> map = loadConfigs();
+            ChatOutgoingConfig c = map.get(dialogKey(account, dialogId));
+            if (c == null) {
+                c = map.get(String.valueOf(dialogId));
+            }
             if (c != null) return new ChatOutgoingConfig(c.auto, c.lang);
             return new ChatOutgoingConfig(false, "");
         }
     }
 
     public static void setChatConfig(long dialogId, boolean auto, String lang) {
+        setChatConfig(UserConfig.getSelectedAccount(), dialogId, auto, lang);
+    }
+
+    public static void setChatConfig(int account, long dialogId, boolean auto, String lang) {
         if (dialogId == 0L) return;
         String cleanLang = lang != null ? lang.trim() : "";
+        String key = dialogKey(account, dialogId);
         synchronized (CFG_LOCK) {
-            Map<Long, ChatOutgoingConfig> map = loadConfigs();
+            Map<String, ChatOutgoingConfig> map = loadConfigs();
+            map.remove(String.valueOf(dialogId));
             if (!auto && cleanLang.isEmpty()) {
-                map.remove(dialogId);
+                map.remove(key);
             } else {
-                map.put(dialogId, new ChatOutgoingConfig(auto, cleanLang));
+                map.put(key, new ChatOutgoingConfig(auto, cleanLang));
                 while (map.size() > MAX_CHATS_STORED) {
-                    Long first = map.keySet().iterator().next();
+                    String first = map.keySet().iterator().next();
                     map.remove(first);
                 }
             }
@@ -244,8 +295,8 @@ public final class ComposeTranslateHooks {
         }
     }
 
-    private static String resolveEffectiveOutgoingLang(long dialogId) {
-        ChatOutgoingConfig c = getChatConfig(dialogId);
+    private static String resolveEffectiveOutgoingLang(int account, long dialogId) {
+        ChatOutgoingConfig c = getChatConfig(account, dialogId);
         if (c.lang != null && !c.lang.isEmpty()) return c.lang;
         String globalOverride = TranslatorConfig.getState().targetLangOverride;
         if (globalOverride != null && !globalOverride.trim().isEmpty()) return globalOverride.trim();
@@ -254,14 +305,14 @@ public final class ComposeTranslateHooks {
 
     public static boolean isTranslateDraftAvailable(int account, long dialogId) {
         if (!isActive() || dialogId == 0L) return false;
-        return TranslatorHooks.preparePrivacySafeState(account, dialogId, TranslatorConfig.getMutableCopy()) != null;
+        return TranslatorHooks.preparePrivacySafeState(account, dialogId, TranslatorConfig.getState()) != null;
     }
 
     public static void openOutgoingTranslateForChat(Object chatFrag, int account, long dialogId) {
         if (!isTranslateDraftAvailable(account, dialogId)) return;
         if (chatFrag != null) {
             pruneDeadChatFragments();
-            ACTIVE_CHAT_FRAGMENTS.put(dialogId, new WeakReference<>(chatFrag));
+            ACTIVE_CHAT_FRAGMENTS.put(dialogKey(account, dialogId), new WeakReference<>(chatFrag));
         }
         postMain(() -> showOutgoingTranslateSheet(chatFrag, account, dialogId));
     }
@@ -285,14 +336,14 @@ public final class ComposeTranslateHooks {
                     ChatActivity chat = new ChatActivity(param.thisObject);
                     long dialogId = chat.getDialogId();
                     if (dialogId == 0L) return;
+                    int account = chat.getCurrentAccount();
                     pruneDeadChatFragments();
-                    ACTIVE_CHAT_FRAGMENTS.put(dialogId, new WeakReference<>(param.thisObject));
+                    ACTIVE_CHAT_FRAGMENTS.put(dialogKey(account, dialogId), new WeakReference<>(param.thisObject));
 
                     if (!isActive() && !(TranslatorHooks.isFeatureEnabled() && TranslatorConfig.getState().showComposeTranslateButton)) {
                         return;
                     }
-                    int account = chat.getCurrentAccount();
-                    if (TranslatorHooks.preparePrivacySafeState(account, dialogId, TranslatorConfig.getMutableCopy()) == null) {
+                    if (TranslatorHooks.preparePrivacySafeState(account, dialogId, TranslatorConfig.getState()) == null) {
                         return;
                     }
 
@@ -328,7 +379,8 @@ public final class ComposeTranslateHooks {
                 long peer = MappedReflect.getLong(paramsObj, "SendMessageParams", "peer", 0L);
                 if (peer == 0L) return;
 
-                ChatOutgoingConfig chatCfg = getChatConfig(peer);
+                final int account = ctx.account;
+                ChatOutgoingConfig chatCfg = getChatConfig(account, peer);
                 if (!chatCfg.auto) return;
 
                 // Only intercept pure outgoing text (skip edits, retries, and media attachments)
@@ -345,17 +397,17 @@ public final class ComposeTranslateHooks {
                 String text = (String) rawMsg;
                 if (text.trim().isEmpty() || TranslatorEngine.shouldSkipTranslation(text)) return;
 
+                final String dKey = dialogKey(account, peer);
                 // Anti-double-translate guard (if user already reviewed this exact translated text)
-                String prevTranslated = LAST_TRANSLATED_DRAFT.get(peer);
+                String prevTranslated = LAST_TRANSLATED_DRAFT.get(dKey);
                 if (prevTranslated != null && prevTranslated.equals(text)) {
-                    LAST_TRANSLATED_DRAFT.remove(peer);
-                    LAST_DRAFT_UNDO.remove(peer);
-                    postMain(() -> refreshComposerBadgeForDialog(peer));
+                    LAST_TRANSLATED_DRAFT.remove(dKey);
+                    LAST_DRAFT_UNDO.remove(dKey);
+                    postMain(() -> refreshComposerBadgeForDialog(account, peer));
                     return;
                 }
 
-                final int account = ctx.account;
-                final String targetLang = resolveEffectiveOutgoingLang(peer);
+                final String targetLang = resolveEffectiveOutgoingLang(account, peer);
                 final State rawState = TranslatorConfig.getMutableCopy();
                 // Force requested outgoing language rather than incoming targetLangOverride
                 rawState.targetLangOverride = targetLang;
@@ -365,6 +417,13 @@ public final class ComposeTranslateHooks {
                     return;
                 }
 
+                final List<EntitySpan> sourceSpans = TranslatorHooks.extractEntitySpans(
+                        MappedReflect.getObject(paramsObj, "SendMessageParams", "entities"));
+                final EncodedText encoded = !sourceSpans.isEmpty()
+                        ? TranslationEntityCodec.encode(text, sourceSpans)
+                        : null;
+                final String inputForTranslator = encoded != null ? encoded.markedText : text;
+
                 final Object helperInstance = ctx.helper;
                 final boolean reviewFirst = effectiveState.translateBeforeSendReview;
 
@@ -372,32 +431,59 @@ public final class ComposeTranslateHooks {
 
                 EXECUTOR.execute(() -> {
                     try {
-                        TranslationResponse res = TranslatorEngine.translateSingle(effectiveState, text, targetLang);
-                        String translated = res.texts != null && !res.texts.isEmpty() ? res.texts.get(0) : "";
-                        if (translated == null || translated.trim().isEmpty()) {
+                        TranslationResponse res = TranslatorEngine.translateSingle(effectiveState, inputForTranslator, targetLang);
+                        String rawTranslated = res.texts != null && !res.texts.isEmpty() ? res.texts.get(0) : "";
+                        if (rawTranslated == null || rawTranslated.trim().isEmpty()) {
                             showShortToast("Translation returned empty text; message not sent");
                             return;
                         }
+                        final String translated;
+                        final ArrayList<Object> remappedEntities;
+                        if (encoded != null) {
+                            DecodedText decoded = TranslationEntityCodec.decode(rawTranslated, encoded.indexedSpans, text);
+                            translated = decoded.plainText;
+                            if (translated == null || translated.trim().isEmpty()) {
+                                showShortToast("Translation returned empty text; message not sent");
+                                return;
+                            }
+                            ArrayList<Object> entCopies = new ArrayList<>(decoded.spans.size());
+                            for (EntitySpan sp : decoded.spans) {
+                                Object cloned = TranslatorHooks.cloneEntityWithRange(sp);
+                                if (cloned != null) {
+                                    entCopies.add(cloned);
+                                }
+                            }
+                            remappedEntities = entCopies;
+                        } else {
+                            translated = rawTranslated;
+                            remappedEntities = null;
+                        }
+
                         if (reviewFirst) {
                             postMain(() -> {
-                                EditText editText = findComposerEditText(peer);
-                                if (editText != null) {
-                                    LAST_TRANSLATED_DRAFT.put(peer, translated);
-                                    LAST_DRAFT_UNDO.put(peer, new DraftUndoEntry(text, translated, targetLang));
+                                EditText editText = findComposerEditText(account, peer);
+                                if (editText != null && editText.isAttachedToWindow()) {
+                                    Editable curEd = editText.getText();
+                                    String curDraft = curEd != null ? curEd.toString() : "";
+                                    if (!shouldApplyAsyncDraft(text, curDraft, true)) {
+                                        return;
+                                    }
+                                    LAST_TRANSLATED_DRAFT.put(dKey, translated);
+                                    LAST_DRAFT_UNDO.put(dKey, new DraftUndoEntry(text, translated, targetLang));
                                     setComposerTextClamped(editText, translated);
-                                    refreshComposerBadgeForDialog(peer);
+                                    refreshComposerBadgeForDialog(account, peer);
                                     showShortToast(String.format(
                                             Locale.getDefault(),
                                             Translator.get(Keys.TranslatorBeforeSendToast),
                                             targetLang.toUpperCase(Locale.US)));
                                 } else {
                                     // Composer unavailable -> dispatch translated directly
-                                    MappedReflect.setObject(paramsObj, "SendMessageParams", "message", translated);
+                                    applyTranslatedToParams(paramsObj, translated, remappedEntities, !sourceSpans.isEmpty());
                                     dispatchOriginal(helperInstance, paramsObj);
                                 }
                             });
                         } else {
-                            MappedReflect.setObject(paramsObj, "SendMessageParams", "message", translated);
+                            applyTranslatedToParams(paramsObj, translated, remappedEntities, !sourceSpans.isEmpty());
                             dispatchOriginal(helperInstance, paramsObj);
                         }
                     } catch (Throwable err) {
@@ -411,18 +497,34 @@ public final class ComposeTranslateHooks {
         });
     }
 
+    private static void applyTranslatedToParams(
+            Object paramsObj, String translated, ArrayList<Object> remappedEntities, boolean hadSourceEntities) {
+        MappedReflect.setObject(paramsObj, "SendMessageParams", "message", translated);
+        if (hadSourceEntities || remappedEntities != null) {
+            MappedReflect.setObject(
+                    paramsObj,
+                    "SendMessageParams",
+                    "entities",
+                    remappedEntities != null ? remappedEntities : new ArrayList<>());
+        }
+    }
+
     private static void dispatchOriginal(Object helperInstance, Object paramsObj) {
         Method m = SendMessagePipeline.getTargetMethod();
         if (m == null || helperInstance == null || paramsObj == null) return;
         postMain(() -> {
+            synchronized (BYPASS_PARAMS) {
+                BYPASS_PARAMS.add(paramsObj);
+            }
             try {
-                synchronized (BYPASS_PARAMS) {
-                    BYPASS_PARAMS.add(paramsObj);
-                }
                 m.setAccessible(true);
                 m.invoke(helperInstance, paramsObj);
             } catch (Throwable t) {
                 Logger.e(t);
+            } finally {
+                synchronized (BYPASS_PARAMS) {
+                    BYPASS_PARAMS.remove(paramsObj);
+                }
             }
         });
     }
@@ -442,9 +544,9 @@ public final class ComposeTranslateHooks {
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.TranslatorBeforeSend), 0.78f, 600);
 
-            ChatOutgoingConfig current = getChatConfig(dialogId);
+            ChatOutgoingConfig current = getChatConfig(account, dialogId);
             final boolean[] autoRef = new boolean[]{current.auto};
-            final String[] langRef = new String[]{resolveEffectiveOutgoingLang(dialogId)};
+            final String[] langRef = new String[]{resolveEffectiveOutgoingLang(account, dialogId)};
 
             // 1. One-tap Translate Current Draft card
             LinearLayout draftCard = UiSheetComponents.createCard(activity, p);
@@ -453,7 +555,7 @@ public final class ComposeTranslateHooks {
                     Color.rgb(14, 165, 233), UiVectorIcons.ICON_MESSAGES));
 
             EditText initialEt = findComposerEditTextForFragment(chatFrag);
-            if (initialEt == null) initialEt = findComposerEditText(dialogId);
+            if (initialEt == null) initialEt = findComposerEditText(account, dialogId);
             Editable initialEditable = initialEt != null ? initialEt.getText() : null;
             String initialDraft = initialEditable != null ? initialEditable.toString() : "";
             final int[] capturedRange = initialEt != null
@@ -468,7 +570,7 @@ public final class ComposeTranslateHooks {
                     Translator.get(draftActionKey) + " (" + langRef[0].toUpperCase(Locale.US) + ")",
                     p.accentBlue, true, () -> {
                         EditText et = findComposerEditTextForFragment(chatFrag);
-                        if (et == null) et = findComposerEditText(dialogId);
+                        if (et == null) et = findComposerEditText(account, dialogId);
                         Editable editable = et != null ? et.getText() : null;
                         String draft = editable != null ? editable.toString() : "";
                         if (draft.trim().isEmpty()) {
@@ -479,19 +581,19 @@ public final class ComposeTranslateHooks {
                                 capturedRange, sheet::dismiss, null);
                     });
 
+            final String dKey = dialogKey(account, dialogId);
             EditText sheetEt = initialEt;
-            Editable sheetEditable = initialEditable;
             String sheetDraft = initialDraft;
-            DraftUndoEntry sheetUndo = LAST_DRAFT_UNDO.get(dialogId);
+            DraftUndoEntry sheetUndo = LAST_DRAFT_UNDO.get(dKey);
             if (sheetEt != null && isUndoMatchingDraft(sheetUndo, sheetDraft)) {
                 final EditText undoEt = sheetEt;
                 UiSheetComponents.addActionRow(activity, p, mediumTf, rtl, draftCard,
                         Translator.get(Keys.TranslatorBeforeSendUndo),
                         p.tokens.accentText, true, () -> {
-                            LAST_DRAFT_UNDO.remove(dialogId);
-                            LAST_TRANSLATED_DRAFT.remove(dialogId);
+                            LAST_DRAFT_UNDO.remove(dKey);
+                            LAST_TRANSLATED_DRAFT.remove(dKey);
                             setComposerTextClamped(undoEt, sheetUndo.original);
-                            refreshComposerBadgeForDialog(dialogId);
+                            refreshComposerBadgeForDialog(account, dialogId);
                             showShortToast(Translator.get(Keys.TranslatorBeforeSendRestored));
                             sheet.dismiss();
                         });
@@ -502,7 +604,12 @@ public final class ComposeTranslateHooks {
                     () -> autoRef[0],
                     val -> {
                         autoRef[0] = val;
-                        setChatConfig(dialogId, autoRef[0], langRef[0]);
+                        setChatConfig(account, dialogId, autoRef[0], langRef[0]);
+                        if (val && !TranslatorConfig.getState().translateBeforeSend) {
+                            State nextSt = TranslatorConfig.getMutableCopy();
+                            nextSt.translateBeforeSend = true;
+                            TranslatorConfig.saveState(nextSt);
+                        }
                     },
                     null, true);
             sheet.content.addView(draftCard, UiSheetComponents.matchWrap());
@@ -546,12 +653,12 @@ public final class ComposeTranslateHooks {
                     UiDesign.attachPressScale(chip);
                     chip.setOnClickListener(v -> {
                         langRef[0] = code;
-                        setChatConfig(dialogId, autoRef[0], langRef[0]);
+                        setChatConfig(account, dialogId, autoRef[0], langRef[0]);
                         if (draftRowRef[0] != null) {
                             draftRowRef[0].setText(Translator.get(draftActionKey)
                                     + " (" + langRef[0].toUpperCase(Locale.US) + ")");
                         }
-                        refreshComposerBadgeForDialog(dialogId);
+                        refreshComposerBadgeForDialog(account, dialogId);
                         rebuildLangs[0].run();
                     });
                     group.addView(chip);
@@ -587,7 +694,7 @@ public final class ComposeTranslateHooks {
 
     private static void pruneDeadChatFragments() {
         if (ACTIVE_CHAT_FRAGMENTS.size() <= 16) return;
-        for (Map.Entry<Long, WeakReference<Object>> e : ACTIVE_CHAT_FRAGMENTS.entrySet()) {
+        for (Map.Entry<String, WeakReference<Object>> e : ACTIVE_CHAT_FRAGMENTS.entrySet()) {
             WeakReference<Object> ref = e.getValue();
             if (ref == null || ref.get() == null) {
                 ACTIVE_CHAT_FRAGMENTS.remove(e.getKey(), ref);
@@ -596,7 +703,11 @@ public final class ComposeTranslateHooks {
     }
 
     public static EditText findComposerEditText(long dialogId) {
-        WeakReference<Object> ref = ACTIVE_CHAT_FRAGMENTS.get(dialogId);
+        return findComposerEditText(UserConfig.getSelectedAccount(), dialogId);
+    }
+
+    public static EditText findComposerEditText(int account, long dialogId) {
+        WeakReference<Object> ref = ACTIVE_CHAT_FRAGMENTS.get(dialogKey(account, dialogId));
         Object chatFrag = ref != null ? ref.get() : null;
         return findComposerEditTextForFragment(chatFrag);
     }
@@ -614,7 +725,7 @@ public final class ComposeTranslateHooks {
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final Map<ViewGroup, ComposerBinding> COMPOSER_BINDINGS =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<EditText, ViewGroup> EDIT_TO_PARENT =
+    private static final Map<EditText, WeakReference<ViewGroup>> EDIT_TO_PARENT =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private static final class ComposerBinding {
@@ -622,9 +733,9 @@ public final class ComposeTranslateHooks {
         volatile long dialogId;
         volatile WeakReference<Object> chatFragRef;
         volatile boolean translating;
-        final TextView btn;
-        final EditText et;
-        final ViewGroup parent;
+        final WeakReference<TextView> btnRef;
+        final WeakReference<EditText> etRef;
+        final WeakReference<ViewGroup> parentRef;
         final AtomicBoolean pendingSync = new AtomicBoolean(false);
         final int btnMinW;
         final int btnH;
@@ -633,6 +744,8 @@ public final class ComposeTranslateHooks {
         final int textGapPx;
         final int idleGapPx;
         final Runnable syncLayout;
+        volatile ViewTreeObserver.OnPreDrawListener preDrawListener;
+        volatile boolean preDrawRegistered;
         private boolean lastUndoStyle;
         private boolean lastLightTheme = Theme.isLight();
         private boolean styledInitialized;
@@ -653,9 +766,9 @@ public final class ComposeTranslateHooks {
             this.chatFragRef = new WeakReference<>(chatFrag);
             this.account = account;
             this.dialogId = dialogId;
-            this.btn = btn;
-            this.et = et;
-            this.parent = parent;
+            this.btnRef = new WeakReference<>(btn);
+            this.etRef = new WeakReference<>(et);
+            this.parentRef = new WeakReference<>(parent);
             this.btnMinW = btnMinW;
             this.btnH = btnH;
             this.fallbackBottomMargin = fallbackBottomMargin;
@@ -665,7 +778,19 @@ public final class ComposeTranslateHooks {
             this.syncLayout = this::performSyncLayout;
         }
 
-        private int measureOrGetButtonWidth(boolean labelChanged) {
+        TextView btn() {
+            return btnRef.get();
+        }
+
+        EditText et() {
+            return etRef.get();
+        }
+
+        ViewGroup parent() {
+            return parentRef.get();
+        }
+
+        private int measureOrGetButtonWidth(TextView btn, boolean labelChanged) {
             if (!labelChanged) {
                 int w = btn.getWidth();
                 if (w > 0) return w;
@@ -676,7 +801,7 @@ public final class ComposeTranslateHooks {
             return Math.max(btnMinW, btn.getMeasuredWidth());
         }
 
-        private void applyBadgeVisuals(boolean undoAvail, String targetLang) {
+        private void applyBadgeVisuals(TextView btn, boolean undoAvail, String targetLang) {
             boolean labelChanged = false;
             if (!translating) {
                 String wantLabel = formatComposeBadgeLabel(targetLang, undoAvail);
@@ -700,10 +825,15 @@ public final class ComposeTranslateHooks {
 
         private void performSyncLayout() {
             pendingSync.set(false);
+            TextView btn = btn();
+            EditText et = et();
+            ViewGroup parent = parent();
+            if (btn == null || et == null || parent == null) return;
+
             boolean allowed = TranslatorHooks.isFeatureEnabled()
                     && TranslatorConfig.getState().showComposeTranslateButton
                     && TranslatorHooks.preparePrivacySafeState(
-                            account, dialogId, TranslatorConfig.getMutableCopy()) != null;
+                            account, dialogId, TranslatorConfig.getState()) != null;
             Editable editable = et.getText();
             String currentText = editable != null ? editable.toString() : "";
             boolean show = allowed && !currentText.trim().isEmpty();
@@ -711,14 +841,14 @@ public final class ComposeTranslateHooks {
             boolean undoAvail = false;
             boolean labelChanged = false;
             if (show && !translating) {
-                DraftUndoEntry undoEntry = LAST_DRAFT_UNDO.get(dialogId);
+                DraftUndoEntry undoEntry = LAST_DRAFT_UNDO.get(dialogKey(account, dialogId));
                 undoAvail = isUndoMatchingDraft(undoEntry, currentText);
                 CharSequence beforeLabel = btn.getText();
-                applyBadgeVisuals(undoAvail, resolveEffectiveOutgoingLang(dialogId));
+                applyBadgeVisuals(btn, undoAvail, resolveEffectiveOutgoingLang(account, dialogId));
                 CharSequence afterLabel = btn.getText();
                 labelChanged = beforeLabel == null || !beforeLabel.equals(afterLabel);
             } else if (show) {
-                applyBadgeVisuals(false, resolveEffectiveOutgoingLang(dialogId));
+                applyBadgeVisuals(btn, false, resolveEffectiveOutgoingLang(account, dialogId));
             }
 
             int targetVis = show ? View.VISIBLE : View.GONE;
@@ -763,7 +893,7 @@ public final class ComposeTranslateHooks {
                     }
                 }
 
-                int liveBtnW = show ? measureOrGetButtonWidth(labelChanged) : btnMinW;
+                int liveBtnW = show ? measureOrGetButtonWidth(btn, labelChanged) : btnMinW;
                 int desiredPadEnd = computeEditTextPaddingEnd(
                         basePadEnd, etEdgeGapPx, desiredMarginEnd, liveBtnW, textGapPx, show);
                 if (show) {
@@ -783,8 +913,9 @@ public final class ComposeTranslateHooks {
         }
 
         void requestSync() {
-            if (pendingSync.compareAndSet(false, true)) {
-                parent.post(syncLayout);
+            ViewGroup p = parent();
+            if (p != null && pendingSync.compareAndSet(false, true)) {
+                p.post(syncLayout);
             }
         }
     }
@@ -971,17 +1102,30 @@ public final class ComposeTranslateHooks {
                 TranslationResponse res = TranslatorEngine.translateSingle(safeSt, sourceText, targetLang);
                 String translated = res.texts != null && !res.texts.isEmpty() ? res.texts.get(0) : "";
                 if (translated != null && !translated.trim().isEmpty()) {
+                    final String dKey = dialogKey(account, dialogId);
                     postMain(() -> {
+                        if (et == null || !et.isAttachedToWindow()) return;
+                        WeakReference<ViewGroup> pRef = EDIT_TO_PARENT.get(et);
+                        ViewGroup ownerParent = pRef != null ? pRef.get() : null;
+                        ComposerBinding currentBinding = ownerParent != null ? COMPOSER_BINDINGS.get(ownerParent) : null;
+                        if (currentBinding != null && (currentBinding.account != account || currentBinding.dialogId != dialogId)) {
+                            return;
+                        }
+                        Editable curEd = et.getText();
+                        String curDraft = curEd != null ? curEd.toString() : "";
+                        if (!shouldApplyAsyncDraft(draft, curDraft, false)) {
+                            return;
+                        }
                         String updatedFull = partial
                                 ? spliceTranslatedSelection(draft, range[0], range[1], translated)
                                 : translated;
                         int caretPos = partial
                                 ? range[0] + translated.length()
                                 : updatedFull.length();
-                        LAST_TRANSLATED_DRAFT.put(dialogId, updatedFull);
-                        LAST_DRAFT_UNDO.put(dialogId, new DraftUndoEntry(draft, updatedFull, targetLang));
+                        LAST_TRANSLATED_DRAFT.put(dKey, updatedFull);
+                        LAST_DRAFT_UNDO.put(dKey, new DraftUndoEntry(draft, updatedFull, targetLang));
                         setComposerTextWithCaret(et, updatedFull, caretPos);
-                        refreshComposerBadgeForDialog(dialogId);
+                        refreshComposerBadgeForDialog(account, dialogId);
                         String toastKey = partial
                                 ? Keys.TranslatorBeforeSendSelectionToast
                                 : Keys.TranslatorBeforeSendToast;
@@ -1043,7 +1187,7 @@ public final class ComposeTranslateHooks {
 
         ComposerBinding existingBinding = COMPOSER_BINDINGS.get(parent);
         final ComposerBinding binding;
-        if (existingBinding != null && existingBinding.btn == btn && existingBinding.et == et) {
+        if (existingBinding != null && existingBinding.btn() == btn && existingBinding.et() == et) {
             existingBinding.chatFragRef = new WeakReference<>(chatFrag);
             existingBinding.account = account;
             existingBinding.dialogId = dialogId;
@@ -1054,10 +1198,9 @@ public final class ComposeTranslateHooks {
                     btnMinW, btnH, fallbackBottomMargin, maxRowHeightPx, textGapPx, idleGapPx);
             COMPOSER_BINDINGS.put(parent, binding);
         }
-        EDIT_TO_PARENT.put(et, parent);
+        EDIT_TO_PARENT.put(et, new WeakReference<>(parent));
 
         binding.syncLayout.run();
-        binding.requestSync();
 
         if (parent instanceof FrameLayout) {
             if (WATCHED_LAYOUT_VIEWS.add(parent)) {
@@ -1071,35 +1214,71 @@ public final class ComposeTranslateHooks {
             }
             if (WATCHED_PRE_DRAW_PARENTS.add(parent)) {
                 final WeakReference<ViewGroup> parentRef = new WeakReference<>(parent);
-                parent.getViewTreeObserver().addOnPreDrawListener((ViewTreeObserver.OnPreDrawListener) () -> {
+                final ViewTreeObserver.OnPreDrawListener preDrawListener = () -> {
                     ViewGroup p = parentRef.get();
                     ComposerBinding b = p != null ? COMPOSER_BINDINGS.get(p) : null;
-                    if (b != null
-                            && b.btn.getVisibility() == View.VISIBLE
-                            && b.btn.getLayoutParams() instanceof FrameLayout.LayoutParams) {
-                        FrameLayout.LayoutParams btnLp = (FrameLayout.LayoutParams) b.btn.getLayoutParams();
+                    if (b == null) return true;
+                    TextView bBtn = b.btn();
+                    EditText bEt = b.et();
+                    ViewGroup bParent = b.parent();
+                    if (bBtn != null && bEt != null && bParent != null
+                            && bBtn.getVisibility() == View.VISIBLE
+                            && bBtn.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+                        FrameLayout.LayoutParams btnLp = (FrameLayout.LayoutParams) bBtn.getLayoutParams();
                         int[] want = computeDesiredBtnMargins(
-                                b.parent, b.et, b.btn, b.btnH, b.fallbackBottomMargin, b.idleGapPx, b.maxRowHeightPx);
+                                bParent, bEt, bBtn, b.btnH, b.fallbackBottomMargin, b.idleGapPx, b.maxRowHeightPx);
                         if (btnLp.getMarginEnd() != want[0] || btnLp.bottomMargin != want[1]) {
                             b.requestSync();
                         }
                     }
                     return true;
+                };
+                binding.preDrawListener = preDrawListener;
+                if (parent.isAttachedToWindow()) {
+                    ViewTreeObserver vto = parent.getViewTreeObserver();
+                    if (vto != null && vto.isAlive()) {
+                        vto.addOnPreDrawListener(preDrawListener);
+                        binding.preDrawRegistered = true;
+                    }
+                }
+                parent.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                    @Override
+                    public void onViewAttachedToWindow(View v) {
+                        ComposerBinding b = COMPOSER_BINDINGS.get(v);
+                        if (b == null || b.preDrawRegistered || b.preDrawListener == null) return;
+                        ViewTreeObserver vto = v.getViewTreeObserver();
+                        if (vto != null && vto.isAlive()) {
+                            vto.addOnPreDrawListener(b.preDrawListener);
+                            b.preDrawRegistered = true;
+                        }
+                    }
+
+                    @Override
+                    public void onViewDetachedFromWindow(View v) {
+                        ComposerBinding b = COMPOSER_BINDINGS.get(v);
+                        if (b == null || !b.preDrawRegistered || b.preDrawListener == null) return;
+                        ViewTreeObserver vto = v.getViewTreeObserver();
+                        if (vto != null && vto.isAlive()) {
+                            vto.removeOnPreDrawListener(b.preDrawListener);
+                        }
+                        b.preDrawRegistered = false;
+                    }
                 });
             }
         }
 
         btn.setOnClickListener(v -> {
+            int activeAcc = binding.account;
             long activeDid = binding.dialogId;
-            DraftUndoEntry undo = LAST_DRAFT_UNDO.get(activeDid);
+            String activeKey = dialogKey(activeAcc, activeDid);
+            DraftUndoEntry undo = LAST_DRAFT_UNDO.get(activeKey);
             Editable curEditable = et.getText();
             String curText = curEditable != null ? curEditable.toString() : "";
             if (isUndoMatchingDraft(undo, curText)) {
-                LAST_DRAFT_UNDO.remove(activeDid);
-                LAST_TRANSLATED_DRAFT.remove(activeDid);
+                LAST_DRAFT_UNDO.remove(activeKey);
+                LAST_TRANSLATED_DRAFT.remove(activeKey);
                 setComposerTextClamped(et, undo.original);
                 showShortToast(Translator.get(Keys.TranslatorBeforeSendRestored));
-                binding.syncLayout.run();
                 binding.requestSync();
                 return;
             }
@@ -1107,19 +1286,16 @@ public final class ComposeTranslateHooks {
             binding.translating = true;
             btn.setEnabled(false);
             btn.setText("\u2026");
-            int activeAcc = binding.account;
             Object activeFrag = binding.chatFragRef.get();
-            String targetLang = resolveEffectiveOutgoingLang(activeDid);
+            String targetLang = resolveEffectiveOutgoingLang(activeAcc, activeDid);
             boolean started = translateDraftInPlace(activeFrag, et, activeAcc, activeDid, targetLang, null, () -> {
                 binding.translating = false;
                 btn.setEnabled(true);
-                binding.syncLayout.run();
                 binding.requestSync();
             });
             if (!started) {
                 binding.translating = false;
                 btn.setEnabled(true);
-                binding.syncLayout.run();
                 binding.requestSync();
             }
         });
@@ -1138,15 +1314,16 @@ public final class ComposeTranslateHooks {
                 @Override
                 public void afterTextChanged(Editable s) {
                     EditText edit = etRef.get();
-                    ViewGroup ownerParent = edit != null ? EDIT_TO_PARENT.get(edit) : null;
+                    WeakReference<ViewGroup> pRef = edit != null ? EDIT_TO_PARENT.get(edit) : null;
+                    ViewGroup ownerParent = pRef != null ? pRef.get() : null;
                     ComposerBinding b = ownerParent != null ? COMPOSER_BINDINGS.get(ownerParent) : null;
                     if (b != null) {
-                        DraftUndoEntry undo = LAST_DRAFT_UNDO.get(b.dialogId);
+                        String key = dialogKey(b.account, b.dialogId);
+                        DraftUndoEntry undo = LAST_DRAFT_UNDO.get(key);
                         String text = s != null ? s.toString() : "";
                         if (undo != null && !isUndoMatchingDraft(undo, text)) {
-                            LAST_DRAFT_UNDO.remove(b.dialogId);
+                            LAST_DRAFT_UNDO.remove(key);
                         }
-                        b.syncLayout.run();
                         b.requestSync();
                     }
                 }
@@ -1154,17 +1331,16 @@ public final class ComposeTranslateHooks {
         }
     }
 
-    private static void refreshComposerBadgeForDialog(long dialogId) {
+    private static void refreshComposerBadgeForDialog(int account, long dialogId) {
         java.util.List<ComposerBinding> matches = new java.util.ArrayList<>(2);
         synchronized (COMPOSER_BINDINGS) {
             for (ComposerBinding b : COMPOSER_BINDINGS.values()) {
-                if (b != null && b.dialogId == dialogId) {
+                if (b != null && b.account == account && b.dialogId == dialogId) {
                     matches.add(b);
                 }
             }
         }
         for (ComposerBinding b : matches) {
-            b.syncLayout.run();
             b.requestSync();
         }
     }

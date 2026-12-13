@@ -81,9 +81,10 @@ public final class AiAction {
     }
 
     public AiTaskSlot resolveTaskSlot() {
-        if (taskSlotId == null || taskSlotId.isEmpty()) return AiTaskSlot.DEFAULT_CHAT;
+        if (taskSlotId == null || taskSlotId.trim().isEmpty()) return AiTaskSlot.DEFAULT_CHAT;
+        String key = taskSlotId.trim();
         for (AiTaskSlot s : AiTaskSlot.values()) {
-            if (s.id.equals(taskSlotId)) return s;
+            if (s.id.equalsIgnoreCase(key) || s.name().equalsIgnoreCase(key)) return s;
         }
         return AiTaskSlot.DEFAULT_CHAT;
     }

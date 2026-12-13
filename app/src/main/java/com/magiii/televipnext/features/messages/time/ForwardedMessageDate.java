@@ -184,7 +184,23 @@ public class ForwardedMessageDate {
                 return true;
             }
         }
-        return text.toString().contains(STYLED_SEPARATOR);
+        String str = text.toString();
+        int lastStyled = str.lastIndexOf(STYLED_SEPARATOR);
+        if (lastStyled <= 0) return false;
+        int lastRaw = str.lastIndexOf(ForwardedMessageDateFormatter.HEADER_SEPARATOR);
+        return lastRaw <= lastStyled + 1;
+    }
+
+    static int findTrailingSeparatorIndex(CharSequence text) {
+        if (text == null) return -1;
+        String str = text.toString();
+        int lastStyled = str.lastIndexOf(STYLED_SEPARATOR);
+        int sepIdx = str.lastIndexOf(ForwardedMessageDateFormatter.HEADER_SEPARATOR);
+        if (sepIdx <= 0) return -1;
+        if (lastStyled > 0 && sepIdx <= lastStyled + 1) {
+            return -1;
+        }
+        return sepIdx;
     }
 
     /**
@@ -194,8 +210,8 @@ public class ForwardedMessageDate {
     static String formatStyledHeaderOnce(CharSequence text) {
         if (text == null) return null;
         String str = text.toString();
-        if (str.contains(STYLED_SEPARATOR)) return str;
-        int sepIdx = str.indexOf(ForwardedMessageDateFormatter.HEADER_SEPARATOR);
+        if (isHeaderAlreadyStyled(str)) return str;
+        int sepIdx = findTrailingSeparatorIndex(str);
         if (sepIdx <= 0) return null;
         int sepEnd = sepIdx + ForwardedMessageDateFormatter.HEADER_SEPARATOR.length();
         return str.substring(0, sepIdx) + STYLED_SEPARATOR + str.substring(sepEnd);
@@ -214,8 +230,7 @@ public class ForwardedMessageDate {
             StaticLayout first = layouts[0];
             CharSequence text = first.getText();
             if (text == null || isHeaderAlreadyStyled(text)) return;
-            String str = text.toString();
-            int sepIdx = str.indexOf(ForwardedMessageDateFormatter.HEADER_SEPARATOR);
+            int sepIdx = findTrailingSeparatorIndex(text);
             if (sepIdx <= 0) return;
 
             SpannableStringBuilder sb = new SpannableStringBuilder(text);

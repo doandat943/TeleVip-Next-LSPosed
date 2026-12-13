@@ -90,4 +90,27 @@ public class MessageTimeModifierTest {
         assertEquals(7, MessageTimeModifier.findTrailingTimeStart("edited 2:25 PM"));
         assertEquals(-1, MessageTimeModifier.findTrailingTimeStart("no time here"));
     }
+
+    @Test
+    public void hijriDateTimePatternAndCachedTimeZonesBehaveAccurately() {
+        assertEquals("HH:mm", HijriDate.resolveTimePattern(true, false));
+        assertEquals("HH:mm:ss", HijriDate.resolveTimePattern(true, true));
+        assertEquals("hh:mm a", HijriDate.resolveTimePattern(false, false));
+        assertEquals("hh:mm:ss a", HijriDate.resolveTimePattern(false, true));
+
+        MessageTimeConfig.State st = new MessageTimeConfig.State();
+        st.enabled = true;
+        st.pattern = "HH:mm";
+        st.timezoneId = "Asia/Tokyo";
+        long epochSec = 1767225600L; // 2026-01-01 00:00:00 UTC
+        assertEquals("09:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, false, Locale.US));
+        assertEquals("09:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, false, Locale.US));
+
+        st.timezoneId = "UTC";
+        assertEquals("UTC", MessageTimeConfig.resolveTimeZone(st).getID());
+        assertEquals("00:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, false, Locale.US));
+
+        st.timezoneId = "Invalid/Zone";
+        assertEquals(TimeZone.getDefault(), MessageTimeConfig.resolveTimeZone(st));
+    }
 }

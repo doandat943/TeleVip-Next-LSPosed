@@ -187,7 +187,7 @@ public final class TranslatorHooks {
             }
             Object peerObj = MappedReflect.getObject(req, "TL_messages_translateText", "peer");
             final long directDid = peerObj != null ? GhostPeerResolver.dialogIdFromInputPeer(peerObj, account) : 0L;
-            ctx.cancelVoid();
+            ctx.cancelWithSyntheticId();
             EXECUTOR.execute(() -> runPlainTranslationBatch(
                     account, directDid, null, directItems, false, snapshotState, reqToLang, delegate));
             return;
@@ -218,7 +218,7 @@ public final class TranslatorHooks {
         }
 
         // Intercept unconditionally — never fall back to Telegram server (PREMIUM_ACCOUNT_REQUIRED)
-        ctx.cancelVoid();
+        ctx.cancelWithSyntheticId();
 
         EXECUTOR.execute(() -> {
             if (!missingIds.isEmpty()) {
@@ -375,7 +375,11 @@ public final class TranslatorHooks {
             protected void beforeMethod(MethodHookParam param) {
                 if (!isFeatureEnabled()) return;
                 State st = TranslatorConfig.getState();
-                if (st.unlockChatTranslate && !isDialogPrivacyBlockedFromHook(param, st)) {
+                if (isDialogPrivacyBlockedFromHook(param, st)) {
+                    param.setResult(Boolean.FALSE);
+                    return;
+                }
+                if (st.unlockChatTranslate) {
                     param.setResult(Boolean.TRUE);
                 }
             }
@@ -407,7 +411,11 @@ public final class TranslatorHooks {
             protected void beforeMethod(MethodHookParam param) {
                 if (!isFeatureEnabled() || isHideTranslateBarActive()) return;
                 State st = TranslatorConfig.getState();
-                if (st.forceGlobalTranslate && !isDialogPrivacyBlockedFromHook(param, st)) {
+                if (isDialogPrivacyBlockedFromHook(param, st)) {
+                    param.setResult(Boolean.FALSE);
+                    return;
+                }
+                if (st.forceGlobalTranslate) {
                     param.setResult(Boolean.TRUE);
                 }
             }
@@ -418,7 +426,11 @@ public final class TranslatorHooks {
             protected void beforeMethod(MethodHookParam param) {
                 if (!isFeatureEnabled() || isHideTranslateBarActive()) return;
                 State st = TranslatorConfig.getState();
-                if (st.forceGlobalTranslate && !isDialogPrivacyBlockedFromHook(param, st)) {
+                if (isDialogPrivacyBlockedFromHook(param, st)) {
+                    param.setResult(Boolean.TRUE);
+                    return;
+                }
+                if (st.forceGlobalTranslate) {
                     param.setResult(Boolean.FALSE);
                 }
             }
@@ -702,7 +714,7 @@ public final class TranslatorHooks {
             if (batch == null) return;
             Object peerObj = MappedReflect.getObject(req, "TL_messages_translateRichMessage", "peer");
             final long directDid = peerObj != null ? GhostPeerResolver.dialogIdFromInputPeer(peerObj, account) : 0L;
-            ctx.cancelVoid();
+            ctx.cancelWithSyntheticId();
             EXECUTOR.execute(() -> executeRichBatch(account, directDid, batch, translatedRichCls, snapshotState, reqToLang, delegate));
             return;
         }
@@ -732,13 +744,13 @@ public final class TranslatorHooks {
         if (missingIds.isEmpty()) {
             RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(initialRich, richMessageCls);
             if (batch == null) return;
-            ctx.cancelVoid();
+            ctx.cancelWithSyntheticId();
             EXECUTOR.execute(() -> executeRichBatch(account, dialogId, batch, translatedRichCls, snapshotState, reqToLang, delegate));
             return;
         }
 
         // Has misses -> load from MessagesStorage SQLite on worker thread
-        ctx.cancelVoid();
+        ctx.cancelWithSyntheticId();
         EXECUTOR.execute(() -> {
             try {
                 loadMessagesFromStorage(account, dialogId, missingIds);
@@ -803,7 +815,7 @@ public final class TranslatorHooks {
     // Entity Extraction, Cloning & TLRPC Response Builders
     // -------------------------------------------------------------------------
 
-    private static List<EntitySpan> extractEntitySpans(Object rawList) {
+    static List<EntitySpan> extractEntitySpans(Object rawList) {
         if (!(rawList instanceof List) || ((List<?>) rawList).isEmpty()) {
             return Collections.emptyList();
         }
@@ -820,7 +832,7 @@ public final class TranslatorHooks {
         return out;
     }
 
-    private static Object cloneEntityWithRange(EntitySpan span) {
+    static Object cloneEntityWithRange(EntitySpan span) {
         if (span == null || span.templateEntity == null) return null;
         try {
             Object template = span.templateEntity;

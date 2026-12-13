@@ -536,7 +536,6 @@ public final class AiMessageMenuHooks {
             MainThread.post(() -> {
                 Activity a = actRef.get();
                 if (a == null || a.isFinishing()) return;
-                Object frag = chatRef.get();
                 AiResponseSheet.LaunchSpec.Builder sb = AiResponseSheet.LaunchSpec.builder()
                         .title(AiActionRegistry.getDisplayTitle(chosen))
                         .taskSlot(chosen.resolveTaskSlot())
@@ -568,11 +567,11 @@ public final class AiMessageMenuHooks {
                                 new ChatActivity(cf).scrollToMessageId(msgId, 0, true, 0, true, 0);
                             }
                         })
-                        .onInsertToComposer(result -> insertIntoComposer(frag, dialogId, result))
+                        .onInsertToComposer(result -> insertIntoComposer(chatRef.get(), dialogId, result))
                         .onInsertAsQuote(result -> {
                             String quoteLine = messageText.isEmpty() ? ""
                                     : ("> " + (messageText.length() > 80 ? messageText.substring(0, 80) + "…" : messageText) + "\n\n");
-                            insertIntoComposer(frag, dialogId, quoteLine + result);
+                            insertIntoComposer(chatRef.get(), dialogId, quoteLine + result);
                         })
                         .build();
                 AiResponseSheet.show(a, spec);

@@ -223,7 +223,7 @@ public final class TranslationEntityCodec {
             }
         }
 
-        String finalPlain = stripLeftoverTags(plain.toString());
+        String finalPlain = stripLeftoverTagsRemappingSpans(plain.toString(), out);
         if (originalText != null && !originalText.isEmpty() && !finalPlain.isEmpty()) {
             boolean recoveredVerbatim = false;
             for (int i = 0; i < n; i++) {
@@ -250,6 +250,62 @@ public final class TranslationEntityCodec {
             }
         }
         return new DecodedText(finalPlain, out);
+    }
+
+    private static String stripLeftoverTagsRemappingSpans(String text, List<EntitySpan> spans) {
+        if (text == null || text.isEmpty()) return "";
+        String cur = text;
+        for (int pass = 0; pass < 4; pass++) {
+            Matcher m = LEFTOVER_TAG_RE.matcher(cur);
+            if (!m.find()) break;
+            List<int[]> removed = new ArrayList<>();
+            StringBuilder sb = new StringBuilder(cur.length());
+            int cursor = 0;
+            do {
+                if (m.start() > cursor) {
+                    sb.append(cur, cursor, m.start());
+                }
+                removed.add(new int[]{m.start(), m.end()});
+                cursor = m.end();
+            } while (m.find());
+            if (cursor < cur.length()) {
+                sb.append(cur, cursor, cur.length());
+            }
+            String next = sb.toString();
+            for (int i = spans.size() - 1; i >= 0; i--) {
+                EntitySpan s = spans.get(i);
+                if (s == null) {
+                    spans.remove(i);
+                    continue;
+                }
+                int mappedStart = mapRemovedOffset(s.offset, removed);
+                int mappedEnd = mapRemovedOffset(s.offset + s.length, removed);
+                int newLen = Math.min(mappedEnd, next.length()) - mappedStart;
+                if (mappedStart < 0 || mappedStart >= next.length() || newLen <= 0) {
+                    spans.remove(i);
+                } else {
+                    spans.set(i, s.withRange(mappedStart, newLen));
+                }
+            }
+            cur = next;
+        }
+        return cur;
+    }
+
+    private static int mapRemovedOffset(int pos, List<int[]> removed) {
+        int shift = 0;
+        for (int[] rem : removed) {
+            int rStart = rem[0];
+            int rEnd = rem[1];
+            if (pos <= rStart) break;
+            if (pos >= rEnd) {
+                shift += (rEnd - rStart);
+            } else {
+                shift += (pos - rStart);
+                break;
+            }
+        }
+        return pos - shift;
     }
 
     private static boolean isRecoverableVerbatimToken(EntitySpan span, String slice) {

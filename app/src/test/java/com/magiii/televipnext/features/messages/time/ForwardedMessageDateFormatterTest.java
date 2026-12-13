@@ -110,5 +110,21 @@ public class ForwardedMessageDateFormatterTest {
             assertEquals("Forwarded from  \u00b7  15 Nov, 14:25", styled);
             assertTrue(ForwardedMessageDate.isHeaderAlreadyStyled(styled));
         }
+
+        // Sender name containing single-space " · " expands only trailing separator and stays idempotent
+        String dotInName = "A \u00b7 B \u00b7 12:30";
+        assertFalse(ForwardedMessageDate.isHeaderAlreadyStyled(dotInName));
+        String styledDotInName = ForwardedMessageDate.formatStyledHeaderOnce(dotInName);
+        assertEquals("A \u00b7 B  \u00b7  12:30", styledDotInName);
+        assertTrue(ForwardedMessageDate.isHeaderAlreadyStyled(styledDotInName));
+        assertEquals("A \u00b7 B  \u00b7  12:30", ForwardedMessageDate.formatStyledHeaderOnce(styledDotInName));
+
+        // Sender name already containing double-space "  ·  " still formats trailing " · " cleanly
+        String wideDotInName = "A  \u00b7  B \u00b7 12:30";
+        assertFalse(ForwardedMessageDate.isHeaderAlreadyStyled(wideDotInName));
+        String styledWideDotInName = ForwardedMessageDate.formatStyledHeaderOnce(wideDotInName);
+        assertEquals("A  \u00b7  B  \u00b7  12:30", styledWideDotInName);
+        assertTrue(ForwardedMessageDate.isHeaderAlreadyStyled(styledWideDotInName));
+        assertEquals("A  \u00b7  B  \u00b7  12:30", ForwardedMessageDate.formatStyledHeaderOnce(styledWideDotInName));
     }
 }

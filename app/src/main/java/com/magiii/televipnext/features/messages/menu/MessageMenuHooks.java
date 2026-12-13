@@ -18,7 +18,8 @@ import com.magiii.televipnext.features.menus.MenuHubConfig;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.privacy.PrivacyContext;
+import com.magiii.televipnext.features.ghost.GhostPeerResolver;
 import com.magiii.televipnext.settings.NativeFeatureNavigator;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiChatPickerPage;
@@ -33,8 +34,6 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.io.File;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -106,8 +105,15 @@ public final class MessageMenuHooks {
             case MenuHubConfig.MSG_COPY_PART:
             case MenuHubConfig.MSG_FORWARD_PLAIN_TEXT:
                 return hasText;
-            case MenuHubConfig.MSG_REPLY_IN_PRIVATE:
-                return dialogId < 0L && senderUserId > 0L;
+            case MenuHubConfig.MSG_REPLY_IN_PRIVATE: {
+                if (isOutgoing || dialogId >= 0L || senderUserId <= 0L) return false;
+                long selfId = 0L;
+                try {
+                    selfId = UserConfig.getInstance(account).getClientUserId();
+                } catch (Throwable ignored) {
+                }
+                return selfId == 0L || senderUserId != selfId;
+            }
             case MenuHubConfig.MSG_DELETE_FROM_CACHE:
                 return hasMedia;
             case MenuHubConfig.MSG_BOOKMARK:
@@ -183,7 +189,7 @@ public final class MessageMenuHooks {
                 }
                 String text = extractMessageText(rawMsgObj);
                 if (!TextUtils.isEmpty(text) && act != null) {
-                    String quote = "> " + (text.length() > 300 ? text.substring(0, 300) + "…" : text) + "\n";
+                    String quote = "> " + truncateCodePointSafe(text, 300) + "\n";
                     AndroidHelpers.copyToClipboard(act, quote);
                 }
                 openChatAtMessage(chatFrag, senderUid, 0);
@@ -216,7 +222,7 @@ public final class MessageMenuHooks {
                 String chatTitle = resolveDialogTitle(account, dialogId);
                 String text = extractMessageText(rawMsgObj);
                 String snippet = !TextUtils.isEmpty(text)
-                        ? (text.length() > 140 ? text.substring(0, 140) + "…" : text)
+                        ? truncateCodePointSafe(text, 140)
                         : ("[Media #" + msgId + "]");
                 MessageBookmarksStore.BookmarkEntry entry = new MessageBookmarksStore.BookmarkEntry(
                         account, dialogId, msgId, chatTitle, "", snippet, System.currentTimeMillis());
@@ -294,7 +300,8 @@ public final class MessageMenuHooks {
                     if (!chosen.isEmpty()) {
                         int sent = 0;
                         for (Long targetId : chosen.keySet()) {
-                            if (targetId != null && targetId != 0L && sendPlainTextMessage(account, targetId, plainText)) {
+                            if (targetId != null && targetId != 0L
+                                    && ForwardAsCopyHelper.sendPlainTextToPeer(account, targetId, plainText, true)) {
                                 sent++;
                             }
                         }
@@ -305,48 +312,15 @@ public final class MessageMenuHooks {
         sheet.present(p.light);
     }
 
-    private static boolean sendPlainTextMessage(int account, long peerId, String text) {
-        try {
-            Class<?> smhCls = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
-            Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
-            if (smhCls == null || paramsCls == null) return false;
-            String getInst = Obfuscate.getMethodName("SendMessagesHelper", "getInstance");
-            Object smh = ReflectHelper.callStaticMethod(smhCls, getInst, account);
-            if (smh == null) return false;
-            String ofName = Obfuscate.getMethodName("SendMessageParams", "ofText");
-            Object params = null;
-            for (Method m : paramsCls.getDeclaredMethods()) {
-                if (!Modifier.isStatic(m.getModifiers())) continue;
-                if (!ofName.equals(m.getName()) && !"of".equals(m.getName())) continue;
-                Class<?>[] pt = m.getParameterTypes();
-                if (pt.length >= 2 && pt[0] == String.class && pt[1] == long.class) {
-                    Object[] args = new Object[pt.length];
-                    args[0] = text;
-                    args[1] = peerId;
-                    for (int i = 2; i < pt.length; i++) {
-                        if (pt[i] == boolean.class) args[i] = false;
-                        else if (pt[i] == int.class) args[i] = 0;
-                        else if (pt[i] == long.class) args[i] = 0L;
-                    }
-                    m.setAccessible(true);
-                    params = m.invoke(null, args);
-                    if (params != null) break;
-                }
-            }
-            if (params == null) return false;
-            String sendM = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageParams");
-            Method sm = ReflectHelper.findMethodExactIfExists(smhCls, sendM, paramsCls);
-            if (sm == null && !"sendMessage".equals(sendM)) {
-                sm = ReflectHelper.findMethodExactIfExists(smhCls, "sendMessage", paramsCls);
-            }
-            if (sm == null) return false;
-            sm.setAccessible(true);
-            sm.invoke(smh, params);
-            return true;
-        } catch (Throwable t) {
-            Logger.e(t);
-            return false;
+    static String truncateCodePointSafe(String text, int maxChars) {
+        if (text == null || maxChars < 0) return "";
+        if (text.length() <= maxChars) return text;
+        if (maxChars == 0) return "…";
+        int cut = maxChars;
+        if (Character.isLowSurrogate(text.charAt(cut)) && Character.isHighSurrogate(text.charAt(cut - 1))) {
+            cut--;
         }
+        return text.substring(0, cut) + "…";
     }
 
     private static boolean extractAndSaveCoverArt(Context ctx, File mediaFile) {
@@ -357,10 +331,13 @@ public final class MessageMenuHooks {
             if (jpegBytes == null || jpegBytes.length == 0) {
                 android.graphics.Bitmap frame = mmr.getFrameAtTime(0L);
                 if (frame != null) {
-                    java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
-                    frame.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, baos);
-                    frame.recycle();
-                    jpegBytes = baos.toByteArray();
+                    try {
+                        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                        frame.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, baos);
+                        jpegBytes = baos.toByteArray();
+                    } finally {
+                        frame.recycle();
+                    }
                 }
             }
             if (jpegBytes == null || jpegBytes.length == 0) return false;
@@ -371,14 +348,28 @@ public final class MessageMenuHooks {
             cv.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
             cv.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH,
                     android.os.Environment.DIRECTORY_PICTURES + "/Telegram");
+            cv.put(android.provider.MediaStore.Images.Media.IS_PENDING, 1);
             android.net.Uri uri = ctx.getContentResolver().insert(
                     android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
             if (uri == null) return false;
-            try (java.io.OutputStream os = ctx.getContentResolver().openOutputStream(uri)) {
-                if (os == null) return false;
-                os.write(jpegBytes);
-                os.flush();
+            boolean written = false;
+            try {
+                try (java.io.OutputStream os = ctx.getContentResolver().openOutputStream(uri)) {
+                    if (os == null) return false;
+                    os.write(jpegBytes);
+                    os.flush();
+                }
+                android.content.ContentValues done = new android.content.ContentValues(1);
+                done.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0);
+                ctx.getContentResolver().update(uri, done, null, null);
+                written = true;
                 return true;
+            } finally {
+                if (!written) {
+                    try {
+                        ctx.getContentResolver().delete(uri, null, null);
+                    } catch (Throwable ignored) {}
+                }
             }
         } catch (Throwable ignored) {
             return false;
@@ -519,7 +510,9 @@ public final class MessageMenuHooks {
             Class<?> chatCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY, Utils.classLoader, false);
             if (chatCls == null) return;
             Bundle args = new Bundle();
-            if (dialogId > 0L) {
+            if (PrivacyContext.isEncryptedDialog(dialogId)) {
+                args.putInt("enc_id", GhostPeerResolver.getEncryptedChatId(dialogId));
+            } else if (dialogId > 0L) {
                 args.putLong("user_id", dialogId);
             } else {
                 args.putLong("chat_id", -dialogId);

@@ -1,9 +1,11 @@
 package com.magiii.televipnext.features.ai.ui;
 
 import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.features.ai.core.AiMessage;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -186,5 +188,31 @@ public class AiMarkdownFormatterTest {
         }
         assertTrue(foundLink);
         assertTrue(foundCitation);
+    }
+
+    @Test
+    public void sessionTurnReconcilerAndParamNormalizers_behaveSafely() {
+        List<AiMessage> history = new ArrayList<>();
+        history.add(AiMessage.user("First question"));
+        AiResponseSheet.reconcileUnansweredTrailingUserTurn(history, "[Interrupted]");
+        assertEquals(2, history.size());
+        assertEquals(AiMessage.ROLE_ASSISTANT, history.get(1).role);
+        assertEquals("[Interrupted]", history.get(1).text);
+
+        // Must not duplicate assistant turn once last turn is already assistant
+        AiResponseSheet.reconcileUnansweredTrailingUserTurn(history, "[Interrupted]");
+        assertEquals(2, history.size());
+
+        assertEquals(Float.valueOf(0.0f), AiResponseSubPages.normalizeSessionTemperature("-0.5"));
+        assertEquals(Float.valueOf(0.7f), AiResponseSubPages.normalizeSessionTemperature("0.74"));
+        assertEquals(Float.valueOf(2.0f), AiResponseSubPages.normalizeSessionTemperature("5.0"));
+        assertNull(AiResponseSubPages.normalizeSessionTemperature("NaN"));
+        assertNull(AiResponseSubPages.normalizeSessionTemperature("abc"));
+
+        assertNull(AiResponseSubPages.normalizeSessionMaxTokens("0"));
+        assertNull(AiResponseSubPages.normalizeSessionMaxTokens("-10"));
+        assertNull(AiResponseSubPages.normalizeSessionMaxTokens("bad"));
+        assertEquals(Integer.valueOf(4096), AiResponseSubPages.normalizeSessionMaxTokens("4096"));
+        assertEquals(Integer.valueOf(131072), AiResponseSubPages.normalizeSessionMaxTokens("999999"));
     }
 }

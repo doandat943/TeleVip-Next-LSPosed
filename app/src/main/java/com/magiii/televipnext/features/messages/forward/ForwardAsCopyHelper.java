@@ -680,6 +680,20 @@ public class ForwardAsCopyHelper {
         return copyMessageToPeer(account, rawMsgObj, targetPeer, true, hideCaption, false);
     }
 
+    public static boolean sendPlainTextToPeer(int account, long targetPeer, String text, boolean notify) {
+        if (targetPeer == 0L || text == null || text.isEmpty()) return false;
+        try {
+            Class<?> smhClass = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
+            if (smhClass == null) return false;
+            Object smh = getSendMessagesHelperInstance(smhClass, account);
+            if (smh == null) return false;
+            return ForwardAsCopySender.sendTextParams(smh, text, targetPeer, null, 0L, null, null, notify, 0, 0);
+        } catch (Throwable t) {
+            Logger.e(t);
+            return false;
+        }
+    }
+
     /**
      * Copies or forwards a single message to {@code targetPeer} with explicit quote, caption, and silent flags.
      */

@@ -220,13 +220,17 @@ final class AiToolLoopExecutor {
         throw (lastErr != null ? lastErr : new IOException("AI tool request failed"));
     }
 
-    private static void stripOptionalParamsFromBody(JsonObject body, AiProtocol proto) {
+    static void stripOptionalParamsFromBody(JsonObject body, AiProtocol proto) {
         if (body == null) return;
         body.remove("temperature");
         body.remove("reasoning");
+        body.remove("reasoning_effort");
         body.remove("thinking");
         body.remove("max_output_tokens");
         body.remove("stream_options");
+        if (proto == AiProtocol.OPENAI_CHAT_COMPLETIONS) {
+            body.remove("max_tokens");
+        }
         if (proto == AiProtocol.GEMINI_NATIVE && body.has("generationConfig")
                 && body.get("generationConfig").isJsonObject()) {
             JsonObject gc = body.getAsJsonObject("generationConfig");
@@ -264,7 +268,7 @@ final class AiToolLoopExecutor {
         Call call = AiHttpClient.STREAM_HTTP.newCall(rb.build());
         if (handle != null) handle.attachCall(call);
         try (Response resp = call.execute()) {
-            String raw = resp.body() != null ? resp.body().string() : "";
+            String raw = AiHttpClient.readBoundedBody(resp.body(), AiHttpClient.MAX_JSON_BODY_BYTES);
             if (!resp.isSuccessful()) {
                 if (allowStreamRetry && resp.code() == 400 && AiSseParser.isStreamRequiredError(raw)) {
                     JsonObject streamPayload = payload.deepCopy();

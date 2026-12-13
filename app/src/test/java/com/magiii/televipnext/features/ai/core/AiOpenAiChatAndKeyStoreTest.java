@@ -164,4 +164,18 @@ public class AiOpenAiChatAndKeyStoreTest {
         assertEquals("enc:v1:AAAA:BBBB", AiKeyStore.unprotectOrKeep("enc:v1:AAAA:BBBB"));
         assertEquals("", AiKeyStore.unprotect("enc:v1:AAAA:BBBB"));
     }
+
+    @Test
+    public void sseChatCompletions_preservesZeroArgToolCallDefaults() throws Exception {
+        String zeroArgSse = ""
+                + "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_zero\",\"function\":{\"name\":\"ping\"}}]}}]}\n\n"
+                + "data: [DONE]\n";
+        String unwrapped = AiSseParser.unwrapSseToResponseJson(zeroArgSse, AiProtocol.OPENAI_CHAT_COMPLETIONS);
+        List<AiToolCall> calls = AiProtocolCodec.parseToolCallsFromResponse(
+                unwrapped, AiProtocol.OPENAI_CHAT_COMPLETIONS);
+        assertEquals(1, calls.size());
+        assertEquals("call_zero", calls.get(0).id);
+        assertEquals("ping", calls.get(0).name);
+        assertEquals("{}", calls.get(0).argumentsJson);
+    }
 }

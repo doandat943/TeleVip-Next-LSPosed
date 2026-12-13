@@ -1,13 +1,15 @@
 package com.magiii.televipnext.features.messages.time;
 
+import android.content.Context;
+import android.text.format.DateFormat;
+
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
+import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.calendar.CalendarDate;
 import com.magiii.televipnext.core.calendar.ConverterCalendar;
-import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
-import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
@@ -18,23 +20,60 @@ import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 public class HijriDate {
 
-    public static boolean isEnable = false;
+    public static volatile boolean isEnable = false;
+
+    private static final ThreadLocal<Integer> FORMAT_DEPTH = new ThreadLocal<>();
+
+    private static final Pattern NUMERIC_DATE_PATTERN = Pattern.compile("\\d{1,4}[./]\\d{1,2}[./]\\d{1,4}");
+    private static final Pattern HAS_TIME_PATTERN = Pattern.compile(".*\\d{1,2}:\\d{2}.*");
+    private static final Pattern STRIP_TIME_PATTERN = Pattern.compile("\\p{L}*\\s*\\d{1,2}:\\d{2}(:\\d{2})?\\s*\\p{L}*");
+    private static final Pattern HAS_YEAR_PATTERN = Pattern.compile(".*\\b\\d{4}\\b.*");
+    private static final Pattern HAS_DAY_PATTERN = Pattern.compile(".*\\b\\d{1,2}\\b.*");
+    private static final Pattern HAS_MONTH_TEXT_PATTERN = Pattern.compile(".*\\p{L}{2,}.*");
+
+    private static boolean isCustomCalendarEnabled() {
+        return ConfigManager.customCalendar != null && ConfigManager.customCalendar.getIntValue() != 0;
+    }
+
+    private static void enterFormat() {
+        Integer cur = FORMAT_DEPTH.get();
+        FORMAT_DEPTH.set(cur != null ? cur + 1 : 1);
+    }
+
+    private static boolean exitAndCheckOutermost() {
+        Integer cur = FORMAT_DEPTH.get();
+        int next = cur != null ? cur - 1 : 0;
+        if (next <= 0) {
+            FORMAT_DEPTH.remove();
+            return true;
+        }
+        FORMAT_DEPTH.set(next);
+        return false;
+    }
+
+    static String resolveTimePattern(boolean is24Hour, boolean showSeconds) {
+        if (is24Hour) {
+            return showSeconds ? "HH:mm:ss" : "HH:mm";
+        }
+        return showSeconds ? "hh:mm:ss a" : "hh:mm a";
+    }
 
     public static void init() {
-        if (ConfigManager.customCalendar.getIntValue() == 0) return;
-        try {
-            if (!isEnable) {
-                isEnable = true;
+        if (!isCustomCalendarEnabled() || isEnable) return;
+        synchronized (HijriDate.class) {
+            if (isEnable) return;
+            try {
                 HMethod.hookMethod(
                         ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER),
                         Obfuscate.getMethodName("LocaleController", "formatYearMont"),
                         ArgsResolver.merge("formatYearMont", new Class[]{long.class, boolean.class}, new BaseMethodHook() {
                             @Override
                             protected void afterMethod(MethodHookParam param) {
-                                if (ConfigManager.customCalendar.getIntValue() == 0) {
+                                if (!isCustomCalendarEnabled() || param.hasThrowable()) {
                                     return;
                                 }
                                 long date = (long) param.args[0];
@@ -45,7 +84,6 @@ public class HijriDate {
                                 if (yearMont != null && !yearMont.isEmpty()) {
                                     param.setResult(yearMont);
                                 }
-
                             }
                         }));
                 HMethod.hookMethod(
@@ -53,18 +91,23 @@ public class HijriDate {
                         Obfuscate.getMethodName("FastDateFormat", "format"),
                         ArgsResolver.merge("format", new Class[]{long.class}, new BaseMethodHook() {
                             @Override
+                            protected void beforeMethod(MethodHookParam param) {
+                                enterFormat();
+                            }
+
+                            @Override
                             protected void afterMethod(MethodHookParam param) {
-                                if (ConfigManager.customCalendar.getIntValue() == 0) {
+                                boolean outermost = exitAndCheckOutermost();
+                                if (!outermost || param.hasThrowable() || !isCustomCalendarEnabled()) {
                                     return;
                                 }
-                                String org = (String) param.getResult();
+                                Object res = param.getResult();
+                                if (!(res instanceof String)) return;
                                 long date = (long) param.args[0];
-                                String formatDate = formatDate(date, org);
-
-                                if (formatDate != null && !formatDate.isEmpty()) {
-                                    param.setResult(formatDate);
+                                String formatted = formatDate(date, (String) res);
+                                if (formatted != null && !formatted.isEmpty()) {
+                                    param.setResult(formatted);
                                 }
-
                             }
                         }));
 
@@ -73,16 +116,22 @@ public class HijriDate {
                         Obfuscate.getMethodName("FastDateFormat", "format"),
                         ArgsResolver.merge("format", new Class[]{Calendar.class}, new BaseMethodHook() {
                             @Override
+                            protected void beforeMethod(MethodHookParam param) {
+                                enterFormat();
+                            }
+
+                            @Override
                             protected void afterMethod(MethodHookParam param) {
-                                if (ConfigManager.customCalendar.getIntValue() == 0) {
+                                boolean outermost = exitAndCheckOutermost();
+                                if (!outermost || param.hasThrowable() || !isCustomCalendarEnabled()) {
                                     return;
                                 }
-                                String org = (String) param.getResult();
+                                Object res = param.getResult();
+                                if (!(res instanceof String)) return;
                                 Calendar calendar = (Calendar) param.args[0];
-                                String formatDate = formatDate(calendar, org);
-
-                                if (formatDate != null && !formatDate.isEmpty()) {
-                                    param.setResult(formatDate);
+                                String formatted = formatDate(calendar, (String) res);
+                                if (formatted != null && !formatted.isEmpty()) {
+                                    param.setResult(formatted);
                                 }
                             }
                         }));
@@ -91,23 +140,29 @@ public class HijriDate {
                         Obfuscate.getMethodName("FastDateFormat", "format"),
                         ArgsResolver.merge("format", new Class[]{Date.class}, new BaseMethodHook() {
                             @Override
+                            protected void beforeMethod(MethodHookParam param) {
+                                enterFormat();
+                            }
+
+                            @Override
                             protected void afterMethod(MethodHookParam param) {
-                                if (ConfigManager.customCalendar.getIntValue() == 0) {
+                                boolean outermost = exitAndCheckOutermost();
+                                if (!outermost || param.hasThrowable() || !isCustomCalendarEnabled()) {
                                     return;
                                 }
-                                String org = (String) param.getResult();
+                                Object res = param.getResult();
+                                if (!(res instanceof String)) return;
                                 Date date = (Date) param.args[0];
-                                String formatDate = formatDate(date, org);
-
-                                if (formatDate != null && !formatDate.isEmpty()) {
-                                    param.setResult(formatDate);
+                                String formatted = formatDate(date, (String) res);
+                                if (formatted != null && !formatted.isEmpty()) {
+                                    param.setResult(formatted);
                                 }
-
                             }
                         }));
+                isEnable = true;
+            } catch (Throwable t) {
+                Logger.e(t);
             }
-        } catch (Throwable t) {
-            Logger.e(t);
         }
     }
 
@@ -117,7 +172,9 @@ public class HijriDate {
             if (type == DateFormatType.UNKNOWN || type == DateFormatType.TIME_ONLY) return org;
 
             CalendarDate dateCalendar = null;
-            String timePattern = MessageTimeModifier.isSecondsEnabled() ? "hh:mm:ss a" : "hh:mm a";
+            Context ctx = HostApplicationContext.getApplicationContext();
+            boolean is24 = ctx != null && DateFormat.is24HourFormat(ctx);
+            String timePattern = resolveTimePattern(is24, MessageTimeModifier.isSecondsEnabled());
             SimpleDateFormat sdfTime = new SimpleDateFormat(timePattern, Locale.getDefault());
             sdfTime.setTimeZone(MessageTimeConfig.resolveTimeZone());
             String dateHour = null;
@@ -211,19 +268,17 @@ public class HijriDate {
 
         String v = value.trim();
 
-        if (v.matches("\\d{1,4}[./]\\d{1,2}[./]\\d{1,4}")) {
+        if (NUMERIC_DATE_PATTERN.matcher(v).matches()) {
             return DateFormatType.NUMERIC_DATE;
         }
 
-        boolean hasTime = v.matches(".*\\d{1,2}:\\d{2}.*");
+        boolean hasTime = HAS_TIME_PATTERN.matcher(v).matches();
 
-        String withoutTime = v.replaceAll(
-                "\\p{L}*\\s*\\d{1,2}:\\d{2}(:\\d{2})?\\s*\\p{L}*", ""
-        ).trim();
+        String withoutTime = STRIP_TIME_PATTERN.matcher(v).replaceAll("").trim();
 
-        boolean hasYear = withoutTime.matches(".*\\b\\d{4}\\b.*");
-        boolean hasDay = withoutTime.matches(".*\\b\\d{1,2}\\b.*");
-        boolean hasMonthText = withoutTime.matches(".*\\p{L}{2,}.*");
+        boolean hasYear = HAS_YEAR_PATTERN.matcher(withoutTime).matches();
+        boolean hasDay = HAS_DAY_PATTERN.matcher(withoutTime).matches();
+        boolean hasMonthText = HAS_MONTH_TEXT_PATTERN.matcher(withoutTime).matches();
 
         if (hasTime && !hasDay && !hasMonthText) {
             return DateFormatType.TIME_ONLY;

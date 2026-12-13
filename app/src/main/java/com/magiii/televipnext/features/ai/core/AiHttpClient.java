@@ -6,7 +6,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.magiii.televipnext.BuildConfig;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -25,6 +27,8 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import okhttp3.ResponseBody;
+import okio.BufferedSource;
 
 /**
  * Unified, zero-extra-dependency AI transport engine built on TeleVip's bundled OkHttp 4.12 + Gson.
@@ -47,33 +51,82 @@ public final class AiHttpClient {
     static final MediaType JSON_MEDIA = MediaType.get("application/json; charset=utf-8");
     private static final String ANTHROPIC_VERSION = "2023-06-01";
     static final String USER_AGENT = "TeleVip-Next/" + BuildConfig.VERSION_NAME;
+    public static final int MAX_JSON_BODY_BYTES = 4 * 1024 * 1024;
+    public static final int MAX_MODELS_BODY_BYTES = 16 * 1024 * 1024;
+    public static final int MAX_SSE_LINE_BYTES = 512 * 1024;
 
     static final Gson GSON = AiProtocolCodec.GSON;
 
-    private static final OkHttpClient QUICK_HTTP = new OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(45, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
+    private static final OkHttpClient BASE_HTTP = new OkHttpClient.Builder()
             .followRedirects(false)
             .followSslRedirects(false)
             .build();
 
-    static final OkHttpClient STREAM_HTTP = new OkHttpClient.Builder()
+    public static OkHttpClient.Builder newBaseClientBuilder() {
+        return BASE_HTTP.newBuilder();
+    }
+
+    private static final OkHttpClient QUICK_HTTP = BASE_HTTP.newBuilder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
+            .build();
+
+    static final OkHttpClient STREAM_HTTP = BASE_HTTP.newBuilder()
             .connectTimeout(25, TimeUnit.SECONDS)
             .readTimeout(300, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .callTimeout(10, TimeUnit.MINUTES)
-            .followRedirects(false)
-            .followSslRedirects(false)
             .build();
 
-    private static final OkHttpClient AUDIO_HTTP = new OkHttpClient.Builder()
+    private static final OkHttpClient AUDIO_HTTP = BASE_HTTP.newBuilder()
             .connectTimeout(25, TimeUnit.SECONDS)
             .readTimeout(180, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
-            .followRedirects(false)
-            .followSslRedirects(false)
             .build();
+
+    public static String readBoundedBody(ResponseBody body, int maxBytes) throws IOException {
+        if (body == null) return "";
+        int limit = Math.max(1, maxBytes);
+        BufferedSource src = body.source();
+        ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(limit, 8192));
+        byte[] buf = new byte[8192];
+        int total = 0;
+        while (total < limit) {
+            int read = src.read(buf, 0, Math.min(buf.length, limit - total));
+            if (read == -1) break;
+            out.write(buf, 0, read);
+            total += read;
+        }
+        if (!src.exhausted()) {
+            throw new IOException("Response body exceeded " + limit + " byte limit");
+        }
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    public static String readBoundedUtf8Line(BufferedSource source, int maxBytes) throws IOException {
+        if (source == null) return null;
+        long limit = Math.max(1L, maxBytes);
+        long nlIdx = source.indexOf((byte) '\n', 0L, limit + 1L);
+        if (nlIdx >= 0L) {
+            String line = source.readUtf8(nlIdx);
+            source.skip(1L);
+            if (line.endsWith("\r")) {
+                line = line.substring(0, line.length() - 1);
+            }
+            return line;
+        }
+        if (source.request(limit + 1L)) {
+            throw new IOException("SSE line exceeded " + limit + " byte limit");
+        }
+        long rem = source.getBuffer().size();
+        if (rem == 0L) return null;
+        String tail = source.readUtf8(rem);
+        if (tail.endsWith("\r")) {
+            tail = tail.substring(0, tail.length() - 1);
+        }
+        return tail;
+    }
 
     static final ExecutorService STREAM_EXECUTOR = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "tv-ai-stream");
@@ -383,12 +436,25 @@ public final class AiHttpClient {
                         && AiProtocolCodec.shouldRetryWithoutOptionalParams(hse.responseBody)) {
                     OPTIONAL_PARAM_REJECTED.add(pairKey);
                     includeOptional = false;
-                    return AiSseStreamExecutor.executeSingleStreaming(
-                            resolved, proto, apiKey, request, false, handle, listener, startNs);
+                    try {
+                        return AiSseStreamExecutor.executeSingleStreaming(
+                                resolved, proto, apiKey, request, false, handle, listener, startNs);
+                    } catch (IOException retryErr) {
+                        lastErr = retryErr;
+                        if (!(retryErr instanceof HttpStatusException)) throw retryErr;
+                        hse = (HttpStatusException) retryErr;
+                    }
                 }
                 lastErr = hse;
                 if (isKeyFailoverStatus(hse.statusCode) && attempt + 1 < keyPool.size()) {
                     continue;
+                }
+                if (hse.statusCode == 429 && attempt == keyPool.size() - 1) {
+                    if (!sleepCancellable(1200L, handle)) {
+                        throw new IOException("Cancelled");
+                    }
+                    return AiSseStreamExecutor.executeSingleStreaming(
+                            resolved, proto, apiKey, request, includeOptional, handle, listener, startNs);
                 }
                 throw hse;
             }
@@ -438,7 +504,7 @@ public final class AiHttpClient {
             applyExtraHeaders(rb, provider.extraHeadersJson);
 
             try (Response resp = QUICK_HTTP.newCall(rb.build()).execute()) {
-                String body = resp.body() != null ? resp.body().string() : "";
+                String body = readBoundedBody(resp.body(), MAX_MODELS_BODY_BYTES);
                 if (!resp.isSuccessful()) {
                     HttpStatusException hse = new HttpStatusException(
                             resp.code(), AiProtocolCodec.formatHttpError(resp.code(), body), body, provider.id, "");
@@ -529,7 +595,7 @@ public final class AiHttpClient {
         if (handle != null) handle.attachCall(call);
 
         try (Response resp = call.execute()) {
-            String rawBody = resp.body() != null ? resp.body().string() : "";
+            String rawBody = readBoundedBody(resp.body(), MAX_JSON_BODY_BYTES);
             if (!resp.isSuccessful()) {
                 if (resp.code() == 400 && AiSseParser.isStreamRequiredError(rawBody)) {
                     return AiSseStreamExecutor.executeSingleStreaming(
@@ -575,7 +641,7 @@ public final class AiHttpClient {
         throw new IOException("API key required for " + provider.name);
     }
 
-    static int nextKeyStartIndex(AiProvider provider, int poolSize) {
+    public static int nextKeyStartIndex(AiProvider provider, int poolSize) {
         if (poolSize <= 1) return 0;
         String keyId = provider.id != null && !provider.id.isEmpty() ? provider.id : provider.baseUrl;
         AtomicInteger counter = KEY_COUNTERS.computeIfAbsent(keyId, k -> new AtomicInteger(0));
@@ -592,7 +658,14 @@ public final class AiHttpClient {
             HttpStatusException hse = (HttpStatusException) err;
             return hse.isAuthError() || hse.isRateLimitOrServer();
         }
-        return !"Cancelled".equals(err.getMessage());
+        String msg = err.getMessage();
+        if (msg != null
+                && ("Cancelled".equalsIgnoreCase(msg)
+                        || "Canceled".equalsIgnoreCase(msg)
+                        || "AI request interrupted".equals(msg))) {
+            return false;
+        }
+        return true;
     }
 
     static String optionalParamPairKey(AiResolvedModel resolved) {

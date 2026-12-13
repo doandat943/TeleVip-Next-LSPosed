@@ -45,7 +45,7 @@ final class AiSseStreamExecutor {
         try (Response resp = call.execute()) {
             ResponseBody body = resp.body();
             if (!resp.isSuccessful() || body == null) {
-                String errBody = body != null ? body.string() : "";
+                String errBody = AiHttpClient.readBoundedBody(body, AiHttpClient.MAX_JSON_BODY_BYTES);
                 throw new AiHttpClient.HttpStatusException(
                         resp.code(),
                         AiProtocolCodec.formatHttpError(resp.code(), errBody),
@@ -56,7 +56,9 @@ final class AiSseStreamExecutor {
 
             String contentType = resp.header("Content-Type", "");
             if (contentType != null && contentType.toLowerCase(Locale.US).contains("application/json")) {
-                return parseAndEmitNonSseJson(body.string(), proto, resolved, startNs, handle, listener);
+                return parseAndEmitNonSseJson(
+                        AiHttpClient.readBoundedBody(body, AiHttpClient.MAX_JSON_BODY_BYTES),
+                        proto, resolved, startNs, handle, listener);
             }
 
             final StringBuilder contentAcc = new StringBuilder();
@@ -71,7 +73,8 @@ final class AiSseStreamExecutor {
 
             BufferedSource source = body.source();
             String line;
-            while (!AiHttpClient.isCancelled(handle) && (line = source.readUtf8Line()) != null) {
+            while (!AiHttpClient.isCancelled(handle)
+                    && (line = AiHttpClient.readBoundedUtf8Line(source, AiHttpClient.MAX_SSE_LINE_BYTES)) != null) {
                 String trimmed = AiSseParser.stripBomAndTrim(line);
                 if (trimmed.isEmpty()) {
                     completedResponseObj = flushDataBuffer(
@@ -256,6 +259,10 @@ final class AiSseStreamExecutor {
                 StringBuilder fbThinking = new StringBuilder();
                 int[] fbUsage = {usage[0], usage[1]};
                 AiSseParser.extractNonStreamingFields(completedResponseObj, proto, unusedText, fbThinking, fbUsage);
+                if (fbUsage[0] > 0 || fbUsage[1] > 0) {
+                    usage[0] = fbUsage[0];
+                    usage[1] = fbUsage[1];
+                }
                 if (fbThinking.length() > 0) {
                     thinkingAcc.append(fbThinking);
                     if (listener != null) listener.onThinking(fbThinking.toString());

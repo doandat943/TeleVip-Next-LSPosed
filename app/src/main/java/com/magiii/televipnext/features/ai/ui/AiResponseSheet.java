@@ -83,6 +83,17 @@ public final class AiResponseSheet {
     private static final long COALESCE_MS = 40L;
     private static final int COLLAPSE_USER_PREVIEW_CHARS = 220;
 
+    static void reconcileUnansweredTrailingUserTurn(List<AiMessage> history, String placeholderAssistantText) {
+        if (history == null || history.isEmpty()) return;
+        AiMessage last = history.get(history.size() - 1);
+        if (last != null && AiMessage.ROLE_USER.equals(last.role)) {
+            String fallback = (placeholderAssistantText != null && !placeholderAssistantText.trim().isEmpty())
+                    ? placeholderAssistantText.trim()
+                    : "[No response]";
+            history.add(AiMessage.assistant(fallback));
+        }
+    }
+
     /**
      * Optional modular Tools / Remote MCP runtime hook populated by AiMcpClient.
      */
@@ -876,6 +887,7 @@ public final class AiResponseSheet {
             }
 
             followUpEt.setText("");
+            reconcileUnansweredTrailingUserTurn(history, "[No response]");
             int userIdx = history.size();
             AiMessage userMsg = AiMessage.user(q);
             history.add(userMsg);
@@ -934,6 +946,7 @@ public final class AiResponseSheet {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             blp.topMargin = dp(12);
             btn.setOnClickListener(v -> AiPlatformSheet.show(activity, p, () -> {
+                if (dismissed.get() || activity.isFinishing() || activity.isDestroyed()) return;
                 AiResolvedModel resolved = AiConfig.resolveModel(activeSlot);
                 if (resolved != null && resolved.isReady()) {
                     activeModel = resolved;

@@ -5,9 +5,13 @@ import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.i18n.Keys;
 
 import java.text.SimpleDateFormat;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.TimeZone;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Pure-Java configuration and formatter for custom message timestamps (FR-054)
@@ -105,12 +109,51 @@ public final class MessageTimeConfig {
         return resolveTimeZone(load());
     }
 
+    private static final int MAX_CUSTOM_TZ_CACHE = 64;
+    private static final Map<String, String> LOWERCASE_TZ_IDS = buildLowercaseTzMap();
+    private static final ConcurrentHashMap<String, TimeZone> CUSTOM_TZ_CACHE = new ConcurrentHashMap<>();
+
+    private static final class CachedSdf {
+        final String key;
+        final SimpleDateFormat sdf;
+
+        CachedSdf(String key, SimpleDateFormat sdf) {
+            this.key = key;
+            this.sdf = sdf;
+        }
+    }
+
+    private static final ThreadLocal<CachedSdf> SDF_CACHE = new ThreadLocal<>();
+
+    private static Map<String, String> buildLowercaseTzMap() {
+        String[] ids = TimeZone.getAvailableIDs();
+        Map<String, String> map = new HashMap<>(ids.length * 2);
+        for (String avail : ids) {
+            if (avail != null) {
+                map.putIfAbsent(avail.toLowerCase(Locale.US), avail);
+            }
+        }
+        return Collections.unmodifiableMap(map);
+    }
+
     public static TimeZone resolveTimeZone(State state) {
         if (state == null || !state.hasCustomTimezone()) {
             return TimeZone.getDefault();
         }
-        TimeZone parsed = parseTimeZoneId(state.timezoneId);
-        return parsed != null ? parsed : TimeZone.getDefault();
+        String raw = state.timezoneId != null ? state.timezoneId.trim() : "";
+        TimeZone cached = CUSTOM_TZ_CACHE.get(raw);
+        if (cached != null) {
+            return cached;
+        }
+        TimeZone parsed = parseTimeZoneId(raw);
+        if (parsed != null) {
+            if (CUSTOM_TZ_CACHE.size() >= MAX_CUSTOM_TZ_CACHE) {
+                CUSTOM_TZ_CACHE.clear();
+            }
+            CUSTOM_TZ_CACHE.putIfAbsent(raw, parsed);
+            return parsed;
+        }
+        return TimeZone.getDefault();
     }
 
     /**
@@ -139,12 +182,8 @@ public final class MessageTimeConfig {
             }
             return null;
         }
-        for (String avail : TimeZone.getAvailableIDs()) {
-            if (avail.equalsIgnoreCase(normalized)) {
-                return TimeZone.getTimeZone(avail);
-            }
-        }
-        return null;
+        String canonical = LOWERCASE_TZ_IDS.get(normalized.toLowerCase(Locale.US));
+        return canonical != null ? TimeZone.getTimeZone(canonical) : null;
     }
 
     public static boolean isValidPattern(String pattern) {
@@ -189,8 +228,19 @@ public final class MessageTimeConfig {
         Locale safeLocale = locale != null ? locale : Locale.getDefault();
         TimeZone tz = resolveTimeZone(state);
         try {
-            SimpleDateFormat sdf = new SimpleDateFormat(pat, safeLocale);
-            sdf.setTimeZone(tz);
+            String key = pat + "|" + safeLocale.toLanguageTag() + "|" + tz.getID();
+            CachedSdf cached = SDF_CACHE.get();
+            SimpleDateFormat sdf;
+            if (cached != null && cached.key.equals(key)) {
+                sdf = cached.sdf;
+                if (!tz.equals(sdf.getTimeZone())) {
+                    sdf.setTimeZone(tz);
+                }
+            } else {
+                sdf = new SimpleDateFormat(pat, safeLocale);
+                sdf.setTimeZone(tz);
+                SDF_CACHE.set(new CachedSdf(key, sdf));
+            }
             return sdf.format(new Date(epochSeconds * 1000L));
         } catch (Throwable ignored) {
             return null;

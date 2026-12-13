@@ -354,4 +354,24 @@ public class TranslatorEngineTest {
                 decRecovered.spans.get(1).offset,
                 decRecovered.spans.get(1).offset + decRecovered.spans.get(1).length));
     }
+
+    @Test
+    public void entityCodecHandlesNestedMangledTagsWithoutOutOfBoundsSpans() {
+        String original = "First Second";
+        List<TranslationEntityCodec.EntitySpan> spans = Arrays.asList(
+                new TranslationEntityCodec.EntitySpan(0, 5, null, "bold"),
+                new TranslationEntityCodec.EntitySpan(6, 6, null, "italic"));
+        TranslationEntityCodec.EncodedText encoded = TranslationEntityCodec.encode(original, spans);
+
+        // Nested/recombining leftover tags inside decoded output ("<<e0>e1>" -> "<e1>" -> "")
+        String mangled = "<e0>First<<e0>e1> Second</e1>";
+        TranslationEntityCodec.DecodedText decoded =
+                TranslationEntityCodec.decode(mangled, encoded.indexedSpans, original);
+        assertFalse(decoded.plainText.contains("<e"));
+        for (TranslationEntityCodec.EntitySpan s : decoded.spans) {
+            assertTrue(s.offset >= 0);
+            assertTrue(s.length > 0);
+            assertTrue(s.offset + s.length <= decoded.plainText.length());
+        }
+    }
 }

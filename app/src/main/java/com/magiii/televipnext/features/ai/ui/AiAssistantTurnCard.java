@@ -545,6 +545,7 @@ final class AiAssistantTurnCard {
                         : (host.activeModel != null ? host.activeModel.getProviderId() : "");
                 actionsRow.addView(createActionButton(Translator.get(Keys.AiFixProvider), true, () ->
                         AiPlatformSheet.openProviderDirect(host.activity, host.p, provId, () -> {
+                            if (host.dismissed.get() || host.activity.isFinishing() || host.activity.isDestroyed()) return;
                             if (host.activeModel != null) {
                                 AiResolvedModel refreshed = AiConfig.resolveModel(host.activeModel.toRef());
                                 if (refreshed != null && refreshed.isReady()) {

@@ -461,7 +461,9 @@ public final class AiProtocolCodec {
                     if (root.has("candidates") && root.get("candidates").isJsonArray()) {
                         JsonArray cands = root.getAsJsonArray("candidates");
                         if (cands.size() > 0 && cands.get(0).isJsonObject()) {
-                            JsonObject content = cands.get(0).getAsJsonObject().getAsJsonObject("content");
+                            JsonObject candObj = cands.get(0).getAsJsonObject();
+                            JsonObject content = (candObj.has("content") && candObj.get("content").isJsonObject())
+                                    ? candObj.getAsJsonObject("content") : null;
                             if (content != null && content.has("parts") && content.get("parts").isJsonArray()) {
                                 int idx = 0;
                                 for (JsonElement pEl : content.getAsJsonArray("parts")) {
@@ -573,7 +575,9 @@ public final class AiProtocolCodec {
                 if (respRoot.has("candidates") && respRoot.get("candidates").isJsonArray()) {
                     JsonArray cands = respRoot.getAsJsonArray("candidates");
                     if (cands.size() > 0 && cands.get(0).isJsonObject()) {
-                        JsonObject modelContent = cands.get(0).getAsJsonObject().getAsJsonObject("content");
+                        JsonObject candObj = cands.get(0).getAsJsonObject();
+                        JsonObject modelContent = (candObj.has("content") && candObj.get("content").isJsonObject())
+                                ? candObj.getAsJsonObject("content") : null;
                         if (modelContent != null) {
                             JsonObject copy = modelContent.deepCopy();
                             copy.addProperty("role", "model");
@@ -627,8 +631,14 @@ public final class AiProtocolCodec {
                 JsonArray input = workingBody.getAsJsonArray("input");
                 if (respRoot.has("output") && respRoot.get("output").isJsonArray()) {
                     for (JsonElement item : respRoot.getAsJsonArray("output")) {
-                        if (item.isJsonObject() && "function_call".equals(getStr(item.getAsJsonObject(), "type"))) {
-                            JsonObject src = item.getAsJsonObject();
+                        if (!item.isJsonObject()) continue;
+                        JsonObject src = item.getAsJsonObject();
+                        String itemType = getStr(src, "type");
+                        if ("reasoning".equals(itemType)) {
+                            if (!getStr(src, "id").isEmpty() || !getStr(src, "encrypted_content").isEmpty()) {
+                                input.add(src.deepCopy());
+                            }
+                        } else if ("function_call".equals(itemType)) {
                             JsonObject copy = new JsonObject();
                             copy.addProperty("type", "function_call");
                             copy.addProperty("call_id", getStr(src, "call_id").isEmpty() ? getStr(src, "id") : getStr(src, "call_id"));

@@ -20,10 +20,13 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.magiii.televipnext.core.classes.ClassLoad;
+import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiSheetComponents;
@@ -52,6 +55,17 @@ public final class MessageInspector {
     private static final int MAX_JSON_DEPTH = 4;
     private static final int MAX_COLLECTION_ITEMS = 40;
     private static final Gson PRETTY_GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+    private static final String[][] ACCESS_HASH_OWNERS = {
+            {ClassNames.TLRPC_USER, "TLRPC$User"},
+            {ClassNames.TLRPC_CHAT, "TLRPC$Chat"},
+            {ClassNames.TLRPC_PHOTO, "TLRPC$Photo"},
+            {ClassNames.TLRPC_DOCUMENT, "TLRPC$Document"},
+            {ClassNames.TLRPC_INPUT_USER, "TLRPC$InputUser"},
+            {ClassNames.TLRPC_ENCRYPTED_CHAT, "TLRPC$EncryptedChat"},
+            {ClassNames.TL_INPUT_ENCRYPTED_CHAT, "TLRPC$TL_inputEncryptedChat"},
+            {"org.telegram.tgnet.TLRPC$InputPeer", "TLRPC$InputPeer"},
+            {"org.telegram.tgnet.TLRPC$InputChannel", "TLRPC$InputChannel"}
+    };
 
     public static final class Details {
         public int messageId;
@@ -149,7 +163,7 @@ public final class MessageInspector {
                         f.setAccessible(true);
                         Object val = f.get(obj);
                         if (val == null) continue;
-                        if (!includeSecrets && isSensitiveFieldName(fname)) {
+                        if (!includeSecrets && isSensitiveField(obj, f)) {
                             jo.addProperty(fname, "[REDACTED]");
                         } else if (val instanceof byte[] && !includeSecrets) {
                             jo.addProperty(fname, "[REDACTED bytes(" + ((byte[]) val).length + ")]");
@@ -163,6 +177,35 @@ public final class MessageInspector {
         } finally {
             visited.remove(obj);
         }
+    }
+
+    static boolean isSensitiveField(Object owner, Field field) {
+        if (field == null) return false;
+        if (isSensitiveFieldName(field.getName())) return true;
+        if (owner == null) return false;
+        Class<?> fType = field.getType();
+        if (fType != long.class && fType != Long.class) return false;
+        Class<?> ownerCls = owner.getClass();
+        for (String[] entry : ACCESS_HASH_OWNERS) {
+            Class<?> tlBase = ClassLoad.getClass(entry[0], Utils.classLoader, false);
+            if (tlBase == null || !tlBase.isInstance(owner)) continue;
+            Field resolved = MappedReflect.resolveField(ownerCls, entry[1], "access_hash");
+            if (isSensitiveMappedAccessHash(owner, field, tlBase, resolved)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean isSensitiveMappedAccessHash(
+            Object owner, Field field, Class<?> tlBase, Field resolvedAccessHashField) {
+        if (owner == null || field == null || tlBase == null || resolvedAccessHashField == null) {
+            return false;
+        }
+        if (!tlBase.isInstance(owner)) return false;
+        Class<?> fType = field.getType();
+        if (fType != long.class && fType != Long.class) return false;
+        return field.equals(resolvedAccessHashField);
     }
 
     static boolean isSensitiveFieldName(String name) {
@@ -368,7 +411,7 @@ public final class MessageInspector {
             copyDetailsBtn.setMinimumHeight(UiSheetComponents.dp(activity, 42));
             copyDetailsBtn.setOnClickListener(v -> {
                 if (AndroidHelpers.copyToClipboard(activity, "details", summaryText)) {
-                    sheet.showToast(Translator.get(Keys.Copied, "JSON"));
+                    sheet.showToast(Translator.get(Keys.Copied, Translator.get(Keys.MsgMenuDetailsSummary)));
                 }
             });
 

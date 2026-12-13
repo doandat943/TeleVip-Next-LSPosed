@@ -503,7 +503,7 @@ public final class AiActionRegistry {
         String sys = "You design reusable AI Action templates for TeleVip Next (a Telegram AI assistant). "
                 + "Return ONLY a valid JSON object (no markdown fences, no commentary) with these exact keys:\n"
                 + "{\"title\": string, \"description\": string, \"scope\": \"message\"|\"media\"|\"all\", "
-                + "\"taskSlotId\": \"default_chat\"|\"fast_translate\"|\"deep_summary\"|\"vision_ocr\", "
+                + "\"taskSlotId\": \"default\"|\"translate\"|\"summary\"|\"vision\", "
                 + "\"systemPrompt\": string, \"userPromptTemplate\": string}\n"
                 + "Allowed placeholders: {{text}}, {{reply_text}}, {{reply_author}}, {{chat_title}}, {{lang}}, {{tone}}, {{length}}.";
         return AiRequest.builder()

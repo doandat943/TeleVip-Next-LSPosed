@@ -1,5 +1,7 @@
 package com.magiii.televipnext.features.messages.menu;
 
+import com.magiii.televipnext.features.menus.MenuHubConfig;
+
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -230,5 +232,22 @@ public class MessageMenuAndBookmarksTest {
         assertEquals(1, flatRemoved);
         assertEquals(Arrays.asList("Reply", "Copy"), flatItems);
         assertEquals(Arrays.asList(8, 3), flatOpts);
+    }
+
+    @Test
+    public void replyInPrivateAndCodePointSafeTruncation_behaveCorrectly() {
+        assertTrue(MessageMenuHooks.isPackActionAvailable(
+                MenuHubConfig.MSG_REPLY_IN_PRIVATE, 0, -100123L, 55, true, false, false, false, 777L));
+        assertFalse(MessageMenuHooks.isPackActionAvailable(
+                MenuHubConfig.MSG_REPLY_IN_PRIVATE, 0, -100123L, 55, true, false, false, true, 777L));
+        assertFalse(MessageMenuHooks.isPackActionAvailable(
+                MenuHubConfig.MSG_REPLY_IN_PRIVATE, 0, 777L, 55, true, false, false, false, 777L));
+        assertFalse(MessageMenuHooks.isPackActionAvailable(
+                MenuHubConfig.MSG_REPLY_IN_PRIVATE, 0, -100123L, 55, true, false, false, false, 0L));
+
+        assertEquals("ab\u2026", MessageMenuHooks.truncateCodePointSafe("ab\uD83D\uDE00cd", 3));
+        assertEquals("ab\uD83D\uDE00\u2026", MessageMenuHooks.truncateCodePointSafe("ab\uD83D\uDE00cd", 4));
+        assertEquals("abc", MessageMenuHooks.truncateCodePointSafe("abc", 3));
+        assertEquals("\u2026", MessageMenuHooks.truncateCodePointSafe("\uD83D\uDE00", 1));
     }
 }

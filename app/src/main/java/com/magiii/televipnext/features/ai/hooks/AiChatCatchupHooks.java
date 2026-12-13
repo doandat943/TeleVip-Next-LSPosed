@@ -436,7 +436,6 @@ public final class AiChatCatchupHooks {
             MainThread.post(() -> {
                 Activity a = actRef.get();
                 if (a == null || a.isFinishing()) return;
-                Object frag = chatRef.get();
                 AiResponseSheet.LaunchSpec spec = AiResponseSheet.LaunchSpec.builder()
                         .title(Translator.get(Keys.AiCatchupTitle))
                         .subtitle(subtitle)
@@ -453,7 +452,7 @@ public final class AiChatCatchupHooks {
                                 new ChatActivity(cf).scrollToMessageId(msgId, 0, true, 0, true, 0);
                             }
                         })
-                        .onInsertToComposer(result -> AiMessageMenuHooks.insertIntoComposer(frag, dialogId, result))
+                        .onInsertToComposer(result -> AiMessageMenuHooks.insertIntoComposer(chatRef.get(), dialogId, result))
                         .build();
                 AiResponseSheet.show(a, spec);
             });

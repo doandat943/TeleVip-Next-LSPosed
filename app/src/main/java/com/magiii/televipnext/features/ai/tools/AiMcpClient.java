@@ -20,11 +20,11 @@ import com.magiii.televipnext.features.ai.ui.AiResponseSheet;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.Call;
@@ -63,17 +63,24 @@ public final class AiMcpClient {
     private static final MediaType JSON_MEDIA = MediaType.get("application/json; charset=utf-8");
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
-    private static final OkHttpClient MCP_HTTP = new OkHttpClient.Builder()
+    private static final OkHttpClient MCP_HTTP = AiHttpClient.newBaseClientBuilder()
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)
             .writeTimeout(12, TimeUnit.SECONDS)
             .dns(AiWebSearchClient.SAFE_DNS)
-            .followRedirects(false)
-            .followSslRedirects(false)
             .build();
 
-    /** Cached MCP Streamable HTTP session IDs keyed by connector id + endpoint URL. */
-    private static final ConcurrentHashMap<String, String> MCP_SESSIONS = new ConcurrentHashMap<>();
+    private static final int MAX_MCP_SESSIONS = 64;
+
+    /** Bounded cached MCP Streamable HTTP session IDs keyed by connector id + endpoint URL. */
+    private static final Map<String, String> MCP_SESSIONS = Collections.synchronizedMap(
+            new LinkedHashMap<String, String>(MAX_MCP_SESSIONS, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+                    return size() > MAX_MCP_SESSIONS;
+                }
+            });
+    private static volatile boolean sessionListenerRegistered = false;
 
     public static final class BoundTool {
         public final AiToolConnector connector;
@@ -90,6 +97,10 @@ public final class AiMcpClient {
     private AiMcpClient() {}
 
     public static void init() {
+        if (!sessionListenerRegistered) {
+            sessionListenerRegistered = true;
+            AiConfig.addListener(AiMcpClient::clearSessions);
+        }
         AiPlatformSheet.setToolDiscoveryHook(AiMcpClient::discoverTools);
         AiResponseSheet.setToolRuntimeHook(new AiResponseSheet.ToolRuntimeHook() {
             @Override
@@ -102,6 +113,10 @@ public final class AiMcpClient {
                 return AiMcpClient.streamWithConfiguredTools(request, listener);
             }
         });
+    }
+
+    public static void clearSessions() {
+        MCP_SESSIONS.clear();
     }
 
     public static boolean hasEnabledConnectors() {
@@ -375,13 +390,22 @@ public final class AiMcpClient {
                 || trimmed.startsWith("data:");
         if (!isSse) return trimmed;
 
-        String lastJson = "";
+        String bestJson = "";
+        int bestPriority = 0;
         StringBuilder eventBuf = new StringBuilder();
         String[] lines = trimmed.replace("\r\n", "\n").split("\n", -1);
         for (String line : lines) {
             String t = line.trim();
             if (t.isEmpty()) {
-                lastJson = pickValidJsonEvent(eventBuf, lastJson);
+                if (eventBuf.length() > 0) {
+                    String candidate = eventBuf.toString().trim();
+                    eventBuf.setLength(0);
+                    int prio = classifyJsonRpcEventPriority(candidate);
+                    if (prio > 0 && prio >= bestPriority) {
+                        bestJson = candidate;
+                        bestPriority = prio;
+                    }
+                }
                 continue;
             }
             if (t.startsWith("data:")) {
@@ -389,34 +413,95 @@ public final class AiMcpClient {
                 if (data.isEmpty() || "[DONE]".equals(data)) continue;
                 if (eventBuf.length() > 0) eventBuf.append('\n');
                 eventBuf.append(data);
-                // If this single line is already a complete JSON object, flush immediately
                 if (data.startsWith("{") && data.endsWith("}")) {
                     String candidate = eventBuf.toString().trim();
-                    if (isValidJsonObject(candidate)) {
-                        lastJson = candidate;
+                    int prio = classifyJsonRpcEventPriority(candidate);
+                    if (prio > 0) {
+                        if (prio >= bestPriority) {
+                            bestJson = candidate;
+                            bestPriority = prio;
+                        }
                         eventBuf.setLength(0);
                     }
                 }
             }
         }
-        lastJson = pickValidJsonEvent(eventBuf, lastJson);
-        return lastJson;
+        if (eventBuf.length() > 0) {
+            String candidate = eventBuf.toString().trim();
+            int prio = classifyJsonRpcEventPriority(candidate);
+            if (prio > 0 && prio >= bestPriority) {
+                bestJson = candidate;
+            }
+        }
+        return bestJson;
     }
 
-    private static String pickValidJsonEvent(StringBuilder eventBuf, String currentLast) {
-        if (eventBuf.length() == 0) return currentLast;
-        String candidate = eventBuf.toString().trim();
-        eventBuf.setLength(0);
-        return isValidJsonObject(candidate) ? candidate : currentLast;
+    static String readSsePayloadFromSource(BufferedSource source, int maxBytes) throws IOException {
+        if (source == null) return "";
+        String bestJson = "";
+        int bestPriority = 0;
+        StringBuilder eventBuf = new StringBuilder();
+        int totalBytes = 0;
+        while (totalBytes < maxBytes) {
+            String line = AiHttpClient.readBoundedUtf8Line(source, maxBytes - totalBytes);
+            if (line == null) break;
+            totalBytes += line.getBytes(StandardCharsets.UTF_8).length + 1;
+            String t = line.trim();
+            if (t.isEmpty()) {
+                if (eventBuf.length() > 0) {
+                    String candidate = eventBuf.toString().trim();
+                    eventBuf.setLength(0);
+                    int prio = classifyJsonRpcEventPriority(candidate);
+                    if (prio > 0 && prio >= bestPriority) {
+                        bestJson = candidate;
+                        bestPriority = prio;
+                        if (bestPriority >= 2) return bestJson;
+                    }
+                }
+                continue;
+            }
+            if (t.startsWith("data:")) {
+                String data = t.substring(5).trim();
+                if (data.isEmpty() || "[DONE]".equals(data)) continue;
+                if (eventBuf.length() > 0) eventBuf.append('\n');
+                eventBuf.append(data);
+                if (data.startsWith("{") && data.endsWith("}")) {
+                    String candidate = eventBuf.toString().trim();
+                    int prio = classifyJsonRpcEventPriority(candidate);
+                    if (prio > 0) {
+                        if (prio >= bestPriority) {
+                            bestJson = candidate;
+                            bestPriority = prio;
+                        }
+                        eventBuf.setLength(0);
+                        if (bestPriority >= 2) return bestJson;
+                    }
+                }
+            }
+        }
+        if (eventBuf.length() > 0) {
+            String candidate = eventBuf.toString().trim();
+            int prio = classifyJsonRpcEventPriority(candidate);
+            if (prio > 0 && prio >= bestPriority) {
+                bestJson = candidate;
+            }
+        }
+        return bestJson;
     }
 
-    private static boolean isValidJsonObject(String candidate) {
-        if (candidate == null || !candidate.startsWith("{") || !candidate.endsWith("}")) return false;
+    private static int classifyJsonRpcEventPriority(String candidate) {
+        if (candidate == null || !candidate.startsWith("{") || !candidate.endsWith("}")) return 0;
         try {
             JsonElement el = JsonParser.parseString(candidate);
-            return el != null && el.isJsonObject();
+            if (el == null || !el.isJsonObject()) return 0;
+            JsonObject obj = el.getAsJsonObject();
+            boolean hasOutcome = obj.has("result") || obj.has("error");
+            if (hasOutcome && obj.has("id") && !obj.get("id").isJsonNull()) {
+                return 3;
+            }
+            return hasOutcome ? 2 : 1;
         } catch (Throwable ignored) {
-            return false;
+            return 0;
         }
     }
 
@@ -554,18 +639,33 @@ public final class AiMcpClient {
         }
         applyConnectorAuthAndHeaders(rb, conn);
 
+        boolean expectRpcResponse = parseJsonObjectSafe(jsonBody).has("id");
         Call call = MCP_HTTP.newCall(rb.build());
         if (handle != null) handle.attachCall(call);
         try (Response resp = call.execute()) {
             if (resp.isRedirect()) throw new IOException("MCP redirects are blocked for security");
-            String raw = readBoundedBody(resp.body());
-            if (!resp.isSuccessful()) {
-                throw new IOException("MCP HTTP " + resp.code()
-                        + (raw.isEmpty() ? "" : (": " + (raw.length() > 120 ? raw.substring(0, 120) : raw))));
+            String sid = resp.header("Mcp-Session-Id");
+            if (resp.code() == 202 || resp.code() == 204 || resp.body() == null) {
+                if (!resp.isSuccessful()) {
+                    throw new IOException("MCP HTTP " + resp.code());
+                }
+                return new McpHttpResult("", sid);
             }
             String contentType = resp.header("Content-Type", "");
-            String payload = extractJsonPayloadFromHttpBody(raw, contentType);
-            String sid = resp.header("Mcp-Session-Id");
+            boolean isSse = contentType != null && contentType.toLowerCase(Locale.US).contains("text/event-stream");
+            if (!resp.isSuccessful()) {
+                String errRaw = isSse
+                        ? readSsePayloadFromSource(resp.body().source(), AiWebSearchClient.MAX_RESPONSE_BYTES)
+                        : readBoundedBody(resp.body());
+                throw new IOException("MCP HTTP " + resp.code()
+                        + (errRaw.isEmpty() ? "" : (": " + (errRaw.length() > 120 ? errRaw.substring(0, 120) : errRaw))));
+            }
+            if (!expectRpcResponse && isSse) {
+                return new McpHttpResult("", sid);
+            }
+            String payload = isSse
+                    ? readSsePayloadFromSource(resp.body().source(), AiWebSearchClient.MAX_RESPONSE_BYTES)
+                    : extractJsonPayloadFromHttpBody(readBoundedBody(resp.body()), contentType);
             return new McpHttpResult(payload, sid);
         }
     }
@@ -580,10 +680,7 @@ public final class AiMcpClient {
 
     private static String readBoundedBody(ResponseBody body) throws IOException {
         if (body == null) return "";
-        BufferedSource src = body.source();
-        src.request(AiWebSearchClient.MAX_RESPONSE_BYTES + 1L);
-        long len = Math.min(src.getBuffer().size(), AiWebSearchClient.MAX_RESPONSE_BYTES);
-        return src.getBuffer().readString(len, StandardCharsets.UTF_8);
+        return AiHttpClient.readBoundedBody(body, AiWebSearchClient.MAX_RESPONSE_BYTES);
     }
 
     private static void checkJsonRpcError(JsonObject root) throws IOException {

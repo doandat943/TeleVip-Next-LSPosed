@@ -45,7 +45,7 @@ public final class AiComposerCopilotHooks {
         try {
             SendMessagePipeline.register("ai_composer_copilot", SendMessagePipeline.PRIORITY_VOICE_DICTATION, ctx -> {
                 AiConfig.State st = AiConfig.getState();
-                if (!st.enableVoiceDictation || !st.hasAnyReadyModel()) return;
+                if (!st.enableVoiceDictation || !AiSttEngine.isAudioSttSupported()) return;
 
                 Object sendParams = ctx.sendParams;
                 if (MappedReflect.getObject(sendParams, "SendMessageParams", "retryMessageObject") != null

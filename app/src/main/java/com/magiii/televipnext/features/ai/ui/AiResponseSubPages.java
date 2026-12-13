@@ -175,13 +175,19 @@ final class AiResponseSubPages {
             if (ts.isEmpty()) {
                 host.sessionTemperatureOverride = null;
             } else {
-                try { host.sessionTemperatureOverride = Float.parseFloat(ts); } catch (Throwable ignored) {}
+                Float normTemp = normalizeSessionTemperature(ts);
+                if (normTemp != null) {
+                    host.sessionTemperatureOverride = normTemp;
+                }
             }
             String ms = maxEt.getText() != null ? maxEt.getText().toString().trim() : "";
             if (ms.isEmpty()) {
                 host.sessionMaxTokensOverride = null;
             } else {
-                try { host.sessionMaxTokensOverride = Integer.parseInt(ms); } catch (Throwable ignored) {}
+                Integer normMax = normalizeSessionMaxTokens(ms);
+                if (normMax != null) {
+                    host.sessionMaxTokensOverride = normMax;
+                }
             }
             host.activeSystemPrompt = sysEt.getText() != null ? sysEt.getText().toString().trim() : "";
             host.syncInlineControlChips();
@@ -191,6 +197,29 @@ final class AiResponseSubPages {
         card.addView(btnRow, brLp);
 
         page.addView(card, UiSheetComponents.matchWrap());
+    }
+
+    static Float normalizeSessionTemperature(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        try {
+            float v = Float.parseFloat(raw.trim());
+            if (!Float.isFinite(v)) return null;
+            float clamped = Math.max(0f, Math.min(2f, v));
+            return Math.round(clamped * 10f) / 10f;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    static Integer normalizeSessionMaxTokens(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        try {
+            int v = Integer.parseInt(raw.trim());
+            if (v <= 0) return null;
+            return Math.min(131072, v);
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     static void openEditUserPrompt(AiResponseSheet.SessionController host, int turnIndex) {
@@ -242,6 +271,7 @@ final class AiResponseSubPages {
                 host.activity, host.sheet, host.p, host.mediumTf, host.rtl,
                 Translator.get(Keys.AiPickModelTitle),
                 currentRef, null, true, localOnly, picked -> {
+                    if (host.dismissed.get() || host.activity.isFinishing() || host.activity.isDestroyed()) return;
                     if (picked == null || picked.isEmpty()) return;
                     AiResolvedModel resolved = AiConfig.resolveModel(picked);
                     if (resolved == null || !resolved.isReady()) return;
@@ -251,6 +281,7 @@ final class AiResponseSubPages {
                     host.refreshProfileChip();
                     if (!host.streaming && !host.history.isEmpty()
                             && AiMessage.ROLE_USER.equals(host.history.get(host.history.size() - 1).role)) {
+                        host.renderExistingTurns(host.history.size());
                         host.streamForCurrentHistory();
                     }
                 });

@@ -2,8 +2,11 @@ package com.magiii.televipnext.features.messages;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertTrue;
 
 public class ZalgoSanitizerTest {
@@ -47,5 +50,44 @@ public class ZalgoSanitizerTest {
         int droppedStart = 4; // marks 3..5 were stripped
         int[] droppedRange = ZalgoSanitizer.remapEntityRange(res.origToNew, droppedStart, 2);
         assertEquals(0, droppedRange[1]);
+    }
+
+    static final class DummyTlEntity {
+        int offset;
+        int length;
+
+        DummyTlEntity() {}
+
+        DummyTlEntity(int offset, int length) {
+            this.offset = offset;
+            this.length = length;
+        }
+    }
+
+    static final class DummyTlMessage {
+        String message;
+        ArrayList<Object> entities;
+    }
+
+    @Test
+    public void sanitizeTlMessageClonesEntityListAndRemapsOffsetsSafely() {
+        String raw = "H\u0300\u0301\u0302\u0303\u0304\u0305i bold";
+        DummyTlEntity origEnt = new DummyTlEntity(raw.indexOf("bold"), 4);
+        ArrayList<Object> origList = new ArrayList<>();
+        origList.add(origEnt);
+
+        DummyTlMessage msg = new DummyTlMessage();
+        msg.message = raw;
+        msg.entities = origList;
+
+        ZalgoFilterHooks.sanitizeTlMessage(msg);
+
+        assertEquals("H\u0300\u0301i bold", msg.message);
+        assertNotSame(origList, msg.entities);
+        assertEquals(1, msg.entities.size());
+        DummyTlEntity updated = (DummyTlEntity) msg.entities.get(0);
+        assertNotSame(origEnt, updated);
+        assertEquals(raw.indexOf("bold"), origEnt.offset);
+        assertEquals("bold", msg.message.substring(updated.offset, updated.offset + updated.length));
     }
 }

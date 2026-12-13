@@ -552,7 +552,9 @@ final class AiSseParser {
                     if (ev.has("candidates") && ev.get("candidates").isJsonArray()) {
                         JsonArray cands = ev.getAsJsonArray("candidates");
                         if (cands.size() > 0 && cands.get(0).isJsonObject()) {
-                            JsonObject content = cands.get(0).getAsJsonObject().getAsJsonObject("content");
+                            JsonObject candObj = cands.get(0).getAsJsonObject();
+                            JsonObject content = (candObj.has("content") && candObj.get("content").isJsonObject())
+                                    ? candObj.getAsJsonObject("content") : null;
                             if (content != null && content.has("parts") && content.get("parts").isJsonArray()) {
                                 for (JsonElement p : content.getAsJsonArray("parts")) {
                                     parts.add(p.deepCopy());
@@ -610,9 +612,10 @@ final class AiSseParser {
                                 JsonObject fn = tc.getAsJsonObject("function");
                                 String fnName = AiProtocolCodec.getStr(fn, "name");
                                 if (!fnName.isEmpty()) tcName.put(idx, fnName);
+                                StringBuilder argBuf = tcArgs.computeIfAbsent(idx, k -> new StringBuilder());
                                 String fnArgs = AiProtocolCodec.getStr(fn, "arguments");
                                 if (!fnArgs.isEmpty()) {
-                                    tcArgs.computeIfAbsent(idx, k -> new StringBuilder()).append(fnArgs);
+                                    argBuf.append(fnArgs);
                                 }
                             } else {
                                 tcArgs.computeIfAbsent(idx, k -> new StringBuilder());
@@ -626,12 +629,18 @@ final class AiSseParser {
                 if (thinkAcc.length() > 0) {
                     msg.addProperty("reasoning_content", thinkAcc.toString());
                 }
-                if (!tcName.isEmpty() || !tcArgs.isEmpty()) {
+                if (!tcName.isEmpty() || !tcArgs.isEmpty() || !tcId.isEmpty()) {
+                    java.util.TreeSet<Integer> indices = new java.util.TreeSet<>();
+                    indices.addAll(tcName.keySet());
+                    indices.addAll(tcArgs.keySet());
+                    indices.addAll(tcId.keySet());
                     JsonArray tcs = new JsonArray();
-                    for (Integer idx : tcArgs.keySet()) {
+                    for (Integer idx : indices) {
                         JsonObject fn = new JsonObject();
                         fn.addProperty("name", tcName.getOrDefault(idx, ""));
-                        fn.addProperty("arguments", tcArgs.get(idx).toString());
+                        StringBuilder argBuf = tcArgs.get(idx);
+                        String argsStr = argBuf != null ? argBuf.toString() : "";
+                        fn.addProperty("arguments", argsStr.isEmpty() ? "{}" : argsStr);
                         JsonObject tc = new JsonObject();
                         tc.addProperty("id", tcId.getOrDefault(idx, "call_" + idx));
                         tc.addProperty("type", "function");
@@ -755,7 +764,9 @@ final class AiSseParser {
                     if (obj.has("candidates") && obj.get("candidates").isJsonArray()) {
                         JsonArray cands = obj.getAsJsonArray("candidates");
                         if (cands.size() > 0 && cands.get(0).isJsonObject()) {
-                            JsonObject content = cands.get(0).getAsJsonObject().getAsJsonObject("content");
+                            JsonObject candObj = cands.get(0).getAsJsonObject();
+                            JsonObject content = (candObj.has("content") && candObj.get("content").isJsonObject())
+                                    ? candObj.getAsJsonObject("content") : null;
                             if (content != null && content.has("parts") && content.get("parts").isJsonArray()) {
                                 for (JsonElement pEl : content.getAsJsonArray("parts")) {
                                     if (!pEl.isJsonObject()) continue;

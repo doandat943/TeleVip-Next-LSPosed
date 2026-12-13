@@ -325,11 +325,12 @@ public final class AiSttEngine {
 
         OkHttpClient client = AiHttpClient.getAudioHttpClient();
         IOException lastErr = null;
+        int startIdx = AiHttpClient.nextKeyStartIndex(resolved.provider, keys.size());
         for (int i = 0; i < keys.size(); i++) {
             if (handle != null && handle.isCancelled()) {
                 throw new IOException("Cancelled");
             }
-            String key = keys.get(i);
+            String key = keys.get((startIdx + i) % keys.size());
             MultipartBody body = new MultipartBody.Builder()
                     .setType(MultipartBody.FORM)
                     .addFormDataPart("model", model)
@@ -350,7 +351,7 @@ public final class AiSttEngine {
             Call call = client.newCall(rb.build());
             if (handle != null) handle.attachCall(call);
             try (Response resp = call.execute()) {
-                String respStr = resp.body() != null ? resp.body().string() : "";
+                String respStr = AiHttpClient.readBoundedBody(resp.body(), AiHttpClient.MAX_JSON_BODY_BYTES);
                 if (resp.isSuccessful()) {
                     return parseOpenAiTranscriptionResponse(respStr);
                 }
@@ -374,11 +375,12 @@ public final class AiSttEngine {
 
         OkHttpClient client = AiHttpClient.getAudioHttpClient();
         IOException lastErr = null;
+        int startIdx = AiHttpClient.nextKeyStartIndex(resolved.provider, keys.size());
         for (int i = 0; i < keys.size(); i++) {
             if (handle != null && handle.isCancelled()) {
                 throw new IOException("Cancelled");
             }
-            String key = keys.get(i);
+            String key = keys.get((startIdx + i) % keys.size());
             RequestBody streamingBody = createStreamingGeminiAudioRequestBody(safeMime, audioFile, handle);
             Request.Builder rb = new Request.Builder()
                     .url(url)
@@ -391,7 +393,7 @@ public final class AiSttEngine {
             Call call = client.newCall(rb.build());
             if (handle != null) handle.attachCall(call);
             try (Response resp = call.execute()) {
-                String respStr = resp.body() != null ? resp.body().string() : "";
+                String respStr = AiHttpClient.readBoundedBody(resp.body(), AiHttpClient.MAX_JSON_BODY_BYTES);
                 if (resp.isSuccessful()) {
                     return parseGeminiTranscriptionResponse(respStr);
                 }
@@ -519,6 +521,13 @@ public final class AiSttEngine {
                 info.flags = extractor.getSampleFlags();
                 muxer.writeSampleData(dstTrack, buf, info);
                 extractor.advance();
+            }
+            muxer.stop();
+            started = false;
+            if (outFile.length() <= 0L) {
+                //noinspection ResultOfMethodCallIgnored
+                outFile.delete();
+                return null;
             }
             return outFile;
         } catch (Throwable ignored) {

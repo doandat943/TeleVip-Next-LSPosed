@@ -908,7 +908,7 @@ final class ForwardAsCopySender {
         }
     }
 
-    private static boolean sendTextParams(Object smh, String text, long peer, Object replyToTopMsg, long monoForumPeer,
+    static boolean sendTextParams(Object smh, String text, long peer, Object replyToTopMsg, long monoForumPeer,
                                           Object webPage, ArrayList<Object> entities,
                                           boolean notify, int scheduleDate, int scheduleRepeat) {
         Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);

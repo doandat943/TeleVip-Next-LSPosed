@@ -248,7 +248,6 @@ public final class AiVoiceSttHooks {
                 MainThread.post(() -> {
                     Activity a = actRef.get();
                     if (a == null || a.isFinishing()) return;
-                    Object frag = chatRef.get();
                     AiResponseSheet.LaunchSpec spec = AiResponseSheet.LaunchSpec.builder()
                             .title(Translator.get(Keys.AiVoiceTranscriptTitle))
                             .subtitle(res.model + " · " + String.format(Locale.US, "%.1fs", res.latencyMs / 1000.0))
@@ -264,7 +263,7 @@ public final class AiVoiceSttHooks {
                                     Arrays.asList(optSummary, optTranslate),
                                     null,
                                     opt -> "Voice message transcript:\n" + wrappedTranscript)
-                            .onInsertToComposer(text -> AiMessageMenuHooks.insertIntoComposer(frag, dialogId, text))
+                            .onInsertToComposer(text -> AiMessageMenuHooks.insertIntoComposer(chatRef.get(), dialogId, text))
                             .build();
                     AiResponseSheet.show(a, spec);
                 });

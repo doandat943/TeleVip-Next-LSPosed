@@ -26,7 +26,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.magiii.televipnext.core.utils.MainThread;
@@ -60,7 +59,8 @@ public final class AutoSplitHooks {
     private static final ThreadLocal<Boolean> ARM_MAX_LEN_ONCE = new ThreadLocal<>();
     private static final ThreadLocal<ClassicLengthPatch> CLASSIC_LEN_PATCH = new ThreadLocal<>();
 
-    private static final Set<Object> BYPASS_PARAMS = Collections.newSetFromMap(new IdentityHashMap<>());
+    private static final Map<Object, Boolean> BYPASS_PARAMS = Collections.synchronizedMap(new IdentityHashMap<>());
+    private static final java.util.Deque<Object> BYPASS_ORDER = new java.util.ArrayDeque<>(MAX_BYPASS_SET);
     private static final Map<String, PeerSendQueue> PEER_QUEUES = new ConcurrentHashMap<>();
 
     private static volatile boolean hasGetMaxMessageLengthMethod = true;
@@ -259,12 +259,7 @@ public final class AutoSplitHooks {
         List<AutoSplitEngine.Chunk> chunks = AutoSplitEngine.split(text, spans, effectiveLimit);
         if (chunks.size() <= 1) return;
 
-        // Mutate chunk 0 in-place so the current sendMessage(params) call dispatches it immediately.
-        AutoSplitEngine.Chunk first = chunks.get(0);
-        MappedReflect.setObject(paramsObj, "SendMessageParams", "message", first.text);
-        MappedReflect.setObject(paramsObj, "SendMessageParams", "entities", materializeEntities(origEntities, first.entities));
-
-        // Build clones for chunks 1..N-1 BEFORE chunk 0 finishes mutating internal fields.
+        // Build clones for chunks 1..N-1 BEFORE mutating chunk 0 in-place.
         long peer = MappedReflect.getLong(paramsObj, "SendMessageParams", "peer");
         int acc = MessagesStorage.resolveAccountFromController(helperInstance);
         if (acc < 0) acc = UserConfig.getSelectedAccount();
@@ -274,11 +269,10 @@ public final class AutoSplitHooks {
         for (int i = 1; i < chunks.size(); i++) {
             AutoSplitEngine.Chunk chunk = chunks.get(i);
             Object clone = allocateAndShallowCopy(paramsObj);
-            if (clone == null) {
-                Logger.w("AutoSplitHooks: failed to clone SendMessageParams for chunk " + i);
-                break;
+            if (clone == null || !MappedReflect.setObject(clone, "SendMessageParams", "message", chunk.text)) {
+                Logger.w("AutoSplitHooks: failed to clone/populate SendMessageParams for chunk " + i + ", aborting split");
+                return;
             }
-            MappedReflect.setObject(clone, "SendMessageParams", "message", chunk.text);
             MappedReflect.setObject(clone, "SendMessageParams", "entities", materializeEntities(origEntities, chunk.entities));
 
             // Clone HashMap params to avoid concurrent mutation between chunks
@@ -307,6 +301,12 @@ public final class AutoSplitHooks {
 
             followUps.add(new QueuedChunk(helperInstance, clone, cfg.chunkDelayMs));
         }
+
+        // All follow-up clones built cleanly; now materialize and apply chunk 0 in-place.
+        AutoSplitEngine.Chunk first = chunks.get(0);
+        ArrayList<Object> firstEntities = materializeEntities(origEntities, first.entities);
+        MappedReflect.setObject(paramsObj, "SendMessageParams", "message", first.text);
+        MappedReflect.setObject(paramsObj, "SendMessageParams", "entities", firstEntities);
 
         if (!followUps.isEmpty()) {
             enqueueFollowUpChunks(queueKey, followUps);
@@ -418,7 +418,11 @@ public final class AutoSplitHooks {
             if (m != null && next.helperInstance != null && next.paramsObj != null) {
                 markBypass(next.paramsObj);
                 ConfirmSendingHooks.markBypass(next.paramsObj);
-                m.invoke(next.helperInstance, next.paramsObj);
+                try {
+                    m.invoke(next.helperInstance, next.paramsObj);
+                } finally {
+                    consumeBypass(next.paramsObj);
+                }
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -429,20 +433,42 @@ public final class AutoSplitHooks {
         }
     }
 
-    private static void markBypass(Object obj) {
+    static void markBypass(Object obj) {
         if (obj == null) return;
         synchronized (BYPASS_PARAMS) {
-            if (BYPASS_PARAMS.size() >= MAX_BYPASS_SET) {
-                BYPASS_PARAMS.clear();
+            if (!BYPASS_PARAMS.containsKey(obj)) {
+                while (BYPASS_PARAMS.size() >= MAX_BYPASS_SET && !BYPASS_ORDER.isEmpty()) {
+                    Object oldest = BYPASS_ORDER.pollFirst();
+                    if (oldest != null) {
+                        BYPASS_PARAMS.remove(oldest);
+                    }
+                }
+                BYPASS_PARAMS.put(obj, Boolean.TRUE);
+                BYPASS_ORDER.addLast(obj);
             }
-            BYPASS_PARAMS.add(obj);
         }
     }
 
-    private static boolean consumeBypass(Object obj) {
+    static boolean consumeBypass(Object obj) {
         if (obj == null) return false;
         synchronized (BYPASS_PARAMS) {
-            return BYPASS_PARAMS.remove(obj);
+            boolean removed = BYPASS_PARAMS.remove(obj) != null;
+            if (removed) {
+                java.util.Iterator<Object> it = BYPASS_ORDER.iterator();
+                while (it.hasNext()) {
+                    if (it.next() == obj) {
+                        it.remove();
+                        break;
+                    }
+                }
+            }
+            return removed;
+        }
+    }
+
+    static int getBypassCountForTest() {
+        synchronized (BYPASS_PARAMS) {
+            return BYPASS_PARAMS.size();
         }
     }
 

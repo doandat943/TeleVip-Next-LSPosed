@@ -2,6 +2,7 @@ package com.magiii.televipnext.features.messages.autosplit;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -193,5 +194,25 @@ public class AutoSplitTest {
         assertTrue(roundTrip.enabled);
         assertEquals(4096, roundTrip.maxChunkLength);
         assertEquals(1000, roundTrip.chunkDelayMs);
+    }
+
+    @Test
+    public void bypassSetEvictsFifoWithoutDroppingRecentEntries() {
+        List<Object> objs = new ArrayList<>();
+        for (int i = 0; i < 130; i++) {
+            Object o = new Object();
+            objs.add(o);
+            AutoSplitHooks.markBypass(o);
+        }
+        assertEquals(128, AutoSplitHooks.getBypassCountForTest());
+        // Oldest two entries were evicted FIFO while recent entries survived
+        assertFalse(AutoSplitHooks.consumeBypass(objs.get(0)));
+        assertFalse(AutoSplitHooks.consumeBypass(objs.get(1)));
+        assertTrue(AutoSplitHooks.consumeBypass(objs.get(2)));
+        assertTrue(AutoSplitHooks.consumeBypass(objs.get(129)));
+        for (int i = 3; i < 129; i++) {
+            assertTrue(AutoSplitHooks.consumeBypass(objs.get(i)));
+        }
+        assertEquals(0, AutoSplitHooks.getBypassCountForTest());
     }
 }

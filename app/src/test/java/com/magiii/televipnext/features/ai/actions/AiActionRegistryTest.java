@@ -1,5 +1,6 @@
 package com.magiii.televipnext.features.ai.actions;
 
+import com.magiii.televipnext.features.ai.core.AiRequest;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 
 import org.junit.Test;
@@ -90,5 +91,23 @@ public class AiActionRegistryTest {
         assertEquals(AiAction.SCOPE_MESSAGE, parsed.scope);
         assertFalse(parsed.builtin);
         assertTrue(parsed.id.startsWith("act_"));
+    }
+
+    @Test
+    public void metaGeneratorAndTaskSlotAlias_resolveCanonicalAndEnumNames() {
+        AiRequest req = AiActionRegistry.buildMetaGeneratorRequest("Summarize links");
+        assertTrue(req.systemPrompt.contains("\"taskSlotId\": \"default\"|\"translate\"|\"summary\"|\"vision\""));
+
+        AiAction enumNamed = new AiAction();
+        enumNamed.taskSlotId = "DEEP_SUMMARY";
+        assertEquals(AiTaskSlot.DEEP_SUMMARY, enumNamed.resolveTaskSlot());
+
+        AiAction idNamed = new AiAction();
+        idNamed.taskSlotId = "translate";
+        assertEquals(AiTaskSlot.FAST_TRANSLATE, idNamed.resolveTaskSlot());
+
+        AiAction unknown = new AiAction();
+        unknown.taskSlotId = "unknown_slot";
+        assertEquals(AiTaskSlot.DEFAULT_CHAT, unknown.resolveTaskSlot());
     }
 }

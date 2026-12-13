@@ -4,7 +4,9 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 public class ComposeTranslateSelectionTest {
 
@@ -31,5 +33,14 @@ public class ComposeTranslateSelectionTest {
                 ComposeTranslateHooks.spliceTranslatedSelection("Hello world!", 6, 11, "thế giới"));
         assertEquals("Prefix suffixed",
                 ComposeTranslateHooks.spliceTranslatedSelection("Prefix end", 7, 10, "suffixed"));
+    }
+
+    @Test
+    public void shouldApplyAsyncDraftGuardsConcurrentUserEdits() {
+        assertTrue(ComposeTranslateHooks.shouldApplyAsyncDraft("hello", "hello", false));
+        assertFalse(ComposeTranslateHooks.shouldApplyAsyncDraft("hello", "hello world", false));
+        assertFalse(ComposeTranslateHooks.shouldApplyAsyncDraft("hello", "", false));
+        assertTrue(ComposeTranslateHooks.shouldApplyAsyncDraft("hello", "", true));
+        assertFalse(ComposeTranslateHooks.shouldApplyAsyncDraft(null, "", true));
     }
 }

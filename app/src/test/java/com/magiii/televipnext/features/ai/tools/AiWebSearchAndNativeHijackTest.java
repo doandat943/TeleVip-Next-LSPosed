@@ -13,10 +13,17 @@ import org.junit.Test;
 
 import java.io.IOException;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+
+import okio.Buffer;
+import okio.BufferedSource;
+import okio.Okio;
+import okio.Source;
+import okio.Timeout;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -229,5 +236,45 @@ public class AiWebSearchAndNativeHijackTest {
             threwIo = true;
         }
         assertTrue(threwIo);
+    }
+
+    @Test
+    public void mcpClient_ssePrefersRpcResponseOverNotificationsAndStopsEarly() throws Exception {
+        String sseBody = ""
+                + "event: message\n"
+                + "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\",\"params\":{\"p\":50}}\n\n"
+                + "event: message\n"
+                + "data: {\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"tools\":[]}}\n\n"
+                + "event: message\n"
+                + "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/log\",\"params\":{\"msg\":\"tail\"}}\n\n";
+        String extracted = AiMcpClient.extractJsonPayloadFromHttpBody(sseBody, "text/event-stream");
+        assertTrue(extracted.contains("\"id\":7"));
+        assertTrue(extracted.contains("\"result\""));
+
+        final byte[] firstChunk = ("event: message\n"
+                + "data: {\"jsonrpc\":\"2.0\",\"id\":9,\"result\":{\"ok\":true}}\n\n")
+                .getBytes(StandardCharsets.UTF_8);
+        BufferedSource earlyStopSource = Okio.buffer(new Source() {
+            private int reads = 0;
+
+            @Override
+            public long read(Buffer sink, long byteCount) {
+                if (reads++ == 0) {
+                    sink.write(firstChunk);
+                    return firstChunk.length;
+                }
+                throw new AssertionError("readSsePayloadFromSource must return on JSON-RPC response without waiting for EOF");
+            }
+
+            @Override
+            public Timeout timeout() {
+                return Timeout.NONE;
+            }
+
+            @Override
+            public void close() {}
+        });
+        String streamingPayload = AiMcpClient.readSsePayloadFromSource(earlyStopSource, 64 * 1024);
+        assertTrue(streamingPayload.contains("\"id\":9"));
     }
 }

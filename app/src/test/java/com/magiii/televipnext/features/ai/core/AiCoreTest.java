@@ -1,5 +1,6 @@
 package com.magiii.televipnext.features.ai.core;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.magiii.televipnext.core.config.SettingsBackupCodec;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -8,11 +9,15 @@ import org.junit.After;
 import org.junit.Test;
 
 import java.io.IOException;
+import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+
+import okio.Buffer;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -422,5 +427,89 @@ public class AiCoreTest {
         high.defaultContextMessages = 999;
         high.normalize();
         assertEquals(500, high.defaultContextMessages);
+    }
+
+    @Test
+    public void sseAndProtocol_handleGeminiNullContentAndReasoningContinuity() throws Exception {
+        String geminiNullContentSse = ""
+                + "data: {\"candidates\":[{\"content\":null,\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":9,\"candidatesTokenCount\":4}}\n\n";
+        String unwrappedGem = AiSseParser.unwrapSseToResponseJson(geminiNullContentSse, AiProtocol.GEMINI_NATIVE);
+        assertTrue(unwrappedGem.contains("\"promptTokenCount\":9"));
+
+        AiSseParser.SseDelta gemDelta = AiSseParser.parseSseData(
+                "{\"candidates\":[{\"content\":null}],\"usageMetadata\":{\"promptTokenCount\":12,\"candidatesTokenCount\":5}}",
+                AiProtocol.GEMINI_NATIVE);
+        assertNotNull(gemDelta);
+        assertEquals(12, gemDelta.promptTokens);
+        assertEquals(5, gemDelta.completionTokens);
+        assertEquals("", gemDelta.content);
+
+        JsonObject gemWork = new JsonObject();
+        gemWork.add("contents", new JsonArray());
+        AiProtocolCodec.appendToolExchangeToBody(
+                gemWork,
+                "{\"candidates\":[{\"content\":null}]}",
+                AiProtocol.GEMINI_NATIVE,
+                Collections.singletonList(new AiToolCall("call_g1", "lookup", "{\"k\":1}")),
+                Collections.singletonList("{\"v\":2}"));
+        assertEquals(1, gemWork.getAsJsonArray("contents").size());
+
+        JsonObject respWork = new JsonObject();
+        respWork.add("input", new JsonArray());
+        String respOutJson = "{\"output\":["
+                + "{\"type\":\"reasoning\",\"id\":\"rs_1\",\"encrypted_content\":\"enc_abc\"},"
+                + "{\"type\":\"function_call\",\"call_id\":\"call_r1\",\"name\":\"search\",\"arguments\":\"{\\\"q\\\":\\\"hi\\\"}\"}"
+                + "]}";
+        AiProtocolCodec.appendToolExchangeToBody(
+                respWork,
+                respOutJson,
+                AiProtocol.OPENAI_RESPONSES,
+                Collections.singletonList(new AiToolCall("call_r1", "search", "{\"q\":\"hi\"}")),
+                Collections.singletonList("ok"));
+        JsonArray respInput = respWork.getAsJsonArray("input");
+        assertEquals(3, respInput.size());
+        assertEquals("reasoning", respInput.get(0).getAsJsonObject().get("type").getAsString());
+        assertEquals("enc_abc", respInput.get(0).getAsJsonObject().get("encrypted_content").getAsString());
+        assertEquals("function_call", respInput.get(1).getAsJsonObject().get("type").getAsString());
+        assertEquals("function_call_output", respInput.get(2).getAsJsonObject().get("type").getAsString());
+    }
+
+    @Test
+    public void toolLoopAndHttpClient_optionalParamStrippingFailoverAndBoundedLine() throws Exception {
+        JsonObject anthropicBody = new JsonObject();
+        anthropicBody.addProperty("temperature", 0.5);
+        anthropicBody.addProperty("reasoning_effort", "high");
+        anthropicBody.addProperty("max_tokens", 1024);
+        AiToolLoopExecutor.stripOptionalParamsFromBody(anthropicBody, AiProtocol.ANTHROPIC);
+        assertFalse(anthropicBody.has("temperature"));
+        assertFalse(anthropicBody.has("reasoning_effort"));
+        assertEquals(1024, anthropicBody.get("max_tokens").getAsInt());
+
+        JsonObject chatBody = new JsonObject();
+        chatBody.addProperty("temperature", 0.5);
+        chatBody.addProperty("reasoning_effort", "medium");
+        chatBody.addProperty("max_tokens", 2048);
+        AiToolLoopExecutor.stripOptionalParamsFromBody(chatBody, AiProtocol.OPENAI_CHAT_COMPLETIONS);
+        assertFalse(chatBody.has("reasoning_effort"));
+        assertFalse(chatBody.has("max_tokens"));
+
+        assertFalse(AiHttpClient.shouldFailoverToFallbackModel(new IOException("Cancelled")));
+        assertFalse(AiHttpClient.shouldFailoverToFallbackModel(new IOException("Canceled")));
+        assertFalse(AiHttpClient.shouldFailoverToFallbackModel(new IOException("AI request interrupted")));
+        assertTrue(AiHttpClient.shouldFailoverToFallbackModel(new java.net.SocketTimeoutException("read timed out")));
+
+        Buffer exactAndTail = new Buffer().write("abcde\nxy".getBytes(StandardCharsets.UTF_8));
+        assertEquals("abcde", AiHttpClient.readBoundedUtf8Line(exactAndTail, 5));
+        assertEquals("xy", AiHttpClient.readBoundedUtf8Line(exactAndTail, 5));
+        assertNull(AiHttpClient.readBoundedUtf8Line(exactAndTail, 5));
+
+        Buffer overLimit = new Buffer().write("abcdef\n".getBytes(StandardCharsets.UTF_8));
+        boolean threwOver = false;
+        try {
+            AiHttpClient.readBoundedUtf8Line(overLimit, 5);
+        } catch (IOException expected) {
+            threwOver = true;
+        }
+        assertTrue(threwOver);
     }
 }
