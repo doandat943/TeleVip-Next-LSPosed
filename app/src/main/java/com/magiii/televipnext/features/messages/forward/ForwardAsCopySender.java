@@ -322,7 +322,7 @@ final class ForwardAsCopySender {
                 CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
                         header, attrConfig, rawCap, CopyAttributionFormatter.MAX_CAPTION_LENGTH, true);
                 ArrayList<Object> ents = ForwardAsCopyAttribution.combineEntities(resolved, composed,
-                        getMappedList(owner, "TLRPC$Message", "entities"), !hideCaption);
+                        MappedReflect.getList(owner, "TLRPC$Message", "entities"), !hideCaption);
 
                 Object params = null;
                 Object photo = MappedReflect.getObject(media, "TLRPC$MessageMedia", "photo");
@@ -613,7 +613,7 @@ final class ForwardAsCopySender {
             CopyAttributionFormatter.FormattedHeader header = resolved != null ? resolved.header : null;
             Object media = MappedReflect.getObject(owner, "TLRPC$Message", "media");
             String rawText = MappedReflect.getString(owner, "TLRPC$Message", "message");
-            ArrayList<Object> rawEntities = getMappedList(owner, "TLRPC$Message", "entities");
+            ArrayList<Object> rawEntities = MappedReflect.getList(owner, "TLRPC$Message", "entities");
 
             if (ForwardAsCopyMediaResolver.isEmptyOrWebPageMedia(media)) {
                 CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
@@ -804,7 +804,7 @@ final class ForwardAsCopySender {
                 CopyAttributionFormatter.ComposedText composed = CopyAttributionFormatter.compose(
                         header, attrConfig, rawCap, CopyAttributionFormatter.MAX_CAPTION_LENGTH, true);
                 ArrayList<Object> ents = ForwardAsCopyAttribution.combineEntities(resolved, composed,
-                        getMappedList(owner, "TLRPC$Message", "entities"), !hideCaption);
+                        MappedReflect.getList(owner, "TLRPC$Message", "entities"), !hideCaption);
                 Object smi = buildSendingMediaInfo(smiClass, f, isVideo, composed.text, ents);
                 if (smi == null) return false;
                 mediaList.add(smi);
@@ -1446,12 +1446,6 @@ final class ForwardAsCopySender {
             Logger.e(t);
             return null;
         }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static ArrayList<Object> getMappedList(Object obj, String ownerKey, String rawField) {
-        Object val = MappedReflect.getObject(obj, ownerKey, rawField);
-        return val instanceof ArrayList ? (ArrayList<Object>) val : null;
     }
 
     private static Object buildSendingMediaInfo(

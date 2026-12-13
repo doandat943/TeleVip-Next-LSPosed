@@ -28,6 +28,7 @@ import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiChatPickerPage;
 import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
 /**
  * Unified "Apply to" scope selector used by {@link MessageFilterSheet} across Global Settings,
  * in-chat rule management, and direct message-context filtering. Lets every rule target any combination
@@ -113,8 +114,8 @@ final class FilterScopePicker {
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         titleLp.setMarginEnd(AndroidHelpers.dp(activity, 8));
         headerRow.addView(titleTv, titleLp);
-        headerRow.addView(summaryTv, wrapWrap());
-        this.root.addView(headerRow, matchWrap());
+        headerRow.addView(summaryTv, UiSheetComponents.wrapWrap());
+        this.root.addView(headerRow, UiSheetComponents.matchWrap());
 
         // Row 1: Chat category toggle chips (Channels / Groups / Private Chats)
         String[] catLabels = {
@@ -135,13 +136,13 @@ final class FilterScopePicker {
             categoryChips[i] = chip;
             categoryGroup.addView(chip);
         }
-        LinearLayout.LayoutParams catLp = matchWrap();
+        LinearLayout.LayoutParams catLp = UiSheetComponents.matchWrap();
         catLp.topMargin = AndroidHelpers.dp(activity, 8);
         this.root.addView(categoryGroup, catLp);
 
         // Row 2: Specific target chat chips + "+ Add chats…" button
         this.chatsChipGroup = new UiWrapFlowLayout(activity, 6f, 6f, rtl);
-        LinearLayout.LayoutParams chatsLp = matchWrap();
+        LinearLayout.LayoutParams chatsLp = UiSheetComponents.matchWrap();
         chatsLp.topMargin = AndroidHelpers.dp(activity, 8);
         this.root.addView(this.chatsChipGroup, chatsLp);
 
@@ -220,10 +221,10 @@ final class FilterScopePicker {
         removeTv.setTextColor(safeAccentFg);
         removeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
         removeTv.setTypeface(mediumTf);
-        LinearLayout.LayoutParams xLp = wrapWrap();
+        LinearLayout.LayoutParams xLp = UiSheetComponents.wrapWrap();
         xLp.setMarginStart(AndroidHelpers.dp(activity, 6));
 
-        chip.addView(labelTv, wrapWrap());
+        chip.addView(labelTv, UiSheetComponents.wrapWrap());
         chip.addView(removeTv, xLp);
         chip.setOnClickListener(v -> {
             selectedChats.remove(dialogId);
@@ -343,11 +344,4 @@ final class FilterScopePicker {
         return t.length() > maxLen ? t.substring(0, maxLen - 1) + "\u2026" : t;
     }
 
-    private static LinearLayout.LayoutParams matchWrap() {
-        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    }
-
-    private static LinearLayout.LayoutParams wrapWrap() {
-        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    }
 }

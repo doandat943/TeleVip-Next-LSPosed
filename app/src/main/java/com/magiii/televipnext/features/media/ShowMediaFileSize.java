@@ -17,6 +17,7 @@ import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -30,7 +31,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -67,17 +67,6 @@ public class ShowMediaFileSize {
         t.setDaemon(true);
         return t;
     });
-
-    private static final class FieldRef {
-        final Field field;
-
-        FieldRef(Field field) {
-            this.field = field;
-        }
-    }
-
-    private static final FieldRef MISSING_FIELD_REF = new FieldRef(null);
-    private static final ConcurrentHashMap<String, FieldRef> FIELD_LOOKUP_CACHE = new ConcurrentHashMap<>();
 
     private static final Paint BG_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final TextPaint TEXT_PAINT = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -1022,7 +1011,7 @@ public class ShowMediaFileSize {
                 return NONE;
             }
 
-            Object photo = readNamedObjectField(media, "photo");
+            Object photo = MappedReflect.getObject(media, "photo");
             if (photo != null && !photo.getClass().getSimpleName().contains("Empty")) {
                 long size = extractInMemoryPhotoSize(photo);
                 if (size > 0L) {
@@ -1031,7 +1020,7 @@ public class ShowMediaFileSize {
                 return scheduleAsyncAttachSize(msgObj, invalidateTarget, owner, null, KIND_PHOTO, false);
             }
 
-            Object document = readNamedObjectField(media, "document");
+            Object document = MappedReflect.getObject(media, "document");
             if (document != null && !document.getClass().getSimpleName().contains("Empty")) {
                 return resolveDocumentInfo(msgObj, owner, document, invalidateTarget);
             }
@@ -1044,15 +1033,15 @@ public class ShowMediaFileSize {
         long bestArea = -1L;
         Object bestPs = null;
 
-        Object sizesObj = readNamedObjectField(photo, "sizes");
+        Object sizesObj = MappedReflect.getObject(photo, "sizes");
         if (sizesObj instanceof ArrayList<?>) {
             ArrayList<?> sizes = (ArrayList<?>) sizesObj;
             for (Object ps : sizes) {
                 if (ps == null) continue;
                 String sn = ps.getClass().getSimpleName();
                 if (sn.contains("Empty") || sn.contains("Stripped")) continue;
-                int w = readIntField(ps, "w", 0);
-                int h = readIntField(ps, "h", 0);
+                int w = MappedReflect.getInt(ps, "w", 0);
+                int h = MappedReflect.getInt(ps, "h", 0);
                 long area = (long) w * h;
                 if (bestPs == null || area > bestArea) {
                     bestArea = area;
@@ -1062,10 +1051,10 @@ public class ShowMediaFileSize {
         }
 
         if (bestPs != null) {
-            int size = readIntField(bestPs, "size", 0);
+            int size = MappedReflect.getInt(bestPs, "size", 0);
             if (size > 0) return size;
 
-            Object progSizes = readNamedObjectField(bestPs, "sizes");
+            Object progSizes = MappedReflect.getObject(bestPs, "sizes");
             if (progSizes instanceof ArrayList<?>) {
                 ArrayList<?> list = (ArrayList<?>) progSizes;
                 for (int i = list.size() - 1; i >= 0; i--) {
@@ -1077,7 +1066,7 @@ public class ShowMediaFileSize {
                 }
             }
 
-            Object cachedBytes = readNamedObjectField(bestPs, "bytes");
+            Object cachedBytes = MappedReflect.getObject(bestPs, "bytes");
             if (cachedBytes instanceof byte[] && ((byte[]) cachedBytes).length > 0) {
                 return ((byte[]) cachedBytes).length;
             }
@@ -1088,7 +1077,7 @@ public class ShowMediaFileSize {
 
     private static CachedMediaInfo resolveDocumentInfo(
             Object msgObj, Object owner, Object document, View invalidateTarget) {
-        String mimeType = readStringField(document, "mime_type");
+        String mimeType = MappedReflect.getString(document, "mime_type");
         boolean isSticker = "application/x-tgsticker".equals(mimeType);
         boolean isCustomEmoji = false;
         boolean isAudioMime = mimeType != null && mimeType.startsWith("audio/");
@@ -1098,7 +1087,7 @@ public class ShowMediaFileSize {
         boolean isVoiceAttr = false;
         boolean isVideo = false;
         boolean isGif = false;
-        Object attrsObj = readNamedObjectField(document, "attributes");
+        Object attrsObj = MappedReflect.getObject(document, "attributes");
         if (attrsObj instanceof ArrayList<?>) {
             ArrayList<?> attrs = (ArrayList<?>) attrsObj;
             for (Object attr : attrs) {
@@ -1113,12 +1102,12 @@ public class ShowMediaFileSize {
                 }
                 if (an.contains("Audio")) {
                     isAudioAttr = true;
-                    if (readBooleanField(attr, "voice", false)) {
+                    if (MappedReflect.getBoolean(attr, "voice", false)) {
                         isVoiceAttr = true;
                     }
                 }
                 if (an.contains("Video")) {
-                    if (readBooleanField(attr, "round_message", false)) {
+                    if (MappedReflect.getBoolean(attr, "round_message", false)) {
                         isRoundVideo = true;
                     } else {
                         isVideo = true;
@@ -1141,7 +1130,7 @@ public class ShowMediaFileSize {
                 isSticker, isRoundVideo, isAudioAttr, isVoiceAttr, isGif, isVideo, isAudioMime, msgIsVoice, msgIsMusic);
         if (kind == MediaFileSizeConfig.KIND_NONE) return NONE;
 
-        Object thumbsObj = readNamedObjectField(document, "thumbs");
+        Object thumbsObj = MappedReflect.getObject(document, "thumbs");
         boolean hasThumb = (thumbsObj instanceof ArrayList<?> && !((ArrayList<?>) thumbsObj).isEmpty())
                 || isVideo || isGif;
 
@@ -1253,7 +1242,7 @@ public class ShowMediaFileSize {
             }
         }
         if (size <= 0L && document != null) {
-            Object sizeVal = readNamedObjectField(document, "size");
+            Object sizeVal = MappedReflect.getObject(document, "size");
             if (sizeVal instanceof Number) {
                 size = ((Number) sizeVal).longValue();
             }
@@ -1273,7 +1262,7 @@ public class ShowMediaFileSize {
             } catch (Throwable ignored) {
             }
         }
-        String localPath = document != null ? readStringField(document, "localPath") : null;
+        String localPath = document != null ? MappedReflect.getString(document, "localPath") : null;
         if (TextUtils.isEmpty(attachPath) && TextUtils.isEmpty(localPath)) {
             return NONE;
         }
@@ -1315,37 +1304,5 @@ public class ShowMediaFileSize {
             }
         }
         return 0L;
-    }
-
-    private static Object readNamedObjectField(Object target, String name) {
-        if (target == null) return null;
-        try {
-            Class<?> cls = target.getClass();
-            String cacheKey = cls.getName() + "#" + name;
-            FieldRef ref = FIELD_LOOKUP_CACHE.get(cacheKey);
-            if (ref == null) {
-                Field found = ReflectHelper.findFieldIfExists(cls, name);
-                ref = found != null ? new FieldRef(found) : MISSING_FIELD_REF;
-                FIELD_LOOKUP_CACHE.putIfAbsent(cacheKey, ref);
-            }
-            return ref.field != null ? ref.field.get(target) : null;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private static int readIntField(Object target, String name, int defVal) {
-        Object val = readNamedObjectField(target, name);
-        return val instanceof Number ? ((Number) val).intValue() : defVal;
-    }
-
-    private static boolean readBooleanField(Object target, String name, boolean defVal) {
-        Object val = readNamedObjectField(target, name);
-        return val instanceof Boolean ? (Boolean) val : defVal;
-    }
-
-    private static String readStringField(Object target, String name) {
-        Object val = readNamedObjectField(target, name);
-        return val instanceof String ? (String) val : null;
     }
 }

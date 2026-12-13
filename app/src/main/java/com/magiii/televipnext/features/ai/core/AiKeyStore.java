@@ -44,7 +44,7 @@ public final class AiKeyStore {
             String ctB64 = Base64.encodeToString(ct, Base64.NO_WRAP);
             return PREFIX + ivB64 + ":" + ctB64;
         } catch (Throwable t) {
-            logWarn("AiKeyStore: protect fell back to plaintext (" + t.getClass().getSimpleName() + ")");
+            Logger.w("AiKeyStore: protect fell back to plaintext (" + t.getClass().getSimpleName() + ")");
             return plaintext;
         }
     }
@@ -74,7 +74,7 @@ public final class AiKeyStore {
             byte[] pt = cipher.doFinal(ct);
             return new String(pt, StandardCharsets.UTF_8);
         } catch (Throwable t) {
-            logWarn("AiKeyStore: unprotect failed (" + t.getClass().getSimpleName() + ")");
+            Logger.w("AiKeyStore: unprotect failed (" + t.getClass().getSimpleName() + ")");
             return null;
         }
     }
@@ -88,12 +88,6 @@ public final class AiKeyStore {
     public static String unprotect(String stored) {
         String dec = unprotectStrict(stored);
         return dec != null ? dec : "";
-    }
-
-    private static void logWarn(String msg) {
-        try {
-            Logger.w(msg);
-        } catch (Throwable ignored) {}
     }
 
     private static synchronized SecretKey getExistingKey() throws Exception {

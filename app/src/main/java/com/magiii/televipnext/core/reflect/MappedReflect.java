@@ -93,6 +93,10 @@ public final class MappedReflect {
         return target != null && resolveField(target.getClass(), classKey, rawFieldName) != null;
     }
 
+    public static Object getObject(Object target, String rawFieldName) {
+        return getObject(target, null, rawFieldName);
+    }
+
     public static Object getObject(Object target, String classKey, String rawFieldName) {
         if (target == null) return null;
         Field f = resolveField(target.getClass(), classKey, rawFieldName);
@@ -102,6 +106,16 @@ public final class MappedReflect {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    public static ArrayList<Object> getList(Object target, String classKey, String rawFieldName) {
+        Object val = getObject(target, classKey, rawFieldName);
+        return val instanceof ArrayList ? (ArrayList<Object>) val : null;
+    }
+
+    public static String getString(Object target, String rawFieldName) {
+        return getString(target, null, rawFieldName);
     }
 
     public static String getString(Object target, String classKey, String rawFieldName) {
@@ -116,6 +130,10 @@ public final class MappedReflect {
 
     public static int getInt(Object target, String classKey, String rawFieldName) {
         return getInt(target, classKey, rawFieldName, 0);
+    }
+
+    public static int getInt(Object target, String rawFieldName, int defaultValue) {
+        return getInt(target, null, rawFieldName, defaultValue);
     }
 
     public static int getInt(Object target, String classKey, String rawFieldName, int defaultValue) {
@@ -136,6 +154,10 @@ public final class MappedReflect {
 
     public static long getLong(Object target, String classKey, String rawFieldName) {
         return getLong(target, classKey, rawFieldName, 0L);
+    }
+
+    public static long getLong(Object target, String rawFieldName, long defaultValue) {
+        return getLong(target, null, rawFieldName, defaultValue);
     }
 
     public static long getLong(Object target, String classKey, String rawFieldName, long defaultValue) {
@@ -160,6 +182,10 @@ public final class MappedReflect {
 
     public static boolean getBoolean(Object target, String classKey, String rawFieldName) {
         return getBoolean(target, classKey, rawFieldName, false);
+    }
+
+    public static boolean getBoolean(Object target, String rawFieldName, boolean defaultValue) {
+        return getBoolean(target, null, rawFieldName, defaultValue);
     }
 
     public static boolean getBoolean(Object target, String classKey, String rawFieldName, boolean defaultValue) {

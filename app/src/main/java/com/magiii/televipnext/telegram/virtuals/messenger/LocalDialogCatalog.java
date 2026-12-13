@@ -5,6 +5,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TelegramChannelClient;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -166,8 +167,8 @@ public final class LocalDialogCatalog {
                             if (d != null) extra.add(d);
                         }
                         extra.sort((a, b) -> Integer.compare(
-                                readIntField(b, "last_message_date", 0),
-                                readIntField(a, "last_message_date", 0)));
+                                MappedReflect.getInt(b, "last_message_date", 0),
+                                MappedReflect.getInt(a, "last_message_date", 0)));
                         collectDialogsFromIterable(extra, out);
                     }
                 }
@@ -200,7 +201,7 @@ public final class LocalDialogCatalog {
             long rawId = isChat
                     ? MappedReflect.getLong(entity, "TLRPC$Chat", "id")
                     : MappedReflect.getLong(entity, "TLRPC$User", "id");
-            if (rawId == 0L) rawId = readLongField(entity, "id", 0L);
+            if (rawId == 0L) rawId = MappedReflect.getLong(entity, "id", 0L);
             long absId = normalizePeerId(rawId);
             if (absId <= 0L) return null;
 
@@ -214,7 +215,7 @@ public final class LocalDialogCatalog {
             ChatType type = isChat
                     ? (MappedReflect.getBoolean(entity, "TLRPC$Chat", "broadcast", false) ? ChatType.CHANNEL : ChatType.GROUP)
                     : ChatType.PRIVATE;
-            String title = isChat ? MappedReflect.getString(entity, "TLRPC$Chat", "title") : formatUserName(entity);
+            String title = isChat ? MappedReflect.getString(entity, "TLRPC$Chat", "title") : TLRPC.User.formatDisplayName(entity);
             if (title == null || title.trim().isEmpty()) {
                 title = "@" + clean;
             }
@@ -235,7 +236,7 @@ public final class LocalDialogCatalog {
             if (id > 0L) {
                 Object user = mc.getUser(id);
                 if (user != null) {
-                    String name = formatUserName(user);
+                    String name = TLRPC.User.formatDisplayName(user);
                     if (name != null) return name;
                 }
             }
@@ -327,9 +328,9 @@ public final class LocalDialogCatalog {
         if (dialogs == null) return;
         for (Object d : dialogs) {
             if (d == null || isFolderDialogObject(d)) continue;
-            long did = readLongField(d, "id", 0L);
+            long did = MappedReflect.getLong(d, "id", 0L);
             if (did == 0L) {
-                did = extractPeerId(MappedReflect.getObject(d, "TLRPC$Dialog", "peer"));
+                did = TLRPC.Peer.toDialogId(MappedReflect.getObject(d, "TLRPC$Dialog", "peer"));
             }
             if (did == 0L || isEncryptedDialogId(did) || out.containsKey(did)) continue;
             String title = resolvePeerTitle(did);
@@ -417,49 +418,5 @@ public final class LocalDialogCatalog {
             }
         }
         return null;
-    }
-
-    private static String formatUserName(Object user) {
-        String first = MappedReflect.getString(user, "TLRPC$User", "first_name");
-        String last = MappedReflect.getString(user, "TLRPC$User", "last_name");
-        String a = first != null ? first.trim() : "";
-        String b = last != null ? last.trim() : "";
-        String joined = a.isEmpty() ? b : (b.isEmpty() ? a : (a + " " + b));
-        if (!joined.isEmpty()) return joined;
-        String un = MappedReflect.getString(user, "TLRPC$User", "username");
-        return un != null && !un.trim().isEmpty() ? "@" + un.trim() : null;
-    }
-
-    private static long extractPeerId(Object peer) {
-        if (peer == null) return 0L;
-        long uid = MappedReflect.getLong(peer, "TLRPC$Peer", "user_id");
-        if (uid != 0L) return uid;
-        long cid = MappedReflect.getLong(peer, "TLRPC$Peer", "channel_id");
-        if (cid != 0L) return -cid;
-        long gid = MappedReflect.getLong(peer, "TLRPC$Peer", "chat_id");
-        if (gid != 0L) return -gid;
-        return 0L;
-    }
-
-    private static int readIntField(Object obj, String name, int def) {
-        Field f = ReflectHelper.findFieldIfExists(obj.getClass(), name);
-        if (f == null || f.getType() != int.class) return def;
-        try {
-            f.setAccessible(true);
-            return f.getInt(obj);
-        } catch (Throwable ignored) {
-            return def;
-        }
-    }
-
-    private static long readLongField(Object obj, String name, long def) {
-        Field f = ReflectHelper.findFieldIfExists(obj.getClass(), name);
-        if (f == null || f.getType() != long.class) return def;
-        try {
-            f.setAccessible(true);
-            return f.getLong(obj);
-        } catch (Throwable ignored) {
-            return def;
-        }
     }
 }

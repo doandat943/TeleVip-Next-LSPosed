@@ -209,13 +209,13 @@ public final class MessageSnapshotExtractor {
 
             long id = MappedReflect.getLong(entity, "TLRPC$User", "id");
             if (id == 0L) id = MappedReflect.getLong(entity, "TLRPC$Chat", "id");
-            if (id == 0L) id = readLongField(entity, "id", 0L);
+            if (id == 0L) id = MappedReflect.getLong(entity, "id", 0L);
             long normId = MessageFilterConfig.normalizePeerId(id);
             if (normId <= 0L) return null;
 
             String title = MappedReflect.getString(entity, "TLRPC$Chat", "title");
             if (title == null || title.trim().isEmpty()) {
-                title = formatUserName(entity);
+                title = TLRPC.User.formatDisplayName(entity);
             }
             return new LocalPeerInfo(normId, clean, title);
         } catch (Throwable ignored) {}
@@ -243,19 +243,19 @@ public final class MessageSnapshotExtractor {
     private static void populateFromTlMessage(MessageSnapshot snap, Object tlMsg, Object rawMessageObject) {
         snap.messageId = MappedReflect.getInt(tlMsg, "TLRPC$Message", "id");
         if (snap.dialogId == 0L) {
-            snap.dialogId = extractPeerId(MappedReflect.getObject(tlMsg, "TLRPC$Message", "peer_id"));
+            snap.dialogId = TLRPC.Peer.toDialogId(MappedReflect.getObject(tlMsg, "TLRPC$Message", "peer_id"));
             if (snap.dialogId == 0L) {
                 snap.dialogId = MappedReflect.getLong(tlMsg, "TLRPC$Message", "dialog_id");
             }
         }
         snap.privateChat = snap.dialogId > 0L;
         snap.broadcastChannel = snap.dialogId < 0L
-                && (isLocalBroadcastChannel(snap.dialogId) || readBooleanField(tlMsg, "post", false));
-        snap.outgoing = readBooleanField(tlMsg, "out", false);
+                && (isLocalBroadcastChannel(snap.dialogId) || MappedReflect.getBoolean(tlMsg, "post", false));
+        snap.outgoing = MappedReflect.getBoolean(tlMsg, "out", false);
 
         // Sender ID: prefer from_id, fallback to dialogId (for channel broadcasts where from_id is null)
         Object fromPeer = MappedReflect.getObject(tlMsg, "TLRPC$Message", "from_id");
-        long fromId = extractPeerId(fromPeer);
+        long fromId = TLRPC.Peer.toDialogId(fromPeer);
         if (fromId == 0L) {
             fromId = snap.dialogId;
         }
@@ -279,7 +279,6 @@ public final class MessageSnapshotExtractor {
 
         // Message text / caption
         String rawText = MappedReflect.getString(tlMsg, "TLRPC$Message", "message");
-        if (rawText == null) rawText = readStringField(tlMsg, "message");
         snap.text = nonNull(rawText);
 
         // Caption / formatted text fallback from MessageObject if rawText is empty
@@ -300,15 +299,15 @@ public final class MessageSnapshotExtractor {
         Object fwdFrom = MappedReflect.getObject(tlMsg, "TLRPC$Message", "fwd_from");
         if (fwdFrom != null) {
             snap.forwarded = true;
-            Object fwdPeer = readObjectField(fwdFrom, "from_id");
-            long fwdId = extractPeerId(fwdPeer);
+            Object fwdPeer = MappedReflect.getObject(fwdFrom, "from_id");
+            long fwdId = TLRPC.Peer.toDialogId(fwdPeer);
             if (fwdId != 0L) {
                 snap.forwardPeerId = fwdId;
                 String title = resolveLocalPeerTitle(fwdId);
                 String uname = resolveLocalPeerUsername(fwdId);
                 snap.forwardSourceName = joinParts(" ", title, uname != null ? "@" + uname : null);
             }
-            String fromName = readStringField(fwdFrom, "from_name");
+            String fromName = MappedReflect.getString(fwdFrom, "from_name");
             if (fromName != null && !fromName.trim().isEmpty()) {
                 snap.forwardSourceName = joinParts(" ", snap.forwardSourceName, fromName.trim());
             }
@@ -319,11 +318,11 @@ public final class MessageSnapshotExtractor {
         StringBuilder buttons = new StringBuilder();
 
         // Entities (extract hidden text URLs: TLRPC$TL_messageEntityTextUrl#url)
-        Object entitiesObj = readObjectField(tlMsg, "entities");
+        Object entitiesObj = MappedReflect.getObject(tlMsg, "entities");
         if (entitiesObj instanceof List) {
             for (Object ent : (List<?>) entitiesObj) {
                 if (ent == null) continue;
-                String url = readStringField(ent, "url");
+                String url = MappedReflect.getString(ent, "url");
                 if (url != null && !url.trim().isEmpty()) {
                     appendLine(urls, url.trim());
                 }
@@ -340,11 +339,11 @@ public final class MessageSnapshotExtractor {
             if (!isEmptyMedia) {
                 Object wp = MappedReflect.getObject(media, "TLRPC$MessageMedia", "webpage");
                 if (wp != null) {
-                    appendLine(webpage, readStringField(wp, "site_name"));
-                    appendLine(webpage, readStringField(wp, "title"));
-                    appendLine(webpage, readStringField(wp, "description"));
-                    appendLine(urls, readStringField(wp, "url"));
-                    appendLine(urls, readStringField(wp, "display_url"));
+                    appendLine(webpage, MappedReflect.getString(wp, "site_name"));
+                    appendLine(webpage, MappedReflect.getString(wp, "title"));
+                    appendLine(webpage, MappedReflect.getString(wp, "description"));
+                    appendLine(urls, MappedReflect.getString(wp, "url"));
+                    appendLine(urls, MappedReflect.getString(wp, "display_url"));
                 } else {
                     snap.hasMedia = true;
                 }
@@ -374,19 +373,19 @@ public final class MessageSnapshotExtractor {
         }
 
         // Inline keyboard buttons (reply_markup.rows[].buttons[])
-        Object markup = readObjectField(tlMsg, "reply_markup");
+        Object markup = MappedReflect.getObject(tlMsg, "reply_markup");
         if (markup != null) {
-            Object rows = readObjectField(markup, "rows");
+            Object rows = MappedReflect.getObject(markup, "rows");
             if (rows instanceof List) {
                 for (Object row : (List<?>) rows) {
                     if (row == null) continue;
-                    Object btns = readObjectField(row, "buttons");
+                    Object btns = MappedReflect.getObject(row, "buttons");
                     if (!(btns instanceof List)) continue;
                     for (Object btn : (List<?>) btns) {
                         if (btn == null) continue;
                         snap.hasInlineButtons = true;
-                        appendLine(buttons, readStringField(btn, "text"));
-                        appendLine(urls, readStringField(btn, "url"));
+                        appendLine(buttons, MappedReflect.getString(btn, "text"));
+                        appendLine(urls, MappedReflect.getString(btn, "url"));
                     }
                 }
             }
@@ -559,67 +558,9 @@ public final class MessageSnapshotExtractor {
         }
     }
 
-    private static String formatUserName(Object user) {
-        String first = MappedReflect.getString(user, "TLRPC$User", "first_name");
-        String last = MappedReflect.getString(user, "TLRPC$User", "last_name");
-        String joined = joinParts(" ", first, last);
-        if (!joined.isEmpty()) return joined;
-        String un = MappedReflect.getString(user, "TLRPC$User", "username");
-        return un != null && !un.trim().isEmpty() ? "@" + un.trim() : null;
-    }
-
-    private static long extractPeerId(Object peer) {
-        if (peer == null) return 0L;
-        long uid = MappedReflect.getLong(peer, "TLRPC$Peer", "user_id");
-        if (uid != 0L) return uid;
-        long cid = MappedReflect.getLong(peer, "TLRPC$Peer", "channel_id");
-        if (cid != 0L) return -cid;
-        long gid = MappedReflect.getLong(peer, "TLRPC$Peer", "chat_id");
-        if (gid != 0L) return -gid;
-        return 0L;
-    }
-
-    private static Object readObjectField(Object obj, String name) {
-        Field f = ReflectHelper.findFieldIfExists(obj.getClass(), name);
-        if (f == null) return null;
-        try {
-            f.setAccessible(true);
-            return f.get(obj);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private static String readStringField(Object obj, String name) {
-        Object v = readObjectField(obj, name);
-        return v instanceof String ? (String) v : null;
-    }
-
     private static String readCharSeqField(Object obj, String name) {
-        Object v = readObjectField(obj, name);
+        Object v = MappedReflect.getObject(obj, name);
         return v instanceof CharSequence ? v.toString() : null;
-    }
-
-    private static boolean readBooleanField(Object obj, String name, boolean def) {
-        Field f = ReflectHelper.findFieldIfExists(obj.getClass(), name);
-        if (f == null || f.getType() != boolean.class) return def;
-        try {
-            f.setAccessible(true);
-            return f.getBoolean(obj);
-        } catch (Throwable ignored) {
-            return def;
-        }
-    }
-
-    private static long readLongField(Object obj, String name, long def) {
-        Field f = ReflectHelper.findFieldIfExists(obj.getClass(), name);
-        if (f == null || f.getType() != long.class) return def;
-        try {
-            f.setAccessible(true);
-            return f.getLong(obj);
-        } catch (Throwable ignored) {
-            return def;
-        }
     }
 
     /** Returns all instance {@link CharSequence} fields on a {@code MessageObject} class (cached). */

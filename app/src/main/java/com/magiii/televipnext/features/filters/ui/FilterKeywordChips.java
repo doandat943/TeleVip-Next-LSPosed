@@ -160,7 +160,7 @@ public final class FilterKeywordChips {
             LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(dp(44), dp(44));
             inputRow.addView(inputPill, pillLp);
             inputRow.addView(addBtn, addLp);
-            root.addView(inputRow, matchWrap());
+            root.addView(inputRow, UiSheetComponents.matchWrap());
 
             // Always-visible compact shortcut hint directly under input row
             TextView helperTv = new TextView(ctx);
@@ -170,7 +170,7 @@ public final class FilterKeywordChips {
             helperTv.setLineSpacing(dp(1.5f), 1f);
             helperTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             helperTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams hLp = matchWrap();
+            LinearLayout.LayoutParams hLp = UiSheetComponents.matchWrap();
             hLp.topMargin = dp(6);
             root.addView(helperTv, hLp);
 
@@ -207,14 +207,14 @@ public final class FilterKeywordChips {
             blockHeaderTv.setTypeface(mediumTf);
             blockHeaderTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             blockHeaderTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            blockSection.addView(blockHeaderTv, matchWrap());
+            blockSection.addView(blockHeaderTv, UiSheetComponents.matchWrap());
 
             blockGroup = new UiWrapFlowLayout(ctx, 6f, 6f, rtl);
-            LinearLayout.LayoutParams bgLp = matchWrap();
+            LinearLayout.LayoutParams bgLp = UiSheetComponents.matchWrap();
             bgLp.topMargin = dp(5);
             blockSection.addView(blockGroup, bgLp);
 
-            LinearLayout.LayoutParams bsLp = matchWrap();
+            LinearLayout.LayoutParams bsLp = UiSheetComponents.matchWrap();
             bsLp.topMargin = dp(10);
             root.addView(blockSection, bsLp);
 
@@ -230,14 +230,14 @@ public final class FilterKeywordChips {
             whiteHeaderTv.setTypeface(mediumTf);
             whiteHeaderTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             whiteHeaderTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            whiteSection.addView(whiteHeaderTv, matchWrap());
+            whiteSection.addView(whiteHeaderTv, UiSheetComponents.matchWrap());
 
             whiteGroup = new UiWrapFlowLayout(ctx, 6f, 6f, rtl);
-            LinearLayout.LayoutParams wgLp = matchWrap();
+            LinearLayout.LayoutParams wgLp = UiSheetComponents.matchWrap();
             wgLp.topMargin = dp(5);
             whiteSection.addView(whiteGroup, wgLp);
 
-            LinearLayout.LayoutParams wsLp = matchWrap();
+            LinearLayout.LayoutParams wsLp = UiSheetComponents.matchWrap();
             wsLp.topMargin = dp(10);
             root.addView(whiteSection, wsLp);
         }
@@ -487,9 +487,5 @@ public final class FilterKeywordChips {
             return UiSheetComponents.dp(ctx, v);
         }
 
-        private static LinearLayout.LayoutParams matchWrap() {
-            return new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
     }
 }

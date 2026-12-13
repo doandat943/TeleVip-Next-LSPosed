@@ -36,16 +36,6 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  */
 public final class BottomBarTabsSheet {
 
-    @FunctionalInterface
-    private interface IntGetter {
-        int get();
-    }
-
-    @FunctionalInterface
-    private interface IntSetter {
-        void set(int value);
-    }
-
     private BottomBarTabsSheet() {}
 
     public static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
@@ -412,8 +402,8 @@ public final class BottomBarTabsSheet {
             String label,
             String[] titles,
             int[] values,
-            IntGetter getter,
-            IntSetter setter,
+            UiSheetComponents.IntGetter getter,
+            UiSheetComponents.IntSetter setter,
             Runnable onUpdate) {
         LinearLayout section = new LinearLayout(activity);
         section.setOrientation(LinearLayout.VERTICAL);

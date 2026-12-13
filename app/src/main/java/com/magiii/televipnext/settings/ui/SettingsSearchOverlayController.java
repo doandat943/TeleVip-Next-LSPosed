@@ -902,7 +902,7 @@ final class SettingsSearchOverlayController {
     }
 
     private int dp(float v) {
-        return UiDesign.dp(host.getContext(), v);
+        return AndroidHelpers.dp(host.getContext(), v);
     }
 
     private final class PullToSearchScrollView extends ScrollView {

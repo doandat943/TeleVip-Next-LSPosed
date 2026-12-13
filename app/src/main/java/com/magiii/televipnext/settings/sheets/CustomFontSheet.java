@@ -124,10 +124,10 @@ public final class CustomFontSheet {
             TextView prevMono = createPreviewLine(activity, p.textSecondary, 13f);
             prevMono.setText("monospace_code(0x42) // inline & pre blocks");
 
-            previewCard.addView(prevBold, topMarginLp(activity, 8));
-            previewCard.addView(prevReg, topMarginLp(activity, 4));
-            previewCard.addView(prevItalic, topMarginLp(activity, 4));
-            previewCard.addView(prevMono, topMarginLp(activity, 4));
+            previewCard.addView(prevBold, UiSheetComponents.topMarginLp(activity, 8));
+            previewCard.addView(prevReg, UiSheetComponents.topMarginLp(activity, 4));
+            previewCard.addView(prevItalic, UiSheetComponents.topMarginLp(activity, 4));
+            previewCard.addView(prevMono, UiSheetComponents.topMarginLp(activity, 4));
 
             // 3. Slots Card
             LinearLayout slotsCard = new LinearLayout(activity);
@@ -271,7 +271,7 @@ public final class CustomFontSheet {
 
             content.addView(toggleCard, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            content.addView(previewCard, topMarginLp(activity, 12));
+            content.addView(previewCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // 4 Slot Rows
             String[] slotTitleKeys = {
@@ -380,7 +380,7 @@ public final class CustomFontSheet {
                 slotsCard.addView(row, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
-            content.addView(slotsCard, topMarginLp(activity, 12));
+            content.addView(slotsCard, UiSheetComponents.topMarginLp(activity, 12));
 
             // 4. Footer actions: Reset All + Restart App
             LinearLayout footer = new LinearLayout(activity);
@@ -420,7 +420,7 @@ public final class CustomFontSheet {
             footer.addView(resetBtn, r1);
             footer.addView(restartBtn, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            content.addView(footer, topMarginLp(activity, 12));
+            content.addView(footer, UiSheetComponents.topMarginLp(activity, 12));
 
             refreshUi.run();
             sheet.present(p.light);
@@ -525,7 +525,4 @@ public final class CustomFontSheet {
         return tv;
     }
 
-    private static LinearLayout.LayoutParams topMarginLp(Activity act, int dp) {
-        return UiSheetComponents.topMarginLp(act, dp);
-    }
 }

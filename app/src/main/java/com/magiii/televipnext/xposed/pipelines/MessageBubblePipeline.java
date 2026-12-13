@@ -438,10 +438,6 @@ public final class MessageBubblePipeline {
                 cell, canvas, drawableBounds, outgoing, isTopNear, isBottomNear, outResult);
     }
 
-    public static int dp(Context ctx, float v) {
-        return Math.round(dpf(ctx, v));
-    }
-
     public static float dpf(Context ctx, float v) {
         float density = (ctx != null && ctx.getResources() != null)
                 ? ctx.getResources().getDisplayMetrics().density
@@ -581,10 +577,10 @@ public final class MessageBubblePipeline {
                         Context androidCtx = cell.getContext();
                         int cw = cell.getWidth();
                         int ch = cell.getHeight();
-                        if (cw <= 0 || ch <= 0 || b.width() < dp(androidCtx, 36f) || b.height() < dp(androidCtx, 18f)) {
+                        if (cw <= 0 || ch <= 0 || b.width() < dpf(androidCtx, 36f) || b.height() < dpf(androidCtx, 18f)) {
                             return;
                         }
-                        int tol = dp(androidCtx, 8f);
+                        int tol = Math.round(dpf(androidCtx, 8f));
                         if (b.left < -tol || b.top < -tol || b.right > cw + tol || b.bottom > ch + tol) {
                             return;
                         }
@@ -626,8 +622,8 @@ public final class MessageBubblePipeline {
                             ctx.scratchPath.addRoundRect(pathBounds, radius, radius, Path.Direction.CW);
                             path = ctx.scratchPath;
                         }
-                        if (path == null || pathBounds.width() < dp(androidCtx, 32f)
-                                || pathBounds.height() < dp(androidCtx, 16f)) {
+                        if (path == null || pathBounds.width() < dpf(androidCtx, 32f)
+                                || pathBounds.height() < dpf(androidCtx, 16f)) {
                             return;
                         }
                         if (pathBounds.left < -tol || pathBounds.top < -tol

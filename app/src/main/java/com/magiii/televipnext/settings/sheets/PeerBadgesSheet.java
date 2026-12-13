@@ -40,9 +40,6 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  */
 public final class PeerBadgesSheet {
 
-    private interface BoolGetter { boolean get(); }
-    private interface BoolSetter { void set(boolean v); }
-
     private PeerBadgesSheet() {}
 
     public static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
@@ -286,8 +283,8 @@ public final class PeerBadgesSheet {
             LinearLayout card,
             String titleKey,
             PeerBadgeKind swatchKind,
-            BoolGetter getter,
-            BoolSetter setter,
+            UiSheetComponents.BoolGetter getter,
+            UiSheetComponents.BoolSetter setter,
             Runnable onUpdate,
             boolean withDivider) {
         if (withDivider) {

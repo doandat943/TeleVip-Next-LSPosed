@@ -9,6 +9,8 @@ import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ScrollView;
+
+import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.uikit.UiDesign;
 
 /**
@@ -51,7 +53,7 @@ final class SettingsTabPagerView extends FrameLayout implements Choreographer.Fr
         super(ctx);
         this.host = host;
         this.pagerPos = host.getCurrentTab();
-        this.edgeBackWidth = UiDesign.dp(ctx, 32);
+        this.edgeBackWidth = AndroidHelpers.dp(ctx, 32);
         this.touchSlop = ViewConfiguration.get(ctx).getScaledTouchSlop();
     }
 

@@ -1,10 +1,10 @@
 package com.magiii.televipnext.features.ai.context;
 
 import com.magiii.televipnext.core.privacy.PrivacyContext;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ai.actions.AiActionRegistry;
 import com.magiii.televipnext.features.ai.core.AiModelUtil;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteCursor;
 import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteDatabase;
 import com.magiii.televipnext.telegram.virtuals.messenger.DispatchQueue;
@@ -12,9 +12,7 @@ import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.telegram.virtuals.tgnet.NativeByteBuffer;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
-import com.magiii.televipnext.xposed.ReflectHelper;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -459,25 +457,13 @@ public final class ChatContextCollector {
                 if (isChatPeer) {
                     Object chat = mc.getChat(Math.abs(peerId));
                     if (chat != null) {
-                        resolved = readStringField(chat, "TLRPC$Chat", "title");
+                        String title = MappedReflect.getString(chat, "TLRPC$Chat", "title");
+                        resolved = title != null && !title.trim().isEmpty() ? title.trim() : null;
                     }
                 } else {
                     Object user = mc.getUser(peerId);
                     if (user != null) {
-                        String fn = readStringField(user, "TLRPC$User", "first_name");
-                        String ln = readStringField(user, "TLRPC$User", "last_name");
-                        String un = readStringField(user, "TLRPC$User", "username");
-                        StringBuilder sb = new StringBuilder();
-                        if (fn != null && !fn.isEmpty()) sb.append(fn);
-                        if (ln != null && !ln.isEmpty()) {
-                            if (sb.length() > 0) sb.append(' ');
-                            sb.append(ln);
-                        }
-                        if (sb.length() > 0) {
-                            resolved = sb.toString();
-                        } else if (un != null && !un.isEmpty()) {
-                            resolved = "@" + un;
-                        }
+                        resolved = TLRPC.User.formatDisplayName(user);
                     }
                 }
             } catch (Throwable ignored) {}
@@ -488,24 +474,5 @@ public final class ChatContextCollector {
         }
         cache.put(peerId, resolved);
         return resolved;
-    }
-
-    private static String readStringField(Object obj, String classKey, String fieldKey) {
-        if (obj == null) return null;
-        String mapped = Obfuscate.getFieldName(classKey, fieldKey);
-        for (String name : new String[]{mapped, fieldKey}) {
-            if (name == null || name.isEmpty()) continue;
-            try {
-                Field f = ReflectHelper.findFieldIfExists(obj.getClass(), name);
-                if (f != null) {
-                    f.setAccessible(true);
-                    Object v = f.get(obj);
-                    if (v instanceof String && !((String) v).trim().isEmpty()) {
-                        return ((String) v).trim();
-                    }
-                }
-            } catch (Throwable ignored) {}
-        }
-        return null;
     }
 }

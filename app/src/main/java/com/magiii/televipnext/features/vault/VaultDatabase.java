@@ -144,7 +144,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
             }
             return true;
         } catch (Throwable t) {
-            logWarn("VaultDatabase.loadRecentTimestampsIntoCache failed", t);
+            Logger.w("VaultDatabase.loadRecentTimestampsIntoCache failed", t);
             return false;
         } finally {
             closeQuietly(c);
@@ -160,7 +160,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
                 EDITED_KEYS_CACHE.add(cacheKey(c.getInt(0), c.getLong(1), c.getInt(2)));
             }
         } catch (Throwable t) {
-            logWarn("VaultDatabase.loadEditedKeysIntoCache failed", t);
+            Logger.w("VaultDatabase.loadEditedKeysIntoCache failed", t);
         } finally {
             closeQuietly(c);
         }
@@ -168,12 +168,6 @@ public final class VaultDatabase extends SQLiteOpenHelper {
 
     private static boolean isMainThread() {
         return MainThread.isMainThread();
-    }
-
-    private static void logWarn(String msg, Throwable t) {
-        try {
-            Logger.w(msg + (t != null && t.getMessage() != null ? ": " + t.getMessage() : ""));
-        } catch (Throwable ignored) {}
     }
 
     /**

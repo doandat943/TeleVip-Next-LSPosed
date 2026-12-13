@@ -171,16 +171,16 @@ public final class UiChatPickerPage {
 
         loadInitialDialogs();
 
-        page.addView(buildSearchCard(), matchWrap());
+        page.addView(buildSearchCard(), UiSheetComponents.matchWrap());
 
-        directCard = createCard(activity, p);
+        directCard = UiSheetComponents.createCard(activity, p);
         directCard.setVisibility(View.GONE);
-        LinearLayout.LayoutParams dcLp = matchWrap();
+        LinearLayout.LayoutParams dcLp = UiSheetComponents.matchWrap();
         dcLp.topMargin = AndroidHelpers.dp(activity, 10);
         page.addView(directCard, dcLp);
 
-        listCard = createCard(activity, p);
-        LinearLayout.LayoutParams lcLp = matchWrap();
+        listCard = UiSheetComponents.createCard(activity, p);
+        LinearLayout.LayoutParams lcLp = UiSheetComponents.matchWrap();
         lcLp.topMargin = AndroidHelpers.dp(activity, 10);
         page.addView(listCard, lcLp);
 
@@ -223,7 +223,7 @@ public final class UiChatPickerPage {
     }
 
     private LinearLayout buildSearchCard() {
-        LinearLayout card = createCard(activity, p);
+        LinearLayout card = UiSheetComponents.createCard(activity, p);
         card.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10));
 
         searchEt = new EditText(activity);
@@ -266,7 +266,7 @@ public final class UiChatPickerPage {
             searchPill.addView(searchEt, etLp);
             searchPill.addView(clearBtn, clrLp);
         }
-        card.addView(searchPill, matchWrap());
+        card.addView(searchPill, UiSheetComponents.matchWrap());
 
         String[] labels = {
                 Translator.get(Keys.FilterScopeAllChats),
@@ -285,7 +285,7 @@ public final class UiChatPickerPage {
             filterChips[i] = chip;
             filterGroup.addView(chip);
         }
-        LinearLayout.LayoutParams fgLp = matchWrap();
+        LinearLayout.LayoutParams fgLp = UiSheetComponents.matchWrap();
         fgLp.topMargin = AndroidHelpers.dp(activity, 9);
         card.addView(filterGroup, fgLp);
         return card;
@@ -344,7 +344,7 @@ public final class UiChatPickerPage {
             emptyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
             emptyTv.setGravity(Gravity.CENTER);
             emptyTv.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 20), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 20));
-            listCard.addView(emptyTv, matchWrap());
+            listCard.addView(emptyTv, UiSheetComponents.matchWrap());
         }
     }
 
@@ -388,19 +388,19 @@ public final class UiChatPickerPage {
         addTv.setTypeface(mediumTf);
         addTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         addTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        row.addView(addTv, matchWrap());
+        row.addView(addTv, UiSheetComponents.matchWrap());
 
         TextView statusTv = new TextView(activity);
         statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         statusTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         statusTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         statusTv.setVisibility(View.GONE);
-        LinearLayout.LayoutParams stLp = matchWrap();
+        LinearLayout.LayoutParams stLp = UiSheetComponents.matchWrap();
         stLp.topMargin = AndroidHelpers.dp(activity, 4);
         row.addView(statusTv, stLp);
 
         row.setOnClickListener(v -> handleDirectAdd(parsedId, normUn, row, statusTv));
-        directCard.addView(row, matchWrap());
+        directCard.addView(row, UiSheetComponents.matchWrap());
         directCard.setVisibility(View.VISIBLE);
     }
 
@@ -521,10 +521,10 @@ public final class UiChatPickerPage {
         subTv.setEllipsize(TextUtils.TruncateAt.END);
         subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        LinearLayout.LayoutParams subLp = matchWrap();
+        LinearLayout.LayoutParams subLp = UiSheetComponents.matchWrap();
         subLp.topMargin = AndroidHelpers.dp(activity, 2);
 
-        textCol.addView(titleTv, matchWrap());
+        textCol.addView(titleTv, UiSheetComponents.matchWrap());
         textCol.addView(subTv, subLp);
 
         final TextView checkView = new TextView(activity);
@@ -629,15 +629,4 @@ public final class UiChatPickerPage {
         return Translator.get(Keys.FilterScopeGroups);
     }
 
-    private static LinearLayout createCard(Context ctx, UiDesign.Palette p) {
-        LinearLayout card = new LinearLayout(ctx);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiDesign.createCardDrawable(p, AndroidHelpers.dp(ctx, p.cardRadiusDp)));
-        card.setClipToOutline(true);
-        return card;
-    }
-
-    private static LinearLayout.LayoutParams matchWrap() {
-        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    }
 }

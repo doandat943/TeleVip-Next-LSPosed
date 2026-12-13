@@ -9,6 +9,8 @@ import android.view.ViewConfiguration;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+
 /**
  * Interactive drag-to-dismiss, upward rubber-banding, and leading-edge swipe-back container
  * backing {@link UiBottomSheet}.
@@ -41,7 +43,7 @@ final class UiSheetDragLayout extends LinearLayout {
         this.owner = owner;
         this.maxSheetHeight = maxSheetHeight;
         this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
-        this.edgeZonePx = UiDesign.dp(context, 28);
+        this.edgeZonePx = AndroidHelpers.dp(context, 28);
         this.density = context.getResources().getDisplayMetrics().density;
     }
 

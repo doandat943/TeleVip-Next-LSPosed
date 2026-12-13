@@ -830,47 +830,17 @@ public class ShowProfileIdDc {
     }
 
     private static int readPhotoDcId(Object entity, String entityKey, String photoKey) {
-        Object photo = getFieldMappedOrRaw(entity, entityKey, "photo");
+        Object photo = MappedReflect.getObject(entity, entityKey, "photo");
         if (photo == null) return 0;
         return MappedReflect.getInt(photo, photoKey, "dc_id");
     }
 
     private static int readFullPhotoDcId(Object profileObj, String infoKey, String photoFieldName) {
-        try {
-            Field fInfo = findMappedField(profileObj.getClass(), "ProfileActivity", infoKey);
-            if (fInfo == null) return 0;
-            Object info = fInfo.get(profileObj);
-            if (info == null) return 0;
-            Field fPhoto = ReflectHelper.findFieldIfExists(info.getClass(), photoFieldName);
-            if (fPhoto == null) return 0;
-            fPhoto.setAccessible(true);
-            Object photo = fPhoto.get(info);
-            if (photo == null) return 0;
-            return MappedReflect.getInt(photo, "TLRPC$Photo", "dc_id");
-        } catch (Throwable ignored) {
-            return 0;
-        }
-    }
-
-    private static Field findMappedField(Class<?> cls, String clsKey, String rawName) {
-        String mapped = Obfuscate.getFieldName(clsKey, rawName);
-        Field f = ReflectHelper.findFieldIfExists(cls, mapped);
-        if (f == null && !rawName.equals(mapped)) {
-            f = ReflectHelper.findFieldIfExists(cls, rawName);
-        }
-        if (f != null) {
-            f.setAccessible(true);
-        }
-        return f;
-    }
-
-    private static Object getFieldMappedOrRaw(Object target, String clsKey, String rawName) {
-        try {
-            Field f = findMappedField(target.getClass(), clsKey, rawName);
-            return f != null ? f.get(target) : null;
-        } catch (Throwable ignored) {
-            return null;
-        }
+        Object info = MappedReflect.getObject(profileObj, "ProfileActivity", infoKey);
+        if (info == null) return 0;
+        Object photo = MappedReflect.getObject(info, photoFieldName);
+        if (photo == null) return 0;
+        return MappedReflect.getInt(photo, "TLRPC$Photo", "dc_id");
     }
 
     private static boolean isBasicLegacyChat(Object chat) {

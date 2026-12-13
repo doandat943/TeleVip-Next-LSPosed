@@ -45,26 +45,6 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  */
 public final class CopyAttributionSheet {
 
-    @FunctionalInterface
-    private interface BoolGetter {
-        boolean get();
-    }
-
-    @FunctionalInterface
-    private interface BoolSetter {
-        void set(boolean value);
-    }
-
-    @FunctionalInterface
-    private interface IntGetter {
-        int get();
-    }
-
-    @FunctionalInterface
-    private interface IntSetter {
-        void set(int value);
-    }
-
     private CopyAttributionSheet() {}
 
     public static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
@@ -153,7 +133,7 @@ public final class CopyAttributionSheet {
             toggleCard.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
             toggleCard.setClipToOutline(true);
 
-            masterSwRef[0] = addToggleRow(activity, p, rtl, toggleCard, Keys.SayWhereCopyCameFrom,
+            masterSwRef[0] = UiSheetComponents.addKeyToggleRow(activity, p, rtl, toggleCard, Keys.SayWhereCopyCameFrom, null,
                     CopyAttributionConfig::isEnabled, CopyAttributionConfig::setEnabled, refreshAll, false);
 
             TextView hintTv = new TextView(activity);
@@ -203,18 +183,18 @@ public final class CopyAttributionSheet {
                     activity, p, mediumTf, Translator.get(Keys.CopyAttrContent),
                     Color.rgb(42, 133, 255), UiVectorIcons.ICON_MESSAGES));
 
-            addToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrSender,
-                    CopyAttributionConfig::getShowSender, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowSender(v); }, refreshAll);
-            addToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrChat,
-                    CopyAttributionConfig::getShowChat, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowChat(v); }, refreshAll);
-            addToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrMessageId,
-                    CopyAttributionConfig::getShowMsgId, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowMsgId(v); }, refreshAll);
-            addToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrDate,
-                    CopyAttributionConfig::getShowDate, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowDate(v); }, refreshAll);
-            addToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrTime,
-                    CopyAttributionConfig::getShowTime, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowTime(v); }, refreshAll);
-            addToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrLinks,
-                    CopyAttributionConfig::getClickableLinks, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setClickableLinks(v); }, refreshAll);
+            UiSheetComponents.addKeyToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrSender, null,
+                    CopyAttributionConfig::getShowSender, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowSender(v); }, refreshAll, true);
+            UiSheetComponents.addKeyToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrChat, null,
+                    CopyAttributionConfig::getShowChat, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowChat(v); }, refreshAll, true);
+            UiSheetComponents.addKeyToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrMessageId, null,
+                    CopyAttributionConfig::getShowMsgId, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowMsgId(v); }, refreshAll, true);
+            UiSheetComponents.addKeyToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrDate, null,
+                    CopyAttributionConfig::getShowDate, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowDate(v); }, refreshAll, true);
+            UiSheetComponents.addKeyToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrTime, null,
+                    CopyAttributionConfig::getShowTime, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setShowTime(v); }, refreshAll, true);
+            UiSheetComponents.addKeyToggleRow(activity, p, rtl, contentCard, Keys.CopyAttrLinks, null,
+                    CopyAttributionConfig::getClickableLinks, v -> { if (v) ensureMasterEnabled.run(); CopyAttributionConfig.setClickableLinks(v); }, refreshAll, true);
 
             LinearLayout.LayoutParams contentLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -361,32 +341,6 @@ public final class CopyAttributionSheet {
         tv.setText(ssb);
     }
 
-    private static UiDesign.PillSwitchView addToggleRow(
-            Activity activity,
-            UiDesign.Palette p,
-            boolean rtl,
-            LinearLayout card,
-            String titleKey,
-            BoolGetter getter,
-            BoolSetter setter,
-            Runnable onUpdate) {
-        return addToggleRow(activity, p, rtl, card, titleKey, getter, setter, onUpdate, true);
-    }
-
-    private static UiDesign.PillSwitchView addToggleRow(
-            Activity activity,
-            UiDesign.Palette p,
-            boolean rtl,
-            LinearLayout card,
-            String titleKey,
-            BoolGetter getter,
-            BoolSetter setter,
-            Runnable onUpdate,
-            boolean withDivider) {
-        return UiSheetComponents.addToggleRow(activity, p, null, rtl, card,
-                Translator.get(titleKey), null, getter::get, setter::set, onUpdate, withDivider);
-    }
-
     private static Runnable buildChipRow(
             Activity activity,
             UiDesign.Palette p,
@@ -396,8 +350,8 @@ public final class CopyAttributionSheet {
             String label,
             String[] titles,
             int[] values,
-            IntGetter getter,
-            IntSetter setter,
+            UiSheetComponents.IntGetter getter,
+            UiSheetComponents.IntSetter setter,
             Runnable onUpdate) {
         LinearLayout section = new LinearLayout(activity);
         section.setOrientation(LinearLayout.VERTICAL);

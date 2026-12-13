@@ -32,6 +32,9 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 
 import java.util.Locale;
+import java.util.function.BiConsumer;
+import java.util.function.Predicate;
+
 import com.magiii.televipnext.design.uikit.UiBottomSheet;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
@@ -44,16 +47,6 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  * {@link MessageFilterRuleEditorPage}, and {@link FilterScopePicker}.
  */
 final class MessageFilterSheetWidgets {
-
-    @FunctionalInterface
-    interface BoolGetter {
-        boolean get(State s);
-    }
-
-    @FunctionalInterface
-    interface BoolSetter {
-        void set(State s, boolean value);
-    }
 
     private MessageFilterSheetWidgets() {}
 
@@ -394,16 +387,16 @@ final class MessageFilterSheetWidgets {
             LinearLayout card,
             String title,
             String subtitle,
-            BoolGetter getter,
-            BoolSetter setter,
+            Predicate<State> getter,
+            BiConsumer<State, Boolean> setter,
             Runnable onChanged,
             boolean withDivider) {
         return UiSheetComponents.addToggleRow(
                 activity, p, null, rtl, card, title, subtitle,
-                () -> getter.get(MessageFilterConfig.getState()),
+                () -> getter.test(MessageFilterConfig.getState()),
                 next -> {
                     State s = MessageFilterConfig.getMutableCopy();
-                    setter.set(s, next);
+                    setter.accept(s, next);
                     MessageFilterConfig.saveState(s);
                 },
                 onChanged,

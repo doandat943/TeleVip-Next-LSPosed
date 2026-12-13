@@ -5,6 +5,7 @@ import android.net.Uri;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
@@ -549,10 +550,10 @@ public final class TelegramChannelClient {
 
     private static UserInfo extractUserInfo(Object user, String fallbackUsername) {
         if (user == null) return null;
-        long id = readLongField(user, "TLRPC$User", "id");
+        long id = MappedReflect.getLong(user, "TLRPC$User", "id");
         if (id <= 0L) return null;
-        long accessHash = readLongField(user, "TLRPC$User", "access_hash");
-        String rawUser = readStringField(user, "TLRPC$User", "username");
+        long accessHash = MappedReflect.getLong(user, "TLRPC$User", "access_hash");
+        String rawUser = MappedReflect.getString(user, "TLRPC$User", "username");
         String canonical = normalizeUsername(rawUser);
         if (canonical == null) canonical = fallbackUsername;
         return new UserInfo(id, accessHash, canonical);
@@ -563,7 +564,7 @@ public final class TelegramChannelClient {
             Class<?> cls = resolvedPeer.getClass();
             Class<?> userCls = ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
             List<?> users = null;
-            Field usersField = findMappedField(cls, "TL_contacts_resolvedPeer", "users");
+            Field usersField = MappedReflect.resolveField(cls, "TL_contacts_resolvedPeer", "users");
             if (usersField != null) {
                 Object v = usersField.get(resolvedPeer);
                 if (v instanceof List) users = (List<?>) v;
@@ -587,7 +588,7 @@ public final class TelegramChannelClient {
             Object targetUser = users.get(0);
             for (Object candidate : users) {
                 if (candidate == null) continue;
-                String un = normalizeUsername(readStringField(candidate, "TLRPC$User", "username"));
+                String un = normalizeUsername(MappedReflect.getString(candidate, "TLRPC$User", "username"));
                 if (fallbackUsername != null && fallbackUsername.equalsIgnoreCase(un)) {
                     targetUser = candidate;
                     break;
@@ -776,13 +777,13 @@ public final class TelegramChannelClient {
 
     private static ChannelInfo extractChannelInfoFromChat(Object chat, String fallbackUsername) {
         if (chat == null) return null;
-        long id = readLongField(chat, "TLRPC$Chat", "id");
+        long id = MappedReflect.getLong(chat, "TLRPC$Chat", "id");
         if (id == 0L) return null;
-        long accessHash = readLongField(chat, "TLRPC$Chat", "access_hash");
-        boolean creator = readBooleanField(chat, "TLRPC$Chat", "creator", false);
-        boolean left = readBooleanField(chat, "TLRPC$Chat", "left", true);
-        boolean kicked = readBooleanField(chat, "TLRPC$Chat", "kicked", false);
-        String rawUser = readStringField(chat, "TLRPC$Chat", "username");
+        long accessHash = MappedReflect.getLong(chat, "TLRPC$Chat", "access_hash");
+        boolean creator = MappedReflect.getBoolean(chat, "TLRPC$Chat", "creator", false);
+        boolean left = MappedReflect.getBoolean(chat, "TLRPC$Chat", "left", true);
+        boolean kicked = MappedReflect.getBoolean(chat, "TLRPC$Chat", "kicked", false);
+        String rawUser = MappedReflect.getString(chat, "TLRPC$Chat", "username");
         String canonical = normalizeUsername(rawUser);
         if (canonical == null) {
             canonical = fallbackUsername;
@@ -971,7 +972,7 @@ public final class TelegramChannelClient {
             Object req = ClassLoad.instantiateTlClass(
                     cls, Obfuscate.getTlDiscriminator(ClassNames.TL_CONTACTS_RESOLVE_USERNAME));
             if (req == null) return null;
-            Field f = findMappedField(cls, "TL_contacts_resolveUsername", "username");
+            Field f = MappedReflect.resolveField(cls, "TL_contacts_resolveUsername", "username");
             if (f == null) return null;
             f.set(req, username);
             return req;
@@ -990,13 +991,13 @@ public final class TelegramChannelClient {
             Object inputCh = ClassLoad.instantiateTlClass(
                     inputChCls, Obfuscate.getTlDiscriminator(ClassNames.TL_INPUT_CHANNEL));
             if (inputCh == null) return null;
-            if (!writeLongField(inputCh, "TLRPC$InputChannel", "channel_id", channelId)) return null;
-            writeLongField(inputCh, "TLRPC$InputChannel", "access_hash", accessHash);
+            if (!MappedReflect.setLong(inputCh, "TLRPC$InputChannel", "channel_id", channelId)) return null;
+            MappedReflect.setLong(inputCh, "TLRPC$InputChannel", "access_hash", accessHash);
 
             Object req = ClassLoad.instantiateTlClass(
                     joinCls, Obfuscate.getTlDiscriminator(ClassNames.TL_CHANNELS_JOIN_CHANNEL));
             if (req == null) return null;
-            Field chField = findMappedField(joinCls, "TL_channels_joinChannel", "channel");
+            Field chField = MappedReflect.resolveField(joinCls, "TL_channels_joinChannel", "channel");
             if (chField == null) {
                 for (Field f : joinCls.getDeclaredFields()) {
                     if (!Modifier.isStatic(f.getModifiers()) && f.getType().isAssignableFrom(inputChCls)) {
@@ -1018,7 +1019,7 @@ public final class TelegramChannelClient {
     private static ChannelInfo extractChannelInfoFromResolvedPeer(Object resolvedPeer, String fallbackUsername) {
         try {
             Class<?> cls = resolvedPeer.getClass();
-            Field chatsField = findMappedField(cls, "TL_contacts_resolvedPeer", "chats");
+            Field chatsField = MappedReflect.resolveField(cls, "TL_contacts_resolvedPeer", "chats");
             List<?> chats = null;
             if (chatsField != null) {
                 Object v = chatsField.get(resolvedPeer);
@@ -1183,7 +1184,7 @@ public final class TelegramChannelClient {
     private static String extractTlErrorText(Object error) {
         if (error == null) return "";
         try {
-            Field textF = findMappedField(error.getClass(), "TLRPC$TL_error", "text");
+            Field textF = MappedReflect.resolveField(error.getClass(), "TLRPC$TL_error", "text");
             if (textF == null) {
                 Field singleStr = null;
                 for (Field f : error.getClass().getDeclaredFields()) {
@@ -1204,57 +1205,5 @@ public final class TelegramChannelClient {
             }
         } catch (Throwable ignored) {}
         return error.toString();
-    }
-
-    private static Field findMappedField(Class<?> cls, String ownerKey, String logicalName) {
-        String mapped = Obfuscate.getFieldName(ownerKey, logicalName);
-        Field f = ReflectHelper.findFieldIfExists(cls, mapped);
-        if (f == null && !logicalName.equals(mapped)) {
-            f = ReflectHelper.findFieldIfExists(cls, logicalName);
-        }
-        if (f != null) f.setAccessible(true);
-        return f;
-    }
-
-    private static long readLongField(Object obj, String ownerKey, String logicalName) {
-        Field f = findMappedField(obj.getClass(), ownerKey, logicalName);
-        if (f != null && f.getType() == long.class) {
-            try {
-                return f.getLong(obj);
-            } catch (Throwable ignored) {}
-        }
-        return 0L;
-    }
-
-    private static boolean readBooleanField(Object obj, String ownerKey, String logicalName, boolean defaultVal) {
-        Field f = findMappedField(obj.getClass(), ownerKey, logicalName);
-        if (f != null && f.getType() == boolean.class) {
-            try {
-                return f.getBoolean(obj);
-            } catch (Throwable ignored) {}
-        }
-        return defaultVal;
-    }
-
-    private static String readStringField(Object obj, String ownerKey, String logicalName) {
-        Field f = findMappedField(obj.getClass(), ownerKey, logicalName);
-        if (f != null && f.getType() == String.class) {
-            try {
-                Object v = f.get(obj);
-                return v instanceof String ? (String) v : null;
-            } catch (Throwable ignored) {}
-        }
-        return null;
-    }
-
-    private static boolean writeLongField(Object obj, String ownerKey, String logicalName, long value) {
-        Field f = findMappedField(obj.getClass(), ownerKey, logicalName);
-        if (f != null && f.getType() == long.class) {
-            try {
-                f.setLong(obj, value);
-                return true;
-            } catch (Throwable ignored) {}
-        }
-        return false;
     }
 }

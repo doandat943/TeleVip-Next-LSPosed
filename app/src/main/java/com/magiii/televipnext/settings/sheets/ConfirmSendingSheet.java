@@ -23,15 +23,12 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  */
 public final class ConfirmSendingSheet {
 
-    private interface BoolGetter { boolean get(); }
-    private interface BoolSetter { void set(boolean v); }
-
     private static final class ActionEntry {
         final String key;
-        final BoolGetter getter;
-        final BoolSetter setter;
+        final UiSheetComponents.BoolGetter getter;
+        final UiSheetComponents.BoolSetter setter;
 
-        ActionEntry(String key, BoolGetter getter, BoolSetter setter) {
+        ActionEntry(String key, UiSheetComponents.BoolGetter getter, UiSheetComponents.BoolSetter setter) {
             this.key = key;
             this.getter = getter;
             this.setter = setter;

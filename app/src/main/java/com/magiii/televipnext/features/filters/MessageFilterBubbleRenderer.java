@@ -1429,7 +1429,7 @@ final class MessageFilterBubbleRenderer {
     }
 
     private static int dp(Context ctx, float v) {
-        return MessageBubblePipeline.dp(ctx, v);
+        return AndroidHelpers.dp(ctx, v);
     }
 
     private static float dpf(Context ctx, float v) {

@@ -261,6 +261,34 @@ public final class UiSheetComponents {
     }
 
     /**
+     * Convenience overload of {@link #addToggleRow} that resolves i18n keys via {@link Translator#get}.
+     */
+    public static UiDesign.PillSwitchView addKeyToggleRow(
+            Context ctx,
+            UiDesign.Palette p,
+            boolean rtl,
+            LinearLayout card,
+            String titleKey,
+            String descKey,
+            BoolGetter getter,
+            BoolSetter setter,
+            Runnable onUpdate,
+            boolean withDivider) {
+        return addToggleRow(
+                ctx,
+                p,
+                null,
+                rtl,
+                card,
+                Translator.get(titleKey),
+                descKey != null ? Translator.get(descKey) : null,
+                getter,
+                setter,
+                onUpdate,
+                withDivider);
+    }
+
+    /**
      * Adds a subtle footer hint paragraph inside a card (commonly beneath a master toggle).
      */
     public static TextView addCardHint(

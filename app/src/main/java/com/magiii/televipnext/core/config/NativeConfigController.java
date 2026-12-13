@@ -192,13 +192,6 @@ public final class NativeConfigController {
                 : null;
     }
 
-    private static void logWarn(String message) {
-        try {
-            Logger.w(message);
-        } catch (Throwable ignored) {
-        }
-    }
-
     private static boolean isEmpty(String s) {
         return s == null || s.isEmpty();
     }
@@ -889,7 +882,7 @@ public final class NativeConfigController {
         editor.apply();
         if (!isEmpty(b.cacheMappingKey)) {
             if (!writeStaticBooleanCache(b.cacheMappingKey, value, loader)) {
-                logWarn("NativeConfigController: failed to update static cache " + b.cacheMappingKey);
+                Logger.w("NativeConfigController: failed to update static cache " + b.cacheMappingKey);
             }
         }
         return true;
@@ -920,7 +913,7 @@ public final class NativeConfigController {
         prefs.edit().putInt(b.prefKey, b.offIntValue).apply();
         if (!isEmpty(b.cacheMappingKey)) {
             if (!writeStaticIntCache(b.cacheMappingKey, b.offIntValue, loader)) {
-                logWarn("NativeConfigController: failed to update static int cache " + b.cacheMappingKey);
+                Logger.w("NativeConfigController: failed to update static int cache " + b.cacheMappingKey);
             }
         }
         return true;

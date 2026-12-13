@@ -146,29 +146,29 @@ public final class TranslatorSheet {
 
             // 1. Master Toggle Card (built once so PillSwitchView animates smoothly)
             LinearLayout toggleCard = UiSheetComponents.createCard(activity, p);
-            content.addView(toggleCard, matchWrap());
+            content.addView(toggleCard, UiSheetComponents.matchWrap());
 
             // 2. Provider Picker Card
             GatedCardLayout providerCard = createGatedCard(activity, p);
-            LinearLayout.LayoutParams cardGap = matchWrap();
+            LinearLayout.LayoutParams cardGap = UiSheetComponents.matchWrap();
             cardGap.topMargin = AndroidHelpers.dp(activity, 12);
             content.addView(providerCard, cardGap);
 
             // 3. Dynamic Credentials Card (DeepL / OpenAI only)
             GatedCardLayout credsCard = createGatedCard(activity, p);
-            LinearLayout.LayoutParams credsLp = matchWrap();
+            LinearLayout.LayoutParams credsLp = UiSheetComponents.matchWrap();
             credsLp.topMargin = AndroidHelpers.dp(activity, 12);
             content.addView(credsCard, credsLp);
 
             // 4. Options Card (built once; toggles & language picker update in place)
             GatedCardLayout optionsCard = createGatedCard(activity, p);
-            LinearLayout.LayoutParams optLp = matchWrap();
+            LinearLayout.LayoutParams optLp = UiSheetComponents.matchWrap();
             optLp.topMargin = AndroidHelpers.dp(activity, 12);
             content.addView(optionsCard, optLp);
 
             // 5. Live Test Card
             GatedCardLayout testCard = createGatedCard(activity, p);
-            LinearLayout.LayoutParams testLp = matchWrap();
+            LinearLayout.LayoutParams testLp = UiSheetComponents.matchWrap();
             testLp.topMargin = AndroidHelpers.dp(activity, 12);
             content.addView(testCard, testLp);
 
@@ -212,7 +212,7 @@ public final class TranslatorSheet {
                 testInputRow.addView(testEt, etLp);
                 testInputRow.addView(testBtn, btnLp);
             }
-            testBody.addView(testInputRow, matchWrap());
+            testBody.addView(testInputRow, UiSheetComponents.matchWrap());
 
             TextView testResultTv = new TextView(activity);
             testResultTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
@@ -222,10 +222,10 @@ public final class TranslatorSheet {
             testResultTv.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10));
             testResultTv.setBackground(UiDesign.createInsetSurfaceDrawable(p, AndroidHelpers.dp(activity, 12)));
             testResultTv.setVisibility(View.GONE);
-            LinearLayout.LayoutParams resLp = matchWrap();
+            LinearLayout.LayoutParams resLp = UiSheetComponents.matchWrap();
             resLp.topMargin = AndroidHelpers.dp(activity, 10);
             testBody.addView(testResultTv, resLp);
-            testCard.addView(testBody, matchWrap());
+            testCard.addView(testBody, UiSheetComponents.matchWrap());
 
             testBtn.setOnClickListener(v -> {
                 if (testing.get()) return;
@@ -362,7 +362,7 @@ public final class TranslatorSheet {
                     sLp.topMargin = AndroidHelpers.dp(activity, 12);
                     body.addView(saveBtn, sLp);
 
-                    credsCard.addView(body, matchWrap());
+                    credsCard.addView(body, UiSheetComponents.matchWrap());
                 } else if (TranslatorConfig.PROVIDER_OPENAI.equals(st.provider)) {
                     credsCard.setVisibility(View.VISIBLE);
                     credsCard.addView(UiSheetComponents.createSectionHeaderRow(
@@ -471,7 +471,7 @@ public final class TranslatorSheet {
                     sLp.topMargin = AndroidHelpers.dp(activity, 10);
                     body.addView(saveBtn, sLp);
 
-                    credsCard.addView(body, matchWrap());
+                    credsCard.addView(body, UiSheetComponents.matchWrap());
                 } else {
                     credsCard.setVisibility(View.GONE);
                 }
@@ -635,7 +635,7 @@ public final class TranslatorSheet {
                 langRow.addView(langTitle, ltLp);
                 langRow.addView(langPill);
             }
-            optionsCard.addView(langRow, matchWrap());
+            optionsCard.addView(langRow, UiSheetComponents.matchWrap());
 
             UiWrapFlowLayout langGrid = new UiWrapFlowLayout(activity, 7f, 7f, rtl);
             langGrid.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 4), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 14));
@@ -671,7 +671,7 @@ public final class TranslatorSheet {
                 });
                 langGrid.addView(chip);
             }
-            optionsCard.addView(langGrid, matchWrap());
+            optionsCard.addView(langGrid, UiSheetComponents.matchWrap());
 
             View.OnClickListener toggleLangGrid = v -> {
                 flushCredentialEdits.run();
@@ -765,7 +765,7 @@ public final class TranslatorSheet {
         tTv.setTypeface(mediumTf);
         tTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         tTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        textCol.addView(tTv, matchWrap());
+        textCol.addView(tTv, UiSheetComponents.matchWrap());
 
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView sTv = new TextView(activity);
@@ -774,7 +774,7 @@ public final class TranslatorSheet {
             sTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             sTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             sTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams sLp = matchWrap();
+            LinearLayout.LayoutParams sLp = UiSheetComponents.matchWrap();
             sLp.topMargin = AndroidHelpers.dp(activity, 2);
             textCol.addView(sTv, sLp);
         }
@@ -820,7 +820,7 @@ public final class TranslatorSheet {
         tTv.setTypeface(mediumTf);
         tTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         tTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        textCol.addView(tTv, matchWrap());
+        textCol.addView(tTv, UiSheetComponents.matchWrap());
 
         if (subtitle != null && !subtitle.isEmpty()) {
             TextView sTv = new TextView(activity);
@@ -830,7 +830,7 @@ public final class TranslatorSheet {
             sTv.setLineSpacing(AndroidHelpers.dp(activity, 1.5f), 1f);
             sTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             sTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams sLp = matchWrap();
+            LinearLayout.LayoutParams sLp = UiSheetComponents.matchWrap();
             sLp.topMargin = AndroidHelpers.dp(activity, 2);
             textCol.addView(sTv, sLp);
         }
@@ -951,12 +951,8 @@ public final class TranslatorSheet {
         }
     }
 
-    private static LinearLayout.LayoutParams matchWrap() {
-        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    }
-
     private static LinearLayout.LayoutParams fieldMarginLp(Activity activity, float topDp) {
-        LinearLayout.LayoutParams lp = matchWrap();
+        LinearLayout.LayoutParams lp = UiSheetComponents.matchWrap();
         lp.topMargin = AndroidHelpers.dp(activity, topDp);
         return lp;
     }

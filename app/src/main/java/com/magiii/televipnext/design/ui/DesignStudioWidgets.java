@@ -58,7 +58,7 @@ final class DesignStudioWidgets {
                     ContrastGuard.withAlpha(p.tokens.onAccentText, 46), radius));
         } else {
             bg.setColor(p.pillFillTop);
-            bg.setStroke(Math.max(1, UiDesign.dp(ctx, 0.75f)), p.divider);
+            bg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, 0.75f)), p.divider);
             chip.setTextColor(p.textPrimary);
             chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
         }

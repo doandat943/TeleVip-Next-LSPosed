@@ -78,7 +78,7 @@ public final class VaultMediaStore {
                     VaultPaths.getMediaDir(), account, dialogId, msgId, src,
                     getEffectiveMaxFileBytes(), getEffectiveMaxTotalMediaBytes());
         } catch (Throwable t) {
-            logWarn("VaultMediaStore.backupMediaForMessage failed", t);
+            Logger.w("VaultMediaStore.backupMediaForMessage failed", t);
             return "";
         }
     }
@@ -91,7 +91,7 @@ public final class VaultMediaStore {
                 if (f.isFile() && f.length() > 0L) return f;
             }
         } catch (Throwable t) {
-            logWarn("VaultMediaStore.resolveLocalMediaFile attachPath lookup failed", t);
+            Logger.w("VaultMediaStore.resolveLocalMediaFile attachPath lookup failed", t);
         }
 
         try {
@@ -103,7 +103,7 @@ public final class VaultMediaStore {
                 }
             }
         } catch (Throwable t) {
-            logWarn("VaultMediaStore.resolveLocalMediaFile FileLoader lookup failed", t);
+            Logger.w("VaultMediaStore.resolveLocalMediaFile FileLoader lookup failed", t);
         }
         return null;
     }
@@ -150,7 +150,7 @@ public final class VaultMediaStore {
             }
             out.flush();
         } catch (Throwable t) {
-            logWarn("VaultMediaStore.backupFileToDir copy failed for " + baseName, t);
+            Logger.w("VaultMediaStore.backupFileToDir copy failed for " + baseName, t);
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
             return "";
@@ -215,7 +215,7 @@ public final class VaultMediaStore {
             }
             out.flush();
         } catch (Throwable t) {
-            logWarn("VaultMediaStore.restoreStreamWithCap failed for " + safeName, t);
+            Logger.w("VaultMediaStore.restoreStreamWithCap failed for " + safeName, t);
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
             return null;
@@ -420,7 +420,7 @@ public final class VaultMediaStore {
                 if (!child.exists()) removed++;
             }
         } catch (Throwable t) {
-            logWarn("VaultMediaStore.cleanupStaleImportDirs failed", t);
+            Logger.w("VaultMediaStore.cleanupStaleImportDirs failed", t);
         }
         return removed;
     }
@@ -441,12 +441,6 @@ public final class VaultMediaStore {
         }
         //noinspection ResultOfMethodCallIgnored
         dir.delete();
-    }
-
-    private static void logWarn(String msg, Throwable t) {
-        try {
-            Logger.w(msg + (t != null && t.getMessage() != null ? ": " + t.getMessage() : ""));
-        } catch (Throwable ignored) {}
     }
 
     public static long getTotalMediaBytes() {
@@ -483,7 +477,7 @@ public final class VaultMediaStore {
         DownloadsFileWriter.WriteResult<Void> res = DownloadsFileWriter.writeFile(
                 ctx, displayName, mime, relPath, src);
         if (res == null) {
-            logWarn("VaultMediaStore.exportToDownloads failed for " + displayName, null);
+            Logger.w("VaultMediaStore.exportToDownloads failed for " + displayName);
             return null;
         }
         return new ExportResult(res.uri, res.displayPath, mime);

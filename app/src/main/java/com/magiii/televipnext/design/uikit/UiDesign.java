@@ -822,7 +822,7 @@ public final class UiDesign {
         return sysBottom > navBottom + dp(ctx, 48) ? sysBottom : 0;
     }
 
-    public static int dp(Context ctx, float v) {
+    private static int dp(Context ctx, float v) {
         return AndroidHelpers.dp(ctx, v);
     }
 

@@ -317,7 +317,7 @@ final class ForwardAsCopyAttribution {
         if (obj == null) return null;
         String u = MappedReflect.getString(obj, ownerKey, "username");
         if (!isEmptyStr(u)) return u;
-        ArrayList<Object> list = getMappedList(obj, ownerKey, "usernames");
+        ArrayList<Object> list = MappedReflect.getList(obj, ownerKey, "usernames");
         if (list != null) {
             for (Object item : list) {
                 if (item == null) continue;
@@ -446,12 +446,6 @@ final class ForwardAsCopyAttribution {
             } catch (Throwable ignored) {}
         }
         return out;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static ArrayList<Object> getMappedList(Object obj, String ownerKey, String rawField) {
-        Object val = MappedReflect.getObject(obj, ownerKey, rawField);
-        return val instanceof ArrayList ? (ArrayList<Object>) val : null;
     }
 
 }

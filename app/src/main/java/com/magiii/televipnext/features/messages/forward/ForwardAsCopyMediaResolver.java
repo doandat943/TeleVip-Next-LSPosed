@@ -139,7 +139,7 @@ final class ForwardAsCopyMediaResolver {
         long size = MappedReflect.getLong(photoSize, "TLRPC$PhotoSize", "size", 0L);
         if (ClassLoad.isTlInstance(photoSize, ClassNames.TLRPC_TL_PHOTO_SIZE_PROGRESSIVE, "TL_photoSizeProgressive")
                 || photoSize.getClass().getSimpleName().contains("Progressive")) {
-            ArrayList<Object> progSizes = getMappedList(photoSize, "TLRPC$TL_photoSizeProgressive", "sizes");
+            ArrayList<Object> progSizes = MappedReflect.getList(photoSize, "TLRPC$TL_photoSizeProgressive", "sizes");
             if (progSizes != null && !progSizes.isEmpty()) {
                 Object last = progSizes.get(progSizes.size() - 1);
                 if (last instanceof Number) {
@@ -269,7 +269,7 @@ final class ForwardAsCopyMediaResolver {
     }
 
     static List<Object> getPhotoSizesDesc(Object photo) {
-        ArrayList<Object> sizes = getMappedList(photo, "TLRPC$Photo", "sizes");
+        ArrayList<Object> sizes = MappedReflect.getList(photo, "TLRPC$Photo", "sizes");
         if (sizes == null || sizes.isEmpty()) return Collections.emptyList();
         List<Object> candidates = new ArrayList<>();
         for (Object ps : sizes) {
@@ -451,7 +451,7 @@ final class ForwardAsCopyMediaResolver {
         if (!ClientManager.isTgnetObfuscated() && photo.getClass().getSimpleName().contains("Empty")) {
             return true;
         }
-        ArrayList<Object> sizes = getMappedList(photo, "TLRPC$Photo", "sizes");
+        ArrayList<Object> sizes = MappedReflect.getList(photo, "TLRPC$Photo", "sizes");
         long id = MappedReflect.getLong(photo, "TLRPC$Photo", "id", 0L);
         return id == 0L && (sizes == null || sizes.isEmpty());
     }
@@ -463,7 +463,7 @@ final class ForwardAsCopyMediaResolver {
         }
         long id = MappedReflect.getLong(document, "TLRPC$Document", "id", 0L);
         long size = MappedReflect.getLong(document, "TLRPC$Document", "size", 0L);
-        ArrayList<Object> attrs = getMappedList(document, "TLRPC$Document", "attributes");
+        ArrayList<Object> attrs = MappedReflect.getList(document, "TLRPC$Document", "attributes");
         return id == 0L && size == 0L && (attrs == null || attrs.isEmpty());
     }
 
@@ -487,7 +487,7 @@ final class ForwardAsCopyMediaResolver {
     }
 
     static boolean isStickerMessage(Object msgObj, Object document) {
-        ArrayList<Object> attrs = getMappedList(document, "TLRPC$Document", "attributes");
+        ArrayList<Object> attrs = MappedReflect.getList(document, "TLRPC$Document", "attributes");
         if (attrs != null) {
             for (Object a : attrs) {
                 if (ClassLoad.isTlInstance(a, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_STICKER, "Sticker")) {
@@ -499,7 +499,7 @@ final class ForwardAsCopyMediaResolver {
     }
 
     static boolean isVideoDocument(Object document) {
-        ArrayList<Object> attrs = getMappedList(document, "TLRPC$Document", "attributes");
+        ArrayList<Object> attrs = MappedReflect.getList(document, "TLRPC$Document", "attributes");
         if (attrs != null) {
             for (Object a : attrs) {
                 if (ClassLoad.isTlInstance(a, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, "AttributeVideo")) {
@@ -512,7 +512,7 @@ final class ForwardAsCopyMediaResolver {
     }
 
     static boolean isAnimatedGifDocument(Object document) {
-        ArrayList<Object> attrs = getMappedList(document, "TLRPC$Document", "attributes");
+        ArrayList<Object> attrs = MappedReflect.getList(document, "TLRPC$Document", "attributes");
         if (attrs != null) {
             for (Object a : attrs) {
                 if (ClassLoad.isTlInstance(a, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_ANIMATED, "AttributeAnimated")) {
@@ -522,12 +522,6 @@ final class ForwardAsCopyMediaResolver {
         }
         String mime = MappedReflect.getString(document, "TLRPC$Document", "mime_type");
         return "image/gif".equalsIgnoreCase(mime);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static ArrayList<Object> getMappedList(Object obj, String ownerKey, String rawField) {
-        Object val = MappedReflect.getObject(obj, ownerKey, rawField);
-        return val instanceof ArrayList ? (ArrayList<Object>) val : null;
     }
 
 }

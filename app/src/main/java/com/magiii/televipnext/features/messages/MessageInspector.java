@@ -201,10 +201,10 @@ public final class MessageInspector {
                 if (attrs instanceof List<?>) {
                     for (Object attr : (List<?>) attrs) {
                         if (attr == null) continue;
-                        String fn = readStringField(attr, "file_name");
+                        String fn = MappedReflect.getStringOrEmpty(attr, null, "file_name");
                         if (!fn.isEmpty()) d.fileName = fn;
-                        int w = readIntField(attr, "w");
-                        int h = readIntField(attr, "h");
+                        int w = MappedReflect.getInt(attr, "w", 0);
+                        int h = MappedReflect.getInt(attr, "h", 0);
                         if (w > 0 && h > 0) {
                             d.width = w;
                             d.height = h;
@@ -221,13 +221,13 @@ public final class MessageInspector {
                 if (sizes instanceof List<?>) {
                     for (Object sz : (List<?>) sizes) {
                         if (sz == null) continue;
-                        int w = readIntField(sz, "w");
-                        int h = readIntField(sz, "h");
+                        int w = MappedReflect.getInt(sz, "w", 0);
+                        int h = MappedReflect.getInt(sz, "h", 0);
                         if (w * h > d.width * d.height) {
                             d.width = w;
                             d.height = h;
                         }
-                        int bytes = readIntField(sz, "size");
+                        int bytes = MappedReflect.getInt(sz, "size", 0);
                         if (bytes > d.fileSizeBytes) d.fileSizeBytes = bytes;
                     }
                 }
@@ -400,26 +400,6 @@ public final class MessageInspector {
 
     private static String safeStr(String s) {
         return s != null ? s : "";
-    }
-
-    private static String readStringField(Object obj, String name) {
-        try {
-            Field f = obj.getClass().getField(name);
-            Object v = f.get(obj);
-            return v instanceof String ? (String) v : "";
-        } catch (Throwable ignored) {
-            return "";
-        }
-    }
-
-    private static int readIntField(Object obj, String name) {
-        try {
-            Field f = obj.getClass().getField(name);
-            Object v = f.get(obj);
-            return v instanceof Number ? ((Number) v).intValue() : 0;
-        } catch (Throwable ignored) {
-            return 0;
-        }
     }
 
     private static double readDoubleOrIntField(Object obj, String name) {

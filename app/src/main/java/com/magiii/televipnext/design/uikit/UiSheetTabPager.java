@@ -14,6 +14,8 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+
 /**
  * Horizontal swipeable tab pager for {@link UiBottomSheet}, phase-locked 1:1 with
  * {@link UiDesign.SegmentedTabBar}.
@@ -53,7 +55,7 @@ final class UiSheetTabPager extends FrameLayout {
         this.owner = owner;
         this.tabBar = tabBar;
         this.hairline = hairline;
-        this.fadeDistPx = UiDesign.dp(ctx, 14);
+        this.fadeDistPx = AndroidHelpers.dp(ctx, 14);
         this.touchSlop = ViewConfiguration.get(ctx).getScaledTouchSlop();
         this.currentTab = initialIndex;
         this.dragPos = initialIndex;

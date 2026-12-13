@@ -50,11 +50,6 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
 public final class LiquidGlassSheet {
 
     @FunctionalInterface
-    private interface IntSetter {
-        void set(int value);
-    }
-
-    @FunctionalInterface
     private interface ValueFormatter {
         String format(int value);
     }
@@ -491,7 +486,7 @@ public final class LiquidGlassSheet {
             int max,
             int step,
             java.util.function.IntSupplier getter,
-            IntSetter setter,
+            UiSheetComponents.IntSetter setter,
             ValueFormatter formatter,
             java.util.function.IntConsumer onLiveDrag,
             Runnable onCommitted) {

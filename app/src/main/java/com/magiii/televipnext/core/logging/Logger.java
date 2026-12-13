@@ -21,13 +21,21 @@ public class Logger {
     }
 
     public static void w(String text) {
-        String safe = sanitize(text);
-        DiagnosticLogBuffer.recordDefault("W", safe, null);
-        XposedCompat.log(Log.WARN, TAG, "[Warning] pkgName: " + pkgName + " " + safe);
+        try {
+            String safe = sanitize(text);
+            DiagnosticLogBuffer.recordDefault("W", safe, null);
+            XposedCompat.log(Log.WARN, TAG, "[Warning] pkgName: " + pkgName + " " + safe);
+        } catch (Throwable ignored) {}
+    }
+
+    public static void w(String text, Throwable t) {
+        w(text + (t != null && t.getMessage() != null ? ": " + t.getMessage() : ""));
     }
 
     public static void l(String text) {
-        XposedCompat.log(Log.INFO, TAG, "pkgName: " + pkgName + " " + sanitize(text));
+        try {
+            XposedCompat.log(Log.INFO, TAG, "pkgName: " + pkgName + " " + sanitize(text));
+        } catch (Throwable ignored) {}
     }
 
     public static void e(Throwable throwable) {

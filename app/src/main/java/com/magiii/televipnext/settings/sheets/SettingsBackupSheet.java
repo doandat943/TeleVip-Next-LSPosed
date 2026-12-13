@@ -21,6 +21,7 @@ import android.widget.TextView;
 import com.magiii.televipnext.core.config.SettingsBackupCodec;
 import com.magiii.televipnext.core.config.SettingsBackupManager;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.features.chats.FullAccountHistoryExporter;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -82,7 +83,7 @@ public final class SettingsBackupSheet {
             final LinearLayout content = sheet.content;
 
             // 1. Scope & Privacy Info Card
-            LinearLayout infoCard = createCard(activity, p);
+            LinearLayout infoCard = UiSheetComponents.createCard(activity, p);
             infoCard.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 13), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 13));
             TextView scopeTv = new TextView(activity);
             scopeTv.setText(Translator.get(Keys.SettingsBackupScopeHint));
@@ -91,18 +92,18 @@ public final class SettingsBackupSheet {
             scopeTv.setLineSpacing(AndroidHelpers.dp(activity, 2.2f), 1f);
             scopeTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             scopeTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            infoCard.addView(scopeTv, matchWrap());
-            content.addView(infoCard, matchWrap());
+            infoCard.addView(scopeTv, UiSheetComponents.matchWrap());
+            content.addView(infoCard, UiSheetComponents.matchWrap());
 
             // 2. Export Card
-            LinearLayout exportCard = createCard(activity, p);
-            LinearLayout.LayoutParams exCardLp = matchWrap();
+            LinearLayout exportCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout.LayoutParams exCardLp = UiSheetComponents.matchWrap();
             exCardLp.topMargin = AndroidHelpers.dp(activity, 12);
 
             TextView exportHeader = createSectionCaption(activity, p, mediumTf, rtl,
                     Translator.get(Keys.SettingsBackupSectionExport));
             exportHeader.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 6));
-            exportCard.addView(exportHeader, matchWrap());
+            exportCard.addView(exportHeader, UiSheetComponents.matchWrap());
 
             final TextView apiWarnTv = new TextView(activity);
             apiWarnTv.setText(Translator.get(Keys.SettingsBackupApiKeyWarn));
@@ -127,7 +128,7 @@ public final class SettingsBackupSheet {
                         apiWarnTv.setVisibility(v ? View.VISIBLE : View.GONE);
                     }));
 
-            LinearLayout.LayoutParams warnLp = matchWrap();
+            LinearLayout.LayoutParams warnLp = UiSheetComponents.matchWrap();
             warnLp.setMargins(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4));
             exportCard.addView(apiWarnTv, warnLp);
 
@@ -147,18 +148,18 @@ public final class SettingsBackupSheet {
             exportBtnRow.addView(exportFileBtn, b1Lp);
             exportBtnRow.addView(copyJsonBtn, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            exportCard.addView(exportBtnRow, matchWrap());
+            exportCard.addView(exportBtnRow, UiSheetComponents.matchWrap());
             content.addView(exportCard, exCardLp);
 
             // 3. Import Card
-            LinearLayout importCard = createCard(activity, p);
-            LinearLayout.LayoutParams imCardLp = matchWrap();
+            LinearLayout importCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout.LayoutParams imCardLp = UiSheetComponents.matchWrap();
             imCardLp.topMargin = AndroidHelpers.dp(activity, 12);
 
             TextView importHeader = createSectionCaption(activity, p, mediumTf, rtl,
                     Translator.get(Keys.SettingsBackupSectionImport));
             importHeader.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4));
-            importCard.addView(importHeader, matchWrap());
+            importCard.addView(importHeader, UiSheetComponents.matchWrap());
 
             TextView importHintTv = new TextView(activity);
             importHintTv.setText(Translator.get(Keys.SettingsBackupImportHint));
@@ -168,7 +169,7 @@ public final class SettingsBackupSheet {
             importHintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             importHintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             importHintTv.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 2), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4));
-            importCard.addView(importHintTv, matchWrap());
+            importCard.addView(importHintTv, UiSheetComponents.matchWrap());
 
             LinearLayout importBtnRow = new LinearLayout(activity);
             importBtnRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -186,18 +187,18 @@ public final class SettingsBackupSheet {
             importBtnRow.addView(importFileBtn, ib1Lp);
             importBtnRow.addView(pasteJsonBtn, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            importCard.addView(importBtnRow, matchWrap());
+            importCard.addView(importBtnRow, UiSheetComponents.matchWrap());
             content.addView(importCard, imCardLp);
 
             // 3b. Full Multi-Account Chat Archive Card
-            LinearLayout fullArchiveCard = createCard(activity, p);
-            LinearLayout.LayoutParams fullArchLp = matchWrap();
+            LinearLayout fullArchiveCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout.LayoutParams fullArchLp = UiSheetComponents.matchWrap();
             fullArchLp.topMargin = AndroidHelpers.dp(activity, 12);
 
             TextView fullArchHeader = createSectionCaption(activity, p, mediumTf, rtl,
                     Translator.get(Keys.FullExportTitle));
             fullArchHeader.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4));
-            fullArchiveCard.addView(fullArchHeader, matchWrap());
+            fullArchiveCard.addView(fullArchHeader, UiSheetComponents.matchWrap());
 
             TextView fullArchHintTv = new TextView(activity);
             fullArchHintTv.setText(Translator.get(Keys.FullExportSubtitle));
@@ -207,7 +208,7 @@ public final class SettingsBackupSheet {
             fullArchHintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             fullArchHintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             fullArchHintTv.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 2), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4));
-            fullArchiveCard.addView(fullArchHintTv, matchWrap());
+            fullArchiveCard.addView(fullArchHintTv, UiSheetComponents.matchWrap());
 
             LinearLayout fullArchBtnWrap = new LinearLayout(activity);
             fullArchBtnWrap.setOrientation(LinearLayout.VERTICAL);
@@ -219,20 +220,20 @@ public final class SettingsBackupSheet {
                 sheet.dismiss();
                 FullAccountHistoryExporter.showFullExportSheet(activity);
             });
-            fullArchBtnWrap.addView(fullExportBtn, matchWrap());
-            fullArchiveCard.addView(fullArchBtnWrap, matchWrap());
+            fullArchBtnWrap.addView(fullExportBtn, UiSheetComponents.matchWrap());
+            fullArchiveCard.addView(fullArchBtnWrap, UiSheetComponents.matchWrap());
             content.addView(fullArchiveCard, fullArchLp);
 
             // 4. Reset to Default Card
-            LinearLayout resetCard = createCard(activity, p);
-            LinearLayout.LayoutParams resetCardLp = matchWrap();
+            LinearLayout resetCard = UiSheetComponents.createCard(activity, p);
+            LinearLayout.LayoutParams resetCardLp = UiSheetComponents.matchWrap();
             resetCardLp.topMargin = AndroidHelpers.dp(activity, 12);
 
             TextView resetHeader = createSectionCaption(activity, p, mediumTf, rtl,
                     Translator.get(Keys.FactoryResetSettings));
             resetHeader.setTextColor(p.tokens.dangerRed);
             resetHeader.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4));
-            resetCard.addView(resetHeader, matchWrap());
+            resetCard.addView(resetHeader, UiSheetComponents.matchWrap());
 
             TextView resetHintTv = new TextView(activity);
             resetHintTv.setText(Translator.get(Keys.FactoryResetSettingsDesc));
@@ -242,15 +243,15 @@ public final class SettingsBackupSheet {
             resetHintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             resetHintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             resetHintTv.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 2), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4));
-            resetCard.addView(resetHintTv, matchWrap());
+            resetCard.addView(resetHintTv, UiSheetComponents.matchWrap());
 
             LinearLayout resetBtnWrap = new LinearLayout(activity);
             resetBtnWrap.setOrientation(LinearLayout.VERTICAL);
             resetBtnWrap.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14));
             TextView resetBtn = createDangerPill(activity, p, mediumTf,
                     Translator.get(Keys.FactoryResetConfirmAction));
-            resetBtnWrap.addView(resetBtn, matchWrap());
-            resetCard.addView(resetBtnWrap, matchWrap());
+            resetBtnWrap.addView(resetBtn, UiSheetComponents.matchWrap());
+            resetCard.addView(resetBtnWrap, UiSheetComponents.matchWrap());
             content.addView(resetCard, resetCardLp);
 
             final Runnable syncBusy = () -> {
@@ -585,7 +586,7 @@ public final class SettingsBackupSheet {
             catTv.setLineSpacing(AndroidHelpers.dp(activity, 2f), 1f);
             catTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             catTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams cLp = matchWrap();
+            LinearLayout.LayoutParams cLp = UiSheetComponents.matchWrap();
             cLp.topMargin = AndroidHelpers.dp(activity, 8);
             metaCard.addView(catTv, cLp);
         }
@@ -604,19 +605,19 @@ public final class SettingsBackupSheet {
         kbBg.setColor(ContrastGuard.withAlpha(keyTint, p.light ? 26 : 38));
         kbBg.setCornerRadius(AndroidHelpers.dp(activity, 8));
         keyBadge.setBackground(kbBg);
-        LinearLayout.LayoutParams kbLp = wrapWrap();
+        LinearLayout.LayoutParams kbLp = UiSheetComponents.wrapWrap();
         kbLp.topMargin = AndroidHelpers.dp(activity, 9);
         kbLp.gravity = rtl ? Gravity.RIGHT : Gravity.LEFT;
         metaCard.addView(keyBadge, kbLp);
 
-        body.addView(metaCard, matchWrap());
+        body.addView(metaCard, UiSheetComponents.matchWrap());
 
         // Import mode selector (Merge vs Reset & Apply)
         final boolean[] resetFirst = {false};
 
         TextView modeCaption = createSectionCaption(activity, p, mediumTf, rtl,
                 Translator.get(Keys.SettingsBackupModeTitle));
-        LinearLayout.LayoutParams mcLp = matchWrap();
+        LinearLayout.LayoutParams mcLp = UiSheetComponents.matchWrap();
         mcLp.topMargin = AndroidHelpers.dp(activity, 14);
         mcLp.bottomMargin = AndroidHelpers.dp(activity, 6);
         body.addView(modeCaption, mcLp);
@@ -667,7 +668,7 @@ public final class SettingsBackupSheet {
                     resetFirst[0] = false;
                     updateModeSelection.run();
                 });
-        body.addView(modeCards[0], matchWrap());
+        body.addView(modeCards[0], UiSheetComponents.matchWrap());
 
         modeCards[1] = buildModeOptionCard(activity, p, mediumTf, rtl,
                 Translator.get(Keys.SettingsBackupModeReset),
@@ -676,7 +677,7 @@ public final class SettingsBackupSheet {
                     resetFirst[0] = true;
                     updateModeSelection.run();
                 });
-        LinearLayout.LayoutParams m2Lp = matchWrap();
+        LinearLayout.LayoutParams m2Lp = UiSheetComponents.matchWrap();
         m2Lp.topMargin = AndroidHelpers.dp(activity, 8);
         body.addView(modeCards[1], m2Lp);
         updateModeSelection.run();
@@ -688,7 +689,7 @@ public final class SettingsBackupSheet {
         vaultSafeNote.setLineSpacing(AndroidHelpers.dp(activity, 1.5f), 1f);
         vaultSafeNote.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         vaultSafeNote.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        LinearLayout.LayoutParams vsLp = matchWrap();
+        LinearLayout.LayoutParams vsLp = UiSheetComponents.matchWrap();
         vsLp.topMargin = AndroidHelpers.dp(activity, 10);
         body.addView(vaultSafeNote, vsLp);
 
@@ -801,7 +802,7 @@ public final class SettingsBackupSheet {
         tTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         tTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         titleHolder[index] = tTv;
-        textCol.addView(tTv, matchWrap());
+        textCol.addView(tTv, UiSheetComponents.matchWrap());
 
         TextView dTv = new TextView(activity);
         dTv.setText(desc);
@@ -810,7 +811,7 @@ public final class SettingsBackupSheet {
         dTv.setLineSpacing(AndroidHelpers.dp(activity, 1.5f), 1f);
         dTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         dTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        LinearLayout.LayoutParams dtLp = matchWrap();
+        LinearLayout.LayoutParams dtLp = UiSheetComponents.matchWrap();
         dtLp.topMargin = AndroidHelpers.dp(activity, 2);
         textCol.addView(dTv, dtLp);
 
@@ -843,7 +844,7 @@ public final class SettingsBackupSheet {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams rLp = matchWrap();
+        LinearLayout.LayoutParams rLp = UiSheetComponents.matchWrap();
         if (addTopMargin) rLp.topMargin = AndroidHelpers.dp(activity, 5);
 
         TextView lblTv = new TextView(activity);
@@ -859,7 +860,7 @@ public final class SettingsBackupSheet {
         valTv.setTextColor(p.textPrimary);
         valTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f);
         valTv.setTypeface(mediumTf);
-        row.addView(valTv, wrapWrap());
+        row.addView(valTv, UiSheetComponents.wrapWrap());
 
         parent.addView(row, rLp);
     }
@@ -891,7 +892,7 @@ public final class SettingsBackupSheet {
         tTv.setTypeface(mediumTf);
         tTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         tTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        textCol.addView(tTv, matchWrap());
+        textCol.addView(tTv, UiSheetComponents.matchWrap());
 
         if (!TextUtils.isEmpty(subtitle)) {
             TextView sTv = new TextView(activity);
@@ -901,7 +902,7 @@ public final class SettingsBackupSheet {
             sTv.setLineSpacing(AndroidHelpers.dp(activity, 1.5f), 1f);
             sTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             sTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams sLp = matchWrap();
+            LinearLayout.LayoutParams sLp = UiSheetComponents.matchWrap();
             sLp.topMargin = AndroidHelpers.dp(activity, 2);
             textCol.addView(sTv, sLp);
         }
@@ -1003,23 +1004,6 @@ public final class SettingsBackupSheet {
         tv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         return tv;
-    }
-
-    private static LinearLayout createCard(Activity activity, UiDesign.Palette p) {
-        LinearLayout card = new LinearLayout(activity);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiDesign.createCardDrawable(p, AndroidHelpers.dp(activity, p.cardRadiusDp)));
-        card.setClipToOutline(true);
-        card.setClipToPadding(false);
-        return card;
-    }
-
-    private static LinearLayout.LayoutParams matchWrap() {
-        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    }
-
-    private static LinearLayout.LayoutParams wrapWrap() {
-        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
 }

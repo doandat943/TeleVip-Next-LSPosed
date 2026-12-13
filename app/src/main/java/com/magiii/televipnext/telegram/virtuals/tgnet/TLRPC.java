@@ -2,6 +2,7 @@ package com.magiii.televipnext.telegram.virtuals.tgnet;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 
 import java.util.ArrayList;
@@ -25,6 +26,17 @@ public class TLRPC {
         public long getChannel_id(){
             return ReflectHelper.getLongField(peer, Obfuscate.getFieldName("TLRPC$Peer", "channel_id"));
         }
+
+        public static long toDialogId(Object peer) {
+            if (peer == null) return 0L;
+            long uid = MappedReflect.getLong(peer, "TLRPC$Peer", "user_id");
+            if (uid != 0L) return uid;
+            long cid = MappedReflect.getLong(peer, "TLRPC$Peer", "channel_id");
+            if (cid != 0L) return -cid;
+            long gid = MappedReflect.getLong(peer, "TLRPC$Peer", "chat_id");
+            if (gid != 0L) return -gid;
+            return 0L;
+        }
     }
 
     public static class User {
@@ -42,6 +54,17 @@ public class TLRPC {
             return user;
         }
 
+        public static String formatDisplayName(Object user) {
+            if (user == null) return null;
+            String first = MappedReflect.getString(user, "TLRPC$User", "first_name");
+            String last = MappedReflect.getString(user, "TLRPC$User", "last_name");
+            String a = first != null ? first.trim() : "";
+            String b = last != null ? last.trim() : "";
+            String joined = a.isEmpty() ? b : (b.isEmpty() ? a : (a + " " + b));
+            if (!joined.isEmpty()) return joined;
+            String username = MappedReflect.getString(user, "TLRPC$User", "username");
+            return username != null && !username.trim().isEmpty() ? "@" + username.trim() : null;
+        }
     }
 
     public static class Message {
@@ -72,16 +95,7 @@ public class TLRPC {
         }
 
         public MessageFwdHeader getFwd_from() {
-            if (message == null) return null;
-            Object raw = null;
-            try {
-                String mapped = Obfuscate.getFieldName("TLRPC$Message", "fwd_from");
-                if (ReflectHelper.findFieldIfExists(message.getClass(), mapped) != null) {
-                    raw = ReflectHelper.getObjectField(message, mapped);
-                } else if (!"fwd_from".equals(mapped) && ReflectHelper.findFieldIfExists(message.getClass(), "fwd_from") != null) {
-                    raw = ReflectHelper.getObjectField(message, "fwd_from");
-                }
-            } catch (Throwable ignored) {}
+            Object raw = MappedReflect.getObject(message, "TLRPC$Message", "fwd_from");
             return raw != null ? new MessageFwdHeader(raw) : null;
         }
 
@@ -90,16 +104,7 @@ public class TLRPC {
         }
 
         public int getDate() {
-            try {
-                String mapped = Obfuscate.getFieldName("TLRPC$Message", "date");
-                if (ReflectHelper.findFieldIfExists(message.getClass(), mapped) != null) {
-                    return ReflectHelper.getIntField(message, mapped);
-                }
-                if (!"date".equals(mapped) && ReflectHelper.findFieldIfExists(message.getClass(), "date") != null) {
-                    return ReflectHelper.getIntField(message, "date");
-                }
-            } catch (Throwable ignored) {}
-            return 0;
+            return MappedReflect.getInt(message, "TLRPC$Message", "date", 0);
         }
 
         public Object get_Message(){
@@ -228,17 +233,7 @@ public class TLRPC {
         }
 
         public int getDate() {
-            if (fwdHeader == null) return 0;
-            try {
-                String mapped = Obfuscate.getFieldName("TLRPC$MessageFwdHeader", "date");
-                if (ReflectHelper.findFieldIfExists(fwdHeader.getClass(), mapped) != null) {
-                    return ReflectHelper.getIntField(fwdHeader, mapped);
-                }
-                if (!"date".equals(mapped) && ReflectHelper.findFieldIfExists(fwdHeader.getClass(), "date") != null) {
-                    return ReflectHelper.getIntField(fwdHeader, "date");
-                }
-            } catch (Throwable ignored) {}
-            return 0;
+            return MappedReflect.getInt(fwdHeader, "TLRPC$MessageFwdHeader", "date", 0);
         }
     }
 }

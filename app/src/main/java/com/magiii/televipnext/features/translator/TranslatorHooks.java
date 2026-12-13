@@ -526,7 +526,6 @@ public final class TranslatorHooks {
     private static CachedMessage cacheTlMessage(int account, long dialogId, int msgId, Object tlMsg) {
         String key = msgCacheKey(account, dialogId, msgId);
         String text = MappedReflect.getString(tlMsg, "TLRPC$Message", "message");
-        if (text == null) text = readStringField(tlMsg, "message");
         String safeText = text != null ? text : "";
 
         Object rawEntities = MappedReflect.getObject(tlMsg, "TLRPC$Message", "entities");
@@ -910,22 +909,5 @@ public final class TranslatorHooks {
             if (uc != null) return uc.getClientUserId();
         } catch (Throwable ignored) {}
         return 0L;
-    }
-
-    private static Object readObjectField(Object obj, String fieldName) {
-        if (obj == null || fieldName == null) return null;
-        try {
-            Field f = ReflectHelper.findFieldIfExists(obj.getClass(), fieldName);
-            if (f == null) return null;
-            f.setAccessible(true);
-            return f.get(obj);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private static String readStringField(Object obj, String fieldName) {
-        Object v = readObjectField(obj, fieldName);
-        return v instanceof String ? (String) v : null;
     }
 }

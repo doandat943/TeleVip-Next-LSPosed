@@ -51,16 +51,6 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  */
 public final class ProxyScraperSheet {
 
-    @FunctionalInterface
-    private interface IntGetter {
-        int get();
-    }
-
-    @FunctionalInterface
-    private interface IntSetter {
-        void set(int value);
-    }
-
     private ProxyScraperSheet() {}
 
     public static void show(Context ctx, Runnable onChanged) {
@@ -766,8 +756,8 @@ public final class ProxyScraperSheet {
             String label,
             String[] titles,
             int[] values,
-            IntGetter getter,
-            IntSetter setter,
+            UiSheetComponents.IntGetter getter,
+            UiSheetComponents.IntSetter setter,
             Runnable onUpdate) {
         LinearLayout section = new LinearLayout(activity);
         section.setOrientation(LinearLayout.VERTICAL);

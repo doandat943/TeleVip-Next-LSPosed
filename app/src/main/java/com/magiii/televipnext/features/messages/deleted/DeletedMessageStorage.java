@@ -22,9 +22,7 @@ import com.magiii.televipnext.telegram.virtuals.messenger.NotificationCenter;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.tgnet.NativeByteBuffer;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
-import com.magiii.televipnext.xposed.ReflectHelper;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -826,17 +824,8 @@ public class DeletedMessageStorage {
 
     private static long resolveSenderId(int account, long dialogId, int flags, Object rawTlMsg) {
         if (rawTlMsg != null) {
-            try {
-                Object fromPeer = MappedReflect.getObject(rawTlMsg, "TLRPC$Message", "from_id");
-                if (fromPeer != null) {
-                    long uid = MappedReflect.getLong(fromPeer, "TLRPC$Peer", "user_id");
-                    if (uid != 0L) return uid;
-                    long cid = MappedReflect.getLong(fromPeer, "TLRPC$Peer", "channel_id");
-                    if (cid != 0L) return -cid;
-                    long gid = MappedReflect.getLong(fromPeer, "TLRPC$Peer", "chat_id");
-                    if (gid != 0L) return -gid;
-                }
-            } catch (Throwable ignored) {}
+            long peerDialogId = TLRPC.Peer.toDialogId(MappedReflect.getObject(rawTlMsg, "TLRPC$Message", "from_id"));
+            if (peerDialogId != 0L) return peerDialogId;
         }
         boolean isOutgoing = (flags & 2) != 0;
         if (isOutgoing) {
@@ -953,8 +942,8 @@ public class DeletedMessageStorage {
             if (peerId > 0L) {
                 Object user = mc.getUser(peerId);
                 if (user != null) {
-                    String name = formatUserName(user);
-                    if (!name.isEmpty()) return name;
+                    String name = TLRPC.User.formatDisplayName(user);
+                    if (name != null && !name.isEmpty()) return name;
                 }
             } else {
                 Object chat = mc.getChat(-peerId);
@@ -966,16 +955,6 @@ public class DeletedMessageStorage {
                 }
             }
         } catch (Throwable ignored) {}
-        return "";
-    }
-
-    private static String formatUserName(Object user) {
-        String first = MappedReflect.getString(user, "TLRPC$User", "first_name");
-        String last = MappedReflect.getString(user, "TLRPC$User", "last_name");
-        String joined = ((first != null ? first.trim() : "") + " " + (last != null ? last.trim() : "")).trim();
-        if (!joined.isEmpty()) return joined;
-        String username = MappedReflect.getString(user, "TLRPC$User", "username");
-        if (username != null && !username.trim().isEmpty()) return "@" + username.trim();
         return "";
     }
 
@@ -1012,7 +991,7 @@ public class DeletedMessageStorage {
             }
             Object wp = MappedReflect.getObject(media, "TLRPC$MessageMedia", "webpage");
             if (clsName.contains("webpage") || wp != null) {
-                String title = wp != null ? readStringField(wp, "title") : null;
+                String title = wp != null ? MappedReflect.getString(wp, "title") : null;
                 if (title != null && !title.trim().isEmpty()) {
                     return "[Link: " + trimTo(title.trim(), 40) + "]";
                 }
@@ -1044,13 +1023,13 @@ public class DeletedMessageStorage {
                         if (an.contains("sticker")) isSticker = true;
                         else if (an.contains("animated")) isGif = true;
                         else if (an.contains("audio")) {
-                            if (readBooleanField(attr, "voice")) isVoice = true;
+                            if (MappedReflect.getBoolean(attr, "voice", false)) isVoice = true;
                             else isAudio = true;
                         } else if (an.contains("video")) {
-                            if (readBooleanField(attr, "round_message")) isRound = true;
+                            if (MappedReflect.getBoolean(attr, "round_message", false)) isRound = true;
                             else isVideo = true;
                         } else if (an.contains("filename")) {
-                            String fn = readStringField(attr, "file_name");
+                            String fn = MappedReflect.getString(attr, "file_name");
                             if (fn != null && !fn.trim().isEmpty()) fileName = fn.trim();
                         }
                     }
@@ -1081,33 +1060,6 @@ public class DeletedMessageStorage {
 
     private static String trimTo(String s, int max) {
         return s.length() <= max ? s : (s.substring(0, max - 1) + "\u2026");
-    }
-
-    private static Object readObjectField(Object obj, String name) {
-        Field f = obj != null ? ReflectHelper.findFieldIfExists(obj.getClass(), name) : null;
-        if (f == null) return null;
-        try {
-            f.setAccessible(true);
-            return f.get(obj);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private static String readStringField(Object obj, String name) {
-        Object v = readObjectField(obj, name);
-        return v instanceof String ? (String) v : null;
-    }
-
-    private static boolean readBooleanField(Object obj, String name) {
-        Field f = obj != null ? ReflectHelper.findFieldIfExists(obj.getClass(), name) : null;
-        if (f == null || f.getType() != boolean.class) return false;
-        try {
-            f.setAccessible(true);
-            return f.getBoolean(obj);
-        } catch (Throwable ignored) {
-            return false;
-        }
     }
 
     private static void markInMemoryDialogMessages(int account, long dialogId, long channelId, ArrayList<Integer> msgIds) {

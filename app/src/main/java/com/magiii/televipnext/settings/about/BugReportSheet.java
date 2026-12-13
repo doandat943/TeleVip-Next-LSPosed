@@ -108,20 +108,20 @@ public final class BugReportSheet {
         if (page == null) return;
 
         // 1. Helpful intro banner (explains 1-tap file attachment + natural chat workflow)
-        page.addView(buildIntroBanner(), matchWrap());
+        page.addView(buildIntroBanner(), UiSheetComponents.matchWrap());
 
         // 2. Auto-collected diagnostics summary + live expandable preview
-        LinearLayout.LayoutParams diagLp = matchWrap();
+        LinearLayout.LayoutParams diagLp = UiSheetComponents.matchWrap();
         diagLp.topMargin = dp(12);
         page.addView(buildDiagnosticsCard(), diagLp);
 
         // 3. Privacy toggles card
-        LinearLayout.LayoutParams privLp = matchWrap();
+        LinearLayout.LayoutParams privLp = UiSheetComponents.matchWrap();
         privLp.topMargin = dp(12);
         page.addView(buildPrivacyCard(), privLp);
 
         // 4. Action buttons (Primary: Send .txt to bot | Secondary: Copy Full & Save .txt | Optional: Clear logs)
-        LinearLayout.LayoutParams actLp = matchWrap();
+        LinearLayout.LayoutParams actLp = UiSheetComponents.matchWrap();
         actLp.topMargin = dp(14);
         page.addView(buildActionsSection(), actLp);
 
@@ -242,7 +242,7 @@ public final class BugReportSheet {
             previewExpanded = !previewExpanded;
             refreshDynamicViews();
         });
-        card.addView(toggleRow, matchWrap());
+        card.addView(toggleRow, UiSheetComponents.matchWrap());
 
         previewBodyTv = new TextView(activity);
         previewBodyTv.setTypeface(Typeface.MONOSPACE);
@@ -257,7 +257,7 @@ public final class BugReportSheet {
         previewBodyTv.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(10)));
         previewBodyTv.setVisibility(View.GONE);
 
-        LinearLayout.LayoutParams codeLp = matchWrap();
+        LinearLayout.LayoutParams codeLp = UiSheetComponents.matchWrap();
         codeLp.setMargins(dp(14), dp(2), dp(14), dp(14));
         card.addView(previewBodyTv, codeLp);
 
@@ -305,7 +305,7 @@ public final class BugReportSheet {
             row.addView(labelTv, labelLp);
             row.addView(valueTv, valueLp);
         }
-        card.addView(row, matchWrap());
+        card.addView(row, UiSheetComponents.matchWrap());
         return valueTv;
     }
 
@@ -352,13 +352,13 @@ public final class BugReportSheet {
         sendBtnTv.setClipToOutline(true);
         sendBtnTv.setOnClickListener(v -> sendReportFileToBot());
         UiDesign.attachPressScale(sendBtnTv);
-        container.addView(sendBtnTv, matchWrap());
+        container.addView(sendBtnTv, UiSheetComponents.matchWrap());
 
         // Secondary row: Copy Full Report | Save Log (.txt)
         LinearLayout secRow = new LinearLayout(activity);
         secRow.setOrientation(LinearLayout.HORIZONTAL);
         secRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        LinearLayout.LayoutParams secLp = matchWrap();
+        LinearLayout.LayoutParams secLp = UiSheetComponents.matchWrap();
         secLp.topMargin = dp(10);
 
         TextView copyBtn = createSecondaryPill(Translator.get(Keys.BugReportCopyFull), p.tokens.accentText, p.accentSoft, false);
@@ -655,8 +655,4 @@ public final class BugReportSheet {
         return UiSheetComponents.dp(activity, v);
     }
 
-    private static LinearLayout.LayoutParams matchWrap() {
-        return new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    }
 }

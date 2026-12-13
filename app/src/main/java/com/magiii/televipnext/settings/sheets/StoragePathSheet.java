@@ -43,9 +43,6 @@ public final class StoragePathSheet {
 
     private StoragePathSheet() {}
 
-    private interface BoolGetter { boolean get(); }
-    private interface BoolSetter { void set(boolean v); }
-
     public static void show(Context ctx, UiDesign.Palette p, Runnable onChanged) {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
@@ -64,16 +61,16 @@ public final class StoragePathSheet {
             final boolean hasSdCard = StoragePathHooks.findRemovableSdCardMediaDir(activity) != null;
 
             // 1. Master Toggle Card
-            LinearLayout toggleCard = createCard(activity, p);
+            LinearLayout toggleCard = UiSheetComponents.createCard(activity, p);
 
             // 2. Mode A — Media Storage Root Card
-            LinearLayout modeACard = createCard(activity, p);
+            LinearLayout modeACard = UiSheetComponents.createCard(activity, p);
             modeACard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.StorageModeASection),
                     Color.rgb(255, 77, 126), UiVectorIcons.ICON_MEDIA));
 
             // 3. Mode B — Smart Save Folders Card
-            LinearLayout modeBCard = createCard(activity, p);
+            LinearLayout modeBCard = UiSheetComponents.createCard(activity, p);
             modeBCard.addView(UiSheetComponents.createSectionHeaderRow(
                     activity, p, mediumTf, Translator.get(Keys.StorageModeBSection),
                     Color.rgb(0, 122, 255), UiVectorIcons.ICON_CONNECTIONS));
@@ -131,7 +128,7 @@ public final class StoragePathSheet {
                 if (onChanged != null) onChanged.run();
             };
 
-            addToggleRow(activity, p, rtl, toggleCard, Keys.CustomStoragePath, null,
+            UiSheetComponents.addKeyToggleRow(activity, p, rtl, toggleCard, Keys.CustomStoragePath, null,
                     () -> state.enabled, v -> state.enabled = v, persistAndRefresh, false);
 
             TextView hintTv = new TextView(activity);
@@ -144,7 +141,7 @@ public final class StoragePathSheet {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             hLp.setMargins(UiSheetComponents.dp(activity, 16), 0, UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
             toggleCard.addView(hintTv, hLp);
-            content.addView(toggleCard, matchWrap());
+            content.addView(toggleCard, UiSheetComponents.matchWrap());
 
             // Mode A Preset Chips
             modeACard.addView(UiSheetComponents.createDivider(activity, p));
@@ -196,21 +193,21 @@ public final class StoragePathSheet {
                 if (i > 0) clp.setMarginStart(UiSheetComponents.dp(activity, 6));
                 chipRow.addView(chip, clp);
             }
-            modeABox.addView(chipRow, matchWrap());
+            modeABox.addView(chipRow, UiSheetComponents.matchWrap());
 
             TextView modeAPreviewTv = new TextView(activity);
             modeAPreviewTv.setTextColor(p.textSecondary);
             modeAPreviewTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             modeAPreviewTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             modeAPreviewTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            LinearLayout.LayoutParams mpLp = matchWrap();
+            LinearLayout.LayoutParams mpLp = UiSheetComponents.matchWrap();
             mpLp.topMargin = UiSheetComponents.dp(activity, 8);
             modeABox.addView(modeAPreviewTv, mpLp);
 
             // Custom Path Input + Live Probe Button
             LinearLayout customPathBox = new LinearLayout(activity);
             customPathBox.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout.LayoutParams cpbLp = matchWrap();
+            LinearLayout.LayoutParams cpbLp = UiSheetComponents.matchWrap();
             cpbLp.topMargin = UiSheetComponents.dp(activity, 8);
 
             LinearLayout inputRow = new LinearLayout(activity);
@@ -229,14 +226,14 @@ public final class StoragePathSheet {
             etLp.setMarginEnd(UiSheetComponents.dp(activity, 8));
             inputRow.addView(customPathEt, etLp);
             inputRow.addView(testBtn);
-            customPathBox.addView(inputRow, matchWrap());
+            customPathBox.addView(inputRow, UiSheetComponents.matchWrap());
 
             TextView probeStatusTv = new TextView(activity);
             probeStatusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
             probeStatusTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             probeStatusTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             probeStatusTv.setVisibility(View.GONE);
-            LinearLayout.LayoutParams psLp = matchWrap();
+            LinearLayout.LayoutParams psLp = UiSheetComponents.matchWrap();
             psLp.topMargin = UiSheetComponents.dp(activity, 6);
             customPathBox.addView(probeStatusTv, psLp);
 
@@ -273,17 +270,17 @@ public final class StoragePathSheet {
 
             customPathBoxHolder[0] = customPathBox;
             modeABox.addView(customPathBox, cpbLp);
-            modeACard.addView(modeABox, matchWrap());
+            modeACard.addView(modeABox, UiSheetComponents.matchWrap());
 
-            addToggleRow(activity, p, rtl, modeACard,
+            UiSheetComponents.addKeyToggleRow(activity, p, rtl, modeACard,
                     Keys.StorageNoMedia, Keys.StorageNoMediaDesc,
                     () -> state.createNoMediaFile, v -> state.createNoMediaFile = v,
                     persistAndRefresh, true);
 
-            content.addView(modeACard, topMarginLp(activity, 12));
+            content.addView(modeACard, UiSheetComponents.topMarginLp(activity, 12));
 
             // Mode B — Smart Save Folders controls
-            addToggleRow(activity, p, rtl, modeBCard,
+            UiSheetComponents.addKeyToggleRow(activity, p, rtl, modeBCard,
                     Keys.StorageSmartSave, Keys.StorageSmartSaveDesc,
                     () -> state.smartSaveEnabled, v -> state.smartSaveEnabled = v,
                     persistAndRefresh, true);
@@ -310,17 +307,17 @@ public final class StoragePathSheet {
 
             EditText baseEt = UiSheetComponents.createInput(activity, p, rtl, StoragePathConfig.DEFAULT_BASE_FOLDER);
             baseEt.setText(state.saveBaseFolder);
-            LinearLayout.LayoutParams beLp = matchWrap();
+            LinearLayout.LayoutParams beLp = UiSheetComponents.matchWrap();
             beLp.topMargin = UiSheetComponents.dp(activity, 8);
             baseBox.addView(baseEt, beLp);
-            modeBSubGroup.addView(baseBox, matchWrap());
+            modeBSubGroup.addView(baseBox, UiSheetComponents.matchWrap());
 
-            addToggleRow(activity, p, rtl, modeBSubGroup,
+            UiSheetComponents.addKeyToggleRow(activity, p, rtl, modeBSubGroup,
                     Keys.StorageOrganizeByChat, Keys.StorageOrganizeByChatDesc,
                     () -> state.organizeByChat, v -> state.organizeByChat = v,
                     persistAndRefresh, true);
 
-            addToggleRow(activity, p, rtl, modeBSubGroup,
+            UiSheetComponents.addKeyToggleRow(activity, p, rtl, modeBSubGroup,
                     Keys.StorageSaveAllDownloads, Keys.StorageSaveAllDownloadsDesc,
                     () -> state.saveAllToDownloads, v -> state.saveAllToDownloads = v,
                     persistAndRefresh, true);
@@ -334,10 +331,10 @@ public final class StoragePathSheet {
             smartPreviewTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             smartPreviewTv.setPadding(UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 10),
                     UiSheetComponents.dp(activity, 16), UiSheetComponents.dp(activity, 12));
-            modeBSubGroup.addView(smartPreviewTv, matchWrap());
+            modeBSubGroup.addView(smartPreviewTv, UiSheetComponents.matchWrap());
 
-            modeBCard.addView(modeBSubGroup, matchWrap());
-            content.addView(modeBCard, topMarginLp(activity, 12));
+            modeBCard.addView(modeBSubGroup, UiSheetComponents.matchWrap());
+            content.addView(modeBCard, UiSheetComponents.topMarginLp(activity, 12));
 
             baseEt.addTextChangedListener(new TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -391,38 +388,4 @@ public final class StoragePathSheet {
         }
     }
 
-    private static LinearLayout createCard(Activity act, UiDesign.Palette p) {
-        LinearLayout card = new LinearLayout(act);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(act, p.cardRadiusDp)));
-        card.setClipToOutline(true);
-        return card;
-    }
-
-    private static LinearLayout.LayoutParams matchWrap() {
-        return new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    }
-
-    private static LinearLayout.LayoutParams topMarginLp(Activity act, int dp) {
-        LinearLayout.LayoutParams lp = matchWrap();
-        lp.topMargin = UiSheetComponents.dp(act, dp);
-        return lp;
-    }
-
-    private static void addToggleRow(
-            Activity activity,
-            UiDesign.Palette p,
-            boolean rtl,
-            LinearLayout card,
-            String titleKey,
-            String descKey,
-            BoolGetter getter,
-            BoolSetter setter,
-            Runnable onUpdate,
-            boolean withDivider) {
-        UiSheetComponents.addToggleRow(activity, p, null, rtl, card,
-                Translator.get(titleKey), descKey != null ? Translator.get(descKey) : null,
-                getter::get, setter::set, onUpdate, withDivider);
-    }
 }

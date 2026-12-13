@@ -31,15 +31,12 @@ import com.magiii.televipnext.design.components.UiVectorIcons;
  */
 public final class MediaFileSizeSheet {
 
-    private interface BoolGetter { boolean get(); }
-    private interface BoolSetter { void set(boolean v); }
-
     private static final class TypeEntry {
         final String key;
-        final BoolGetter getter;
-        final BoolSetter setter;
+        final UiSheetComponents.BoolGetter getter;
+        final UiSheetComponents.BoolSetter setter;
 
-        TypeEntry(String key, BoolGetter getter, BoolSetter setter) {
+        TypeEntry(String key, UiSheetComponents.BoolGetter getter, UiSheetComponents.BoolSetter setter) {
             this.key = key;
             this.getter = getter;
             this.setter = setter;
@@ -182,7 +179,7 @@ public final class MediaFileSizeSheet {
                 }
             };
 
-            masterSwRef[0] = addToggleRow(activity, p, rtl, toggleCard, Keys.ShowMediaFileSize,
+            masterSwRef[0] = UiSheetComponents.addKeyToggleRow(activity, p, rtl, toggleCard, Keys.ShowMediaFileSize, null,
                     MediaFileSizeConfig::isEnabled, MediaFileSizeConfig::setEnabled, refreshAll, false);
 
             LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(
@@ -191,7 +188,7 @@ public final class MediaFileSizeSheet {
             content.addView(toggleCard, toggleLp);
 
             for (TypeEntry entry : TYPE_ENTRIES) {
-                addToggleRow(activity, p, rtl, typesCard, entry.key,
+                UiSheetComponents.addKeyToggleRow(activity, p, rtl, typesCard, entry.key, null,
                         entry.getter, v -> { if (v) ensureMasterEnabled.run(); entry.setter.set(v); }, refreshAll, true);
             }
 
@@ -257,19 +254,5 @@ public final class MediaFileSizeSheet {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = UiSheetComponents.dp(ctx, 3);
         return lp;
-    }
-
-    private static UiDesign.PillSwitchView addToggleRow(
-            Activity activity,
-            UiDesign.Palette p,
-            boolean rtl,
-            LinearLayout card,
-            String titleKey,
-            BoolGetter getter,
-            BoolSetter setter,
-            Runnable onUpdate,
-            boolean withDivider) {
-        return UiSheetComponents.addToggleRow(activity, p, null, rtl, card,
-                Translator.get(titleKey), null, getter::get, setter::set, onUpdate, withDivider);
     }
 }

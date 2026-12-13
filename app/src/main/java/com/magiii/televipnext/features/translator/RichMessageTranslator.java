@@ -1,6 +1,7 @@
 package com.magiii.televipnext.features.translator;
 
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Constructor;
@@ -150,21 +151,21 @@ final class RichMessageTranslator {
         Object target = newInstanceNoArg(richMessageCls);
         if (target == null) return null;
 
-        boolean rtl = readBooleanField(source, "rtl", false);
+        boolean rtl = MappedReflect.getBoolean(source, "rtl", false);
         boolean isAlreadyRich = richMessageCls.isInstance(source);
-        boolean part = isAlreadyRich && readBooleanField(source, "part", false);
+        boolean part = isAlreadyRich && MappedReflect.getBoolean(source, "part", false);
         int flags = isAlreadyRich
-                ? readIntField(source, "flags", (rtl ? FLAG_RTL : 0) | (part ? FLAG_PART : 0))
+                ? MappedReflect.getInt(source, "flags", (rtl ? FLAG_RTL : 0) | (part ? FLAG_PART : 0))
                 : ((rtl ? FLAG_RTL : 0) | (part ? FLAG_PART : 0));
 
         setFieldIfExists(target, "flags", flags);
         setFieldIfExists(target, "rtl", rtl);
         setFieldIfExists(target, "part", part);
 
-        setFieldIfExists(target, "photos", shallowCopyList(readObjectField(source, "photos")));
-        setFieldIfExists(target, "documents", shallowCopyList(readObjectField(source, "documents")));
+        setFieldIfExists(target, "photos", shallowCopyList(MappedReflect.getObject(source, "photos")));
+        setFieldIfExists(target, "documents", shallowCopyList(MappedReflect.getObject(source, "documents")));
 
-        Object rawBlocks = readObjectField(source, "blocks");
+        Object rawBlocks = MappedReflect.getObject(source, "blocks");
         ArrayList<Object> clonedBlocks = new ArrayList<>();
         if (rawBlocks instanceof List) {
             IdentityHashMap<Object, Object> visited = new IdentityHashMap<>();
@@ -307,46 +308,6 @@ final class RichMessageTranslator {
             return new ArrayList<>((List<?>) raw);
         }
         return new ArrayList<>();
-    }
-
-    private static Object readObjectField(Object obj, String fieldName) {
-        if (obj == null || fieldName == null) return null;
-        try {
-            Field f = ReflectHelper.findFieldIfExists(obj.getClass(), fieldName);
-            if (f == null) return null;
-            f.setAccessible(true);
-            return f.get(obj);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private static boolean readBooleanField(Object obj, String fieldName, boolean def) {
-        if (obj == null || fieldName == null) return def;
-        try {
-            Field f = ReflectHelper.findFieldIfExists(obj.getClass(), fieldName);
-            if (f == null) return def;
-            f.setAccessible(true);
-            if (f.getType() == boolean.class) return f.getBoolean(obj);
-            Object v = f.get(obj);
-            return v instanceof Boolean ? (Boolean) v : def;
-        } catch (Throwable ignored) {
-            return def;
-        }
-    }
-
-    private static int readIntField(Object obj, String fieldName, int def) {
-        if (obj == null || fieldName == null) return def;
-        try {
-            Field f = ReflectHelper.findFieldIfExists(obj.getClass(), fieldName);
-            if (f == null) return def;
-            f.setAccessible(true);
-            if (f.getType() == int.class) return f.getInt(obj);
-            Object v = f.get(obj);
-            return v instanceof Number ? ((Number) v).intValue() : def;
-        } catch (Throwable ignored) {
-            return def;
-        }
     }
 
     private static void setFieldIfExists(Object obj, String fieldName, Object value) {
