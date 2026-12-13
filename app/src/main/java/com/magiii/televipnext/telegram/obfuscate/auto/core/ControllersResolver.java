@@ -1,28 +1,34 @@
-package com.magiii.televipnext.telegram.obfuscate.auto;
+package com.magiii.televipnext.telegram.obfuscate.auto.core;
+
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetCoreResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetConstructorResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetStorageResolver;
 
 /**
  * Resolves BaseController subclasses: UserConfig, MessagesStorage, MessagesController, ContactsController,
  * FileLoader, NotificationsController, DownloadController, SendMessagesHelper, VoIPHelper, and TranslateController.
  */
-final class CoreControllersMappingResolver {
+public final class ControllersResolver {
 
-    private CoreControllersMappingResolver() {}
+    private ControllersResolver() {}
 
-    static final class ControllerTargets {
-        final String userConfigDesc;
-        final String msgStorageDesc;
-        final String msgCtrlDesc;
-        final String tlObjectDesc;
-        final String sponsoredReqDescHint;
+    public static final class ControllerTargets {
+        public final String userConfigDesc;
+        public final String msgStorageDesc;
+        public final String msgCtrlDesc;
+        public final String tlObjectDesc;
+        public final String sponsoredReqDescHint;
         final boolean tgnetObfuscated;
 
-        ControllerTargets(
+        public ControllerTargets(
                 String userConfigDesc,
                 String msgStorageDesc,
                 String msgCtrlDesc,
@@ -38,7 +44,7 @@ final class CoreControllersMappingResolver {
         }
     }
 
-    static ControllerTargets resolveControllers(
+    public static ControllerTargets resolveControllers(
             MappingContext ctx,
             DexScanner scanner,
             String baseControllerDesc,
@@ -48,10 +54,10 @@ final class CoreControllersMappingResolver {
         boolean tgnetObfuscated = !MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.MESSAGE))
                 || !MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.TL_OBJECT))
                 || !MappingContext.hasClass(scanner, DexScanner.javaToDesc(ClassNames.TL_UPDATE_DELETE_MESSAGES));
-        String tlObjectDescEarly = TgnetMappingResolver.extractConnectionsManagerTypes(ctx, scanner);
+        String tlObjectDescEarly = TgnetCoreResolver.extractConnectionsManagerTypes(ctx, scanner);
         if (tgnetObfuscated) {
-            TgnetMappingResolver.resolveObfuscatedTgnetBase(ctx, scanner, msgObjDesc, chatActDesc);
-            CorePrivacyAndStorageMappingResolver.resolveObfuscatedNoForwardsMethods(ctx, scanner, msgObjDesc, chatActDesc);
+            TgnetCoreResolver.resolveObfuscatedTgnetBase(ctx, scanner, msgObjDesc, chatActDesc);
+            PrivacyAndSystemResolver.resolveObfuscatedNoForwardsMethods(ctx, scanner, msgObjDesc, chatActDesc);
         }
         String tlObjectDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
         if (tlObjectDescEarly != null && DexScanner.javaToDesc(ClassNames.TL_OBJECT).equals(tlObjectDesc)) {
@@ -59,7 +65,7 @@ final class CoreControllersMappingResolver {
         }
         String sponsoredReqDescHint = null;
         if (tgnetObfuscated) {
-            sponsoredReqDescHint = TgnetMappingResolver.resolveObfuscatedTgnetConstructors(ctx, scanner, tlObjectDesc);
+            sponsoredReqDescHint = TgnetConstructorResolver.resolveObfuscatedTgnetConstructors(ctx, scanner, tlObjectDesc);
         }
 
         String userConfigDesc = null;
@@ -83,12 +89,12 @@ final class CoreControllersMappingResolver {
                     tlObjectDesc, tlEncChatDesc, tgnetObfuscated);
             resolveFileLoader(ctx, scanner, baseControllerDesc, tlMessageDesc, tlObjectDesc);
 
-            CoreMediaMappingResolver.resolveSendMessagesHelper(ctx, scanner, baseControllerDesc);
-            CorePrivacyAndStorageMappingResolver.resolveVoIPHelper(ctx, scanner);
+            MediaResolver.resolveSendMessagesHelper(ctx, scanner, baseControllerDesc);
+            PrivacyAndSystemResolver.resolveVoIPHelper(ctx, scanner);
 
             resolveNotificationsController(ctx, scanner, baseControllerDesc);
             resolveDownloadController(ctx, scanner, baseControllerDesc, msgObjDesc, tlMessageDesc);
-            CorePrivacyAndStorageMappingResolver.resolveTranslateController(
+            PrivacyAndSystemResolver.resolveTranslateController(
                     ctx, scanner, baseControllerDesc, msgObjDesc, userConfigDesc);
         }
 
@@ -129,7 +135,7 @@ final class CoreControllersMappingResolver {
         }
         String getInstName = scanner.findSingleMethod(userConfigDesc, true, userConfigDesc, "I");
         ctx.addMethod("UserConfig", "getInstance", getInstName);
-        String selectedAccField = CorePrivacyAndStorageMappingResolver.resolveSelectedAccountField(
+        String selectedAccField = PrivacyAndSystemResolver.resolveSelectedAccountField(
                 scanner, userConfigDesc, getInstName);
         ctx.addField("UserConfig", "selectedAccount", selectedAccField);
         if (tgnetObfuscated && tlObjectDesc != null) {
@@ -184,9 +190,9 @@ final class CoreControllersMappingResolver {
         }
         String resolvedUserDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER);
         if (!MappingContext.hasFieldNamed(scanner, resolvedUserDesc, "phone")) {
-            TgnetMappingResolver.resolveUserStringFields(ctx, scanner, resolvedUserDesc);
+            TgnetCoreResolver.resolveUserStringFields(ctx, scanner, resolvedUserDesc);
         }
-        TgnetMappingResolver.resolveUserContactFields(ctx, scanner, resolvedUserDesc);
+        TgnetCoreResolver.resolveUserContactFields(ctx, scanner, resolvedUserDesc);
         return userConfigDesc;
     }
 
@@ -205,7 +211,7 @@ final class CoreControllersMappingResolver {
                 MappingContext.hasMethodNamed(scanner, msgStorageDesc, "getDatabase")
                         ? "getDatabase"
                         : scanner.findSingleMethod(msgStorageDesc, false, "Lorg/telegram/SQLite/SQLiteDatabase;"));
-        String dbField = CorePrivacyAndStorageMappingResolver.resolveMessagesStorageDatabaseField(scanner, msgStorageDesc);
+        String dbField = StorageAndQueueResolver.resolveMessagesStorageDatabaseField(scanner, msgStorageDesc);
         if (dbField != null) {
             ctx.addField("MessagesStorage", "database", dbField);
         }
@@ -218,7 +224,7 @@ final class CoreControllersMappingResolver {
         if (markMaxId != null) {
             ctx.addMethod("MessagesStorage", "markMessagesAsDeletedMaxId", markMaxId);
         }
-        CorePrivacyAndStorageMappingResolver.resolveMessagesStorageSecretMediaCleanup(ctx, scanner, msgStorageDesc);
+        StorageAndQueueResolver.resolveMessagesStorageSecretMediaCleanup(ctx, scanner, msgStorageDesc);
 
         String tlMsgsDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_MESSAGES);
         if (!MappingContext.hasClass(scanner, tlMsgsDesc) && tlObjectDesc != null) {
@@ -305,7 +311,7 @@ final class CoreControllersMappingResolver {
                 }
             }
         }
-        CorePrivacyAndStorageMappingResolver.resolveDispatchQueueAndStorageQueue(ctx, scanner, msgStorageDesc);
+        StorageAndQueueResolver.resolveDispatchQueueAndStorageQueue(ctx, scanner, msgStorageDesc);
         return msgStorageDesc;
     }
 
@@ -365,12 +371,12 @@ final class CoreControllersMappingResolver {
         }
         String tlChatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT);
         if (tgnetObfuscated) {
-            TgnetMappingResolver.resolveObfuscatedChatFlags(ctx, scanner);
+            TgnetStorageResolver.resolveObfuscatedChatFlags(ctx, scanner);
         }
 
         String isChatNoForwardsM = scanner.findSingleMethod(msgCtrlDesc, false, "Z", tlChatDesc);
         if (isChatNoForwardsM == null) {
-            isChatNoForwardsM = CorePrivacyAndStorageMappingResolver.resolveIsChatNoForwards(
+            isChatNoForwardsM = PrivacyAndSystemResolver.resolveIsChatNoForwards(
                     ctx, scanner, msgCtrlDesc, tlChatDesc);
         }
         ctx.addMethod("MessagesController", "isChatNoForwards", isChatNoForwardsM);
@@ -418,7 +424,7 @@ final class CoreControllersMappingResolver {
 
         String userFullDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER_FULL);
         if (!MappingContext.hasClass(scanner, userFullDesc)) {
-            String resolvedUf = TgnetMappingResolver.resolveObfuscatedUserFull(
+            String resolvedUf = TgnetCoreResolver.resolveObfuscatedUserFull(
                     ctx, scanner, msgCtrlDesc, tlObjectDesc);
             if (resolvedUf != null) {
                 userFullDesc = resolvedUf;
@@ -435,7 +441,7 @@ final class CoreControllersMappingResolver {
                     ctx.addMethod("MessagesController", "getUserFull", getUserFullM);
                 }
             }
-            isUserNoForwardsM = CorePrivacyAndStorageMappingResolver.resolveIsUserNoForwards(
+            isUserNoForwardsM = PrivacyAndSystemResolver.resolveIsUserNoForwards(
                     ctx, scanner, msgCtrlDesc, userFullDesc);
             if (isUserNoForwardsM != null) {
                 ctx.addMethod("MessagesController", "isUserNoForwards", isUserNoForwardsM);
@@ -443,10 +449,10 @@ final class CoreControllersMappingResolver {
         }
 
         resolveContactsController(ctx, scanner, msgCtrlDesc);
-        TgnetMappingResolver.resolveGroupAdminMetadata(
+        TgnetCoreResolver.resolveGroupAdminMetadata(
                 ctx, scanner, msgCtrlDesc, chatActDesc, ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT));
 
-        String isPeerNoForwardsM = CorePrivacyAndStorageMappingResolver.resolveIsPeerNoForwards(
+        String isPeerNoForwardsM = PrivacyAndSystemResolver.resolveIsPeerNoForwards(
                 scanner, msgCtrlDesc, isChatNoForwardsM, isUserNoForwardsM, getUserFullM);
         if (isPeerNoForwardsM != null) {
             ctx.addMethod("MessagesController", "isPeerNoForwards", isPeerNoForwardsM);
@@ -591,10 +597,10 @@ final class CoreControllersMappingResolver {
         }
         ctx.addField("MessagesController", "dialogMessagesByIds", dialogMsgsByIds);
 
-        TgnetMappingResolver.resolveDialogMessageField(ctx, scanner, msgCtrlDesc, deleteMeth);
-        TgnetMappingResolver.resolveMessagesControllerExtras(ctx, scanner, msgCtrlDesc);
-        TgnetMappingResolver.resolvePinnedDialogsMappings(ctx, scanner, msgCtrlDesc, msgStorageDesc);
-        CorePrivacyAndStorageMappingResolver.resolveBlockedPeersField(ctx, scanner, msgCtrlDesc);
+        TgnetStorageResolver.resolveDialogMessageField(ctx, scanner, msgCtrlDesc, deleteMeth);
+        TgnetStorageResolver.resolveMessagesControllerExtras(ctx, scanner, msgCtrlDesc);
+        TgnetStorageResolver.resolvePinnedDialogsMappings(ctx, scanner, msgCtrlDesc, msgStorageDesc);
+        PrivacyAndSystemResolver.resolveBlockedPeersField(ctx, scanner, msgCtrlDesc);
 
         if (tlObjectDesc != null) {
             String getUserOrChat = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "getUserOrChat")
@@ -605,7 +611,7 @@ final class CoreControllersMappingResolver {
             }
         }
         if (chatActDesc != null) {
-            String jumpToDate = CorePrivacyAndStorageMappingResolver.resolveJumpToDateMethod(scanner, chatActDesc, msgCtrlDesc);
+            String jumpToDate = PrivacyAndSystemResolver.resolveJumpToDateMethod(scanner, chatActDesc, msgCtrlDesc);
             if (jumpToDate != null) {
                 ctx.addMethod("ChatActivity", "jumpToDate", jumpToDate);
             }
@@ -684,7 +690,7 @@ final class CoreControllersMappingResolver {
                 ctx.addField("FileLoader", "mediaDirs", mediaDirsField);
             }
         }
-        CoreMediaMappingResolver.resolveImageLoaderAndMediaController(ctx, scanner);
+        MediaResolver.resolveImageLoaderAndMediaController(ctx, scanner);
         if (imgLocDesc != null) {
             ctx.addClass(ClassNames.IMAGE_LOCATION, imgLocDesc);
             String getLocalFile = scanner.findSingleMethod(fileLoaderDesc, false, "Ljava/io/File;", imgLocDesc);
@@ -894,7 +900,7 @@ final class CoreControllersMappingResolver {
         }
     }
 
-    static String resolveMarkMessagesAsDeletedMaxId(DexScanner scanner, String msgStorageDesc) {
+    public static String resolveMarkMessagesAsDeletedMaxId(DexScanner scanner, String msgStorageDesc) {
         if (scanner == null || msgStorageDesc == null) return null;
         List<DexScanner.MethodInfo> methods = scanner.getMethods(msgStorageDesc);
         for (DexScanner.MethodInfo m : methods) {

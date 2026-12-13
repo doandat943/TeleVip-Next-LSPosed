@@ -1,4 +1,7 @@
-package com.magiii.televipnext.telegram.obfuscate.auto;
+package com.magiii.televipnext.telegram.obfuscate.auto.features;
+
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import com.magiii.televipnext.core.classes.ClassNames;
 
@@ -8,15 +11,15 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * Resolves LoginActivity, PhoneView, LoginPayView, SlideView, and BuildVars credentials for login bypasses.
  */
-final class LoginAndAuthMappingResolver {
+public final class LoginAuthResolver {
 
     private static final String ANCHOR_ON_AUTH_SUCCESS = "onAuthSuccess future_auth_token is empty";
     private static final String ANCHOR_SMS_FEE = "SMSFee3TextDays";
     private static final String ANCHOR_SMS_FEE_ALT = "SMSFeePurchaseTextDays";
 
-    private LoginAndAuthMappingResolver() {}
+    private LoginAuthResolver() {}
 
-    static void resolveLoginAndAuth(
+    public static void resolveLoginAndAuth(
             MappingContext ctx,
             DexScanner scanner,
             String baseFragmentDesc,

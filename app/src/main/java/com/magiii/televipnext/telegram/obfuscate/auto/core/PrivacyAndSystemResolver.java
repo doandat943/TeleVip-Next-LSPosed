@@ -1,4 +1,7 @@
-package com.magiii.televipnext.telegram.obfuscate.auto;
+package com.magiii.televipnext.telegram.obfuscate.auto.core;
+
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import com.magiii.televipnext.core.classes.ClassNames;
 
@@ -10,13 +13,13 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Resolves SharedConfig, NoForwards, TranslateController, Logging, VoIPHelper, DispatchQueue, and MessagesStorage mappings.
+ * Resolves SharedConfig, NoForwards, TranslateController, Logging, VoIPHelper, and privacy/UX extra mappings.
  */
-final class CorePrivacyAndStorageMappingResolver {
+public final class PrivacyAndSystemResolver {
 
-    private CorePrivacyAndStorageMappingResolver() {}
+    private PrivacyAndSystemResolver() {}
 
-    static void resolveSharedConfigUpdate(
+    public static void resolveSharedConfigUpdate(
             MappingContext ctx, DexScanner scanner, String sharedConfigDesc, String launchActDesc) {
         String tlAppUpdateDesc = ctx.resolvedDescOrRaw(ClassNames.TL_HELP_APP_UPDATE);
         String appUpdateField = scanner.findSingleField(sharedConfigDesc, true, tlAppUpdateDesc);
@@ -76,7 +79,7 @@ final class CorePrivacyAndStorageMappingResolver {
         resolveAppUpdateHooks(ctx, scanner, launchActDesc, tlAppUpdateDesc);
     }
 
-    static void resolveSharedConfigProxy(
+    public static void resolveSharedConfigProxy(
             MappingContext ctx, DexScanner scanner, String sharedConfigDesc) {
         String proxyInfoDesc = null;
         String addProxyMethod = null;
@@ -300,7 +303,7 @@ final class CorePrivacyAndStorageMappingResolver {
         }
     }
 
-    static void resolveBlockedPeersField(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
+    public static void resolveBlockedPeersField(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
         if (msgCtrlDesc == null) return;
         if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "blockePeers")) {
             ctx.addField("MessagesController", "blockePeers", "blockePeers");
@@ -333,7 +336,7 @@ final class CorePrivacyAndStorageMappingResolver {
         }
     }
 
-    static void resolveTranslateController(
+    public static void resolveTranslateController(
             MappingContext ctx,
             DexScanner scanner,
             String baseControllerDesc,
@@ -565,7 +568,7 @@ final class CorePrivacyAndStorageMappingResolver {
         return false;
     }
 
-    static void resolveObfuscatedNoForwardsMethods(
+    public static void resolveObfuscatedNoForwardsMethods(
             MappingContext ctx, DexScanner scanner, String msgObjDesc, String chatActDesc) {
         String tlMsgDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE);
         String msgNfField = ctx.fieldMap.get("TLRPC$Message#noforwards");
@@ -614,7 +617,7 @@ final class CorePrivacyAndStorageMappingResolver {
         }
     }
 
-    static String resolveIsChatNoForwards(
+    public static String resolveIsChatNoForwards(
             MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String tlChatDesc) {
         if (msgCtrlDesc == null || tlChatDesc == null) return null;
         String mappedNf = ctx.fieldMap.get("TLRPC$Chat#noforwards");
@@ -643,7 +646,7 @@ final class CorePrivacyAndStorageMappingResolver {
         return namedCount == 1 ? namedMatch : null;
     }
 
-    static String resolveIsUserNoForwards(
+    public static String resolveIsUserNoForwards(
             MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String userFullDesc) {
         if (msgCtrlDesc == null || userFullDesc == null) return null;
         String mappedPeer = ctx.fieldMap.get("TLRPC$UserFull#noforwards_peer_enabled");
@@ -676,7 +679,7 @@ final class CorePrivacyAndStorageMappingResolver {
         return count == 1 ? match : null;
     }
 
-    static String resolveIsPeerNoForwards(
+    public static String resolveIsPeerNoForwards(
             DexScanner scanner,
             String msgCtrlDesc,
             String isChatNoForwardsM,
@@ -720,7 +723,7 @@ final class CorePrivacyAndStorageMappingResolver {
      * such as Plus Messenger where {@code MAX_ACCOUNT_COUNT} is a non-final static int read by
      * {@code getInstance(int)}.
      */
-    static String resolveSelectedAccountField(
+    public static String resolveSelectedAccountField(
             DexScanner scanner, String userConfigDesc, String getInstName) {
         if (scanner == null || userConfigDesc == null) return null;
 
@@ -794,7 +797,7 @@ final class CorePrivacyAndStorageMappingResolver {
         return firstInstRead;
     }
 
-    static String resolveScrollToMessageIdMethod(DexScanner scanner, String chatActDesc) {
+    public static String resolveScrollToMessageIdMethod(DexScanner scanner, String chatActDesc) {
         if (MappingContext.hasMethodNamed(scanner, chatActDesc, "scrollToMessageId")) {
             return "scrollToMessageId";
         }
@@ -805,7 +808,7 @@ final class CorePrivacyAndStorageMappingResolver {
         return reorderedSixArg;
     }
 
-    static String resolveJumpToDateMethod(DexScanner scanner, String chatActDesc, String msgCtrlDesc) {
+    public static String resolveJumpToDateMethod(DexScanner scanner, String chatActDesc, String msgCtrlDesc) {
         if (MappingContext.hasMethodNamed(scanner, chatActDesc, "jumpToDate")) {
             return "jumpToDate";
         }
@@ -833,7 +836,7 @@ final class CorePrivacyAndStorageMappingResolver {
         return match;
     }
 
-    static void resolveLoggingHooks(MappingContext ctx, DexScanner scanner) {
+    public static void resolveLoggingHooks(MappingContext ctx, DexScanner scanner) {
         String fileLogDesc = MappingContext.hasClass(scanner, "Lorg/telegram/messenger/FileLog;")
                 ? "Lorg/telegram/messenger/FileLog;"
                 : scanner.findClassByStrings("", null, "-----start log ");
@@ -911,22 +914,6 @@ final class CorePrivacyAndStorageMappingResolver {
         }
     }
 
-    static String resolveUniqueWrittenLongField(
-            DexScanner scanner, String callerDesc, DexScanner.MethodInfo method, String targetDesc) {
-        if (callerDesc == null || method == null || targetDesc == null) return null;
-        String match = null;
-        for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
-                callerDesc, method.name, method.paramDescs, targetDesc)) {
-            if ("J".equals(wf.typeDesc)) {
-                if (match != null && !match.equals(wf.name)) {
-                    return null;
-                }
-                match = wf.name;
-            }
-        }
-        return match;
-    }
-
     private static String resolveReadStaticBoolField(
             DexScanner scanner, String callerDesc, String methodName, String targetDesc) {
         if (callerDesc == null || methodName == null || targetDesc == null) return null;
@@ -965,7 +952,7 @@ final class CorePrivacyAndStorageMappingResolver {
         return true;
     }
 
-    static void resolveVoIPHelper(MappingContext ctx, DexScanner scanner) {
+    public static void resolveVoIPHelper(MappingContext ctx, DexScanner scanner) {
         String voipDesc = MappingContext.findClassByStringsWithFallback(
                 scanner, "Lorg/telegram/ui/Components/voip/", null,
                 "Invalid call data saving preset configuration: ");
@@ -1068,210 +1055,6 @@ final class CorePrivacyAndStorageMappingResolver {
         }
     }
 
-    static String resolveMessagesStorageDatabaseField(DexScanner scanner, String msgStorageDesc) {
-        final String dbDesc = "Lorg/telegram/SQLite/SQLiteDatabase;";
-        if (MappingContext.hasFieldNamed(scanner, msgStorageDesc, "database")) {
-            return "database";
-        }
-        String single = scanner.findSingleField(msgStorageDesc, false, dbDesc);
-        if (single != null) {
-            return single;
-        }
-        for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
-            if (!m.isStatic && m.usesString("PRAGMA secure_delete = ON")) {
-                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
-                        msgStorageDesc, m.name, m.paramDescs, msgStorageDesc)) {
-                    if (dbDesc.equals(wf.typeDesc)) {
-                        return wf.name;
-                    }
-                }
-            }
-        }
-        return null;
-    }
-
-    static void resolveDispatchQueueAndStorageQueue(
-            MappingContext ctx, DexScanner scanner, String msgStorageDesc) {
-        String dqDesc = null;
-
-        // 1. Check non-inlined MessagesStorage#getStorageQueue() returning a Thread-backed queue
-        for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
-            if (!m.isStatic && m.paramDescs.length == 0 && isDispatchQueueClass(scanner, m.returnDesc)) {
-                ctx.addMethod("MessagesStorage", "getStorageQueue", m.name);
-                dqDesc = m.returnDesc;
-                break;
-            }
-        }
-
-        // 2. Always map MessagesStorage#storageQueue field directly (essential when getStorageQueue() is R8-inlined)
-        String storageQueueField = MappingContext.hasFieldNamed(scanner, msgStorageDesc, "storageQueue")
-                ? "storageQueue" : null;
-        for (DexScanner.FieldInfo f : scanner.getFields(msgStorageDesc)) {
-            if (f.isStatic) continue;
-            if (isDispatchQueueClass(scanner, f.typeDesc)) {
-                if (storageQueueField == null || "storageQueue".equals(f.name)) {
-                    storageQueueField = f.name;
-                }
-                if (dqDesc == null) {
-                    dqDesc = f.typeDesc;
-                }
-                if ("storageQueue".equals(f.name)) break;
-            }
-        }
-        if (storageQueueField != null) {
-            ctx.addField("MessagesStorage", "storageQueue", storageQueueField);
-        }
-
-        // 3. Resolve Utilities#stageQueue directly via "stageQueue" literal in Utilities.<clinit>
-        String utilDesc = DexScanner.javaToDesc(ClassNames.UTILITIES);
-        String stageQueueField = MappingContext.hasFieldNamed(scanner, utilDesc, "stageQueue")
-                ? "stageQueue" : null;
-        DexScanner.FieldInfo stageWritten = scanner.findStaticFieldWrittenAfterString(
-                utilDesc, "<clinit>", new String[0], "stageQueue", utilDesc, null, 12);
-        if (stageWritten != null) {
-            if (stageQueueField == null) {
-                stageQueueField = stageWritten.name;
-            }
-            if (dqDesc == null && isDispatchQueueClass(scanner, stageWritten.typeDesc)) {
-                dqDesc = stageWritten.typeDesc;
-            }
-        }
-
-        if (dqDesc == null) return;
-
-        ctx.addClass("org.telegram.messenger.DispatchQueue", dqDesc);
-        String postRunName = resolveDispatchQueuePostRunnable(scanner, dqDesc);
-        if (postRunName != null) {
-            ctx.addMethod("DispatchQueue", "postRunnable", postRunName);
-        }
-
-        if (stageQueueField == null) {
-            for (DexScanner.FieldInfo wf : scanner.getWrittenStaticFieldsInMethod(utilDesc, "<clinit>", new String[0], utilDesc)) {
-                if (dqDesc.equals(wf.typeDesc)
-                        || scanner.isSubclassOf(wf.typeDesc, dqDesc)
-                        || scanner.isSubclassOf(dqDesc, wf.typeDesc)) {
-                    stageQueueField = wf.name;
-                    break;
-                }
-            }
-        }
-        if (stageQueueField != null) {
-            ctx.addField("Utilities", "stageQueue", stageQueueField);
-        }
-    }
-
-    private static boolean isDispatchQueueClass(DexScanner scanner, String desc) {
-        if (desc == null || !desc.startsWith("L") || desc.startsWith("Ljava/") || desc.startsWith("Landroid/")) {
-            return false;
-        }
-        if (!scanner.isSubclassOf(desc, "Ljava/lang/Thread;")) {
-            return false;
-        }
-        boolean has1 = false;
-        boolean has2 = false;
-        for (DexScanner.MethodInfo dm : scanner.getMethods(desc)) {
-            if (dm.isStatic || !("Z".equals(dm.returnDesc) || "V".equals(dm.returnDesc))) continue;
-            if (dm.paramDescs.length == 1 && "Ljava/lang/Runnable;".equals(dm.paramDescs[0])) {
-                has1 = true;
-            } else if (dm.paramDescs.length == 2
-                    && "Ljava/lang/Runnable;".equals(dm.paramDescs[0])
-                    && "J".equals(dm.paramDescs[1])) {
-                has2 = true;
-            }
-            if (has1 && has2) return true;
-        }
-        return false;
-    }
-
-    private static String resolveDispatchQueuePostRunnable(DexScanner scanner, String dqDesc) {
-        String delayedName = null;
-        List<DexScanner.MethodInfo> singleArg = new ArrayList<>();
-        for (DexScanner.MethodInfo dm : scanner.getMethods(dqDesc)) {
-            if (dm.isStatic || !("Z".equals(dm.returnDesc) || "V".equals(dm.returnDesc))) continue;
-            if (dm.paramDescs.length == 2
-                    && "Ljava/lang/Runnable;".equals(dm.paramDescs[0])
-                    && "J".equals(dm.paramDescs[1])) {
-                delayedName = dm.name;
-            } else if (dm.paramDescs.length == 1 && "Ljava/lang/Runnable;".equals(dm.paramDescs[0])) {
-                if ("postRunnable".equals(dm.name)) {
-                    return "postRunnable";
-                }
-                singleArg.add(dm);
-            }
-        }
-        if (singleArg.isEmpty()) return null;
-        if (delayedName != null) {
-            for (DexScanner.MethodInfo dm : singleArg) {
-                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(dqDesc, dm.name, dm.paramDescs, dqDesc)) {
-                    if (delayedName.equals(mr.name) && mr.paramDescs.length == 2
-                            && "Ljava/lang/Runnable;".equals(mr.paramDescs[0])
-                            && "J".equals(mr.paramDescs[1])) {
-                        return dm.name;
-                    }
-                }
-            }
-        }
-        DexScanner.MethodInfo shortest = singleArg.get(0);
-        for (int i = 1; i < singleArg.size(); i++) {
-            if (singleArg.get(i).getInsnsSize() < shortest.getInsnsSize()) {
-                shortest = singleArg.get(i);
-            }
-        }
-        return shortest.name;
-    }
-
-    static void resolveMessagesStorageSecretMediaCleanup(
-            MappingContext ctx, DexScanner scanner, String msgStorageDesc) {
-        if (msgStorageDesc == null) return;
-
-        // 1. MessagesStorage#createTaskForSecretMedia(long, SparseArray)
-        for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
-            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 2) continue;
-            boolean sigOk = ("J".equals(m.paramDescs[0]) && "Landroid/util/SparseArray;".equals(m.paramDescs[1]))
-                    || ("Landroid/util/SparseArray;".equals(m.paramDescs[0]) && "J".equals(m.paramDescs[1]));
-            if (sigOk && m.usesString("REPLACE INTO enc_tasks_v4 VALUES(?, ?, ?, ?)")) {
-                ctx.addMethod("MessagesStorage", "createTaskForSecretMedia", m.name);
-                break;
-            }
-        }
-
-        // 2. MessagesStorage#emptyMessagesMedia lambda (either on MessagesStorage or R8-extracted Runnable)
-        String[] emptyQueries = new String[]{
-                "SELECT data, mid, date, uid, custom_params FROM messages_v2 WHERE mid IN (%s) AND uid = %d",
-                "SELECT data, mid, date, uid, custom_params FROM messages_v2 WHERE mid IN ("
-        };
-        for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
-            for (String q : emptyQueries) {
-                if (m.usesString(q)) {
-                    ctx.addMethod("MessagesStorage", "emptyMessagesMediaLambda", m.name);
-                    return;
-                }
-            }
-        }
-
-        for (String q : emptyQueries) {
-            String runnableDesc = scanner.findClassByStrings("", null, q);
-            if (runnableDesc == null || msgStorageDesc.equals(runnableDesc)) continue;
-            for (DexScanner.MethodInfo m : scanner.getMethods(runnableDesc)) {
-                if (!m.isStatic && "run".equals(m.name) && "V".equals(m.returnDesc) && m.paramDescs.length == 0) {
-                    String disc = m.findSwitchCaseForString(q);
-                    if (disc != null) {
-                        ctx.addClass(ClassNames.EMPTY_MESSAGES_MEDIA_RUNNABLE, runnableDesc);
-                        int colon = disc.indexOf(':');
-                        if (colon > 0 && colon < disc.length() - 1) {
-                            try {
-                                ctx.addTlDiscriminator(
-                                        ClassNames.EMPTY_MESSAGES_MEDIA_RUNNABLE,
-                                        disc.substring(0, colon),
-                                        Integer.parseInt(disc.substring(colon + 1)));
-                            } catch (NumberFormatException ignored) {}
-                        }
-                        return;
-                    }
-                }
-            }
-        }
-    }
 
     /**
      * Resolves {@code SecretChatHelper} ({@code sendScreenshotMessage}, {@code processUpdateEncryption},
@@ -1280,7 +1063,7 @@ final class CorePrivacyAndStorageMappingResolver {
      * {@code saveConfig}), {@code NotificationsController#playInChatSound}, {@code MediaController}
      * playback symbols, {@code ChatMessageCell} declutter hooks, and {@code PhotoViewer#seekVideoOrWebTo}.
      */
-    static void resolvePrivacyAndUxExtras(
+    public static void resolvePrivacyAndUxExtras(
             MappingContext ctx,
             DexScanner scanner,
             String baseControllerDesc,

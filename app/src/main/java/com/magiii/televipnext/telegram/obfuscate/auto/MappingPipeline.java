@@ -1,0 +1,91 @@
+package com.magiii.televipnext.telegram.obfuscate.auto;
+
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.BaseFragmentResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.ControllersResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.MediaResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.PhotoAndChatResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.PrivacyAndSystemResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.ThemeAndLocaleResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetStorageResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.ui.ChatCellResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiChatResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiCoreResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiDialogsResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiMainTabsResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.features.ClientNativeSettingsResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.features.LoginAuthResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.features.ProfileResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.features.StoriesResolver;
+
+/**
+ * Top-level orchestrator orchestrating AutoMapping resolution to focused domain resolvers.
+ */
+public final class MappingPipeline {
+
+    private MappingPipeline() {}
+
+    public static void resolveAll(MappingContext ctx, DexScanner scanner, ClassLoader classLoader) {
+        // 1. BaseController, ApplicationLoader, LaunchActivity, BaseFragment, ActionBar
+        BaseFragmentResolver.BaseTargets base =
+                BaseFragmentResolver.resolveBaseAndFragment(ctx, scanner, classLoader);
+
+        // 2. PhotoViewer, SecretMediaViewer, MessageObject, ChatActivity
+        PhotoAndChatResolver.PhotoChatTargets pc =
+                PhotoAndChatResolver.resolvePhotoAndChat(ctx, scanner, base.baseFragmentDesc);
+
+        // 3. BaseController subclasses & TGNet core
+        ControllersResolver.ControllerTargets ctrl =
+                ControllersResolver.resolveControllers(
+                        ctx, scanner, base.baseControllerDesc, base.baseFragmentDesc, pc.msgObjDesc, pc.chatActDesc);
+
+        // 4. LocaleController, Stories, Profile, Dialogs, MainTabs, SharedConfig, Browser, Theme
+        ThemeAndLocaleResolver.resolveLocaleController(ctx, scanner, pc.chatActDesc);
+        StoriesResolver.resolveStoryItemHolder(ctx, scanner);
+        ProfileResolver.resolveProfileActivity(ctx, scanner, ctrl.msgCtrlDesc);
+        ProfileResolver.resolveProfileIdDc(ctx, scanner);
+        UiDialogsResolver.resolveDialogsActivityProxy(ctx, scanner, base.baseFragmentDesc, base.actionBarDesc, pc.chatActDesc);
+        ChatCellResolver.resolveDialogCell(ctx, scanner, pc.msgObjDesc);
+        UiMainTabsResolver.resolveMainTabs(ctx, scanner, ctrl.userConfigDesc);
+        StoriesResolver.resolveStoriesController(ctx, scanner);
+        StoriesResolver.resolveStoryPostingGuard(ctx, scanner);
+
+        String sharedConfigDesc = ThemeAndLocaleResolver.resolveSharedConfigAndBrowser(
+                ctx, scanner, base.launchActDesc);
+        String themeDesc = ThemeAndLocaleResolver.resolveTheme(ctx, scanner);
+
+        // 5. NotificationCenter, AndroidUtilities, ActionBarMenuOnItemClick, FileLoadOperation, FileUploadOperation, ChatMessageCell
+        ThemeAndLocaleResolver.resolveCoreUtilitiesAndFileLoadOp(ctx, scanner);
+        BaseFragmentResolver.resolveActionBarMenuCallback(ctx, scanner, base.actionBarDesc);
+        MediaResolver.resolveFileUploadOperation(ctx, scanner);
+        ChatCellResolver.resolveChatMessageCell(ctx, scanner, pc.chatActDesc, pc.msgObjDesc, themeDesc);
+
+        // 6. SettingsActivity, SettingCell$Factory, UItem, DrawerLayoutAdapter
+        UiCoreResolver.resolveSettingsClasses(ctx, scanner);
+        UiCoreResolver.resolveDrawerClasses(ctx, scanner, base.launchActDesc);
+
+        // 7. SQLite, obfuscated chat flags & sponsored messages
+        TgnetStorageResolver.resolveSQLite(ctx, scanner);
+        TgnetStorageResolver.resolveSponsoredMessagesMethod(ctx, scanner, ctrl.msgCtrlDesc, ctrl.sponsoredReqDescHint);
+
+        // 8. RecyclerView, HidePhone, Spoiler, AutoSplit, Privacy/UX extras & Client Native Settings
+        UiCoreResolver.resolveRecyclerView(ctx, scanner);
+        UiCoreResolver.resolveHidePhoneTargets(ctx, scanner);
+        UiChatResolver.resolveSpoilerTargets(ctx, scanner);
+        UiChatResolver.resolveAutoSplitTargets(ctx, scanner, ctrl.msgCtrlDesc);
+        PrivacyAndSystemResolver.resolvePrivacyAndUxExtras(
+                ctx,
+                scanner,
+                base.baseControllerDesc,
+                base.baseFragmentDesc,
+                sharedConfigDesc,
+                ctx.resolvedDescOrRaw(ClassNames.NOTIFICATIONS_CONTROLLER),
+                ctx.resolvedDescOrRaw(ClassNames.MEDIA_CONTROLLER),
+                pc.msgObjDesc,
+                ctx.resolvedDescOrRaw(ClassNames.PHOTO_VIEWER),
+                ctx.resolvedDescOrRaw(ClassNames.CHAT_MESSAGE_CELL));
+        ClientNativeSettingsResolver.resolveClientNativeSettings(ctx, scanner, base.baseFragmentDesc);
+        LoginAuthResolver.resolveLoginAndAuth(
+                ctx, scanner, base.baseFragmentDesc, ctx.resolvedDescOrRaw(ClassNames.BUILD_VARS));
+    }
+}

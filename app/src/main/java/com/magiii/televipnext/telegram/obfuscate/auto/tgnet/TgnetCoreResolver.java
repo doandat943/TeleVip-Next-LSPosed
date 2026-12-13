@@ -1,4 +1,7 @@
-package com.magiii.televipnext.telegram.obfuscate.auto;
+package com.magiii.televipnext.telegram.obfuscate.auto.tgnet;
+
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
@@ -8,14 +11,13 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Resolves base tgnet ConnectionsManager, User, Message, and ForwardHeader mappings
- * and delegates TL constructor and SQLite/MessagesController extras resolution.
+ * Resolves base tgnet ConnectionsManager, User, Message, UserFull, and ForwardHeader mappings.
  */
-final class TgnetMappingResolver {
+public final class TgnetCoreResolver {
 
-    private TgnetMappingResolver() {}
+    private TgnetCoreResolver() {}
 
-    static String extractConnectionsManagerTypes(MappingContext ctx, DexScanner scanner) {
+    public static String extractConnectionsManagerTypes(MappingContext ctx, DexScanner scanner) {
         String cmDesc = DexScanner.javaToDesc(ClassNames.CONNECTIONS_MANAGER);
         DexScanner.MethodInfo bestSendReq = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(cmDesc)) {
@@ -54,7 +56,7 @@ final class TgnetMappingResolver {
         return bestSendReq.paramDescs[0];
     }
 
-    static void resolveUserStringFields(MappingContext ctx, DexScanner scanner, String userDesc) {
+    public static void resolveUserStringFields(MappingContext ctx, DexScanner scanner, String userDesc) {
         if (userDesc == null) return;
         // TL_user.readParams writes String fields in fixed MTProto wire order:
         // [0]=first_name, [1]=last_name, [2]=username, [3]=phone
@@ -137,7 +139,7 @@ final class TgnetMappingResolver {
         });
     }
 
-    static void resolveUserContactFields(MappingContext ctx, DexScanner scanner, String userDesc) {
+    public static void resolveUserContactFields(MappingContext ctx, DexScanner scanner, String userDesc) {
         if (userDesc == null || MappingContext.hasFieldNamed(scanner, userDesc, "mutual_contact")) {
             return;
         }
@@ -199,7 +201,7 @@ final class TgnetMappingResolver {
         }
     }
 
-    static String resolveObfuscatedUserFull(
+    public static String resolveObfuscatedUserFull(
             MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String tlObjectDesc) {
         if (msgCtrlDesc == null) return null;
         String resolvedDesc = null;
@@ -260,7 +262,7 @@ final class TgnetMappingResolver {
     private static final int CTOR_CHAT_PARTICIPANT_CREATOR    = 0xe46bcee4;
     private static final int CTOR_CHAT_PARTICIPANT_ADMIN      = 0xa0933f5b;
 
-    static void resolveGroupAdminMetadata(
+    public static void resolveGroupAdminMetadata(
             MappingContext ctx,
             DexScanner scanner,
             String msgCtrlDesc,
@@ -464,7 +466,7 @@ final class TgnetMappingResolver {
         return result;
     }
 
-    static void resolveObfuscatedTgnetBase(MappingContext ctx, DexScanner scanner, String msgObjDesc, String chatActDesc) {
+    public static void resolveObfuscatedTgnetBase(MappingContext ctx, DexScanner scanner, String msgObjDesc, String chatActDesc) {
         String tlObjectDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
         String rawMsgDesc = DexScanner.javaToDesc(ClassNames.MESSAGE);
         boolean needMsgResolve = !MappingContext.hasClass(scanner, rawMsgDesc) || !MappingContext.hasFieldNamed(scanner, rawMsgDesc, "flags");
@@ -719,7 +721,7 @@ final class TgnetMappingResolver {
         }
     }
 
-    static void resolveMessageFwdHeader(
+    public static void resolveMessageFwdHeader(
             MappingContext ctx,
             DexScanner scanner,
             String msgDesc,
@@ -824,37 +826,4 @@ final class TgnetMappingResolver {
         }
     }
 
-    static String resolveObfuscatedTgnetConstructors(MappingContext ctx, DexScanner scanner, String tlObjectDesc) {
-        return TgnetConstructorMappingResolver.resolveObfuscatedTgnetConstructors(ctx, scanner, tlObjectDesc);
-    }
-
-    static void resolveObfuscatedChatFlags(MappingContext ctx, DexScanner scanner) {
-        TgnetStorageAndExtrasMappingResolver.resolveObfuscatedChatFlags(ctx, scanner);
-    }
-
-    static void resolveSQLite(MappingContext ctx, DexScanner scanner) {
-        TgnetStorageAndExtrasMappingResolver.resolveSQLite(ctx, scanner);
-    }
-
-    static void resolveDialogMessageField(MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String deleteMeth) {
-        TgnetStorageAndExtrasMappingResolver.resolveDialogMessageField(ctx, scanner, msgCtrlDesc, deleteMeth);
-    }
-
-    static void resolveMessagesControllerExtras(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
-        TgnetStorageAndExtrasMappingResolver.resolveMessagesControllerExtras(ctx, scanner, msgCtrlDesc);
-    }
-
-    static void resolvePinnedDialogsMappings(
-            MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String msgStorageDesc) {
-        TgnetStorageAndExtrasMappingResolver.resolvePinnedDialogsMappings(ctx, scanner, msgCtrlDesc, msgStorageDesc);
-    }
-
-    static void resolveSponsoredMessagesMethod(
-            MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String reqDescHint) {
-        TgnetStorageAndExtrasMappingResolver.resolveSponsoredMessagesMethod(ctx, scanner, msgCtrlDesc, reqDescHint);
-    }
-
-    static void resolveChatTitleAndDate(MappingContext ctx, DexScanner scanner, String chatDesc) {
-        TgnetStorageAndExtrasMappingResolver.resolveChatTitleAndDate(ctx, scanner, chatDesc);
-    }
 }

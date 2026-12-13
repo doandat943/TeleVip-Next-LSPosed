@@ -1,4 +1,7 @@
-package com.magiii.televipnext.telegram.obfuscate.auto;
+package com.magiii.televipnext.telegram.obfuscate.auto.ui;
+
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import com.magiii.televipnext.core.classes.ClassNames;
 
@@ -8,15 +11,16 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetCoreResolver;
 
 /**
  * Resolves DialogCell, ChatMessageCell overlays/headers/groups, and ChatActivity feed adapter mappings.
  */
-final class CoreChatCellMappingResolver {
+public final class ChatCellResolver {
 
-    private CoreChatCellMappingResolver() {}
+    private ChatCellResolver() {}
 
-    static void resolveDialogCell(MappingContext ctx, DexScanner scanner, String msgObjDesc) {
+    public static void resolveDialogCell(MappingContext ctx, DexScanner scanner, String msgObjDesc) {
         String dialogCellDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/Cells/DialogCell;")
                 ? "Lorg/telegram/ui/Cells/DialogCell;"
                 : null;
@@ -91,7 +95,7 @@ final class CoreChatCellMappingResolver {
         }
     }
 
-    static void resolveChatMessageCellGroup(
+    public static void resolveChatMessageCellGroup(
             MappingContext ctx, DexScanner scanner, String chatMsgCellDesc, String msgObjDesc) {
         if (chatMsgCellDesc == null || msgObjDesc == null) return;
         if (MappingContext.hasFieldNamed(scanner, chatMsgCellDesc, "currentMessagesGroup")) {
@@ -129,7 +133,7 @@ final class CoreChatCellMappingResolver {
         }
     }
 
-    static void resolveChatMessageCellMediaOverlays(
+    public static void resolveChatMessageCellMediaOverlays(
             MappingContext ctx, DexScanner scanner, String chatMsgCellDesc, String msgObjDesc) {
         if (msgObjDesc != null) {
             for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
@@ -426,7 +430,7 @@ final class CoreChatCellMappingResolver {
         }
     }
 
-    static String extractVideoInfoLayoutFromOnLayoutWrites(List<String> slWrites) {
+    public static String extractVideoInfoLayoutFromOnLayoutWrites(List<String> slWrites) {
         if (slWrites == null || slWrites.size() < 4) return null;
         for (int i = slWrites.size() - 4; i >= 0; i--) {
             String a = slWrites.get(i);
@@ -556,7 +560,7 @@ final class CoreChatCellMappingResolver {
         return null;
     }
 
-    static void resolveChatMessageCellForwardHeader(
+    public static void resolveChatMessageCellForwardHeader(
             MappingContext ctx,
             DexScanner scanner,
             String chatMsgCellDesc,
@@ -597,13 +601,13 @@ final class CoreChatCellMappingResolver {
             if (!readMsgFields.isEmpty()) {
                 DexScanner.FieldInfo fwdFromField = readMsgFields.get(0);
                 String tlObjDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
-                TgnetMappingResolver.resolveMessageFwdHeader(
+                TgnetCoreResolver.resolveMessageFwdHeader(
                         ctx, scanner, msgDesc, tlObjDesc, fwdFromField.name, fwdFromField.typeDesc);
             }
         }
     }
 
-    static boolean readsMessageField(
+    public static boolean readsMessageField(
             DexScanner scanner, String ownerDesc, DexScanner.MethodInfo m,
             String tlMsgDesc, String fieldA, String fieldB) {
         if (tlMsgDesc == null || (fieldA == null && fieldB == null)) return false;
@@ -621,7 +625,7 @@ final class CoreChatCellMappingResolver {
      * and {@code ChatActivity$ChatActivityAdapter#notifyDataSetChanged(boolean)} for true
      * data-level {@code MODE_HIDE} feed pruning across both unobfuscated forks and R8 builds.
      */
-    static void resolveChatActivityFeedAdapter(
+    public static void resolveChatActivityFeedAdapter(
             MappingContext ctx, DexScanner scanner, String chatActDesc) {
         if (chatActDesc == null) return;
 
@@ -729,13 +733,13 @@ final class CoreChatCellMappingResolver {
         }
     }
 
-    static void resolveChatMessageCell(
+    public static void resolveChatMessageCell(
             MappingContext ctx,
             DexScanner scanner,
             String chatActDesc,
             String msgObjDesc,
             String themeDesc) {
-        String chatMsgCellDesc = UiMappingResolver.findChatMessageCell(scanner, msgObjDesc);
+        String chatMsgCellDesc = UiCoreResolver.findChatMessageCell(scanner, msgObjDesc);
         if (chatMsgCellDesc == null) return;
 
         ctx.addClass(ClassNames.CHAT_MESSAGE_CELL, chatMsgCellDesc);
@@ -895,10 +899,10 @@ final class CoreChatCellMappingResolver {
         resolveChatMessageCellMediaOverlays(ctx, scanner, chatMsgCellDesc, msgObjDesc);
         resolveChatMessageCellForwardHeader(ctx, scanner, chatMsgCellDesc, msgObjDesc);
         resolveChatMessageCellDelegate(ctx, scanner, chatActDesc, chatMsgCellDesc);
-        CoreLiquidGlassMappingResolver.resolveChatMessageCellBgDrawMethods(ctx, scanner, chatMsgCellDesc);
+        LiquidGlassResolver.resolveChatMessageCellBgDrawMethods(ctx, scanner, chatMsgCellDesc);
     }
 
-    static void resolveChatMessageCellDelegate(
+    public static void resolveChatMessageCellDelegate(
             MappingContext ctx, DexScanner scanner, String chatActDesc, String chatMsgCellDesc) {
         if (scanner == null || chatMsgCellDesc == null) return;
         for (int pass = 0; pass < 2; pass++) {

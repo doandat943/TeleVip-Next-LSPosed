@@ -509,12 +509,12 @@ public class DexScanner {
 
     public static final class DexPart {
         final byte[] data;
-        final ByteBuffer buf;
+        public final ByteBuffer buf;
         final int strSz, strOff;
         final int typeSz, typeOff;
         final int protoSz, protoOff;
-        final int fieldSz, fieldOff;
-        final int methSz, methOff;
+        public final int fieldSz, fieldOff;
+        public final int methSz, methOff;
         final int clsSz, clsOff;
         final String[] strCache;
         final Map<String, Integer> strIndexCache = new HashMap<>();
@@ -568,7 +568,7 @@ public class DexScanner {
             this.sdkClsIdxs = Arrays.copyOf(tmpSdk, sCount);
         }
 
-        String getString(int idx) {
+        public String getString(int idx) {
             if (idx < 0 || idx >= strSz) return null;
             String cached = strCache[idx];
             if (cached != null) return cached;
@@ -611,7 +611,7 @@ public class DexScanner {
             return new String(out, 0, s);
         }
 
-        String getType(int idx) {
+        public String getType(int idx) {
             if (idx < 0 || idx >= typeSz) return null;
             String cached = typeCache[idx];
             if (cached != null) return cached;
@@ -626,7 +626,7 @@ public class DexScanner {
             return getType(supIdx);
         }
 
-        int findStringIndex(String target) {
+        public int findStringIndex(String target) {
             if (target == null) return -1;
             Integer cached = strIndexCache.get(target);
             if (cached != null) return cached;
@@ -801,7 +801,7 @@ public class DexScanner {
 
         private static final String[] EMPTY_STRINGS = new String[0];
 
-        String getProtoReturn(int pIdx) {
+        public String getProtoReturn(int pIdx) {
             if (pIdx < 0 || pIdx >= protoSz) return null;
             String cached = protoRetCache[pIdx];
             if (cached != null) return cached;
@@ -810,7 +810,7 @@ public class DexScanner {
             return ret;
         }
 
-        String[] getProtoParams(int pIdx) {
+        public String[] getProtoParams(int pIdx) {
             if (pIdx < 0 || pIdx >= protoSz) return EMPTY_STRINGS;
             String[] cached = protoParamsCache[pIdx];
             if (cached != null) return cached;
@@ -1769,7 +1769,7 @@ public class DexScanner {
             1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 4, 4, 3, 3, 2, 2
     };
 
-    static int insnWidth(ByteBuffer buf, int insnsOff, int k, int insnsSize) {
+    public static int insnWidth(ByteBuffer buf, int insnsOff, int k, int insnsSize) {
         int unit = buf.getShort(insnsOff + k * 2) & 0xFFFF;
         if (unit == 0x0100 && k + 1 < insnsSize) {
             int size = buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF;

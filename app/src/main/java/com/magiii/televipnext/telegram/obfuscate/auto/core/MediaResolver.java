@@ -1,4 +1,7 @@
-package com.magiii.televipnext.telegram.obfuscate.auto;
+package com.magiii.televipnext.telegram.obfuscate.auto.core;
+
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -9,15 +12,16 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import com.magiii.televipnext.telegram.obfuscate.auto.ui.ChatCellResolver;
 
 /**
  * Resolves SendMessagesHelper, MediaController, ImageLoader, FileLoader, NotificationCenter, and AndroidUtilities mappings.
  */
-final class CoreMediaMappingResolver {
+public final class MediaResolver {
 
-    private CoreMediaMappingResolver() {}
+    private MediaResolver() {}
 
-    static void resolveMessageObjectAudio(MappingContext ctx, DexScanner scanner, String msgObjDesc) {
+    public static void resolveMessageObjectAudio(MappingContext ctx, DexScanner scanner, String msgObjDesc) {
         String docDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$Document");
         String msgDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE);
         String audioAttrDesc = "Lorg/telegram/tgnet/TLRPC$TL_documentAttributeAudio;";
@@ -152,7 +156,7 @@ final class CoreMediaMappingResolver {
         }
     }
 
-    static String findSmallestBoolCaller(MappingContext ctx, DexScanner scanner, String classDesc, List<DexScanner.MethodInfo> methods,
+    public static String findSmallestBoolCaller(MappingContext ctx, DexScanner scanner, String classDesc, List<DexScanner.MethodInfo> methods,
                                           boolean isStatic, String singleParamDesc, String targetMethodName) {
         if (targetMethodName == null) return null;
         String[] sig = singleParamDesc != null ? new String[]{singleParamDesc} : new String[0];
@@ -173,7 +177,7 @@ final class CoreMediaMappingResolver {
         return best != null ? best.name : null;
     }
 
-    static void resolveSendMessagesHelper(MappingContext ctx, DexScanner scanner, String baseControllerDesc) {
+    public static void resolveSendMessagesHelper(MappingContext ctx, DexScanner scanner, String baseControllerDesc) {
         DexScanner.ClassPredicate smhPred = (desc, fields, methods) -> {
             if (methods.size() < 80) return false;
             for (DexScanner.MethodInfo m : methods) {
@@ -227,7 +231,7 @@ final class CoreMediaMappingResolver {
                     && "Ljava/util/ArrayList;".equals(m.paramDescs[0]) && "J".equals(m.paramDescs[1])
                     && m.getInsnsSize() > 100
                     && (m.readsFieldNamed("grouped_id") || m.readsFieldNamed("media")
-                        || CoreChatCellMappingResolver.readsMessageField(scanner, smhDesc, m, tlMsgDesc, msgGroupedField, msgMediaField))) {
+                        || ChatCellResolver.readsMessageField(scanner, smhDesc, m, tlMsgDesc, msgGroupedField, msgMediaField))) {
                 if (fwdNoQuoteMethod == null || m.getInsnsSize() > fwdNoQuoteMethod.getInsnsSize()) {
                     fwdNoQuoteMethod = m;
                 }
@@ -473,7 +477,7 @@ final class CoreMediaMappingResolver {
             }
             String monoForumField = MappingContext.hasFieldNamed(scanner, paramsDesc, "monoForumPeer")
                     ? "monoForumPeer"
-                    : CorePrivacyAndStorageMappingResolver.resolveUniqueWrittenLongField(scanner, smhDesc, fwdMethod, paramsDesc);
+                    : MappingContext.findUniqueWrittenLongField(scanner, smhDesc, fwdMethod, paramsDesc);
             if (monoForumField != null) {
                 ctx.addField("SendMessageParams", "monoForumPeer", monoForumField);
             }
@@ -620,7 +624,7 @@ final class CoreMediaMappingResolver {
         }
     }
 
-    static String findNotificationCenter(DexScanner scanner) {
+    public static String findNotificationCenter(DexScanner scanner) {
         DexScanner.ClassPredicate pred = (desc, fields, methods) -> {
             int staticInts = 0;
             for (DexScanner.FieldInfo f : fields) {
@@ -640,7 +644,7 @@ final class CoreMediaMappingResolver {
         return found != null ? found : scanner.findClassByPredicate(null, pred);
     }
 
-    static void resolveImageLoaderAndMediaController(MappingContext ctx, DexScanner scanner) {
+    public static void resolveImageLoaderAndMediaController(MappingContext ctx, DexScanner scanner) {
         // 1. ImageLoader: instance () -> SparseArray using "cache path = "
         final String[] createPathsMethod = {null};
         final String[] getInstMethod = {null};
@@ -728,7 +732,7 @@ final class CoreMediaMappingResolver {
         }
     }
 
-    static void resolveAndroidUtilitiesFontTargets(
+    public static void resolveAndroidUtilitiesFontTargets(
             MappingContext ctx, DexScanner scanner, String auDesc) {
         final String tfDesc = "Landroid/graphics/Typeface;";
         DexScanner.MethodInfo boldMeth = null;
@@ -832,7 +836,7 @@ final class CoreMediaMappingResolver {
         return null;
     }
 
-    static String findAndroidUtilities(DexScanner scanner) {
+    public static String findAndroidUtilities(DexScanner scanner) {
         DexScanner.ClassPredicate strictPred = (desc, fields, methods) -> {
             if (methods.size() < 150) return false;
             boolean hasDp = false;
@@ -872,7 +876,7 @@ final class CoreMediaMappingResolver {
         return best != null ? best : scanner.findClassByPredicate(null, relaxedPred);
     }
 
-    static void resolveFileUploadOperation(MappingContext ctx, DexScanner scanner) {
+    public static void resolveFileUploadOperation(MappingContext ctx, DexScanner scanner) {
         String fuoDesc = MappingContext.findClassByStringsWithFallback(scanner, "Lorg/telegram/messenger/", null, "_uploaded", "_size");
         if (fuoDesc == null) return;
 
@@ -973,7 +977,7 @@ final class CoreMediaMappingResolver {
         if (reqPerConnField != null) ctx.addField("FileUploadOperation", "uploadRequestsPerConnection", reqPerConnField);
     }
 
-    static String findFileLoadOperation(DexScanner scanner) {
+    public static String findFileLoadOperation(DexScanner scanner) {
         DexScanner.ClassPredicate pred = (desc, fields, methods) -> {
             if (methods.size() < 20) return false;
             int ints = 0, files = 0;

@@ -1,4 +1,7 @@
-package com.magiii.televipnext.telegram.obfuscate.auto;
+package com.magiii.televipnext.telegram.obfuscate.auto.ui;
+
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import com.magiii.televipnext.core.classes.ClassNames;
 
@@ -10,43 +13,13 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Resolves core UI components (ActionBar, Theme, AlertDialog, Settings, Drawer, RecyclerView, HidePhone)
- * and delegates Chat and Dialogs/MainTabs targets to domain resolvers.
+ * Resolves core UI components (ActionBar, Theme, AlertDialog, Settings, Drawer, RecyclerView, HidePhone).
  */
-final class UiMappingResolver {
+public final class UiCoreResolver {
 
-    private UiMappingResolver() {}
+    private UiCoreResolver() {}
 
-    static void resolveChatPinnedMessageView(MappingContext ctx, DexScanner scanner, String chatActDesc) {
-        UiChatTargetsMappingResolver.resolveChatPinnedMessageView(ctx, scanner, chatActDesc);
-    }
-
-    static void resolveChatForwardPanelTargets(MappingContext ctx, DexScanner scanner, String chatActDesc) {
-        UiChatTargetsMappingResolver.resolveChatForwardPanelTargets(ctx, scanner, chatActDesc);
-    }
-
-    static void resolveChatPullUpTargets(MappingContext ctx, DexScanner scanner, String chatActDesc, String baseFragmentDesc) {
-        UiChatTargetsMappingResolver.resolveChatPullUpTargets(ctx, scanner, chatActDesc, baseFragmentDesc);
-    }
-
-    static void resolveDialogsActivityProxy(
-            MappingContext ctx, DexScanner scanner, String baseFragmentDesc, String actionBarDesc, String chatActDesc) {
-        UiDialogsAndTabsMappingResolver.resolveDialogsActivityProxy(ctx, scanner, baseFragmentDesc, actionBarDesc, chatActDesc);
-    }
-
-    static void resolveMainTabs(MappingContext ctx, DexScanner scanner, String userConfigDesc) {
-        UiDialogsAndTabsMappingResolver.resolveMainTabs(ctx, scanner, userConfigDesc);
-    }
-
-    static void resolveSpoilerTargets(MappingContext ctx, DexScanner scanner) {
-        UiChatTargetsMappingResolver.resolveSpoilerTargets(ctx, scanner);
-    }
-
-    static void resolveAutoSplitTargets(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
-        UiChatTargetsMappingResolver.resolveAutoSplitTargets(ctx, scanner, msgCtrlDesc);
-    }
-
-    static String findActionBarMenuOnItemClick(DexScanner scanner, String actionBarDesc) {
+    public static String findActionBarMenuOnItemClick(DexScanner scanner, String actionBarDesc) {
         String found = scanner.findClassByPredicate("Lorg/telegram/ui/ActionBar/", (desc, fields, methods) -> {
             if (methods.size() > 3 || fields.size() > 3) return false;
             boolean hasBoolNoArgs = false;
@@ -91,7 +64,7 @@ final class UiMappingResolver {
      * traces {@code ActionBar -> ActionBarMenu (LinearLayout) -> onItemClick(int) -> actionBar.cbField.onItemClick(int)}.
      * Returns {@code {abMenuClickDesc, cbFieldName, onItemClickMethodName}} or {@code null}.
      */
-    static String[] findActionBarMenuOnItemClickViaMenu(DexScanner scanner, String actionBarDesc) {
+    public static String[] findActionBarMenuOnItemClickViaMenu(DexScanner scanner, String actionBarDesc) {
         if (scanner == null || actionBarDesc == null) return null;
         Set<String> seenMenus = new HashSet<>();
         for (DexScanner.FieldInfo abField : scanner.getFields(actionBarDesc)) {
@@ -128,7 +101,7 @@ final class UiMappingResolver {
         return null;
     }
 
-    static String findChatMessageCell(DexScanner scanner, String msgObjDesc) {
+    public static String findChatMessageCell(DexScanner scanner, String msgObjDesc) {
         String found = scanner.findClassByPredicate("Lorg/telegram/ui/Cells/", (desc, fields, methods) ->
                 fields.size() > 300 && methods.size() > 200);
         if (found != null) return found;
@@ -160,7 +133,7 @@ final class UiMappingResolver {
         });
     }
 
-    static void resolveSettingsClasses(MappingContext ctx, DexScanner scanner) {
+    public static void resolveSettingsClasses(MappingContext ctx, DexScanner scanner) {
         final String[] uItemDescHolder = new String[1];
         final String[] factoryOfName = new String[1];
         final String[][] factoryOfParams = new String[1][];
@@ -232,14 +205,14 @@ final class UiMappingResolver {
         String settingCellDesc = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(factoryDesc)) {
             if (m.isStatic
-                    || (!"Landroid/view/View;".equals(m.returnDesc) && !UiDialogsAndTabsMappingResolver.isViewSubclass(scanner, m.returnDesc))
+                    || (!"Landroid/view/View;".equals(m.returnDesc) && !MappingContext.isViewSubclass(scanner, m.returnDesc))
                     || m.paramDescs.length < 1 || !"Landroid/content/Context;".equals(m.paramDescs[0])) {
                 continue;
             }
             for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
                     factoryDesc, m.name, m.paramDescs, null)) {
                 if ("<init>".equals(ref.name)
-                        && UiDialogsAndTabsMappingResolver.isViewSubclass(scanner, ref.ownerDesc)
+                        && MappingContext.isViewSubclass(scanner, ref.ownerDesc)
                         && !scanner.getFields(ref.ownerDesc).isEmpty()) {
                     settingCellDesc = ref.ownerDesc;
                     break;
@@ -252,7 +225,7 @@ final class UiMappingResolver {
             int dollarIdx = factoryDesc.lastIndexOf('$');
             if (dollarIdx > 0) {
                 String outerCand = factoryDesc.substring(0, dollarIdx) + ";";
-                if (UiDialogsAndTabsMappingResolver.isViewSubclass(scanner, outerCand) && !scanner.getFields(outerCand).isEmpty()) {
+                if (MappingContext.isViewSubclass(scanner, outerCand) && !scanner.getFields(outerCand).isEmpty()) {
                     settingCellDesc = outerCand;
                 }
             }
@@ -548,7 +521,7 @@ final class UiMappingResolver {
         });
     }
 
-    static void resolveDrawerClasses(MappingContext ctx, DexScanner scanner, String launchActDesc) {
+    public static void resolveDrawerClasses(MappingContext ctx, DexScanner scanner, String launchActDesc) {
         String dlaDesc = "Lorg/telegram/ui/Adapters/DrawerLayoutAdapter;";
         String dlcDesc = "Lorg/telegram/ui/ActionBar/DrawerLayoutContainer;";
         if (!MappingContext.hasClass(scanner, dlaDesc)) {
@@ -674,7 +647,7 @@ final class UiMappingResolver {
         }
     }
 
-    static String findTheme(DexScanner scanner) {
+    public static String findTheme(DexScanner scanner) {
         DexScanner.ClassPredicate pred = (desc, fields, methods) -> {
             int staticInts = 0;
             int staticTextPaints = 0;
@@ -692,7 +665,7 @@ final class UiMappingResolver {
         return found != null ? found : scanner.findClassByPredicate(null, pred);
     }
 
-    static String findIsCurrentThemeDark(
+    public static String findIsCurrentThemeDark(
             DexScanner scanner, String themeDesc, String themeInfoDesc, String infoIsDark) {
         String bestPrimary = null;
         int bestPrimarySize = Integer.MAX_VALUE;
@@ -749,7 +722,7 @@ final class UiMappingResolver {
         return bestFallback;
     }
 
-    static void resolveRecyclerView(MappingContext ctx, DexScanner scanner) {
+    public static void resolveRecyclerView(MappingContext ctx, DexScanner scanner) {
         String rvDesc = "Landroidx/recyclerview/widget/RecyclerView;";
         if (!MappingContext.hasClass(scanner, rvDesc)) {
             rvDesc = scanner.findClassByStrings(null, "Landroid/view/ViewGroup;",
@@ -977,7 +950,7 @@ final class UiMappingResolver {
         }
     }
 
-    static void resolveHidePhoneTargets(MappingContext ctx, DexScanner scanner) {
+    public static void resolveHidePhoneTargets(MappingContext ctx, DexScanner scanner) {
         String userDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER);
         resolveSettingsActivityHidePhone(ctx, scanner, userDesc);
         resolveSpoilersTextViewAndCell(ctx, scanner);

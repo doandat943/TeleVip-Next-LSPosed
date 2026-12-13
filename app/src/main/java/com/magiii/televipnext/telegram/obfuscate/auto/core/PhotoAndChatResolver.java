@@ -1,4 +1,7 @@
-package com.magiii.televipnext.telegram.obfuscate.auto;
+package com.magiii.televipnext.telegram.obfuscate.auto.core;
+
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
@@ -10,27 +13,29 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import com.magiii.televipnext.telegram.obfuscate.auto.ui.ChatCellResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiChatResolver;
 
 /**
  * Resolves PhotoViewer, SecretMediaViewer, MessageObject, and ChatActivity mappings.
  */
-final class CorePhotoAndChatMappingResolver {
+public final class PhotoAndChatResolver {
 
-    private CorePhotoAndChatMappingResolver() {}
+    private PhotoAndChatResolver() {}
 
-    static final class PhotoChatTargets {
-        final String photoViewerDesc;
-        final String msgObjDesc;
-        final String chatActDesc;
+    public static final class PhotoChatTargets {
+        public final String photoViewerDesc;
+        public final String msgObjDesc;
+        public final String chatActDesc;
 
-        PhotoChatTargets(String photoViewerDesc, String msgObjDesc, String chatActDesc) {
+        public PhotoChatTargets(String photoViewerDesc, String msgObjDesc, String chatActDesc) {
             this.photoViewerDesc = photoViewerDesc;
             this.msgObjDesc = msgObjDesc;
             this.chatActDesc = chatActDesc;
         }
     }
 
-    static PhotoChatTargets resolvePhotoAndChat(MappingContext ctx, DexScanner scanner, String baseFragmentDesc) {
+    public static PhotoChatTargets resolvePhotoAndChat(MappingContext ctx, DexScanner scanner, String baseFragmentDesc) {
         String photoViewerDesc = DexScanner.javaToDesc(ClassNames.PHOTO_VIEWER);
         String msgObjDesc = null;
         String chatActDesc = null;
@@ -398,7 +403,7 @@ final class CorePhotoAndChatMappingResolver {
         if (MappingContext.hasFieldNamed(scanner, msgObjDesc, "messageText")) {
             ctx.addField("MessageObject", "messageText", "messageText");
         }
-        CoreMediaMappingResolver.resolveMessageObjectAudio(ctx, scanner, msgObjDesc);
+        MediaResolver.resolveMessageObjectAudio(ctx, scanner, msgObjDesc);
     }
 
     private static void resolveChatActivity(
@@ -413,7 +418,7 @@ final class CorePhotoAndChatMappingResolver {
                 : scanner.findSingleMethod(chatActDesc, false, "Landroid/view/View;", "Landroid/content/Context;");
         ctx.addMethod("ChatActivity", "createView", chatCreateView);
 
-        String scrollToMsg = CorePrivacyAndStorageMappingResolver.resolveScrollToMessageIdMethod(scanner, chatActDesc);
+        String scrollToMsg = PrivacyAndSystemResolver.resolveScrollToMessageIdMethod(scanner, chatActDesc);
         if (scrollToMsg != null) {
             ctx.addMethod("ChatActivity", "scrollToMessageId", scrollToMsg);
         }
@@ -533,15 +538,15 @@ final class CorePhotoAndChatMappingResolver {
             }
         }
 
-        UiMappingResolver.resolveChatPinnedMessageView(ctx, scanner, chatActDesc);
-        UiMappingResolver.resolveChatForwardPanelTargets(ctx, scanner, chatActDesc);
-        UiMappingResolver.resolveChatPullUpTargets(ctx, scanner, chatActDesc, baseFragmentDesc);
-        CoreChatCellMappingResolver.resolveChatActivityFeedAdapter(ctx, scanner, chatActDesc);
+        UiChatResolver.resolveChatPinnedMessageView(ctx, scanner, chatActDesc);
+        UiChatResolver.resolveChatForwardPanelTargets(ctx, scanner, chatActDesc);
+        UiChatResolver.resolveChatPullUpTargets(ctx, scanner, chatActDesc, baseFragmentDesc);
+        ChatCellResolver.resolveChatActivityFeedAdapter(ctx, scanner, chatActDesc);
         resolveChatActivityThemeDelegate(ctx, scanner, chatActDesc);
         resolveChatActivitySearchMethods(ctx, scanner, chatActDesc);
     }
 
-    static void resolveChatActivitySearchMethods(
+    public static void resolveChatActivitySearchMethods(
             MappingContext ctx,
             DexScanner scanner,
             String chatActDesc) {
@@ -559,7 +564,7 @@ final class CorePhotoAndChatMappingResolver {
         ctx.addMethod("ChatActivity", "openSearchWithChat", openChatM);
     }
 
-    static void resolveChatActivityThemeDelegate(
+    public static void resolveChatActivityThemeDelegate(
             MappingContext ctx,
             DexScanner scanner,
             String chatActDesc) {

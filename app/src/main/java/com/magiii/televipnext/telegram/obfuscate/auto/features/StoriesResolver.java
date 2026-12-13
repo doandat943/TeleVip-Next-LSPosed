@@ -1,4 +1,7 @@
-package com.magiii.televipnext.telegram.obfuscate.auto;
+package com.magiii.televipnext.telegram.obfuscate.auto.features;
+
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import com.magiii.televipnext.core.classes.ClassNames;
 
@@ -13,11 +16,11 @@ import java.util.Set;
 /**
  * Resolves StoriesController, StoryItemHolder, DialogStoriesCell, and Profile stories mappings.
  */
-final class StoriesMappingResolver {
+public final class StoriesResolver {
 
-    private StoriesMappingResolver() {}
+    private StoriesResolver() {}
 
-    static void resolveStoryItemHolder(MappingContext ctx, DexScanner scanner) {
+    public static void resolveStoryItemHolder(MappingContext ctx, DexScanner scanner) {
         String storyItemDesc = "Lorg/telegram/tgnet/tl/TL_stories$StoryItem;";
         final String[] allowMethodHolder = new String[1];
         String holderDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
@@ -239,7 +242,7 @@ final class StoriesMappingResolver {
         }
     }
 
-    static void resolveStoriesController(MappingContext ctx, DexScanner scanner) {
+    public static void resolveStoriesController(MappingContext ctx, DexScanner scanner) {
         String storiesCtrlDesc = scanner.findClassByStrings(null, null, "StoriesController loadAllStoriesForDialog ");
         if (storiesCtrlDesc == null) return;
 
@@ -855,7 +858,7 @@ final class StoriesMappingResolver {
         resolveProfileStoriesRows(ctx, scanner, smlDesc);
     }
 
-    static void resolveProfileStoriesRows(MappingContext ctx, DexScanner scanner, String smlDesc) {
+    public static void resolveProfileStoriesRows(MappingContext ctx, DexScanner scanner, String smlDesc) {
         String profileDesc = DexScanner.javaToDesc(ClassNames.PROFILE_ACTIVITY);
         String updRows = ctx.methodMap.get("ProfileActivity#updateRowsIds");
 
@@ -955,7 +958,7 @@ final class StoriesMappingResolver {
         }
     }
 
-    static void resolveStoryPostingGuard(MappingContext ctx, DexScanner scanner) {
+    public static void resolveStoryPostingGuard(MappingContext ctx, DexScanner scanner) {
         String ucDesc = ctx.resolvedDescOrRaw(ClassNames.USER_CONFIG);
         String isPremMethod = ctx.methodMap.getOrDefault("UserConfig#isPremium", "isPremium");
         if (ucDesc == null || isPremMethod == null) return;

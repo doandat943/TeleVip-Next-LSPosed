@@ -1,4 +1,7 @@
-package com.magiii.televipnext.telegram.obfuscate.auto;
+package com.magiii.televipnext.telegram.obfuscate.auto.core;
+
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import com.magiii.televipnext.core.classes.ClassNames;
 
@@ -7,22 +10,23 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiCoreResolver;
 
 /**
  * Resolves BaseController, ApplicationLoader, LaunchActivity, BaseFragment, and ActionBar mappings.
  */
-final class CoreBaseFragmentMappingResolver {
+public final class BaseFragmentResolver {
 
-    private CoreBaseFragmentMappingResolver() {}
+    private BaseFragmentResolver() {}
 
-    static final class BaseTargets {
-        final String baseControllerDesc;
-        final String applicationLoaderDesc;
-        final String launchActDesc;
-        final String baseFragmentDesc;
-        final String actionBarDesc;
+    public static final class BaseTargets {
+        public final String baseControllerDesc;
+        public final String applicationLoaderDesc;
+        public final String launchActDesc;
+        public final String baseFragmentDesc;
+        public final String actionBarDesc;
 
-        BaseTargets(
+        public BaseTargets(
                 String baseControllerDesc,
                 String applicationLoaderDesc,
                 String launchActDesc,
@@ -36,7 +40,7 @@ final class CoreBaseFragmentMappingResolver {
         }
     }
 
-    static BaseTargets resolveBaseAndFragment(MappingContext ctx, DexScanner scanner, ClassLoader classLoader) {
+    public static BaseTargets resolveBaseAndFragment(MappingContext ctx, DexScanner scanner, ClassLoader classLoader) {
         String baseControllerDesc = MappingContext.getSuperDesc(classLoader, ClassNames.CONNECTIONS_MANAGER);
         if (baseControllerDesc == null) {
             baseControllerDesc = scanner.getSuperClass(DexScanner.javaToDesc(ClassNames.CONNECTIONS_MANAGER));
@@ -433,12 +437,12 @@ final class CoreBaseFragmentMappingResolver {
         return bestActionBar;
     }
 
-    static void resolveActionBarMenuCallback(MappingContext ctx, DexScanner scanner, String actionBarDesc) {
-        String abMenuClickDesc = UiMappingResolver.findActionBarMenuOnItemClick(scanner, actionBarDesc);
+    public static void resolveActionBarMenuCallback(MappingContext ctx, DexScanner scanner, String actionBarDesc) {
+        String abMenuClickDesc = UiCoreResolver.findActionBarMenuOnItemClick(scanner, actionBarDesc);
         String abMenuClickFieldHint = null;
         String abMenuClickMethodHint = null;
         if (abMenuClickDesc == null && actionBarDesc != null) {
-            String[] traced = UiMappingResolver.findActionBarMenuOnItemClickViaMenu(scanner, actionBarDesc);
+            String[] traced = UiCoreResolver.findActionBarMenuOnItemClickViaMenu(scanner, actionBarDesc);
             if (traced != null) {
                 abMenuClickDesc = traced[0];
                 abMenuClickFieldHint = traced[1];

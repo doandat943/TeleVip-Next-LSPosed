@@ -106,7 +106,7 @@ public class AutoMappingResolver {
     private ClientObfuscationData resolveData(String[] apkPaths, ClassLoader classLoader) throws Exception {
         DexScanner scanner = new DexScanner(apkPaths);
         MappingContext ctx = new MappingContext(classMap, fieldMap, methodMap, tlDiscriminatorMap);
-        CoreMappingResolver.resolveAll(ctx, scanner, classLoader);
+        MappingPipeline.resolveAll(ctx, scanner, classLoader);
         mappingMisses.clear();
         mappingMisses.addAll(ctx.missedSymbols);
         return ClientObfuscationData.fromMaps(classMap, fieldMap, methodMap, tlDiscriminatorMap, mappingMisses);

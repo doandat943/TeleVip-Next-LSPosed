@@ -1,4 +1,7 @@
-package com.magiii.televipnext.telegram.obfuscate.auto;
+package com.magiii.televipnext.telegram.obfuscate.auto.features;
+
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.config.NativeMappingKeys;
@@ -10,7 +13,7 @@ import java.util.List;
  * Nagram, NagramXF, Nekogram, Momogram, Cherrygram, Forkgram, Telegraph, Mercurygram,
  * and Plus Messenger.
  */
-final class ClientNativeSettingsResolver {
+public final class ClientNativeSettingsResolver {
 
     private ClientNativeSettingsResolver() {}
 
@@ -33,7 +36,7 @@ final class ClientNativeSettingsResolver {
         }
     }
 
-    static void resolveClientNativeSettings(MappingContext ctx, DexScanner scanner, String baseFragmentDesc) {
+    public static void resolveClientNativeSettings(MappingContext ctx, DexScanner scanner, String baseFragmentDesc) {
         if (baseFragmentDesc == null) return;
         ClientManager.Client current = ClientManager.getCurrent();
         if (current != null && !hasNativeSettingsMappings(current)) {

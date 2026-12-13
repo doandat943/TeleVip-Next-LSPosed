@@ -1,4 +1,7 @@
-package com.magiii.televipnext.telegram.obfuscate.auto;
+package com.magiii.televipnext.telegram.obfuscate.auto.tgnet;
+
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import com.magiii.televipnext.core.classes.ClassNames;
 
@@ -13,11 +16,11 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * Resolves SQLite, MessagesController extras, pinned dialogs, obfuscated chat flags, and sponsored messages mappings.
  */
-final class TgnetStorageAndExtrasMappingResolver {
+public final class TgnetStorageResolver {
 
-    private TgnetStorageAndExtrasMappingResolver() {}
+    private TgnetStorageResolver() {}
 
-    static void resolveObfuscatedChatFlags(MappingContext ctx, DexScanner scanner) {
+    public static void resolveObfuscatedChatFlags(MappingContext ctx, DexScanner scanner) {
         String chatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT);
         if (chatDesc == null || MappingContext.hasFieldNamed(scanner, chatDesc, "broadcast")
                 || ctx.fieldMap.containsKey("TLRPC$Chat#noforwards")) {
@@ -126,7 +129,7 @@ final class TgnetStorageAndExtrasMappingResolver {
         }
     }
 
-    static void resolveSQLite(MappingContext ctx, DexScanner scanner) {
+    public static void resolveSQLite(MappingContext ctx, DexScanner scanner) {
         String dbDesc = "Lorg/telegram/SQLite/SQLiteDatabase;";
         String cursorDesc = "Lorg/telegram/SQLite/SQLiteCursor;";
         String stmtDesc = "Lorg/telegram/SQLite/SQLitePreparedStatement;";
@@ -221,7 +224,7 @@ final class TgnetStorageAndExtrasMappingResolver {
         }
     }
 
-    static void resolveDialogMessageField(MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String deleteMeth) {
+    public static void resolveDialogMessageField(MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String deleteMeth) {
         // 1. Mixed-mode raw field preservation
         for (DexScanner.FieldInfo f : scanner.getFields(msgCtrlDesc)) {
             if (!f.isStatic && "dialogMessage".equals(f.name)) {
@@ -285,7 +288,7 @@ final class TgnetStorageAndExtrasMappingResolver {
         }
     }
 
-    static String findLongSparseArrayGet(DexScanner scanner, String lsaDesc) {
+    public static String findLongSparseArrayGet(DexScanner scanner, String lsaDesc) {
         String fallback = null;
         for (DexScanner.MethodInfo lm : scanner.getMethods(lsaDesc)) {
             if (!lm.isStatic && "Ljava/lang/Object;".equals(lm.returnDesc)
@@ -297,7 +300,7 @@ final class TgnetStorageAndExtrasMappingResolver {
         return fallback;
     }
 
-    static void resolveMessagesControllerExtras(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
+    public static void resolveMessagesControllerExtras(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
         String checkPromo = scanner.findMethodByString(msgCtrlDesc, "proxyDialogAddress", false, "V", "Z");
         if (checkPromo != null) {
             ctx.addMethod("MessagesController", "checkPromoInfoInternal", checkPromo);
@@ -428,7 +431,7 @@ final class TgnetStorageAndExtrasMappingResolver {
         }
     }
 
-    static void resolvePinnedDialogsMappings(
+    public static void resolvePinnedDialogsMappings(
             MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String msgStorageDesc) {
         if (msgCtrlDesc == null) return;
 
@@ -841,7 +844,7 @@ final class TgnetStorageAndExtrasMappingResolver {
         }
     }
 
-    static void resolveSponsoredMessagesMethod(MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String reqDescHint) {
+    public static void resolveSponsoredMessagesMethod(MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String reqDescHint) {
         if (msgCtrlDesc == null) return;
         String mappedReq = ctx.classMap.get(ClassNames.TL_MESSAGES_GET_SPONSORED_MESSAGES);
         String reqDesc = reqDescHint != null
@@ -863,7 +866,7 @@ final class TgnetStorageAndExtrasMappingResolver {
         }
     }
 
-    static void resolveChatTitleAndDate(MappingContext ctx, DexScanner scanner, String chatDesc) {
+    public static void resolveChatTitleAndDate(MappingContext ctx, DexScanner scanner, String chatDesc) {
         if (chatDesc == null) return;
         String titleField = ctx.fieldMap.get("TLRPC$Chat#title");
         if (titleField == null && MappingContext.hasFieldNamed(scanner, chatDesc, "title")) titleField = "title";

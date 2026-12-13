@@ -1,4 +1,7 @@
-package com.magiii.televipnext.telegram.obfuscate.auto;
+package com.magiii.televipnext.telegram.obfuscate.auto.features;
+
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.telegram.clients.ClientManager;
@@ -12,17 +15,18 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetStorageResolver;
 
 /**
  * Resolves ProfileActivity, SimpleTextView, Profile ID/DC row, and entity photo dc_id mappings.
  */
-final class ProfileMappingResolver {
+public final class ProfileResolver {
 
     private static final int NICEGRAM_ID_VIEW_TYPE = 100001;
 
-    private ProfileMappingResolver() {}
+    private ProfileResolver() {}
 
-    static void resolveProfileActivity(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
+    public static void resolveProfileActivity(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
         DexScanner.ClassPredicate simpleTvPred = (desc, fields, methods) -> {
             boolean hasTextPaintField = false;
             for (DexScanner.FieldInfo f : fields) {
@@ -328,7 +332,7 @@ final class ProfileMappingResolver {
      * Resolves ProfileActivity row-management fields, ProfileActivity$ListAdapter,
      * TextDetailCell, and User/Chat photo dc_id fields for the Profile ID & DC card row.
      */
-    static void resolveProfileIdDc(MappingContext ctx, DexScanner scanner) {
+    public static void resolveProfileIdDc(MappingContext ctx, DexScanner scanner) {
         String profileDesc = DexScanner.javaToDesc(ClassNames.PROFILE_ACTIVITY);
 
         // 1. Resolve ProfileActivity#updateRowsIds once (stories anchor first, else max unique int field writes)
@@ -513,7 +517,7 @@ final class ProfileMappingResolver {
         String chatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT);
         resolveEntityPhotoDc(ctx, scanner, chatDesc, "TLRPC$Chat",
                 ClassNames.TLRPC_CHAT_PHOTO, "TLRPC$ChatPhoto");
-        TgnetMappingResolver.resolveChatTitleAndDate(ctx, scanner, chatDesc);
+        TgnetStorageResolver.resolveChatTitleAndDate(ctx, scanner, chatDesc);
 
         // 6. Resolve automatic (non-toggleable) native ID/DC targets only
         //    (toggleable clients are delegated via NativeFeatureRegistry + Experimental mode)
@@ -615,7 +619,7 @@ final class ProfileMappingResolver {
         }
     }
 
-    static boolean hasCharSeqGetterAndSetter(DexScanner scanner, String clsDesc) {
+    public static boolean hasCharSeqGetterAndSetter(DexScanner scanner, String clsDesc) {
         boolean hasGetter = false;
         boolean hasSetter = false;
         for (DexScanner.MethodInfo vm : scanner.getMethods(clsDesc)) {
@@ -632,7 +636,7 @@ final class ProfileMappingResolver {
         return false;
     }
 
-    static void resolveEntityPhotoDc(MappingContext ctx, DexScanner scanner, String entityDesc, String entityKey,
+    public static void resolveEntityPhotoDc(MappingContext ctx, DexScanner scanner, String entityDesc, String entityKey,
                                       String photoClassName, String photoKey) {
         String stdPhotoDesc = DexScanner.javaToDesc(photoClassName);
         String photoField = null;
@@ -678,7 +682,7 @@ final class ProfileMappingResolver {
         }
     }
 
-    static String resolveDcIdField(DexScanner scanner, String photoDesc) {
+    public static String resolveDcIdField(DexScanner scanner, String photoDesc) {
         if (MappingContext.hasFieldNamed(scanner, photoDesc, "dc_id")) {
             return "dc_id";
         }
@@ -709,7 +713,7 @@ final class ProfileMappingResolver {
         return subDc[0] != null ? subDc[0] : found;
     }
 
-    static boolean hasProfileListAdapterShape(DexScanner scanner, String clsDesc, String paDesc, String rowCountFld) {
+    public static boolean hasProfileListAdapterShape(DexScanner scanner, String clsDesc, String paDesc, String rowCountFld) {
         boolean readsRowCount = false;
         boolean hasGetType = false;
         boolean hasBind = false;
@@ -744,7 +748,7 @@ final class ProfileMappingResolver {
         return readsRowCount && hasGetType && hasBind;
     }
 
-    static boolean isTextDetailCell(DexScanner scanner, String desc) {
+    public static boolean isTextDetailCell(DexScanner scanner, String desc) {
         if ("Lorg/telegram/ui/Cells/TextDetailCell;".equals(desc)) return true;
         boolean hasImgView = false;
         for (DexScanner.FieldInfo fi : scanner.getFields(desc)) {

@@ -1,4 +1,7 @@
-package com.magiii.televipnext.telegram.obfuscate.auto;
+package com.magiii.televipnext.telegram.obfuscate.auto.core;
+
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import com.magiii.televipnext.core.classes.ClassNames;
 
@@ -6,16 +9,18 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.magiii.televipnext.telegram.obfuscate.auto.ui.LiquidGlassResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiCoreResolver;
 
 /**
  * Resolves LocaleController, FastDateFormat, SharedConfig, Browser, Theme, NotificationCenter,
  * AndroidUtilities, and FileLoadOperation mappings.
  */
-final class CoreThemeAndLocaleMappingResolver {
+public final class ThemeAndLocaleResolver {
 
-    private CoreThemeAndLocaleMappingResolver() {}
+    private ThemeAndLocaleResolver() {}
 
-    static void resolveLocaleController(MappingContext ctx, DexScanner scanner, String chatActDesc) {
+    public static void resolveLocaleController(MappingContext ctx, DexScanner scanner, String chatActDesc) {
         String localeCtrlDesc = MappingContext.findClassByStringsWithFallback(
                 scanner, "Lorg/telegram/messenger/", null, "LanguageName");
         if (localeCtrlDesc == null) return;
@@ -193,13 +198,13 @@ final class CoreThemeAndLocaleMappingResolver {
         }
     }
 
-    static String resolveSharedConfigAndBrowser(MappingContext ctx, DexScanner scanner, String launchActDesc) {
+    public static String resolveSharedConfigAndBrowser(MappingContext ctx, DexScanner scanner, String launchActDesc) {
         String sharedConfigDesc = MappingContext.findClassByStringsWithFallback(
                 scanner, "Lorg/telegram/messenger/", null, "mainconfig", "saveIncomingPhotos");
         if (sharedConfigDesc != null) {
             ctx.addClass(ClassNames.SHARED_CONFIG, sharedConfigDesc);
-            CorePrivacyAndStorageMappingResolver.resolveSharedConfigUpdate(ctx, scanner, sharedConfigDesc, launchActDesc);
-            CorePrivacyAndStorageMappingResolver.resolveSharedConfigProxy(ctx, scanner, sharedConfigDesc);
+            PrivacyAndSystemResolver.resolveSharedConfigUpdate(ctx, scanner, sharedConfigDesc, launchActDesc);
+            PrivacyAndSystemResolver.resolveSharedConfigProxy(ctx, scanner, sharedConfigDesc);
 
             String checkPassM = MappingContext.hasMethodNamed(scanner, sharedConfigDesc, "checkPasscode")
                     ? "checkPasscode"
@@ -214,7 +219,7 @@ final class CoreThemeAndLocaleMappingResolver {
                 ctx.addMethod("SharedConfig", "isProxyEnabled", "isProxyEnabled");
             }
         }
-        CoreLiquidGlassMappingResolver.resolveLiquidGlass(ctx, scanner, sharedConfigDesc);
+        LiquidGlassResolver.resolveLiquidGlass(ctx, scanner, sharedConfigDesc);
 
         String browserDesc = scanner.findClassByStrings(null, null,
                 "com.android.browser.application_id", "android.intent.category.BROWSABLE");
@@ -340,8 +345,8 @@ final class CoreThemeAndLocaleMappingResolver {
         }
     }
 
-    static String resolveTheme(MappingContext ctx, DexScanner scanner) {
-        String themeDesc = UiMappingResolver.findTheme(scanner);
+    public static String resolveTheme(MappingContext ctx, DexScanner scanner) {
+        String themeDesc = UiCoreResolver.findTheme(scanner);
         if (themeDesc == null) return null;
 
         ctx.addClass(ClassNames.THEME, themeDesc);
@@ -412,7 +417,7 @@ final class CoreThemeAndLocaleMappingResolver {
             }
         }
 
-        String isDark = UiMappingResolver.findIsCurrentThemeDark(scanner, themeDesc, themeInfoDesc, infoIsDark);
+        String isDark = UiCoreResolver.findIsCurrentThemeDark(scanner, themeDesc, themeInfoDesc, infoIsDark);
         if (isDark != null) {
             ctx.addMethod("Theme", "isCurrentThemeDark", isDark);
         }
@@ -698,8 +703,8 @@ final class CoreThemeAndLocaleMappingResolver {
         return themeDesc;
     }
 
-    static void resolveCoreUtilitiesAndFileLoadOp(MappingContext ctx, DexScanner scanner) {
-        String notifCenterDesc = CoreMediaMappingResolver.findNotificationCenter(scanner);
+    public static void resolveCoreUtilitiesAndFileLoadOp(MappingContext ctx, DexScanner scanner) {
+        String notifCenterDesc = MediaResolver.findNotificationCenter(scanner);
         if (notifCenterDesc != null) {
             ctx.addClass(ClassNames.NOTIFICATION_CENTER, notifCenterDesc);
             String notifGetInst = scanner.findSingleMethod(notifCenterDesc, true, notifCenterDesc, "I");
@@ -785,7 +790,7 @@ final class CoreThemeAndLocaleMappingResolver {
             }
         }
 
-        String androidUtilsDesc = CoreMediaMappingResolver.findAndroidUtilities(scanner);
+        String androidUtilsDesc = MediaResolver.findAndroidUtilities(scanner);
         if (androidUtilsDesc != null) {
             ctx.addClass(ClassNames.ANDROID_UTILITIES, androidUtilsDesc);
             String addToClipboard = scanner.findMethodByString(
@@ -796,11 +801,11 @@ final class CoreThemeAndLocaleMappingResolver {
             if (MappingContext.hasMethodNamed(scanner, androidUtilsDesc, "translitSafe")) {
                 ctx.addMethod("AndroidUtilities", "translitSafe", "translitSafe");
             }
-            CoreMediaMappingResolver.resolveAndroidUtilitiesFontTargets(ctx, scanner, androidUtilsDesc);
+            MediaResolver.resolveAndroidUtilitiesFontTargets(ctx, scanner, androidUtilsDesc);
         }
 
         // FileLoadOperation (exact field names first to avoid ExteraGram write-order swap!)
-        String fileLoadOpDesc = CoreMediaMappingResolver.findFileLoadOperation(scanner);
+        String fileLoadOpDesc = MediaResolver.findFileLoadOperation(scanner);
         if (fileLoadOpDesc != null) {
             ctx.addClass(ClassNames.FILE_LOAD_OPERATION, fileLoadOpDesc);
             boolean hasExactChunk = MappingContext.hasFieldNamed(scanner, fileLoadOpDesc, "downloadChunkSizeBig");

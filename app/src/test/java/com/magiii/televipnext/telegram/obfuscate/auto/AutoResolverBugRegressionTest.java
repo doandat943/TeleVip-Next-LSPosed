@@ -27,6 +27,10 @@ import java.util.zip.ZipOutputStream;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.ControllersResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.PhotoAndChatResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetConstructorResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.ui.ChatCellResolver;
 
 public class AutoResolverBugRegressionTest {
 
@@ -484,7 +488,7 @@ public class AutoResolverBugRegressionTest {
         });
         DexScanner scanner1 = reactionsOnly.buildAndOpen(mList1, code1);
         assertNull("Must reject markReactionsAsRead(JIZZ) even when it is the sole (JIZZ) method",
-                CoreControllersMappingResolver.resolveMarkMessagesAsDeletedMaxId(scanner1, "Lnb7;"));
+                ControllersResolver.resolveMarkMessagesAsDeletedMaxId(scanner1, "Lnb7;"));
 
         // Case 2: Obfuscated (JIZZ)V with actual DELETE FROM messages_v2 evidence IS resolved
         TinyDexFixture withDelete = new TinyDexFixture();
@@ -505,7 +509,7 @@ public class AutoResolverBugRegressionTest {
         });
         DexScanner scanner2 = withDelete.buildAndOpen(mList2, code2);
         assertEquals("z0",
-                CoreControllersMappingResolver.resolveMarkMessagesAsDeletedMaxId(scanner2, "Lnb8;"));
+                ControllersResolver.resolveMarkMessagesAsDeletedMaxId(scanner2, "Lnb8;"));
 
         // Case 3: Unobfuscated markMessagesAsDeleted(JIZZ) returns directly
         TinyDexFixture unobf = new TinyDexFixture();
@@ -516,7 +520,7 @@ public class AutoResolverBugRegressionTest {
         rawMs.methods.add(rawM);
         DexScanner scanner3 = unobf.buildAndOpen(Collections.singletonList(rawM), Collections.singletonList(rawM.insns));
         assertEquals("markMessagesAsDeleted",
-                CoreControllersMappingResolver.resolveMarkMessagesAsDeletedMaxId(
+                ControllersResolver.resolveMarkMessagesAsDeletedMaxId(
                         scanner3, "Lorg/telegram/messenger/MessagesStorage;"));
     }
 
@@ -549,7 +553,7 @@ public class AutoResolverBugRegressionTest {
         DexScanner scanner = fix.buildAndOpen(
                 Collections.singletonList(implMethod), Collections.singletonList(implMethod.insns));
         MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
-        CoreChatCellMappingResolver.resolveChatMessageCellDelegate(ctx, scanner, chatActDesc, cellDesc);
+        ChatCellResolver.resolveChatMessageCellDelegate(ctx, scanner, chatActDesc, cellDesc);
 
         assertEquals("org.telegram.ui.ChatActivity$DelegateImpl",
                 ctx.classMap.get(ClassNames.CHAT_MESSAGE_CELL_DELEGATE));
@@ -627,7 +631,7 @@ public class AutoResolverBugRegressionTest {
         MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
         ctx.addClass("org.telegram.tgnet.TLRPC$InputPeer", inputPeer);
 
-        TgnetConstructorMappingResolver.resolveObfuscatedTgnetConstructors(ctx, scanner, tlObj);
+        TgnetConstructorResolver.resolveObfuscatedTgnetConstructors(ctx, scanner, tlObj);
 
         assertEquals("org.telegram.tgnet.f1", ctx.classMap.get(ClassNames.TL_MESSAGES_GET_DIALOG_FILTERS));
         assertEquals("org.telegram.tgnet.f2", ctx.classMap.get(ClassNames.TL_MESSAGES_UPDATE_DIALOG_FILTERS_ORDER));
@@ -721,7 +725,7 @@ public class AutoResolverBugRegressionTest {
         MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
         ctx.addMethod("Theme", "getCachedWallpaper", "s0");
 
-        CorePhotoAndChatMappingResolver.resolveChatActivityThemeDelegate(ctx, scanner, chatActDesc);
+        PhotoAndChatResolver.resolveChatActivityThemeDelegate(ctx, scanner, chatActDesc);
 
         assertEquals("tr1", ctx.classMap.get(ClassNames.CHAT_ACTIVITY_THEME_DELEGATE));
         assertEquals("Da", ctx.fieldMap.get("ChatActivity#themeDelegate"));
@@ -762,7 +766,7 @@ public class AutoResolverBugRegressionTest {
 
         DexScanner scanner = fix.buildAndOpen(mList, cList);
         MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
-        CorePhotoAndChatMappingResolver.resolveChatActivitySearchMethods(ctx, scanner, chatActDesc);
+        PhotoAndChatResolver.resolveChatActivitySearchMethods(ctx, scanner, chatActDesc);
 
         assertEquals("Ca", ctx.methodMap.get("ChatActivity#openSearchWithUser"));
         assertEquals("Aa", ctx.methodMap.get("ChatActivity#openSearchWithChat"));

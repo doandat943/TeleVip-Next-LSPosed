@@ -1,4 +1,7 @@
-package com.magiii.televipnext.telegram.obfuscate.auto;
+package com.magiii.televipnext.telegram.obfuscate.auto.ui;
+
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import com.magiii.televipnext.core.classes.ClassNames;
 
@@ -14,11 +17,11 @@ import java.util.Set;
 /**
  * Resolves ChatActivity UI targets: pinned message view, forward panel, pull-up, spoilers, confirm hooks, and auto-split.
  */
-final class UiChatTargetsMappingResolver {
+public final class UiChatResolver {
 
-    private UiChatTargetsMappingResolver() {}
+    private UiChatResolver() {}
 
-    static void resolveChatPinnedMessageView(MappingContext ctx, DexScanner scanner, String chatActDesc) {
+    public static void resolveChatPinnedMessageView(MappingContext ctx, DexScanner scanner, String chatActDesc) {
         String createPinnedName = null;
         String pinnedFieldName = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
@@ -64,7 +67,7 @@ final class UiChatTargetsMappingResolver {
         }
     }
 
-    static void resolveChatForwardPanelTargets(MappingContext ctx, DexScanner scanner, String chatActDesc) {
+    public static void resolveChatForwardPanelTargets(MappingContext ctx, DexScanner scanner, String chatActDesc) {
         if (chatActDesc == null) return;
         DexScanner.MethodInfo showPanel = findChatShowFieldPanelMethod(scanner, chatActDesc);
         if (showPanel == null || showPanel.dex == null || showPanel.codeOff == 0) return;
@@ -174,7 +177,7 @@ final class UiChatTargetsMappingResolver {
         if (hideTopViewM != null) ctx.addMethod("ChatActivityEnterView", "hideTopView", hideTopViewM);
     }
 
-    static void resolveChatPullUpTargets(
+    public static void resolveChatPullUpTargets(
             MappingContext ctx, DexScanner scanner, String chatActDesc, String baseFragmentDesc) {
         if (chatActDesc == null) return;
 
@@ -522,7 +525,7 @@ final class UiChatTargetsMappingResolver {
         return new String[]{part.getType(cIdx), part.getType(tIdx), part.getString(nIdx)};
     }
 
-    static void resolveSpoilerTargets(MappingContext ctx, DexScanner scanner) {
+    public static void resolveSpoilerTargets(MappingContext ctx, DexScanner scanner) {
         // 1. SpoilerEffect + master 8-arg addSpoilers(View, Layout, int, int, Spanned, Stack, List|ArrayList, ArrayList)
         String seDesc = null;
         String addSpoilersMethod = null;
@@ -932,7 +935,7 @@ final class UiChatTargetsMappingResolver {
      *     <li>{@code SendMessageParams#effect_id}, {@code payStars}, {@code replyQuote}, {@code replyToStoryItem}</li>
      * </ul>
      */
-    static void resolveAutoSplitTargets(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
+    public static void resolveAutoSplitTargets(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
         String enterViewDesc = ctx.resolvedDescOrRaw(ClassNames.CHAT_ACTIVITY_ENTER_VIEW);
         String paramsDesc = ctx.resolvedDescOrRaw(ClassNames.SEND_MESSAGE_PARAMS);
         String tlObjDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);

@@ -1,4 +1,7 @@
-package com.magiii.televipnext.telegram.obfuscate.auto;
+package com.magiii.televipnext.telegram.obfuscate.auto.ui;
+
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import com.magiii.televipnext.core.classes.ClassNames;
 
@@ -8,15 +11,16 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.PrivacyAndSystemResolver;
 
 /**
  * Resolves Liquid Glass, blur, MessageDrawable, and ChatMessageCell background draw mappings.
  */
-final class CoreLiquidGlassMappingResolver {
+public final class LiquidGlassResolver {
 
-    private CoreLiquidGlassMappingResolver() {}
+    private LiquidGlassResolver() {}
 
-    static void resolveLiquidGlass(MappingContext ctx, DexScanner scanner, String sharedConfigDesc) {
+    public static void resolveLiquidGlass(MappingContext ctx, DexScanner scanner, String sharedConfigDesc) {
         String liteModeDesc = "Lorg/telegram/messenger/LiteMode;";
         if (!MappingContext.hasClass(scanner, liteModeDesc)) {
             liteModeDesc = MappingContext.findClassByStringsWithFallback(
@@ -313,7 +317,7 @@ final class CoreLiquidGlassMappingResolver {
             }
         }
         resolveMessageDrawable(ctx, scanner);
-        CorePrivacyAndStorageMappingResolver.resolveLoggingHooks(ctx, scanner);
+        PrivacyAndSystemResolver.resolveLoggingHooks(ctx, scanner);
     }
 
     private static void resolveMessageDrawable(MappingContext ctx, DexScanner scanner) {
@@ -459,7 +463,7 @@ final class CoreLiquidGlassMappingResolver {
         }
     }
 
-    static void resolveChatMessageCellBgDrawMethods(
+    public static void resolveChatMessageCellBgDrawMethods(
             MappingContext ctx, DexScanner scanner, String chatMsgCellDesc) {
         String mdDesc = ctx.resolvedDescOrRaw(ClassNames.MESSAGE_DRAWABLE);
         if (chatMsgCellDesc == null || mdDesc == null) return;

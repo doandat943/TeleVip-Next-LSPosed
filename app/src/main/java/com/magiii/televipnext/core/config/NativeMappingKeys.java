@@ -3,7 +3,7 @@ package com.magiii.televipnext.core.config;
 /**
  * Shared obfuscation mapping keys for client-native config bindings,
  * referenced by both {@link NativeFeatureRegistry} and
- * {@code com.magiii.televipnext.telegram.obfuscate.auto.ClientNativeSettingsResolver}.
+ * {@code com.magiii.televipnext.telegram.obfuscate.auto.features.ClientNativeSettingsResolver}.
  */
 public final class NativeMappingKeys {
 

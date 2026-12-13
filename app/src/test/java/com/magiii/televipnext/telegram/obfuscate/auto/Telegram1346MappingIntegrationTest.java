@@ -11,7 +11,7 @@ import java.util.Map;
 
 import static org.junit.Assert.assertNotNull;
 
-public class CoreMappingResolverStep1Test {
+public class Telegram1346MappingIntegrationTest {
 
     private static final String TG_1346_APK =
             "/home/doandat943/.gemini/antigravity/brain/91a4a84d-dba7-4c56-9d7f-ce525b14e653/scratch/tg_1346/tg_web_1346.apk";
@@ -28,7 +28,7 @@ public class CoreMappingResolverStep1Test {
         MappingContext ctx = new MappingContext(classMap, fieldMap, methodMap, tlDiscMap);
 
         DexScanner scanner = new DexScanner(apk.getAbsolutePath());
-        CoreMappingResolver.resolveAll(ctx, scanner, CoreMappingResolverStep1Test.class.getClassLoader());
+        MappingPipeline.resolveAll(ctx, scanner, Telegram1346MappingIntegrationTest.class.getClassLoader());
 
         assertNotNull("TranslateController class", classMap.get(ClassNames.TRANSLATE_CONTROLLER));
         assertNotNull("TranslateController#isLanguageRestricted", methodMap.get("TranslateController#isLanguageRestricted"));
