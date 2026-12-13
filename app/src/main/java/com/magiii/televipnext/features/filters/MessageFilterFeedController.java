@@ -11,6 +11,7 @@ import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -116,8 +117,9 @@ final class MessageFilterFeedController {
         for (int i = 0; i < notifArgs.length; i++) {
             if (notifArgs[i] instanceof List) return true;
         }
-        // removeAllMessagesFromDialog / historyCleared: [Long dialogId, Boolean, ...]
-        if (notifArgs.length >= 2 && notifArgs[0] instanceof Long && notifArgs[1] instanceof Boolean) {
+        // removeAllMessagesFromDialog / historyCleared: [Long dialogId, Boolean|Integer, ...]
+        if (notifArgs.length >= 2 && notifArgs[0] instanceof Long
+                && (notifArgs[1] instanceof Boolean || notifArgs[1] instanceof Integer)) {
             return true;
         }
         // messageReceivedByServer / messageSendError: [Integer oldId, Integer newId / Long dialogId, ...]
@@ -199,8 +201,13 @@ final class MessageFilterFeedController {
         state.swappedForNotification = false;
 
         State st = MessageFilterConfig.getState();
+        int account = resolveChatAccount(chatActivity);
+        long dialogId = MessageFilterHooks.extractChatActivityDialogId(chatActivity);
         boolean filterHideActive = MessageFilterHooks.isRuntimeActive(st) && st.displayMode == MessageFilterConfig.MODE_HIDE;
-        boolean hideActive = filterHideActive || LocalHiddenMessagesStore.count() > 0;
+        boolean localHideActive = dialogId != 0L
+                ? LocalHiddenMessagesStore.hasHiddenInDialog(account, dialogId)
+                : LocalHiddenMessagesStore.count() > 0;
+        boolean hideActive = filterHideActive || localHideActive;
         int cfgVer = MessageFilterConfig.getVersion();
         int mode = st != null ? st.displayMode : MessageFilterConfig.MODE_COMPACT;
         int revEpoch = MessageFilterHooks.getRevealEpoch();
@@ -248,8 +255,13 @@ final class MessageFilterFeedController {
         if (msgs == null) return;
 
         State st = MessageFilterConfig.getState();
+        int account = resolveChatAccount(chatActivity);
+        long dialogId = MessageFilterHooks.extractChatActivityDialogId(chatActivity);
         boolean filterHideActive = MessageFilterHooks.isRuntimeActive(st) && st.displayMode == MessageFilterConfig.MODE_HIDE;
-        boolean hideActive = filterHideActive || LocalHiddenMessagesStore.count() > 0;
+        boolean localHideActive = dialogId != 0L
+                ? LocalHiddenMessagesStore.hasHiddenInDialog(account, dialogId)
+                : LocalHiddenMessagesStore.count() > 0;
+        boolean hideActive = filterHideActive || localHideActive;
         int cfgVer = MessageFilterConfig.getVersion();
         int mode = st != null ? st.displayMode : MessageFilterConfig.MODE_COMPACT;
         int revEpoch = MessageFilterHooks.getRevealEpoch();
@@ -323,7 +335,7 @@ final class MessageFilterFeedController {
 
                     ChatFeedPruner.ItemInspector<Object> inspector = createFeedInspector(metaCache);
                     ChatFeedPruner.HidePredicate<Object> predicate = item ->
-                            shouldHideFeedMessage(item, metaCache, albumSiblings, albumDecisionCache, filterHideActive);
+                            shouldHideFeedMessage(account, item, metaCache, albumSiblings, albumDecisionCache, filterHideActive);
 
                     result = ChatFeedPruner.applyHideView(
                             msgs, state, inspector, predicate, rulesChanged, hasFullRaw,
@@ -435,7 +447,13 @@ final class MessageFilterFeedController {
         return albums;
     }
 
+    private static int resolveChatAccount(Object chatActivity) {
+        int acc = MessagesStorage.resolveAccountFromController(chatActivity);
+        return acc >= 0 ? acc : UserConfig.getSelectedAccount();
+    }
+
     private static boolean shouldHideFeedMessage(
+            int account,
             Object rawMsgObj,
             IdentityHashMap<Object, MessageSnapshotExtractor.FeedItemMeta> metaCache,
             Map<Long, List<Object>> albumSiblings,
@@ -453,12 +471,10 @@ final class MessageFilterFeedController {
         }
 
         List<Object> siblings = (gid != 0L) ? albumSiblings.get(gid) : null;
-        MessageSnapshot snap = MessageSnapshotExtractor.fromMessageObjectWithSiblings(rawMsgObj, siblings);
+        MessageSnapshot snap = MessageSnapshotExtractor.fromMessageObjectWithSiblings(account, rawMsgObj, siblings);
         boolean hide = false;
         if (snap != null) {
-            if (LocalHiddenMessagesStore.isHidden(
-                    UserConfig.getSelectedAccount(),
-                    snap.dialogId, snap.messageId)) {
+            if (LocalHiddenMessagesStore.isHidden(account, snap.dialogId, snap.messageId)) {
                 hide = true;
             } else if (filterHideActive && MessageFilterEngine.evaluateCachedForChatView(snap).isMatched()) {
                 hide = !MessageFilterHooks.isMessageOrAlbumRevealed(snap, siblings);

@@ -26,6 +26,7 @@ import com.magiii.televipnext.xposed.pipelines.SendMessagePipeline;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
@@ -41,10 +42,13 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.features.chats.automation.SpecialContactsStore;
@@ -67,20 +71,85 @@ public final class ChatUxHooks {
     private static final int TAG_TEXT_DIR_ATTACHED = 0x54564452;
     private static final int TAG_STICKER_SCALE_STATE = 0x54565353;
     private static final long CROP_FAILURE_GUARD_TTL_MS = 15_000L;
+    private static final int MAX_PRESERVE_SENDER_FORWARDS = 64;
+    private static final long PRESERVE_SENDER_TTL_MS = 10_000L;
 
     private static volatile boolean initialized = false;
     private static volatile long lastCropFailureAtMs = 0L;
+    private static volatile String lastFailedCropPath = null;
+    private static volatile String activePhotoEntryPath = null;
+    private static volatile int lastCaptionPhotoKey = 0;
+    private static volatile boolean lastCaptionWasNonEmpty = false;
     private static final Set<Class<?>> HOOKED_SCROLL_VIEW_CLASSES =
             Collections.synchronizedSet(new HashSet<>());
     private static final Set<Class<?>> HOOKED_DOUBLE_TAP_CLASSES =
             Collections.synchronizedSet(new HashSet<>());
     private static final Map<Integer, CharSequence> SAVED_PHOTO_CAPTIONS =
-            Collections.synchronizedMap(new java.util.LinkedHashMap<Integer, CharSequence>(32, 0.75f, true) {
+            Collections.synchronizedMap(new LinkedHashMap<Integer, CharSequence>(32, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(Map.Entry<Integer, CharSequence> eldest) {
                     return size() > 64;
                 }
             });
+    private static final Map<String, Long> PRESERVE_SENDER_FORWARDS =
+            Collections.synchronizedMap(new LinkedHashMap<String, Long>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
+                    return size() > MAX_PRESERVE_SENDER_FORWARDS;
+                }
+            });
+    private static final ConcurrentHashMap<Class<?>, ImageReceiverAccess> IR_ACCESS_CACHE =
+            new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Class<?>, Method> CELL_GET_MSG_OBJ_CACHE =
+            new ConcurrentHashMap<>();
+    private static final Set<Class<?>> CELL_GET_MSG_OBJ_SCANNED = ConcurrentHashMap.newKeySet();
+    private static final ConcurrentHashMap<Class<?>, Method[]> MSG_STICKER_METHODS_CACHE =
+            new ConcurrentHashMap<>();
+
+    private static final class ImageReceiverAccess {
+        final Method getX;
+        final Method getY;
+        final Method getW;
+        final Method getH;
+        final Method setCoords;
+        final Field fx;
+        final Field fy;
+        final Field fw;
+        final Field fh;
+
+        ImageReceiverAccess(Class<?> cls) {
+            this.getX = ReflectHelper.findMethodExactIfExists(cls, "getImageX");
+            this.getY = ReflectHelper.findMethodExactIfExists(cls, "getImageY");
+            this.getW = ReflectHelper.findMethodExactIfExists(cls, "getImageWidth");
+            this.getH = ReflectHelper.findMethodExactIfExists(cls, "getImageHeight");
+            String mappedSetCoords = Obfuscate.getMethodName("ImageReceiver", "setImageCoords");
+            Method sc = mappedSetCoords != null
+                    ? ReflectHelper.findMethodExactIfExists(
+                            cls, mappedSetCoords, float.class, float.class, float.class, float.class)
+                    : null;
+            if (sc == null && !"setImageCoords".equals(mappedSetCoords)) {
+                sc = ReflectHelper.findMethodExactIfExists(
+                        cls, "setImageCoords", float.class, float.class, float.class, float.class);
+            }
+            this.setCoords = sc;
+            Field x = MappedReflect.resolveField(cls, "ImageReceiver", "imageX");
+            Field y = MappedReflect.resolveField(cls, "ImageReceiver", "imageY");
+            Field w = MappedReflect.resolveField(cls, "ImageReceiver", "imageW");
+            Field h = MappedReflect.resolveField(cls, "ImageReceiver", "imageH");
+            if (x != null && y != null && w != null && h != null
+                    && x.getType() == float.class && w.getType() == float.class) {
+                this.fx = x;
+                this.fy = y;
+                this.fw = w;
+                this.fh = h;
+            } else {
+                this.fx = null;
+                this.fy = null;
+                this.fw = null;
+                this.fh = null;
+            }
+        }
+    }
 
     static final class StickerScaleState {
         WeakReference<Object> lastMsgRef;
@@ -374,8 +443,6 @@ public final class ChatUxHooks {
             @Override
             protected void afterMethod(MethodHookParam param) {
                 if (param.thisObject == null) return;
-                ChatUxConfig.State cfg = ChatUxConfig.load();
-                if (!cfg.enabled) return;
                 try {
                     // 1. Hide Keyboard on Scroll (tag unconditionally so live toggle works; zero OnTouchListener clobber)
                     attachHideKeyboardOnScroll(param.thisObject);
@@ -452,6 +519,7 @@ public final class ChatUxHooks {
         }
         Method hasDoubleTap = null;
         Method onDoubleTap = null;
+        boolean hasFourArgClickSignature = false;
         for (Method m : listenerCls.getDeclaredMethods()) {
             if (Modifier.isStatic(m.getModifiers()) || Modifier.isAbstract(m.getModifiers())) continue;
             Class<?>[] pt = m.getParameterTypes();
@@ -461,23 +529,25 @@ public final class ChatUxHooks {
             } else if (m.getReturnType() == void.class && pt.length == 4
                     && pt[0] == View.class && pt[1] == int.class
                     && pt[2] == float.class && pt[3] == float.class) {
-                onDoubleTap = m;
+                hasFourArgClickSignature = true;
+                if ("onDoubleTap".equals(m.getName())) {
+                    onDoubleTap = m;
+                }
             }
         }
-        if (hasDoubleTap == null && onDoubleTap == null) return;
+        // Require BOTH signatures so OnItemLongClickListener(View, int) is never mistaken for OnItemClickListenerExtended
+        if (hasDoubleTap == null || !hasFourArgClickSignature) return;
         if (!HOOKED_DOUBLE_TAP_CLASSES.add(listenerCls)) return;
 
-        if (hasDoubleTap != null) {
-            HMethod.hookMethod(hasDoubleTap, new BaseMethodHook() {
-                @Override
-                protected void beforeMethod(MethodHookParam param) {
-                    ChatUxConfig.State cfg = ChatUxConfig.load();
-                    if (cfg.enabled && cfg.disableDoubleTapReaction) {
-                        param.setResult(Boolean.FALSE);
-                    }
+        HMethod.hookMethod(hasDoubleTap, new BaseMethodHook() {
+            @Override
+            protected void beforeMethod(MethodHookParam param) {
+                ChatUxConfig.State cfg = ChatUxConfig.load();
+                if (cfg.enabled && cfg.disableDoubleTapReaction) {
+                    param.setResult(Boolean.FALSE);
                 }
-            });
-        }
+            }
+        });
         if (onDoubleTap != null) {
             HMethod.hookMethod(onDoubleTap, new BaseMethodHook() {
                 @Override
@@ -710,8 +780,9 @@ public final class ChatUxHooks {
                 HMethod.hookMethod(deleteM, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
+                        if (!(param.thisObject instanceof File)) return;
                         ChatUxConfig.State cfg = ChatUxConfig.load();
-                        if (!cfg.enabled || !cfg.keepDownloadedStickers || !(param.thisObject instanceof File)) return;
+                        if (!cfg.enabled || !cfg.keepDownloadedStickers) return;
                         String path = ((File) param.thisObject).getPath();
                         String tName = Thread.currentThread().getName();
                         if (shouldProtectStickerFileDelete(path, tName)) {
@@ -761,7 +832,7 @@ public final class ChatUxHooks {
         if (lowerPath.endsWith(".tmp") || lowerPath.contains("televipnext")) return false;
         boolean isStickerFile = lowerPath.endsWith(".tgs")
                 || lowerPath.contains("/stickers/")
-                || (lowerPath.endsWith(".webp") && (lowerPath.contains("sticker") || lowerPath.contains("/cache/")));
+                || (lowerPath.endsWith(".webp") && lowerPath.contains("sticker"));
         if (!isStickerFile) return false;
         String lowerThread = threadName.toLowerCase(Locale.US);
         return lowerThread.contains("globalqueue")
@@ -770,27 +841,26 @@ public final class ChatUxHooks {
                 || lowerThread.contains("clean");
     }
 
+    private static ImageReceiverAccess getImageReceiverAccess(Class<?> cls) {
+        return IR_ACCESS_CACHE.computeIfAbsent(cls, ImageReceiverAccess::new);
+    }
+
     private static float[] readImageReceiverBounds(Object img) {
         try {
-            Method getX = ReflectHelper.findMethodExactIfExists(img.getClass(), "getImageX");
-            Method getY = ReflectHelper.findMethodExactIfExists(img.getClass(), "getImageY");
-            Method getW = ReflectHelper.findMethodExactIfExists(img.getClass(), "getImageWidth");
-            Method getH = ReflectHelper.findMethodExactIfExists(img.getClass(), "getImageHeight");
-            if (getX != null && getY != null && getW != null && getH != null) {
+            ImageReceiverAccess acc = getImageReceiverAccess(img.getClass());
+            if (acc.getX != null && acc.getY != null && acc.getW != null && acc.getH != null) {
                 return new float[]{
-                        (float) getX.invoke(img),
-                        (float) getY.invoke(img),
-                        (float) getW.invoke(img),
-                        (float) getH.invoke(img)
+                        (float) acc.getX.invoke(img),
+                        (float) acc.getY.invoke(img),
+                        (float) acc.getW.invoke(img),
+                        (float) acc.getH.invoke(img)
                 };
             }
-            Field fx = MappedReflect.resolveField(img.getClass(), "ImageReceiver", "imageX");
-            Field fy = MappedReflect.resolveField(img.getClass(), "ImageReceiver", "imageY");
-            Field fw = MappedReflect.resolveField(img.getClass(), "ImageReceiver", "imageW");
-            Field fh = MappedReflect.resolveField(img.getClass(), "ImageReceiver", "imageH");
-            if (fx != null && fy != null && fw != null && fh != null
-                    && fx.getType() == float.class && fw.getType() == float.class) {
-                return new float[]{fx.getFloat(img), fy.getFloat(img), fw.getFloat(img), fh.getFloat(img)};
+            if (acc.fx != null) {
+                return new float[]{
+                        acc.fx.getFloat(img), acc.fy.getFloat(img),
+                        acc.fw.getFloat(img), acc.fh.getFloat(img)
+                };
             }
         } catch (Throwable ignored) {}
         return null;
@@ -798,22 +868,16 @@ public final class ChatUxHooks {
 
     private static void writeImageReceiverBounds(Object img, float x, float y, float w, float h) {
         try {
-            Method setCoords = ReflectHelper.findMethodExactIfExists(
-                    img.getClass(), "setImageCoords", float.class, float.class, float.class, float.class);
-            if (setCoords != null) {
-                setCoords.invoke(img, x, y, w, h);
+            ImageReceiverAccess acc = getImageReceiverAccess(img.getClass());
+            if (acc.setCoords != null) {
+                acc.setCoords.invoke(img, x, y, w, h);
                 return;
             }
-            Field fx = MappedReflect.resolveField(img.getClass(), "ImageReceiver", "imageX");
-            Field fy = MappedReflect.resolveField(img.getClass(), "ImageReceiver", "imageY");
-            Field fw = MappedReflect.resolveField(img.getClass(), "ImageReceiver", "imageW");
-            Field fh = MappedReflect.resolveField(img.getClass(), "ImageReceiver", "imageH");
-            if (fx != null && fy != null && fw != null && fh != null
-                    && fx.getType() == float.class && fw.getType() == float.class) {
-                fx.setFloat(img, x);
-                fy.setFloat(img, y);
-                fw.setFloat(img, w);
-                fh.setFloat(img, h);
+            if (acc.fx != null) {
+                acc.fx.setFloat(img, x);
+                acc.fy.setFloat(img, y);
+                acc.fw.setFloat(img, w);
+                acc.fh.setFloat(img, h);
             }
         } catch (Throwable ignored) {}
     }
@@ -823,30 +887,54 @@ public final class ChatUxHooks {
         Object msgObj = MappedReflect.getObject(cell, "ChatMessageCell", "currentMessageObject");
         if (msgObj != null) return msgObj;
         try {
-            String mapped = Obfuscate.getMethodName("ChatMessageCell", "getMessageObject");
-            for (String n : new String[]{mapped, "getMessageObject"}) {
-                if (n == null || n.isEmpty()) continue;
-                Method m = ReflectHelper.findMethodExactIfExists(cell.getClass(), n);
-                if (m != null && !Modifier.isStatic(m.getModifiers())) {
-                    Object res = m.invoke(cell);
-                    if (res != null) return res;
+            Class<?> cls = cell.getClass();
+            Method m = CELL_GET_MSG_OBJ_CACHE.get(cls);
+            if (m == null && CELL_GET_MSG_OBJ_SCANNED.add(cls)) {
+                String mapped = Obfuscate.getMethodName("ChatMessageCell", "getMessageObject");
+                for (String n : new String[]{mapped, "getMessageObject"}) {
+                    if (n == null || n.isEmpty()) continue;
+                    Method found = ReflectHelper.findMethodExactIfExists(cls, n);
+                    if (found != null && !Modifier.isStatic(found.getModifiers())) {
+                        CELL_GET_MSG_OBJ_CACHE.put(cls, found);
+                        m = found;
+                        break;
+                    }
                 }
+            }
+            if (m != null) {
+                return m.invoke(cell);
             }
         } catch (Throwable ignored) {}
         return null;
+    }
+
+    private static Method[] getStickerMethods(Class<?> msgCls) {
+        return MSG_STICKER_METHODS_CACHE.computeIfAbsent(msgCls, cls -> {
+            String[] names = {"isSticker", "isAnimatedSticker", "isAnimatedEmoji", "isDice"};
+            Method[] methods = new Method[names.length];
+            for (int i = 0; i < names.length; i++) {
+                String n = names[i];
+                String mapped = Obfuscate.getMethodName("MessageObject", n);
+                Method m = ReflectHelper.findMethodExactIfExists(cls, mapped);
+                if (m == null && !n.equals(mapped)) {
+                    m = ReflectHelper.findMethodExactIfExists(cls, n);
+                }
+                if (m != null && m.getReturnType() == boolean.class) {
+                    methods[i] = m;
+                }
+            }
+            return methods;
+        });
     }
 
     private static boolean isStickerOrAnimatedEmojiCell(Object cell) {
         Object msgObj = readCellMessageObject(cell);
         if (msgObj == null) return false;
         try {
-            for (String name : new String[]{"isSticker", "isAnimatedSticker", "isAnimatedEmoji"}) {
-                String mapped = Obfuscate.getMethodName("MessageObject", name);
-                Method m = ReflectHelper.findMethodExactIfExists(msgObj.getClass(), mapped);
-                if (m == null && !name.equals(mapped)) {
-                    m = ReflectHelper.findMethodExactIfExists(msgObj.getClass(), name);
-                }
-                if (m != null && m.getReturnType() == boolean.class && Boolean.TRUE.equals(m.invoke(msgObj))) {
+            Method[] methods = getStickerMethods(msgObj.getClass());
+            for (int i = 0; i < 3; i++) {
+                Method m = methods[i];
+                if (m != null && Boolean.TRUE.equals(m.invoke(msgObj))) {
                     return true;
                 }
             }
@@ -859,23 +947,14 @@ public final class ChatUxHooks {
     private static boolean isPureStickerMessage(Object msgObj) {
         if (msgObj == null) return false;
         try {
-            for (String exclude : new String[]{"isAnimatedEmoji", "isDice"}) {
-                String mapped = Obfuscate.getMethodName("MessageObject", exclude);
-                Method m = ReflectHelper.findMethodExactIfExists(msgObj.getClass(), mapped);
-                if (m == null && !exclude.equals(mapped)) {
-                    m = ReflectHelper.findMethodExactIfExists(msgObj.getClass(), exclude);
-                }
-                if (m != null && m.getReturnType() == boolean.class && Boolean.TRUE.equals(m.invoke(msgObj))) {
-                    return false;
-                }
+            Method[] methods = getStickerMethods(msgObj.getClass());
+            if ((methods[2] != null && Boolean.TRUE.equals(methods[2].invoke(msgObj)))
+                    || (methods[3] != null && Boolean.TRUE.equals(methods[3].invoke(msgObj)))) {
+                return false;
             }
-            for (String include : new String[]{"isSticker", "isAnimatedSticker"}) {
-                String mapped = Obfuscate.getMethodName("MessageObject", include);
-                Method m = ReflectHelper.findMethodExactIfExists(msgObj.getClass(), mapped);
-                if (m == null && !include.equals(mapped)) {
-                    m = ReflectHelper.findMethodExactIfExists(msgObj.getClass(), include);
-                }
-                if (m != null && m.getReturnType() == boolean.class && Boolean.TRUE.equals(m.invoke(msgObj))) {
+            for (int i = 0; i < 2; i++) {
+                Method m = methods[i];
+                if (m != null && Boolean.TRUE.equals(m.invoke(msgObj))) {
                     return true;
                 }
             }
@@ -897,7 +976,7 @@ public final class ChatUxHooks {
             Object attrs = MappedReflect.getObject(doc, "TLRPC$Document", "attributes");
             if (attrs instanceof List<?>) {
                 for (Object a : (List<?>) attrs) {
-                    if (a != null && a.getClass().getSimpleName().contains("Sticker")) {
+                    if (ClassLoad.isTlInstance(a, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_STICKER, "TL_documentAttributeSticker")) {
                         return true;
                     }
                 }
@@ -905,6 +984,41 @@ public final class ChatUxHooks {
             return "image/webp".equals(mime) || "application/x-tgsticker".equals(mime);
         }
         return false;
+    }
+
+    /** Exempts the next outgoing native auto-forward to {@code targetDialogId} from default sender-stripping. */
+    public static void markPreserveSenderForward(int account, long targetDialogId) {
+        if (targetDialogId == 0L) return;
+        PRESERVE_SENDER_FORWARDS.put(account + ":" + targetDialogId, System.currentTimeMillis());
+    }
+
+    private static boolean consumePreserveSenderForward(int account, long targetDialogId) {
+        if (targetDialogId == 0L || PRESERVE_SENDER_FORWARDS.isEmpty()) return false;
+        long now = System.currentTimeMillis();
+        synchronized (PRESERVE_SENDER_FORWARDS) {
+            Iterator<Map.Entry<String, Long>> it = PRESERVE_SENDER_FORWARDS.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<String, Long> e = it.next();
+                if (e.getValue() == null || (now - e.getValue()) > PRESERVE_SENDER_TTL_MS) {
+                    it.remove();
+                }
+            }
+            return PRESERVE_SENDER_FORWARDS.remove(account + ":" + targetDialogId) != null;
+        }
+    }
+
+    private static long resolveInputPeerDialogId(int account, Object toPeer) {
+        if (toPeer == null) return 0L;
+        long uid = MappedReflect.getLong(toPeer, "TLRPC$InputPeer", "user_id", 0L);
+        if (uid > 0L) return uid;
+        long cid = MappedReflect.getLong(toPeer, "TLRPC$InputPeer", "channel_id", 0L);
+        if (cid > 0L) return -cid;
+        long gid = MappedReflect.getLong(toPeer, "TLRPC$InputPeer", "chat_id", 0L);
+        if (gid > 0L) return -gid;
+        if (!ClientManager.isTgnetObfuscated() && toPeer.getClass().getSimpleName().contains("Self")) {
+            return UserConfig.getInstance(account).getClientUserId();
+        }
+        return 0L;
     }
 
     private static void hookDefaultHideSenderForward() {
@@ -916,13 +1030,17 @@ public final class ChatUxHooks {
                 return;
             }
             try {
-                // Keep sender name when forwarding to Saved Messages (InputPeerSelf or own user_id)
-                Object toPeer = MappedReflect.getObject(req, "TL_messages_forwardMessages", "to_peer");
-                if (toPeer != null && (toPeer.getClass().getSimpleName().contains("Self")
+                // Keep sender name when forwarding to Saved Messages or when Auto-Forward explicitly preserves sender
+                Object toPeer = MappedReflect.getObject(req, "TLRPC$TL_messages_forwardMessages", "to_peer");
+                if (toPeer != null && ((!ClientManager.isTgnetObfuscated() && toPeer.getClass().getSimpleName().contains("Self"))
                         || isSelfInputPeer(ctx.account, toPeer))) {
                     return;
                 }
-                MappedReflect.setBoolean(req, "TL_messages_forwardMessages", "drop_author", true);
+                long targetDid = resolveInputPeerDialogId(ctx.account, toPeer);
+                if (targetDid != 0L && consumePreserveSenderForward(ctx.account, targetDid)) {
+                    return;
+                }
+                MappedReflect.setBoolean(req, "TLRPC$TL_messages_forwardMessages", "drop_author", true);
             } catch (Throwable ignored) {}
         });
     }
@@ -1081,6 +1199,7 @@ public final class ChatUxHooks {
                             if (param.args == null || param.args.length < 2 || param.args[1] == null) return;
                             if (param.getResult() == null || param.getThrowable() != null) {
                                 lastCropFailureAtMs = System.currentTimeMillis();
+                                lastFailedCropPath = activePhotoEntryPath;
                                 MainThread.post(() -> {
                                     Context ctx = Utils.getCurrentActivity();
                                     if (ctx != null) {
@@ -1091,6 +1210,7 @@ public final class ChatUxHooks {
                                 });
                             } else {
                                 lastCropFailureAtMs = 0L;
+                                lastFailedCropPath = null;
                             }
                         }
                     });
@@ -1102,15 +1222,28 @@ public final class ChatUxHooks {
                             if (!cfg.enabled || !cfg.guardPhotoCropAndCaptions) return;
                             if (param.args == null || param.args.length < 1 || param.args[0] == null) return;
                             Object entry = param.args[0];
+                            activePhotoEntryPath = readPhotoEntryPath(entry);
                             int id = readPhotoEntryKey(entry);
                             if (id == 0) return;
                             Object cap = readPhotoEntryCaption(entry);
                             if (cap instanceof CharSequence && ((CharSequence) cap).length() > 0) {
                                 SAVED_PHOTO_CAPTIONS.put(id, (CharSequence) cap);
+                                lastCaptionPhotoKey = id;
+                                lastCaptionWasNonEmpty = true;
                             } else {
-                                CharSequence saved = SAVED_PHOTO_CAPTIONS.get(id);
-                                if (saved != null && saved.length() > 0) {
-                                    writePhotoEntryCaption(entry, saved);
+                                // Only restore on entry switch; clearing caption on the active photo removes the backup
+                                if (id == lastCaptionPhotoKey && lastCaptionWasNonEmpty) {
+                                    SAVED_PHOTO_CAPTIONS.remove(id);
+                                    lastCaptionWasNonEmpty = false;
+                                } else {
+                                    CharSequence saved = SAVED_PHOTO_CAPTIONS.get(id);
+                                    if (saved != null && saved.length() > 0) {
+                                        writePhotoEntryCaption(entry, saved);
+                                        lastCaptionWasNonEmpty = true;
+                                    } else {
+                                        lastCaptionWasNonEmpty = false;
+                                    }
+                                    lastCaptionPhotoKey = id;
                                 }
                             }
                         }
@@ -1123,18 +1256,49 @@ public final class ChatUxHooks {
         SendMessagePipeline.register("chat_ux_crop_guard", SendMessagePipeline.PRIORITY_PHOTO_CROP_GUARD, ctx -> {
             ChatUxConfig.State cfg = ChatUxConfig.load();
             if (!cfg.enabled || !cfg.guardPhotoCropAndCaptions) return;
+            String path = MappedReflect.getString(ctx.sendParams, "SendMessageParams", "path");
+            if (path != null && !path.isEmpty()) {
+                SAVED_PHOTO_CAPTIONS.remove(path.hashCode());
+            }
             if (!isRecentCropFailureActive(lastCropFailureAtMs, System.currentTimeMillis())) return;
             Object photo = MappedReflect.getObject(ctx.sendParams, "SendMessageParams", "photo");
-            String path = MappedReflect.getString(ctx.sendParams, "SendMessageParams", "path");
-            if (photo != null || (path != null && !path.isEmpty())) {
+            if (shouldBlockCropFailedSend(lastFailedCropPath, photo, path)) {
                 lastCropFailureAtMs = 0L;
+                lastFailedCropPath = null;
                 ctx.cancel();
             }
         });
     }
 
+    static boolean shouldBlockCropFailedSend(String failedPath, Object photo, String sendPath) {
+        if (failedPath != null && !failedPath.isEmpty()) {
+            return sendPath != null && failedPath.equals(sendPath);
+        }
+        return photo != null || isImageFilePath(sendPath);
+    }
+
+    private static boolean isImageFilePath(String path) {
+        if (path == null || path.isEmpty()) return false;
+        String lower = path.toLowerCase(Locale.US);
+        return lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+                || lower.endsWith(".png") || lower.endsWith(".webp")
+                || lower.endsWith(".heic") || lower.endsWith(".heif");
+    }
+
     static boolean isRecentCropFailureActive(long failedAtMs, long nowMs) {
         return failedAtMs > 0L && nowMs >= failedAtMs && (nowMs - failedAtMs) <= CROP_FAILURE_GUARD_TTL_MS;
+    }
+
+    private static String readPhotoEntryPath(Object entry) {
+        try {
+            Field pf = ReflectHelper.findFieldIfExists(entry.getClass(), "path");
+            if (pf != null && pf.getType() == String.class) {
+                pf.setAccessible(true);
+                Object p = pf.get(entry);
+                if (p instanceof String && !((String) p).isEmpty()) return (String) p;
+            }
+        } catch (Throwable ignored) {}
+        return null;
     }
 
     private static int readPhotoEntryKey(Object entry) {
@@ -1145,12 +1309,8 @@ public final class ChatUxHooks {
                 int id = f.getInt(entry);
                 if (id != 0) return id;
             }
-            Field pf = ReflectHelper.findFieldIfExists(entry.getClass(), "path");
-            if (pf != null && pf.getType() == String.class) {
-                pf.setAccessible(true);
-                Object p = pf.get(entry);
-                if (p instanceof String && !((String) p).isEmpty()) return p.hashCode();
-            }
+            String p = readPhotoEntryPath(entry);
+            if (p != null) return p.hashCode();
         } catch (Throwable ignored) {}
         return 0;
     }
@@ -1169,11 +1329,36 @@ public final class ChatUxHooks {
     private static void writePhotoEntryCaption(Object entry, CharSequence caption) {
         try {
             Field f = ReflectHelper.findFieldIfExists(entry.getClass(), "caption");
-            if (f != null && f.getType().isAssignableFrom(CharSequence.class)) {
-                f.setAccessible(true);
-                f.set(entry, caption);
+            if (f != null) {
+                Class<?> t = f.getType();
+                if (t.isAssignableFrom(CharSequence.class)) {
+                    f.setAccessible(true);
+                    f.set(entry, caption);
+                } else if (t == String.class) {
+                    f.setAccessible(true);
+                    f.set(entry, caption != null ? caption.toString() : null);
+                }
             }
         } catch (Throwable ignored) {}
+    }
+
+    private static String resolveUserStatusLabel(Object statusObj) {
+        if (statusObj == null) return "";
+        if (ClassLoad.isTlInstance(statusObj, ClassNames.TL_USER_STATUS_ONLINE, "TL_userStatusOnline")) {
+            return "Online";
+        }
+        if (ClassLoad.isTlInstance(statusObj, ClassNames.TL_USER_STATUS_OFFLINE, "TL_userStatusOffline")) {
+            return "Offline";
+        }
+        if (ClientManager.isTgnetObfuscated()) {
+            return "";
+        }
+        String simple = statusObj.getClass().getSimpleName();
+        if (simple.contains("Recently")) return "Recently";
+        if (simple.contains("LastWeek")) return "LastWeek";
+        if (simple.contains("LastMonth")) return "LastMonth";
+        if (simple.contains("Empty")) return "Empty";
+        return "";
     }
 
     private static void hookSpecialContactsTracker() {
@@ -1208,7 +1393,7 @@ public final class ChatUxHooks {
                         String username = MappedReflect.getString(user, "TLRPC$User", "username");
                         if (username == null) username = "";
                         Object statusObj = MappedReflect.getObject(user, "TLRPC$User", "status");
-                        String statusLabel = statusObj != null ? statusObj.getClass().getSimpleName() : "";
+                        String statusLabel = resolveUserStatusLabel(statusObj);
                         SpecialContactsStore.recordSnapshotIfChanged(
                                 uid, name, username, statusLabel, System.currentTimeMillis());
                     }

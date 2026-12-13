@@ -15,7 +15,9 @@ import java.util.List;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 public class MessageFilterExtensionsTest {
@@ -316,6 +318,7 @@ public class MessageFilterExtensionsTest {
         FakePeerReaction r2 = new FakePeerReaction(888L);
         FakeReactions reactions = new FakeReactions();
         reactions.recent_reactions.addAll(Arrays.asList(r1, r2));
+        List<FakePeerReaction> origListRef = reactions.recent_reactions;
 
         FakeTlMessage owner = new FakeTlMessage();
         owner.reactions = reactions;
@@ -325,10 +328,13 @@ public class MessageFilterExtensionsTest {
         MessageFilterExtensions.ReactionsMaskBackup backup =
                 MessageFilterExtensions.applyScopedReactionsMask(msg, st);
         assertNotNull(backup);
+        assertNotSame(origListRef, reactions.recent_reactions);
+        assertEquals(2, origListRef.size());
         assertEquals(1, reactions.recent_reactions.size());
         assertEquals(888L, reactions.recent_reactions.get(0).peer_id.user_id);
 
         backup.restore();
+        assertSame(origListRef, reactions.recent_reactions);
         assertEquals(2, reactions.recent_reactions.size());
         assertEquals(777L, reactions.recent_reactions.get(0).peer_id.user_id);
         assertEquals(888L, reactions.recent_reactions.get(1).peer_id.user_id);

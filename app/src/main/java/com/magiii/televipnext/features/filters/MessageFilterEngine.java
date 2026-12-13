@@ -292,6 +292,39 @@ public final class MessageFilterEngine {
     }
 
     /**
+     * Reusable pre-compiled rule evaluator for loops (global search pruning, Live Test Sandbox).
+     * Shares {@link #getCompiledState()} when evaluating the live global state.
+     */
+    public static final class CompiledEvaluator {
+        private final CompiledState compiled;
+
+        CompiledEvaluator(CompiledState compiled) {
+            this.compiled = compiled;
+        }
+
+        public MatchResult evaluate(MessageSnapshot snapshot) {
+            return evaluate(snapshot, false);
+        }
+
+        public MatchResult evaluate(MessageSnapshot snapshot, boolean bypassDirectSelfShadowBan) {
+            if (compiled == null || snapshot == null || !compiled.state.hasAnyActiveFilterWork()) {
+                return MatchResult.NOT_MATCHED;
+            }
+            return evaluateInternal(compiled, snapshot, bypassDirectSelfShadowBan);
+        }
+    }
+
+    public static CompiledEvaluator compile(State state) {
+        if (state == null || !state.hasAnyActiveFilterWork()) {
+            return new CompiledEvaluator(null);
+        }
+        if (state == MessageFilterConfig.getState()) {
+            return new CompiledEvaluator(getCompiledState());
+        }
+        return new CompiledEvaluator(new CompiledState(0, state));
+    }
+
+    /**
      * Returns {@code true} when {@code snap} is inside a direct 1-on-1 DM or broadcast channel
      * whose own peer is shadow-banned (no other participants share this feed).
      */

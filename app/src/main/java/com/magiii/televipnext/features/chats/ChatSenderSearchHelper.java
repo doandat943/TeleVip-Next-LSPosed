@@ -15,6 +15,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ai.context.ChatContextCollector;
@@ -34,7 +35,6 @@ import com.magiii.televipnext.telegram.virtuals.tgnet.ConnectionsManager;
 import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
-import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
 import java.text.SimpleDateFormat;
@@ -666,9 +666,9 @@ public final class ChatSenderSearchHelper {
         try {
             MessagesController mc = MessagesController.getInstance(account);
             ConnectionsManager cm = ConnectionsManager.getInstance(account);
-            Class<?> reqCls = ReflectHelper.findClassIfExists(ClassNames.TL_MESSAGES_SEARCH, Utils.classLoader);
-            Class<?> filterCls = ReflectHelper.findClassIfExists(filter.tlFilterClassName, Utils.classLoader);
-            if (mc == null || cm == null || reqCls == null || filterCls == null) {
+            Object req = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_SEARCH);
+            Object filterObj = ClassLoad.newTlInstance(filter.tlFilterClassName);
+            if (mc == null || cm == null || req == null || filterObj == null) {
                 callback.onResult(Collections.emptyList(), Translator.get(Keys.SearchMediaFailed));
                 return;
             }
@@ -679,16 +679,15 @@ public final class ChatSenderSearchHelper {
                 return;
             }
 
-            Object req = reqCls.newInstance();
-            ReflectHelper.setObjectField(req, "peer", peerInput);
-            ReflectHelper.setObjectField(req, "from_id", fromInput);
-            ReflectHelper.setObjectField(req, "filter", filterCls.newInstance());
-            ReflectHelper.setObjectField(req, "q", "");
-            ReflectHelper.setIntField(req, "limit", MEDIA_PAGE_SIZE);
-            ReflectHelper.setIntField(req, "offset_id", offsetId);
-            ReflectHelper.setIntField(req, "flags", computeSearchFlags(topicId));
+            MappedReflect.setObject(req, "TLRPC$TL_messages_search", "peer", peerInput);
+            MappedReflect.setObject(req, "TLRPC$TL_messages_search", "from_id", fromInput);
+            MappedReflect.setObject(req, "TLRPC$TL_messages_search", "filter", filterObj);
+            MappedReflect.setObject(req, "TLRPC$TL_messages_search", "q", "");
+            MappedReflect.setInt(req, "TLRPC$TL_messages_search", "limit", MEDIA_PAGE_SIZE);
+            MappedReflect.setInt(req, "TLRPC$TL_messages_search", "offset_id", offsetId);
+            MappedReflect.setInt(req, "TLRPC$TL_messages_search", "flags", computeSearchFlags(topicId));
             if (topicId > 0L) {
-                ReflectHelper.setIntField(req, "top_msg_id", (int) topicId);
+                MappedReflect.setInt(req, "TLRPC$TL_messages_search", "top_msg_id", (int) topicId);
             }
 
             cm.sendRequest(req, RequestDelegate.run((res, err) -> {

@@ -98,7 +98,13 @@ public final class LocalFolderOrder {
             });
         }
 
-        Method onDestroy = ReflectHelper.findMethodExactIfExists(filtersSetupCls, "onFragmentDestroy");
+        String onDestroyName = Obfuscate.getMethodName("BaseFragment", "onFragmentDestroy");
+        Method onDestroy = onDestroyName != null
+                ? ReflectHelper.findMethodInHierarchy(filtersSetupCls, onDestroyName)
+                : null;
+        if (onDestroy == null && !"onFragmentDestroy".equals(onDestroyName)) {
+            onDestroy = ReflectHelper.findMethodInHierarchy(filtersSetupCls, "onFragmentDestroy");
+        }
         if (onDestroy != null) {
             HMethod.hookMethod(onDestroy, new BaseMethodHook() {
                 @Override
@@ -111,7 +117,8 @@ public final class LocalFolderOrder {
         Class<?> baseFragCls = ClassLoad.getClass(
                 ClassNames.BASE_FRAGMENT, Utils.classLoader, false);
         Method onPause = baseFragCls != null
-                ? ReflectHelper.findMethodExactIfExists(baseFragCls, "onPause")
+                ? findMethodWithFallback(
+                        baseFragCls, Obfuscate.getMethodName("BaseFragment", "onPause"), "onPause")
                 : null;
         if (onPause != null) {
             HMethod.hookMethod(onPause, new BaseMethodHook() {
@@ -130,7 +137,11 @@ public final class LocalFolderOrder {
                 ClassNames.FILTER_TABS_VIEW, Utils.classLoader, false);
         if (filterTabsCls == null) return;
 
-        Method setIsEditing = ReflectHelper.findMethodExactIfExists(filterTabsCls, "setIsEditing", boolean.class);
+        Method setIsEditing = findMethodWithFallback(
+                filterTabsCls,
+                Obfuscate.getMethodName("FilterTabsView", "setIsEditing"),
+                "setIsEditing",
+                boolean.class);
         if (setIsEditing == null) return;
 
         HMethod.hookMethod(setIsEditing, new BaseMethodHook() {

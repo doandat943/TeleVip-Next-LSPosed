@@ -3,11 +3,11 @@ package com.magiii.televipnext.features.chats.pinned;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
-import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -97,13 +97,13 @@ final class LocalPinnedChatsRpc {
 
             // 2. Reorder pinned dialogs RPC (folder_id == 0)
             if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_REORDER_PINNED_DIALOGS, "TL_messages_reorderPinnedDialogs")) {
-                if (LocalPinnedChatsReflect.getIntFieldSafe(req, "folder_id") != 0) return;
+                if (MappedReflect.getInt(req, "TLRPC$TL_messages_reorderPinnedDialogs", "folder_id", 0) != 0) return;
                 if (Boolean.TRUE.equals(LocalPinnedChats.SUPPRESS_REORDER_PIN_RPC.get())) {
                     param.setResult(0);
                     invokeDelegateWithBoolTrue(origDelegate);
                     return;
                 }
-                Object orderObj = ReflectHelper.getObjectField(req, "order");
+                Object orderObj = MappedReflect.getObject(req, "TLRPC$TL_messages_reorderPinnedDialogs", "order");
                 if (orderObj instanceof List<?>) {
                     int limit = LocalPinnedChatsReflect.getRealServerPinLimit(account);
                     LocalPinnedChats.trimListToLimit((List<?>) orderObj, limit);
@@ -113,7 +113,7 @@ final class LocalPinnedChatsRpc {
 
             // 3. Get pinned dialogs RPC (folder_id == 0)
             if (cachedGetPinnedClass != null && cachedGetPinnedClass.isInstance(req) && origDelegate != null) {
-                if (LocalPinnedChatsReflect.getIntFieldSafe(req, "folder_id") == 0) {
+                if (MappedReflect.getInt(req, "TLRPC$TL_messages_getPinnedDialogs", "folder_id", 0) == 0) {
                     Object wrapped = wrapGetPinnedDelegate(origDelegate, account);
                     if (wrapped != null) param.args[1] = wrapped;
                 }
@@ -122,24 +122,27 @@ final class LocalPinnedChatsRpc {
 
             // 4. Get dialogs RPC (folder_id == 0)
             if (cachedGetDialogsClass != null && cachedGetDialogsClass.isInstance(req) && origDelegate != null) {
-                if (LocalPinnedChatsReflect.getIntFieldSafe(req, "folder_id") == 0) {
+                if (MappedReflect.getInt(req, "TLRPC$TL_messages_getDialogs", "folder_id", 0) == 0) {
                     Object wrapped = wrapGetDialogsDelegate(origDelegate, account);
                     if (wrapped != null) param.args[1] = wrapped;
                 }
                 return;
             }
 
-            // 5. Leave channel / delete history cleanup
+            // 5. Leave channel / delete history cleanup (preserve pin on just_clear Clear History)
             if (cachedLeaveChannelClass != null && cachedLeaveChannelClass.isInstance(req)) {
-                Object channelObj = ReflectHelper.getObjectField(req, "channel");
-                long chId = LocalPinnedChatsReflect.getLongFieldSafe(channelObj, "channel_id");
+                Object channelObj = MappedReflect.getObject(req, "TLRPC$TL_channels_leaveChannel", "channel");
+                long chId = MappedReflect.getLong(channelObj, "TLRPC$InputChannel", "channel_id", 0L);
                 if (chId > 0L) LocalPinnedChats.removeLocalExtraPin(account, -chId);
                 return;
             }
 
             if (cachedDeleteHistoryClass != null && cachedDeleteHistoryClass.isInstance(req)) {
-                Object peerObj = ReflectHelper.getObjectField(req, "peer");
-                long did = LocalPinnedChatsReflect.extractPeerDialogId(peerObj);
+                if (MappedReflect.getBoolean(req, "TLRPC$TL_messages_deleteHistory", "just_clear", false)) {
+                    return;
+                }
+                Object peerObj = MappedReflect.getObject(req, "TLRPC$TL_messages_deleteHistory", "peer");
+                long did = LocalPinnedChatsReflect.extractInputPeerDialogId(peerObj);
                 if (did != 0L) LocalPinnedChats.removeLocalExtraPin(account, did);
             }
         } catch (Throwable t) {
@@ -152,7 +155,7 @@ final class LocalPinnedChatsRpc {
         return createDelegateProxy(origDelegate, (response, error) -> {
             if (response != null && LocalPinnedChats.isEnabled()
                     && peerDialogsCls != null && peerDialogsCls.isInstance(response)) {
-                Object dlgsObj = ReflectHelper.getObjectField(response, "dialogs");
+                Object dlgsObj = MappedReflect.getObject(response, "TLRPC$TL_messages_peerDialogs", "dialogs");
                 if (dlgsObj instanceof List<?>) {
                     List<Long> serverCloudIds = LocalPinnedChatsReflect.extractNonFolderDialogIds((List<?>) dlgsObj);
                     synchronized (LocalPinnedChats.LOCK) {

@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.i18n.Keys;
 
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -18,6 +19,18 @@ public final class LocalHiddenMessagesStore {
 
     public static final int MAX_ENTRIES = 500;
     private static final AtomicInteger VERSION = new AtomicInteger(0);
+
+    private static final class DialogIndex {
+        final State stateRef;
+        final Set<String> dialogKeys;
+
+        DialogIndex(State stateRef, Set<String> dialogKeys) {
+            this.stateRef = stateRef;
+            this.dialogKeys = dialogKeys;
+        }
+    }
+
+    private static volatile DialogIndex cachedDialogIndex;
 
     public static final class State {
         public final Set<String> keys = new LinkedHashSet<>();
@@ -48,17 +61,38 @@ public final class LocalHiddenMessagesStore {
         return !s.keys.isEmpty() && s.keys.contains(makeKey(account, dialogId, messageId));
     }
 
+    public static boolean hasHiddenInDialog(int account, long dialogId) {
+        if (dialogId == 0L) return false;
+        State s = STORE.get();
+        if (s.keys.isEmpty()) return false;
+        DialogIndex idx = cachedDialogIndex;
+        if (idx == null || idx.stateRef != s) {
+            Set<String> dKeys = new HashSet<>();
+            for (String k : s.keys) {
+                if (k == null) continue;
+                int lastColon = k.lastIndexOf(':');
+                if (lastColon > 0) {
+                    dKeys.add(k.substring(0, lastColon));
+                }
+            }
+            idx = new DialogIndex(s, dKeys);
+            cachedDialogIndex = idx;
+        }
+        return idx.dialogKeys.contains(account + ":" + dialogId);
+    }
+
     public static void hide(int account, long dialogId, int messageId) {
         if (dialogId == 0L || messageId <= 0) return;
-        State s = STORE.getCopy();
         String key = makeKey(account, dialogId, messageId);
-        s.keys.remove(key);
-        while (s.keys.size() >= MAX_ENTRIES) {
-            String first = s.keys.iterator().next();
-            s.keys.remove(first);
-        }
-        s.keys.add(key);
-        STORE.save(s);
+        STORE.update(s -> {
+            s.keys.remove(key);
+            while (s.keys.size() >= MAX_ENTRIES) {
+                String first = s.keys.iterator().next();
+                s.keys.remove(first);
+            }
+            s.keys.add(key);
+        });
+        cachedDialogIndex = null;
         VERSION.incrementAndGet();
     }
 
@@ -71,13 +105,18 @@ public final class LocalHiddenMessagesStore {
     }
 
     public static int clearAll() {
-        State cur = STORE.get();
-        int n = cur.keys.size();
-        if (n > 0) {
-            STORE.save(new State());
+        int[] cleared = {0};
+        STORE.updateIfChanged(s -> {
+            cleared[0] = s.keys.size();
+            if (cleared[0] <= 0) return false;
+            s.keys.clear();
+            return true;
+        });
+        if (cleared[0] > 0) {
+            cachedDialogIndex = null;
             VERSION.incrementAndGet();
         }
-        return n;
+        return cleared[0];
     }
 
     public static String serialize(State s) {

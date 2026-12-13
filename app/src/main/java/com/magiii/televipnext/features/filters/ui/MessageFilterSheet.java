@@ -422,14 +422,23 @@ public final class MessageFilterSheet {
             verdictTv.setVisibility(View.GONE);
             sandboxBody.addView(verdictTv, UiSheetComponents.topMarginLp(activity, 8));
 
+            final int[] cachedSandboxVersion = {-1};
+            final MessageFilterEngine.CompiledEvaluator[] cachedSandboxEvaluator = {null};
             Runnable runSandboxTest = () -> {
                 String sample = testEt.getText() != null ? testEt.getText().toString() : "";
                 if (sample.trim().isEmpty()) {
                     verdictTv.setVisibility(View.GONE);
                     return;
                 }
-                State testState = MessageFilterConfig.getMutableCopy();
-                testState.enabled = true;
+                int curVer = MessageFilterConfig.getVersion();
+                if (cachedSandboxEvaluator[0] == null || cachedSandboxVersion[0] != curVer) {
+                    State testState = MessageFilterConfig.getMutableCopy();
+                    testState.enabled = true;
+                    cachedSandboxEvaluator[0] = MessageFilterEngine.compile(testState);
+                    cachedSandboxVersion[0] = curVer;
+                }
+                MessageFilterEngine.CompiledEvaluator evaluator = cachedSandboxEvaluator[0];
+                State liveState = MessageFilterConfig.getState();
                 String urls = MessageFilterEngine.extractUrlsFromText(sample);
                 MatchResult res;
                 if (chatDialogId != 0L) {
@@ -440,7 +449,7 @@ public final class MessageFilterSheet {
                             && MessageSnapshotExtractor.isLocalBroadcastChannel(chatDialogId);
                     snap.text = sample;
                     snap.urls = urls;
-                    res = MessageFilterEngine.evaluate(testState, snap);
+                    res = evaluator.evaluate(snap);
                 } else {
                     res = MatchResult.NOT_MATCHED;
                     long[] probeIds = {-1001L, -1001L, 1001L};
@@ -452,11 +461,11 @@ public final class MessageFilterSheet {
                         snap.broadcastChannel = probeBroadcast[i];
                         snap.text = sample;
                         snap.urls = urls;
-                        res = MessageFilterEngine.evaluate(testState, snap);
+                        res = evaluator.evaluate(snap);
                     }
-                    if (!res.isMatched() && testState.rules != null) {
+                    if (!res.isMatched() && liveState != null && liveState.rules != null) {
                         Set<Long> probedTargets = new LinkedHashSet<>();
-                        for (FilterRule r : testState.rules) {
+                        for (FilterRule r : liveState.rules) {
                             if (r == null || !r.enabled) continue;
                             for (MessageFilterConfig.ChatRef chat : r.getIncludedChats()) {
                                 long tid = chat.id;
@@ -468,7 +477,7 @@ public final class MessageFilterSheet {
                                         && MessageSnapshotExtractor.isLocalBroadcastChannel(tid);
                                 snap.text = sample;
                                 snap.urls = urls;
-                                res = MessageFilterEngine.evaluate(testState, snap);
+                                res = evaluator.evaluate(snap);
                                 if (res.isMatched()) break;
                             }
                             if (res.isMatched()) break;

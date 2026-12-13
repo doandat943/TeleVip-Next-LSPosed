@@ -173,4 +173,24 @@ public class ChatUxTest {
         assertTrue(parsed.hideReactionsUnderMessages);
         assertEquals("On (6)", ChatUxConfig.formatSummaryLabel(parsed, "On", "Off"));
     }
+
+    @Test
+    public void stickerCacheAllowsGenericCacheWebpCropGuardScopesPathAndMalformedEventsSurvive() {
+        assertFalse(ChatUxHooks.shouldProtectStickerFileDelete("/data/cache/avatar_123.webp", "globalQueue"));
+        assertTrue(ChatUxHooks.shouldProtectStickerFileDelete("/data/cache/sticker_123.webp", "globalQueue"));
+
+        assertFalse(ChatUxHooks.shouldBlockCropFailedSend("/tmp/a.jpg", null, "/tmp/b.jpg"));
+        assertTrue(ChatUxHooks.shouldBlockCropFailedSend("/tmp/a.jpg", null, "/tmp/a.jpg"));
+        assertFalse(ChatUxHooks.shouldBlockCropFailedSend(null, null, "/tmp/report.pdf"));
+        assertTrue(ChatUxHooks.shouldBlockCropFailedSend(null, new Object(), "/tmp/a.jpg"));
+
+        String json = "{\"tracked\":[42],\"events\":["
+                + "{\"ts\":\"bad\",\"uid\":null,\"label\":\"X\",\"summary\":\"Name: A -> B\"}"
+                + "]}";
+        SpecialContactsStore.State recovered = SpecialContactsStore.deserialize(json);
+        assertTrue(recovered.trackedUserIds.contains(42L));
+        assertEquals(1, recovered.events.size());
+        assertEquals(0L, recovered.events.get(0).timestampMs);
+        assertEquals(0L, recovered.events.get(0).userId);
+    }
 }

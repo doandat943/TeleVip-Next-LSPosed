@@ -43,6 +43,7 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
@@ -56,7 +57,6 @@ import java.util.zip.ZipOutputStream;
 
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
-import com.magiii.televipnext.core.utils.ModuleStorage;
 /**
  * Exports cached chat history directly from Telegram's local {@code MessagesStorage} SQLite
  * database into a self-contained responsive HTML viewer + structured JSON bundle inside a
@@ -68,6 +68,7 @@ public final class ChatHistoryExporter {
     public static final int MAX_LOCAL_EXPORT_MESSAGES = 50_000;
     public static final int[] EXPORT_LIMIT_PRESETS = {100, 500, 2000, MAX_LOCAL_EXPORT_MESSAGES};
     private static final long STORAGE_QUERY_TIMEOUT_SEC = 30L;
+    private static final int SQLITE_CHUNK_SIZE = 500;
     private static final int STREAM_BUF_CHARS = 16 * 1024;
 
     public static final class ExportedMessage {
@@ -198,7 +199,7 @@ public final class ChatHistoryExporter {
 
         Toast.makeText(activity, Translator.get(Keys.ExportChatHistoryWorking), Toast.LENGTH_SHORT).show();
 
-        ModuleStorage.getStorage().post(() -> {
+        Thread exportThread = new Thread(() -> {
             try {
                 List<ExportedMessage> messages = readLocalDialogMessages(account, dialogId, topicId, maxMessages);
                 if (messages.isEmpty()) {
@@ -218,7 +219,9 @@ public final class ChatHistoryExporter {
                 Logger.e(t);
                 showExportToast(activityRef, appCtx, Translator.get(Keys.ExportChatHistoryFailed), Toast.LENGTH_SHORT);
             }
-        });
+        }, "tv-chat-export");
+        exportThread.setDaemon(true);
+        exportThread.start();
     }
 
     private static void showExportToast(
@@ -244,6 +247,21 @@ public final class ChatHistoryExporter {
                 + " ORDER BY date DESC, mid DESC LIMIT " + clampExportLimit(limit);
     }
 
+    static String buildSelectMessagesChunkSql(
+            String table, long dialogId, int beforeDate, int beforeMid, int chunkSize, boolean hasCursor) {
+        int clampedChunk = Math.max(1, clampExportLimit(chunkSize));
+        StringBuilder sql = new StringBuilder();
+        sql.append("SELECT data, mid, date, out FROM ").append(table)
+                .append(" WHERE uid = ").append(dialogId);
+        if (hasCursor) {
+            sql.append(" AND (date < ").append(beforeDate)
+                    .append(" OR (date = ").append(beforeDate)
+                    .append(" AND mid < ").append(beforeMid).append("))");
+        }
+        sql.append(" ORDER BY date DESC, mid DESC LIMIT ").append(clampedChunk);
+        return sql.toString();
+    }
+
     public static boolean matchesTopicId(
             int msgId, int replyToTopId, int replyToMsgId, boolean forumTopic, long topicId) {
         if (topicId <= 0L || msgId == topicId) return true;
@@ -264,38 +282,56 @@ public final class ChatHistoryExporter {
 
         final int targetLimit = clampExportLimit(maxMessages);
         final int scanLimit = topicId > 0L ? MAX_LOCAL_EXPORT_MESSAGES : targetLimit;
-        final Object outLock = new Object();
+        final long deadlineMs = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(STORAGE_QUERY_TIMEOUT_SEC);
+        final Set<Integer> seenMids = new HashSet<>();
         final List<ExportedMessage> out = new ArrayList<>();
-        final CountDownLatch latch = new CountDownLatch(1);
+        String[] tables = topicId > 0L
+                ? new String[]{"messages_topics", "messages_v2"}
+                : new String[]{"messages_v2", "messages_topics"};
 
-        // Always execute Telegram MessagesStorage SQLite queries on Telegram's own storageQueue
-        storageQueue.postRunnable(() -> {
-            Set<Integer> seenMids = new HashSet<>();
-            String[] tables = topicId > 0L
-                    ? new String[]{"messages_topics", "messages_v2"}
-                    : new String[]{"messages_v2", "messages_topics"};
-            try {
-                SQLiteDatabase db = ms.getDatabase();
-                if (db == null) return;
-                for (String table : tables) {
-                    synchronized (outLock) {
-                        if (out.size() >= targetLimit || (topicId <= 0L && !out.isEmpty())) {
-                            break;
-                        }
-                    }
+        for (String table : tables) {
+            boolean hasCursor = false;
+            int cursorDate = 0;
+            int cursorMid = 0;
+            int tableScanned = 0;
+            int tableCollected = 0;
+
+            while (tableCollected < targetLimit && tableScanned < scanLimit) {
+                long remainingMs = deadlineMs - System.currentTimeMillis();
+                if (remainingMs <= 0L) {
+                    Logger.w("ChatHistoryExporter: storageQueue query timed out after " + STORAGE_QUERY_TIMEOUT_SEC + "s");
+                    break;
+                }
+                final int chunkCap = Math.min(SQLITE_CHUNK_SIZE, scanLimit - tableScanned);
+                final String query = buildSelectMessagesChunkSql(
+                        table, dialogId, cursorDate, cursorMid, chunkCap, hasCursor);
+                final int[] chunkStats = new int[4]; // [rowsRead, lastDate, lastMid, addedCount]
+                final CountDownLatch latch = new CountDownLatch(1);
+                final int limitRemaining = targetLimit - tableCollected;
+
+                final List<ExportedMessage> chunkItems = new ArrayList<>();
+                final Set<Integer> seenSnapshot = Collections.unmodifiableSet(new HashSet<>(seenMids));
+
+                // Execute bounded chunks on Telegram's storageQueue so long exports don't starve DB work
+                storageQueue.postRunnable(() -> {
                     SQLiteCursor cursor = null;
+                    Set<Integer> chunkMids = new HashSet<>();
                     try {
-                        String query = buildSelectMessagesSql(table, dialogId, scanLimit);
+                        SQLiteDatabase db = ms.getDatabase();
+                        if (db == null) return;
                         cursor = db.queryFinalized(query, new Object[]{});
-                        if (cursor == null) continue;
+                        if (cursor == null) return;
                         while (cursor.next()) {
+                            chunkStats[0]++;
                             NativeByteBuffer data = null;
                             try {
                                 data = cursor.byteBufferValue(0);
                                 int mid = cursor.intValue(1);
                                 int date = cursor.intValue(2);
                                 boolean isOut = cursor.intValue(3) != 0;
-                                if (!seenMids.add(mid)) continue;
+                                chunkStats[1] = date;
+                                chunkStats[2] = mid;
+                                if (seenSnapshot.contains(mid) || !chunkMids.add(mid)) continue;
                                 if (data == null || data.nativeByteBuffer == null) continue;
                                 data.position(0);
                                 int ctor = data.readInt32(false);
@@ -323,13 +359,11 @@ public final class ChatHistoryExporter {
                                 if ((text == null || text.isEmpty()) && mediaLabel.isEmpty()) {
                                     continue;
                                 }
-                                ExportedMessage item = new ExportedMessage(
-                                        mid, senderId, senderName, date, text, mediaLabel, isOut, deleted);
-                                synchronized (outLock) {
-                                    out.add(item);
-                                    if (out.size() >= targetLimit) {
-                                        break;
-                                    }
+                                chunkItems.add(new ExportedMessage(
+                                        mid, senderId, senderName, date, text, mediaLabel, isOut, deleted));
+                                chunkStats[3]++;
+                                if (chunkStats[3] >= limitRemaining) {
+                                    break;
                                 }
                             } catch (Throwable ignored) {
                             } finally {
@@ -338,33 +372,51 @@ public final class ChatHistoryExporter {
                                 }
                             }
                         }
-                    } catch (Throwable ignored) {
+                    } catch (Throwable t) {
+                        Logger.e(t);
                     } finally {
                         if (cursor != null) {
                             try { cursor.dispose(); } catch (Throwable ignored) {}
                         }
+                        latch.countDown();
+                    }
+                });
+
+                try {
+                    if (!latch.await(remainingMs, TimeUnit.MILLISECONDS)) {
+                        Logger.w("ChatHistoryExporter: storageQueue chunk timed out after " + STORAGE_QUERY_TIMEOUT_SEC + "s");
+                        break;
+                    }
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+
+                for (ExportedMessage m : chunkItems) {
+                    if (seenMids.add(m.id)) {
+                        out.add(m);
+                        tableCollected++;
                     }
                 }
-            } catch (Throwable t) {
-                Logger.e(t);
-            } finally {
-                latch.countDown();
+                tableScanned += chunkStats[0];
+                if (chunkStats[0] < chunkCap) {
+                    break;
+                }
+                hasCursor = true;
+                cursorDate = chunkStats[1];
+                cursorMid = chunkStats[2];
             }
-        });
+        }
 
-        try {
-            if (!latch.await(STORAGE_QUERY_TIMEOUT_SEC, TimeUnit.SECONDS)) {
-                Logger.w("ChatHistoryExporter: storageQueue query timed out after " + STORAGE_QUERY_TIMEOUT_SEC + "s");
-            }
-        } catch (InterruptedException ie) {
-            Thread.currentThread().interrupt();
-        }
-        List<ExportedMessage> result;
-        synchronized (outLock) {
-            result = new ArrayList<>(out);
-        }
-        // Reverse DESC latest-N rows into chronological (oldest -> newest) order
-        Collections.reverse(result);
+        // Keep the latest targetLimit messages across merged tables, then sort oldest -> newest
+        out.sort((a, b) -> {
+            int c = Integer.compare(b.dateSec, a.dateSec);
+            return c != 0 ? c : Integer.compare(b.id, a.id);
+        });
+        List<ExportedMessage> result = out.size() > targetLimit
+                ? new ArrayList<>(out.subList(0, targetLimit))
+                : out;
+        result.sort(Comparator.comparingInt((ExportedMessage m) -> m.dateSec).thenComparingInt(m -> m.id));
         return result;
     }
 

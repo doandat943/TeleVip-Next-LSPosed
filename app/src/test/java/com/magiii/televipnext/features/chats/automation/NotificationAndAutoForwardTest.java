@@ -10,6 +10,7 @@ import java.util.List;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class NotificationAndAutoForwardTest {
@@ -172,5 +173,28 @@ public class NotificationAndAutoForwardTest {
         } finally {
             AutoForwardHooks.clearProcessedKeysForTest();
         }
+    }
+
+    @Test
+    public void notificationGuardDistinguishesForumTopicsFromRepliesAndAutoForwardFingerprintsMedia() {
+        NotificationGuardHooks.ReplyAndTopic plainTopicMsg =
+                NotificationGuardHooks.resolveReplyAndTopic(true, true, 55, 0);
+        assertFalse(plainTopicMsg.isReply);
+        assertEquals(55L, plainTopicMsg.topicId);
+
+        NotificationGuardHooks.ReplyAndTopic replyInTopic =
+                NotificationGuardHooks.resolveReplyAndTopic(true, true, 88, 55);
+        assertTrue(replyInTopic.isReply);
+        assertEquals(55L, replyInTopic.topicId);
+
+        NotificationGuardHooks.ReplyAndTopic normalReply =
+                NotificationGuardHooks.resolveReplyAndTopic(true, false, 88, 0);
+        assertTrue(normalReply.isReply);
+        assertEquals(0L, normalReply.topicId);
+
+        assertNull(AutoForwardHooks.buildCopyFingerprintKey(0, 123L, "  ", null));
+        String mediaFp = AutoForwardHooks.buildCopyFingerprintKey(0, 123L, "", "photo:999");
+        assertNotNull(mediaFp);
+        assertTrue(mediaFp.endsWith(":photo:999"));
     }
 }

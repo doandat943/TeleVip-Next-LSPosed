@@ -155,16 +155,36 @@ public final class SpecialContactsStore {
 
     public static String recordSnapshotIfChanged(
             long userId, String displayName, String username, String statusLabel, long nowMs) {
-        if (userId <= 0L || !isTracked(userId)) return "";
+        if (userId <= 0L) return "";
+        String normName = displayName != null ? displayName.trim() : "";
+        String normUser = username != null ? username.trim() : "";
+        String normStatus = statusLabel != null ? statusLabel.trim() : "";
+
+        State cur = STORE.get();
+        if (!cur.trackedUserIds.contains(userId)) return "";
+        Snapshot existingPrev = cur.lastSnapshots.get(userId);
+        if (existingPrev != null
+                && normName.equals(existingPrev.name != null ? existingPrev.name : "")
+                && normUser.equals(existingPrev.username != null ? existingPrev.username : "")
+                && normStatus.equals(existingPrev.status != null ? existingPrev.status : "")) {
+            return "";
+        }
+
         Snapshot next = new Snapshot();
-        next.name = displayName != null ? displayName.trim() : "";
-        next.username = username != null ? username.trim() : "";
-        next.status = statusLabel != null ? statusLabel.trim() : "";
+        next.name = normName;
+        next.username = normUser;
+        next.status = normStatus;
 
         final String[] recorded = {""};
-        STORE.update(s -> {
-            if (!s.trackedUserIds.contains(userId)) return;
+        STORE.updateIfChanged(s -> {
+            if (!s.trackedUserIds.contains(userId)) return false;
             Snapshot prev = s.lastSnapshots.get(userId);
+            if (prev != null
+                    && normName.equals(prev.name != null ? prev.name : "")
+                    && normUser.equals(prev.username != null ? prev.username : "")
+                    && normStatus.equals(prev.status != null ? prev.status : "")) {
+                return false;
+            }
             String diff = diffSnapshots(prev, next);
             s.lastSnapshots.put(userId, next);
             if (!diff.isEmpty()) {
@@ -175,6 +195,7 @@ public final class SpecialContactsStore {
                     s.events.remove(s.events.size() - 1);
                 }
             }
+            return true;
         });
         return recorded[0];
     }
@@ -245,8 +266,8 @@ public final class SpecialContactsStore {
             for (JsonElement el : root.getAsJsonArray("events")) {
                 if (!el.isJsonObject()) continue;
                 JsonObject eo = el.getAsJsonObject();
-                long ts = eo.has("ts") ? eo.get("ts").getAsLong() : 0L;
-                long uid = eo.has("uid") ? eo.get("uid").getAsLong() : 0L;
+                long ts = JsonConfigStore.optLong(eo, "ts", 0L);
+                long uid = JsonConfigStore.optLong(eo, "uid", 0L);
                 String lbl = JsonConfigStore.optString(eo, "label", "");
                 String sum = JsonConfigStore.optString(eo, "summary", "");
                 if (!sum.isEmpty()) {

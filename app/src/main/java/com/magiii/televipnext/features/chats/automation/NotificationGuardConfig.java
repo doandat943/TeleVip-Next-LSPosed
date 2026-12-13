@@ -10,7 +10,7 @@ import com.magiii.televipnext.core.i18n.Keys;
  * <ul>
  *     <li>Silence notifications from non-contacts (preserving contacts, bots, Saved Messages, and Telegram service codes)</li>
  *     <li>Ignore mentions &amp; replies in muted groups and channels</li>
- *     <li>Quick Do Not Disturb (DND) toggle in chat list menu (ephemeral session state, never backed up)</li>
+ *     <li>Quick Do Not Disturb (DND) toggle in Notification Guard &amp; Main Menu Hub (ephemeral session state, never backed up)</li>
  * </ul>
  */
 public final class NotificationGuardConfig {
@@ -118,8 +118,8 @@ public final class NotificationGuardConfig {
     }
 
     /**
-     * Pure-Java decision: returns {@code true} if a private DM notification should be forced silent
-     * because the sender is outside the user's contacts (preserving contacts, bots, self, and 777000).
+     * Pure-Java decision: returns {@code true} if a private DM notification should be suppressed
+     * because the sender is outside the user's contacts (preserving contacts, bots, support, self, and 777000).
      */
     public static boolean shouldSilenceNonContact(
             State cfg, long dialogId, long selfId, boolean isContact, boolean isBot, boolean isSupport) {

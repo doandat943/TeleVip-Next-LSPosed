@@ -88,26 +88,29 @@ public final class MessageFilterExtensions {
         }
     }
 
-    /** Reversible scoped backup for {@code TLRPC$MessageReactions.recent_reactions}. */
+    /** Reversible scoped backup for {@code TLRPC$MessageReactions.recent_reactions} via non-destructive reference swap. */
     static final class ReactionsMaskBackup {
-        final List<Object> recentList;
-        final List<Object> originalItems;
+        final Object reactionsObj;
+        final Field recentField;
+        final Object originalRecent;
         private boolean restored = false;
 
-        ReactionsMaskBackup(List<Object> recentList, List<Object> originalItems) {
-            this.recentList = recentList;
-            this.originalItems = originalItems;
+        ReactionsMaskBackup(Object reactionsObj, Field recentField, Object originalRecent) {
+            this.reactionsObj = reactionsObj;
+            this.recentField = recentField;
+            this.originalRecent = originalRecent;
         }
 
         void restore() {
             if (restored) return;
             restored = true;
             try {
-                recentList.clear();
-                recentList.addAll(originalItems);
+                if (reactionsObj != null && recentField != null) {
+                    recentField.set(reactionsObj, originalRecent);
+                }
             } catch (Throwable ignored) {
             } finally {
-                ACTIVE_MASKED_REACTIONS.get().remove(recentList);
+                ACTIVE_MASKED_REACTIONS.get().remove(reactionsObj);
             }
         }
     }
@@ -432,7 +435,13 @@ public final class MessageFilterExtensions {
             if (owner == null) return null;
             Object reactions = MappedReflect.getObject(owner, "TLRPC$Message", "reactions");
             if (reactions == null) return null;
-            Object recentObj = MappedReflect.getObject(reactions, "TLRPC$MessageReactions", "recent_reactions");
+            Field recentField = MappedReflect.resolveField(
+                    reactions.getClass(), "TLRPC$MessageReactions", "recent_reactions");
+            if (recentField == null || Modifier.isStatic(recentField.getModifiers())
+                    || Modifier.isFinal(recentField.getModifiers())) {
+                return null;
+            }
+            Object recentObj = recentField.get(reactions);
             if (!(recentObj instanceof List)) return null;
             List<Object> recent = (List<Object>) recentObj;
             if (recent.isEmpty()) return null;
@@ -450,21 +459,25 @@ public final class MessageFilterExtensions {
             if (!hasBlocked) return null;
 
             Set<Object> activeSet = ACTIVE_MASKED_REACTIONS.get();
-            if (!activeSet.add(recent)) {
+            if (!activeSet.add(reactions)) {
                 return null;
             }
 
-            List<Object> original = new ArrayList<>(recent);
-            ReactionsMaskBackup backup = new ReactionsMaskBackup(recent, original);
+            ReactionsMaskBackup backup = new ReactionsMaskBackup(reactions, recentField, recentObj);
             try {
-                for (Iterator<Object> it = recent.iterator(); it.hasNext(); ) {
-                    Object peerReaction = it.next();
-                    if (peerReaction == null) continue;
+                List<Object> filtered = new ArrayList<>(Math.max(0, recent.size() - 1));
+                for (int i = 0, n = recent.size(); i < n; i++) {
+                    Object peerReaction = recent.get(i);
+                    if (peerReaction == null) {
+                        filtered.add(null);
+                        continue;
+                    }
                     long pid = extractPeerId(MappedReflect.getObject(peerReaction, "TLRPC$MessagePeerReaction", "peer_id"));
-                    if (pid != 0L && st.isShadowBanned(pid)) {
-                        it.remove();
+                    if (pid == 0L || !st.isShadowBanned(pid)) {
+                        filtered.add(peerReaction);
                     }
                 }
+                recentField.set(reactions, filtered);
             } catch (Throwable t) {
                 backup.restore();
                 return null;
@@ -494,7 +507,10 @@ public final class MessageFilterExtensions {
                             delegateIface.getClassLoader(),
                             new Class<?>[]{delegateIface},
                             (proxy, method, args) -> {
-                                if (args != null && args.length >= 1 && args[0] != null) {
+                                if (method.getDeclaringClass() == Object.class) {
+                                    return method.invoke(origDelegate, args);
+                                }
+                                if (args != null && args.length >= 2 && args[0] != null && args[1] == null) {
                                     pruneSearchResponseMessages(args[0], MessageFilterConfig.getState());
                                 }
                                 return method.invoke(origDelegate, args);
@@ -527,6 +543,7 @@ public final class MessageFilterExtensions {
             List<?> msgs = (List<?>) msgsObj;
             if (msgs.isEmpty()) return 0;
 
+            MessageFilterEngine.CompiledEvaluator evaluator = MessageFilterEngine.compile(st);
             for (Iterator<?> it = msgs.iterator(); it.hasNext(); ) {
                 Object tlMsg = it.next();
                 if (tlMsg == null) continue;
@@ -539,7 +556,7 @@ public final class MessageFilterExtensions {
                     continue;
                 }
                 String text = MappedReflect.getString(tlMsg, "TLRPC$Message", "message");
-                if (text != null && !text.isEmpty() && matchesAnyActiveKeywordRule(text, st)) {
+                if (text != null && !text.isEmpty() && matchesAnyActiveKeywordRule(text, evaluator)) {
                     it.remove();
                     removed++;
                 }
@@ -550,11 +567,17 @@ public final class MessageFilterExtensions {
 
     static boolean matchesAnyActiveKeywordRule(String text, State st) {
         if (text == null || text.isEmpty() || st == null || st.rules == null) return false;
+        return matchesAnyActiveKeywordRule(text, MessageFilterEngine.compile(st));
+    }
+
+    private static boolean matchesAnyActiveKeywordRule(
+            String text, MessageFilterEngine.CompiledEvaluator evaluator) {
+        if (text == null || text.isEmpty() || evaluator == null) return false;
         MessageFilterEngine.MessageSnapshot snap = new MessageFilterEngine.MessageSnapshot();
         snap.text = text;
         snap.dialogId = -1000000000001L;
         snap.broadcastChannel = true;
-        MessageFilterEngine.MatchResult res = MessageFilterEngine.evaluate(st, snap);
+        MessageFilterEngine.MatchResult res = evaluator.evaluate(snap);
         return res != null && res.isMatched();
     }
 

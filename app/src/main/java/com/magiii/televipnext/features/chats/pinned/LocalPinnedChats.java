@@ -4,6 +4,7 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
@@ -835,6 +836,11 @@ public final class LocalPinnedChats {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
                             if (!isEnabled() || param.args == null || param.args.length == 0) return;
+                            // action == 0 is Clear History (keep dialog & local pin)
+                            if (param.args.length >= 2 && param.args[1] instanceof Integer
+                                    && (Integer) param.args[1] == 0) {
+                                return;
+                            }
                             if (param.args[0] instanceof Long) {
                                 int account = LocalPinnedChatsReflect.getAccountIndex(param.thisObject);
                                 removeLocalExtraPin(account, (Long) param.args[0]);
@@ -944,7 +950,7 @@ public final class LocalPinnedChats {
 
     static void restoreLocalPinsInDialogsResponse(
             int account, Object tlDialogs, boolean fromStoragePut) {
-        Object listObj = ReflectHelper.getObjectField(tlDialogs, "dialogs");
+        Object listObj = MappedReflect.getObject(tlDialogs, "TLRPC$messages_Dialogs", "dialogs");
         if (!(listObj instanceof List<?>)) return;
         List<?> dialogs = (List<?>) listObj;
         if (dialogs.isEmpty()) return;

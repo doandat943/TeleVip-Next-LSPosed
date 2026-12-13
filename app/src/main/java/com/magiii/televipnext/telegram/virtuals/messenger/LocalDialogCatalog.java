@@ -229,9 +229,15 @@ public final class LocalDialogCatalog {
      * from {@code MessagesController}'s local cache.
      */
     public static String resolvePeerTitle(long id) {
+        return resolvePeerTitle(UserConfig.getSelectedAccount(), id);
+    }
+
+    public static String resolvePeerTitle(int account, long id) {
         if (id == 0L) return null;
         try {
-            MessagesController mc = MessagesController.getMessagesController();
+            MessagesController mc = account >= 0
+                    ? MessagesController.getInstance(account)
+                    : MessagesController.getMessagesController();
             if (mc == null) return null;
             if (id > 0L) {
                 Object user = mc.getUser(id);
@@ -253,9 +259,15 @@ public final class LocalDialogCatalog {
     }
 
     public static String resolvePeerUsername(long id) {
+        return resolvePeerUsername(UserConfig.getSelectedAccount(), id);
+    }
+
+    public static String resolvePeerUsername(int account, long id) {
         if (id == 0L) return null;
         try {
-            MessagesController mc = MessagesController.getMessagesController();
+            MessagesController mc = account >= 0
+                    ? MessagesController.getInstance(account)
+                    : MessagesController.getMessagesController();
             if (mc == null) return null;
             long abs = normalizePeerId(id);
             boolean isUser = id > 0L;
@@ -274,9 +286,15 @@ public final class LocalDialogCatalog {
      * ({@code TLRPC$Chat.broadcast == true}), as opposed to a group/supergroup or private chat.
      */
     public static boolean isBroadcastChannel(long dialogId) {
+        return isBroadcastChannel(UserConfig.getSelectedAccount(), dialogId);
+    }
+
+    public static boolean isBroadcastChannel(int account, long dialogId) {
         if (dialogId >= 0L) return false;
         try {
-            MessagesController mc = MessagesController.getMessagesController();
+            MessagesController mc = account >= 0
+                    ? MessagesController.getInstance(account)
+                    : MessagesController.getMessagesController();
             if (mc == null) return false;
             long abs = normalizePeerId(dialogId);
             if (abs <= 0L) return false;

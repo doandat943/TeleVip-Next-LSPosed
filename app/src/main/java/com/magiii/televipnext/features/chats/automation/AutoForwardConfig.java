@@ -201,7 +201,7 @@ public final class AutoForwardConfig {
             if (r.sourceDialogId != sourceDialogId) continue;
             if (r.targetDialogId == 0L || r.targetDialogId == sourceDialogId) continue;
             if (r.mediaOnly && !hasMedia) continue;
-            if (!matchesKeywordFilter(text, r.keywordFilter)) continue;
+            if (!matchesKeywordFilterLower(lowerText, r.keywordFilter)) continue;
             matched.add(r);
         }
         return matched;
@@ -212,6 +212,11 @@ public final class AutoForwardConfig {
      * and {@code -word} exclusions ({@code -ad, -promo}). Blank filter matches everything.
      */
     public static boolean matchesKeywordFilter(String text, String csvKeywords) {
+        String lowerText = text != null ? text.toLowerCase(Locale.ROOT) : "";
+        return matchesKeywordFilterLower(lowerText, csvKeywords);
+    }
+
+    private static boolean matchesKeywordFilterLower(String lowerText, String csvKeywords) {
         if (csvKeywords == null || csvKeywords.trim().isEmpty()) return true;
         List<String> inclusions = new ArrayList<>();
         List<String> exclusions = new ArrayList<>();
@@ -226,14 +231,14 @@ public final class AutoForwardConfig {
                 inclusions.add(tok);
             }
         }
-        String lowerText = text != null ? text.toLowerCase(Locale.ROOT) : "";
+        String safeLower = lowerText != null ? lowerText : "";
         for (String ex : exclusions) {
-            if (lowerText.contains(ex)) return false;
+            if (safeLower.contains(ex)) return false;
         }
         if (inclusions.isEmpty()) return true;
-        if (lowerText.isEmpty()) return false;
+        if (safeLower.isEmpty()) return false;
         for (String inc : inclusions) {
-            if (lowerText.contains(inc)) return true;
+            if (safeLower.contains(inc)) return true;
         }
         return false;
     }

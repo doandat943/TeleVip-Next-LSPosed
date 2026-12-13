@@ -13,6 +13,7 @@ import com.magiii.televipnext.features.filters.MessageFilterConfig.State;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MatchKind;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MatchResult;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MessageSnapshot;
+import com.magiii.televipnext.features.messages.menu.LocalHiddenMessagesStore;
 import com.magiii.televipnext.core.i18n.Keys;
 
 import org.junit.After;
@@ -539,6 +540,7 @@ public class MessageFilterTest {
         assertFalse(MessageFilterFeedController.couldMutateMessages(new Object[]{"ui_only"}));
         assertTrue(MessageFilterFeedController.couldMutateMessages(new Object[]{new ArrayList<>()}));
         assertTrue(MessageFilterFeedController.couldMutateMessages(new Object[]{-100123L, Boolean.TRUE}));
+        assertTrue(MessageFilterFeedController.couldMutateMessages(new Object[]{-100123L, 42}));
         assertTrue(MessageFilterFeedController.couldMutateMessages(new Object[]{10, 20}));
         assertTrue(MessageFilterFeedController.couldMutateMessages(new Object[]{10, -100123L}));
 
@@ -642,5 +644,28 @@ public class MessageFilterTest {
         assertFalse(MessageFilterEngine.matchesGlobSubstring(longA, "a*b"));
         long elapsedMs = (System.nanoTime() - t0) / 1_000_000L;
         assertTrue("Expected linear glob scan under 250ms, took " + elapsedMs + "ms", elapsedMs < 250L);
+    }
+
+    @Test
+    public void localHiddenMessagesScopesByAccountAndDialogAndCompiledEvaluatorSharesConfig() {
+        LocalHiddenMessagesStore.clearAll();
+        try {
+            LocalHiddenMessagesStore.hide(0, -100123L, 55);
+            assertTrue(LocalHiddenMessagesStore.hasHiddenInDialog(0, -100123L));
+            assertFalse(LocalHiddenMessagesStore.hasHiddenInDialog(1, -100123L));
+            assertFalse(LocalHiddenMessagesStore.hasHiddenInDialog(0, -100999L));
+        } finally {
+            LocalHiddenMessagesStore.clearAll();
+        }
+        assertFalse(LocalHiddenMessagesStore.hasHiddenInDialog(0, -100123L));
+
+        State st = new State();
+        st.enabled = true;
+        FilterRule r = new FilterRule("promo");
+        r.ensureDefaults();
+        st.rules.add(r);
+        MessageFilterEngine.CompiledEvaluator eval = MessageFilterEngine.compile(st);
+        assertTrue(eval.evaluate(groupMessage(-1001L, 1L, "Special PROMO offer")).isMatched());
+        assertFalse(eval.evaluate(groupMessage(-1001L, 2L, "Normal message")).isMatched());
     }
 }

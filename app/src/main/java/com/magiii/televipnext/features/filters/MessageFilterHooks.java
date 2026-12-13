@@ -12,6 +12,7 @@ import android.view.View;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.State;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MatchResult;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MessageSnapshot;
@@ -24,6 +25,7 @@ import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.features.filters.ui.MessageFilterSheet;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
@@ -192,8 +194,8 @@ public final class MessageFilterHooks {
     public static void refreshVisibleViews() {
         MessageFilterEngine.clearRuntimeCache();
         REVEAL_EPOCH.incrementAndGet();
-        MessageFilterBubbleRenderer.clearCaches();
         MainThread.post(() -> {
+            MessageFilterBubbleRenderer.clearCaches();
             MessageFilterFeedController.refreshLiveFeeds();
             List<View> msgViews = MessageBubblePipeline.snapshotLiveCells();
             Set<View> containersToRefresh = new HashSet<>();
@@ -291,17 +293,12 @@ public final class MessageFilterHooks {
                         }
                     }
                     // Also temporarily swap messageOwner.message if non-empty
-                    String moFieldName = Obfuscate.getFieldName("MessageObject", "messageOwner");
-                    Field moF = ReflectHelper.findFieldIfExists(msgObj.getClass(), moFieldName);
+                    Field moF = MappedReflect.resolveField(msgObj.getClass(), "MessageObject", "messageOwner");
                     if (moF != null) {
-                        moF.setAccessible(true);
                         Object tlMsg = moF.get(msgObj);
                         if (tlMsg != null) {
-                            String msgFieldName = Obfuscate.getFieldName("TLRPC$Message", "message");
-                            Field mf = ReflectHelper.findFieldIfExists(tlMsg.getClass(), msgFieldName);
-                            if (mf == null) mf = ReflectHelper.findFieldIfExists(tlMsg.getClass(), "message");
-                            if (mf != null && mf.getType() == String.class) {
-                                mf.setAccessible(true);
+                            Field mf = MappedReflect.resolveField(tlMsg.getClass(), "TLRPC$Message", "message");
+                            if (mf != null && !Modifier.isFinal(mf.getModifiers()) && mf.getType() == String.class) {
                                 Object origStr = mf.get(tlMsg);
                                 if (origStr instanceof String && !((String) origStr).isEmpty()) {
                                     backup.tlMessage = tlMsg;
@@ -351,7 +348,8 @@ public final class MessageFilterHooks {
                             if (!isRuntimeActive(st) || !st.blockMediaAutoDownload) return;
                             Object mo = param.args != null && param.args.length > 0 ? param.args[0] : null;
                             if (mo == null) return;
-                            MessageSnapshot snap = MessageSnapshotExtractor.fromMessageObject(mo, null);
+                            int account = MessagesStorage.resolveAccountFromController(param.thisObject);
+                            MessageSnapshot snap = MessageSnapshotExtractor.fromMessageObject(account, mo, null);
                             if (snap != null && MessageFilterEngine.evaluateCached(snap).isMatched()) {
                                 param.setResult(Boolean.FALSE);
                             }
@@ -376,7 +374,8 @@ public final class MessageFilterHooks {
                             if (!isRuntimeActive(st) || !st.blockMediaAutoDownload) return;
                             Object tlMsg = param.args != null && param.args.length > 0 ? param.args[0] : null;
                             if (tlMsg == null) return;
-                            MessageSnapshot snap = MessageSnapshotExtractor.fromTlMessage(tlMsg);
+                            int account = MessagesStorage.resolveAccountFromController(param.thisObject);
+                            MessageSnapshot snap = MessageSnapshotExtractor.fromTlMessage(account, tlMsg);
                             if (snap != null && MessageFilterEngine.evaluateCached(snap).isMatched()) {
                                 param.setResult(0);
                             }
@@ -399,7 +398,7 @@ public final class MessageFilterHooks {
                     State st = MessageFilterConfig.getState();
                     if (!isRuntimeActive(st) || !st.suppressNotifications) return;
                     ctx.dropCompletely(item -> {
-                        MessageSnapshot snap = MessageSnapshotExtractor.fromMessageObject(item, null);
+                        MessageSnapshot snap = MessageSnapshotExtractor.fromMessageObject(ctx.account, item, null);
                         return snap != null && MessageFilterEngine.evaluateCached(snap).isMatched();
                     });
                 });
@@ -418,7 +417,8 @@ public final class MessageFilterHooks {
         if (!isFeatureEnabled() || rawMsgObj == null) return;
         MessageSnapshot snap = MessageSnapshotExtractor.fromMessageObject(rawMsgObj, null);
         if (snap == null) return;
-        String title = MessageSnapshotExtractor.resolveLocalPeerTitle(snap.dialogId);
+        int account = MappedReflect.getInt(rawMsgObj, "MessageObject", "currentAccount", -1);
+        String title = MessageSnapshotExtractor.resolveLocalPeerTitle(account, snap.dialogId);
         Activity act = Utils.getCurrentActivity();
         if (act != null && !act.isFinishing()) {
             MessageFilterSheet.showForMessage(act, snap, title, MessageFilterHooks::refreshVisibleViews);
@@ -427,7 +427,8 @@ public final class MessageFilterHooks {
 
     public static void openFilterForChat(Object chatFrag) {
         long dialogId = extractChatActivityDialogId(chatFrag);
-        String title = dialogId != 0L ? MessageSnapshotExtractor.resolveLocalPeerTitle(dialogId) : null;
+        int account = MessagesStorage.resolveAccountFromController(chatFrag);
+        String title = dialogId != 0L ? MessageSnapshotExtractor.resolveLocalPeerTitle(account, dialogId) : null;
         Activity act = Utils.getCurrentActivity();
         if (act != null && !act.isFinishing()) {
             MessageFilterSheet.showForChat(act, dialogId, title, MessageFilterHooks::refreshVisibleViews);
@@ -481,9 +482,12 @@ public final class MessageFilterHooks {
         }
     }
 
-    private static long extractChatActivityDialogId(Object chatActivity) {
+    static long extractChatActivityDialogId(Object chatActivity) {
         if (chatActivity == null) return 0L;
         try {
+            long mappedDid = MappedReflect.getLong(chatActivity, "ChatActivity", "dialog_id", 0L);
+            if (mappedDid != 0L) return mappedDid;
+
             // 1. Unobfuscated forks: getDialogId() / dialog_id
             Method getDialogId = ReflectHelper.findMethodInHierarchy(chatActivity.getClass(), "getDialogId");
             if (getDialogId != null && getDialogId.getReturnType() == long.class) {

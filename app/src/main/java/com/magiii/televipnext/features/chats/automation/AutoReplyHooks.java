@@ -1,19 +1,13 @@
 package com.magiii.televipnext.features.chats.automation;
 
-import com.magiii.televipnext.core.classes.ClassLoad;
-import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
 import com.magiii.televipnext.xposed.pipelines.NotificationsPipeline;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
-import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.xposed.ReflectHelper;
 
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -77,23 +71,27 @@ public final class AutoReplyHooks {
                                     continue;
                                 }
 
-                                boolean isBot = dialogId > 0L && isBotUser(account, dialogId);
-                                String key = account + ":" + dialogId;
-                                long lastTs;
-                                synchronized (LAST_REPLY_MS) {
-                                    Long val = LAST_REPLY_MS.get(key);
-                                    lastTs = val != null ? val : 0L;
-                                }
-                                if (!AutoReplyConfig.shouldAutoReply(cfg, dialogId, selfId, isOut, isBot, lastTs, now)) {
+                                if (dialogId < 0L && isBroadcastChannel(account, -dialogId)) {
                                     continue;
                                 }
+
+                                long senderUid = dialogId > 0L ? dialogId : extractSenderUserId(owner);
+                                boolean isBot = senderUid > 0L && isBotUser(account, senderUid);
+                                String key = account + ":" + dialogId;
                                 synchronized (LAST_REPLY_MS) {
+                                    Long val = LAST_REPLY_MS.get(key);
+                                    long lastTs = val != null ? val : 0L;
+                                    if (!AutoReplyConfig.shouldAutoReply(cfg, dialogId, selfId, isOut, isBot, lastTs, now)) {
+                                        continue;
+                                    }
                                     LAST_REPLY_MS.put(key, now);
                                 }
                                 final String reply = cfg.replyText.trim();
                                 final int fAcc = account;
                                 final long fDid = dialogId;
-                                MainThread.postDelayed(() -> sendPlainText(fAcc, fDid, reply), 900L);
+                                MainThread.postDelayed(
+                                        () -> ForwardAsCopyHelper.sendPlainTextToPeer(fAcc, fDid, reply, true),
+                                        900L);
                             }
                         } catch (Throwable t) {
                             Logger.e(t);
@@ -105,6 +103,27 @@ public final class AutoReplyHooks {
         }
     }
 
+    private static long extractSenderUserId(Object owner) {
+        if (owner == null) return 0L;
+        Object fromId = MappedReflect.getObject(owner, "TLRPC$Message", "from_id");
+        if (fromId == null) return 0L;
+        return MappedReflect.getLong(fromId, "TLRPC$Peer", "user_id", 0L);
+    }
+
+    private static boolean isBroadcastChannel(int account, long chatId) {
+        if (chatId <= 0L) return false;
+        try {
+            MessagesController mc = MessagesController.getInstance(account);
+            if (mc == null) return false;
+            Object chat = mc.getChat(chatId);
+            if (chat == null) return false;
+            return MappedReflect.getBoolean(chat, "TLRPC$Chat", "broadcast", false)
+                    && !MappedReflect.getBoolean(chat, "TLRPC$Chat", "megagroup", false);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static boolean isBotUser(int account, long userId) {
         try {
             MessagesController mc = MessagesController.getInstance(account);
@@ -113,50 +132,6 @@ public final class AutoReplyHooks {
             return user != null && MappedReflect.getBoolean(user, "TLRPC$User", "bot", false);
         } catch (Throwable ignored) {
             return false;
-        }
-    }
-
-    private static void sendPlainText(int account, long peerId, String text) {
-        try {
-            Class<?> smhCls = ClassLoad.getClass(ClassNames.SEND_MESSAGES_HELPER, Utils.classLoader, false);
-            Class<?> paramsCls = ClassLoad.getClass(ClassNames.SEND_MESSAGE_PARAMS, Utils.classLoader, false);
-            if (smhCls == null || paramsCls == null) return;
-            String getInst = Obfuscate.getMethodName("SendMessagesHelper", "getInstance");
-            Object smh = ReflectHelper.callStaticMethod(smhCls, getInst, account);
-            if (smh == null) return;
-
-            String ofText = Obfuscate.getMethodName("SendMessageParams", "ofText");
-            Object params = null;
-            for (Method m : paramsCls.getDeclaredMethods()) {
-                if (!Modifier.isStatic(m.getModifiers())) continue;
-                if (!ofText.equals(m.getName()) && !"of".equals(m.getName())) continue;
-                Class<?>[] pt = m.getParameterTypes();
-                if (pt.length >= 2 && pt[0] == String.class && pt[1] == long.class) {
-                    Object[] args = new Object[pt.length];
-                    args[0] = text;
-                    args[1] = peerId;
-                    for (int i = 2; i < pt.length; i++) {
-                        if (pt[i] == boolean.class) args[i] = false;
-                        else if (pt[i] == int.class) args[i] = 0;
-                        else if (pt[i] == long.class) args[i] = 0L;
-                    }
-                    m.setAccessible(true);
-                    params = m.invoke(null, args);
-                    if (params != null) break;
-                }
-            }
-            if (params == null) return;
-            String sendM = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageParams");
-            Method sendMethod = ReflectHelper.findMethodExactIfExists(smhCls, sendM, paramsCls);
-            if (sendMethod == null && !"sendMessage".equals(sendM)) {
-                sendMethod = ReflectHelper.findMethodExactIfExists(smhCls, "sendMessage", paramsCls);
-            }
-            if (sendMethod != null) {
-                sendMethod.setAccessible(true);
-                sendMethod.invoke(smh, params);
-            }
-        } catch (Throwable t) {
-            Logger.e(t);
         }
     }
 }

@@ -87,6 +87,22 @@ public class ForwardAsCopyHelper {
         BYPASS_INTERCEPT.remove();
     }
 
+    /** Executes an action while bypassing Forward-As-Copy / attribution sheet interception on this thread. */
+    public static void runWithBypassIntercept(Runnable action) {
+        if (action == null) return;
+        boolean wasBypass = Boolean.TRUE.equals(BYPASS_INTERCEPT.get());
+        if (!wasBypass) {
+            BYPASS_INTERCEPT.set(Boolean.TRUE);
+        }
+        try {
+            action.run();
+        } finally {
+            if (!wasBypass) {
+                BYPASS_INTERCEPT.remove();
+            }
+        }
+    }
+
     public static void init() {
         if (initialized) return;
         initialized = true;

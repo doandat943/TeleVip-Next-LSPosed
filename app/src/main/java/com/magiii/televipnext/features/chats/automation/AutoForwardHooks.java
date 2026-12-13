@@ -3,6 +3,7 @@ package com.magiii.televipnext.features.chats.automation;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.features.chats.ChatUxHooks;
 import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
 import com.magiii.televipnext.xposed.pipelines.NotificationsPipeline;
 import com.magiii.televipnext.core.logging.Logger;
@@ -78,16 +79,21 @@ public final class AutoForwardHooks {
                                     continue;
                                 }
 
-                                boolean fwdFromSelf = isForwardedFromSelf(owner, selfId);
+                                long fwdOriginDid = extractForwardedFromDialogId(owner);
+                                boolean fwdFromSelf = isForwardedFromSelf(fwdOriginDid, selfId, sourceDid);
                                 boolean hasMedia = hasNonEmptyMedia(owner);
                                 String text = MappedReflect.getString(owner, "TLRPC$Message", "message");
-                                if (isRecentCopyFingerprint(account, sourceDid, text, nowMs)) continue;
+                                String mediaFp = extractMediaFingerprint(owner);
+                                if (isRecentCopyFingerprint(account, sourceDid, text, mediaFp, nowMs)) continue;
 
                                 List<AutoForwardConfig.Rule> rules = AutoForwardConfig.matchRules(
                                         cfg, selfId, sourceDid, isOut, fwdFromSelf, hasMedia, text);
                                 if (rules.isEmpty()) continue;
 
                                 for (AutoForwardConfig.Rule rule : rules) {
+                                    if (fwdOriginDid != 0L && fwdOriginDid == rule.targetDialogId) {
+                                        continue;
+                                    }
                                     if (com.magiii.televipnext.core.privacy.PrivacyContext.isHiddenDialog(account, rule.targetDialogId)
                                             || com.magiii.televipnext.core.privacy.PrivacyContext.isEncryptedDialog(rule.targetDialogId)) {
                                         continue;
@@ -97,15 +103,19 @@ public final class AutoForwardHooks {
                                     if (!RATE_LIMITER.tryAcquire(nowMs)) break;
 
                                     if (rule.hideSenderName) {
-                                        recordCopyFingerprint(account, rule.targetDialogId, text, nowMs);
+                                        recordCopyFingerprint(
+                                                account, rule.targetDialogId,
+                                                rule.hideCaption ? "" : text, mediaFp, nowMs);
                                     }
                                     final Object fMsg = rawMsgObj;
                                     final int fAcc = account;
                                     final long fTarget = rule.targetDialogId;
                                     final boolean fHideSender = rule.hideSenderName;
                                     final boolean fHideCaption = rule.hideCaption;
+                                    final String fCopyText = rule.hideCaption ? "" : text;
+                                    final String fMediaFp = mediaFp;
                                     MainThread.postDelayed(() ->
-                                            dispatchForward(fAcc, fMsg, fTarget, fHideSender, fHideCaption), 600L);
+                                            dispatchForward(fAcc, fMsg, fTarget, fHideSender, fHideCaption, fCopyText, fMediaFp), 600L);
                                 }
                             }
                         } catch (Throwable t) {
@@ -146,15 +156,39 @@ public final class AutoForwardHooks {
         return owner.getClass().getSimpleName().contains("MessageService");
     }
 
-    private static String buildCopyFingerprintKey(int account, long dialogId, String text) {
-        if (text == null) return null;
-        String trimmed = text.trim();
-        if (trimmed.isEmpty()) return null;
-        return account + ":" + dialogId + ":" + trimmed.hashCode();
+    static String buildCopyFingerprintKey(int account, long dialogId, String text, String mediaFingerprint) {
+        String trimmed = text != null ? text.trim() : "";
+        String mediaPart = mediaFingerprint != null ? mediaFingerprint.trim() : "";
+        if (trimmed.isEmpty() && mediaPart.isEmpty()) return null;
+        if (!trimmed.isEmpty() && mediaPart.isEmpty()) {
+            return account + ":" + dialogId + ":t:" + trimmed.hashCode();
+        }
+        return account + ":" + dialogId + ":m:" + trimmed.hashCode() + ":" + mediaPart;
     }
 
-    private static void recordCopyFingerprint(int account, long targetDialogId, String text, long nowMs) {
-        String fp = buildCopyFingerprintKey(account, targetDialogId, text);
+    private static String extractMediaFingerprint(Object owner) {
+        if (!hasNonEmptyMedia(owner)) return null;
+        Object media = MappedReflect.getObject(owner, "TLRPC$Message", "media");
+        if (media == null) return null;
+        Object photo = MappedReflect.getObject(media, "TLRPC$MessageMedia", "photo");
+        if (photo != null) {
+            long pid = MappedReflect.getLong(photo, "TLRPC$Photo", "id", 0L);
+            return pid != 0L ? ("photo:" + pid) : "photo";
+        }
+        Object doc = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
+        if (doc != null) {
+            long did = MappedReflect.getLong(doc, "TLRPC$Document", "id", 0L);
+            if (did != 0L) return "doc:" + did;
+            long size = MappedReflect.getLong(doc, "TLRPC$Document", "size", 0L);
+            String mime = MappedReflect.getString(doc, "TLRPC$Document", "mime_type");
+            return "doc:" + size + ":" + (mime != null ? mime : "");
+        }
+        return "media:" + media.getClass().getName();
+    }
+
+    private static void recordCopyFingerprint(
+            int account, long targetDialogId, String text, String mediaFingerprint, long nowMs) {
+        String fp = buildCopyFingerprintKey(account, targetDialogId, text, mediaFingerprint);
         if (fp == null) return;
         synchronized (RECENT_COPY_FINGERPRINTS) {
             if (RECENT_COPY_FINGERPRINTS.size() >= MAX_COPY_FINGERPRINTS) {
@@ -168,8 +202,9 @@ public final class AutoForwardHooks {
         }
     }
 
-    private static boolean isRecentCopyFingerprint(int account, long sourceDialogId, String text, long nowMs) {
-        String fp = buildCopyFingerprintKey(account, sourceDialogId, text);
+    private static boolean isRecentCopyFingerprint(
+            int account, long sourceDialogId, String text, String mediaFingerprint, long nowMs) {
+        String fp = buildCopyFingerprintKey(account, sourceDialogId, text, mediaFingerprint);
         if (fp == null) return false;
         synchronized (RECENT_COPY_FINGERPRINTS) {
             Long ts = RECENT_COPY_FINGERPRINTS.get(fp);
@@ -183,7 +218,13 @@ public final class AutoForwardHooks {
     }
 
     private static void dispatchForward(
-            int account, Object rawMsgObj, long targetDialogId, boolean hideSender, boolean hideCaption) {
+            int account,
+            Object rawMsgObj,
+            long targetDialogId,
+            boolean hideSender,
+            boolean hideCaption,
+            String copyText,
+            String mediaFp) {
         try {
             if (hideSender) {
                 ForwardAsCopyHelper.copyMessageToPeer(account, rawMsgObj, targetDialogId, hideCaption);
@@ -203,13 +244,27 @@ public final class AutoForwardHooks {
                         Object[] args = buildForwardArgs(fwdMethod.getParameterTypes(), msgs, targetDialogId, hideCaption);
                         if (args != null) {
                             fwdMethod.setAccessible(true);
-                            fwdMethod.invoke(smh, args);
-                            return;
+                            final Method targetMethod = fwdMethod;
+                            final Object targetSmh = smh;
+                            final Throwable[] invokeErr = new Throwable[1];
+                            ChatUxHooks.markPreserveSenderForward(account, targetDialogId);
+                            ForwardAsCopyHelper.runWithBypassIntercept(() -> {
+                                try {
+                                    targetMethod.invoke(targetSmh, args);
+                                } catch (Throwable t) {
+                                    invokeErr[0] = t;
+                                }
+                            });
+                            if (invokeErr[0] == null) {
+                                return;
+                            }
+                            Logger.e(invokeErr[0]);
                         }
                     }
                 }
             }
-            // Safe fallback
+            // Safe fallback: record copy fingerprint before copyMessageToPeer since hideSender fell back to copy
+            recordCopyFingerprint(account, targetDialogId, copyText, mediaFp, System.currentTimeMillis());
             ForwardAsCopyHelper.copyMessageToPeer(account, rawMsgObj, targetDialogId, hideCaption);
         } catch (Throwable t) {
             Logger.e(t);
@@ -218,16 +273,15 @@ public final class AutoForwardHooks {
 
     static Method findExactForwardMethod(Class<?> smhCls, Class<?> msgObjCls) {
         if (smhCls == null) return null;
-        String mapped = Obfuscate.getMethodName("SendMessagesHelper", "sendMessage");
+        String mapped = Obfuscate.getMethodName("SendMessagesHelper", "sendMessageForward");
+        if (mapped != null && "sendMessageForward".equals(mapped)) {
+            mapped = "sendMessage";
+        }
         Method best7 = null;
         Method best6 = null;
         Method best9 = null;
         for (Method m : smhCls.getDeclaredMethods()) {
             if (Modifier.isStatic(m.getModifiers()) || m.getReturnType() != int.class) continue;
-            if (mapped != null && !mapped.isEmpty() && !"sendMessage".equals(mapped)
-                    && !mapped.equals(m.getName()) && !"sendMessage".equals(m.getName())) {
-                // Still allow matching if Obfuscate wasn't mapped for this overload, but prefer exact signature below
-            }
             Class<?>[] pt = m.getParameterTypes();
             if (pt.length < 6 || pt[0] != ArrayList.class || pt[1] != long.class
                     || pt[2] != boolean.class || pt[3] != boolean.class
@@ -263,16 +317,24 @@ public final class AutoForwardHooks {
         return null;
     }
 
-    private static boolean isForwardedFromSelf(Object owner, long selfId) {
-        if (owner == null || selfId <= 0L) return false;
+    private static long extractForwardedFromDialogId(Object owner) {
+        if (owner == null) return 0L;
         Object fwd = MappedReflect.getObject(owner, "TLRPC$Message", "fwd_from");
-        if (fwd == null) return false;
+        if (fwd == null) return 0L;
         Object fromId = MappedReflect.getObject(fwd, "TLRPC$MessageFwdHeader", "from_id");
-        if (fromId != null) {
-            long uid = MappedReflect.getLong(fromId, "TLRPC$Peer", "user_id", 0L);
-            if (uid == selfId) return true;
-        }
-        return false;
+        if (fromId == null) return 0L;
+        long uid = MappedReflect.getLong(fromId, "TLRPC$Peer", "user_id", 0L);
+        if (uid > 0L) return uid;
+        long cid = MappedReflect.getLong(fromId, "TLRPC$Peer", "channel_id", 0L);
+        if (cid > 0L) return -cid;
+        long gid = MappedReflect.getLong(fromId, "TLRPC$Peer", "chat_id", 0L);
+        return gid > 0L ? -gid : 0L;
+    }
+
+    static boolean isForwardedFromSelf(long fwdOriginDid, long selfId, long sourceDid) {
+        if (fwdOriginDid == 0L) return false;
+        if (selfId > 0L && fwdOriginDid == selfId) return true;
+        return sourceDid != 0L && fwdOriginDid == sourceDid;
     }
 
     private static boolean hasNonEmptyMedia(Object owner) {

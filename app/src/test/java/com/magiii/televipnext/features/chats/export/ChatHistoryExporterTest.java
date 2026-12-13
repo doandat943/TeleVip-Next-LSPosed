@@ -99,4 +99,19 @@ public class ChatHistoryExporterTest {
         assertFalse(ChatHistoryExporter.matchesTopicId(152, 0, 77, false, 77L));
         assertFalse(ChatHistoryExporter.matchesTopicId(153, 88, 77, true, 77L));
     }
+
+    @Test
+    public void buildsKeysetPaginatedChunkSqlCleanly() {
+        String initial = ChatHistoryExporter.buildSelectMessagesChunkSql(
+                "messages_topics", -100555L, 0, 0, 500, false);
+        assertEquals(
+                "SELECT data, mid, date, out FROM messages_topics WHERE uid = -100555 ORDER BY date DESC, mid DESC LIMIT 500",
+                initial);
+
+        String nextChunk = ChatHistoryExporter.buildSelectMessagesChunkSql(
+                "messages_topics", -100555L, 1700000100, 420, 500, true);
+        assertEquals(
+                "SELECT data, mid, date, out FROM messages_topics WHERE uid = -100555 AND (date < 1700000100 OR (date = 1700000100 AND mid < 420)) ORDER BY date DESC, mid DESC LIMIT 500",
+                nextChunk);
+    }
 }

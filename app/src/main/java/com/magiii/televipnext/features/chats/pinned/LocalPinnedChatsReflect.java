@@ -279,52 +279,46 @@ final class LocalPinnedChatsReflect {
     }
 
     static long extractDialogId(Object dialog) {
-        long did = getLongFieldSafe(dialog, "id");
+        long did = MappedReflect.getLong(dialog, "TLRPC$Dialog", "id", 0L);
         if (did != 0L) return did;
         Object peer = MappedReflect.getObject(dialog, "TLRPC$Dialog", "peer");
         return extractPeerDialogId(peer);
     }
 
     static long extractPeerDialogId(Object peer) {
+        return extractPeerDialogIdByKey(peer, "TLRPC$Peer");
+    }
+
+    static long extractInputPeerDialogId(Object inputPeer) {
+        return extractPeerDialogIdByKey(inputPeer, "TLRPC$InputPeer");
+    }
+
+    private static long extractPeerDialogIdByKey(Object peer, String classKey) {
         if (peer == null) return 0L;
-        long uid = getLongFieldSafe(peer, "user_id");
+        long uid = MappedReflect.getLong(peer, classKey, "user_id", 0L);
         if (uid != 0L) return uid;
-        long cid = getLongFieldSafe(peer, "chat_id");
+        long cid = MappedReflect.getLong(peer, classKey, "chat_id", 0L);
         if (cid != 0L) return -cid;
-        long chId = getLongFieldSafe(peer, "channel_id");
+        long chId = MappedReflect.getLong(peer, classKey, "channel_id", 0L);
         return chId != 0L ? -chId : 0L;
     }
 
     static int getDialogFolderId(Object d) {
-        return getIntFieldSafe(d, "folder_id");
+        return MappedReflect.getInt(d, "TLRPC$Dialog", "folder_id", 0);
     }
 
     static boolean isDialogPinned(Object d) {
-        if (d == null) return false;
-        try {
-            Field f = ReflectHelper.findFieldIfExists(d.getClass(), "pinned");
-            return f != null && f.getBoolean(d);
-        } catch (Throwable ignored) {}
-        return false;
+        return MappedReflect.getBoolean(d, "TLRPC$Dialog", "pinned", false);
     }
 
     static int getDialogPinnedNum(Object d) {
-        return getIntFieldSafe(d, "pinnedNum");
+        return MappedReflect.getInt(d, "TLRPC$Dialog", "pinnedNum", 0);
     }
 
     static void setDialogPinnedState(Object d, boolean pinned, int pinnedNum) {
         if (d == null) return;
-        try {
-            Class<?> cls = d.getClass();
-            Field pinnedF = ReflectHelper.findFieldIfExists(cls, "pinned");
-            if (pinnedF != null) {
-                pinnedF.setBoolean(d, pinned);
-            }
-            Field pinnedNumF = ReflectHelper.findFieldIfExists(cls, "pinnedNum");
-            if (pinnedNumF != null) {
-                pinnedNumF.setInt(d, pinnedNum);
-            }
-        } catch (Throwable ignored) {}
+        MappedReflect.setBoolean(d, "TLRPC$Dialog", "pinned", pinned);
+        MappedReflect.setInt(d, "TLRPC$Dialog", "pinnedNum", pinnedNum);
     }
 
     static int getRealServerPinLimit(int account) {
@@ -339,7 +333,7 @@ final class LocalPinnedChatsReflect {
     }
 
     static int getAccountIndex(Object baseController) {
-        return getIntFieldSafe(baseController, "currentAccount");
+        return MappedReflect.getInt(baseController, "BaseController", "currentAccount", 0);
     }
 
     static List<Long> castLongList(List<?> raw) {
@@ -348,28 +342,6 @@ final class LocalPinnedChatsReflect {
             if (item instanceof Long) out.add((Long) item);
         }
         return out;
-    }
-
-    static int getIntFieldSafe(Object obj, String field) {
-        if (obj == null) return 0;
-        try {
-            Field f = ReflectHelper.findFieldIfExists(obj.getClass(), field);
-            if (f != null) {
-                return f.getInt(obj);
-            }
-        } catch (Throwable ignored) {}
-        return 0;
-    }
-
-    static long getLongFieldSafe(Object obj, String field) {
-        if (obj == null) return 0L;
-        try {
-            Field f = ReflectHelper.findFieldIfExists(obj.getClass(), field);
-            if (f != null) {
-                return f.getLong(obj);
-            }
-        } catch (Throwable ignored) {}
-        return 0L;
     }
 
     static Object getRawStorageObject(MessagesStorage wrapper) {

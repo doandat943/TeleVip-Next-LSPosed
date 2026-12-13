@@ -3,6 +3,7 @@ package com.magiii.televipnext.features.chats.export;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Typeface;
+import android.os.Environment;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -30,7 +31,10 @@ import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteCursor;
 import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteDatabase;
 
+import java.io.BufferedOutputStream;
 import java.io.BufferedWriter;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
@@ -138,43 +142,76 @@ public final class FullAccountHistoryExporter {
         TimeZone tz = timeZone != null ? timeZone : TimeZone.getDefault();
         List<AccountExportData> safeAccounts = accounts != null ? accounts : Collections.emptyList();
 
-        List<AccountZipIndex> manifestIndex = new ArrayList<>();
-        Set<String> usedAccSlugs = new HashSet<>();
-
-        try (ZipOutputStream zos = new ZipOutputStream(out)) {
+        try (StreamingZipSession zip = new StreamingZipSession(out, exportedAtMs, tz)) {
             for (AccountExportData accData : safeAccounts) {
                 if (accData == null || accData.account == null) continue;
-                String accSlug = uniqueSlug(usedAccSlugs, accData.account.label, accData.account.accountIndex);
-                Set<String> usedChatSlugs = new HashSet<>();
-                List<ChatZipIndex> chatIndices = new ArrayList<>();
-
+                StreamingZipSession.AccountSession accSession = zip.beginAccount(accData.account);
                 for (ChatExportData chat : accData.chats) {
                     if (chat == null) continue;
-                    String chatSlug = uniqueSlug(usedChatSlugs, chat.title, chat.dialogId);
-                    String baseDir = "accounts/" + accSlug + "/chats/" + chatSlug + "/";
-                    String htmlPath = baseDir + "index.html";
-                    String jsonPath = baseDir + "messages.json";
-
-                    zos.putNextEntry(new ZipEntry(htmlPath));
-                    BufferedWriter hw = new BufferedWriter(
-                            new OutputStreamWriter(zos, StandardCharsets.UTF_8), STREAM_BUF_CHARS);
-                    ChatHistoryExporter.writeHtml(hw, chat.title, chat.dialogId, chat.messages, tz);
-                    hw.flush();
-                    zos.closeEntry();
-
-                    zos.putNextEntry(new ZipEntry(jsonPath));
-                    BufferedWriter jw = new BufferedWriter(
-                            new OutputStreamWriter(zos, StandardCharsets.UTF_8), STREAM_BUF_CHARS);
-                    ChatHistoryExporter.writeJson(jw, chat.title, chat.dialogId, chat.messages, exportedAtMs);
-                    jw.flush();
-                    zos.closeEntry();
-
-                    chatIndices.add(new ChatZipIndex(
-                            chat.dialogId, chat.title, chat.messages.size(), htmlPath, jsonPath));
+                    zip.writeChat(accSession, chat);
                 }
-                manifestIndex.add(new AccountZipIndex(accData.account, chatIndices));
             }
+            zip.finish();
+        }
+    }
 
+    private static final class StreamingZipSession implements AutoCloseable {
+        final ZipOutputStream zos;
+        final long exportedAtMs;
+        final TimeZone tz;
+        final List<AccountZipIndex> manifestIndex = new ArrayList<>();
+        final Set<String> usedAccSlugs = new HashSet<>();
+
+        static final class AccountSession {
+            final String accSlug;
+            final AccountZipIndex index;
+            final Set<String> usedChatSlugs = new HashSet<>();
+
+            AccountSession(String accSlug, AccountZipIndex index) {
+                this.accSlug = accSlug;
+                this.index = index;
+            }
+        }
+
+        StreamingZipSession(OutputStream out, long exportedAtMs, TimeZone tz) {
+            this.zos = new ZipOutputStream(out);
+            this.exportedAtMs = exportedAtMs;
+            this.tz = tz != null ? tz : TimeZone.getDefault();
+        }
+
+        AccountSession beginAccount(AccountMeta meta) {
+            String accSlug = uniqueSlug(usedAccSlugs, meta.label, meta.accountIndex);
+            AccountZipIndex accIndex = new AccountZipIndex(meta, new ArrayList<>());
+            manifestIndex.add(accIndex);
+            return new AccountSession(accSlug, accIndex);
+        }
+
+        void writeChat(AccountSession acc, ChatExportData chat) throws IOException {
+            if (acc == null || chat == null) return;
+            String chatSlug = uniqueSlug(acc.usedChatSlugs, chat.title, chat.dialogId);
+            String baseDir = "accounts/" + acc.accSlug + "/chats/" + chatSlug + "/";
+            String htmlPath = baseDir + "index.html";
+            String jsonPath = baseDir + "messages.json";
+
+            zos.putNextEntry(new ZipEntry(htmlPath));
+            BufferedWriter hw = new BufferedWriter(
+                    new OutputStreamWriter(zos, StandardCharsets.UTF_8), STREAM_BUF_CHARS);
+            ChatHistoryExporter.writeHtml(hw, chat.title, chat.dialogId, chat.messages, tz);
+            hw.flush();
+            zos.closeEntry();
+
+            zos.putNextEntry(new ZipEntry(jsonPath));
+            BufferedWriter jw = new BufferedWriter(
+                    new OutputStreamWriter(zos, StandardCharsets.UTF_8), STREAM_BUF_CHARS);
+            ChatHistoryExporter.writeJson(jw, chat.title, chat.dialogId, chat.messages, exportedAtMs);
+            jw.flush();
+            zos.closeEntry();
+
+            acc.index.chats.add(new ChatZipIndex(
+                    chat.dialogId, chat.title, chat.messages.size(), htmlPath, jsonPath));
+        }
+
+        void finish() throws IOException {
             zos.putNextEntry(new ZipEntry("manifest.json"));
             BufferedWriter mw = new BufferedWriter(
                     new OutputStreamWriter(zos, StandardCharsets.UTF_8), STREAM_BUF_CHARS);
@@ -190,6 +227,11 @@ public final class FullAccountHistoryExporter {
             zos.closeEntry();
 
             zos.finish();
+        }
+
+        @Override
+        public void close() throws IOException {
+            zos.close();
         }
     }
 
@@ -523,6 +565,13 @@ public final class FullAccountHistoryExporter {
 
             sheet.content.addView(startBtn, UiSheetComponents.topMarginLp(activity, 12));
             sheet.content.addView(cancelBtn, UiSheetComponents.topMarginLp(activity, 12));
+            if (sheet.dialog != null) {
+                sheet.dialog.setOnDismissListener(d -> {
+                    if (running.get()) {
+                        cancelled.set(true);
+                    }
+                });
+            }
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
@@ -557,14 +606,17 @@ public final class FullAccountHistoryExporter {
             List<AccountMeta> accounts,
             int maxPerChat,
             boolean allowConcealed) {
+        File tmpZip = null;
+        StreamingZipSession zip = null;
         try {
-            List<AccountExportData> collected = new ArrayList<>();
+            final long nowMs = System.currentTimeMillis();
+            final TimeZone tz = MessageTimeConfig.resolveTimeZone();
             int totalChats = 0;
 
             for (int ai = 0; ai < accounts.size() && !cancelled.get(); ai++) {
                 AccountMeta meta = accounts.get(ai);
                 List<Long> dialogIds = queryLocalDialogIds(meta.accountIndex);
-                List<ChatExportData> chats = new ArrayList<>();
+                StreamingZipSession.AccountSession accSession = null;
 
                 for (int ci = 0; ci < dialogIds.size() && !cancelled.get(); ci++) {
                     long did = dialogIds.get(ci);
@@ -584,14 +636,21 @@ public final class FullAccountHistoryExporter {
 
                     List<ChatHistoryExporter.ExportedMessage> msgs =
                             ChatHistoryExporter.readLocalDialogMessages(meta.accountIndex, did, 0L, maxPerChat);
-                    if (!msgs.isEmpty()) {
+                    if (!msgs.isEmpty() && !cancelled.get()) {
+                        if (zip == null) {
+                            File baseDir = appCtx.getCacheDir();
+                            if (baseDir == null) baseDir = appCtx.getFilesDir();
+                            tmpZip = File.createTempFile("televip_full_export_", ".zip", baseDir);
+                            zip = new StreamingZipSession(
+                                    new BufferedOutputStream(new FileOutputStream(tmpZip)), nowMs, tz);
+                        }
+                        if (accSession == null) {
+                            accSession = zip.beginAccount(meta);
+                        }
                         String title = ChatHistoryExporter.resolveDialogTitle(meta.accountIndex, did);
-                        chats.add(new ChatExportData(did, title, msgs));
+                        zip.writeChat(accSession, new ChatExportData(did, title, msgs));
                         totalChats++;
                     }
-                }
-                if (!chats.isEmpty()) {
-                    collected.add(new AccountExportData(meta, chats));
                 }
             }
 
@@ -606,7 +665,7 @@ public final class FullAccountHistoryExporter {
                 return;
             }
 
-            if (totalChats == 0) {
+            if (totalChats == 0 || zip == null) {
                 MainThread.post(() -> {
                     running.set(false);
                     startBtn.setVisibility(View.VISIBLE);
@@ -616,14 +675,13 @@ public final class FullAccountHistoryExporter {
                 return;
             }
 
-            final long nowMs = System.currentTimeMillis();
-            final TimeZone tz = MessageTimeConfig.resolveTimeZone();
+            zip.finish();
+            zip.close();
+            zip = null;
+
             final String fileName = buildFullArchiveFileName(nowMs);
-            DownloadsFileWriter.WriteResult<Void> res = DownloadsFileWriter.writeStream(
-                    appCtx, fileName, "application/zip", os -> {
-                        writeFullExportZip(os, collected, nowMs, tz);
-                        return null;
-                    });
+            DownloadsFileWriter.WriteResult<Void> res = DownloadsFileWriter.writeFile(
+                    appCtx, fileName, "application/zip", Environment.DIRECTORY_DOWNLOADS, tmpZip);
 
             final String savedPath = res != null ? res.displayPath : null;
             final int exportedChatCount = totalChats;
@@ -653,6 +711,14 @@ public final class FullAccountHistoryExporter {
                     statusTv.setText(Translator.get(Keys.FullExportFailed));
                 }
             });
+        } finally {
+            if (zip != null) {
+                try { zip.close(); } catch (Throwable ignored) {}
+            }
+            if (tmpZip != null && tmpZip.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                tmpZip.delete();
+            }
         }
     }
 }

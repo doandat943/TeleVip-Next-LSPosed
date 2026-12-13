@@ -394,11 +394,7 @@ final class MessageFilterSheetWidgets {
         return UiSheetComponents.addToggleRow(
                 activity, p, null, rtl, card, title, subtitle,
                 () -> getter.test(MessageFilterConfig.getState()),
-                next -> {
-                    State s = MessageFilterConfig.getMutableCopy();
-                    setter.accept(s, next);
-                    MessageFilterConfig.saveState(s);
-                },
+                next -> MessageFilterConfig.updateState(s -> setter.accept(s, next)),
                 onChanged,
                 withDivider);
     }

@@ -14,7 +14,6 @@ import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
 import com.magiii.televipnext.telegram.virtuals.messenger.NotificationCenter;
-import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.telegram.virtuals.tgnet.ConnectionsManager;
 import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
@@ -23,8 +22,9 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Reconciles and clears Telegram's stuck {@code @} unread mention badge (FR-129 / BUG-084)
@@ -34,9 +34,16 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class FixStuckMentions {
 
     static final long CLEAR_COOLDOWN_MS = 30_000L;
+    private static final int MAX_CLEAR_CACHE = 256;
 
     private static volatile boolean loaded = false;
-    private static final Map<String, Long> LAST_CLEAR_MS = new ConcurrentHashMap<>();
+    private static final Map<String, Long> LAST_CLEAR_MS =
+            Collections.synchronizedMap(new LinkedHashMap<String, Long>(32, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
+                    return size() > MAX_CLEAR_CACHE;
+                }
+            });
 
     private FixStuckMentions() {}
 
@@ -122,7 +129,7 @@ public final class FixStuckMentions {
             long dialogId = ca.getDialogId();
             if (dialogId == 0L) return;
 
-            int account = UserConfig.getSelectedAccount();
+            int account = ca.getCurrentAccount();
             boolean ghostBlocking = GhostPolicy.shouldHideRead(account, dialogId);
             MessagesController mc = MessagesController.getInstance(account);
             if (mc == null || mc.getMessagesController() == null) return;
@@ -153,38 +160,43 @@ public final class FixStuckMentions {
             }
 
             Object inputPeer = mc.getInputPeer(dialogId);
-            if (clearMentions) {
+            if (inputPeer == null) return;
+
+            boolean anyDispatched = false;
+            if (clearMentions && dispatchReadRequest(
+                    account, inputPeer, ClassNames.TL_MESSAGES_READ_MENTIONS, "TLRPC$TL_messages_readMentions")) {
                 LAST_CLEAR_MS.put(mentionsKey, now);
                 MappedReflect.setInt(dialogObj, "TLRPC$Dialog", "unread_mentions_count", 0);
-                dispatchReadRequest(
-                        account, inputPeer, ClassNames.TL_MESSAGES_READ_MENTIONS, "TLRPC$TL_messages_readMentions");
+                anyDispatched = true;
             }
-            if (clearReactions) {
+            if (clearReactions && dispatchReadRequest(
+                    account, inputPeer, ClassNames.TL_MESSAGES_READ_REACTIONS, "TLRPC$TL_messages_readReactions")) {
                 LAST_CLEAR_MS.put(reactionsKey, now);
                 MappedReflect.setInt(dialogObj, "TLRPC$Dialog", "unread_reactions_count", 0);
-                dispatchReadRequest(
-                        account, inputPeer, ClassNames.TL_MESSAGES_READ_REACTIONS, "TLRPC$TL_messages_readReactions");
+                anyDispatched = true;
             }
-            NotificationCenter.postDialogsNeedReload(account);
+            if (anyDispatched) {
+                NotificationCenter.postDialogsNeedReload(account);
+            }
         } catch (Throwable t) {
             Logger.e(t);
         }
     }
 
-    private static void dispatchReadRequest(int account, Object inputPeer, String tlClassName, String tlClassKey) {
-        if (inputPeer == null) return;
+    private static boolean dispatchReadRequest(int account, Object inputPeer, String tlClassName, String tlClassKey) {
+        if (inputPeer == null) return false;
         Object req = ClassLoad.newTlInstance(tlClassName);
-        if (req == null) return;
-        if (!assignInputPeer(req, tlClassKey, inputPeer)) return;
+        if (req == null) return false;
+        if (!assignInputPeer(req, tlClassKey, inputPeer)) return false;
         if (HideSeen.isHideSeenEnabled()) {
             HideSeen.markAllowedReadRequest(req);
         }
         ConnectionsManager cm = ConnectionsManager.getInstance(account);
-        if (cm != null) {
-            cm.sendRequest(req, RequestDelegate.run((res, err) -> {
-                // Best-effort reconciliation; no toast needed.
-            }));
-        }
+        if (cm == null) return false;
+        cm.sendRequest(req, RequestDelegate.run((res, err) -> {
+            // Best-effort reconciliation; no toast needed.
+        }));
+        return true;
     }
 
     private static Object resolveDialog(Object mcObj, long dialogId) {

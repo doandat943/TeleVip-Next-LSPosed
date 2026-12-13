@@ -98,9 +98,14 @@ public final class MessageSnapshotExtractor {
      * sibling items if {@code groupedMessages} (album) is supplied.
      */
     public static MessageSnapshot fromMessageObject(Object rawMessageObject, Object groupedMessages) {
+        return fromMessageObject(-1, rawMessageObject, groupedMessages);
+    }
+
+    public static MessageSnapshot fromMessageObject(
+            int account, Object rawMessageObject, Object groupedMessages) {
         if (rawMessageObject == null) return null;
         List<?> siblings = groupedMessages != null ? extractGroupedMessageList(groupedMessages) : null;
-        return fromMessageObjectWithSiblings(rawMessageObject, siblings);
+        return fromMessageObjectWithSiblings(account, rawMessageObject, siblings);
     }
 
     /**
@@ -108,13 +113,19 @@ public final class MessageSnapshotExtractor {
      * an explicit list of album sibling {@code MessageObject}s (used during feed pruning).
      */
     public static MessageSnapshot fromMessageObjectWithSiblings(Object rawMessageObject, List<?> siblings) {
+        return fromMessageObjectWithSiblings(-1, rawMessageObject, siblings);
+    }
+
+    public static MessageSnapshot fromMessageObjectWithSiblings(
+            int account, Object rawMessageObject, List<?> siblings) {
         if (rawMessageObject == null) return null;
         try {
-            MessageSnapshot snap = extractSingleMessageObject(rawMessageObject);
+            int resolvedAccount = resolveMessageAccount(account, rawMessageObject);
+            MessageSnapshot snap = extractSingleMessageObject(resolvedAccount, rawMessageObject);
             if (snap == null) return null;
 
             if (siblings != null && siblings.size() > 1) {
-                mergeGroupedSiblings(snap, rawMessageObject, siblings);
+                mergeGroupedSiblings(resolvedAccount, snap, rawMessageObject, siblings);
             }
             return snap;
         } catch (Throwable ignored) {
@@ -126,10 +137,15 @@ public final class MessageSnapshotExtractor {
      * Extracts a snapshot directly from a raw {@code TLRPC$Message} (used by {@code DownloadController}).
      */
     public static MessageSnapshot fromTlMessage(Object tlMessage) {
+        return fromTlMessage(UserConfig.getSelectedAccount(), tlMessage);
+    }
+
+    public static MessageSnapshot fromTlMessage(int account, Object tlMessage) {
         if (tlMessage == null) return null;
         try {
+            int resolvedAccount = account >= 0 ? account : UserConfig.getSelectedAccount();
             MessageSnapshot snap = new MessageSnapshot();
-            populateFromTlMessage(snap, tlMessage, null);
+            populateFromTlMessage(resolvedAccount, snap, tlMessage, null);
             return snap;
         } catch (Throwable ignored) {
             return null;
@@ -176,7 +192,12 @@ public final class MessageSnapshotExtractor {
      * from {@code MessagesController}'s local cache (0ms, no network).
      */
     public static String resolveLocalPeerTitle(long id) {
-        return LocalDialogCatalog.resolvePeerTitle(id);
+        return resolveLocalPeerTitle(UserConfig.getSelectedAccount(), id);
+    }
+
+    public static String resolveLocalPeerTitle(int account, long id) {
+        int acc = account >= 0 ? account : UserConfig.getSelectedAccount();
+        return LocalDialogCatalog.resolvePeerTitle(acc, id);
     }
 
     public static final class LocalPeerInfo {
@@ -192,7 +213,12 @@ public final class MessageSnapshotExtractor {
     }
 
     public static String resolveLocalPeerUsername(long id) {
-        return LocalDialogCatalog.resolvePeerUsername(id);
+        return resolveLocalPeerUsername(UserConfig.getSelectedAccount(), id);
+    }
+
+    public static String resolveLocalPeerUsername(int account, long id) {
+        int acc = account >= 0 ? account : UserConfig.getSelectedAccount();
+        return LocalDialogCatalog.resolvePeerUsername(acc, id);
     }
 
     /**
@@ -200,10 +226,16 @@ public final class MessageSnapshotExtractor {
      * cache (0ms, no network). Returns {@code null} if not cached locally.
      */
     public static LocalPeerInfo resolveLocalPeerByUsername(String rawUsername) {
+        return resolveLocalPeerByUsername(UserConfig.getSelectedAccount(), rawUsername);
+    }
+
+    public static LocalPeerInfo resolveLocalPeerByUsername(int account, String rawUsername) {
         String clean = com.magiii.televipnext.telegram.virtuals.tgnet.TelegramChannelClient.normalizeUsername(rawUsername);
         if (clean == null) return null;
         try {
-            MessagesController mcWrap = MessagesController.getMessagesController();
+            MessagesController mcWrap = account >= 0
+                    ? MessagesController.getInstance(account)
+                    : MessagesController.getMessagesController();
             Object mc = mcWrap != null ? mcWrap.getMessagesControllerObject() : null;
             if (mc == null) return null;
             String mName = Obfuscate.getMethodName("MessagesController", "getUserOrChat");
@@ -233,7 +265,16 @@ public final class MessageSnapshotExtractor {
     // Internal extraction
     // -------------------------------------------------------------------------
 
-    private static MessageSnapshot extractSingleMessageObject(Object rawMessageObject) {
+    private static int resolveMessageAccount(int account, Object rawMessageObject) {
+        if (account >= 0) return account;
+        if (rawMessageObject != null) {
+            int moAcc = MappedReflect.getInt(rawMessageObject, "MessageObject", "currentAccount", -1);
+            if (moAcc >= 0) return moAcc;
+        }
+        return UserConfig.getSelectedAccount();
+    }
+
+    private static MessageSnapshot extractSingleMessageObject(int account, Object rawMessageObject) {
         MessageObject mo = new MessageObject(rawMessageObject);
         TLRPC.Message msgWrap = mo.getMessageOwner();
         Object tlMsg = msgWrap != null ? msgWrap.get_Message() : null;
@@ -243,11 +284,12 @@ public final class MessageSnapshotExtractor {
         try {
             snap.dialogId = mo.getDialogId();
         } catch (Throwable ignored) {}
-        populateFromTlMessage(snap, tlMsg, rawMessageObject);
+        populateFromTlMessage(account, snap, tlMsg, rawMessageObject);
         return snap;
     }
 
-    private static void populateFromTlMessage(MessageSnapshot snap, Object tlMsg, Object rawMessageObject) {
+    private static void populateFromTlMessage(
+            int account, MessageSnapshot snap, Object tlMsg, Object rawMessageObject) {
         snap.messageId = MappedReflect.getInt(tlMsg, "TLRPC$Message", "id");
         if (snap.dialogId == 0L) {
             snap.dialogId = TLRPC.Peer.toDialogId(MappedReflect.getObject(tlMsg, "TLRPC$Message", "peer_id"));
@@ -257,8 +299,8 @@ public final class MessageSnapshotExtractor {
         }
         snap.privateChat = snap.dialogId > 0L;
         snap.broadcastChannel = snap.dialogId < 0L
-                && (isLocalBroadcastChannel(snap.dialogId) || MappedReflect.getBoolean(tlMsg, "post", false));
-        snap.outgoing = MappedReflect.getBoolean(tlMsg, "out", false);
+                && (isLocalBroadcastChannel(account, snap.dialogId) || MappedReflect.getBoolean(tlMsg, "post", false));
+        snap.outgoing = MappedReflect.getBoolean(tlMsg, "TLRPC$Message", "out", false);
 
         // Sender ID: prefer from_id, fallback to dialogId (for channel broadcasts where from_id is null)
         Object fromPeer = MappedReflect.getObject(tlMsg, "TLRPC$Message", "from_id");
@@ -275,12 +317,12 @@ public final class MessageSnapshotExtractor {
 
         // Sender name & bot / blocked check
         if (snap.senderId != 0L) {
-            snap.senderName = nonNull(resolveLocalPeerTitle(snap.senderId));
+            snap.senderName = nonNull(resolveLocalPeerTitle(account, snap.senderId));
             if (snap.senderId > 0L && !snap.fromBot) {
-                snap.fromBot = isLocalUserBot(snap.senderId);
+                snap.fromBot = isLocalUserBot(account, snap.senderId);
             }
             if (!snap.outgoing) {
-                snap.blockedSender = isPeerBlockedInTelegram(snap.senderId);
+                snap.blockedSender = isPeerBlockedInTelegram(account, snap.senderId);
             }
         }
 
@@ -306,15 +348,15 @@ public final class MessageSnapshotExtractor {
         Object fwdFrom = MappedReflect.getObject(tlMsg, "TLRPC$Message", "fwd_from");
         if (fwdFrom != null) {
             snap.forwarded = true;
-            Object fwdPeer = MappedReflect.getObject(fwdFrom, "from_id");
+            Object fwdPeer = MappedReflect.getObject(fwdFrom, "TLRPC$MessageFwdHeader", "from_id");
             long fwdId = TLRPC.Peer.toDialogId(fwdPeer);
             if (fwdId != 0L) {
                 snap.forwardPeerId = fwdId;
-                String title = resolveLocalPeerTitle(fwdId);
-                String uname = resolveLocalPeerUsername(fwdId);
+                String title = resolveLocalPeerTitle(account, fwdId);
+                String uname = resolveLocalPeerUsername(account, fwdId);
                 snap.forwardSourceName = joinParts(" ", title, uname != null ? "@" + uname : null);
             }
-            String fromName = MappedReflect.getString(fwdFrom, "from_name");
+            String fromName = MappedReflect.getString(fwdFrom, "TLRPC$MessageFwdHeader", "from_name");
             if (fromName != null && !fromName.trim().isEmpty()) {
                 snap.forwardSourceName = joinParts(" ", snap.forwardSourceName, fromName.trim());
             }
@@ -325,11 +367,11 @@ public final class MessageSnapshotExtractor {
         StringBuilder buttons = new StringBuilder();
 
         // Entities (extract hidden text URLs: TLRPC$TL_messageEntityTextUrl#url)
-        Object entitiesObj = MappedReflect.getObject(tlMsg, "entities");
+        Object entitiesObj = MappedReflect.getObject(tlMsg, "TLRPC$Message", "entities");
         if (entitiesObj instanceof List) {
             for (Object ent : (List<?>) entitiesObj) {
                 if (ent == null) continue;
-                String url = MappedReflect.getString(ent, "url");
+                String url = MappedReflect.getString(ent, "TLRPC$MessageEntity", "url");
                 if (url != null && !url.trim().isEmpty()) {
                     appendLine(urls, url.trim());
                 }
@@ -349,7 +391,7 @@ public final class MessageSnapshotExtractor {
                     appendLine(webpage, MappedReflect.getString(wp, "site_name"));
                     appendLine(webpage, MappedReflect.getString(wp, "title"));
                     appendLine(webpage, MappedReflect.getString(wp, "description"));
-                    appendLine(urls, MappedReflect.getString(wp, "url"));
+                    appendLine(urls, MappedReflect.getString(wp, "TLRPC$WebPage", "url"));
                     appendLine(urls, MappedReflect.getString(wp, "display_url"));
                 } else {
                     snap.hasMedia = true;
@@ -403,7 +445,8 @@ public final class MessageSnapshotExtractor {
         snap.buttonTexts = buttons.toString();
     }
 
-    private static void mergeGroupedSiblings(MessageSnapshot target, Object selfRaw, List<?> siblings) {
+    private static void mergeGroupedSiblings(
+            int account, MessageSnapshot target, Object selfRaw, List<?> siblings) {
         StringBuilder text = new StringBuilder(nonNull(target.text));
         StringBuilder caption = new StringBuilder(nonNull(target.caption));
         StringBuilder urls = new StringBuilder(nonNull(target.urls));
@@ -412,7 +455,7 @@ public final class MessageSnapshotExtractor {
 
         for (Object sib : siblings) {
             if (sib == null || sib == selfRaw) continue;
-            MessageSnapshot s = extractSingleMessageObject(sib);
+            MessageSnapshot s = extractSingleMessageObject(account, sib);
             if (s == null) continue;
             appendLine(text, s.text);
             appendLine(caption, s.caption);
@@ -551,12 +594,19 @@ public final class MessageSnapshotExtractor {
      * ({@code TLRPC$Chat.broadcast == true}), as opposed to a group / supergroup or private chat.
      */
     public static boolean isLocalBroadcastChannel(long dialogId) {
-        return LocalDialogCatalog.isBroadcastChannel(dialogId);
+        return isLocalBroadcastChannel(UserConfig.getSelectedAccount(), dialogId);
     }
 
-    private static boolean isLocalUserBot(long userId) {
+    public static boolean isLocalBroadcastChannel(int account, long dialogId) {
+        int acc = account >= 0 ? account : UserConfig.getSelectedAccount();
+        return LocalDialogCatalog.isBroadcastChannel(acc, dialogId);
+    }
+
+    private static boolean isLocalUserBot(int account, long userId) {
         try {
-            MessagesController mc = MessagesController.getMessagesController();
+            MessagesController mc = account >= 0
+                    ? MessagesController.getInstance(account)
+                    : MessagesController.getMessagesController();
             if (mc == null) return false;
             Object user = mc.getUser(userId);
             return user != null && MappedReflect.getBoolean(user, "TLRPC$User", "bot", false);
@@ -566,18 +616,19 @@ public final class MessageSnapshotExtractor {
     }
 
     private static String readCharSeqField(Object obj, String name) {
-        Object v = MappedReflect.getObject(obj, name);
+        Object v = MappedReflect.getObject(obj, "MessageObject", name);
         return v instanceof CharSequence ? v.toString() : null;
     }
 
-    /** Returns all instance {@link CharSequence} fields on a {@code MessageObject} class (cached). */
+    /** Returns all instance non-final {@link CharSequence} fields on a {@code MessageObject} class (cached). */
     static List<Field> getCharSequenceFields(Class<?> cls) {
         List<Field> cached = CHARSEQ_FIELDS_CACHE.get(cls);
         if (cached != null) return cached;
         List<Field> list = new ArrayList<>();
         for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
-                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == CharSequence.class) {
+                int mod = f.getModifiers();
+                if (!Modifier.isStatic(mod) && !Modifier.isFinal(mod) && f.getType() == CharSequence.class) {
                     f.setAccessible(true);
                     list.add(f);
                 }

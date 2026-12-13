@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Persistent configuration, rule models, Anti-AD presets, and JSON Import/Export
@@ -524,6 +526,16 @@ public final class MessageFilterConfig {
     public static void saveState(State newState) {
         if (newState == null) return;
         STORE.save(newState);
+    }
+
+    public static void updateState(Consumer<State> mutator) {
+        if (mutator == null) return;
+        STORE.update(mutator);
+    }
+
+    public static boolean updateStateIfChanged(Predicate<State> mutator) {
+        if (mutator == null) return false;
+        return STORE.updateIfChanged(mutator);
     }
 
     public static void reloadFromPrefs() {

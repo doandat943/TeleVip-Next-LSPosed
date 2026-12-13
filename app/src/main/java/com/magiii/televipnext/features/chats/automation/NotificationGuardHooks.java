@@ -100,32 +100,38 @@ public final class NotificationGuardHooks {
                                 if (owner == null) return false;
                                 long did = MessageObject.resolveDialogId(msgObj, owner);
                                 if (did >= 0L) return false;
-                                boolean muted = isDialogMuted(mc, did);
+                                Object replyTo = MappedReflect.getObject(owner, "TLRPC$Message", "reply_to");
+                                boolean forumTopic = replyTo != null && MappedReflect.getBoolean(
+                                        replyTo, "TLRPC$MessageReplyHeader", "forum_topic", false);
+                                int replyToMsgId = replyTo != null ? MappedReflect.getInt(
+                                        replyTo, "TLRPC$MessageReplyHeader", "reply_to_msg_id", 0) : 0;
+                                int replyToTopId = replyTo != null ? MappedReflect.getInt(
+                                        replyTo, "TLRPC$MessageReplyHeader", "reply_to_top_id", 0) : 0;
+                                ReplyAndTopic rt = resolveReplyAndTopic(
+                                        replyTo != null, forumTopic, replyToMsgId, replyToTopId);
+                                boolean muted = isDialogMuted(mc, did, rt.topicId);
                                 boolean mentioned = MappedReflect.getBoolean(owner, "TLRPC$Message", "mentioned", false);
-                                boolean isReply = MappedReflect.getObject(owner, "TLRPC$Message", "reply_to") != null;
-                                return NotificationGuardConfig.shouldSuppressMutedMention(cfg, did, muted, mentioned || isReply);
+                                return NotificationGuardConfig.shouldSuppressMutedMention(
+                                        cfg, did, muted, mentioned || rt.isReply);
                             });
                         }
 
-                        // Rule B: Silence non-contact DMs (keeps bots, contacts, reminders, 777000 audible)
+                        // Rule B: Silence non-contact DMs (keeps bots, contacts, reminders, 777000 audible & observer intact)
                         if (cfg.silenceNonContacts) {
-                            for (Object msgObj : ctx.getNotifyMessages()) {
-                                if (msgObj == null) continue;
+                            ctx.suppressNotificationMatching(msgObj -> {
+                                if (msgObj == null) return false;
                                 Object owner = MappedReflect.getObject(msgObj, "MessageObject", "messageOwner");
-                                if (owner == null) continue;
+                                if (owner == null) return false;
                                 long did = MessageObject.resolveDialogId(msgObj, owner);
-                                if (did <= 0L) continue;
+                                if (did <= 0L) return false;
                                 Object user = mc.getUser(did);
-                                if (user == null) continue;
-                                boolean isContact = MappedReflect.getBoolean(user, "TLRPC$User", "contact", false)
-                                        || MappedReflect.getBoolean(user, "TLRPC$User", "mutual_contact", false);
-                                boolean isBot = MappedReflect.getBoolean(user, "TLRPC$User", "bot", false);
-                                boolean isSupport = MappedReflect.getBoolean(user, "TLRPC$User", "support", false);
-                                if (NotificationGuardConfig.shouldSilenceNonContact(
-                                        cfg, did, selfId, isContact, isBot, isSupport)) {
-                                    MappedReflect.setBoolean(owner, "TLRPC$Message", "silent", true);
-                                }
-                            }
+                                boolean isContact = user != null && (MappedReflect.getBoolean(user, "TLRPC$User", "contact", false)
+                                        || MappedReflect.getBoolean(user, "TLRPC$User", "mutual_contact", false));
+                                boolean isBot = user != null && MappedReflect.getBoolean(user, "TLRPC$User", "bot", false);
+                                boolean isSupport = user != null && MappedReflect.getBoolean(user, "TLRPC$User", "support", false);
+                                return NotificationGuardConfig.shouldSilenceNonContact(
+                                        cfg, did, selfId, isContact, isBot, isSupport);
+                            });
                         }
                     } catch (Throwable t) {
                         Logger.e(t);
@@ -152,7 +158,34 @@ public final class NotificationGuardHooks {
         }
     }
 
+    static final class ReplyAndTopic {
+        final boolean isReply;
+        final long topicId;
+
+        ReplyAndTopic(boolean isReply, long topicId) {
+            this.isReply = isReply;
+            this.topicId = topicId;
+        }
+    }
+
+    static ReplyAndTopic resolveReplyAndTopic(
+            boolean hasReplyHeader, boolean forumTopic, int replyToMsgId, int replyToTopId) {
+        if (!hasReplyHeader) {
+            return new ReplyAndTopic(false, 0L);
+        }
+        if (!forumTopic) {
+            return new ReplyAndTopic(true, 0L);
+        }
+        long topicId = replyToTopId > 0 ? replyToTopId : Math.max(0, replyToMsgId);
+        boolean actualReply = replyToTopId > 0 && replyToMsgId > 0 && replyToMsgId != replyToTopId;
+        return new ReplyAndTopic(actualReply, topicId);
+    }
+
     public static boolean isDialogMuted(MessagesController mc, long dialogId) {
+        return isDialogMuted(mc, dialogId, 0L);
+    }
+
+    public static boolean isDialogMuted(MessagesController mc, long dialogId, long topicId) {
         Object rawMc = mc != null ? mc.getMessagesController() : null;
         if (rawMc != null) {
             try {
@@ -164,16 +197,18 @@ public final class NotificationGuardHooks {
                         Method m3 = ReflectHelper.findMethodExactIfExists(
                                 rawMc.getClass(), name, long.class, long.class, chatCls);
                         if (m3 != null && m3.getReturnType() == boolean.class) {
-                            return Boolean.TRUE.equals(m3.invoke(rawMc, dialogId, 0L, null));
+                            return Boolean.TRUE.equals(m3.invoke(rawMc, dialogId, topicId, null));
                         }
                     }
                     Method m2 = ReflectHelper.findMethodExactIfExists(rawMc.getClass(), name, long.class, long.class);
                     if (m2 != null && m2.getReturnType() == boolean.class) {
-                        return Boolean.TRUE.equals(m2.invoke(rawMc, dialogId, 0L));
+                        return Boolean.TRUE.equals(m2.invoke(rawMc, dialogId, topicId));
                     }
-                    Method m1 = ReflectHelper.findMethodExactIfExists(rawMc.getClass(), name, long.class);
-                    if (m1 != null && m1.getReturnType() == boolean.class) {
-                        return Boolean.TRUE.equals(m1.invoke(rawMc, dialogId));
+                    if (topicId == 0L) {
+                        Method m1 = ReflectHelper.findMethodExactIfExists(rawMc.getClass(), name, long.class);
+                        if (m1 != null && m1.getReturnType() == boolean.class) {
+                            return Boolean.TRUE.equals(m1.invoke(rawMc, dialogId));
+                        }
                     }
                 }
             } catch (Throwable ignored) {}
@@ -186,11 +221,23 @@ public final class NotificationGuardHooks {
                         : UserConfig.getSelectedAccount();
                 String prefsName = acc == 0 ? "Notifications" : ("Notifications" + acc);
                 android.content.SharedPreferences sp = ctx.getSharedPreferences(prefsName, Context.MODE_PRIVATE);
+                int nowSec = (int) (System.currentTimeMillis() / 1000L);
+                if (topicId != 0L) {
+                    String topicNotifyKey = "notify2_" + dialogId + "_" + topicId;
+                    if (sp.contains(topicNotifyKey)) {
+                        int topicNotify = sp.getInt(topicNotifyKey, 0);
+                        if (topicNotify == 2) return true;
+                        if (topicNotify == 3) {
+                            return sp.getInt("notifyuntil_" + dialogId + "_" + topicId, 0) > nowSec;
+                        }
+                        return false;
+                    }
+                }
                 int notify = sp.getInt("notify2_" + dialogId, 0);
                 if (notify == 2) return true;
                 if (notify == 3) {
                     int until = sp.getInt("notifyuntil_" + dialogId, 0);
-                    return until > (int) (System.currentTimeMillis() / 1000L);
+                    return until > nowSec;
                 }
             }
         } catch (Throwable ignored) {}

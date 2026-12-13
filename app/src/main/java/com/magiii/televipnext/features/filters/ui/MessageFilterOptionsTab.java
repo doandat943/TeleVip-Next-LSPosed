@@ -138,12 +138,15 @@ final class MessageFilterOptionsTab {
             TextView ch = MessageFilterSheetWidgets.makeChip(activity, p, mediumTf, displayModeLabels[i]);
             ch.setGravity(Gravity.CENTER);
             ch.setOnClickListener(v -> {
-                State s = MessageFilterConfig.getMutableCopy();
-                if (s.displayMode == mode) return;
+                if (MessageFilterConfig.getState().displayMode == mode) return;
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                s.displayMode = mode;
-                MessageFilterConfig.saveState(s);
-                notifyChanged.run();
+                if (MessageFilterConfig.updateStateIfChanged(s -> {
+                    if (s.displayMode == mode) return false;
+                    s.displayMode = mode;
+                    return true;
+                })) {
+                    notifyChanged.run();
+                }
             });
             LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);

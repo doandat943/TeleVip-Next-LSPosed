@@ -16,6 +16,7 @@ import android.os.Build;
 import android.os.SystemClock;
 import android.text.TextPaint;
 import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -35,12 +36,11 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.WeakHashMap;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Handles {@code ChatMessageCell} filter evaluation, compact tap-to-reveal pill rendering,
  * GPU {@link RenderNode} blur overlays, native bubble path capture, revealed side re-hide
@@ -50,22 +50,11 @@ final class MessageFilterBubbleRenderer {
 
     static final float COMPACT_ROW_HEIGHT_DP = 46f;
 
-    // Fast per-cell evaluation cache
-    private static final Map<View, CachedCellEval> CELL_EVAL_CACHE =
-            Collections.synchronizedMap(new WeakHashMap<>());
-
-    // Per-cell touch tracking for clean Tap-to-Reveal & Re-hide without stealing scrolls
-    private static final Map<View, float[]> TOUCH_DOWN = Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<View, RectF> COMPACT_BUBBLE_RECTS = Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<View, float[]> REHIDE_TOUCH_DOWN = Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<View, RectF> REHIDE_PILL_RECTS = Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<View, Integer> REHIDE_SYNC_HEIGHT = Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<View, float[]> REHIDE_DRAWN_SIDE = Collections.synchronizedMap(new WeakHashMap<>());
-
-    // Exact native Telegram MessageDrawable Path capture for pixel-perfect Blur bubble clipping
-    private static final Map<View, CapturedBubbleShape> CELL_BUBBLE_SHAPES =
-            Collections.synchronizedMap(new WeakHashMap<>());
-    private static final ThreadLocal<ActiveBlurSession> ACTIVE_BLUR_SESSION = new ThreadLocal<>();
+    // UI-thread-only per-cell & per-album state (zero lock contention on draw/measure/touch)
+    private static final WeakHashMap<View, CellState> CELL_STATES = new WeakHashMap<>();
+    private static final WeakHashMap<Object, GroupEvalCache> GROUP_EVAL_CACHE = new WeakHashMap<>();
+    private static final ThreadLocal<ActiveBlurSession> ACTIVE_BLUR_SESSION =
+            ThreadLocal.withInitial(ActiveBlurSession::new);
 
     // Cached ChatMessageCell reflection handles
     private static volatile Field cachedGroupField;
@@ -91,6 +80,9 @@ final class MessageFilterBubbleRenderer {
         final Typeface bannerActionTf = AndroidHelpers.mediumBoldTypeface();
         final RectF tmpRect = new RectF();
         final RectF tmpChipRect = new RectF();
+        final RectF tmpBlurContentRect = new RectF();
+        final RectF tmpBlurBounds = new RectF();
+        final RectF tmpBadgeBounds = new RectF();
         final Rect tmpShellRect = new Rect();
         final MessageBubblePipeline.NativeShellResult tmpShellResult =
                 new MessageBubblePipeline.NativeShellResult();
@@ -107,20 +99,102 @@ final class MessageFilterBubbleRenderer {
         return r;
     }
 
+    private static final class CellState {
+        Object evalRawMsg;
+        Object evalGroup;
+        int evalConfigVersion = -1;
+        int evalRevealEpoch = -1;
+        CellFilterDecision evalDecision;
+
+        boolean hasTouchDown;
+        float touchDownX;
+        float touchDownY;
+        final RectF compactBubbleRect = new RectF();
+        boolean hasCompactBubbleRect;
+
+        boolean hasRehideTouchDown;
+        float rehideTouchDownX;
+        float rehideTouchDownY;
+        final RectF rehidePillRect = new RectF();
+        boolean hasRehidePillRect;
+        int rehideSyncHeight = -1;
+        boolean hasRehideDrawnSide;
+        float rehideDrawnSideX;
+        float rehideDrawnSideY;
+
+        CapturedBubbleShape bubbleShape;
+        Object blurEntry;
+
+        void clearRehideTracking() {
+            hasRehidePillRect = false;
+            rehideSyncHeight = -1;
+            hasRehideDrawnSide = false;
+            hasRehideTouchDown = false;
+        }
+    }
+
+    private static final class GroupEvalCache {
+        final int configVersion;
+        final int revealEpoch;
+        final int siblingCount;
+        final Object anchorMsgObj;
+        final boolean outgoing;
+        final int displayMode;
+        final MatchResult result;
+        final List<String> keys;
+        final boolean revealed;
+
+        GroupEvalCache(
+                int configVersion,
+                int revealEpoch,
+                int siblingCount,
+                Object anchorMsgObj,
+                boolean outgoing,
+                int displayMode,
+                MatchResult result,
+                List<String> keys,
+                boolean revealed) {
+            this.configVersion = configVersion;
+            this.revealEpoch = revealEpoch;
+            this.siblingCount = siblingCount;
+            this.anchorMsgObj = anchorMsgObj;
+            this.outgoing = outgoing;
+            this.displayMode = displayMode;
+            this.result = result;
+            this.keys = keys;
+            this.revealed = revealed;
+        }
+    }
+
     private static final class ActiveBlurSession {
-        final View cell;
-        final Object blurEntry;
-        final boolean hadShapeBefore;
+        boolean active;
+        View cell;
+        Object blurEntry;
+        boolean hadShapeBefore;
         int bgDepth;
         Canvas bgRecCanvas;
         boolean bgRecorded;
         boolean bgDrewShape;
         boolean bgReturnedTrue;
 
-        ActiveBlurSession(View cell, Object blurEntry, boolean hadShapeBefore) {
+        void reset(View cell, Object blurEntry, boolean hadShapeBefore) {
+            this.active = true;
             this.cell = cell;
             this.blurEntry = blurEntry;
             this.hadShapeBefore = hadShapeBefore;
+            this.bgDepth = 0;
+            this.bgRecCanvas = null;
+            this.bgRecorded = false;
+            this.bgDrewShape = false;
+            this.bgReturnedTrue = false;
+        }
+
+        void clear() {
+            this.active = false;
+            this.cell = null;
+            this.blurEntry = null;
+            this.bgDepth = 0;
+            this.bgRecCanvas = null;
         }
     }
 
@@ -164,31 +238,15 @@ final class MessageFilterBubbleRenderer {
         }
     }
 
-    private static final class CachedCellEval {
-        final Object rawMsgObj;
-        final Object group;
-        final int configVersion;
-        final int revealEpoch;
-        final CellFilterDecision decision;
-
-        CachedCellEval(Object rawMsgObj, Object group, int configVersion, int revealEpoch, CellFilterDecision decision) {
-            this.rawMsgObj = rawMsgObj;
-            this.group = group;
-            this.configVersion = configVersion;
-            this.revealEpoch = revealEpoch;
-            this.decision = decision;
-        }
-    }
-
     static final class CapturedBubbleShape {
-        final Object rawMsgObj;
-        final Path path;
-        final RectF bounds;
+        Object rawMsgObj;
+        final Path path = new Path();
+        final RectF bounds = new RectF();
 
-        CapturedBubbleShape(Object rawMsgObj, Path path, RectF bounds) {
+        void set(Object rawMsgObj, Path srcPath, RectF srcBounds) {
             this.rawMsgObj = rawMsgObj;
-            this.path = path;
-            this.bounds = bounds;
+            this.path.set(srcPath);
+            this.bounds.set(srcBounds);
         }
     }
 
@@ -214,10 +272,8 @@ final class MessageFilterBubbleRenderer {
             long lastRecordedMs;
         }
 
-        private static final Map<View, BlurNodeEntry> ENTRIES = Collections.synchronizedMap(new WeakHashMap<>());
-
         static Object tryGetCachedEntry(
-                View cell,
+                CellState st,
                 Object rawMsgObj,
                 int cellW,
                 int cellH,
@@ -226,7 +282,8 @@ final class MessageFilterBubbleRenderer {
                 int configVersion,
                 boolean hasBubbleShape,
                 int surfaceStateKey) {
-            BlurNodeEntry e = ENTRIES.get(cell);
+            BlurNodeEntry e = st != null && st.blurEntry instanceof BlurNodeEntry
+                    ? (BlurNodeEntry) st.blurEntry : null;
             if (e == null || !e.contentNode.hasDisplayList()) return null;
             if (e.hasInternalBg && !e.bgNode.hasDisplayList()) return null;
             int left = Math.round(contentRect.left);
@@ -259,7 +316,7 @@ final class MessageFilterBubbleRenderer {
         }
 
         static Object acquireEntry(
-                View cell,
+                CellState st,
                 Object rawMsgObj,
                 int cellW,
                 int cellH,
@@ -268,10 +325,12 @@ final class MessageFilterBubbleRenderer {
                 int configVersion,
                 boolean hasBubbleShape,
                 int surfaceStateKey) {
-            BlurNodeEntry e = ENTRIES.get(cell);
+            if (st == null) return null;
+            BlurNodeEntry e = st.blurEntry instanceof BlurNodeEntry
+                    ? (BlurNodeEntry) st.blurEntry : null;
             if (e == null) {
                 e = new BlurNodeEntry();
-                ENTRIES.put(cell, e);
+                st.blurEntry = e;
             }
             int bw = Math.round(contentRect.right) - Math.round(contentRect.left);
             int bh = Math.round(contentRect.bottom) - Math.round(contentRect.top);
@@ -356,25 +415,30 @@ final class MessageFilterBubbleRenderer {
                 target.drawRenderNode(e.contentNode);
             }
         }
-
-        static void clear() {
-            ENTRIES.clear();
-        }
     }
 
     private MessageFilterBubbleRenderer() {}
 
     static void clearCaches() {
-        CELL_EVAL_CACHE.clear();
-        COMPACT_BUBBLE_RECTS.clear();
-        REHIDE_PILL_RECTS.clear();
-        REHIDE_TOUCH_DOWN.clear();
-        REHIDE_SYNC_HEIGHT.clear();
-        REHIDE_DRAWN_SIDE.clear();
-        CELL_BUBBLE_SHAPES.clear();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            BlurRenderNodeHelper.clear();
+        MainThread.runOrPost(() -> {
+            CELL_STATES.clear();
+            GROUP_EVAL_CACHE.clear();
+        });
+    }
+
+    private static CellState getCellState(View cell) {
+        if (cell == null || !MainThread.isMainThread()) return null;
+        return CELL_STATES.get(cell);
+    }
+
+    private static CellState getOrCreateCellState(View cell) {
+        if (cell == null || !MainThread.isMainThread()) return null;
+        CellState st = CELL_STATES.get(cell);
+        if (st == null) {
+            st = new CellState();
+            CELL_STATES.put(cell, st);
         }
+        return st;
     }
 
     static void resolveChatCellAccessors(Class<?> cellCls) {
@@ -445,33 +509,34 @@ final class MessageFilterBubbleRenderer {
                             && origCanvas.isHardwareAccelerated()
                             && cw > 0
                             && ch > 0) {
-                        Object rawMsg = getCellMessageObject(cell);
-                        CapturedBubbleShape shape = getValidBubbleShape(cell, rawMsg);
-                        RectF contentRect = new RectF();
-                        if (shape != null) {
-                            contentRect.set(shape.bounds);
-                        } else {
-                            contentRect.set(0f, 0f, cw, ch);
-                        }
-                        boolean light = isLightThemeSafe();
-                        int cfgVer = MessageFilterConfig.getVersion();
-                        int surfaceKey = MessageBubblePipeline.computeSurfaceStateKey(cell, rawMsg);
-                        Object cachedEntry = BlurRenderNodeHelper.tryGetCachedEntry(
-                                cell, rawMsg, cw, ch, contentRect, light, cfgVer, shape != null, surfaceKey);
-                        if (cachedEntry != null) {
-                            clearRehideTracking(cell);
-                            drawBlurFilteredOverlay(cell, origCanvas, cachedEntry, shape, dec.result);
-                            return true;
-                        }
-                        Object blurEntry = BlurRenderNodeHelper.acquireEntry(
-                                cell, rawMsg, cw, ch, contentRect, light, cfgVer, shape != null, surfaceKey);
-                        Canvas recCanvas = BlurRenderNodeHelper.beginContentRecording(
-                                blurEntry, contentRect, dpf(cell.getContext(), 15f));
-                        if (recCanvas != null) {
-                            ActiveBlurSession session = new ActiveBlurSession(
-                                    cell, blurEntry, shape != null);
-                            ACTIVE_BLUR_SESSION.set(session);
-                            canvasHolder[0] = recCanvas;
+                        CellState cellState = getOrCreateCellState(cell);
+                        if (cellState != null) {
+                            Object rawMsg = getCellMessageObject(cell);
+                            CapturedBubbleShape shape = getValidBubbleShape(cellState, cell, rawMsg);
+                            RectF contentRect = res().tmpBlurContentRect;
+                            if (shape != null) {
+                                contentRect.set(shape.bounds);
+                            } else {
+                                contentRect.set(0f, 0f, cw, ch);
+                            }
+                            boolean light = isLightThemeSafe();
+                            int cfgVer = MessageFilterConfig.getVersion();
+                            int surfaceKey = MessageBubblePipeline.computeSurfaceStateKey(cell, rawMsg);
+                            Object cachedEntry = BlurRenderNodeHelper.tryGetCachedEntry(
+                                    cellState, rawMsg, cw, ch, contentRect, light, cfgVer, shape != null, surfaceKey);
+                            if (cachedEntry != null) {
+                                clearRehideTracking(cell);
+                                drawBlurFilteredOverlay(cell, origCanvas, cachedEntry, shape, dec.result);
+                                return true;
+                            }
+                            Object blurEntry = BlurRenderNodeHelper.acquireEntry(
+                                    cellState, rawMsg, cw, ch, contentRect, light, cfgVer, shape != null, surfaceKey);
+                            Canvas recCanvas = BlurRenderNodeHelper.beginContentRecording(
+                                    blurEntry, contentRect, dpf(cell.getContext(), 15f));
+                            if (recCanvas != null) {
+                                ACTIVE_BLUR_SESSION.get().reset(cell, blurEntry, shape != null);
+                                canvasHolder[0] = recCanvas;
+                            }
                         }
                     }
                 }
@@ -481,22 +546,22 @@ final class MessageFilterBubbleRenderer {
             @Override
             public void onAfterDraw(View cell, Canvas canvas) {
                 ActiveBlurSession session = ACTIVE_BLUR_SESSION.get();
-                if (session != null && session.cell != cell) {
-                    session = null;
-                }
-                Object blurEntry = session != null ? session.blurEntry : null;
-                if (session != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                boolean activeSession = session != null && session.active && session.cell == cell;
+                Object blurEntry = activeSession ? session.blurEntry : null;
+                boolean hadShapeBefore = activeSession && session.hadShapeBefore;
+                if (activeSession && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     if (session.bgDepth > 0) {
                         session.bgDepth = 0;
                         if (session.bgRecCanvas != null) {
                             BlurRenderNodeHelper.endBgRecordingSafe(blurEntry);
-                            session.bgRecCanvas = null;
                         }
                     }
-                    ACTIVE_BLUR_SESSION.remove();
+                    boolean hasInternalBg = session.bgRecorded && (session.bgDrewShape || session.bgReturnedTrue);
+                    session.clear();
                     BlurRenderNodeHelper.endContentRecordingSafe(blurEntry);
-                    BlurRenderNodeHelper.setHasInternalBg(
-                            blurEntry, session.bgRecorded && (session.bgDrewShape || session.bgReturnedTrue));
+                    BlurRenderNodeHelper.setHasInternalBg(blurEntry, hasInternalBg);
+                } else if (activeSession) {
+                    session.clear();
                 }
 
                 State st = MessageFilterConfig.getState();
@@ -510,9 +575,10 @@ final class MessageFilterBubbleRenderer {
                 if (dec.shouldMask) {
                     clearRehideTracking(cell);
                     if (dec.displayMode == MessageFilterConfig.MODE_BLUR) {
-                        CapturedBubbleShape shape = getValidBubbleShape(cell, getCellMessageObject(cell));
+                        CapturedBubbleShape shape = getValidBubbleShape(
+                                getCellState(cell), cell, getCellMessageObject(cell));
                         drawBlurFilteredOverlay(cell, canvas, blurEntry, shape, dec.result);
-                        if (session != null && !session.hadShapeBefore && shape != null) {
+                        if (activeSession && !hadShapeBefore && shape != null) {
                             // First frame just discovered exact MessageDrawable Path; tighten contentNode TileMode on next vsync
                             cell.postOnAnimation(cell::invalidate);
                         }
@@ -531,7 +597,8 @@ final class MessageFilterBubbleRenderer {
                     // Inside ChatMessageCell#onDraw: redirect bubble background drawing away from
                     // the blurred content RenderNode into our crisp unblurred bg RenderNode.
                     ActiveBlurSession session = ACTIVE_BLUR_SESSION.get();
-                    if (session != null && session.cell == cell && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (session != null && session.active && session.cell == cell
+                            && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         if (session.bgDepth == 0 && !session.bgRecorded) {
                             session.bgRecCanvas = BlurRenderNodeHelper.beginBgRecording(
                                     session.blurEntry, cell.getWidth(), cell.getHeight());
@@ -560,7 +627,7 @@ final class MessageFilterBubbleRenderer {
             public void onAfterBackgroundDraw(View cell, boolean insideOnDraw, boolean returnedTrue) {
                 if (!insideOnDraw || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
                 ActiveBlurSession session = ACTIVE_BLUR_SESSION.get();
-                if (session == null || session.cell != cell) return;
+                if (session == null || !session.active || session.cell != cell) return;
                 if (returnedTrue) {
                     session.bgReturnedTrue = true;
                 }
@@ -629,32 +696,37 @@ final class MessageFilterBubbleRenderer {
                 if (dec == null) return null;
 
                 int action = ev.getActionMasked();
+                CellState cellState = getCellState(cell);
                 // Revealed message: handle taps ONLY inside the floating Re-hide pill
                 if (!dec.shouldMask) {
                     if (!dec.showRehidePill) return null;
-                    RectF pillRect = REHIDE_PILL_RECTS.get(cell);
+                    RectF pillRect = (cellState != null && cellState.hasRehidePillRect)
+                            ? cellState.rehidePillRect : null;
                     if (action == MotionEvent.ACTION_DOWN) {
                         if (pillRect != null && isInsideRehideHitBox(cell.getContext(), pillRect, ev.getX(), ev.getY())) {
-                            REHIDE_TOUCH_DOWN.put(cell, new float[]{ev.getX(), ev.getY()});
-                            return Boolean.TRUE;
+                            CellState touchState = cellState != null ? cellState : getOrCreateCellState(cell);
+                            if (touchState != null) {
+                                touchState.hasRehideTouchDown = true;
+                                touchState.rehideTouchDownX = ev.getX();
+                                touchState.rehideTouchDownY = ev.getY();
+                                return Boolean.TRUE;
+                            }
                         }
-                    } else if (REHIDE_TOUCH_DOWN.containsKey(cell)) {
+                    } else if (cellState != null && cellState.hasRehideTouchDown) {
                         if (action == MotionEvent.ACTION_UP) {
-                            float[] start = REHIDE_TOUCH_DOWN.remove(cell);
-                            if (start != null) {
-                                int slop = ViewConfiguration.get(cell.getContext()).getScaledTouchSlop();
-                                float dx = ev.getX() - start[0];
-                                float dy = ev.getY() - start[1];
-                                if (dx * dx + dy * dy <= slop * slop
-                                        && pillRect != null
-                                        && isInsideRehideHitBox(cell.getContext(), pillRect, ev.getX(), ev.getY())) {
-                                    MessageFilterHooks.unrevealKeys(dec.revealKeys);
-                                    MessageFilterHooks.refreshVisibleViews();
-                                }
+                            cellState.hasRehideTouchDown = false;
+                            int slop = ViewConfiguration.get(cell.getContext()).getScaledTouchSlop();
+                            float dx = ev.getX() - cellState.rehideTouchDownX;
+                            float dy = ev.getY() - cellState.rehideTouchDownY;
+                            if (dx * dx + dy * dy <= slop * slop
+                                    && pillRect != null
+                                    && isInsideRehideHitBox(cell.getContext(), pillRect, ev.getX(), ev.getY())) {
+                                MessageFilterHooks.unrevealKeys(dec.revealKeys);
+                                MessageFilterHooks.refreshVisibleViews();
                             }
                             return Boolean.TRUE;
                         } else if (action == MotionEvent.ACTION_CANCEL) {
-                            REHIDE_TOUCH_DOWN.remove(cell);
+                            cellState.hasRehideTouchDown = false;
                             return Boolean.TRUE;
                         } else {
                             return Boolean.TRUE;
@@ -669,20 +741,26 @@ final class MessageFilterBubbleRenderer {
 
                 if (action == MotionEvent.ACTION_DOWN) {
                     if (dec.displayMode == MessageFilterConfig.MODE_COMPACT) {
-                        RectF compactRect = COMPACT_BUBBLE_RECTS.get(cell);
+                        RectF compactRect = (cellState != null && cellState.hasCompactBubbleRect)
+                                ? cellState.compactBubbleRect : null;
                         if (compactRect != null
                                 && !isInsideRehideHitBox(cell.getContext(), compactRect, ev.getX(), ev.getY())) {
                             return Boolean.FALSE;
                         }
                     }
-                    TOUCH_DOWN.put(cell, new float[]{ev.getX(), ev.getY()});
+                    CellState touchState = cellState != null ? cellState : getOrCreateCellState(cell);
+                    if (touchState != null) {
+                        touchState.hasTouchDown = true;
+                        touchState.touchDownX = ev.getX();
+                        touchState.touchDownY = ev.getY();
+                    }
                     return Boolean.TRUE;
                 } else if (action == MotionEvent.ACTION_UP) {
-                    float[] start = TOUCH_DOWN.remove(cell);
-                    if (start != null) {
+                    if (cellState != null && cellState.hasTouchDown) {
+                        cellState.hasTouchDown = false;
                         int slop = ViewConfiguration.get(cell.getContext()).getScaledTouchSlop();
-                        float dx = ev.getX() - start[0];
-                        float dy = ev.getY() - start[1];
+                        float dx = ev.getX() - cellState.touchDownX;
+                        float dy = ev.getY() - cellState.touchDownY;
                         if (dx * dx + dy * dy <= slop * slop) {
                             MessageFilterHooks.revealKeys(dec.revealKeys);
                             MessageFilterHooks.refreshVisibleViews();
@@ -690,7 +768,9 @@ final class MessageFilterBubbleRenderer {
                     }
                     return Boolean.TRUE;
                 } else if (action == MotionEvent.ACTION_CANCEL) {
-                    TOUCH_DOWN.remove(cell);
+                    if (cellState != null) {
+                        cellState.hasTouchDown = false;
+                    }
                     return Boolean.TRUE;
                 } else {
                     return Boolean.TRUE;
@@ -718,11 +798,15 @@ final class MessageFilterBubbleRenderer {
                 if (surface.bounds.width() < dp(ctx, 36f) || surface.bounds.height() < dp(ctx, 18f)) {
                     return;
                 }
-                Path copy = new Path(surface.path);
-                RectF pb = new RectF(surface.bounds);
-                CELL_BUBBLE_SHAPES.put(surface.cell, new CapturedBubbleShape(surface.messageObject, copy, pb));
+                CellState cellState = getOrCreateCellState(surface.cell);
+                if (cellState != null) {
+                    if (cellState.bubbleShape == null) {
+                        cellState.bubbleShape = new CapturedBubbleShape();
+                    }
+                    cellState.bubbleShape.set(surface.messageObject, surface.path, surface.bounds);
+                }
                 ActiveBlurSession session = ACTIVE_BLUR_SESSION.get();
-                if (session != null && session.cell == surface.cell) {
+                if (session != null && session.active && session.cell == surface.cell) {
                     session.bgDrewShape = true;
                 }
             }
@@ -731,11 +815,19 @@ final class MessageFilterBubbleRenderer {
 
     static MessageBubblePipeline.CellBindObserver createCellBindObserver() {
         return (cell, rawMsgObj) -> {
-            CachedCellEval prev = CELL_EVAL_CACHE.remove(cell);
-            if (prev != null && prev.rawMsgObj != rawMsgObj) {
-                CELL_BUBBLE_SHAPES.remove(cell);
-                COMPACT_BUBBLE_RECTS.remove(cell);
-                clearRehideTracking(cell);
+            CellState cellState = getCellState(cell);
+            if (cellState == null) return;
+            Object prevMsg = cellState.evalRawMsg;
+            cellState.evalRawMsg = null;
+            cellState.evalGroup = null;
+            cellState.evalDecision = null;
+            if (prevMsg != rawMsgObj) {
+                if (cellState.bubbleShape != null) {
+                    cellState.bubbleShape.rawMsgObj = null;
+                }
+                cellState.hasCompactBubbleRect = false;
+                cellState.hasTouchDown = false;
+                cellState.clearRehideTracking();
             }
         };
     }
@@ -748,30 +840,72 @@ final class MessageFilterBubbleRenderer {
         int cfgVer = MessageFilterConfig.getVersion();
         int revEpoch = MessageFilterHooks.getRevealEpoch();
 
-        CachedCellEval cached = CELL_EVAL_CACHE.get(cell);
-        if (cached != null
-                && cached.rawMsgObj == rawMsgObj
-                && cached.group == group
-                && cached.configVersion == cfgVer
-                && cached.revealEpoch == revEpoch) {
-            return cached.decision;
+        CellState cellState = getCellState(cell);
+        if (cellState != null
+                && cellState.evalRawMsg == rawMsgObj
+                && cellState.evalGroup == group
+                && cellState.evalConfigVersion == cfgVer
+                && cellState.evalRevealEpoch == revEpoch) {
+            return cellState.evalDecision;
         }
         return evaluateAndCache(cell, rawMsgObj, group, cfgVer, revEpoch);
     }
 
     private static CellFilterDecision evaluateAndCache(
             View cell, Object rawMsgObj, Object group, int cfgVer, int revEpoch) {
-        CellFilterDecision dec = computeCellDecision(rawMsgObj, group);
-        CELL_EVAL_CACHE.put(cell, new CachedCellEval(rawMsgObj, group, cfgVer, revEpoch, dec));
+        CellFilterDecision dec = computeCellDecision(rawMsgObj, group, cfgVer, revEpoch);
+        CellState cellState = getOrCreateCellState(cell);
+        if (cellState != null) {
+            cellState.evalRawMsg = rawMsgObj;
+            cellState.evalGroup = group;
+            cellState.evalConfigVersion = cfgVer;
+            cellState.evalRevealEpoch = revEpoch;
+            cellState.evalDecision = dec;
+        }
         return dec;
     }
 
     static CellFilterDecision computeCellDecision(Object rawMsgObj, Object group) {
-        MessageSnapshot snap = MessageSnapshotExtractor.fromMessageObject(rawMsgObj, group);
+        return computeCellDecision(
+                rawMsgObj, group, MessageFilterConfig.getVersion(), MessageFilterHooks.getRevealEpoch());
+    }
+
+    private static CellFilterDecision computeCellDecision(
+            Object rawMsgObj, Object group, int cfgVer, int revEpoch) {
+        boolean onMain = MainThread.isMainThread();
+        List<?> siblings = group != null ? MessageSnapshotExtractor.extractGroupedMessageList(group) : null;
+        if (group != null && onMain) {
+            GroupEvalCache gc = GROUP_EVAL_CACHE.get(group);
+            if (gc != null
+                    && gc.configVersion == cfgVer
+                    && gc.revealEpoch == revEpoch
+                    && siblings != null
+                    && gc.siblingCount == siblings.size()) {
+                if (gc.result == null) {
+                    return null;
+                }
+                boolean isAnchor = gc.anchorMsgObj == rawMsgObj;
+                boolean groupedAlbum = gc.siblingCount > 1;
+                if (gc.revealed) {
+                    return new CellFilterDecision(false, isAnchor, gc.outgoing, gc.displayMode, gc.result, gc.keys, false, false);
+                }
+                boolean collapseSibling = groupedAlbum && !isAnchor && gc.displayMode == MessageFilterConfig.MODE_COMPACT;
+                boolean compactAnchor = groupedAlbum && isAnchor && gc.displayMode == MessageFilterConfig.MODE_COMPACT;
+                return new CellFilterDecision(true, false, gc.outgoing, gc.displayMode, gc.result, gc.keys, collapseSibling, compactAnchor);
+            }
+        }
+
+        MessageSnapshot snap = MessageSnapshotExtractor.fromMessageObjectWithSiblings(-1, rawMsgObj, siblings);
         if (snap == null) return null;
 
         MatchResult res = MessageFilterEngine.evaluateCachedForChatView(snap);
         if (!res.isMatched()) {
+            if (group != null && onMain && siblings != null) {
+                GROUP_EVAL_CACHE.put(group, new GroupEvalCache(
+                        cfgVer, revEpoch, siblings.size(),
+                        siblings.isEmpty() ? rawMsgObj : siblings.get(0),
+                        snap.outgoing, 0, null, null, false));
+            }
             return null;
         }
 
@@ -786,28 +920,29 @@ final class MessageFilterBubbleRenderer {
         keys.add(key);
         boolean isAnchor = true;
         boolean groupedAlbum = false;
-        if (group != null) {
-            // Collect all sibling album keys so Reveal AND Re-hide always stay in sync across the album
-            try {
-                List<?> siblings = MessageSnapshotExtractor.extractGroupedMessageList(group);
-                if (siblings != null && !siblings.isEmpty()) {
-                    groupedAlbum = siblings.size() > 1;
-                    isAnchor = siblings.get(0) == rawMsgObj;
-                    showRehidePill = isAnchor;
-                    for (Object sib : siblings) {
-                        MessageSnapshot ss = MessageSnapshotExtractor.fromMessageObject(sib, null);
-                        if (ss != null) {
-                            String sk = MessageFilterHooks.revealKey(ss.dialogId, ss.messageId);
-                            if (MessageFilterHooks.isKeyRevealed(sk)) {
-                                revealed = true;
-                            }
-                            if (!keys.contains(sk)) {
-                                keys.add(sk);
-                            }
-                        }
+        Object anchorObj = rawMsgObj;
+        if (siblings != null && !siblings.isEmpty()) {
+            groupedAlbum = siblings.size() > 1;
+            anchorObj = siblings.get(0);
+            isAnchor = anchorObj == rawMsgObj;
+            showRehidePill = isAnchor;
+            for (int i = 0, n = siblings.size(); i < n; i++) {
+                Object sib = siblings.get(i);
+                MessageSnapshotExtractor.FeedItemMeta sm = MessageSnapshotExtractor.extractFeedItemMeta(sib);
+                if (sm.messageId > 0) {
+                    String sk = MessageFilterHooks.revealKey(snap.dialogId, sm.messageId);
+                    if (MessageFilterHooks.isKeyRevealed(sk)) {
+                        revealed = true;
+                    }
+                    if (!keys.contains(sk)) {
+                        keys.add(sk);
                     }
                 }
-            } catch (Throwable ignored) {}
+            }
+        }
+        if (group != null && onMain && siblings != null) {
+            GROUP_EVAL_CACHE.put(group, new GroupEvalCache(
+                    cfgVer, revEpoch, siblings.size(), anchorObj, snap.outgoing, mode, res, keys, revealed));
         }
         boolean collapseSibling = !revealed && groupedAlbum && !isAnchor && mode == MessageFilterConfig.MODE_COMPACT;
         boolean compactAnchor = !revealed && groupedAlbum && isAnchor && mode == MessageFilterConfig.MODE_COMPACT;
@@ -880,12 +1015,11 @@ final class MessageFilterBubbleRenderer {
         }
 
         r.tmpRect.set(bubbleLeft, padV, bubbleRight, h - padV);
-        RectF savedRect = COMPACT_BUBBLE_RECTS.get(cell);
-        if (savedRect == null) {
-            savedRect = new RectF();
-            COMPACT_BUBBLE_RECTS.put(cell, savedRect);
+        CellState cellState = getOrCreateCellState(cell);
+        if (cellState != null) {
+            cellState.compactBubbleRect.set(r.tmpRect);
+            cellState.hasCompactBubbleRect = true;
         }
-        savedRect.set(r.tmpRect);
 
         // Draw Telegram's real MessageDrawable shell at compact 46dp height (preserving theme colors,
         // outgoing gradients, native bubbleRadius, curved tail, LiquidGlass opacity, and Deleted highlight)
@@ -986,8 +1120,12 @@ final class MessageFilterBubbleRenderer {
     }
 
     static CapturedBubbleShape getValidBubbleShape(View cell, Object rawMsgObj) {
-        if (cell == null || rawMsgObj == null) return null;
-        CapturedBubbleShape shape = CELL_BUBBLE_SHAPES.get(cell);
+        return getValidBubbleShape(getCellState(cell), cell, rawMsgObj);
+    }
+
+    private static CapturedBubbleShape getValidBubbleShape(CellState cellState, View cell, Object rawMsgObj) {
+        if (cellState == null || cell == null || rawMsgObj == null) return null;
+        CapturedBubbleShape shape = cellState.bubbleShape;
         if (shape == null || shape.rawMsgObj != rawMsgObj) return null;
         int tol = dp(cell.getContext(), 8f);
         if (shape.bounds.right > cell.getWidth() + tol || shape.bounds.bottom > cell.getHeight() + tol) {
@@ -1026,7 +1164,7 @@ final class MessageFilterBubbleRenderer {
 
         DrawResources r = res();
         boolean light = isLightThemeSafe();
-        RectF bounds = new RectF();
+        RectF bounds = r.tmpBlurBounds;
         if (shape != null) {
             bounds.set(shape.bounds);
         } else {
@@ -1062,7 +1200,8 @@ final class MessageFilterBubbleRenderer {
         }
 
         // Compute visual body bounds for badge centering (nudge past ~6dp bubble tail protrusion)
-        RectF badgeBounds = new RectF(bounds);
+        RectF badgeBounds = r.tmpBadgeBounds;
+        badgeBounds.set(bounds);
         if (shape != null && badgeBounds.width() > dpf(ctx, 72f)) {
             float tailNudge = dpf(ctx, 6f);
             if (badgeBounds.left < w - badgeBounds.right) {
@@ -1193,21 +1332,21 @@ final class MessageFilterBubbleRenderer {
     }
 
     private static void clearRehideTracking(View cell) {
-        if (cell == null) return;
-        REHIDE_PILL_RECTS.remove(cell);
-        REHIDE_SYNC_HEIGHT.remove(cell);
-        REHIDE_DRAWN_SIDE.remove(cell);
+        CellState cellState = getCellState(cell);
+        if (cellState != null) {
+            cellState.clearRehideTracking();
+        }
     }
 
     private static void syncRevealedSideButtonIfMoved(View cell) {
-        if (cell == null) return;
-        float[] drawn = REHIDE_DRAWN_SIDE.get(cell);
-        if (drawn == null) return;
+        CellState cellState = getCellState(cell);
+        if (cellState == null || !cellState.hasRehideDrawnSide) return;
         float curX = invokeFloatMethod(cachedSideStartXMethod, cell, -1f);
         float curY = invokeFloatMethod(cachedSideStartYMethod, cell, -1f);
-        if (Math.abs(curX - drawn[0]) > 1f || Math.abs(curY - drawn[1]) > 1f) {
-            drawn[0] = curX;
-            drawn[1] = curY;
+        if (Math.abs(curX - cellState.rehideDrawnSideX) > 1f
+                || Math.abs(curY - cellState.rehideDrawnSideY) > 1f) {
+            cellState.rehideDrawnSideX = curX;
+            cellState.rehideDrawnSideY = curY;
             cell.postOnAnimation(cell::invalidate);
         }
     }
@@ -1237,20 +1376,16 @@ final class MessageFilterBubbleRenderer {
         // drawSideButton runs in parent dispatchDraw AFTER onDraw. Whenever a revealed cell
         // renders at a new height (e.g. just expanded from Compact), schedule one post-frame
         // resync so Frame 2 locks onto the fresh sideButtonStartX/Y even if sideX/Y held stale values.
-        Integer syncedH = REHIDE_SYNC_HEIGHT.get(cell);
-        boolean awaitingSideSync = syncedH == null || syncedH != h;
-        if (awaitingSideSync) {
-            REHIDE_SYNC_HEIGHT.put(cell, h);
-            cell.postOnAnimation(cell::invalidate);
-        }
-
-        float[] drawnSide = REHIDE_DRAWN_SIDE.get(cell);
-        if (drawnSide == null) {
-            drawnSide = new float[]{sideX, sideY};
-            REHIDE_DRAWN_SIDE.put(cell, drawnSide);
-        } else {
-            drawnSide[0] = sideX;
-            drawnSide[1] = sideY;
+        CellState cellState = getOrCreateCellState(cell);
+        boolean awaitingSideSync = cellState == null || cellState.rehideSyncHeight != h;
+        if (cellState != null) {
+            if (awaitingSideSync) {
+                cellState.rehideSyncHeight = h;
+                cell.postOnAnimation(cell::invalidate);
+            }
+            cellState.hasRehideDrawnSide = true;
+            cellState.rehideDrawnSideX = sideX;
+            cellState.rehideDrawnSideY = sideY;
         }
 
         float anchorBottom = (bgBottom > bgTop && bgBottom <= h) ? bgBottom : h;
@@ -1312,12 +1447,10 @@ final class MessageFilterBubbleRenderer {
             r.pillBgPaint.setColor(light ? Color.argb(66, 0, 0, 0) : Color.argb(104, 0, 0, 0));
         }
 
-        RectF rect = REHIDE_PILL_RECTS.get(cell);
-        if (rect == null) {
-            rect = new RectF();
-            REHIDE_PILL_RECTS.put(cell, rect);
+        if (cellState != null) {
+            cellState.rehidePillRect.set(cx - radius, cy - radius, cx + radius, cy + radius);
+            cellState.hasRehidePillRect = true;
         }
-        rect.set(cx - radius, cy - radius, cx + radius, cy + radius);
         canvas.drawCircle(cx, cy, radius, r.pillBgPaint);
 
         drawEyeOffIcon(ctx, canvas, cx, cy);
@@ -1437,6 +1570,7 @@ final class MessageFilterBubbleRenderer {
     }
 
     private static float sp(Context ctx, float v) {
-        return v * ctx.getResources().getDisplayMetrics().scaledDensity;
+        return TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP, v, ctx.getResources().getDisplayMetrics());
     }
 }
