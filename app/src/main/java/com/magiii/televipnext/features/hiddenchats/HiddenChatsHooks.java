@@ -14,7 +14,6 @@ import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.core.reflect.MappedReflect;
@@ -52,6 +51,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.CountDownLatch;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * 4-layer Hidden Chats Vault engine across all 21 Telegram clients:
  * <ol>
@@ -160,7 +160,7 @@ public final class HiddenChatsHooks {
     }
 
     public static void refreshVisibleDialogsLists() {
-        AndroidUtilities.runOnUIThread(() -> {
+        MainThread.post(() -> {
             List<Object> list;
             synchronized (ACTIVE_DIALOGS_ACTIVITIES) {
                 list = new ArrayList<>(ACTIVE_DIALOGS_ACTIVITIES.keySet());
@@ -854,12 +854,12 @@ public final class HiddenChatsHooks {
         // 2. TLRPC$User -> id (positive long)
         Class<?> userCls = ClassLoad.getClass(ClassNames.TLRPC_USER, Utils.classLoader, false);
         if (userCls != null && userCls.isInstance(item)) {
-            return readLongFieldMapped(item, "TLRPC$User", "id");
+            return MappedReflect.getLong(item, "TLRPC$User", "id");
         }
         // 3. TLRPC$Chat -> -abs(id)
         Class<?> chatCls = ClassLoad.getClass(ClassNames.TLRPC_CHAT, Utils.classLoader, false);
         if (chatCls != null && chatCls.isInstance(item)) {
-            long cid = readLongFieldMapped(item, "TLRPC$Chat", "id");
+            long cid = MappedReflect.getLong(item, "TLRPC$Chat", "id");
             return cid != 0L ? -Math.abs(cid) : 0L;
         }
         // 4. MessageObject -> getDialogId()
@@ -882,12 +882,12 @@ public final class HiddenChatsHooks {
                 }
                 if (userCls != null && userCls.isAssignableFrom(f.getType())) {
                     Object u = f.get(item);
-                    if (u != null) return readLongFieldMapped(u, "TLRPC$User", "id");
+                    if (u != null) return MappedReflect.getLong(u, "TLRPC$User", "id");
                 }
                 if (chatCls != null && chatCls.isAssignableFrom(f.getType())) {
                     Object ch = f.get(item);
                     if (ch != null) {
-                        long cid = readLongFieldMapped(ch, "TLRPC$Chat", "id");
+                        long cid = MappedReflect.getLong(ch, "TLRPC$Chat", "id");
                         if (cid != 0L) return -Math.abs(cid);
                     }
                 }
@@ -902,21 +902,6 @@ public final class HiddenChatsHooks {
         if (did != 0L) return did;
         return GhostPeerResolver.dialogIdFromPeer(
                 MappedReflect.getObject(dialog, MappingKeys.OWNER_TLRPC_DIALOG, MappingKeys.FIELD_PEER));
-    }
-
-    private static long readLongFieldMapped(Object obj, String clsKey, String rawName) {
-        try {
-            String mapped = Obfuscate.getFieldName(clsKey, rawName);
-            Field f = ReflectHelper.findFieldIfExists(obj.getClass(), mapped);
-            if (f == null && !rawName.equals(mapped)) {
-                f = ReflectHelper.findFieldIfExists(obj.getClass(), rawName);
-            }
-            if (f != null && f.getType() == long.class) {
-                f.setAccessible(true);
-                return f.getLong(obj);
-            }
-        } catch (Throwable ignored) {}
-        return 0L;
     }
 
     private static List<?> safeReadList(Object obj, Field f) {

@@ -12,6 +12,7 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Bottom sheet for configuring Auto-Split Long Messages: master switch, chunk size preset,
  * sequential delivery delay, reply-on-first-chunk, and silent follow-up chunks.
@@ -24,7 +25,7 @@ final class AutoSplitSheet {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
         try {
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.AutoSplitLongMessages), 0.85f, 620);

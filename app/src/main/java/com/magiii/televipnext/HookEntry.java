@@ -7,9 +7,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -34,6 +31,8 @@ import com.magiii.televipnext.ui.TeleVipLauncherContract;
 import com.magiii.televipnext.updater.UpdateManager;
 import com.magiii.televipnext.utils.Utils;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Target-package initialization invoked by ModernMainHook.
  * Keeps target hook wiring decoupled from libxposed API classes.
@@ -149,9 +148,9 @@ public final class HookEntry {
                 if (isStart) {
                     ConfigManager.setPauseTeleVipHooksEnabled(true);
                 }
-                showToastSafe(act, Translator.get(Keys.LauncherSafeModeEnabledToast));
+                AndroidHelpers.showToast(act != null ? act.getApplicationContext() : null, Translator.get(Keys.LauncherSafeModeEnabledToast));
                 if (TeleVipLauncherContract.requiresColdRestartForSafeModeChange(processStartedPaused, true)) {
-                    new Handler(Looper.getMainLooper()).postDelayed(
+                    MainThread.postDelayed(
                             () -> RestartTrampolineActivity.restartHost(act), 150L);
                     return true;
                 }
@@ -166,9 +165,9 @@ public final class HookEntry {
                 if (isStart) {
                     ConfigManager.setPauseTeleVipHooksEnabled(false);
                 }
-                showToastSafe(act, Translator.get(Keys.LauncherSafeModeDisabledToast));
+                AndroidHelpers.showToast(act != null ? act.getApplicationContext() : null, Translator.get(Keys.LauncherSafeModeDisabledToast));
                 if (TeleVipLauncherContract.requiresColdRestartForSafeModeChange(processStartedPaused, false)) {
-                    new Handler(Looper.getMainLooper()).postDelayed(
+                    MainThread.postDelayed(
                             () -> RestartTrampolineActivity.restartHost(act), 150L);
                     return true;
                 }
@@ -189,7 +188,7 @@ public final class HookEntry {
     private static void schedulePendingSettingsOpen(Activity act) {
         if (!pendingOpenSettings || act == null) return;
         pendingOpenSettings = false;
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+        MainThread.postDelayed(() -> {
             if (act.isFinishing() || act.isDestroyed()) return;
             SettingsController sc = SettingsManager.getSettingsController();
             if (sc != null) {
@@ -208,13 +207,6 @@ public final class HookEntry {
         } catch (Throwable t) {
             Logger.e(t);
         }
-    }
-
-    private static void showToastSafe(Context ctx, String msg) {
-        if (ctx == null || msg == null || msg.isEmpty()) return;
-        try {
-            Toast.makeText(ctx.getApplicationContext(), msg, Toast.LENGTH_SHORT).show();
-        } catch (Throwable ignored) {}
     }
 
     private static boolean isPausedEarly(Context ctx) {

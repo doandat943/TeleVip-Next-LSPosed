@@ -30,6 +30,7 @@ import com.magiii.televipnext.utils.Utils;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Bottom sheet for configuring Peer Badges across Relationship, Intrinsic, and Supplemental layers.
  */
@@ -44,7 +45,7 @@ final class PeerBadgesSheet {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
         try {
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.PeerBadges), 0.90f, 680);

@@ -13,7 +13,6 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.MessageBubblePipeline;
 import com.magiii.televipnext.hooks.HMethod;
@@ -35,6 +34,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Controls Telegram's built-in Liquid Glass flag, blur gating, live AGSL optics/tint/chromatic
  * uniforms, translucent message bubbles, and surface expansion on Android 13+.
@@ -1046,7 +1046,7 @@ public class LiquidGlass {
         if (!refreshScheduled.compareAndSet(false, true)) {
             return;
         }
-        AndroidUtilities.runOnUIThread(() -> {
+        MainThread.post(() -> {
             refreshScheduled.set(false);
             syncGlassEngineSettings();
 

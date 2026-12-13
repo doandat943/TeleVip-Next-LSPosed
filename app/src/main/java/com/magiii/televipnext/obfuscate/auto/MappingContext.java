@@ -1,6 +1,5 @@
 package com.magiii.televipnext.obfuscate.auto;
 
-
 import com.magiii.televipnext.obfuscate.MappingKeys;
 
 import java.util.HashMap;
@@ -81,12 +80,10 @@ final class MappingContext {
         }
     }
 
-
     String resolvedDescOrRaw(String className) {
         String mapped = classMap.get(className);
         return DexScanner.javaToDesc(mapped != null ? mapped : className);
     }
-
 
     static String findClassByStringsWithFallback(DexScanner scanner, String pkgPrefix, String superDesc, String... requiredStrings) {
         String found = scanner.findClassByStrings(pkgPrefix, superDesc, requiredStrings);
@@ -95,7 +92,6 @@ final class MappingContext {
         }
         return found;
     }
-
 
     static String findFirstReadLongField(DexScanner scanner, String subDesc, String ownerDesc) {
         if (subDesc == null || ownerDesc == null) return null;
@@ -110,7 +106,6 @@ final class MappingContext {
         }
         return null;
     }
-
 
     static boolean hasClass(DexScanner scanner, String desc) {
         return !scanner.getMethods(desc).isEmpty() || !scanner.getFields(desc).isEmpty();

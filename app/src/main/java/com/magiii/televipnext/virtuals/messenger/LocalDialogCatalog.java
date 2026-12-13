@@ -198,23 +198,23 @@ public final class LocalDialogCatalog {
             Class<?> chatCls = ClassLoad.getClass(ClassNames.TLRPC_CHAT, Utils.classLoader, false);
             boolean isChat = chatCls != null && chatCls.isInstance(entity);
             long rawId = isChat
-                    ? readMappedLong(entity, "TLRPC$Chat", "id")
-                    : readMappedLong(entity, "TLRPC$User", "id");
+                    ? MappedReflect.getLong(entity, "TLRPC$Chat", "id")
+                    : MappedReflect.getLong(entity, "TLRPC$User", "id");
             if (rawId == 0L) rawId = readLongField(entity, "id", 0L);
             long absId = normalizePeerId(rawId);
             if (absId <= 0L) return null;
 
             if (chatCls == null) {
-                String chatTitle = readMappedString(entity, "TLRPC$Chat", "title");
+                String chatTitle = MappedReflect.getString(entity, "TLRPC$Chat", "title");
                 if (chatTitle != null && !chatTitle.trim().isEmpty()) {
                     isChat = true;
                 }
             }
             long dialogId = isChat ? -absId : absId;
             ChatType type = isChat
-                    ? (readMappedBoolean(entity, "TLRPC$Chat", "broadcast", false) ? ChatType.CHANNEL : ChatType.GROUP)
+                    ? (MappedReflect.getBoolean(entity, "TLRPC$Chat", "broadcast", false) ? ChatType.CHANNEL : ChatType.GROUP)
                     : ChatType.PRIVATE;
-            String title = isChat ? readMappedString(entity, "TLRPC$Chat", "title") : formatUserName(entity);
+            String title = isChat ? MappedReflect.getString(entity, "TLRPC$Chat", "title") : formatUserName(entity);
             if (title == null || title.trim().isEmpty()) {
                 title = "@" + clean;
             }
@@ -243,7 +243,7 @@ public final class LocalDialogCatalog {
             if (abs > 0L) {
                 Object chat = mc.getChat(abs);
                 if (chat != null) {
-                    String title = readMappedString(chat, "TLRPC$Chat", "title");
+                    String title = MappedReflect.getString(chat, "TLRPC$Chat", "title");
                     if (title != null && !title.trim().isEmpty()) return title.trim();
                 }
             }
@@ -261,8 +261,8 @@ public final class LocalDialogCatalog {
             Object entity = isUser ? mc.getUser(id) : mc.getChat(abs);
             if (entity == null) return null;
             String un = isUser
-                    ? readMappedString(entity, "TLRPC$User", "username")
-                    : readMappedString(entity, "TLRPC$Chat", "username");
+                    ? MappedReflect.getString(entity, "TLRPC$User", "username")
+                    : MappedReflect.getString(entity, "TLRPC$Chat", "username");
             if (un != null && !un.trim().isEmpty()) return un.trim();
         } catch (Throwable ignored) {}
         return null;
@@ -280,7 +280,7 @@ public final class LocalDialogCatalog {
             long abs = normalizePeerId(dialogId);
             if (abs <= 0L) return false;
             Object chat = mc.getChat(abs);
-            return chat != null && readMappedBoolean(chat, "TLRPC$Chat", "broadcast", false);
+            return chat != null && MappedReflect.getBoolean(chat, "TLRPC$Chat", "broadcast", false);
         } catch (Throwable ignored) {
             return false;
         }
@@ -329,7 +329,7 @@ public final class LocalDialogCatalog {
             if (d == null || isFolderDialogObject(d)) continue;
             long did = readLongField(d, "id", 0L);
             if (did == 0L) {
-                did = extractPeerId(readMappedObject(d, "TLRPC$Dialog", "peer"));
+                did = extractPeerId(MappedReflect.getObject(d, "TLRPC$Dialog", "peer"));
             }
             if (did == 0L || isEncryptedDialogId(did) || out.containsKey(did)) continue;
             String title = resolvePeerTitle(did);
@@ -420,41 +420,25 @@ public final class LocalDialogCatalog {
     }
 
     private static String formatUserName(Object user) {
-        String first = readMappedString(user, "TLRPC$User", "first_name");
-        String last = readMappedString(user, "TLRPC$User", "last_name");
+        String first = MappedReflect.getString(user, "TLRPC$User", "first_name");
+        String last = MappedReflect.getString(user, "TLRPC$User", "last_name");
         String a = first != null ? first.trim() : "";
         String b = last != null ? last.trim() : "";
         String joined = a.isEmpty() ? b : (b.isEmpty() ? a : (a + " " + b));
         if (!joined.isEmpty()) return joined;
-        String un = readMappedString(user, "TLRPC$User", "username");
+        String un = MappedReflect.getString(user, "TLRPC$User", "username");
         return un != null && !un.trim().isEmpty() ? "@" + un.trim() : null;
     }
 
     private static long extractPeerId(Object peer) {
         if (peer == null) return 0L;
-        long uid = readMappedLong(peer, "TLRPC$Peer", "user_id");
+        long uid = MappedReflect.getLong(peer, "TLRPC$Peer", "user_id");
         if (uid != 0L) return uid;
-        long cid = readMappedLong(peer, "TLRPC$Peer", "channel_id");
+        long cid = MappedReflect.getLong(peer, "TLRPC$Peer", "channel_id");
         if (cid != 0L) return -cid;
-        long gid = readMappedLong(peer, "TLRPC$Peer", "chat_id");
+        long gid = MappedReflect.getLong(peer, "TLRPC$Peer", "chat_id");
         if (gid != 0L) return -gid;
         return 0L;
-    }
-
-    private static Object readMappedObject(Object obj, String owner, String name) {
-        return MappedReflect.getObject(obj, owner, name);
-    }
-
-    private static String readMappedString(Object obj, String owner, String name) {
-        return MappedReflect.getString(obj, owner, name);
-    }
-
-    private static long readMappedLong(Object obj, String owner, String name) {
-        return MappedReflect.getLong(obj, owner, name);
-    }
-
-    private static boolean readMappedBoolean(Object obj, String owner, String name, boolean def) {
-        return MappedReflect.getBoolean(obj, owner, name, def);
     }
 
     private static int readIntField(Object obj, String name, int def) {

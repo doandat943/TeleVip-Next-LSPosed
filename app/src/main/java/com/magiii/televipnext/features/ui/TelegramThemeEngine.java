@@ -1,7 +1,5 @@
 package com.magiii.televipnext.features.ui;
 
-import android.os.Handler;
-import android.os.Looper;
 import android.util.SparseArray;
 import android.util.SparseIntArray;
 
@@ -33,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Unified live Theme &amp; Surface Engine projecting TeleVip Next's active 3-Axis Design System
  * ({@link SurfaceMaterial}, {@link com.magiii.televipnext.design.tokens.PaletteSource},
@@ -269,8 +268,6 @@ public final class TelegramThemeEngine {
             "chat_outForwardedNameText",
             "chat_outSiteNameText"
     );
-
-    private static volatile Handler mainHandler;
     private static final ThreadLocal<Boolean> IN_REFRESH = new ThreadLocal<>();
 
     private static volatile boolean initialized = false;
@@ -941,25 +938,10 @@ public final class TelegramThemeEngine {
         return fallback;
     }
 
-    private static Handler getMainHandler() {
-        Handler h = mainHandler;
-        if (h == null) {
-            synchronized (TelegramThemeEngine.class) {
-                h = mainHandler;
-                if (h == null) {
-                    h = new Handler(Looper.getMainLooper());
-                    mainHandler = h;
-                }
-            }
-        }
-        return h;
-    }
-
     private static void scheduleLiveRefresh(final Class<?> themeCls) {
-        final Handler handler = getMainHandler();
-        handler.post(() -> {
+        MainThread.post(() -> {
             if (pendingRefreshRunnable != null) {
-                handler.removeCallbacks(pendingRefreshRunnable);
+                MainThread.removeCallbacks(pendingRefreshRunnable);
             }
             pendingRefreshRunnable = () -> {
                 pendingRefreshRunnable = null;
@@ -977,7 +959,7 @@ public final class TelegramThemeEngine {
                     IN_REFRESH.remove();
                 }
             };
-            handler.postDelayed(pendingRefreshRunnable, 40L);
+            MainThread.postDelayed(pendingRefreshRunnable, 40L);
         });
     }
 

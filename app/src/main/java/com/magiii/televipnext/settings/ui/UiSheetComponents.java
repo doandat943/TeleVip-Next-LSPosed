@@ -16,6 +16,7 @@ import android.widget.TextView;
 
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.utils.AndroidHelpers;
 
 /**
  * Shared, cohesive building blocks for all TeleVip bottom sheets so spacing, typography,
@@ -47,7 +48,33 @@ public final class UiSheetComponents {
     private UiSheetComponents() {}
 
     public static int dp(Context ctx, float dp) {
-        return Math.round(dp * ctx.getResources().getDisplayMetrics().density);
+        return AndroidHelpers.dp(ctx, dp);
+    }
+
+    /**
+     * Recursively toggles interactivity on a dimmed view subtree so nested switches and
+     * sliders ignore touch events while their controlling master switch is OFF.
+     */
+    public static void setGroupInteractive(View view, boolean enabled) {
+        if (view == null) return;
+        if (view instanceof UiDesign.PillSwitchView) {
+            ((UiDesign.PillSwitchView) view).setDisabled(!enabled);
+            return;
+        }
+        if (view instanceof UiDesign.UiSliderView) {
+            ((UiDesign.UiSliderView) view).setEnabledState(enabled);
+            return;
+        }
+        view.setEnabled(enabled);
+        if (view.hasOnClickListeners()) {
+            view.setClickable(enabled);
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) view;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                setGroupInteractive(vg.getChildAt(i), enabled);
+            }
+        }
     }
 
     public static LinearLayout.LayoutParams matchWrap() {
@@ -433,7 +460,7 @@ public final class UiSheetComponents {
         valueTv.setText(value != null ? value : "");
         valueTv.setTextColor(p.tokens.accentText);
         valueTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        valueTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        valueTv.setTypeface(AndroidHelpers.mediumTypeface());
         valueTv.setSingleLine(true);
         valueTv.setEllipsize(TextUtils.TruncateAt.END);
         valueTv.setMaxWidth(dp(ctx, 135));

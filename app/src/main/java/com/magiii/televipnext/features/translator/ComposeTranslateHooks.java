@@ -5,8 +5,6 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.TypedValue;
@@ -61,6 +59,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Translate Before Send (composer draft translation + per-chat outgoing auto-translate):
  * <ul>
@@ -83,12 +83,8 @@ public final class ComposeTranslateHooks {
         return t;
     });
 
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
-
     private static void postMain(Runnable r) {
-        MainHandlerHolder.INSTANCE.post(r);
+        MainThread.post(r);
     }
 
     private static volatile boolean initialized = false;
@@ -300,7 +296,7 @@ public final class ComposeTranslateHooks {
                     }
 
                     if (TranslatorConfig.getState().showComposeTranslateButton) {
-                        Object enterView = readMappedObject(param.thisObject, "ChatActivity", "chatActivityEnterView");
+                        Object enterView = MappedReflect.getObject(param.thisObject, "ChatActivity", "chatActivityEnterView");
                         if (enterView instanceof View) {
                             final Object chatFragRef = param.thisObject;
                             ((View) enterView).post(() ->
@@ -328,22 +324,22 @@ public final class ComposeTranslateHooks {
                 }
                 if (!isActive()) return;
 
-                long peer = readMappedLong(paramsObj, "SendMessageParams", "peer", 0L);
+                long peer = MappedReflect.getLong(paramsObj, "SendMessageParams", "peer", 0L);
                 if (peer == 0L) return;
 
                 ChatOutgoingConfig chatCfg = getChatConfig(peer);
                 if (!chatCfg.auto) return;
 
                 // Only intercept pure outgoing text (skip edits, retries, and media attachments)
-                if (readMappedObject(paramsObj, "SendMessageParams", "editingMessageObject") != null
-                        || readMappedObject(paramsObj, "SendMessageParams", "retryMessageObject") != null
-                        || readMappedObject(paramsObj, "SendMessageParams", "path") != null
-                        || readMappedObject(paramsObj, "SendMessageParams", "photo") != null
-                        || readMappedObject(paramsObj, "SendMessageParams", "document") != null) {
+                if (MappedReflect.getObject(paramsObj, "SendMessageParams", "editingMessageObject") != null
+                        || MappedReflect.getObject(paramsObj, "SendMessageParams", "retryMessageObject") != null
+                        || MappedReflect.getObject(paramsObj, "SendMessageParams", "path") != null
+                        || MappedReflect.getObject(paramsObj, "SendMessageParams", "photo") != null
+                        || MappedReflect.getObject(paramsObj, "SendMessageParams", "document") != null) {
                     return;
                 }
 
-                Object rawMsg = readMappedObject(paramsObj, "SendMessageParams", "message");
+                Object rawMsg = MappedReflect.getObject(paramsObj, "SendMessageParams", "message");
                 if (!(rawMsg instanceof String)) return;
                 String text = (String) rawMsg;
                 if (text.trim().isEmpty() || TranslatorEngine.shouldSkipTranslation(text)) return;
@@ -395,12 +391,12 @@ public final class ComposeTranslateHooks {
                                             targetLang.toUpperCase(Locale.US)));
                                 } else {
                                     // Composer unavailable -> dispatch translated directly
-                                    writeMappedField(paramsObj, "SendMessageParams", "message", translated);
+                                    MappedReflect.setObject(paramsObj, "SendMessageParams", "message", translated);
                                     dispatchOriginal(helperInstance, paramsObj);
                                 }
                             });
                         } else {
-                            writeMappedField(paramsObj, "SendMessageParams", "message", translated);
+                            MappedReflect.setObject(paramsObj, "SendMessageParams", "message", translated);
                             dispatchOriginal(helperInstance, paramsObj);
                         }
                     } catch (Throwable err) {
@@ -439,7 +435,7 @@ public final class ComposeTranslateHooks {
         if (activity == null || activity.isFinishing()) return;
         try {
             UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
 
             UiBottomSheet sheet = UiBottomSheet.create(
@@ -1194,7 +1190,7 @@ public final class ComposeTranslateHooks {
         btn.setSingleLine(true);
         btn.setText(formatComposeBadgeLabel(TranslatorConfig.getState().targetLangOverride, false));
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        btn.setTypeface(AndroidHelpers.mediumTypeface());
         btn.setGravity(Gravity.CENTER);
         styleComposeBadgeButton(btn, Theme.isLight(), false);
         UiDesign.attachPressScale(btn);
@@ -1204,7 +1200,7 @@ public final class ComposeTranslateHooks {
     public static EditText findComposerEditTextForFragment(Object chatFrag) {
         if (chatFrag == null) return null;
         try {
-            Object enterView = readMappedObject(chatFrag, "ChatActivity", "chatActivityEnterView");
+            Object enterView = MappedReflect.getObject(chatFrag, "ChatActivity", "chatActivityEnterView");
             if (enterView instanceof ViewGroup) {
                 return findPrimaryEditText((ViewGroup) enterView);
             }
@@ -1242,15 +1238,4 @@ public final class ComposeTranslateHooks {
     // Reflection helpers
     // -------------------------------------------------------------------------
 
-    private static Object readMappedObject(Object obj, String classKey, String fieldKey) {
-        return MappedReflect.getObject(obj, classKey, fieldKey);
-    }
-
-    private static long readMappedLong(Object obj, String classKey, String fieldKey, long def) {
-        return MappedReflect.getLong(obj, classKey, fieldKey, def);
-    }
-
-    private static void writeMappedField(Object obj, String classKey, String fieldKey, Object val) {
-        MappedReflect.setObject(obj, classKey, fieldKey, val);
-    }
 }

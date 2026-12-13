@@ -1,8 +1,6 @@
 package com.magiii.televipnext.features.ai.hooks;
 
 import android.app.Activity;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.widget.Toast;
 
@@ -47,6 +45,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Voice &amp; Round Video Note AI Transcription hooks:
  * <ul>
@@ -61,10 +60,6 @@ import java.util.concurrent.TimeUnit;
 public final class AiVoiceSttHooks {
 
     public static final int OPTION_VOICE_STT = 8353905;
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     private static final Set<Object> HANDLED_REQUESTS =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
@@ -112,8 +107,8 @@ public final class AiVoiceSttHooks {
     }
 
     private static void handleNativeTranscribeRequest(Object req, Object delegate, int account) {
-        final Object peer = readMappedObject(req, "TL_messages_transcribeAudio", "peer");
-        final int msgId = readMappedInt(req, "TL_messages_transcribeAudio", "msg_id");
+        final Object peer = MappedReflect.getObject(req, "TL_messages_transcribeAudio", "peer");
+        final int msgId = MappedReflect.getInt(req, "TL_messages_transcribeAudio", "msg_id");
         final long dialogId = NativeTelegramAiHooks.extractInputPeerDialogId(peer);
 
         EXECUTOR.execute(() -> {
@@ -157,10 +152,10 @@ public final class AiVoiceSttHooks {
         if (cls == null) return null;
         Object inst = NativeTelegramAiHooks.allocateInstanceSafe(cls);
         if (inst == null) return null;
-        writeMappedInt(inst, "TL_messages_transcribedAudio", "flags", 0);
-        writeMappedBoolean(inst, "TL_messages_transcribedAudio", "pending", false);
-        writeMappedLong(inst, "TL_messages_transcribedAudio", "transcription_id", System.currentTimeMillis());
-        writeMappedField(inst, "TL_messages_transcribedAudio", "text", text != null ? text : "");
+        MappedReflect.setInt(inst, "TL_messages_transcribedAudio", "flags", 0);
+        MappedReflect.setBoolean(inst, "TL_messages_transcribedAudio", "pending", false);
+        MappedReflect.setLong(inst, "TL_messages_transcribedAudio", "transcription_id", System.currentTimeMillis());
+        MappedReflect.setObject(inst, "TL_messages_transcribedAudio", "text", text != null ? text : "");
         return inst;
     }
 
@@ -210,7 +205,7 @@ public final class AiVoiceSttHooks {
 
                 File mediaFile = resolveMediaFile(account, rawTlMsg);
                 if (mediaFile == null || !mediaFile.isFile() || mediaFile.length() <= 0L) {
-                    MainHandlerHolder.INSTANCE.post(() -> {
+                    MainThread.post(() -> {
                         Activity a = actRef.get();
                         if (a != null && !a.isFinishing()) {
                             Toast.makeText(a, Translator.get(Keys.AiVoiceNotDownloaded), Toast.LENGTH_SHORT).show();
@@ -224,7 +219,7 @@ public final class AiVoiceSttHooks {
                 AiSttEngine.SttResult res = AiSttEngine.transcribeFile(mediaFile, cacheDir, true);
 
                 if (TextUtils.isEmpty(res.transcript)) {
-                    MainHandlerHolder.INSTANCE.post(() -> {
+                    MainThread.post(() -> {
                         Activity a = actRef.get();
                         if (a != null && !a.isFinishing()) {
                             Toast.makeText(a, Translator.get(Keys.AiVoiceEmptyResult), Toast.LENGTH_SHORT).show();
@@ -248,7 +243,7 @@ public final class AiVoiceSttHooks {
                         AiTaskSlot.FAST_TRANSLATE);
 
                 String wrappedTranscript = AiActionRegistry.wrapUntrustedData(res.transcript);
-                MainHandlerHolder.INSTANCE.post(() -> {
+                MainThread.post(() -> {
                     Activity a = actRef.get();
                     if (a == null || a.isFinishing()) return;
                     Object frag = chatRef.get();
@@ -274,7 +269,7 @@ public final class AiVoiceSttHooks {
             } catch (Throwable t) {
                 Logger.e(t);
                 String err = t.getMessage() != null ? t.getMessage() : "Error";
-                MainHandlerHolder.INSTANCE.post(() -> {
+                MainThread.post(() -> {
                     Activity a = actRef.get();
                     if (a != null && !a.isFinishing()) {
                         Toast.makeText(a,
@@ -310,9 +305,9 @@ public final class AiVoiceSttHooks {
         try {
             TLRPC.Message owner = msgObj.getMessageOwner();
             Object tlMsg = owner != null ? owner.get_Message() : null;
-            Object media = tlMsg != null ? readMappedObject(tlMsg, "TLRPC$Message", "media") : null;
-            Object doc = media != null ? readMappedObject(media, "TLRPC$MessageMedia", "document") : null;
-            Object attrs = doc != null ? readMappedObject(doc, "TLRPC$Document", "attributes") : null;
+            Object media = tlMsg != null ? MappedReflect.getObject(tlMsg, "TLRPC$Message", "media") : null;
+            Object doc = media != null ? MappedReflect.getObject(media, "TLRPC$MessageMedia", "document") : null;
+            Object attrs = doc != null ? MappedReflect.getObject(doc, "TLRPC$Document", "attributes") : null;
             if (attrs instanceof List) {
                 Class<?> videoAttrCls = ClassLoad.getClass(
                         ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, Utils.classLoader, false);
@@ -341,7 +336,7 @@ public final class AiVoiceSttHooks {
     public static File resolveMediaFile(int account, Object rawTlMsg) {
         if (rawTlMsg == null) return null;
         try {
-            String ap = readMappedString(rawTlMsg, "TLRPC$Message", "attachPath");
+            String ap = MappedReflect.getString(rawTlMsg, "TLRPC$Message", "attachPath");
             if (ap != null && !ap.isEmpty()) {
                 File f = new File(ap);
                 if (f.isFile() && f.length() > 0L) return f;
@@ -416,31 +411,4 @@ public final class AiVoiceSttHooks {
         return false;
     }
 
-    private static Object readMappedObject(Object obj, String classKey, String fieldKey) {
-        return MappedReflect.getObject(obj, classKey, fieldKey);
-    }
-
-    private static String readMappedString(Object obj, String classKey, String fieldKey) {
-        return MappedReflect.getString(obj, classKey, fieldKey);
-    }
-
-    private static int readMappedInt(Object obj, String classKey, String fieldKey) {
-        return MappedReflect.getInt(obj, classKey, fieldKey);
-    }
-
-    private static void writeMappedField(Object obj, String classKey, String fieldKey, Object val) {
-        MappedReflect.setObject(obj, classKey, fieldKey, val);
-    }
-
-    private static void writeMappedInt(Object obj, String classKey, String fieldKey, int val) {
-        MappedReflect.setInt(obj, classKey, fieldKey, val);
-    }
-
-    private static void writeMappedBoolean(Object obj, String classKey, String fieldKey, boolean val) {
-        MappedReflect.setBoolean(obj, classKey, fieldKey, val);
-    }
-
-    private static void writeMappedLong(Object obj, String classKey, String fieldKey, long val) {
-        MappedReflect.setLong(obj, classKey, fieldKey, val);
-    }
 }

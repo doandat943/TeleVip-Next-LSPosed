@@ -29,6 +29,7 @@ import com.magiii.televipnext.settings.ui.UiSheetComponents;
 
 import java.util.List;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Tab 2 ("Atmosphere & Holidays") builder extracted from {@link DesignStudioSheet}.
  */
@@ -54,7 +55,7 @@ final class DesignAtmosphereTabBuilder {
         FrameLayout previewBanner = buildAtmospherePreviewBanner(
                 activity, p, mediumTf, rtl, cfg, activePack, previewParticlesHolder);
         page.addView(previewBanner, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, DesignStudioWidgets.dp(activity, 108)));
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 108)));
 
         // 2. Mode & 2-Column Cultural Pack Grid Card
         LinearLayout packsCard = UiSheetComponents.createCard(activity, p);
@@ -72,14 +73,14 @@ final class DesignAtmosphereTabBuilder {
         LinearLayout modeRow = new LinearLayout(activity);
         modeRow.setOrientation(LinearLayout.HORIZONTAL);
         modeRow.setPadding(
-                DesignStudioWidgets.dp(activity, 14),
-                DesignStudioWidgets.dp(activity, 12),
-                DesignStudioWidgets.dp(activity, 14),
-                DesignStudioWidgets.dp(activity, 12));
+                AndroidHelpers.dp(activity, 14),
+                AndroidHelpers.dp(activity, 12),
+                AndroidHelpers.dp(activity, 14),
+                AndroidHelpers.dp(activity, 12));
 
         boolean isOff = AtmosphereEngine.MODE_OFF.equals(cfg.atmosphereMode);
         boolean isAuto = AtmosphereEngine.MODE_AUTO.equals(cfg.atmosphereMode);
-        float modeRadius = DesignStudioWidgets.dp(activity, p.usesFloatingChrome ? 11f : 9f);
+        float modeRadius = AndroidHelpers.dp(activity, p.usesFloatingChrome ? 11f : 9f);
 
         TextView offBtn = DesignStudioWidgets.buildModePill(activity, p, mediumTf,
                 Translator.get(Keys.DesignAtmosphereOff), isOff, modeRadius, () -> {
@@ -97,9 +98,9 @@ final class DesignAtmosphereTabBuilder {
                 });
 
         LinearLayout.LayoutParams m1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        m1.setMarginEnd(DesignStudioWidgets.dp(activity, 4));
+        m1.setMarginEnd(AndroidHelpers.dp(activity, 4));
         LinearLayout.LayoutParams m2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        m2.setMarginStart(DesignStudioWidgets.dp(activity, 4));
+        m2.setMarginStart(AndroidHelpers.dp(activity, 4));
         modeRow.addView(offBtn, m1);
         modeRow.addView(autoBtn, m2);
         packsCard.addView(modeRow);
@@ -111,16 +112,16 @@ final class DesignAtmosphereTabBuilder {
         LinearLayout packGrid = new LinearLayout(activity);
         packGrid.setOrientation(LinearLayout.VERTICAL);
         packGrid.setPadding(
-                DesignStudioWidgets.dp(activity, 12),
-                DesignStudioWidgets.dp(activity, 12),
-                DesignStudioWidgets.dp(activity, 12),
-                DesignStudioWidgets.dp(activity, 10));
+                AndroidHelpers.dp(activity, 12),
+                AndroidHelpers.dp(activity, 12),
+                AndroidHelpers.dp(activity, 12),
+                AndroidHelpers.dp(activity, 10));
 
         for (int rowIdx = 0; rowIdx < allPacks.size(); rowIdx += 2) {
             LinearLayout row = new LinearLayout(activity);
             row.setOrientation(LinearLayout.HORIZONTAL);
             LinearLayout.LayoutParams rLp = UiSheetComponents.matchWrap();
-            if (rowIdx > 0) rLp.topMargin = DesignStudioWidgets.dp(activity, 8);
+            if (rowIdx > 0) rLp.topMargin = AndroidHelpers.dp(activity, 8);
             row.setLayoutParams(rLp);
 
             for (int col = 0; col < 2; col++) {
@@ -135,8 +136,8 @@ final class DesignAtmosphereTabBuilder {
                 });
                 LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (col == 0) tLp.setMarginEnd(DesignStudioWidgets.dp(activity, 4));
-                else tLp.setMarginStart(DesignStudioWidgets.dp(activity, 4));
+                if (col == 0) tLp.setMarginEnd(AndroidHelpers.dp(activity, 4));
+                else tLp.setMarginStart(AndroidHelpers.dp(activity, 4));
                 row.addView(tile, tLp);
             }
             packGrid.addView(row);
@@ -155,10 +156,10 @@ final class DesignAtmosphereTabBuilder {
         LinearLayout sliderWrap = new LinearLayout(activity);
         sliderWrap.setOrientation(LinearLayout.VERTICAL);
         sliderWrap.setPadding(
-                DesignStudioWidgets.dp(activity, 16),
-                DesignStudioWidgets.dp(activity, 13),
-                DesignStudioWidgets.dp(activity, 16),
-                DesignStudioWidgets.dp(activity, 10));
+                AndroidHelpers.dp(activity, 16),
+                AndroidHelpers.dp(activity, 13),
+                AndroidHelpers.dp(activity, 16),
+                AndroidHelpers.dp(activity, 10));
 
         LinearLayout topRow = new LinearLayout(activity);
         topRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -177,11 +178,11 @@ final class DesignAtmosphereTabBuilder {
         LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         if (rtl) {
             LinearLayout.LayoutParams valLp = UiSheetComponents.wrapWrap();
-            valLp.rightMargin = DesignStudioWidgets.dp(activity, 12);
+            valLp.rightMargin = AndroidHelpers.dp(activity, 12);
             topRow.addView(valPill, valLp);
             topRow.addView(labelTv, lblLp);
         } else {
-            lblLp.rightMargin = DesignStudioWidgets.dp(activity, 12);
+            lblLp.rightMargin = AndroidHelpers.dp(activity, 12);
             topRow.addView(labelTv, lblLp);
             topRow.addView(valPill);
         }
@@ -204,8 +205,8 @@ final class DesignAtmosphereTabBuilder {
             }
         });
         LinearLayout.LayoutParams slLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, DesignStudioWidgets.dp(activity, 42));
-        slLp.topMargin = DesignStudioWidgets.dp(activity, 4);
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 42));
+        slLp.topMargin = AndroidHelpers.dp(activity, 4);
         sliderWrap.addView(intensitySlider, slLp);
         motionCard.addView(sliderWrap);
 
@@ -228,7 +229,7 @@ final class DesignAtmosphereTabBuilder {
                 true);
 
         motionCard.setAlpha(hasPack ? 1f : 0.45f);
-        DesignStudioWidgets.setGroupInteractive(motionCard, hasPack);
+        UiSheetComponents.setGroupInteractive(motionCard, hasPack);
         if (hasPack) {
             intensitySlider.setEnabledState(!cfg.reducedMotion);
         }
@@ -252,7 +253,7 @@ final class DesignAtmosphereTabBuilder {
                 checked -> {
                     DesignConfig.setApplyAtmosphereToTelegram(checked);
                     tgSubGroup.animate().alpha(checked ? 1f : 0.45f).setDuration(160).start();
-                    DesignStudioWidgets.setGroupInteractive(tgSubGroup, checked);
+                    UiSheetComponents.setGroupInteractive(tgSubGroup, checked);
                 },
                 onDesignChanged,
                 true);
@@ -285,7 +286,7 @@ final class DesignAtmosphereTabBuilder {
                 true);
 
         tgSubGroup.setAlpha(cfg.applyAtmosphereToTelegram ? 1f : 0.45f);
-        DesignStudioWidgets.setGroupInteractive(tgSubGroup, cfg.applyAtmosphereToTelegram);
+        UiSheetComponents.setGroupInteractive(tgSubGroup, cfg.applyAtmosphereToTelegram);
         tgCard.addView(tgSubGroup, UiSheetComponents.matchWrap());
         page.addView(tgCard, UiSheetComponents.topMarginLp(activity, 12));
     }
@@ -299,7 +300,7 @@ final class DesignAtmosphereTabBuilder {
             AtmospherePack activePack,
             ParticleOverlayView[] particlesHolder) {
         FrameLayout box = new FrameLayout(ctx);
-        float radius = DesignStudioWidgets.dp(ctx, p.cardRadiusDp);
+        float radius = AndroidHelpers.dp(ctx, p.cardRadiusDp);
         int wash = activePack.isActive()
                 ? (p.light ? activePack.backdropWashLight : activePack.backdropWashDark)
                 : Color.TRANSPARENT;
@@ -313,7 +314,7 @@ final class DesignAtmosphereTabBuilder {
         GradientDrawable bg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR, new int[]{baseFill, endFill});
         bg.setCornerRadius(radius);
-        bg.setStroke(Math.max(1, DesignStudioWidgets.dp(ctx, 0.85f)), p.cardBorderTop);
+        bg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, 0.85f)), p.cardBorderTop);
         box.setBackground(bg);
         box.setClipToOutline(true);
         box.setOutlineProvider(new android.view.ViewOutlineProvider() {
@@ -328,7 +329,7 @@ final class DesignAtmosphereTabBuilder {
             AtmosphereArtwork.HeaderDecorView headerDecor = new AtmosphereArtwork.HeaderDecorView(ctx);
             headerDecor.configure(activePack, p.light);
             box.addView(headerDecor, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, DesignStudioWidgets.dp(ctx, 32), Gravity.TOP));
+                    ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(ctx, 32), Gravity.TOP));
         }
 
         // Live animated particles
@@ -347,10 +348,10 @@ final class DesignAtmosphereTabBuilder {
         infoRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         infoRow.setGravity(Gravity.CENTER_VERTICAL);
         infoRow.setPadding(
-                DesignStudioWidgets.dp(ctx, 14),
-                DesignStudioWidgets.dp(ctx, 10),
-                DesignStudioWidgets.dp(ctx, 14),
-                DesignStudioWidgets.dp(ctx, 12));
+                AndroidHelpers.dp(ctx, 14),
+                AndroidHelpers.dp(ctx, 10),
+                AndroidHelpers.dp(ctx, 14),
+                AndroidHelpers.dp(ctx, 12));
 
         int rawAccent = activePack.isActive()
                 ? (p.light ? activePack.accentLight : activePack.accentDark)
@@ -361,9 +362,9 @@ final class DesignAtmosphereTabBuilder {
 
         FrameLayout emblemBadge = new FrameLayout(ctx);
         GradientDrawable badgeBg = new GradientDrawable();
-        badgeBg.setCornerRadius(DesignStudioWidgets.dp(ctx, 11));
+        badgeBg.setCornerRadius(AndroidHelpers.dp(ctx, 11));
         badgeBg.setColor(ContrastGuard.withAlpha(rawAccent, p.light ? 30 : 48));
-        badgeBg.setStroke(Math.max(1, DesignStudioWidgets.dp(ctx, 0.8f)), ContrastGuard.withAlpha(rawAccent, 90));
+        badgeBg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, 0.8f)), ContrastGuard.withAlpha(rawAccent, 90));
         emblemBadge.setBackground(badgeBg);
 
         ImageView emblemIv = new ImageView(ctx);
@@ -371,7 +372,7 @@ final class DesignAtmosphereTabBuilder {
                 ? AtmosphereArtwork.createPackIconDrawable(activePack, rawAccent)
                 : UiDesign.UiIcons.iconDrawable(UiDesign.ICON_SPARKLES, rawAccent));
         emblemBadge.addView(emblemIv, new FrameLayout.LayoutParams(
-                DesignStudioWidgets.dp(ctx, 20), DesignStudioWidgets.dp(ctx, 20), Gravity.CENTER));
+                AndroidHelpers.dp(ctx, 20), AndroidHelpers.dp(ctx, 20), Gravity.CENTER));
 
         LinearLayout textCol = new LinearLayout(ctx);
         textCol.setOrientation(LinearLayout.VERTICAL);
@@ -409,14 +410,14 @@ final class DesignAtmosphereTabBuilder {
         textCol.addView(subTv);
 
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
-                DesignStudioWidgets.dp(ctx, 36), DesignStudioWidgets.dp(ctx, 36));
+                AndroidHelpers.dp(ctx, 36), AndroidHelpers.dp(ctx, 36));
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         if (rtl) {
-            badgeLp.leftMargin = DesignStudioWidgets.dp(ctx, 12);
+            badgeLp.leftMargin = AndroidHelpers.dp(ctx, 12);
             infoRow.addView(textCol, textLp);
             infoRow.addView(emblemBadge, badgeLp);
         } else {
-            badgeLp.rightMargin = DesignStudioWidgets.dp(ctx, 12);
+            badgeLp.rightMargin = AndroidHelpers.dp(ctx, 12);
             infoRow.addView(emblemBadge, badgeLp);
             infoRow.addView(textCol, textLp);
         }

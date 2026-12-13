@@ -12,8 +12,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -28,7 +26,6 @@ import android.view.animation.DecelerateInterpolator;
 import android.view.animation.Interpolator;
 import android.view.animation.LinearInterpolator;
 import android.view.animation.PathInterpolator;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -42,6 +39,9 @@ import com.magiii.televipnext.language.Translator;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Shared bottom sheet scaffold featuring:
  * <ul>
@@ -145,7 +145,6 @@ public final class UiBottomSheet {
     private int appliedImeInsetBottom = -1;
     private boolean keyboardInsetsEnabled = false;
     private TextView attachedToastView;
-    private Handler toastHandler;
     private final Runnable[] toastHideHolder = new Runnable[1];
     private ValueAnimator activeAnimator;
     private ValueAnimator pageAnimator;
@@ -243,7 +242,7 @@ public final class UiBottomSheet {
         this.activity = activity;
         this.palette = p;
         this.rtl = Translator.isRtl();
-        this.apronPx = dp(activity, 36);
+        this.apronPx = AndroidHelpers.dp(activity, 36);
         this.sheetDialog = new SheetDialog(activity, this);
         this.dialog = sheetDialog;
 
@@ -257,8 +256,8 @@ public final class UiBottomSheet {
         this.scrim.setOnClickListener(v -> dismiss());
 
         int screenH = activity.getResources().getDisplayMetrics().heightPixels;
-        this.maxSheetH = Math.min((int) (screenH * maxHeightRatio), dp(activity, maxHeightDp));
-        float topRadius = dp(activity, p.sheetTopRadiusDp);
+        this.maxSheetH = Math.min((int) (screenH * maxHeightRatio), AndroidHelpers.dp(activity, maxHeightDp));
+        float topRadius = AndroidHelpers.dp(activity, p.sheetTopRadiusDp);
 
         this.dragSheet = new UiSheetDragLayout(activity, this, this.maxSheetH);
         dragSheet.setOrientation(LinearLayout.VERTICAL);
@@ -281,12 +280,12 @@ public final class UiBottomSheet {
         this.grabHandle = new View(activity);
         GradientDrawable handleBg = new GradientDrawable();
         handleBg.setColor(p.light ? Color.argb(46, 15, 23, 42) : Color.argb(60, 255, 255, 255));
-        handleBg.setCornerRadius(dp(activity, 2));
+        handleBg.setCornerRadius(AndroidHelpers.dp(activity, 2));
         this.grabHandle.setBackground(handleBg);
-        LinearLayout.LayoutParams handleLp = new LinearLayout.LayoutParams(dp(activity, 36), dp(activity, 4));
+        LinearLayout.LayoutParams handleLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(activity, 36), AndroidHelpers.dp(activity, 4));
         handleLp.gravity = Gravity.CENTER_HORIZONTAL;
-        handleLp.topMargin = dp(activity, 10);
-        handleLp.bottomMargin = dp(activity, 10);
+        handleLp.topMargin = AndroidHelpers.dp(activity, 10);
+        handleLp.bottomMargin = AndroidHelpers.dp(activity, 10);
         dragSheet.addView(this.grabHandle, handleLp);
 
         // 2. Top bar: [Back circle] [Title (+ optional Subtitle)] [Close circle]
@@ -296,7 +295,7 @@ public final class UiBottomSheet {
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams topBarLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        topBarLp.setMargins(dp(activity, 14), 0, dp(activity, 14), dp(activity, hasSubtitle ? 10 : 8));
+        topBarLp.setMargins(AndroidHelpers.dp(activity, 14), 0, AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, hasSubtitle ? 10 : 8));
         dragSheet.addView(topBar, topBarLp);
 
         this.leftActionSlot = new FrameLayout(activity);
@@ -307,14 +306,14 @@ public final class UiBottomSheet {
         this.backBtn.setEnabled(false);
         this.leftActionSlot.addView(this.backBtn, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        topBar.addView(this.leftActionSlot, new LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40)));
+        topBar.addView(this.leftActionSlot, new LinearLayout.LayoutParams(AndroidHelpers.dp(activity, 40), AndroidHelpers.dp(activity, 40)));
 
         LinearLayout titleCol = new LinearLayout(activity);
         titleCol.setOrientation(LinearLayout.VERTICAL);
         titleCol.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        colLp.leftMargin = dp(activity, 6);
-        colLp.rightMargin = dp(activity, 6);
+        colLp.leftMargin = AndroidHelpers.dp(activity, 6);
+        colLp.rightMargin = AndroidHelpers.dp(activity, 6);
 
         this.titleTv = new TextView(activity);
         this.titleTv.setText(title);
@@ -342,7 +341,7 @@ public final class UiBottomSheet {
 
         this.closeBtn = UiDesign.createCloseCircleButton(activity, p, this::dismiss);
         this.closeBtn.setContentDescription(Translator.get(Keys.Cancel));
-        topBar.addView(this.closeBtn, new LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40)));
+        topBar.addView(this.closeBtn, new LinearLayout.LayoutParams(AndroidHelpers.dp(activity, 40), AndroidHelpers.dp(activity, 40)));
 
         // 3. Page stack container (holds root page + any pushed sub-pages)
         this.pageContainer = new FrameLayout(activity);
@@ -369,17 +368,17 @@ public final class UiBottomSheet {
                     setPaddingSafe(this.scrim, 0, 0, 0, imeBottom);
                 }
                 int contentBottom = (keyboardInsetsEnabled && imeBottom > 0)
-                        ? dp(activity, 14)
-                        : (navBottom + dp(activity, 22));
+                        ? AndroidHelpers.dp(activity, 14)
+                        : (navBottom + AndroidHelpers.dp(activity, 22));
                 int footerBottom = (keyboardInsetsEnabled && imeBottom > 0)
-                        ? dp(activity, 8)
-                        : (navBottom + dp(activity, 12));
-                int hPad = dp(activity, 14);
-                int topPad = dp(activity, 6);
+                        ? AndroidHelpers.dp(activity, 8)
+                        : (navBottom + AndroidHelpers.dp(activity, 12));
+                int hPad = AndroidHelpers.dp(activity, 14);
+                int topPad = AndroidHelpers.dp(activity, 6);
                 for (PageEntry entry : pageStack) {
                     if (entry.hasPinnedFooter()) {
-                        entry.applyContentBottomPadding(hPad, topPad, dp(activity, 12));
-                        entry.applyFooterBottomPadding(hPad, dp(activity, 8), footerBottom);
+                        entry.applyContentBottomPadding(hPad, topPad, AndroidHelpers.dp(activity, 12));
+                        entry.applyFooterBottomPadding(hPad, AndroidHelpers.dp(activity, 8), footerBottom);
                     } else {
                         entry.applyContentBottomPadding(hPad, topPad, contentBottom);
                     }
@@ -387,8 +386,8 @@ public final class UiBottomSheet {
                 if (attachedToastView != null
                         && attachedToastView.getLayoutParams() instanceof FrameLayout.LayoutParams) {
                     final int newToastBottom = (keyboardInsetsEnabled && imeBottom > 0)
-                            ? dp(activity, 14)
-                            : (navBottom + dp(activity, 20));
+                            ? AndroidHelpers.dp(activity, 14)
+                            : (navBottom + AndroidHelpers.dp(activity, 20));
                     final TextView toastTv = attachedToastView;
                     FrameLayout.LayoutParams toastLp = (FrameLayout.LayoutParams) toastTv.getLayoutParams();
                     if (toastLp.bottomMargin != newToastBottom) {
@@ -468,7 +467,7 @@ public final class UiBottomSheet {
                 this.maxScrimAlpha, dragSheet.getTranslationY(), getVisibleSheetHeight());
         this.scrimBg.setColor(Color.argb(currentScrimAlpha, 0, 0, 0));
 
-        final float topRadius = dp(activity, newPalette.sheetTopRadiusDp);
+        final float topRadius = AndroidHelpers.dp(activity, newPalette.sheetTopRadiusDp);
         dragSheet.setBackground(UiDesign.createAuroraBackground(newPalette));
         dragSheet.setOutlineProvider(new ViewOutlineProvider() {
             @Override
@@ -480,7 +479,7 @@ public final class UiBottomSheet {
 
         GradientDrawable handleBg = new GradientDrawable();
         handleBg.setColor(newPalette.light ? Color.argb(46, 15, 23, 42) : Color.argb(60, 255, 255, 255));
-        handleBg.setCornerRadius(dp(activity, 2));
+        handleBg.setCornerRadius(AndroidHelpers.dp(activity, 2));
         grabHandle.setBackground(handleBg);
 
         titleTv.setTextColor(newPalette.textPrimary);
@@ -497,7 +496,7 @@ public final class UiBottomSheet {
         }
         if (attachedToastView != null) {
             attachedToastView.setTextColor(UiDesign.floatingToastTextColor(newPalette));
-            attachedToastView.setBackground(UiDesign.createFloatingToastDrawable(newPalette, dp(activity, 20)));
+            attachedToastView.setBackground(UiDesign.createFloatingToastDrawable(newPalette, AndroidHelpers.dp(activity, 20)));
         }
         UiDesign.applySheetSystemBarAppearance(dialog, newPalette.light);
     }
@@ -539,7 +538,7 @@ public final class UiBottomSheet {
         }
         rootLeftConfigured = true;
         if (accentActive) {
-            int pad = dp(activity, 10);
+            int pad = AndroidHelpers.dp(activity, 10);
             rootLeftBtn.setPadding(pad, pad, pad, pad);
             rootLeftBtn.setImageDrawable(icon);
             rootLeftBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -548,7 +547,7 @@ public final class UiBottomSheet {
             accentBg.setColor(palette.accentBlue);
             rootLeftBtn.setBackground(accentBg);
             rootLeftBtn.setForeground(UiDesign.createPillRippleOverlay(
-                    ContrastGuard.withAlpha(palette.tokens.onAccentText, 56), dp(activity, 20)));
+                    ContrastGuard.withAlpha(palette.tokens.onAccentText, 56), AndroidHelpers.dp(activity, 20)));
         } else {
             UiDesign.styleHeaderCircleButton(rootLeftBtn, activity, palette, icon);
         }
@@ -605,10 +604,10 @@ public final class UiBottomSheet {
         rootPage.footerBox.setVisibility(View.VISIBLE);
         int navBottom = appliedNavInsetBottom >= 0 ? appliedNavInsetBottom : getNavBarHeight(activity);
         int footerBottom = (keyboardInsetsEnabled && appliedImeInsetBottom > 0)
-                ? dp(activity, 8)
-                : (navBottom + dp(activity, 12));
-        rootPage.applyFooterBottomPadding(dp(activity, 14), dp(activity, 8), footerBottom);
-        rootPage.applyContentBottomPadding(dp(activity, 14), dp(activity, 6), dp(activity, 12));
+                ? AndroidHelpers.dp(activity, 8)
+                : (navBottom + AndroidHelpers.dp(activity, 12));
+        rootPage.applyFooterBottomPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 8), footerBottom);
+        rootPage.applyContentBottomPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 6), AndroidHelpers.dp(activity, 12));
         if (lp != null) {
             rootPage.footerBox.addView(view, lp);
         } else {
@@ -659,8 +658,8 @@ public final class UiBottomSheet {
         int safeInitial = Math.max(0, Math.min(initialIndex, titles.length - 1));
         UiDesign.SegmentedTabBar tabBar = new UiDesign.SegmentedTabBar(activity, titles, palette, safeInitial);
         LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 40));
-        tabLp.setMargins(dp(activity, 14), 0, dp(activity, 14), dp(activity, 10));
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 40));
+        tabLp.setMargins(AndroidHelpers.dp(activity, 14), 0, AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10));
         rootPage.pinnedBox.setVisibility(View.VISIBLE);
         rootPage.pinnedBox.addView(tabBar, tabLp);
         rootPage.tabBarView = tabBar;
@@ -672,8 +671,8 @@ public final class UiBottomSheet {
 
         int bottomInset = appliedNavInsetBottom >= 0 ? appliedNavInsetBottom : getNavBarHeight(activity);
         int contentBottom = (keyboardInsetsEnabled && appliedImeInsetBottom > 0)
-                ? dp(activity, 14)
-                : (bottomInset + dp(activity, 22));
+                ? AndroidHelpers.dp(activity, 14)
+                : (bottomInset + AndroidHelpers.dp(activity, 22));
 
         UiSheetTabPager pager = new UiSheetTabPager(
                 activity, this, titles.length, safeInitial, tabBar, contentBottom, rootPage.scrollHairline);
@@ -711,18 +710,18 @@ public final class UiBottomSheet {
         }
         int navBottom = appliedNavInsetBottom >= 0 ? appliedNavInsetBottom : getNavBarHeight(activity);
         int contentBottom = (keyboardInsetsEnabled && appliedImeInsetBottom > 0)
-                ? dp(activity, 14)
-                : (navBottom + dp(activity, 22));
+                ? AndroidHelpers.dp(activity, 14)
+                : (navBottom + AndroidHelpers.dp(activity, 22));
         PageEntry prev = pageStack.get(pageStack.size() - 1);
-        PageEntry next = createPageEntry(pageTitle, null, Math.max(0, contentBottom - dp(activity, 22)), onPop);
-        next.applyContentBottomPadding(dp(activity, 14), dp(activity, 6), contentBottom);
+        PageEntry next = createPageEntry(pageTitle, null, Math.max(0, contentBottom - AndroidHelpers.dp(activity, 22)), onPop);
+        next.applyContentBottomPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 6), contentBottom);
         pageStack.add(next);
         activeScrollView = next.getCurrentScrollView();
         pageContainer.addView(next.rootView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         float dir = rtl ? -1f : 1f;
-        float w = pageContainer.getWidth() > 0 ? pageContainer.getWidth() : dp(activity, 360);
+        float w = pageContainer.getWidth() > 0 ? pageContainer.getWidth() : AndroidHelpers.dp(activity, 360);
         slidePages(prev, next, dir * w, 0f, -dir * w * PARALLAX_RATIO, 1f, 0.88f, 260L, false);
 
         updateHeaderForTopPage(pageTitle, null, true);
@@ -745,7 +744,7 @@ public final class UiBottomSheet {
         activeScrollView = incoming.getCurrentScrollView();
 
         float dir = rtl ? -1f : 1f;
-        float w = pageContainer.getWidth() > 0 ? pageContainer.getWidth() : dp(activity, 360);
+        float w = pageContainer.getWidth() > 0 ? pageContainer.getWidth() : AndroidHelpers.dp(activity, 360);
         float outStart = outgoing.rootView.getTranslationX();
         float inStart = -dir * w * PARALLAX_RATIO;
         slidePages(outgoing, incoming, inStart, outStart, dir * w, 0.88f, 1f, 210L, true);
@@ -818,7 +817,7 @@ public final class UiBottomSheet {
         incoming.rootView.setTranslationX(0f);
         incoming.rootView.setAlpha(1f);
         incoming.rootView.setBackground(null);
-        incoming.syncHairline(dp(activity, 14));
+        incoming.syncHairline(AndroidHelpers.dp(activity, 14));
         outgoing.rootView.setTranslationX(outgoingEndX);
         outgoing.rootView.setBackground(null);
         if (removeOutgoingOnEnd) {
@@ -853,10 +852,10 @@ public final class UiBottomSheet {
         hairline.setBackgroundColor(palette.divider);
         hairline.setAlpha(0f);
         pageRoot.addView(hairline, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(activity, 0.75f))));
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, AndroidHelpers.dp(activity, 0.75f))));
 
-        final int fadeDist = dp(activity, 14);
-        ScrollView sv = createStyledScrollView(activity, bottomInsetPx + dp(activity, 22), hairline, fadeDist);
+        final int fadeDist = AndroidHelpers.dp(activity, 14);
+        ScrollView sv = createStyledScrollView(activity, bottomInsetPx + AndroidHelpers.dp(activity, 22), hairline, fadeDist);
         LinearLayout col = (LinearLayout) sv.getChildAt(0);
         pageRoot.addView(sv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -865,7 +864,7 @@ public final class UiBottomSheet {
         footerHairline.setBackgroundColor(palette.divider);
         footerHairline.setVisibility(View.GONE);
         pageRoot.addView(footerHairline, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(activity, 0.75f))));
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, AndroidHelpers.dp(activity, 0.75f))));
 
         LinearLayout footerBox = new LinearLayout(activity);
         footerBox.setOrientation(LinearLayout.VERTICAL);
@@ -883,7 +882,7 @@ public final class UiBottomSheet {
         sv.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
         sv.setClipToPadding(false);
         sv.setVerticalFadingEdgeEnabled(true);
-        sv.setFadingEdgeLength(dp(ctx, 10));
+        sv.setFadingEdgeLength(AndroidHelpers.dp(ctx, 10));
         // Prevent lower-card EditTexts / selectable TextViews from stealing initial focus & scrolling past top cards
         sv.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
         sv.setFocusable(true);
@@ -896,7 +895,7 @@ public final class UiBottomSheet {
 
         LinearLayout col = new LinearLayout(ctx);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(ctx, 14), dp(ctx, 6), dp(ctx, 14), bottomPadPx);
+        col.setPadding(AndroidHelpers.dp(ctx, 14), AndroidHelpers.dp(ctx, 6), AndroidHelpers.dp(ctx, 14), bottomPadPx);
         col.setFocusable(true);
         col.setFocusableInTouchMode(true);
         sv.addView(col, new ViewGroup.LayoutParams(
@@ -1002,7 +1001,7 @@ public final class UiBottomSheet {
                     vto.removeOnPreDrawListener(this);
                 }
                 int visibleH = getVisibleSheetHeight();
-                float startY = visibleH > 0 ? visibleH + dp(activity, 8) : dp(activity, 340);
+                float startY = visibleH > 0 ? visibleH + AndroidHelpers.dp(activity, 8) : AndroidHelpers.dp(activity, 340);
                 dragSheet.setAlpha(1f);
                 setSheetOffset(startY);
                 animateEnter(startY);
@@ -1023,25 +1022,58 @@ public final class UiBottomSheet {
     }
 
     public void showToast(String text) {
+        showToast(text, false);
+    }
+
+    public void showToast(String text, boolean isError) {
         if (dismissing || TextUtils.isEmpty(text)) return;
-        if (toastHandler == null) {
-            toastHandler = new Handler(Looper.getMainLooper());
-        }
-        Runnable run = () -> {
+        MainThread.runOrPost(() -> {
             if (dismissing) return;
             TextView tv = attachToastOverlay();
-            showToast(tv, toastHandler, toastHideHolder, text);
-        };
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            run.run();
-        } else {
-            toastHandler.post(run);
-        }
+            if (isError) {
+                if (toastHideHolder[0] != null) {
+                    MainThread.removeCallbacks(toastHideHolder[0]);
+                }
+                int errBg = palette.tokens.dangerRed;
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(AndroidHelpers.dp(activity, 20));
+                bg.setColor(errBg);
+                tv.setBackground(bg);
+                tv.setTextColor(ContrastGuard.bestOnColor(errBg));
+                int slidePx = AndroidHelpers.dp(activity, 12);
+                tv.setText(text);
+                tv.setVisibility(View.VISIBLE);
+                tv.animate().cancel();
+                tv.setAlpha(0f);
+                tv.setTranslationY(slidePx);
+                tv.animate()
+                        .alpha(1f)
+                        .translationY(0f)
+                        .setDuration(180)
+                        .setInterpolator(new DecelerateInterpolator(1.6f))
+                        .start();
+                Runnable hide = () -> {
+                    if (dismissing) return;
+                    tv.animate()
+                            .alpha(0f)
+                            .translationY(slidePx)
+                            .setDuration(160)
+                            .withEndAction(() -> tv.setVisibility(View.GONE))
+                            .start();
+                };
+                toastHideHolder[0] = hide;
+                MainThread.postDelayed(hide, 2200L);
+            } else {
+                tv.setBackground(UiDesign.createFloatingToastDrawable(palette, AndroidHelpers.dp(activity, 20)));
+                tv.setTextColor(UiDesign.floatingToastTextColor(palette));
+                showToast(tv, toastHideHolder, text);
+            }
+        });
     }
 
     private void clearToastOverlay() {
-        if (toastHandler != null && toastHideHolder[0] != null) {
-            toastHandler.removeCallbacks(toastHideHolder[0]);
+        if (toastHideHolder[0] != null) {
+            MainThread.removeCallbacks(toastHideHolder[0]);
         }
         toastHideHolder[0] = null;
         if (attachedToastView != null) {
@@ -1050,17 +1082,17 @@ public final class UiBottomSheet {
         }
     }
 
-    public TextView attachToastOverlay() {
+    private TextView attachToastOverlay() {
         if (attachedToastView != null) {
             return attachedToastView;
         }
         TextView toastView = new TextView(activity);
         toastView.setTextColor(UiDesign.floatingToastTextColor(palette));
         toastView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        toastView.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        toastView.setPadding(dp(activity, 16), dp(activity, 9), dp(activity, 16), dp(activity, 9));
-        toastView.setBackground(UiDesign.createFloatingToastDrawable(palette, dp(activity, 20)));
-        toastView.setElevation(dp(activity, 6));
+        toastView.setTypeface(AndroidHelpers.mediumTypeface());
+        toastView.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 9), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 9));
+        toastView.setBackground(UiDesign.createFloatingToastDrawable(palette, AndroidHelpers.dp(activity, 20)));
+        toastView.setElevation(AndroidHelpers.dp(activity, 6));
         toastView.setAlpha(0f);
         toastView.setVisibility(View.GONE);
 
@@ -1068,18 +1100,18 @@ public final class UiBottomSheet {
         FrameLayout.LayoutParams toastLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        toastLp.bottomMargin = navH + dp(activity, 20);
+        toastLp.bottomMargin = navH + AndroidHelpers.dp(activity, 20);
         scrim.addView(toastView, toastLp);
         attachedToastView = toastView;
         return toastView;
     }
 
-    public static void showToast(TextView tv, Handler handler, Runnable[] hideHolder, String text) {
-        if (tv == null || handler == null || hideHolder == null) return;
+    private static void showToast(TextView tv, Runnable[] hideHolder, String text) {
+        if (tv == null || hideHolder == null) return;
         if (hideHolder[0] != null) {
-            handler.removeCallbacks(hideHolder[0]);
+            MainThread.removeCallbacks(hideHolder[0]);
         }
-        int slidePx = dp(tv.getContext(), 12);
+        int slidePx = AndroidHelpers.dp(tv.getContext(), 12);
         tv.setText(text);
         tv.setVisibility(View.VISIBLE);
         tv.animate().cancel();
@@ -1097,7 +1129,7 @@ public final class UiBottomSheet {
                 .withEndAction(() -> tv.setVisibility(View.GONE))
                 .start();
         hideHolder[0] = hide;
-        handler.postDelayed(hide, 1800);
+        MainThread.postDelayed(hide, 1800);
     }
 
     int getApronPx() {
@@ -1244,18 +1276,9 @@ public final class UiBottomSheet {
                 .start();
     }
 
-    private void hideKeyboard() {
-        try {
-            View focused = dialog.getCurrentFocus();
-            View tokenView = focused != null ? focused : dragSheet;
-            if (tokenView != null && tokenView.getWindowToken() != null) {
-                InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-                if (imm != null) {
-                    imm.hideSoftInputFromWindow(tokenView.getWindowToken(), 0);
-                }
-            }
-        } catch (Throwable ignored) {
-        }
+    public void hideKeyboard() {
+        View focused = dialog != null ? dialog.getCurrentFocus() : null;
+        AndroidHelpers.hideKeyboard(activity, focused != null ? focused : dragSheet);
     }
 
     static boolean areAnimationsEnabled() {
@@ -1346,7 +1369,7 @@ public final class UiBottomSheet {
             return;
         }
         float currentTy = Math.max(0f, dragSheet.getTranslationY());
-        float targetTy = visibleH + dp(activity, 8);
+        float targetTy = visibleH + AndroidHelpers.dp(activity, 8);
         float remaining = Math.max(0f, targetTy - currentTy);
         long duration = velocityY > 0f
                 ? computeDismissDurationMs(remaining, velocityY)
@@ -1500,10 +1523,6 @@ public final class UiBottomSheet {
         } else {
             view.setPadding(l, t, r, b);
         }
-    }
-
-    private static int dp(Context ctx, float v) {
-        return Math.round(v * ctx.getResources().getDisplayMetrics().density);
     }
 
     // -------------------------------------------------------------------------

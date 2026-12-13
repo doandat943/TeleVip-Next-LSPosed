@@ -4,7 +4,8 @@ import android.app.Activity;
 import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
+import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.utils.MainThread;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -33,6 +34,7 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Builds Deleted and Edited timeline entry cards for {@link VaultSheet}, enforcing WCAG 4.5:1
  * badge/action contrast, wrapping footers for verbose locales, {@code >= 40dp} tap targets, and
@@ -54,12 +56,9 @@ final class VaultTimelineEntryCardBuilder {
             final SimpleDateFormat timeFmt,
             final int rawBadgeColor,
             final Object activeChatActivity,
-            final Handler mainHandler,
             final AtomicBoolean dismissed,
             final AtomicInteger reloadGen,
             final int myGen,
-            final TextView toastView,
-            final Runnable[] hideToastHolder,
             final Runnable onEntryChanged) {
 
         final boolean canJump = entry.dialogId != 0L && entry.msgId > 0;
@@ -184,7 +183,7 @@ final class VaultTimelineEntryCardBuilder {
                 if (dismissed.get() || myGen != reloadGen.get()) return;
                 final Bitmap bmp = VaultMediaStore.decodeSampledBitmap(imgPath, 128);
                 if (bmp == null) return;
-                mainHandler.post(() -> {
+                MainThread.post(() -> {
                     if (dismissed.get() || activity.isFinishing() || myGen != reloadGen.get()) {
                         bmp.recycle();
                         return;
@@ -217,9 +216,8 @@ final class VaultTimelineEntryCardBuilder {
                     p.tokens.accentText, p.cardFillTop, ContrastGuard.MIN_TEXT_CONTRAST);
             TextView copyTv = createTextAction(activity, p, mediumTf, Translator.get(Keys.CopyAction), copyFg);
             copyTv.setOnClickListener(v -> {
-                VaultSheet.copyToClipboard(activity, copyPayload);
-                UiBottomSheet.showToast(
-                        toastView, mainHandler, hideToastHolder, Translator.get(Keys.FilterCopiedToClipboard));
+                AndroidHelpers.copyToClipboard(activity, copyPayload);
+                sheet.showToast(Translator.get(Keys.FilterCopiedToClipboard));
             });
             footer.addView(copyTv, UiSheetComponents.wrapWrap());
         }
@@ -262,10 +260,7 @@ final class VaultTimelineEntryCardBuilder {
             final VaultModels.EditedMessageSummary item,
             final SimpleDateFormat timeFmt,
             final Object activeChatActivity,
-            final Handler mainHandler,
             final AtomicBoolean dismissed,
-            final TextView toastView,
-            final Runnable[] hideToastHolder,
             final Runnable onEntryChanged) {
 
         final boolean canJump = item.dialogId != 0L && item.msgId > 0;
@@ -380,9 +375,8 @@ final class VaultTimelineEntryCardBuilder {
                     p.tokens.accentText, p.cardFillTop, ContrastGuard.MIN_TEXT_CONTRAST);
             TextView copyTv = createTextAction(activity, p, mediumTf, Translator.get(Keys.CopyAction), copyFg);
             copyTv.setOnClickListener(v -> {
-                VaultSheet.copyToClipboard(activity, mainText);
-                UiBottomSheet.showToast(
-                        toastView, mainHandler, hideToastHolder, Translator.get(Keys.FilterCopiedToClipboard));
+                AndroidHelpers.copyToClipboard(activity, mainText);
+                sheet.showToast(Translator.get(Keys.FilterCopiedToClipboard));
             });
             footer.addView(copyTv, UiSheetComponents.wrapWrap());
         }
@@ -398,7 +392,7 @@ final class VaultTimelineEntryCardBuilder {
                     .setPositiveButton(Translator.get(Keys.DeleteLocally), () -> MessageStorage.getStorage().post(() -> {
                         VaultDatabase db = VaultDatabase.getInstance();
                         if (db != null) db.deleteEditedMessage(item.account, item.dialogId, item.msgId);
-                        mainHandler.post(() -> {
+                        MainThread.post(() -> {
                             if (!dismissed.get() && !activity.isFinishing()) onEntryChanged.run();
                         });
                     }))

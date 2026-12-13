@@ -15,7 +15,6 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -41,6 +40,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Configuration bottom sheet for TeleVip Next's Third-Party Translator Provider:
  * provider picker (Google, Bing, Yandex, DeepL/DeepLX, OpenAI-compatible LLM),
@@ -87,12 +87,11 @@ public final class TranslatorSheet {
         if (activity == null || activity.isFinishing()) return;
 
         try {
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             int errorColor = p.tokens.dangerRed;
             int successColor = p.tokens.successGreen;
             Handler mainHandler = new Handler(Looper.getMainLooper());
-            Runnable[] hideToastHolder = new Runnable[1];
             AtomicBoolean dismissed = new AtomicBoolean(false);
             AtomicBoolean testing = new AtomicBoolean(false);
 
@@ -100,7 +99,6 @@ public final class TranslatorSheet {
                     activity, p, mediumTf, Translator.get(Keys.TranslatorProvider), 0.92f, 760)
                     .setFixedHeight(true);
             sheet.enableKeyboardInsets();
-            TextView toastView = sheet.attachToastOverlay();
             LinearLayout content = sheet.content;
 
             Runnable notifyChanged = () -> {
@@ -108,47 +106,9 @@ public final class TranslatorSheet {
             };
 
             java.util.function.BiConsumer<String, Boolean> showToast = (msg, isErr) -> {
-                if (dismissed.get() || msg == null || msg.trim().isEmpty()) return;
-                mainHandler.post(() -> {
-                    if (dismissed.get()) return;
-                    toastView.animate().cancel();
-                    if (hideToastHolder[0] != null) {
-                        mainHandler.removeCallbacks(hideToastHolder[0]);
-                        hideToastHolder[0] = null;
-                    }
-                    if (Boolean.TRUE.equals(isErr)) {
-                        GradientDrawable bg = new GradientDrawable();
-                        bg.setCornerRadius(dp(activity, 20));
-                        bg.setColor(errorColor);
-                        toastView.setBackground(bg);
-                        toastView.setTextColor(ContrastGuard.bestOnColor(errorColor));
-                        int slidePx = dp(activity, 12);
-                        toastView.setText(msg);
-                        toastView.setVisibility(View.VISIBLE);
-                        toastView.setAlpha(0f);
-                        toastView.setTranslationY(slidePx);
-                        toastView.animate()
-                                .alpha(1f)
-                                .translationY(0f)
-                                .setDuration(180)
-                                .start();
-                        Runnable hide = () -> {
-                            if (dismissed.get()) return;
-                            toastView.animate()
-                                    .alpha(0f)
-                                    .translationY(slidePx)
-                                    .setDuration(160)
-                                    .withEndAction(() -> toastView.setVisibility(View.GONE))
-                                    .start();
-                        };
-                        hideToastHolder[0] = hide;
-                        mainHandler.postDelayed(hide, 2200L);
-                    } else {
-                        toastView.setBackground(UiDesign.createFloatingToastDrawable(p, dp(activity, 20)));
-                        toastView.setTextColor(Color.WHITE);
-                        UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
-                    }
-                });
+                if (!dismissed.get()) {
+                    sheet.showToast(msg, Boolean.TRUE.equals(isErr));
+                }
             };
 
             // Mutable references for dynamic credential fields so Save, toggles & Live Test never lose unsaved edits
@@ -185,25 +145,25 @@ public final class TranslatorSheet {
             // 2. Provider Picker Card
             GatedCardLayout providerCard = createGatedCard(activity, p);
             LinearLayout.LayoutParams cardGap = matchWrap();
-            cardGap.topMargin = dp(activity, 12);
+            cardGap.topMargin = AndroidHelpers.dp(activity, 12);
             content.addView(providerCard, cardGap);
 
             // 3. Dynamic Credentials Card (DeepL / OpenAI only)
             GatedCardLayout credsCard = createGatedCard(activity, p);
             LinearLayout.LayoutParams credsLp = matchWrap();
-            credsLp.topMargin = dp(activity, 12);
+            credsLp.topMargin = AndroidHelpers.dp(activity, 12);
             content.addView(credsCard, credsLp);
 
             // 4. Options Card (built once; toggles & language picker update in place)
             GatedCardLayout optionsCard = createGatedCard(activity, p);
             LinearLayout.LayoutParams optLp = matchWrap();
-            optLp.topMargin = dp(activity, 12);
+            optLp.topMargin = AndroidHelpers.dp(activity, 12);
             content.addView(optionsCard, optLp);
 
             // 5. Live Test Card
             GatedCardLayout testCard = createGatedCard(activity, p);
             LinearLayout.LayoutParams testLp = matchWrap();
-            testLp.topMargin = dp(activity, 12);
+            testLp.topMargin = AndroidHelpers.dp(activity, 12);
             content.addView(testCard, testLp);
 
             java.util.function.Consumer<Boolean> applyMasterDimming = enabled -> {
@@ -222,7 +182,7 @@ public final class TranslatorSheet {
 
             LinearLayout testBody = new LinearLayout(activity);
             testBody.setOrientation(LinearLayout.VERTICAL);
-            testBody.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 14));
+            testBody.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 14));
 
             LinearLayout testInputRow = new LinearLayout(activity);
             testInputRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -238,11 +198,11 @@ public final class TranslatorSheet {
             LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             if (rtl) {
-                btnLp.rightMargin = dp(activity, 8);
+                btnLp.rightMargin = AndroidHelpers.dp(activity, 8);
                 testInputRow.addView(testBtn, btnLp);
                 testInputRow.addView(testEt, etLp);
             } else {
-                etLp.rightMargin = dp(activity, 8);
+                etLp.rightMargin = AndroidHelpers.dp(activity, 8);
                 testInputRow.addView(testEt, etLp);
                 testInputRow.addView(testBtn, btnLp);
             }
@@ -250,20 +210,20 @@ public final class TranslatorSheet {
 
             TextView testResultTv = new TextView(activity);
             testResultTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-            testResultTv.setLineSpacing(dp(activity, 2), 1f);
+            testResultTv.setLineSpacing(AndroidHelpers.dp(activity, 2), 1f);
             testResultTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             testResultTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            testResultTv.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
-            testResultTv.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(activity, 12)));
+            testResultTv.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10));
+            testResultTv.setBackground(UiDesign.createInsetSurfaceDrawable(p, AndroidHelpers.dp(activity, 12)));
             testResultTv.setVisibility(View.GONE);
             LinearLayout.LayoutParams resLp = matchWrap();
-            resLp.topMargin = dp(activity, 10);
+            resLp.topMargin = AndroidHelpers.dp(activity, 10);
             testBody.addView(testResultTv, resLp);
             testCard.addView(testBody, matchWrap());
 
             testBtn.setOnClickListener(v -> {
                 if (testing.get()) return;
-                hideKeyboard(sheet, activity);
+                sheet.hideKeyboard();
                 flushCredentialEdits.run();
                 String sample = testEt.getText().toString().trim();
                 if (sample.isEmpty()) {
@@ -368,7 +328,7 @@ public final class TranslatorSheet {
 
                     LinearLayout body = new LinearLayout(activity);
                     body.setOrientation(LinearLayout.VERTICAL);
-                    body.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 14));
+                    body.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 14));
 
                     body.addView(makeFieldLabel(activity, p, mediumTf, rtl, Translator.get(Keys.TranslatorApiKeyLabel)));
                     EditText keyEt = createStyledEditText(activity, p, rtl,
@@ -387,13 +347,13 @@ public final class TranslatorSheet {
 
                     TextView saveBtn = makePrimaryButton(activity, p, mediumTf, Translator.get(Keys.TranslatorSaveConfig));
                     saveBtn.setOnClickListener(v -> {
-                        hideKeyboard(sheet, activity);
+                        sheet.hideKeyboard();
                         flushCredentialEdits.run();
                         showToast.accept(Translator.get(Keys.TranslatorConfigSaved), false);
                     });
                     LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    sLp.topMargin = dp(activity, 12);
+                    sLp.topMargin = AndroidHelpers.dp(activity, 12);
                     body.addView(saveBtn, sLp);
 
                     credsCard.addView(body, matchWrap());
@@ -406,7 +366,7 @@ public final class TranslatorSheet {
 
                     LinearLayout body = new LinearLayout(activity);
                     body.setOrientation(LinearLayout.VERTICAL);
-                    body.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 14));
+                    body.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 14));
 
                     AiResolvedModel activeModel = AiConfig.resolveModel(AiTaskSlot.FAST_TRANSLATE);
                     String activeDesc = activeModel != null && activeModel.isReady()
@@ -422,13 +382,13 @@ public final class TranslatorSheet {
                     activeTv.setTypeface(mediumTf);
                     activeTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
                     activeTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                    activeTv.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
-                    activeTv.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(activity, 10)));
+                    activeTv.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10));
+                    activeTv.setBackground(UiDesign.createInsetSurfaceDrawable(p, AndroidHelpers.dp(activity, 10)));
                     body.addView(activeTv, fieldMarginLp(activity, 6));
 
                     TextView openAiBtn = makePrimaryButton(activity, p, mediumTf, Translator.get(Keys.TranslatorConfigureAi));
                     openAiBtn.setOnClickListener(v -> {
-                        hideKeyboard(sheet, activity);
+                        sheet.hideKeyboard();
                         flushCredentialEdits.run();
                         AiPlatformSheet.show(activity, p, () -> {
                             notifyChanged.run();
@@ -437,7 +397,7 @@ public final class TranslatorSheet {
                     });
                     LinearLayout.LayoutParams openLp = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    openLp.topMargin = dp(activity, 10);
+                    openLp.topMargin = AndroidHelpers.dp(activity, 10);
                     body.addView(openAiBtn, openLp);
 
                     // Conversation Context Window chips (0 / 3 / 5 / 10) updated in place
@@ -496,13 +456,13 @@ public final class TranslatorSheet {
 
                     TextView saveBtn = makePrimaryButton(activity, p, mediumTf, Translator.get(Keys.TranslatorSaveConfig));
                     saveBtn.setOnClickListener(v -> {
-                        hideKeyboard(sheet, activity);
+                        sheet.hideKeyboard();
                         flushCredentialEdits.run();
                         showToast.accept(Translator.get(Keys.TranslatorConfigSaved), false);
                     });
                     LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    sLp.topMargin = dp(activity, 10);
+                    sLp.topMargin = AndroidHelpers.dp(activity, 10);
                     body.addView(saveBtn, sLp);
 
                     credsCard.addView(body, matchWrap());
@@ -642,8 +602,8 @@ public final class TranslatorSheet {
             langRow.setOrientation(LinearLayout.HORIZONTAL);
             langRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             langRow.setGravity(Gravity.CENTER_VERTICAL);
-            langRow.setMinimumHeight(dp(activity, 52));
-            langRow.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 10));
+            langRow.setMinimumHeight(AndroidHelpers.dp(activity, 52));
+            langRow.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10));
             langRow.setBackground(UiDesign.createRowRipple(p.ripple));
 
             TextView langTitle = new TextView(activity);
@@ -662,17 +622,17 @@ public final class TranslatorSheet {
             LinearLayout.LayoutParams ltLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (rtl) {
                 langRow.addView(langPill);
-                ltLp.leftMargin = dp(activity, 10);
+                ltLp.leftMargin = AndroidHelpers.dp(activity, 10);
                 langRow.addView(langTitle, ltLp);
             } else {
-                ltLp.rightMargin = dp(activity, 10);
+                ltLp.rightMargin = AndroidHelpers.dp(activity, 10);
                 langRow.addView(langTitle, ltLp);
                 langRow.addView(langPill);
             }
             optionsCard.addView(langRow, matchWrap());
 
             FilterKeywordChips.WrapChipGroup langGrid = new FilterKeywordChips.WrapChipGroup(activity, 7f, 7f, rtl);
-            langGrid.setPadding(dp(activity, 14), dp(activity, 4), dp(activity, 14), dp(activity, 14));
+            langGrid.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 4), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 14));
             langGrid.setVisibility(View.GONE);
 
             Runnable syncLangPill = () -> {
@@ -721,11 +681,6 @@ public final class TranslatorSheet {
             sheet.dialog.setOnDismissListener(d -> {
                 dismissed.set(true);
                 flushCredentialEdits.run();
-                toastView.animate().cancel();
-                if (hideToastHolder[0] != null) {
-                    mainHandler.removeCallbacks(hideToastHolder[0]);
-                    hideToastHolder[0] = null;
-                }
                 mainHandler.removeCallbacksAndMessages(null);
             });
             sheet.present(p.light);
@@ -753,7 +708,7 @@ public final class TranslatorSheet {
     private static GatedCardLayout createGatedCard(Activity activity, UiDesign.Palette p) {
         GatedCardLayout card = new GatedCardLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiDesign.createCardDrawable(p, dp(activity, p.cardRadiusDp)));
+        card.setBackground(UiDesign.createCardDrawable(p, AndroidHelpers.dp(activity, p.cardRadiusDp)));
         card.setClipToOutline(true);
         return card;
     }
@@ -771,8 +726,8 @@ public final class TranslatorSheet {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(activity, 56));
-        row.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 10));
+        row.setMinimumHeight(AndroidHelpers.dp(activity, 56));
+        row.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
         row.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -785,13 +740,13 @@ public final class TranslatorSheet {
         rBg.setShape(GradientDrawable.OVAL);
         if (selected) {
             rBg.setColor(p.accentBlue);
-            rBg.setStroke(dp(activity, 4), p.accentSoft);
+            rBg.setStroke(AndroidHelpers.dp(activity, 4), p.accentSoft);
         } else {
             rBg.setColor(Color.TRANSPARENT);
-            rBg.setStroke(Math.max(2, dp(activity, 1.8f)), p.textMuted);
+            rBg.setStroke(Math.max(2, AndroidHelpers.dp(activity, 1.8f)), p.textMuted);
         }
         radio.setBackground(rBg);
-        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(dp(activity, 20), dp(activity, 20));
+        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(activity, 20), AndroidHelpers.dp(activity, 20));
 
         LinearLayout textCol = new LinearLayout(activity);
         textCol.setOrientation(LinearLayout.VERTICAL);
@@ -814,17 +769,17 @@ public final class TranslatorSheet {
             sTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             sTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams sLp = matchWrap();
-            sLp.topMargin = dp(activity, 2);
+            sLp.topMargin = AndroidHelpers.dp(activity, 2);
             textCol.addView(sTv, sLp);
         }
 
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         if (rtl) {
-            tLp.rightMargin = dp(activity, 12);
+            tLp.rightMargin = AndroidHelpers.dp(activity, 12);
             row.addView(textCol, tLp);
             row.addView(radio, rLp);
         } else {
-            rLp.rightMargin = dp(activity, 12);
+            rLp.rightMargin = AndroidHelpers.dp(activity, 12);
             row.addView(radio, rLp);
             row.addView(textCol, tLp);
         }
@@ -844,8 +799,8 @@ public final class TranslatorSheet {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(activity, 56));
-        row.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 10));
+        row.setMinimumHeight(AndroidHelpers.dp(activity, 56));
+        row.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         LinearLayout textCol = new LinearLayout(activity);
@@ -866,20 +821,20 @@ public final class TranslatorSheet {
             sTv.setText(subtitle);
             sTv.setTextColor(p.textSecondary);
             sTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            sTv.setLineSpacing(dp(activity, 1.5f), 1f);
+            sTv.setLineSpacing(AndroidHelpers.dp(activity, 1.5f), 1f);
             sTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             sTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams sLp = matchWrap();
-            sLp.topMargin = dp(activity, 2);
+            sLp.topMargin = AndroidHelpers.dp(activity, 2);
             textCol.addView(sTv, sLp);
         }
 
         UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, initialChecked, p);
         FrameLayout swHolder = new FrameLayout(activity);
-        swHolder.setMinimumWidth(dp(activity, 48));
-        swHolder.setMinimumHeight(dp(activity, 44));
+        swHolder.setMinimumWidth(AndroidHelpers.dp(activity, 48));
+        swHolder.setMinimumHeight(AndroidHelpers.dp(activity, 44));
         swHolder.addView(sw, new FrameLayout.LayoutParams(
-                dp(activity, 48), dp(activity, 28), Gravity.CENTER));
+                AndroidHelpers.dp(activity, 48), AndroidHelpers.dp(activity, 28), Gravity.CENTER));
 
         View.OnClickListener click = v -> {
             boolean next = !sw.isChecked();
@@ -895,11 +850,11 @@ public final class TranslatorSheet {
         LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         if (rtl) {
-            swLp.rightMargin = dp(activity, 12);
+            swLp.rightMargin = AndroidHelpers.dp(activity, 12);
             row.addView(swHolder, swLp);
             row.addView(textCol, tLp);
         } else {
-            tLp.rightMargin = dp(activity, 12);
+            tLp.rightMargin = AndroidHelpers.dp(activity, 12);
             row.addView(textCol, tLp);
             row.addView(swHolder, swLp);
         }
@@ -932,14 +887,14 @@ public final class TranslatorSheet {
                 : (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
         et.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         et.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        et.setMinimumHeight(dp(activity, 42));
-        et.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
-        et.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(activity, 12)));
+        et.setMinimumHeight(AndroidHelpers.dp(activity, 42));
+        et.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10));
+        et.setBackground(UiDesign.createInsetSurfaceDrawable(p, AndroidHelpers.dp(activity, 12)));
         return et;
     }
 
     private static TextView makePrimaryButton(Activity activity, UiDesign.Palette p, Typeface mediumTf, String text) {
-        float r = dp(activity, 12);
+        float r = AndroidHelpers.dp(activity, 12);
         TextView btn = new TextView(activity);
         btn.setText(text);
         btn.setTextColor(p.tokens.onAccentText);
@@ -948,8 +903,8 @@ public final class TranslatorSheet {
         btn.setGravity(Gravity.CENTER);
         btn.setSingleLine(true);
         btn.setEllipsize(TextUtils.TruncateAt.END);
-        btn.setMinimumHeight(dp(activity, 42));
-        btn.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 10));
+        btn.setMinimumHeight(AndroidHelpers.dp(activity, 42));
+        btn.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10));
         btn.setBackground(UiDesign.createPrimaryButtonDrawable(p, r));
         btn.setForeground(UiDesign.createPillRippleOverlay(
                 ContrastGuard.withAlpha(p.tokens.onAccentText, 46), r));
@@ -966,38 +921,28 @@ public final class TranslatorSheet {
         tv.setGravity(Gravity.CENTER);
         tv.setSingleLine(true);
         tv.setEllipsize(TextUtils.TruncateAt.END);
-        tv.setMinimumHeight(dp(activity, 40));
-        tv.setMinimumWidth(dp(activity, 40));
-        tv.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8));
+        tv.setMinimumHeight(AndroidHelpers.dp(activity, 40));
+        tv.setMinimumWidth(AndroidHelpers.dp(activity, 40));
+        tv.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8));
         styleSmallChip(activity, p, tv, active);
-        tv.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(activity, 10)));
+        tv.setForeground(UiDesign.createPillRippleOverlay(p.ripple, AndroidHelpers.dp(activity, 10)));
         UiDesign.attachPressScale(tv);
         return tv;
     }
 
     private static void styleSmallChip(Activity activity, UiDesign.Palette p, TextView tv, boolean active) {
-        float r = dp(activity, 10);
+        float r = AndroidHelpers.dp(activity, 10);
         if (active) {
             tv.setTextColor(p.tokens.accentText);
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(r);
             bg.setColor(p.accentSoft);
-            bg.setStroke(Math.max(1, dp(activity, 1f)), p.accentBlue);
+            bg.setStroke(Math.max(1, AndroidHelpers.dp(activity, 1f)), p.accentBlue);
             tv.setBackground(bg);
         } else {
             tv.setTextColor(p.textSecondary);
             tv.setBackground(UiDesign.createPillDrawable(p, r));
         }
-    }
-
-    private static void hideKeyboard(UiBottomSheet sheet, Activity activity) {
-        try {
-            InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-            View focus = sheet != null && sheet.dialog != null ? sheet.dialog.getCurrentFocus() : null;
-            if (imm != null && focus != null) {
-                imm.hideSoftInputFromWindow(focus.getWindowToken(), 0);
-            }
-        } catch (Throwable ignored) {}
     }
 
     private static LinearLayout.LayoutParams matchWrap() {
@@ -1006,11 +951,8 @@ public final class TranslatorSheet {
 
     private static LinearLayout.LayoutParams fieldMarginLp(Activity activity, float topDp) {
         LinearLayout.LayoutParams lp = matchWrap();
-        lp.topMargin = dp(activity, topDp);
+        lp.topMargin = AndroidHelpers.dp(activity, topDp);
         return lp;
     }
 
-    private static int dp(Context ctx, float v) {
-        return UiSheetComponents.dp(ctx, v);
-    }
 }

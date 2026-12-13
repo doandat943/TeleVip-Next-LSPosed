@@ -4,7 +4,6 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
-import android.os.Looper;
 
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.messages.MessageStorage;
@@ -18,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import com.magiii.televipnext.utils.MainThread;
 
 /**
  * Unified WAL-enabled SQLite database for TeleVip Next's Centralized Vault
@@ -167,12 +167,7 @@ public final class VaultDatabase extends SQLiteOpenHelper {
     }
 
     private static boolean isMainThread() {
-        try {
-            Looper main = Looper.getMainLooper();
-            return main != null && Looper.myLooper() == main;
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return MainThread.isMainThread();
     }
 
     private static void logWarn(String msg, Throwable t) {

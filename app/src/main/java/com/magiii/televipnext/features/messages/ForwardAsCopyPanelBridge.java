@@ -1,7 +1,5 @@
 package com.magiii.televipnext.features.messages;
 
-import android.os.Looper;
-
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -18,6 +16,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Bridges {@code ChatActivity}'s forward preview panel state with the interactive
  * {@link ForwardModePickerSheet} batch lifecycle for {@link ForwardAsCopyHelper}.
@@ -272,7 +271,7 @@ final class ForwardAsCopyPanelBridge {
             return true;
         }
 
-        if (Looper.myLooper() == Looper.getMainLooper() && activePickerBatch != null) {
+        if (MainThread.isMainThread() && activePickerBatch != null) {
             activePickerBatch.targets.add(target);
             return true;
         }
@@ -280,7 +279,7 @@ final class ForwardAsCopyPanelBridge {
         PendingForwardBatch batch = new PendingForwardBatch();
         batch.targets.add(target);
         batch.chatPanel = ACTIVE_CHAT_PANEL.get();
-        if (Looper.myLooper() == Looper.getMainLooper()) {
+        if (MainThread.isMainThread()) {
             activePickerBatch = batch;
         }
 

@@ -2,14 +2,10 @@ package com.magiii.televipnext.settings.ui;
 
 import android.app.Activity;
 import android.app.Dialog;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -36,6 +32,8 @@ import com.magiii.televipnext.logging.DiagnosticReportBuilder;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.updater.BuildIdentity;
 import com.magiii.televipnext.updater.UpdateManager;
+import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.utils.MainThread;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 
@@ -49,6 +47,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Credits & About bottom sheet with module/client versions,
  * update controls, language selector, and data-driven sections from {@code assets/credits.json}.
@@ -68,10 +67,8 @@ public final class CreditsSheet {
         try {
             boolean light = Theme.isLight();
             UiDesign.Palette p = UiDesign.Palette.of(light);
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             Typeface boldTf = Typeface.DEFAULT_BOLD;
-            Handler mainHandler = new Handler(Looper.getMainLooper());
-            Runnable[] hideToastHolder = new Runnable[1];
             UpdateManager.Listener[] updateListenerHolder = new UpdateManager.Listener[1];
             ContributorsRepository.Listener[] contribListenerHolder = new ContributorsRepository.Listener[1];
 
@@ -88,14 +85,7 @@ public final class CreditsSheet {
                     ContributorsRepository.removeListener(contribListenerHolder[0]);
                     contribListenerHolder[0] = null;
                 }
-                if (hideToastHolder[0] != null) {
-                    mainHandler.removeCallbacks(hideToastHolder[0]);
-                    hideToastHolder[0] = null;
-                }
             });
-
-            // Floating toast overlay
-            TextView toastView = sheet.attachToastOverlay();
 
             final LinearLayout content = sheet.content;
             final JSONObject json = CreditsItemRenderer.loadCreditsData();
@@ -122,7 +112,7 @@ public final class CreditsSheet {
                 String tagline = CreditsItemRenderer.resolveLocalized(json, "taglineKey", "tagline", Translator.get(Keys.CreditsTagline));
 
                 // 3a. Compact Identity & Client Environment Card
-                content.addView(buildHeroCard(activity, p, mediumTf, boldTf, appName, tagline, mainHandler, toastView, hideToastHolder));
+                content.addView(buildHeroCard(activity, sheet, p, mediumTf, boldTf, appName, tagline));
 
                 // 3b. Updates Card (first options section)
                 View updatesCard = buildUpdatesCard(activity, p, mediumTf, updateListenerHolder);
@@ -148,17 +138,14 @@ public final class CreditsSheet {
                 content.addView(languageCard, langLp);
 
                 // 3e. Supported Clients Card
-                View clientsCard = buildSupportedClientsCard(
-                        activity, sheet, p, mediumTf, boldTf, mainHandler, toastView, hideToastHolder);
+                View clientsCard = buildSupportedClientsCard(activity, sheet, p, mediumTf, boldTf);
                 LinearLayout.LayoutParams clientsLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 clientsLp.topMargin = UiSheetComponents.dp(activity, 12);
                 content.addView(clientsCard, clientsLp);
 
                 // 3f. Direct Bug Reporting Card
-                View bugReportCard = buildBugReportCard(
-                        activity, sheet, p, mediumTf, supportBot,
-                        mainHandler, toastView, hideToastHolder);
+                View bugReportCard = buildBugReportCard(activity, sheet, p, mediumTf, supportBot);
                 LinearLayout.LayoutParams bugLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 bugLp.topMargin = UiSheetComponents.dp(activity, 12);
@@ -201,18 +188,14 @@ public final class CreditsSheet {
             rebuildRootHolder[0].run();
             sheet.present(light);
             if (initialDestination != null && !initialDestination.isEmpty()) {
-                mainHandler.post(() -> {
+                MainThread.post(() -> {
                     if (!dialog.isShowing() || activity.isFinishing()) return;
                     if (Keys.Language.equals(initialDestination)) {
                         pushLanguagePage(activity, sheet, p, mediumTf, onSettingsChanged, rebuildRootHolder[0]);
                     } else if (Keys.SupportedClientsTitle.equals(initialDestination)) {
-                        SupportedClientsSheet.pushInto(
-                                activity, sheet, p, mediumTf, boldTf,
-                                mainHandler, toastView, hideToastHolder);
+                        SupportedClientsSheet.pushInto(activity, sheet, p, mediumTf, boldTf);
                     } else if (Keys.BugReportTitle.equals(initialDestination)) {
-                        BugReportSheet.pushInto(
-                                activity, sheet, p, mediumTf, supportBot,
-                                mainHandler, toastView, hideToastHolder);
+                        BugReportSheet.pushInto(activity, sheet, p, mediumTf, supportBot);
                     } else if (Keys.CreditsContributors.equals(initialDestination)) {
                         ContributorsSheet.pushInto(
                                 activity, sheet, p, mediumTf, boldTf,
@@ -227,14 +210,12 @@ public final class CreditsSheet {
 
     private static View buildHeroCard(
             Activity activity,
+            UiBottomSheet sheet,
             UiDesign.Palette p,
             Typeface mediumTf,
             Typeface boldTf,
             String appName,
-            String tagline,
-            Handler mainHandler,
-            TextView toastView,
-            Runnable[] hideToastHolder) {
+            String tagline) {
 
         final boolean rtl = Translator.isRtl();
         LinearLayout hero = new LinearLayout(activity);
@@ -454,11 +435,8 @@ public final class CreditsSheet {
             String pkg = !TextUtils.isEmpty(Utils.pkgName) ? Utils.pkgName : activity.getPackageName();
             String copyText = appName + " " + versionLabel + " • " + clientFull
                     + (!TextUtils.isEmpty(pkg) ? " (" + pkg + ")" : "");
-            ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("TeleVip Next Info", copyText));
-            }
-            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, Translator.get(Keys.CreditsCopiedInfo));
+            AndroidHelpers.copyToClipboard(activity, "TeleVip Next Info", copyText);
+            sheet.showToast(Translator.get(Keys.CreditsCopiedInfo));
         });
 
         return hero;
@@ -664,18 +642,14 @@ public final class CreditsSheet {
             UiBottomSheet sheet,
             UiDesign.Palette p,
             Typeface mediumTf,
-            Typeface boldTf,
-            Handler mainHandler,
-            TextView toastView,
-            Runnable[] hideToastHolder) {
+            Typeface boldTf) {
         return buildEntryNavigationCard(
                 activity, p, mediumTf,
                 Color.rgb(14, 165, 233), UiDesign.ICON_DEVICES,
                 Translator.get(Keys.SupportedClientsTitle),
                 Translator.get(Keys.SupportedClientsSubtitle),
                 String.valueOf(ClientManager.Client.values().length),
-                v -> SupportedClientsSheet.pushInto(
-                        activity, sheet, p, mediumTf, boldTf, mainHandler, toastView, hideToastHolder));
+                v -> SupportedClientsSheet.pushInto(activity, sheet, p, mediumTf, boldTf));
     }
 
     private static View buildBugReportCard(
@@ -683,10 +657,7 @@ public final class CreditsSheet {
             UiBottomSheet sheet,
             UiDesign.Palette p,
             Typeface mediumTf,
-            String supportBot,
-            Handler mainHandler,
-            TextView toastView,
-            Runnable[] hideToastHolder) {
+            String supportBot) {
         String handle = DiagnosticReportBuilder.formatDisplayHandle(supportBot);
         return buildEntryNavigationCard(
                 activity, p, mediumTf,
@@ -694,9 +665,7 @@ public final class CreditsSheet {
                 Translator.get(Keys.BugReportTitle),
                 Translator.get(Keys.BugReportSubtitle),
                 handle,
-                v -> BugReportSheet.pushInto(
-                        activity, sheet, p, mediumTf, supportBot,
-                        mainHandler, toastView, hideToastHolder));
+                v -> BugReportSheet.pushInto(activity, sheet, p, mediumTf, supportBot));
     }
 
     private static View buildEntryNavigationCard(

@@ -3,8 +3,6 @@ package com.magiii.televipnext.features.ui;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Typeface;
-import android.os.Handler;
-import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -23,6 +21,7 @@ import com.magiii.televipnext.settings.ui.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Per-chat wallpaper selector sheet launched from {@code ChatActivity}'s overflow menu.
  * Lets users override any individual chat or dark-themed group with an ambient mesh gradient,
@@ -38,10 +37,8 @@ public final class PerChatWallpaperSheet {
 
         try {
             final UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-            final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            final Typeface mediumTf = AndroidHelpers.mediumTypeface();
             final boolean rtl = Translator.isRtl();
-            final Handler mainHandler = new Handler(Looper.getMainLooper());
-            final Runnable[] hideToastHolder = new Runnable[1];
 
             final UiBottomSheet sheet = UiBottomSheet.create(
                     activity,
@@ -51,7 +48,6 @@ public final class PerChatWallpaperSheet {
                     Translator.get(Keys.PerChatWallpaperSubtitle),
                     0.72f,
                     520);
-            final TextView toastView = sheet.attachToastOverlay();
             final LinearLayout content = sheet.content;
 
             final LinearLayout modeCard = UiSheetComponents.createCard(activity, p);
@@ -75,16 +71,12 @@ public final class PerChatWallpaperSheet {
                         activity.runOnUiThread(() -> {
                             if (activity.isFinishing()) return;
                             if (!saved) {
-                                UiBottomSheet.showToast(
-                                        toastView, mainHandler, hideToastHolder,
-                                        Translator.get(Keys.DesignChatWallpaperFailedToast));
+                                sheet.showToast(Translator.get(Keys.DesignChatWallpaperFailedToast));
                                 return;
                             }
                             ChatWallpaperConfig.setImageOverride(account, dialogId);
                             ChatWallpaperEngine.applyLiveToChatActivity(chatActivityObj);
-                            UiBottomSheet.showToast(
-                                    toastView, mainHandler, hideToastHolder,
-                                    Translator.get(Keys.DesignChatWallpaperSavedToast));
+                            sheet.showToast(Translator.get(Keys.DesignChatWallpaperSavedToast));
                             rebind[0].run();
                         });
                     });

@@ -14,8 +14,6 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -48,6 +46,8 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Provides SMS-Fee bypass controls directly on Telegram's login and SMS-fee screens:
  * <ol>
@@ -60,8 +60,6 @@ public final class LoginCompatHooks {
 
     private static final int TAG_BYPASS_CARD = 0x54564C47;
     private static final int MAX_TELEGRAM_ACCOUNTS = 4;
-    private static volatile Handler mainHandler;
-
     private static volatile boolean nativeInitHookInstalled = false;
     private static volatile boolean uiHooksInstalled = false;
 
@@ -139,7 +137,7 @@ public final class LoginCompatHooks {
         if (act == null || act.isFinishing() || act.isDestroyed()) return;
         if (!LoginCompatStore.consumePendingReopenLogin(act)) return;
 
-        getMainHandler().postDelayed(() -> {
+        MainThread.postDelayed(() -> {
             if (act.isFinishing() || act.isDestroyed()) return;
             try {
                 if (LoginCredentials.collectActiveUserIds().isEmpty()) {
@@ -257,7 +255,7 @@ public final class LoginCompatHooks {
         LoginCompatStore.setPendingReopenLogin(ctx, false);
         Logger.l("LoginCompat: cleared Web v12 mode after onAuthSuccess");
 
-        getMainHandler().postDelayed(() -> {
+        MainThread.postDelayed(() -> {
             Activity targetAct = resolveParentActivity(loginActivity);
             if (targetAct == null || targetAct.isFinishing() || targetAct.isDestroyed()) {
                 targetAct = Utils.getCurrentActivity();
@@ -285,7 +283,7 @@ public final class LoginCompatHooks {
         boolean light = Theme.isLight();
         UiDesign.Palette p = UiDesign.Palette.of(light);
         float density = ctx.getResources().getDisplayMetrics().density;
-        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        Typeface mediumTf = AndroidHelpers.mediumTypeface();
         boolean v12Enabled = LoginCompatStore.isV12CompatEnabled(ctx);
 
         LinearLayout card = new LinearLayout(ctx);
@@ -559,15 +557,6 @@ public final class LoginCompatHooks {
             Logger.e(t);
             return null;
         }
-    }
-
-    private static Handler getMainHandler() {
-        Handler h = mainHandler;
-        if (h == null) {
-            h = new Handler(Looper.getMainLooper());
-            mainHandler = h;
-        }
-        return h;
     }
 
     private static int dp(float density, float dpVal) {

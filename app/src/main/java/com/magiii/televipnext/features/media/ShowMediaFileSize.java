@@ -4,7 +4,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
@@ -35,6 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Displays media file sizes in chat messages and albums:
  * compact corner badges for photos, videos, GIFs, and document thumbnails,
@@ -86,7 +86,7 @@ public class ShowMediaFileSize {
     static {
         BG_PAINT.setColor(Color.argb(122, 0, 0, 0));
         TEXT_PAINT.setColor(Color.WHITE);
-        TEXT_PAINT.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        TEXT_PAINT.setTypeface(AndroidHelpers.mediumTypeface());
     }
 
     private static volatile boolean cellReflectionInitialized;

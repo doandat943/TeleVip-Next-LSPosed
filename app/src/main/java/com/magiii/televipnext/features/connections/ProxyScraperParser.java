@@ -1,6 +1,5 @@
 package com.magiii.televipnext.features.connections;
 
-
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -39,7 +38,6 @@ final class ProxyScraperParser {
     // Public MTProto channel verifier (used by ProxyScraperSheet)
     // -------------------------------------------------------------------------
 
-
     static boolean isPermanentChannelError(String errorText) {
         if (errorText == null || errorText.isEmpty()) return false;
         String upper = errorText.toUpperCase(Locale.US);
@@ -51,7 +49,6 @@ final class ProxyScraperParser {
                 || upper.contains("CHAT_INVALID")
                 || upper.contains("CHAT_ID_INVALID");
     }
-
 
     static List<ProxyScraper.ScrapedProxy> selectProxies(
             List<List<ProxyScraper.ScrapedProxy>> perChannelLists,

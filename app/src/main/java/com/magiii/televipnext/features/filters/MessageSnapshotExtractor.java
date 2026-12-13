@@ -207,13 +207,13 @@ public final class MessageSnapshotExtractor {
             Object entity = m != null ? m.invoke(mc, clean) : null;
             if (entity == null) return null;
 
-            long id = readMappedLong(entity, "TLRPC$User", "id");
-            if (id == 0L) id = readMappedLong(entity, "TLRPC$Chat", "id");
+            long id = MappedReflect.getLong(entity, "TLRPC$User", "id");
+            if (id == 0L) id = MappedReflect.getLong(entity, "TLRPC$Chat", "id");
             if (id == 0L) id = readLongField(entity, "id", 0L);
             long normId = MessageFilterConfig.normalizePeerId(id);
             if (normId <= 0L) return null;
 
-            String title = readMappedString(entity, "TLRPC$Chat", "title");
+            String title = MappedReflect.getString(entity, "TLRPC$Chat", "title");
             if (title == null || title.trim().isEmpty()) {
                 title = formatUserName(entity);
             }
@@ -241,11 +241,11 @@ public final class MessageSnapshotExtractor {
     }
 
     private static void populateFromTlMessage(MessageSnapshot snap, Object tlMsg, Object rawMessageObject) {
-        snap.messageId = readMappedInt(tlMsg, "TLRPC$Message", "id");
+        snap.messageId = MappedReflect.getInt(tlMsg, "TLRPC$Message", "id");
         if (snap.dialogId == 0L) {
-            snap.dialogId = extractPeerId(readMappedObject(tlMsg, "TLRPC$Message", "peer_id"));
+            snap.dialogId = extractPeerId(MappedReflect.getObject(tlMsg, "TLRPC$Message", "peer_id"));
             if (snap.dialogId == 0L) {
-                snap.dialogId = readMappedLong(tlMsg, "TLRPC$Message", "dialog_id");
+                snap.dialogId = MappedReflect.getLong(tlMsg, "TLRPC$Message", "dialog_id");
             }
         }
         snap.privateChat = snap.dialogId > 0L;
@@ -254,14 +254,14 @@ public final class MessageSnapshotExtractor {
         snap.outgoing = readBooleanField(tlMsg, "out", false);
 
         // Sender ID: prefer from_id, fallback to dialogId (for channel broadcasts where from_id is null)
-        Object fromPeer = readMappedObject(tlMsg, "TLRPC$Message", "from_id");
+        Object fromPeer = MappedReflect.getObject(tlMsg, "TLRPC$Message", "from_id");
         long fromId = extractPeerId(fromPeer);
         if (fromId == 0L) {
             fromId = snap.dialogId;
         }
         snap.senderId = fromId;
 
-        long viaBotId = readMappedLong(tlMsg, "TLRPC$Message", "via_bot_id");
+        long viaBotId = MappedReflect.getLong(tlMsg, "TLRPC$Message", "via_bot_id");
         if (viaBotId != 0L) {
             snap.fromBot = true;
         }
@@ -278,7 +278,7 @@ public final class MessageSnapshotExtractor {
         }
 
         // Message text / caption
-        String rawText = readMappedString(tlMsg, "TLRPC$Message", "message");
+        String rawText = MappedReflect.getString(tlMsg, "TLRPC$Message", "message");
         if (rawText == null) rawText = readStringField(tlMsg, "message");
         snap.text = nonNull(rawText);
 
@@ -297,7 +297,7 @@ public final class MessageSnapshotExtractor {
         }
 
         // Forwarded metadata (fwd_from)
-        Object fwdFrom = readMappedObject(tlMsg, "TLRPC$Message", "fwd_from");
+        Object fwdFrom = MappedReflect.getObject(tlMsg, "TLRPC$Message", "fwd_from");
         if (fwdFrom != null) {
             snap.forwarded = true;
             Object fwdPeer = readObjectField(fwdFrom, "from_id");
@@ -331,14 +331,14 @@ public final class MessageSnapshotExtractor {
         }
 
         // Media & WebPage preview
-        Object media = readMappedObject(tlMsg, "TLRPC$Message", "media");
+        Object media = MappedReflect.getObject(tlMsg, "TLRPC$Message", "media");
         if (media != null) {
             String mClsName = media.getClass().getSimpleName().toLowerCase(Locale.US);
             String mappedEmpty = Obfuscate.getClassName("org.telegram.tgnet.TLRPC$TL_messageMediaEmpty");
             boolean isEmptyMedia = mClsName.contains("empty")
                     || (mappedEmpty != null && mappedEmpty.equals(media.getClass().getName()));
             if (!isEmptyMedia) {
-                Object wp = readMappedObject(media, "TLRPC$MessageMedia", "webpage");
+                Object wp = MappedReflect.getObject(media, "TLRPC$MessageMedia", "webpage");
                 if (wp != null) {
                     appendLine(webpage, readStringField(wp, "site_name"));
                     appendLine(webpage, readStringField(wp, "title"));
@@ -348,17 +348,17 @@ public final class MessageSnapshotExtractor {
                 } else {
                     snap.hasMedia = true;
                 }
-                Object doc = readMappedObject(media, "TLRPC$MessageMedia", "document");
+                Object doc = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
                 if (doc != null) {
                     snap.hasMedia = true;
-                    String mime = readMappedString(doc, "TLRPC$Document", "mime_type");
+                    String mime = MappedReflect.getString(doc, "TLRPC$Document", "mime_type");
                     if (mime != null) {
                         String lm = mime.toLowerCase(Locale.US);
                         if (lm.contains("sticker") || lm.contains("webp") || lm.equals("image/gif")) {
                             snap.stickerOrGif = true;
                         }
                     }
-                    Object attrs = readMappedObject(doc, "TLRPC$Document", "attributes");
+                    Object attrs = MappedReflect.getObject(doc, "TLRPC$Document", "attributes");
                     if (attrs instanceof List) {
                         for (Object a : (List<?>) attrs) {
                             if (a == null) continue;
@@ -553,50 +553,30 @@ public final class MessageSnapshotExtractor {
             MessagesController mc = MessagesController.getMessagesController();
             if (mc == null) return false;
             Object user = mc.getUser(userId);
-            return user != null && readMappedBoolean(user, "TLRPC$User", "bot", false);
+            return user != null && MappedReflect.getBoolean(user, "TLRPC$User", "bot", false);
         } catch (Throwable ignored) {
             return false;
         }
     }
 
     private static String formatUserName(Object user) {
-        String first = readMappedString(user, "TLRPC$User", "first_name");
-        String last = readMappedString(user, "TLRPC$User", "last_name");
+        String first = MappedReflect.getString(user, "TLRPC$User", "first_name");
+        String last = MappedReflect.getString(user, "TLRPC$User", "last_name");
         String joined = joinParts(" ", first, last);
         if (!joined.isEmpty()) return joined;
-        String un = readMappedString(user, "TLRPC$User", "username");
+        String un = MappedReflect.getString(user, "TLRPC$User", "username");
         return un != null && !un.trim().isEmpty() ? "@" + un.trim() : null;
     }
 
     private static long extractPeerId(Object peer) {
         if (peer == null) return 0L;
-        long uid = readMappedLong(peer, "TLRPC$Peer", "user_id");
+        long uid = MappedReflect.getLong(peer, "TLRPC$Peer", "user_id");
         if (uid != 0L) return uid;
-        long cid = readMappedLong(peer, "TLRPC$Peer", "channel_id");
+        long cid = MappedReflect.getLong(peer, "TLRPC$Peer", "channel_id");
         if (cid != 0L) return -cid;
-        long gid = readMappedLong(peer, "TLRPC$Peer", "chat_id");
+        long gid = MappedReflect.getLong(peer, "TLRPC$Peer", "chat_id");
         if (gid != 0L) return -gid;
         return 0L;
-    }
-
-    private static Object readMappedObject(Object obj, String owner, String name) {
-        return MappedReflect.getObject(obj, owner, name);
-    }
-
-    private static String readMappedString(Object obj, String owner, String name) {
-        return MappedReflect.getString(obj, owner, name);
-    }
-
-    private static int readMappedInt(Object obj, String owner, String name) {
-        return MappedReflect.getInt(obj, owner, name);
-    }
-
-    private static long readMappedLong(Object obj, String owner, String name) {
-        return MappedReflect.getLong(obj, owner, name);
-    }
-
-    private static boolean readMappedBoolean(Object obj, String owner, String name, boolean def) {
-        return MappedReflect.getBoolean(obj, owner, name, def);
     }
 
     private static Object readObjectField(Object obj, String name) {

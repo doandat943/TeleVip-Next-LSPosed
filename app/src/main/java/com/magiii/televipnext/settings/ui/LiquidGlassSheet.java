@@ -31,6 +31,7 @@ import com.magiii.televipnext.utils.Utils;
 
 import java.util.Locale;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Dedicated bottom sheet for configuring Telegram's Liquid Glass engine (Android 13+):
  * <ul>
@@ -80,7 +81,7 @@ final class LiquidGlassSheet {
         if (activity == null || activity.isFinishing()) return;
         try {
             final boolean rtl = Translator.isRtl();
-            final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            final Typeface mediumTf = AndroidHelpers.mediumTypeface();
 
             final UiBottomSheet sheet = UiBottomSheet.create(
                     activity,
@@ -92,7 +93,7 @@ final class LiquidGlassSheet {
 
             // Pinned Real-Time Optical Preview Banner
             final FrameLayout previewWrap = new FrameLayout(activity);
-            final float previewRadius = dp(activity, p.cardRadiusDp);
+            final float previewRadius = AndroidHelpers.dp(activity, p.cardRadiusDp);
             previewWrap.setClipToOutline(true);
             previewWrap.setOutlineProvider(new android.view.ViewOutlineProvider() {
                 @Override
@@ -110,22 +111,22 @@ final class LiquidGlassSheet {
             previewBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
             previewBadge.setTypeface(mediumTf);
             previewBadge.setSingleLine(true);
-            previewBadge.setPadding(dp(activity, 9), dp(activity, 3.5f), dp(activity, 9), dp(activity, 3.5f));
+            previewBadge.setPadding(AndroidHelpers.dp(activity, 9), AndroidHelpers.dp(activity, 3.5f), AndroidHelpers.dp(activity, 9), AndroidHelpers.dp(activity, 3.5f));
             GradientDrawable badgeBg = new GradientDrawable();
-            badgeBg.setCornerRadius(dp(activity, 9));
+            badgeBg.setCornerRadius(AndroidHelpers.dp(activity, 9));
             badgeBg.setColor(Color.argb(148, 12, 18, 32));
-            badgeBg.setStroke(Math.max(1, dp(activity, 0.7f)), Color.argb(72, 255, 255, 255));
+            badgeBg.setStroke(Math.max(1, AndroidHelpers.dp(activity, 0.7f)), Color.argb(72, 255, 255, 255));
             previewBadge.setBackground(badgeBg);
             FrameLayout.LayoutParams badgeLp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | (rtl ? Gravity.LEFT : Gravity.RIGHT));
-            badgeLp.setMargins(dp(activity, 10), dp(activity, 8), dp(activity, 10), dp(activity, 8));
+            badgeLp.setMargins(AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 8));
             previewWrap.addView(previewBadge, badgeLp);
 
             LinearLayout.LayoutParams pinnedLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 98));
-            pinnedLp.setMargins(dp(activity, 14), 0, dp(activity, 14), dp(activity, 10));
+                    ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 98));
+            pinnedLp.setMargins(AndroidHelpers.dp(activity, 14), 0, AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10));
             sheet.addPinnedHeader(previewWrap, pinnedLp);
 
             LinearLayout content = sheet.content;
@@ -146,11 +147,11 @@ final class LiquidGlassSheet {
 
             // 1. Mode & Presets Card
             LinearLayout modeCard = UiSheetComponents.createCard(activity, p);
-            final float chipRadius = dp(activity, p.usesFloatingChrome ? 11f : 9f);
+            final float chipRadius = AndroidHelpers.dp(activity, p.usesFloatingChrome ? 11f : 9f);
 
             LinearLayout modeSection = new LinearLayout(activity);
             modeSection.setOrientation(LinearLayout.VERTICAL);
-            modeSection.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 10));
+            modeSection.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10));
 
             TextView modeTitle = new TextView(activity);
             modeTitle.setText(Translator.get(Keys.LiquidGlass));
@@ -171,13 +172,13 @@ final class LiquidGlassSheet {
             LinearLayout modeGrid = new LinearLayout(activity);
             modeGrid.setOrientation(LinearLayout.VERTICAL);
             LinearLayout.LayoutParams mgLp = UiSheetComponents.matchWrap();
-            mgLp.topMargin = dp(activity, 9);
+            mgLp.topMargin = AndroidHelpers.dp(activity, 9);
             for (int rowIdx = 0; rowIdx < modeLabels.length; rowIdx += 2) {
                 LinearLayout chipRow = new LinearLayout(activity);
                 chipRow.setOrientation(LinearLayout.HORIZONTAL);
                 chipRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
                 LinearLayout.LayoutParams crLp = UiSheetComponents.matchWrap();
-                if (rowIdx > 0) crLp.topMargin = dp(activity, 8);
+                if (rowIdx > 0) crLp.topMargin = AndroidHelpers.dp(activity, 8);
                 for (int col = 0; col < 2; col++) {
                     final int idx = rowIdx + col;
                     if (idx >= modeLabels.length) break;
@@ -194,8 +195,8 @@ final class LiquidGlassSheet {
                     modeChips[idx] = chip;
                     LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
                             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                    if (col == 0) cLp.setMarginEnd(dp(activity, 4));
-                    else cLp.setMarginStart(dp(activity, 4));
+                    if (col == 0) cLp.setMarginEnd(AndroidHelpers.dp(activity, 4));
+                    else cLp.setMarginStart(AndroidHelpers.dp(activity, 4));
                     chipRow.addView(chip, cLp);
                 }
                 modeGrid.addView(chipRow, crLp);
@@ -209,7 +210,7 @@ final class LiquidGlassSheet {
             modeCard.addView(UiSheetComponents.createDivider(activity, p));
             final LinearLayout presetSection = new LinearLayout(activity);
             presetSection.setOrientation(LinearLayout.VERTICAL);
-            presetSection.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 14));
+            presetSection.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14));
 
             TextView presetTitle = new TextView(activity);
             presetTitle.setText(Translator.get(Keys.LiquidGlassPreset));
@@ -236,13 +237,13 @@ final class LiquidGlassSheet {
             LinearLayout presetGrid = new LinearLayout(activity);
             presetGrid.setOrientation(LinearLayout.VERTICAL);
             LinearLayout.LayoutParams prLp = UiSheetComponents.matchWrap();
-            prLp.topMargin = dp(activity, 9);
+            prLp.topMargin = AndroidHelpers.dp(activity, 9);
             for (int rowIdx = 0; rowIdx < presetIds.length; rowIdx += 2) {
                 LinearLayout presetRow = new LinearLayout(activity);
                 presetRow.setOrientation(LinearLayout.HORIZONTAL);
                 presetRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
                 LinearLayout.LayoutParams rowLp = UiSheetComponents.matchWrap();
-                if (rowIdx > 0) rowLp.topMargin = dp(activity, 8);
+                if (rowIdx > 0) rowLp.topMargin = AndroidHelpers.dp(activity, 8);
                 for (int col = 0; col < 2; col++) {
                     int idx = rowIdx + col;
                     if (idx >= presetIds.length) break;
@@ -261,8 +262,8 @@ final class LiquidGlassSheet {
                     presetChips[idx] = chip;
                     LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
                             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                    if (col == 0) cLp.setMarginEnd(dp(activity, 4));
-                    else cLp.setMarginStart(dp(activity, 4));
+                    if (col == 0) cLp.setMarginEnd(AndroidHelpers.dp(activity, 4));
+                    else cLp.setMarginStart(AndroidHelpers.dp(activity, 4));
                     presetRow.addView(chip, cLp);
                 }
                 presetGrid.addView(presetRow, rowLp);
@@ -436,7 +437,7 @@ final class LiquidGlassSheet {
                 translucencyCard.setAlpha(activeAlpha);
                 opticsCard.setAlpha(activeAlpha);
                 expandWrap.setAlpha(activeAlpha);
-                setGroupInteractive(expandWrap, tuningActive);
+                UiSheetComponents.setGroupInteractive(expandWrap, tuningActive);
                 for (SliderBinding b : sliderBindings) {
                     if (b != null) b.setInteractive(tuningActive);
                 }
@@ -493,7 +494,7 @@ final class LiquidGlassSheet {
 
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(dp(ctx, 16), dp(ctx, 12), dp(ctx, 16), dp(ctx, 10));
+        row.setPadding(AndroidHelpers.dp(ctx, 16), AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 16), AndroidHelpers.dp(ctx, 10));
 
         LinearLayout topRow = new LinearLayout(ctx);
         topRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -517,11 +518,11 @@ final class LiquidGlassSheet {
             subTv.setText(desc);
             subTv.setTextColor(p.textSecondary);
             subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.2f);
-            subTv.setLineSpacing(dp(ctx, 1.5f), 1f);
+            subTv.setLineSpacing(AndroidHelpers.dp(ctx, 1.5f), 1f);
             subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams sLp = UiSheetComponents.matchWrap();
-            sLp.topMargin = dp(ctx, 2);
+            sLp.topMargin = AndroidHelpers.dp(ctx, 2);
             textCol.addView(subTv, sLp);
         }
 
@@ -534,18 +535,18 @@ final class LiquidGlassSheet {
         valPill.setSingleLine(true);
         GradientDrawable pillBg = new GradientDrawable();
         pillBg.setColor(p.accentSoft);
-        pillBg.setCornerRadius(dp(ctx, 10));
+        pillBg.setCornerRadius(AndroidHelpers.dp(ctx, 10));
         valPill.setBackground(pillBg);
-        valPill.setPadding(dp(ctx, 10), dp(ctx, 4), dp(ctx, 10), dp(ctx, 4));
+        valPill.setPadding(AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 4), AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 4));
 
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         if (rtl) {
             LinearLayout.LayoutParams vLp = UiSheetComponents.wrapWrap();
-            vLp.rightMargin = dp(ctx, 12);
+            vLp.rightMargin = AndroidHelpers.dp(ctx, 12);
             topRow.addView(valPill, vLp);
             topRow.addView(textCol, textLp);
         } else {
-            textLp.rightMargin = dp(ctx, 12);
+            textLp.rightMargin = AndroidHelpers.dp(ctx, 12);
             topRow.addView(textCol, textLp);
             topRow.addView(valPill);
         }
@@ -554,8 +555,8 @@ final class LiquidGlassSheet {
         final UiDesign.UiSliderView slider = new UiDesign.UiSliderView(
                 ctx, p, min, max, step, current, rtl);
         LinearLayout.LayoutParams slLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 42));
-        slLp.topMargin = dp(ctx, 4);
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(ctx, 42));
+        slLp.topMargin = AndroidHelpers.dp(ctx, 4);
         row.addView(slider, slLp);
 
         final long[] lastCommitMs = {0L};
@@ -597,8 +598,8 @@ final class LiquidGlassSheet {
         chip.setGravity(Gravity.CENTER);
         chip.setSingleLine(true);
         chip.setEllipsize(TextUtils.TruncateAt.END);
-        chip.setMinimumHeight(dp(ctx, 40));
-        chip.setPadding(dp(ctx, 10), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8));
+        chip.setMinimumHeight(AndroidHelpers.dp(ctx, 40));
+        chip.setPadding(AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 8), AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 8));
         chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
         UiDesign.attachPressScale(chip);
         return chip;
@@ -615,29 +616,11 @@ final class LiquidGlassSheet {
                     ContrastGuard.withAlpha(p.tokens.onAccentText, 46), radius));
         } else {
             bg.setColor(p.pillFillTop);
-            bg.setStroke(Math.max(1, dp(ctx, 0.75f)), p.divider);
+            bg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, 0.75f)), p.divider);
             chip.setTextColor(p.textPrimary);
             chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
         }
         chip.setBackground(bg);
-    }
-
-    private static void setGroupInteractive(View view, boolean enabled) {
-        if (view == null) return;
-        if (view instanceof UiDesign.PillSwitchView) {
-            ((UiDesign.PillSwitchView) view).setDisabled(!enabled);
-            return;
-        }
-        view.setEnabled(enabled);
-        if (view.hasOnClickListeners()) {
-            view.setClickable(enabled);
-        }
-        if (view instanceof ViewGroup) {
-            ViewGroup vg = (ViewGroup) view;
-            for (int i = 0; i < vg.getChildCount(); i++) {
-                setGroupInteractive(vg.getChildAt(i), enabled);
-            }
-        }
     }
 
     /**
@@ -869,7 +852,4 @@ final class LiquidGlassSheet {
         }
     }
 
-    private static int dp(Context ctx, float v) {
-        return UiDesign.dp(ctx, v);
-    }
 }

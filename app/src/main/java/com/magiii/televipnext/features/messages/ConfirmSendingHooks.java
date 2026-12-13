@@ -10,8 +10,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.TypedValue;
@@ -59,6 +57,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Intercepts outgoing stickers, GIFs, voice messages, round video messages, and 1-on-1 voice/video
  * calls to prompt for confirmation before executing.
@@ -95,10 +95,6 @@ public final class ConfirmSendingHooks {
             NativeConfigBinding.nekoConfigItem("moe.hx030.momogram.MomoConfig", "AskBeforeCalling");
     private static final NativeConfigBinding INU_CALL_CONFIRMATION =
             NativeConfigBinding.inuConfigItem("desu.inugram.InuConfig", "call_confirmation");
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     private static final class BypassEntry {
         final WeakReference<Object> ref;
@@ -299,10 +295,10 @@ public final class ConfirmSendingHooks {
                         return;
                     }
 
-                    Activity activity = resolveActivityFromView(param.thisObject);
+                    Activity activity = AndroidHelpers.resolveActivityFromView(param.thisObject);
                     if (activity == null) return;
 
-                    long dialogId = readMappedLong(param.thisObject, "ChatActivityEnterView", "dialog_id");
+                    long dialogId = MappedReflect.getLong(param.thisObject, "ChatActivityEnterView", "dialog_id");
                     Object enterView = param.thisObject;
                     Object[] argsCopy = param.args.clone();
                     Method hookedMethod = param.method instanceof Method ? (Method) param.method : target;
@@ -384,15 +380,15 @@ public final class ConfirmSendingHooks {
                         return;
                     }
 
-                    Object outerEnterView = readMappedObject(
+                    Object outerEnterView = MappedReflect.getObject(
                             param.thisObject, "ChatActivityEnterView$EmojiViewDelegate", "outerEnterView");
-                    Activity activity = resolveActivityFromView(outerEnterView);
+                    Activity activity = AndroidHelpers.resolveActivityFromView(outerEnterView);
                     if (activity == null) {
-                        activity = resolveActivityFromView(param.args[0]);
+                        activity = AndroidHelpers.resolveActivityFromView(param.args[0]);
                     }
                     if (activity == null) return;
 
-                    long dialogId = readMappedLong(outerEnterView, "ChatActivityEnterView", "dialog_id");
+                    long dialogId = MappedReflect.getLong(outerEnterView, "ChatActivityEnterView", "dialog_id");
                     Object delegateObj = param.thisObject;
                     Object[] argsCopy = param.args.clone();
                     Method hookedMethod = param.method instanceof Method ? (Method) param.method : target;
@@ -463,20 +459,20 @@ public final class ConfirmSendingHooks {
                 if (isObjectBypassed(sendParams)) return;
 
                 // Skip failed-message retries so retrying an already-queued message never re-prompts.
-                if (readMappedObject(sendParams, "SendMessageParams", "retryMessageObject") != null) {
+                if (MappedReflect.getObject(sendParams, "SendMessageParams", "retryMessageObject") != null) {
                     return;
                 }
 
-                Object document = readMappedObject(sendParams, "SendMessageParams", "document");
+                Object document = MappedReflect.getObject(sendParams, "SendMessageParams", "document");
                 if (document == null) return;
                 if (isObjectBypassed(document)) return;
 
                 boolean hasVideoEditedInfo =
-                        readMappedObject(sendParams, "SendMessageParams", "videoEditedInfo") != null;
+                        MappedReflect.getObject(sendParams, "SendMessageParams", "videoEditedInfo") != null;
                 int kind = classifyDocument(document, hasVideoEditedInfo);
                 if (!cfg.isKindEnabled(kind)) return;
 
-                long peerId = readMappedLong(sendParams, "SendMessageParams", "peer");
+                long peerId = MappedReflect.getLong(sendParams, "SendMessageParams", "peer");
                 if ((kind == ConfirmSendingConfig.KIND_STICKER || kind == ConfirmSendingConfig.KIND_GIF)
                         && consumeUiConfirmedKind(peerId, kind)) {
                     return;
@@ -484,7 +480,7 @@ public final class ConfirmSendingHooks {
 
                 String tempFilePath = (kind == ConfirmSendingConfig.KIND_VOICE
                         || kind == ConfirmSendingConfig.KIND_ROUND_VIDEO)
-                        ? readMappedString(sendParams, "SendMessageParams", "path") : null;
+                        ? MappedReflect.getString(sendParams, "SendMessageParams", "path") : null;
 
                 if (isConfirmDialogShowing()) {
                     ctx.cancel();
@@ -508,10 +504,10 @@ public final class ConfirmSendingHooks {
 
                 Runnable showPrompt = () -> presentSendConfirmation(
                         kind, peerId, durationText, tempFilePath, smhInstance, hookedMethod, sendParams);
-                if (Looper.myLooper() == Looper.getMainLooper()) {
+                if (MainThread.isMainThread()) {
                     showPrompt.run();
                 } else {
-                    MainHandlerHolder.INSTANCE.post(showPrompt);
+                    MainThread.post(showPrompt);
                 }
             });
         } catch (Throwable t) {
@@ -612,7 +608,7 @@ public final class ConfirmSendingHooks {
             Runnable dismissHook = () -> {
                 releaseVoice.run();
                 if (onCancel != null) {
-                    MainHandlerHolder.INSTANCE.post(runCancelOnce);
+                    MainThread.post(runCancelOnce);
                 }
             };
             trackActiveDialog(dialog, dismissHook);
@@ -667,7 +663,7 @@ public final class ConfirmSendingHooks {
                             seekBar.setProgress(Math.min(pos, Math.max(0, durationMs)));
                             updateTimeLabel(pos);
                         }
-                        MainHandlerHolder.INSTANCE.postDelayed(this, 100L);
+                        MainThread.postDelayed(this, 100L);
                     }
                 } catch (Throwable ignored) {}
             }
@@ -712,7 +708,7 @@ public final class ConfirmSendingHooks {
             }
 
             UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
 
             LinearLayout container = new LinearLayout(activity);
@@ -828,7 +824,7 @@ public final class ConfirmSendingHooks {
 
             mediaPlayer.setOnCompletionListener(mp -> {
                 if (released.get() || failed) return;
-                MainHandlerHolder.INSTANCE.removeCallbacks(progressTicker);
+                MainThread.removeCallbacks(progressTicker);
                 try {
                     mp.seekTo(0);
                 } catch (Throwable ignored) {}
@@ -839,7 +835,7 @@ public final class ConfirmSendingHooks {
 
             mediaPlayer.setOnErrorListener((mp, what, extra) -> {
                 failed = true;
-                MainHandlerHolder.INSTANCE.removeCallbacks(progressTicker);
+                MainThread.removeCallbacks(progressTicker);
                 previewCard.setVisibility(View.GONE);
                 return true;
             });
@@ -883,7 +879,7 @@ public final class ConfirmSendingHooks {
             try {
                 if (mediaPlayer.isPlaying()) {
                     mediaPlayer.pause();
-                    MainHandlerHolder.INSTANCE.removeCallbacks(progressTicker);
+                    MainThread.removeCallbacks(progressTicker);
                     playBtn.setText(Translator.get(Keys.DeletedMediaPlay));
                 } else {
                     startPlayback();
@@ -899,8 +895,8 @@ public final class ConfirmSendingHooks {
                 }
                 mediaPlayer.start();
                 playBtn.setText(Translator.get(Keys.DeletedMediaPause));
-                MainHandlerHolder.INSTANCE.removeCallbacks(progressTicker);
-                MainHandlerHolder.INSTANCE.post(progressTicker);
+                MainThread.removeCallbacks(progressTicker);
+                MainThread.post(progressTicker);
             } catch (Throwable ignored) {}
         }
 
@@ -912,7 +908,7 @@ public final class ConfirmSendingHooks {
 
         void release() {
             if (!released.compareAndSet(false, true)) return;
-            MainHandlerHolder.INSTANCE.removeCallbacks(progressTicker);
+            MainThread.removeCallbacks(progressTicker);
             try {
                 if (mediaPlayer.isPlaying()) {
                     mediaPlayer.stop();
@@ -1076,10 +1072,10 @@ public final class ConfirmSendingHooks {
 
                     Runnable showPrompt = () -> presentCallConfirmation(
                             activity, user, userKey, videoCall, accountInstance, hookedMethod, argsCopy);
-                    if (Looper.myLooper() == Looper.getMainLooper()) {
+                    if (MainThread.isMainThread()) {
                         showPrompt.run();
                     } else {
-                        MainHandlerHolder.INSTANCE.post(showPrompt);
+                        MainThread.post(showPrompt);
                     }
                 }
             });
@@ -1196,7 +1192,7 @@ public final class ConfirmSendingHooks {
             Activity activity, Object userFull, Object accountInstance) {
         try {
             // 1. Callee forbids incoming calls
-            if (userFull != null && readMappedBoolean(userFull, "TLRPC$UserFull", "phone_calls_private")) {
+            if (userFull != null && MappedReflect.getBoolean(userFull, "TLRPC$UserFull", "phone_calls_private")) {
                 return true;
             }
             // 2. Current account is frozen
@@ -1319,14 +1315,14 @@ public final class ConfirmSendingHooks {
 
     private static int classifyDocument(Object document, boolean hasVideoEditedInfo) {
         ensureAttrClassesLoaded();
-        String mimeType = readMappedString(document, "TLRPC$Document", "mime_type");
+        String mimeType = MappedReflect.getString(document, "TLRPC$Document", "mime_type");
         boolean isCustomEmoji = false;
         boolean isSticker = "application/x-tgsticker".equals(mimeType);
         boolean isRoundVideo = false;
         boolean isVoice = false;
         boolean isGif = false;
 
-        Object attrsObj = readMappedObject(document, "TLRPC$Document", "attributes");
+        Object attrsObj = MappedReflect.getObject(document, "TLRPC$Document", "attributes");
         if (attrsObj instanceof List<?>) {
             List<?> attrs = (List<?>) attrsObj;
             for (Object attr : attrs) {
@@ -1342,12 +1338,12 @@ public final class ConfirmSendingHooks {
                     isGif = true;
                 }
                 if (audioAttrClass != null && audioAttrClass.isInstance(attr)) {
-                    if (readMappedBoolean(attr, "TLRPC$DocumentAttribute", "voice")) {
+                    if (MappedReflect.getBoolean(attr, "TLRPC$DocumentAttribute", "voice")) {
                         isVoice = true;
                     }
                 }
                 if (videoAttrClass != null && videoAttrClass.isInstance(attr)) {
-                    if (readMappedBoolean(attr, "TLRPC$DocumentAttribute", "round_message")) {
+                    if (MappedReflect.getBoolean(attr, "TLRPC$DocumentAttribute", "round_message")) {
                         isRoundVideo = true;
                     }
                 }
@@ -1360,14 +1356,14 @@ public final class ConfirmSendingHooks {
 
     private static String extractDocumentDurationText(Object document) {
         ensureAttrClassesLoaded();
-        Object attrsObj = readMappedObject(document, "TLRPC$Document", "attributes");
+        Object attrsObj = MappedReflect.getObject(document, "TLRPC$Document", "attributes");
         if (!(attrsObj instanceof List<?>)) return "";
         for (Object attr : (List<?>) attrsObj) {
             if (attr == null) continue;
             boolean isAudioOrVideo = (audioAttrClass != null && audioAttrClass.isInstance(attr))
                     || (videoAttrClass != null && videoAttrClass.isInstance(attr));
             if (!isAudioOrVideo) continue;
-            Object durVal = readMappedObject(attr, "TLRPC$DocumentAttribute", "duration");
+            Object durVal = MappedReflect.getObject(attr, "TLRPC$DocumentAttribute", "duration");
             if (durVal instanceof Number) {
                 String formatted = ConfirmSendingConfig.formatDuration(((Number) durVal).doubleValue());
                 if (!formatted.isEmpty()) return formatted;
@@ -1408,7 +1404,7 @@ public final class ConfirmSendingHooks {
                     }
 
                     Object msgObj = param.args[0];
-                    Object owner = msgObj != null ? readMappedObject(msgObj, "MessageObject", "messageOwner") : null;
+                    Object owner = msgObj != null ? MappedReflect.getObject(msgObj, "MessageObject", "messageOwner") : null;
                     long dialogId = MessageObject.resolveDialogId(msgObj, owner);
                     String emoji = extractReactionEmoji(param.args[2]);
                     Object helper = param.thisObject;
@@ -1424,10 +1420,10 @@ public final class ConfirmSendingHooks {
                             null,
                             () -> replayMethodWithBypass(MESSAGE_REACTION_BYPASS, hookedMethod, helper, argsCopy),
                             null);
-                    if (Looper.myLooper() == Looper.getMainLooper()) {
+                    if (MainThread.isMainThread()) {
                         prompt.run();
                     } else {
-                        MainHandlerHolder.INSTANCE.post(prompt);
+                        MainThread.post(prompt);
                     }
                 }
             });
@@ -1479,10 +1475,10 @@ public final class ConfirmSendingHooks {
                             null,
                             () -> replayMethodWithBypass(STORY_REACTION_BYPASS, hookedMethod, controller, argsCopy),
                             null);
-                    if (Looper.myLooper() == Looper.getMainLooper()) {
+                    if (MainThread.isMainThread()) {
                         prompt.run();
                     } else {
-                        MainHandlerHolder.INSTANCE.post(prompt);
+                        MainThread.post(prompt);
                     }
                 }
             });
@@ -1524,7 +1520,7 @@ public final class ConfirmSendingHooks {
 
     private static String extractReactionEmoji(Object visibleReaction) {
         if (visibleReaction == null) return "";
-        String emoji = readMappedString(visibleReaction, "VisibleReaction", "emojicon");
+        String emoji = MappedReflect.getString(visibleReaction, "VisibleReaction", "emojicon");
         return emoji != null ? emoji.trim() : "";
     }
 
@@ -1569,7 +1565,7 @@ public final class ConfirmSendingHooks {
                     Object rawPeer = MappedReflect.getObject(req, "TLRPC$TL_messages_sendPaidReaction", "peer");
                     final long peerId = GhostPeerResolver.dialogIdFromInputPeer(rawPeer, account);
 
-                    MainHandlerHolder.INSTANCE.post(() -> {
+                    MainThread.post(() -> {
                         Activity activity = Utils.getCurrentActivity();
                         if (activity == null || activity.isFinishing() || activity.isDestroyed()
                                 || isConfirmDialogShowing()) {
@@ -1642,7 +1638,7 @@ public final class ConfirmSendingHooks {
             } else {
                 Object chat = mc.getChat(-peerId);
                 if (chat != null) {
-                    String title = readMappedString(chat, "TLRPC$Chat", "title");
+                    String title = MappedReflect.getString(chat, "TLRPC$Chat", "title");
                     if (title != null && !title.trim().isEmpty()) {
                         return title.trim();
                     }
@@ -1689,18 +1685,6 @@ public final class ConfirmSendingHooks {
         return null;
     }
 
-    private static Activity resolveActivityFromView(Object maybeView) {
-        if (maybeView instanceof View) {
-            Context c = ((View) maybeView).getContext();
-            if (c instanceof Activity) {
-                Activity a = (Activity) c;
-                if (!a.isFinishing() && !a.isDestroyed()) return a;
-            }
-        }
-        Activity a = Utils.getCurrentActivity();
-        return (a != null && !a.isFinishing() && !a.isDestroyed()) ? a : null;
-    }
-
     private static void ensureAttrClassesLoaded() {
         if (attrClassesLoaded) return;
         attrClassesLoaded = true;
@@ -1713,30 +1697,15 @@ public final class ConfirmSendingHooks {
 
     private static String extractCalleeName(Object user) {
         if (user == null) return "";
-        String first = readMappedString(user, "TLRPC$User", "first_name");
-        String last = readMappedString(user, "TLRPC$User", "last_name");
-        String username = readMappedString(user, "TLRPC$User", "username");
+        String first = MappedReflect.getString(user, "TLRPC$User", "first_name");
+        String last = MappedReflect.getString(user, "TLRPC$User", "last_name");
+        String username = MappedReflect.getString(user, "TLRPC$User", "username");
         return ConfirmSendingConfig.formatCalleeName(first, last, username);
     }
 
     private static long extractUserId(Object user) {
-        Object idVal = readMappedObject(user, "TLRPC$User", "id");
+        Object idVal = MappedReflect.getObject(user, "TLRPC$User", "id");
         return idVal instanceof Number ? ((Number) idVal).longValue() : 0L;
     }
 
-    private static Object readMappedObject(Object target, String mapClass, String fieldKey) {
-        return MappedReflect.getObject(target, mapClass, fieldKey);
-    }
-
-    private static String readMappedString(Object target, String mapClass, String fieldKey) {
-        return MappedReflect.getString(target, mapClass, fieldKey);
-    }
-
-    private static boolean readMappedBoolean(Object target, String mapClass, String fieldKey) {
-        return MappedReflect.getBoolean(target, mapClass, fieldKey);
-    }
-
-    private static long readMappedLong(Object target, String mapClass, String fieldKey) {
-        return MappedReflect.getLong(target, mapClass, fieldKey);
-    }
 }

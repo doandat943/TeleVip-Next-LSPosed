@@ -16,8 +16,6 @@ import android.graphics.drawable.BitmapDrawable;
 import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Handler;
-import android.os.Looper;
 
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
@@ -51,6 +49,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Native Telegram Chat Wallpaper Replacement Engine.
  * <p>
@@ -78,7 +77,6 @@ public final class ChatWallpaperEngine {
         return t;
     });
     private static final int MAX_PER_CHAT_CACHE = 6;
-    private static volatile Handler mainHandler;
     private static volatile boolean initialized = false;
     private static String cachedKey = "";
     private static boolean cachedIsDark = false;
@@ -298,7 +296,7 @@ public final class ChatWallpaperEngine {
             }
             BitmapDrawable drawable = new BitmapDrawable(res, bmp);
             putPerChatCache(cacheKey, drawable, false);
-            getMainHandler().post(() -> {
+            MainThread.post(() -> {
                 Object td = tdRef != null ? tdRef.get() : null;
                 if (td != null) {
                     writeCurrentWallpaperField(td, drawable);
@@ -424,7 +422,7 @@ public final class ChatWallpaperEngine {
                 if (!isCustomWallpaperModeActive(st)) return;
                 try {
                     boolean isDark = !Theme.isLight();
-                    boolean allowBlocking = !isNonBlocking && Looper.myLooper() != Looper.getMainLooper();
+                    boolean allowBlocking = !isNonBlocking && !MainThread.isMainThread();
                     BitmapDrawable replacement = resolveWallpaperDrawable(st, isDark, allowBlocking);
                     if (replacement != null && param.getResult() != replacement) {
                         param.setResult(replacement);
@@ -866,7 +864,7 @@ public final class ChatWallpaperEngine {
                 }
             }
             if (updated) {
-                getMainHandler().post(Theme::reloadWallpaper);
+                MainThread.post(Theme::reloadWallpaper);
             }
         } catch (Throwable t) {
             synchronized (CACHE_LOCK) {
@@ -884,20 +882,6 @@ public final class ChatWallpaperEngine {
                 + "|" + Integer.toHexString(tokens.accentSecondary)
                 + "|" + (pack != null ? pack.id : "")
                 + "|" + imageVer;
-    }
-
-    private static Handler getMainHandler() {
-        Handler h = mainHandler;
-        if (h == null) {
-            synchronized (ChatWallpaperEngine.class) {
-                h = mainHandler;
-                if (h == null) {
-                    h = new Handler(Looper.getMainLooper());
-                    mainHandler = h;
-                }
-            }
-        }
-        return h;
     }
 
     private static Bitmap buildWallpaperBitmap(

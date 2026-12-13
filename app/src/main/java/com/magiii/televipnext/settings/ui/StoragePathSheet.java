@@ -31,6 +31,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Bottom sheet for configuring Custom Storage Path (FR-128) and Smart Save Folders.
  */
@@ -45,7 +46,7 @@ final class StoragePathSheet {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
         try {
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             Handler mainHandler = new Handler(Looper.getMainLooper());
 

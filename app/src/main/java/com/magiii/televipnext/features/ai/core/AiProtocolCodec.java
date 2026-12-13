@@ -363,7 +363,6 @@ public final class AiProtocolCodec {
         return body;
     }
 
-
     // -------------------------------------------------------------------------
     // Pure, unit-testable Native Tool-Calling Builders & Parsers (3 Protocols)
     // -------------------------------------------------------------------------
@@ -732,7 +731,6 @@ public final class AiProtocolCodec {
         return clean.length() > max ? clean.substring(0, max) + "\u2026" : clean;
     }
 
-
     static List<String> parseModelsResponse(String json, AiProtocol proto) throws IOException {
         List<AiModelEntry> entries = parseModelEntriesResponse(json, proto, false);
         List<String> ids = new ArrayList<>(entries.size());
@@ -882,7 +880,6 @@ public final class AiProtocolCodec {
                 || lower.contains("unknown field")
                 || lower.contains("invalid argument");
     }
-
 
     static String formatHttpError(int code, String body) {
         String detail = "";

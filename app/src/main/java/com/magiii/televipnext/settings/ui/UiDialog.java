@@ -24,9 +24,9 @@ import android.widget.TextView;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Self-contained modal dialog that renders without relying on Telegram's ActionBar.AlertDialog
  * while syncing its palette with {@link Theme}.
@@ -48,8 +48,8 @@ public final class UiDialog {
         et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
         et.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         et.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        et.setPadding(dp(ctx, 14), dp(ctx, 12), dp(ctx, 14), dp(ctx, 12));
-        et.setBackground(UiDesign.createPillDrawable(p, dp(ctx, p.usesFloatingChrome ? 14f : 10f)));
+        et.setPadding(AndroidHelpers.dp(ctx, 14), AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 14), AndroidHelpers.dp(ctx, 12));
+        et.setBackground(UiDesign.createPillDrawable(p, AndroidHelpers.dp(ctx, p.usesFloatingChrome ? 14f : 10f)));
         return et;
     }
 
@@ -72,8 +72,8 @@ public final class UiDialog {
         }
         et.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
         et.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        et.setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10));
-        et.setBackground(UiDesign.createPillDrawable(p, dp(ctx, p.usesFloatingChrome ? 14f : 10f)));
+        et.setPadding(AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 10));
+        et.setBackground(UiDesign.createPillDrawable(p, AndroidHelpers.dp(ctx, p.usesFloatingChrome ? 14f : 10f)));
         return et;
     }
 
@@ -147,14 +147,14 @@ public final class UiDialog {
         }
 
         public Dialog show() {
-            Activity activity = resolveActivity(context);
+            Activity activity = AndroidHelpers.resolveActivityOrCurrent(context);
             if (activity == null) return null;
 
             try {
                 boolean light = Theme.isLight();
                 boolean rtl = Translator.isRtl();
                 UiDesign.Palette p = UiDesign.Palette.of(light);
-                Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+                Typeface mediumTf = AndroidHelpers.mediumTypeface();
 
                 boolean hasInput = customView != null && !customViewScrollable;
                 Dialog dialog = createBaseDialog(activity, hasInput);
@@ -165,15 +165,15 @@ public final class UiDialog {
                 FrameLayout scrim = createScrim(activity, cancelable, dialog);
                 scrim.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
                 LinearLayout card = createCardContainer(activity, p, maxCardH);
-                card.setPadding(dp(activity, 20), dp(activity, 20), dp(activity, 20), dp(activity, 18));
+                card.setPadding(AndroidHelpers.dp(activity, 20), AndroidHelpers.dp(activity, 20), AndroidHelpers.dp(activity, 20), AndroidHelpers.dp(activity, 18));
 
                 if (showBrandEmblem) {
                     ImageView emblem = new ImageView(activity);
-                    emblem.setImageDrawable(UiDesign.UiIcons.brandEmblemDrawable(p, dp(activity, 13)));
-                    emblem.setElevation(dp(activity, 4));
-                    LinearLayout.LayoutParams emLp = new LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44));
+                    emblem.setImageDrawable(UiDesign.UiIcons.brandEmblemDrawable(p, AndroidHelpers.dp(activity, 13)));
+                    emblem.setElevation(AndroidHelpers.dp(activity, 4));
+                    LinearLayout.LayoutParams emLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(activity, 44), AndroidHelpers.dp(activity, 44));
                     emLp.gravity = Gravity.CENTER_HORIZONTAL;
-                    emLp.bottomMargin = dp(activity, 12);
+                    emLp.bottomMargin = AndroidHelpers.dp(activity, 12);
                     card.addView(emblem, emLp);
                 }
 
@@ -187,7 +187,7 @@ public final class UiDialog {
                     titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                     LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    tLp.bottomMargin = (!TextUtils.isEmpty(message) || customView != null) ? dp(activity, 10) : dp(activity, 16);
+                    tLp.bottomMargin = (!TextUtils.isEmpty(message) || customView != null) ? AndroidHelpers.dp(activity, 10) : AndroidHelpers.dp(activity, 16);
                     card.addView(titleTv, tLp);
                 }
 
@@ -200,7 +200,7 @@ public final class UiDialog {
                     msgTv.setText(message);
                     msgTv.setTextColor(p.textSecondary);
                     msgTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-                    msgTv.setLineSpacing(dp(activity, 3), 1.0f);
+                    msgTv.setLineSpacing(AndroidHelpers.dp(activity, 3), 1.0f);
                     msgTv.setGravity(showBrandEmblem ? Gravity.CENTER_HORIZONTAL : (rtl ? Gravity.RIGHT : Gravity.LEFT));
                     msgTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                     msgScroll.addView(msgTv, new ViewGroup.LayoutParams(
@@ -209,7 +209,7 @@ public final class UiDialog {
                     LinearLayout.LayoutParams mLp = (customView != null && customViewScrollable)
                             ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                             : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-                    mLp.bottomMargin = dp(activity, (customView != null && customViewScrollable) ? 12 : 16);
+                    mLp.bottomMargin = AndroidHelpers.dp(activity, (customView != null && customViewScrollable) ? 12 : 16);
                     card.addView(msgScroll, mLp);
                 }
 
@@ -233,7 +233,7 @@ public final class UiDialog {
                     LinearLayout.LayoutParams cLp = customViewScrollable
                             ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
                             : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    cLp.bottomMargin = dp(activity, 16);
+                    cLp.bottomMargin = AndroidHelpers.dp(activity, 16);
                     card.addView(customHolder, cLp);
                 }
 
@@ -246,21 +246,21 @@ public final class UiDialog {
                     btnRow.setGravity(Gravity.CENTER_VERTICAL);
 
                     if (hasPos && hasNeg) {
-                        TextView posBtn = createActionPill(activity, p, mediumTf, positiveText, true, dp(activity, 42));
+                        TextView posBtn = createActionPill(activity, p, mediumTf, positiveText, true, AndroidHelpers.dp(activity, 42));
                         posBtn.setOnClickListener(v -> {
                             dialog.dismiss();
                             if (positiveAction != null) positiveAction.run();
                         });
 
-                        TextView negBtn = createActionPill(activity, p, mediumTf, negativeText, false, dp(activity, 42));
+                        TextView negBtn = createActionPill(activity, p, mediumTf, negativeText, false, AndroidHelpers.dp(activity, 42));
                         negBtn.setOnClickListener(v -> {
                             dialog.dismiss();
                             if (negativeAction != null) negativeAction.run();
                         });
 
-                        LinearLayout.LayoutParams firstLp = new LinearLayout.LayoutParams(0, dp(activity, 42), 1f);
-                        firstLp.rightMargin = dp(activity, 10);
-                        LinearLayout.LayoutParams secondLp = new LinearLayout.LayoutParams(0, dp(activity, 42), 1f);
+                        LinearLayout.LayoutParams firstLp = new LinearLayout.LayoutParams(0, AndroidHelpers.dp(activity, 42), 1f);
+                        firstLp.rightMargin = AndroidHelpers.dp(activity, 10);
+                        LinearLayout.LayoutParams secondLp = new LinearLayout.LayoutParams(0, AndroidHelpers.dp(activity, 42), 1f);
 
                         if (rtl) {
                             btnRow.addView(posBtn, firstLp);
@@ -270,21 +270,21 @@ public final class UiDialog {
                             btnRow.addView(posBtn, secondLp);
                         }
                     } else if (hasPos) {
-                        TextView posBtn = createActionPill(activity, p, mediumTf, positiveText, true, dp(activity, 42));
+                        TextView posBtn = createActionPill(activity, p, mediumTf, positiveText, true, AndroidHelpers.dp(activity, 42));
                         posBtn.setOnClickListener(v -> {
                             dialog.dismiss();
                             if (positiveAction != null) positiveAction.run();
                         });
                         btnRow.addView(posBtn, new LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 42)));
+                                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 42)));
                     } else {
-                        TextView negBtn = createActionPill(activity, p, mediumTf, negativeText, false, dp(activity, 42));
+                        TextView negBtn = createActionPill(activity, p, mediumTf, negativeText, false, AndroidHelpers.dp(activity, 42));
                         negBtn.setOnClickListener(v -> {
                             dialog.dismiss();
                             if (negativeAction != null) negativeAction.run();
                         });
                         btnRow.addView(negBtn, new LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 42)));
+                                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 42)));
                     }
 
                     card.addView(btnRow, new LinearLayout.LayoutParams(
@@ -300,15 +300,15 @@ public final class UiDialog {
                     neutralBtn.setGravity(Gravity.CENTER);
                     neutralBtn.setSingleLine(true);
                     neutralBtn.setEllipsize(TextUtils.TruncateAt.END);
-                    neutralBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(activity, 12)));
+                    neutralBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, AndroidHelpers.dp(activity, 12)));
                     UiDesign.attachPressScale(neutralBtn);
                     neutralBtn.setOnClickListener(v -> {
                         dialog.dismiss();
                         if (neutralAction != null) neutralAction.run();
                     });
                     LinearLayout.LayoutParams nLp = new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 40));
-                    nLp.topMargin = dp(activity, 8);
+                            ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 40));
+                    nLp.topMargin = AndroidHelpers.dp(activity, 8);
                     card.addView(neutralBtn, nLp);
                 }
 
@@ -319,10 +319,6 @@ public final class UiDialog {
                 return null;
             }
         }
-    }
-
-    private static Activity resolveActivity(Context ctx) {
-        return ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
     }
 
     private static Dialog createBaseDialog(Activity activity, boolean forInput) {
@@ -350,7 +346,7 @@ public final class UiDialog {
 
     private static LinearLayout createCardContainer(Activity activity, UiDesign.Palette p, int maxCardH) {
         int screenW = activity.getResources().getDisplayMetrics().widthPixels;
-        int cardW = Math.min(screenW - dp(activity, 40), dp(activity, 360));
+        int cardW = Math.min(screenW - AndroidHelpers.dp(activity, 40), AndroidHelpers.dp(activity, 360));
 
         LinearLayout card = new LinearLayout(activity) {
             @Override
@@ -365,9 +361,9 @@ public final class UiDialog {
         };
         card.setOrientation(LinearLayout.VERTICAL);
         card.setClickable(true);
-        card.setBackground(UiDesign.createDialogDrawable(p, dp(activity, p.dialogRadiusDp)));
+        card.setBackground(UiDesign.createDialogDrawable(p, AndroidHelpers.dp(activity, p.dialogRadiusDp)));
         card.setClipToOutline(true);
-        card.setElevation(dp(activity, 8));
+        card.setElevation(AndroidHelpers.dp(activity, 8));
         return card;
     }
 
@@ -427,10 +423,10 @@ public final class UiDialog {
         btn.setGravity(Gravity.CENTER);
         btn.setSingleLine(true);
         btn.setEllipsize(TextUtils.TruncateAt.END);
-        btn.setPadding(dp(ctx, 12), 0, dp(ctx, 12), 0);
+        btn.setPadding(AndroidHelpers.dp(ctx, 12), 0, AndroidHelpers.dp(ctx, 12), 0);
         btn.setMinHeight(heightPx);
 
-        float pillRadius = dp(ctx, p.usesFloatingChrome ? 14f : 10f);
+        float pillRadius = AndroidHelpers.dp(ctx, p.usesFloatingChrome ? 14f : 10f);
         if (primary) {
             int onAccent = p.tokens.onAccentText;
             btn.setBackground(UiDesign.createPrimaryButtonDrawable(p, pillRadius));
@@ -463,7 +459,4 @@ public final class UiDialog {
         return false;
     }
 
-    private static int dp(Context ctx, float v) {
-        return UiDesign.dp(ctx, v);
-    }
 }

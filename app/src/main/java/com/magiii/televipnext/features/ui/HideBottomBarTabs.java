@@ -7,7 +7,8 @@ import android.view.View;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.clients.ClientManager;
-import com.magiii.televipnext.application.AndroidUtilities;
+import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.utils.MainThread;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.menus.MainMenuHubHooks;
 import com.magiii.televipnext.hooks.HMethod;
@@ -354,7 +355,7 @@ public class HideBottomBarTabs {
         if (checkOptionalTabsMethod == null && !shouldApplyBarChanges() && !hasAppliedHiddenState) {
             return;
         }
-        AndroidUtilities.runOnUIThread(() -> {
+        MainThread.post(() -> {
             List<Object> snapshot;
             synchronized (ACTIVE_MAIN_TABS) {
                 snapshot = new ArrayList<>(ACTIVE_MAIN_TABS.keySet());
@@ -784,7 +785,7 @@ public class HideBottomBarTabs {
         }
         SettingsController controller = SettingsManager.getSettingsController();
         if (controller != null) {
-            AndroidUtilities.runOnUIThread(controller::openView);
+            MainThread.post(controller::openView);
         }
     }
 
@@ -1013,7 +1014,7 @@ public class HideBottomBarTabs {
                             : (visibleCount == 3 ? PILL_MAX_WIDTH_3_TABS_DP : PILL_MAX_WIDTH_2_TABS_DP);
                 }
                 try {
-                    setMaxWidthMethodObj.invoke(tabsView, AndroidUtilities.dp(maxWidthDp));
+                    setMaxWidthMethodObj.invoke(tabsView, AndroidHelpers.dp(tabsView.getContext(), maxWidthDp));
                     appliedMaxWidth = true;
                 } catch (Throwable ignored) {}
             }

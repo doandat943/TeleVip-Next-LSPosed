@@ -2,7 +2,6 @@ package com.magiii.televipnext.features.ghost;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.virtuals.sqlite.SQLiteCursor;
 import com.magiii.televipnext.virtuals.sqlite.SQLiteDatabase;
@@ -15,6 +14,8 @@ import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 
 import java.util.function.IntConsumer;
 
+import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Active user-initiated and automatic Ghost Mode RPC operations:
  * <ul>
@@ -170,7 +171,7 @@ public final class GhostActions {
                     runUi(onFailure);
                     return;
                 }
-                long accessHash = GhostPeerResolver.readMappedLong(encChat, "TLRPC$EncryptedChat", "access_hash");
+                long accessHash = MappedReflect.getLong(encChat, "TLRPC$EncryptedChat", "access_hash");
                 encPeer = GhostPeerResolver.buildInputEncryptedChat(chatId, accessHash);
             }
             if (encPeer == null) {
@@ -248,7 +249,7 @@ public final class GhostActions {
         if (callback == null) return;
         DispatchQueue queue = storage != null ? storage.getStorageQueue() : null;
         if (queue == null) {
-            AndroidUtilities.runOnUIThread(() -> callback.accept(0));
+            MainThread.post(() -> callback.accept(0));
             return;
         }
         queue.postRunnable(() -> {
@@ -257,7 +258,7 @@ public final class GhostActions {
                 max = queryMaxInt(storage, "SELECT MAX(mid) FROM messages_topics WHERE uid = " + dialogId);
             }
             final int resolved = max;
-            AndroidUtilities.runOnUIThread(() -> callback.accept(resolved));
+            MainThread.post(() -> callback.accept(resolved));
         });
     }
 
@@ -313,10 +314,6 @@ public final class GhostActions {
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final long FAKE_TYPING_DURATION_MS = 10L * 60L * 1000L;
     private static final long FAKE_TYPING_INTERVAL_MS = 4500L;
-    private static final class FakeTypingHandlerHolder {
-        static final android.os.Handler INSTANCE = new android.os.Handler(android.os.Looper.getMainLooper());
-    }
-
     public static boolean isFakeTypingActive(int account, long dialogId) {
         return dialogId != 0L && ACTIVE_FAKE_TYPING.containsKey(account + ":" + dialogId);
     }
@@ -330,7 +327,7 @@ public final class GhostActions {
         String key = account + ":" + dialogId;
         Runnable existing = ACTIVE_FAKE_TYPING.remove(key);
         if (existing != null) {
-            FakeTypingHandlerHolder.INSTANCE.removeCallbacks(existing);
+            MainThread.removeCallbacks(existing);
             return false;
         }
         final long endAtMs = System.currentTimeMillis() + FAKE_TYPING_DURATION_MS;
@@ -341,7 +338,7 @@ public final class GhostActions {
                 return;
             }
             sendSingleTypingPulse(account, dialogId);
-            FakeTypingHandlerHolder.INSTANCE.postDelayed(tickRef[0], FAKE_TYPING_INTERVAL_MS);
+            MainThread.postDelayed(tickRef[0], FAKE_TYPING_INTERVAL_MS);
         };
         ACTIVE_FAKE_TYPING.put(key, tickRef[0]);
         tickRef[0].run();
@@ -363,6 +360,6 @@ public final class GhostActions {
 
     private static void runUi(Runnable r) {
         if (r == null) return;
-        AndroidUtilities.runOnUIThread(r);
+        MainThread.post(r);
     }
 }

@@ -26,6 +26,7 @@ import com.magiii.televipnext.virtuals.messenger.UserConfig;
 
 import java.util.Map;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Unified 2-tab bottom sheet for Ghost Mode Options &amp; Per-Chat Exceptions:
  * <ul>
@@ -42,7 +43,7 @@ final class GhostModeSheet {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
         try {
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
 
             UiBottomSheet sheet = UiBottomSheet.create(

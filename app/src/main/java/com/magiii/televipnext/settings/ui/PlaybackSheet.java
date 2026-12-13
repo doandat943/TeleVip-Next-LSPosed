@@ -12,6 +12,7 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Bottom sheet for Media Playback, Video Double-Tap Skip, Data Saver Guard, and On-Demand Lyrics.
  */
@@ -23,7 +24,7 @@ final class PlaybackSheet {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
         try {
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.PlaybackPack), 0.88f, 640);

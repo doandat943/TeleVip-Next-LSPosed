@@ -4,13 +4,11 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.SparseArray;
-import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.features.ghost.HideSeen;
 import com.magiii.televipnext.language.Keys;
@@ -35,6 +33,8 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 public class SecretMediaMarkViewed {
 
     public static final int OPTION_MARK_SECRET_VIEWED = 8353902;
@@ -103,7 +103,7 @@ public class SecretMediaMarkViewed {
             return;
         }
 
-        AndroidUtilities.runOnUIThread(() -> {
+        MainThread.post(() -> {
             Activity activity = Utils.getCurrentActivity();
             if (activity == null || activity.isFinishing()) {
                 sendMarkAsViewedRpc(account, dialogId, msgId, randomId);
@@ -125,26 +125,26 @@ public class SecretMediaMarkViewed {
 
             if (isEncryptedDialog(dialogId) || msgId < 0) {
                 if (dialogId == 0L || randomId == 0L) {
-                    showToast(Translator.get(Keys.MarkAsViewedFailed));
+                    AndroidHelpers.showToast(null, Translator.get(Keys.MarkAsViewedFailed));
                     return;
                 }
                 boolean sent = MessagesController.getInstance(account).markSecretMessageAsRead(dialogId, randomId);
                 if (sent) {
                     recordMarkedViewed(account, dialogId, msgId);
-                    showToast(Translator.get(Keys.MarkedAsViewed));
+                    AndroidHelpers.showToast(null, Translator.get(Keys.MarkedAsViewed));
                 } else {
-                    showToast(Translator.get(Keys.MarkAsViewedFailed));
+                    AndroidHelpers.showToast(null, Translator.get(Keys.MarkAsViewedFailed));
                 }
                 return;
             }
 
             Object req = ClassLoad.newTlInstance(ClassNames.TL_MESSAGES_READ_MESSAGE_CONTENTS);
             if (req == null) {
-                showToast(Translator.get(Keys.MarkAsViewedFailed));
+                AndroidHelpers.showToast(null, Translator.get(Keys.MarkAsViewedFailed));
                 return;
             }
             if (!addMessageIdToReadContentsRequest(req, msgId)) {
-                showToast(Translator.get(Keys.MarkAsViewedFailed));
+                AndroidHelpers.showToast(null, Translator.get(Keys.MarkAsViewedFailed));
                 return;
             }
 
@@ -161,14 +161,14 @@ public class SecretMediaMarkViewed {
                         }
                     } catch (Throwable ignored) {}
                     recordMarkedViewed(account, dialogId, msgId);
-                    showToast(Translator.get(Keys.MarkedAsViewed));
+                    AndroidHelpers.showToast(null, Translator.get(Keys.MarkedAsViewed));
                 } else {
-                    showToast(Translator.get(Keys.MarkAsViewedFailed));
+                    AndroidHelpers.showToast(null, Translator.get(Keys.MarkAsViewedFailed));
                 }
             }));
         } catch (Throwable t) {
             Logger.e(t);
-            showToast(Translator.get(Keys.MarkAsViewedFailed));
+            AndroidHelpers.showToast(null, Translator.get(Keys.MarkAsViewedFailed));
         }
     }
 
@@ -366,19 +366,6 @@ public class SecretMediaMarkViewed {
 
     private static long getRandomId(Object rawMsg) {
         return rawMsg != null ? MappedReflect.getLong(rawMsg, "TLRPC$Message", "random_id", 0L) : 0L;
-    }
-
-    private static void showToast(String message) {
-        if (message == null || message.isEmpty()) return;
-        AndroidUtilities.runOnUIThread(() -> {
-            try {
-                Context ctx = Utils.getCurrentActivity();
-                if (ctx == null) ctx = ApplicationLoaderHook.getApplicationContext();
-                if (ctx != null) {
-                    Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show();
-                }
-            } catch (Throwable ignored) {}
-        });
     }
 
     private static String buildKey(int account, long dialogId, int msgId) {

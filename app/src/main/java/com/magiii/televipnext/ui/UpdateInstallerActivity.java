@@ -17,8 +17,6 @@ import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -54,6 +52,8 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Module-process translucent installer Activity.
  * Receives either a granted FileProvider APK URI pre-downloaded in the host process
@@ -85,7 +85,6 @@ public class UpdateInstallerActivity extends Activity {
     private static final String ACTION_INSTALL_SESSION_STATUS =
             "com.magiii.televipnext.INSTALL_SESSION_STATUS";
 
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private volatile Call activeCall;
     private volatile boolean processing = false;
@@ -321,7 +320,7 @@ public class UpdateInstallerActivity extends Activity {
 
                 if (!ready) {
                     if (!isDestroyed() && !isFinishing()) {
-                        mainHandler.post(() -> {
+                        MainThread.post(() -> {
                             dismissProgressDialog();
                             showToastAndFinish(msgFailed);
                         });
@@ -330,20 +329,20 @@ public class UpdateInstallerActivity extends Activity {
                 }
 
                 pruneOtherApks(updatesDir, targetApk);
-                mainHandler.post(() -> {
+                MainThread.post(() -> {
                     dismissProgressDialog();
                     processing = false;
                     launchSystemInstaller(targetApk);
                 });
             } catch (SignatureMismatchException e) {
                 deleteQuietly(targetApk);
-                mainHandler.post(() -> {
+                MainThread.post(() -> {
                     dismissProgressDialog();
                     showToastAndFinish(msgSignMismatch);
                 });
             } catch (Throwable t) {
                 deleteQuietly(targetApk);
-                mainHandler.post(() -> {
+                MainThread.post(() -> {
                     dismissProgressDialog();
                     showToastAndFinish(msgFailed);
                 });
@@ -383,7 +382,7 @@ public class UpdateInstallerActivity extends Activity {
         File staging = new File(updatesDir, ".tmp-" + targetApk.getName());
         deleteQuietly(staging);
 
-        mainHandler.post(() -> showProgressDialog(msgDownloading));
+        MainThread.post(() -> showProgressDialog(msgDownloading));
 
         OkHttpClient client = new OkHttpClient.Builder()
                 .connectTimeout(15, TimeUnit.SECONDS)
@@ -554,7 +553,7 @@ public class UpdateInstallerActivity extends Activity {
                 } else if (sessionId >= 0) {
                     try { getPackageManager().getPackageInstaller().abandonSession(sessionId); } catch (Throwable ignored) {}
                 }
-                mainHandler.post(() -> launchViaActionView(apkFile));
+                MainThread.post(() -> launchViaActionView(apkFile));
             }
         });
     }
@@ -802,7 +801,7 @@ public class UpdateInstallerActivity extends Activity {
     }
 
     private int dp(float v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
+        return AndroidHelpers.dp(this, v);
     }
 
     private static final class SignatureMismatchException extends Exception {}

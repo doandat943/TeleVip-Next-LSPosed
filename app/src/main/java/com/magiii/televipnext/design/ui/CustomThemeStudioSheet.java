@@ -1,16 +1,12 @@
 package com.magiii.televipnext.design.ui;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -61,6 +57,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Interactive in-app Custom Theme Studio allowing users to design, preview live, attach custom
  * WebP badge/header artwork (<= 96 KB), and import/export portable {@code .tvtheme.json} themes.
@@ -104,9 +102,7 @@ public final class CustomThemeStudioSheet {
             final boolean light = Theme.isLight();
             final UiDesign.Palette[] paletteHolder = {UiDesign.Palette.of(light)};
             final boolean rtl = Translator.isRtl();
-            final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
-            final Handler mainHandler = new Handler(Looper.getMainLooper());
-            final Runnable[] hideToastHolder = new Runnable[1];
+            final Typeface mediumTf = AndroidHelpers.mediumTypeface();
             final BadgeBitmapCache badgeCache = new BadgeBitmapCache();
 
             DesignConfig.State initialCfg = DesignConfig.getStateCopy();
@@ -125,16 +121,14 @@ public final class CustomThemeStudioSheet {
                     activity, paletteHolder[0], mediumTf, Translator.get(Keys.DesignCustomStudioOpen), 0.92f, 700)
                     .setFixedHeight(true);
             sheet.enableKeyboardInsets();
-            final TextView toastView = sheet.attachToastOverlay();
-            final java.util.function.Consumer<String> showSheetToast = msg ->
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
+            final java.util.function.Consumer<String> showSheetToast = sheet::showToast;
             LinearLayout content = sheet.content;
 
             // 1. Live Interactive Preview Card
             final FrameLayout previewFrame = new FrameLayout(activity);
             previewFrame.setClipToPadding(false);
             content.addView(previewFrame, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 138)));
+                    ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 138)));
 
             // 2. Saved Themes Library Bar
             final LinearLayout libraryCard = UiSheetComponents.createCard(activity, paletteHolder[0]);
@@ -161,37 +155,37 @@ public final class CustomThemeStudioSheet {
             final Runnable buildIoAndSave = () -> {
                 UiDesign.Palette curP = paletteHolder[0];
                 ioCard.removeAllViews();
-                ioCard.setBackground(UiDesign.createCardDrawable(curP, dp(activity, curP.cardRadiusDp)));
+                ioCard.setBackground(UiDesign.createCardDrawable(curP, AndroidHelpers.dp(activity, curP.cardRadiusDp)));
 
                 LinearLayout ioBtns = new LinearLayout(activity);
                 ioBtns.setOrientation(LinearLayout.HORIZONTAL);
                 ioBtns.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-                ioBtns.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 10));
+                ioBtns.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10));
 
                 TextView importBtn = UiSheetComponents.createActionButton(activity, curP, mediumTf,
                         Translator.get(Keys.DesignCustomImportJson), UiSheetComponents.BUTTON_SECONDARY);
                 TextView exportBtn = UiSheetComponents.createActionButton(activity, curP, mediumTf,
                         Translator.get(Keys.DesignCustomExportJson), UiSheetComponents.BUTTON_SECONDARY);
-                LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, dp(activity, 42), 1f);
-                b1.setMarginEnd(dp(activity, 8));
+                LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, AndroidHelpers.dp(activity, 42), 1f);
+                b1.setMarginEnd(AndroidHelpers.dp(activity, 8));
                 ioBtns.addView(importBtn, b1);
-                ioBtns.addView(exportBtn, new LinearLayout.LayoutParams(0, dp(activity, 42), 1f));
+                ioBtns.addView(exportBtn, new LinearLayout.LayoutParams(0, AndroidHelpers.dp(activity, 42), 1f));
                 ioCard.addView(ioBtns);
 
                 LinearLayout atThemeWrap = new LinearLayout(activity);
                 atThemeWrap.setOrientation(LinearLayout.VERTICAL);
-                atThemeWrap.setPadding(dp(activity, 14), 0, dp(activity, 14), dp(activity, 12));
+                atThemeWrap.setPadding(AndroidHelpers.dp(activity, 14), 0, AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12));
                 TextView exportAtThemeBtn = UiSheetComponents.createActionButton(activity, curP, mediumTf,
                         Translator.get(Keys.DesignCustomExportAtTheme), UiSheetComponents.BUTTON_SECONDARY);
                 atThemeWrap.addView(exportAtThemeBtn, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 42)));
+                        ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 42)));
                 ioCard.addView(atThemeWrap);
 
                 exportBtn.setOnClickListener(v -> {
                     CustomThemeSpec spec = draftHolder[0].copy();
                     spec.normalize();
                     String json = CustomThemeCodec.exportToJson(spec, true);
-                    copyToClipboard(activity, spec.name, json);
+                    AndroidHelpers.copyToClipboard(activity, spec.name, json);
                     String fileName = CustomThemeCodec.buildExportFileName(spec);
                     String savedPath = SettingsBackupManager.writeJsonToDownloads(activity, fileName, json);
                     String target = savedPath != null ? savedPath : fileName;
@@ -211,13 +205,13 @@ public final class CustomThemeStudioSheet {
                             : baseFile + suffix;
                     String savedPath = SettingsBackupManager.writeTextToDownloads(
                             activity, fileName, atTheme, "application/octet-stream");
-                    copyToClipboard(activity, spec.name, atTheme);
+                    AndroidHelpers.copyToClipboard(activity, spec.name, atTheme);
                     String target = savedPath != null ? savedPath : fileName;
                     showSheetToast.accept(String.format(Translator.get(Keys.DesignCustomExportedAtTheme), target));
                 });
 
                 importBtn.setOnClickListener(v -> {
-                    String clip = readClipboardText(activity);
+                    String clip = AndroidHelpers.readClipboardText(activity);
                     if (clip != null && clip.contains(CustomThemeCodec.FORMAT_ID)) {
                         CustomThemeCodec.ParseResult parsed = CustomThemeCodec.parseFromJson(clip);
                         if (parsed.valid && parsed.theme != null) {
@@ -235,7 +229,7 @@ public final class CustomThemeStudioSheet {
                         MessageStorage.getStorage().post(() -> {
                             String raw = readTextFromUri(activity, uri, CustomThemeCodec.MAX_JSON_BYTES);
                             CustomThemeCodec.ParseResult parsed = CustomThemeCodec.parseFromJson(raw);
-                            mainHandler.post(() -> {
+                            MainThread.post(() -> {
                                 if (activity.isFinishing()) return;
                                 if (!parsed.valid || parsed.theme == null) {
                                     showSheetToast.accept(Translator.get(Keys.DesignCustomImportInvalid));
@@ -270,12 +264,12 @@ public final class CustomThemeStudioSheet {
 
             rebuildAll[0] = () -> {
                 UiDesign.Palette curP = paletteHolder[0];
-                libraryCard.setBackground(UiDesign.createCardDrawable(curP, dp(activity, curP.cardRadiusDp)));
-                editorCard.setBackground(UiDesign.createCardDrawable(curP, dp(activity, curP.cardRadiusDp)));
+                libraryCard.setBackground(UiDesign.createCardDrawable(curP, AndroidHelpers.dp(activity, curP.cardRadiusDp)));
+                editorCard.setBackground(UiDesign.createCardDrawable(curP, AndroidHelpers.dp(activity, curP.cardRadiusDp)));
                 refreshPreview.run();
                 rebuildLibraryCard(activity, libraryCard, curP, mediumTf, rtl, draftHolder,
                         rebuildAll[0], rethemeAndRebuild[0], onDesignApplied);
-                rebuildEditorCard(activity, editorCard, curP, light, mediumTf, rtl, mainHandler,
+                rebuildEditorCard(activity, editorCard, curP, light, mediumTf, rtl,
                         draftHolder, refreshPreview, rebuildAll[0], showSheetToast);
                 buildIoAndSave.run();
             };
@@ -342,7 +336,7 @@ public final class CustomThemeStudioSheet {
         canvasBox.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override
             public void getOutline(View view, android.graphics.Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(ctx, 18));
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), AndroidHelpers.dp(ctx, 18));
             }
         });
 
@@ -350,7 +344,7 @@ public final class CustomThemeStudioSheet {
         AtmosphereArtwork.HeaderDecorView headerDecor = new AtmosphereArtwork.HeaderDecorView(ctx);
         headerDecor.configure(pack, light);
         canvasBox.addView(headerDecor, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 32), Gravity.TOP));
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(ctx, 32), Gravity.TOP));
 
         // Particle overlay
         ParticleOverlayView particles = new ParticleOverlayView(ctx);
@@ -363,7 +357,7 @@ public final class CustomThemeStudioSheet {
         mockCard.setOrientation(LinearLayout.HORIZONTAL);
         mockCard.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         mockCard.setGravity(Gravity.CENTER_VERTICAL);
-        mockCard.setPadding(dp(ctx, 14), dp(ctx, 12), dp(ctx, 14), dp(ctx, 12));
+        mockCard.setPadding(AndroidHelpers.dp(ctx, 14), AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 14), AndroidHelpers.dp(ctx, 12));
         mockCard.setBackground(MaterialRenderer.createCardDrawable(t, d));
 
         ImageView emblem = new ImageView(ctx);
@@ -374,8 +368,8 @@ public final class CustomThemeStudioSheet {
         } else {
             emblem.setImageDrawable(AtmosphereArtwork.createPackIconDrawable(pack, t.accentBlue));
         }
-        LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(dp(ctx, 34), dp(ctx, 34));
-        eLp.setMarginEnd(dp(ctx, 12));
+        LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(ctx, 34), AndroidHelpers.dp(ctx, 34));
+        eLp.setMarginEnd(AndroidHelpers.dp(ctx, 12));
         mockCard.addView(emblem, eLp);
 
         LinearLayout txtCol = new LinearLayout(ctx);
@@ -405,17 +399,17 @@ public final class CustomThemeStudioSheet {
         txtCol.addView(metaTv);
 
         LinearLayout.LayoutParams txtLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        txtLp.setMarginEnd(dp(ctx, 8));
+        txtLp.setMarginEnd(AndroidHelpers.dp(ctx, 8));
         mockCard.addView(txtCol, txtLp);
 
         // Sample accent pill
         View accentDot = new View(ctx);
-        accentDot.setBackground(MaterialRenderer.createPrimaryButtonDrawable(t, dp(ctx, 12), d));
-        mockCard.addView(accentDot, new LinearLayout.LayoutParams(dp(ctx, 42), dp(ctx, 24)));
+        accentDot.setBackground(MaterialRenderer.createPrimaryButtonDrawable(t, AndroidHelpers.dp(ctx, 12), d));
+        mockCard.addView(accentDot, new LinearLayout.LayoutParams(AndroidHelpers.dp(ctx, 42), AndroidHelpers.dp(ctx, 24)));
 
         FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-        cardLp.setMargins(dp(ctx, 14), dp(ctx, 32), dp(ctx, 14), dp(ctx, 14));
+        cardLp.setMargins(AndroidHelpers.dp(ctx, 14), AndroidHelpers.dp(ctx, 32), AndroidHelpers.dp(ctx, 14), AndroidHelpers.dp(ctx, 14));
         canvasBox.addView(mockCard, cardLp);
 
         host.addView(canvasBox, new FrameLayout.LayoutParams(
@@ -439,7 +433,7 @@ public final class CustomThemeStudioSheet {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 12), dp(activity, 8));
+        header.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8));
 
         TextView titleTv = new TextView(activity);
         titleTv.setText(Translator.get(Keys.DesignCustomSavedThemes));
@@ -468,7 +462,7 @@ public final class CustomThemeStudioSheet {
         LinearLayout strip = new LinearLayout(activity);
         strip.setOrientation(LinearLayout.HORIZONTAL);
         strip.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        strip.setPadding(dp(activity, 14), 0, dp(activity, 14), dp(activity, 12));
+        strip.setPadding(AndroidHelpers.dp(activity, 14), 0, AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12));
 
         List<CustomThemeSpec> themes = st.customThemes;
         if (themes.isEmpty()) {
@@ -484,7 +478,7 @@ public final class CustomThemeStudioSheet {
                 });
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                lp.setMarginEnd(dp(activity, 8));
+                lp.setMarginEnd(AndroidHelpers.dp(activity, 8));
                 strip.addView(chip, lp);
             }
             if (st.findCustomTheme(draftHolder[0].id) != null) {
@@ -522,7 +516,6 @@ public final class CustomThemeStudioSheet {
             boolean light,
             Typeface mediumTf,
             boolean rtl,
-            Handler mainHandler,
             CustomThemeSpec[] draftHolder,
             Runnable refreshPreview,
             Runnable rebuildAll,
@@ -548,16 +541,16 @@ public final class CustomThemeStudioSheet {
         card.addView(createMiniLabel(activity, p, rtl, Translator.get(Keys.DesignSurfaceMaterial)));
         LinearLayout matGrid = new LinearLayout(activity);
         matGrid.setOrientation(LinearLayout.VERTICAL);
-        matGrid.setPadding(dp(activity, 14), 0, dp(activity, 14), dp(activity, 10));
+        matGrid.setPadding(AndroidHelpers.dp(activity, 14), 0, AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10));
         SurfaceMaterial[] materials = SurfaceMaterial.values();
         SurfaceMaterial curMat = spec.resolveMaterial();
-        float chipRadius = dp(activity, p.usesFloatingChrome ? 11f : 9f);
+        float chipRadius = AndroidHelpers.dp(activity, p.usesFloatingChrome ? 11f : 9f);
         for (int rowIdx = 0; rowIdx < materials.length; rowIdx += 2) {
             LinearLayout matRow = new LinearLayout(activity);
             matRow.setOrientation(LinearLayout.HORIZONTAL);
             matRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             LinearLayout.LayoutParams rLp = UiSheetComponents.matchWrap();
-            if (rowIdx > 0) rLp.topMargin = dp(activity, 8);
+            if (rowIdx > 0) rLp.topMargin = AndroidHelpers.dp(activity, 8);
             for (int col = 0; col < 2; col++) {
                 int idx = rowIdx + col;
                 if (idx >= materials.length) break;
@@ -571,8 +564,8 @@ public final class CustomThemeStudioSheet {
                 });
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (col == 0) lp.setMarginEnd(dp(activity, 4));
-                else lp.setMarginStart(dp(activity, 4));
+                if (col == 0) lp.setMarginEnd(AndroidHelpers.dp(activity, 4));
+                else lp.setMarginStart(AndroidHelpers.dp(activity, 4));
                 matRow.addView(chip, lp);
             }
             matGrid.addView(matRow, rLp);
@@ -617,7 +610,7 @@ public final class CustomThemeStudioSheet {
         int cornerPct = Math.round(spec.cornerScale * 100f);
         LinearLayout cornerBox = new LinearLayout(activity);
         cornerBox.setOrientation(LinearLayout.VERTICAL);
-        cornerBox.setPadding(dp(activity, 16), dp(activity, 8), dp(activity, 16), dp(activity, 6));
+        cornerBox.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 6));
         LinearLayout cornerTop = new LinearLayout(activity);
         cornerTop.setOrientation(LinearLayout.HORIZONTAL);
         cornerTop.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
@@ -642,7 +635,7 @@ public final class CustomThemeStudioSheet {
             refreshPreview.run();
         });
         cornerBox.addView(cornerSlider, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 42)));
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 42)));
         card.addView(cornerBox);
 
         // E. Base Header & Emblem Motif selector
@@ -654,7 +647,7 @@ public final class CustomThemeStudioSheet {
         LinearLayout motifStrip = new LinearLayout(activity);
         motifStrip.setOrientation(LinearLayout.HORIZONTAL);
         motifStrip.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        motifStrip.setPadding(dp(activity, 14), 0, dp(activity, 14), dp(activity, 10));
+        motifStrip.setPadding(AndroidHelpers.dp(activity, 14), 0, AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10));
         List<AtmospherePack> motifChoices = new ArrayList<>();
         motifChoices.add(AtmospherePacks.NONE);
         motifChoices.addAll(AtmospherePacks.allBuiltIn());
@@ -667,7 +660,7 @@ public final class CustomThemeStudioSheet {
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMarginEnd(dp(activity, 6));
+            lp.setMarginEnd(AndroidHelpers.dp(activity, 6));
             motifStrip.addView(chip, lp);
         }
         motifScroll.addView(motifStrip);
@@ -682,7 +675,7 @@ public final class CustomThemeStudioSheet {
         LinearLayout partStrip = new LinearLayout(activity);
         partStrip.setOrientation(LinearLayout.HORIZONTAL);
         partStrip.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        partStrip.setPadding(dp(activity, 14), 0, dp(activity, 14), dp(activity, 10));
+        partStrip.setPadding(AndroidHelpers.dp(activity, 14), 0, AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10));
         ParticleShape curShape = spec.resolveParticleShape();
         for (ParticleShape sh : ParticleShape.values()) {
             TextView chip = createChip(activity, p, mediumTf, Translator.get(sh.labelKey), sh == curShape);
@@ -692,7 +685,7 @@ public final class CustomThemeStudioSheet {
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMarginEnd(dp(activity, 6));
+            lp.setMarginEnd(AndroidHelpers.dp(activity, 6));
             partStrip.addView(chip, lp);
         }
         partScroll.addView(partStrip);
@@ -703,7 +696,7 @@ public final class CustomThemeStudioSheet {
         card.addView(createImageAttachRow(activity, p, rtl,
                 Translator.get(Keys.DesignCustomAttachBadge),
                 spec.hasBadgeImage(),
-                () -> pickAndCompressImage(activity, mainHandler,
+                () -> pickAndCompressImage(activity,
                         CustomThemeCodec.MAX_BADGE_DIM_PX, CustomThemeCodec.MAX_BADGE_DIM_PX,
                         b64 -> {
                             spec.badgeImageWebpBase64 = b64;
@@ -719,7 +712,7 @@ public final class CustomThemeStudioSheet {
         card.addView(createImageAttachRow(activity, p, rtl,
                 Translator.get(Keys.DesignCustomAttachBanner),
                 spec.hasHeaderBanner(),
-                () -> pickAndCompressImage(activity, mainHandler,
+                () -> pickAndCompressImage(activity,
                         CustomThemeCodec.MAX_BANNER_WIDTH_PX, CustomThemeCodec.MAX_BANNER_HEIGHT_PX,
                         b64 -> {
                             spec.headerBannerWebpBase64 = b64;
@@ -737,7 +730,7 @@ public final class CustomThemeStudioSheet {
             String label, String currentHex, int[] swatches, java.util.function.Consumer<String> onPick) {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(activity, 14), dp(activity, 8), dp(activity, 14), dp(activity, 6));
+        box.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 6));
 
         LinearLayout top = new LinearLayout(activity);
         top.setOrientation(LinearLayout.HORIZONTAL);
@@ -763,27 +756,27 @@ public final class CustomThemeStudioSheet {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        row.setPadding(0, dp(activity, 6), 0, dp(activity, 4));
+        row.setPadding(0, AndroidHelpers.dp(activity, 6), 0, AndroidHelpers.dp(activity, 4));
         int currentColor = ContrastGuard.parseHexColor(currentHex, 0xFF007AFF);
         for (int swatch : swatches) {
             boolean sel = (swatch & 0x00FFFFFF) == (currentColor & 0x00FFFFFF);
             FrameLayout cell = new FrameLayout(activity);
-            cell.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(activity, 20)));
+            cell.setForeground(UiDesign.createPillRippleOverlay(p.ripple, AndroidHelpers.dp(activity, 20)));
             View dot = new View(activity);
             GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.OVAL);
             bg.setColor(swatch);
             if (sel) {
-                bg.setStroke(dp(activity, 2.5f), p.textPrimary);
+                bg.setStroke(AndroidHelpers.dp(activity, 2.5f), p.textPrimary);
             }
             dot.setBackground(bg);
-            FrameLayout.LayoutParams dLp = new FrameLayout.LayoutParams(dp(activity, 28), dp(activity, 28), Gravity.CENTER);
+            FrameLayout.LayoutParams dLp = new FrameLayout.LayoutParams(AndroidHelpers.dp(activity, 28), AndroidHelpers.dp(activity, 28), Gravity.CENTER);
             cell.addView(dot, dLp);
             cell.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 onPick.accept(ContrastGuard.toRgbHex(swatch));
             });
-            row.addView(cell, new LinearLayout.LayoutParams(0, dp(activity, 40), 1f));
+            row.addView(cell, new LinearLayout.LayoutParams(0, AndroidHelpers.dp(activity, 40), 1f));
         }
         box.addView(row);
         return box;
@@ -796,8 +789,8 @@ public final class CustomThemeStudioSheet {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(activity, 50));
-        row.setPadding(dp(activity, 16), dp(activity, 11), dp(activity, 12), dp(activity, 11));
+        row.setMinimumHeight(AndroidHelpers.dp(activity, 50));
+        row.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 11), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 11));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
         row.setOnClickListener(v -> onPick.run());
 
@@ -827,9 +820,9 @@ public final class CustomThemeStudioSheet {
             clearBtn.setTextColor(p.tokens.dangerRed);
             clearBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             clearBtn.setGravity(Gravity.CENTER);
-            clearBtn.setMinimumHeight(dp(activity, 40));
-            clearBtn.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8));
-            clearBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, dp(activity, 10)));
+            clearBtn.setMinimumHeight(AndroidHelpers.dp(activity, 40));
+            clearBtn.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8));
+            clearBtn.setBackground(UiDesign.createPillRippleOverlay(p.ripple, AndroidHelpers.dp(activity, 10)));
             clearBtn.setOnClickListener(v -> onClear.run());
             row.addView(clearBtn);
         }
@@ -837,7 +830,7 @@ public final class CustomThemeStudioSheet {
     }
 
     private static void pickAndCompressImage(
-            Activity activity, Handler mainHandler, int maxW, int maxH,
+            Activity activity, int maxW, int maxH,
             java.util.function.Consumer<String> onEncoded,
             java.util.function.Consumer<String> showSheetToast) {
         UiFilePicker.openDocument(activity, "image/*", null, uri -> {
@@ -859,7 +852,7 @@ public final class CustomThemeStudioSheet {
                     Logger.e(t);
                 }
                 final String result = encoded;
-                mainHandler.post(() -> {
+                MainThread.post(() -> {
                     if (activity.isFinishing()) return;
                     if (result.isEmpty()) {
                         showSheetToast.accept(Translator.get(Keys.DesignCustomImageFailed));
@@ -877,8 +870,8 @@ public final class CustomThemeStudioSheet {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(ctx, 50));
-        row.setPadding(dp(ctx, 16), dp(ctx, 12), dp(ctx, 16), dp(ctx, 12));
+        row.setMinimumHeight(AndroidHelpers.dp(ctx, 50));
+        row.setPadding(AndroidHelpers.dp(ctx, 16), AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 16), AndroidHelpers.dp(ctx, 12));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
         row.setOnClickListener(v -> onClick.run());
 
@@ -895,10 +888,10 @@ public final class CustomThemeStudioSheet {
         vTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         vTv.setSingleLine(true);
         vTv.setEllipsize(TextUtils.TruncateAt.END);
-        vTv.setMaxWidth(dp(ctx, 180));
+        vTv.setMaxWidth(AndroidHelpers.dp(ctx, 180));
 
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tLp.setMarginEnd(dp(ctx, 10));
+        tLp.setMarginEnd(AndroidHelpers.dp(ctx, 10));
         row.addView(tTv, tLp);
         row.addView(vTv);
         return row;
@@ -911,7 +904,7 @@ public final class CustomThemeStudioSheet {
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         tv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        tv.setPadding(dp(ctx, 16), dp(ctx, 8), dp(ctx, 16), dp(ctx, 6));
+        tv.setPadding(AndroidHelpers.dp(ctx, 16), AndroidHelpers.dp(ctx, 8), AndroidHelpers.dp(ctx, 16), AndroidHelpers.dp(ctx, 6));
         return tv;
     }
 
@@ -924,8 +917,8 @@ public final class CustomThemeStudioSheet {
         tv.setGravity(Gravity.CENTER);
         tv.setSingleLine(true);
         tv.setEllipsize(TextUtils.TruncateAt.END);
-        tv.setMinimumHeight(dp(ctx, 40));
-        tv.setPadding(dp(ctx, 10), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8));
+        tv.setMinimumHeight(AndroidHelpers.dp(ctx, 40));
+        tv.setPadding(AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 8), AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 8));
         DesignStudioWidgets.styleSelectableChip(ctx, p, tv, selected, radius);
         UiDesign.attachPressScale(tv);
         return tv;
@@ -940,39 +933,17 @@ public final class CustomThemeStudioSheet {
         tv.setGravity(Gravity.CENTER);
         tv.setSingleLine(true);
         tv.setEllipsize(TextUtils.TruncateAt.END);
-        tv.setMinimumHeight(dp(ctx, 40));
-        tv.setPadding(dp(ctx, 12), dp(ctx, 8), dp(ctx, 12), dp(ctx, 8));
-        float r = dp(ctx, 10);
+        tv.setMinimumHeight(AndroidHelpers.dp(ctx, 40));
+        tv.setPadding(AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 8), AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 8));
+        float r = AndroidHelpers.dp(ctx, 10);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(r);
         bg.setColor(selected ? p.accentSoft : p.pillFillTop);
-        bg.setStroke(Math.max(1, dp(ctx, 0.8f)), selected ? p.accentBlue : p.divider);
+        bg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, 0.8f)), selected ? p.accentBlue : p.divider);
         tv.setBackground(bg);
         tv.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
         UiDesign.attachPressScale(tv);
         return tv;
-    }
-
-    private static void copyToClipboard(Context ctx, String label, String text) {
-        try {
-            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText(label, text));
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    private static String readClipboardText(Context ctx) {
-        try {
-            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null && cm.hasPrimaryClip()) {
-                ClipData cd = cm.getPrimaryClip();
-                if (cd != null && cd.getItemCount() > 0 && cd.getItemAt(0).getText() != null) {
-                    return cd.getItemAt(0).getText().toString();
-                }
-            }
-        } catch (Throwable ignored) {}
-        return null;
     }
 
     private static String readTextFromUri(Context ctx, Uri uri, int maxBytes) {
@@ -1013,7 +984,4 @@ public final class CustomThemeStudioSheet {
                 .show();
     }
 
-    private static int dp(Context ctx, float v) {
-        return UiDesign.dp(ctx, v);
-    }
 }

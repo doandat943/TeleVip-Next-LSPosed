@@ -3,7 +3,6 @@ package com.magiii.televipnext;
 import static com.magiii.televipnext.obfuscate.ArgsResolver.resolverRegistry;
 
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.DiagnosticLogBuffer;
 import com.magiii.televipnext.logging.Logger;
@@ -21,7 +20,6 @@ public class TeleVipNext {
         if (!runSafe("ObfuscationManager.initRuntimeResolver", ObfuscationManager::initRuntimeResolver)) failed++;
         if (!runSafe("ResolverRegistry.loadParameter", () -> resolverRegistry.loadParameter())) failed++;
         if (!runSafe("Translator.init", Translator::init)) failed++;
-        if (!runSafe("AndroidUtilities.init", AndroidUtilities::init)) failed++;
 
         SettingsController settingsController = new SettingsController();
 
@@ -31,7 +29,7 @@ public class TeleVipNext {
         long elapsedMs = Math.max(0L, System.currentTimeMillis() - t0);
         DiagnosticLogBuffer.recordBreadcrumbDefault(
                 "Startup",
-                "Completed in " + elapsedMs + "ms (" + (6 - failed) + "/6 steps OK)");
+                "Completed in " + elapsedMs + "ms (" + (5 - failed) + "/5 steps OK)");
     }
 
     private static boolean runSafe(String name, Runnable task) {

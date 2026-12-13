@@ -164,12 +164,12 @@ public final class TranslatorHooks {
 
     private static void handlePlainTranslateRequest(
             OutgoingRpcPipeline.RpcContext ctx, Object req, Object delegate) {
-        final String reqToLang = readMappedString(req, "TL_messages_translateText", "to_lang");
+        final String reqToLang = MappedReflect.getString(req, "TL_messages_translateText", "to_lang");
         final State snapshotState = TranslatorConfig.getMutableCopy();
         final int account = ctx.account;
 
         // 1. Direct text array (TranslateAlert2, Polls, Bio, Selected Text)
-        Object textFieldVal = readMappedObject(req, "TL_messages_translateText", "text");
+        Object textFieldVal = MappedReflect.getObject(req, "TL_messages_translateText", "text");
         if (textFieldVal instanceof List && !((List<?>) textFieldVal).isEmpty()) {
             List<?> rawList = (List<?>) textFieldVal;
             List<CachedMessage> directItems = new ArrayList<>(rawList.size());
@@ -179,13 +179,13 @@ public final class TranslatorHooks {
                 } else if (item instanceof CharSequence) {
                     directItems.add(new CachedMessage(item.toString(), Collections.emptyList()));
                 } else {
-                    String s = readMappedString(item, "TL_textWithEntities", "text");
+                    String s = MappedReflect.getString(item, "TL_textWithEntities", "text");
                     List<EntitySpan> spans = extractEntitySpans(
-                            readMappedObject(item, "TL_textWithEntities", "entities"));
+                            MappedReflect.getObject(item, "TL_textWithEntities", "entities"));
                     directItems.add(new CachedMessage(s != null ? s : "", spans));
                 }
             }
-            Object peerObj = readMappedObject(req, "TL_messages_translateText", "peer");
+            Object peerObj = MappedReflect.getObject(req, "TL_messages_translateText", "peer");
             final long directDid = peerObj != null ? extractInputPeerDialogId(peerObj) : 0L;
             ctx.cancelVoid();
             EXECUTOR.execute(() -> runPlainTranslationBatch(
@@ -194,8 +194,8 @@ public final class TranslatorHooks {
         }
 
         // 2. Peer + Message IDs batch (Whole-chat real-time translate & inline chat translate)
-        Object peerObj = readMappedObject(req, "TL_messages_translateText", "peer");
-        Object idsObj = readMappedObject(req, "TL_messages_translateText", "id");
+        Object peerObj = MappedReflect.getObject(req, "TL_messages_translateText", "peer");
+        Object idsObj = MappedReflect.getObject(req, "TL_messages_translateText", "id");
         if (peerObj == null || !(idsObj instanceof List) || ((List<?>) idsObj).isEmpty()) {
             return;
         }
@@ -514,7 +514,7 @@ public final class TranslatorHooks {
             if (tlMsg == null) return;
 
             long dialogId = mo.getDialogId();
-            int msgId = readMappedInt(tlMsg, "TLRPC$Message", "id");
+            int msgId = MappedReflect.getInt(tlMsg, "TLRPC$Message", "id");
             if (dialogId == 0L || msgId == 0) return;
 
             int account = MappedReflect.getInt(rawMsgObj, "MessageObject", "currentAccount", -1);
@@ -525,11 +525,11 @@ public final class TranslatorHooks {
 
     private static CachedMessage cacheTlMessage(int account, long dialogId, int msgId, Object tlMsg) {
         String key = msgCacheKey(account, dialogId, msgId);
-        String text = readMappedString(tlMsg, "TLRPC$Message", "message");
+        String text = MappedReflect.getString(tlMsg, "TLRPC$Message", "message");
         if (text == null) text = readStringField(tlMsg, "message");
         String safeText = text != null ? text : "";
 
-        Object rawEntities = readMappedObject(tlMsg, "TLRPC$Message", "entities");
+        Object rawEntities = MappedReflect.getObject(tlMsg, "TLRPC$Message", "entities");
         List<EntitySpan> spans = extractEntitySpans(rawEntities);
         CachedMessage entry = new CachedMessage(safeText, spans);
         MESSAGE_CACHE.put(key, entry);
@@ -540,7 +540,7 @@ public final class TranslatorHooks {
             recordDialogContext(account, dialogId, msgId, safeText);
         }
 
-        Object richMsg = readMappedObject(tlMsg, "TLRPC$Message", "rich_message");
+        Object richMsg = MappedReflect.getObject(tlMsg, "TLRPC$Message", "rich_message");
         if (richMsg != null) {
             MESSAGE_RICH_CACHE.put(key, richMsg);
         } else {
@@ -683,12 +683,12 @@ public final class TranslatorHooks {
             return;
         }
 
-        final String reqToLang = readMappedString(req, "TL_messages_translateRichMessage", "to_lang");
+        final String reqToLang = MappedReflect.getString(req, "TL_messages_translateRichMessage", "to_lang");
         final State snapshotState = TranslatorConfig.getMutableCopy();
         final int account = ctx.account;
 
         // 1. Direct inputRichMessage array
-        Object textFieldVal = readMappedObject(req, "TL_messages_translateRichMessage", "text");
+        Object textFieldVal = MappedReflect.getObject(req, "TL_messages_translateRichMessage", "text");
         if (textFieldVal instanceof List && !((List<?>) textFieldVal).isEmpty()) {
             List<Object> direct = new ArrayList<>();
             for (Object item : (List<?>) textFieldVal) {
@@ -697,7 +697,7 @@ public final class TranslatorHooks {
             }
             RichMessageTranslator.PreparedBatch batch = RichMessageTranslator.prepare(direct, richMessageCls);
             if (batch == null) return;
-            Object peerObj = readMappedObject(req, "TL_messages_translateRichMessage", "peer");
+            Object peerObj = MappedReflect.getObject(req, "TL_messages_translateRichMessage", "peer");
             final long directDid = peerObj != null ? extractInputPeerDialogId(peerObj) : 0L;
             ctx.cancelVoid();
             EXECUTOR.execute(() -> executeRichBatch(account, directDid, batch, translatedRichCls, snapshotState, reqToLang, delegate));
@@ -705,8 +705,8 @@ public final class TranslatorHooks {
         }
 
         // 2. Peer + Message IDs batch
-        Object peerObj = readMappedObject(req, "TL_messages_translateRichMessage", "peer");
-        Object idsObj = readMappedObject(req, "TL_messages_translateRichMessage", "id");
+        Object peerObj = MappedReflect.getObject(req, "TL_messages_translateRichMessage", "peer");
+        Object idsObj = MappedReflect.getObject(req, "TL_messages_translateRichMessage", "id");
         if (peerObj == null || !(idsObj instanceof List) || ((List<?>) idsObj).isEmpty()) {
             return;
         }
@@ -808,8 +808,8 @@ public final class TranslatorHooks {
         List<EntitySpan> out = new ArrayList<>(list.size());
         for (Object ent : list) {
             if (ent == null) continue;
-            int off = readMappedInt(ent, "TLRPC$MessageEntity", "offset");
-            int len = readMappedInt(ent, "TLRPC$MessageEntity", "length");
+            int off = MappedReflect.getInt(ent, "TLRPC$MessageEntity", "offset");
+            int len = MappedReflect.getInt(ent, "TLRPC$MessageEntity", "length");
             if (len > 0 && off >= 0) {
                 out.add(new EntitySpan(off, len, ent, ent.getClass().getSimpleName()));
             }
@@ -830,8 +830,8 @@ public final class TranslatorHooks {
                     f.set(copy, f.get(template));
                 }
             }
-            writeMappedInt(copy, "TLRPC$MessageEntity", "offset", span.offset);
-            writeMappedInt(copy, "TLRPC$MessageEntity", "length", span.length);
+            MappedReflect.setInt(copy, "TLRPC$MessageEntity", "offset", span.offset);
+            MappedReflect.setInt(copy, "TLRPC$MessageEntity", "length", span.length);
             return copy;
         } catch (Throwable ignored) {
             return null;
@@ -851,7 +851,7 @@ public final class TranslatorHooks {
             for (DecodedText payload : payloads) {
                 Object twe = ReflectHelper.allocateInstance(tweCls);
                 if (twe == null) continue;
-                writeMappedField(twe, "TL_textWithEntities", "text",
+                MappedReflect.setObject(twe, "TL_textWithEntities", "text",
                         payload.plainText != null ? payload.plainText : "");
                 ArrayList<Object> entList = new ArrayList<>();
                 if (payload.spans != null) {
@@ -860,10 +860,10 @@ public final class TranslatorHooks {
                         if (cloned != null) entList.add(cloned);
                     }
                 }
-                writeMappedField(twe, "TL_textWithEntities", "entities", entList);
+                MappedReflect.setObject(twe, "TL_textWithEntities", "entities", entList);
                 resultList.add(twe);
             }
-            writeMappedField(respObj, "TL_messages_translateResult", "result", resultList);
+            MappedReflect.setObject(respObj, "TL_messages_translateResult", "result", resultList);
             return respObj;
         } catch (Throwable t) {
             Logger.e(t);
@@ -877,8 +877,8 @@ public final class TranslatorHooks {
             if (errCls == null) return null;
             Object err = ReflectHelper.allocateInstance(errCls);
             if (err == null) return null;
-            writeMappedInt(err, "TL_error", "code", code);
-            writeMappedField(err, "TL_error", "text", message != null ? message : "TRANSLATE_ERROR");
+            MappedReflect.setInt(err, "TL_error", "code", code);
+            MappedReflect.setObject(err, "TL_error", "text", message != null ? message : "TRANSLATE_ERROR");
             return err;
         } catch (Throwable ignored) {
             return null;
@@ -899,41 +899,17 @@ public final class TranslatorHooks {
 
     private static long extractInputPeerDialogId(Object inputPeer) {
         if (inputPeer == null) return 0L;
-        long cid = readMappedLongField(inputPeer, "TLRPC$InputPeer", "channel_id", 0L);
+        long cid = MappedReflect.getLong(inputPeer, "TLRPC$InputPeer", "channel_id", 0L);
         if (cid != 0L) return -Math.abs(cid);
-        long gid = readMappedLongField(inputPeer, "TLRPC$InputPeer", "chat_id", 0L);
+        long gid = MappedReflect.getLong(inputPeer, "TLRPC$InputPeer", "chat_id", 0L);
         if (gid != 0L) return -Math.abs(gid);
-        long uid = readMappedLongField(inputPeer, "TLRPC$InputPeer", "user_id", 0L);
+        long uid = MappedReflect.getLong(inputPeer, "TLRPC$InputPeer", "user_id", 0L);
         if (uid != 0L) return Math.abs(uid);
         try {
             UserConfig uc = UserConfig.getUserConfig();
             if (uc != null) return uc.getClientUserId();
         } catch (Throwable ignored) {}
         return 0L;
-    }
-
-    private static Object readMappedObject(Object obj, String classKey, String fieldKey) {
-        return MappedReflect.getObject(obj, classKey, fieldKey);
-    }
-
-    private static String readMappedString(Object obj, String classKey, String fieldKey) {
-        return MappedReflect.getString(obj, classKey, fieldKey);
-    }
-
-    private static int readMappedInt(Object obj, String classKey, String fieldKey) {
-        return MappedReflect.getInt(obj, classKey, fieldKey);
-    }
-
-    private static long readMappedLongField(Object obj, String classKey, String fieldKey, long def) {
-        return MappedReflect.getLong(obj, classKey, fieldKey, def);
-    }
-
-    private static void writeMappedField(Object obj, String classKey, String fieldKey, Object value) {
-        MappedReflect.setObject(obj, classKey, fieldKey, value);
-    }
-
-    private static void writeMappedInt(Object obj, String classKey, String fieldKey, int value) {
-        MappedReflect.setInt(obj, classKey, fieldKey, value);
     }
 
     private static Object readObjectField(Object obj, String fieldName) {

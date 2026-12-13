@@ -210,10 +210,10 @@ public final class NativeTelegramAiHooks {
     // =========================================================================
 
     private static void handleSummarizeText(Object req, Object delegate, int account) {
-        final Object peer = readMappedObject(req, "TL_messages_summarizeText", "peer");
-        final int msgId = readMappedInt(req, "TL_messages_summarizeText", "id");
-        final String toLang = readMappedString(req, "TL_messages_summarizeText", "to_lang");
-        final String tone = readMappedString(req, "TL_messages_summarizeText", "tone");
+        final Object peer = MappedReflect.getObject(req, "TL_messages_summarizeText", "peer");
+        final int msgId = MappedReflect.getInt(req, "TL_messages_summarizeText", "id");
+        final String toLang = MappedReflect.getString(req, "TL_messages_summarizeText", "to_lang");
+        final String tone = MappedReflect.getString(req, "TL_messages_summarizeText", "tone");
         final long dialogId = extractInputPeerDialogId(peer);
 
         EXECUTOR.execute(() -> {
@@ -251,13 +251,13 @@ public final class NativeTelegramAiHooks {
     }
 
     private static void handleComposeWithAi(Object req, Object delegate, int account) {
-        final Object textObj = readMappedObject(req, "TL_messages_composeMessageWithAI", "text");
+        final Object textObj = MappedReflect.getObject(req, "TL_messages_composeMessageWithAI", "text");
         final String sourceText = textObj != null
-                ? readMappedString(textObj, "TL_textWithEntities", "text") : "";
-        final boolean proofread = readMappedBoolean(req, "TL_messages_composeMessageWithAI", "proofread");
-        final boolean emojify = readMappedBoolean(req, "TL_messages_composeMessageWithAI", "emojify");
-        final String toLang = readMappedString(req, "TL_messages_composeMessageWithAI", "translate_to_lang");
-        final Object rawTone = readMappedObject(req, "TL_messages_composeMessageWithAI", "tone");
+                ? MappedReflect.getString(textObj, "TL_textWithEntities", "text") : "";
+        final boolean proofread = MappedReflect.getBoolean(req, "TL_messages_composeMessageWithAI", "proofread");
+        final boolean emojify = MappedReflect.getBoolean(req, "TL_messages_composeMessageWithAI", "emojify");
+        final String toLang = MappedReflect.getString(req, "TL_messages_composeMessageWithAI", "translate_to_lang");
+        final Object rawTone = MappedReflect.getObject(req, "TL_messages_composeMessageWithAI", "tone");
         final String tone = extractToneDescriptor(rawTone);
         final long activeDialogId = resolveActiveChatDialogId();
 
@@ -363,8 +363,8 @@ public final class NativeTelegramAiHooks {
         if (cls == null) return null;
         Object inst = allocateInstanceSafe(cls);
         if (inst == null) return null;
-        writeMappedField(inst, "TL_textWithEntities", "text", text != null ? text : "");
-        writeMappedField(inst, "TL_textWithEntities", "entities", new ArrayList<>());
+        MappedReflect.setObject(inst, "TL_textWithEntities", "text", text != null ? text : "");
+        MappedReflect.setObject(inst, "TL_textWithEntities", "entities", new ArrayList<>());
         return inst;
     }
 
@@ -384,7 +384,7 @@ public final class NativeTelegramAiHooks {
             Logger.w("NativeTelegramAiHooks: createTextWithEntities returned null");
             return null;
         }
-        writeMappedField(inst, "TL_composedMessageWithAI", "result_text", twe);
+        MappedReflect.setObject(inst, "TL_composedMessageWithAI", "result_text", twe);
         return inst;
     }
 
@@ -393,8 +393,8 @@ public final class NativeTelegramAiHooks {
         if (errCls == null) return null;
         Object inst = allocateInstanceSafe(errCls);
         if (inst == null) return null;
-        writeMappedInt(inst, "TL_error", "code", code);
-        writeMappedField(inst, "TL_error", "text", text != null ? text : "ERROR");
+        MappedReflect.setInt(inst, "TL_error", "code", code);
+        MappedReflect.setObject(inst, "TL_error", "text", text != null ? text : "ERROR");
         return inst;
     }
 
@@ -450,40 +450,13 @@ public final class NativeTelegramAiHooks {
 
     public static long extractInputPeerDialogId(Object inputPeer) {
         if (inputPeer == null) return 0L;
-        long cid = readMappedLong(inputPeer, "TLRPC$InputPeer", "channel_id", 0L);
+        long cid = MappedReflect.getLong(inputPeer, "TLRPC$InputPeer", "channel_id", 0L);
         if (cid != 0L) return -Math.abs(cid);
-        long gid = readMappedLong(inputPeer, "TLRPC$InputPeer", "chat_id", 0L);
+        long gid = MappedReflect.getLong(inputPeer, "TLRPC$InputPeer", "chat_id", 0L);
         if (gid != 0L) return -Math.abs(gid);
-        long uid = readMappedLong(inputPeer, "TLRPC$InputPeer", "user_id", 0L);
+        long uid = MappedReflect.getLong(inputPeer, "TLRPC$InputPeer", "user_id", 0L);
         if (uid != 0L) return Math.abs(uid);
         return 0L;
     }
 
-    private static Object readMappedObject(Object obj, String classKey, String fieldKey) {
-        return MappedReflect.getObject(obj, classKey, fieldKey);
-    }
-
-    private static String readMappedString(Object obj, String classKey, String fieldKey) {
-        return MappedReflect.getString(obj, classKey, fieldKey);
-    }
-
-    private static int readMappedInt(Object obj, String classKey, String fieldKey) {
-        return MappedReflect.getInt(obj, classKey, fieldKey);
-    }
-
-    private static boolean readMappedBoolean(Object obj, String classKey, String fieldKey) {
-        return MappedReflect.getBoolean(obj, classKey, fieldKey);
-    }
-
-    private static long readMappedLong(Object obj, String classKey, String fieldKey, long def) {
-        return MappedReflect.getLong(obj, classKey, fieldKey, def);
-    }
-
-    private static void writeMappedField(Object obj, String classKey, String fieldKey, Object val) {
-        MappedReflect.setObject(obj, classKey, fieldKey, val);
-    }
-
-    private static void writeMappedInt(Object obj, String classKey, String fieldKey, int val) {
-        MappedReflect.setInt(obj, classKey, fieldKey, val);
-    }
 }

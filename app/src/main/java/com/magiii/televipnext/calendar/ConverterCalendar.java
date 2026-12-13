@@ -39,7 +39,6 @@ public class ConverterCalendar {
         return HijrahDate.from(zdt);
     }
 
-
     public static HijrahDate toHijri(Calendar calendar) {
         ZonedDateTime zdt = Instant
                 .ofEpochMilli(calendar.getTimeInMillis())
@@ -54,7 +53,6 @@ public class ConverterCalendar {
 
         return new JalaliCalendar(calendar.getTime());
     }
-
 
     public static JalaliCalendar toJalali(Calendar calendar) {
         return new JalaliCalendar(calendar.getTime());
@@ -123,7 +121,6 @@ public class ConverterCalendar {
             int day = rightNow.getDay();
             int year = rightNow.getYear();
 
-
             String timePattern = MessageTimeModifier.isSecondsEnabled() ? "hh:mm:ss a" : "hh:mm a";
             SimpleDateFormat sdf = new SimpleDateFormat(timePattern, Locale.getDefault());
             sdf.setTimeZone(tz);
@@ -135,7 +132,6 @@ public class ConverterCalendar {
             int dateYear = rightNow.getYear();
             int dateMonth = rightNow.getMonth();
             String dateMonthName = rightNow.getMonthName();
-
 
             if (dateDay == day && year == dateYear) {
                 return Translator.get(Keys.TodayAt) + dateHour;

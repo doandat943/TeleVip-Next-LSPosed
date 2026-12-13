@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Refined, normal-proportioned entry row injected into Telegram's Settings screen for opening
  * TeleVip Next.
@@ -69,7 +70,7 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
     });
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    private final Typeface mediumTf = AndroidHelpers.mediumTypeface();
     private final Runnable configListener = () -> mainHandler.post(this::refreshFromConfig);
 
     private boolean listenerRegistered = false;
@@ -369,6 +370,6 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
     }
 
     private int dp(float v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
+        return AndroidHelpers.dp(getContext(), v);
     }
 }

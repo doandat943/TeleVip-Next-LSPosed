@@ -1,19 +1,14 @@
 package com.magiii.televipnext.features.messages;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -48,6 +43,8 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Provides pack availability checks, execution handlers, and chat bookmarks for
  * {@link com.magiii.televipnext.features.menus.MessageMenuHubHooks} and
@@ -77,10 +74,6 @@ public final class MessageMenuHooks {
     public static final int OPTION_SAVE_COVER_ART = 8353919;
     public static final int OPTION_HIDE_FOR_ME = 8353920;
     public static final int OPTION_SEND_READ_HERE = 8353921;
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     private static final ExecutorService MENU_IO_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "TeleVipNext-MsgMenuIO");
@@ -144,7 +137,7 @@ public final class MessageMenuHooks {
         long dialogId = chat.getDialogId();
         Activity act = Utils.getCurrentActivity();
         if (act == null || act.isFinishing()) return;
-        MainHandlerHolder.INSTANCE.post(() -> MessageBookmarksSheet.show(act, account, dialogId,
+        MainThread.post(() -> MessageBookmarksSheet.show(act, account, dialogId,
                 entry -> {
                     if (entry.dialogId == dialogId) {
                         chat.scrollToMessageId(entry.messageId, 0, true, 0, true, 0);
@@ -161,7 +154,7 @@ public final class MessageMenuHooks {
                 long selfId = UserConfig.getInstance(account).getClientUserId();
                 if (selfId == 0L) return;
                 boolean ok = ForwardAsCopyHelper.copyMessageToPeer(account, rawMsgObj, selfId, false);
-                showToast(act, Translator.get(ok ? Keys.MsgMenuSavedToSavedToast : Keys.MsgMenuActionFailed));
+                AndroidHelpers.showToast(act, Translator.get(ok ? Keys.MsgMenuSavedToSavedToast : Keys.MsgMenuActionFailed));
                 break;
             }
             case OPTION_FORWARD_NO_QUOTE: {
@@ -173,7 +166,7 @@ public final class MessageMenuHooks {
             case OPTION_REPEAT_MESSAGE: {
                 if (dialogId == 0L) return;
                 boolean ok = ForwardAsCopyHelper.copyMessageToPeer(account, rawMsgObj, dialogId, false);
-                if (!ok) showToast(act, Translator.get(Keys.MsgMenuActionFailed));
+                if (!ok) AndroidHelpers.showToast(act, Translator.get(Keys.MsgMenuActionFailed));
                 break;
             }
             case OPTION_COPY_PART: {
@@ -185,17 +178,17 @@ public final class MessageMenuHooks {
             case OPTION_REPLY_IN_PRIVATE: {
                 long senderUid = resolveSenderUserId(rawMsgObj);
                 if (senderUid <= 0L) {
-                    showToast(act, Translator.get(Keys.MsgMenuActionFailed));
+                    AndroidHelpers.showToast(act, Translator.get(Keys.MsgMenuActionFailed));
                     return;
                 }
                 String text = extractMessageText(rawMsgObj);
                 if (!TextUtils.isEmpty(text) && act != null) {
                     String quote = "> " + (text.length() > 300 ? text.substring(0, 300) + "…" : text) + "\n";
-                    copyToClipboard(act, quote);
+                    AndroidHelpers.copyToClipboard(act, quote);
                 }
                 openChatAtMessage(chatFrag, senderUid, 0);
                 if (!TextUtils.isEmpty(text)) {
-                    showToast(act, Translator.get(Keys.MsgMenuReplyInPrivateCopied));
+                    AndroidHelpers.showToast(act, Translator.get(Keys.MsgMenuReplyInPrivateCopied));
                 }
                 break;
             }
@@ -213,7 +206,7 @@ public final class MessageMenuHooks {
                     } else {
                         toastMsg = Translator.get(Keys.MsgMenuNoCachedFile);
                     }
-                    MainHandlerHolder.INSTANCE.post(() -> showToast(actRef.get(), toastMsg));
+                    MainThread.post(() -> AndroidHelpers.showToast(actRef.get(), toastMsg));
                 });
                 break;
             }
@@ -228,7 +221,7 @@ public final class MessageMenuHooks {
                 MessageBookmarksStore.BookmarkEntry entry = new MessageBookmarksStore.BookmarkEntry(
                         account, dialogId, msgId, chatTitle, "", snippet, System.currentTimeMillis());
                 boolean added = MessageBookmarksStore.toggle(entry);
-                showToast(act, Translator.get(added ? Keys.MsgMenuBookmarkedToast : Keys.MsgMenuBookmarkRemovedToast));
+                AndroidHelpers.showToast(act, Translator.get(added ? Keys.MsgMenuBookmarkedToast : Keys.MsgMenuBookmarkRemovedToast));
                 break;
             }
             case OPTION_MESSAGE_DETAILS: {
@@ -253,7 +246,7 @@ public final class MessageMenuHooks {
                     File f = ForwardAsCopyHelper.resolveLocalMediaFile(account, rawMsgObj);
                     boolean saved = appCtx != null && f != null && f.exists() && extractAndSaveCoverArt(appCtx, f);
                     String toastMsg = Translator.get(saved ? Keys.MsgMenuCoverSavedToast : Keys.MsgMenuCoverNotFoundToast);
-                    MainHandlerHolder.INSTANCE.post(() -> showToast(actRef.get(), toastMsg));
+                    MainThread.post(() -> AndroidHelpers.showToast(actRef.get(), toastMsg));
                 });
                 break;
             }
@@ -263,7 +256,7 @@ public final class MessageMenuHooks {
                     LocalHiddenMessagesStore.hide(account, dialogId, msgId);
                     com.magiii.televipnext.features.filters.MessageFilterHooks.init();
                     com.magiii.televipnext.features.filters.MessageFilterHooks.refreshVisibleViews();
-                    showToast(act, Translator.get(Keys.MsgMenuHiddenForMeToast));
+                    AndroidHelpers.showToast(act, Translator.get(Keys.MsgMenuHiddenForMeToast));
                 }
                 break;
             }
@@ -272,8 +265,8 @@ public final class MessageMenuHooks {
                 if (dialogId != 0L && msgId > 0) {
                     com.magiii.televipnext.features.ghost.GhostActions.markDialogReadUpTo(
                             account, dialogId, msgId,
-                            () -> showToast(act, Translator.get(Keys.MsgMenuReadSentToast)),
-                            () -> showToast(act, Translator.get(Keys.MsgMenuActionFailed)));
+                            () -> AndroidHelpers.showToast(act, Translator.get(Keys.MsgMenuReadSentToast)),
+                            () -> AndroidHelpers.showToast(act, Translator.get(Keys.MsgMenuActionFailed)));
                 }
                 break;
             }
@@ -305,7 +298,7 @@ public final class MessageMenuHooks {
                                 sent++;
                             }
                         }
-                        showToast(activity, Translator.get(sent > 0 ? Keys.MsgMenuForwardedToast : Keys.MsgMenuActionFailed));
+                        AndroidHelpers.showToast(activity, Translator.get(sent > 0 ? Keys.MsgMenuForwardedToast : Keys.MsgMenuActionFailed));
                     }
                     sheet.dismiss();
                 });
@@ -408,19 +401,19 @@ public final class MessageMenuHooks {
                 0.82f, 640);
 
         LinearLayout textCard = UiSheetComponents.createCard(activity, p);
-        int pad = dp(activity, 14);
+        int pad = AndroidHelpers.dp(activity, 14);
         textCard.setPadding(pad, pad, pad, pad);
         TextView selectable = new TextView(activity);
         selectable.setText(fullText);
         selectable.setTextColor(p.textPrimary);
         selectable.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        selectable.setLineSpacing(dp(activity, 3f), 1f);
+        selectable.setLineSpacing(AndroidHelpers.dp(activity, 3f), 1f);
         selectable.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         selectable.setTextAlignment(android.view.View.TEXT_ALIGNMENT_GRAVITY);
         selectable.setTextIsSelectable(true);
         textCard.addView(selectable);
         LinearLayout.LayoutParams clp = UiSheetComponents.matchWrap();
-        clp.bottomMargin = dp(activity, 12);
+        clp.bottomMargin = AndroidHelpers.dp(activity, 12);
         sheet.content.addView(textCard, clp);
 
         LinearLayout btnRow = new LinearLayout(activity);
@@ -430,22 +423,22 @@ public final class MessageMenuHooks {
         TextView copyAll = UiSheetComponents.createActionButton(activity, p, mediumTf,
                 Translator.get(Keys.MsgMenuCopyAll), UiSheetComponents.BUTTON_PRIMARY);
         copyAll.setOnClickListener(v -> {
-            copyToClipboard(activity, fullText);
-            showToast(activity, Translator.get(Keys.MsgMenuCopiedToast));
+            AndroidHelpers.copyToClipboard(activity, fullText);
+            AndroidHelpers.showToast(activity, Translator.get(Keys.MsgMenuCopiedToast));
             sheet.dismiss();
         });
-        LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, dp(activity, 44), 1f);
-        b1.setMarginEnd(dp(activity, 8));
+        LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, AndroidHelpers.dp(activity, 44), 1f);
+        b1.setMarginEnd(AndroidHelpers.dp(activity, 8));
         btnRow.addView(copyAll, b1);
 
         TextView copyNoLinks = UiSheetComponents.createActionButton(activity, p, mediumTf,
                 Translator.get(Keys.MsgMenuCopyNoLinks), UiSheetComponents.BUTTON_SECONDARY);
         copyNoLinks.setOnClickListener(v -> {
-            copyToClipboard(activity, MessageMenuConfig.stripUrls(fullText));
-            showToast(activity, Translator.get(Keys.MsgMenuCopiedToast));
+            AndroidHelpers.copyToClipboard(activity, MessageMenuConfig.stripUrls(fullText));
+            AndroidHelpers.showToast(activity, Translator.get(Keys.MsgMenuCopiedToast));
             sheet.dismiss();
         });
-        btnRow.addView(copyNoLinks, new LinearLayout.LayoutParams(0, dp(activity, 44), 1f));
+        btnRow.addView(copyNoLinks, new LinearLayout.LayoutParams(0, AndroidHelpers.dp(activity, 44), 1f));
         sheet.content.addView(btnRow, UiSheetComponents.matchWrap());
 
         sheet.present(p.light);
@@ -485,13 +478,13 @@ public final class MessageMenuHooks {
                 v -> sendSilently[0] = v,
                 null, true);
         LinearLayout.LayoutParams olp = UiSheetComponents.matchWrap();
-        olp.bottomMargin = dp(activity, 10);
+        olp.bottomMargin = AndroidHelpers.dp(activity, 10);
         sheet.content.addView(optCard, olp);
 
         final Map<Long, String> chosen = new LinkedHashMap<>();
         UiChatPickerPage.SelectionAdapter adapter = UiChatPickerPage.forMap(chosen);
         LinearLayout actionCard = UiSheetComponents.createCard(activity, p);
-        int pad = dp(activity, 14);
+        int pad = AndroidHelpers.dp(activity, 14);
         actionCard.setPadding(pad, pad, pad, pad);
 
         TextView pickBtn = UiSheetComponents.createActionButton(activity, p, mediumTf,
@@ -512,10 +505,10 @@ public final class MessageMenuHooks {
                         }
                     }
                     chosen.clear();
-                    showToast(activity, Translator.get(okCount > 0 ? Keys.MsgMenuForwardedToast : Keys.MsgMenuActionFailed));
+                    AndroidHelpers.showToast(activity, Translator.get(okCount > 0 ? Keys.MsgMenuForwardedToast : Keys.MsgMenuActionFailed));
                     sheet.dismiss();
                 }));
-        actionCard.addView(pickBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 44)));
+        actionCard.addView(pickBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 44)));
         sheet.content.addView(actionCard, UiSheetComponents.matchWrap());
         sheet.present(p.light);
     }
@@ -627,32 +620,10 @@ public final class MessageMenuHooks {
         return "Chat " + dialogId;
     }
 
-    private static void copyToClipboard(Context ctx, String text) {
-        try {
-            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("TeleVip Next", text));
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    private static void showToast(Context ctx, String msg) {
-        if (ctx == null || TextUtils.isEmpty(msg)) return;
-        MainHandlerHolder.INSTANCE.post(() -> {
-            try {
-                Toast.makeText(ctx.getApplicationContext(), msg, Toast.LENGTH_SHORT).show();
-            } catch (Throwable ignored) {}
-        });
-    }
-
     private static String formatSize(long bytes) {
         if (bytes < 1024L) return bytes + " B";
         if (bytes < 1024L * 1024L) return String.format(Locale.US, "%.1f KB", bytes / 1024.0);
         return String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0));
     }
 
-    private static int dp(Context ctx, float v) {
-        float d = ctx != null ? ctx.getResources().getDisplayMetrics().density : 2f;
-        return Math.round(v * d);
-    }
 }

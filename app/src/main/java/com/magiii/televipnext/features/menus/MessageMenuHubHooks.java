@@ -1,8 +1,6 @@
 package com.magiii.televipnext.features.menus;
 
 import android.app.Activity;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -47,6 +45,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Unified orchestrator for {@code ChatActivity#fillMessageMenu} and {@code processSelectedOption}.
  * Replaces 9 separate message-menu hook registrations with one registry, native option pruning,
@@ -57,10 +56,6 @@ public final class MessageMenuHubHooks {
 
     public static final int OPTION_MESSAGE_MENU_HUB = 8353900;
     private static final int DANGER_LABEL_COLOR = 0xFFE53935;
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     private static final class CapturedNativeSnapshot {
         final WeakReference<Object> msgObjRef;
@@ -613,13 +608,13 @@ public final class MessageMenuHubHooks {
                         final MessageMenuContext ctx = buildContext(
                                 chatFrag, rawMsgObj, account, dialogId, hiddenNative, visibleNative);
                         if (opt == OPTION_MESSAGE_MENU_HUB) {
-                            MainHandlerHolder.INSTANCE.post(() -> {
+                            MainThread.post(() -> {
                                 Activity act = Utils.getCurrentActivity();
                                 if (act == null || act.isFinishing()) return;
                                 MessageActionsHubSheet.show(act, ctx);
                             });
                         } else {
-                            MainHandlerHolder.INSTANCE.post(() -> {
+                            MainThread.post(() -> {
                                 try {
                                     action.executor.accept(ctx);
                                 } catch (Throwable t) {

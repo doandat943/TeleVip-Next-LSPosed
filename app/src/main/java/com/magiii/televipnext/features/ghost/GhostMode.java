@@ -1,14 +1,12 @@
 package com.magiii.televipnext.features.ghost;
 
-import android.os.Handler;
-import android.os.Looper;
-
 import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
 import com.magiii.televipnext.logging.Logger;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Unified Ghost Mode RPC interceptor registered on {@link OutgoingRpcPipeline}.
  * Routes every outbound request through {@link GhostRpcClassifier} and {@link GhostPolicy}
@@ -23,8 +21,6 @@ public class GhostMode {
 
     private static final Map<String, Long> RECENT_ALLOWED_TYPING_MS = new ConcurrentHashMap<>();
     private static final Map<Integer, Long> LAST_OFFLINE_PING_MS = new ConcurrentHashMap<>();
-    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
-
     public static void init() {
         try {
             if (isEnable) return;
@@ -188,7 +184,7 @@ public class GhostMode {
         }
         LAST_OFFLINE_PING_MS.put(account, now);
         // Delay slightly so the offline ping lands AFTER the outgoing message/reaction on Telegram's server.
-        MAIN_HANDLER.postDelayed(() -> {
+        MainThread.postDelayed(() -> {
             if (GhostPolicy.shouldHideOnline()) {
                 GhostActions.sendOfflineNow(account);
             }

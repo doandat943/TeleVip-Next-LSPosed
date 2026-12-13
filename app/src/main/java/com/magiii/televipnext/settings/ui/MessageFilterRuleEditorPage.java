@@ -3,7 +3,7 @@ package com.magiii.televipnext.settings.ui;
 import android.app.Activity;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
+import com.magiii.televipnext.utils.AndroidHelpers;
 import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Unified Rule Editor sub-page &amp; inline form shared by {@link MessageFilterSheet#show},
  * {@link MessageFilterSheet#showForChat}, and {@link MessageFilterSheet#showForMessage}.
@@ -57,21 +58,18 @@ final class MessageFilterRuleEditorPage {
             String chatTitle,
             FilterRule existingRule,
             PresetPack initialTemplate,
-            TextView toastView,
-            Handler mainHandler,
-            Runnable[] hideToastHolder,
             Runnable onChanged) {
         final boolean isEditing = existingRule != null;
         final EditText[] activeInputHolder = new EditText[1];
         LinearLayout page = sheet.pushPage(
                 Translator.get(isEditing ? Keys.FilterEditTitle : Keys.FilterAddTitle),
-                () -> MessageFilterSheetWidgets.hideKeyboard(activity, activeInputHolder[0]));
+                () -> AndroidHelpers.hideKeyboard(activity, activeInputHolder[0]));
         if (page == null) return;
 
         populateRuleEditorContent(
                 activity, sheet, page, p, mediumTf, rtl, errorColor, successColor,
                 chatDialogId, chatTitle, existingRule, initialTemplate, null,
-                activeInputHolder, toastView, mainHandler, hideToastHolder,
+                activeInputHolder,
                 onChanged, sheet::popPage);
     }
 
@@ -90,9 +88,6 @@ final class MessageFilterRuleEditorPage {
             PresetPack initialTemplate,
             MessageSnapshot sourceSnapshot,
             EditText[] activeInputHolder,
-            TextView toastView,
-            Handler mainHandler,
-            Runnable[] hideToastHolder,
             Runnable onChanged,
             Runnable onAfterSave) {
         final boolean isEditing = existingRule != null;
@@ -200,7 +195,7 @@ final class MessageFilterRuleEditorPage {
         final TextView[] editorErrorHolder = new TextView[1];
         FilterScopePicker scopePicker = new FilterScopePicker(
                 activity, sheet, p, mediumTf, rtl, initialScopeMask, initialTargetChats,
-                () -> MessageFilterSheetWidgets.hideKeyboard(activity, activeInputHolder[0]),
+                () -> AndroidHelpers.hideKeyboard(activity, activeInputHolder[0]),
                 () -> {
                     if (editorErrorHolder[0] != null) editorErrorHolder[0].setVisibility(View.GONE);
                 });
@@ -294,8 +289,7 @@ final class MessageFilterRuleEditorPage {
 
         KeywordTagEditor tagEditor = new KeywordTagEditor(
                 activity, p, mediumTf, rtl, syncKeywordCount,
-                () -> UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                        Translator.get(Keys.FilterHoldPlusHint)));
+                () -> sheet.showToast(Translator.get(Keys.FilterHoldPlusHint)));
         tagEditorHolder[0] = tagEditor;
         activeInputHolder[0] = tagEditor.inputEt;
         if (!initialBlockPattern.isEmpty() || !initialWhitePattern.isEmpty()) {
@@ -592,15 +586,13 @@ final class MessageFilterRuleEditorPage {
             }
             boolean saved = MessageFilterConfig.addOrUpdateRule(rule);
             if (!saved) {
-                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                        Translator.get(Keys.FilterRuleDuplicate));
+                sheet.showToast(Translator.get(Keys.FilterRuleDuplicate));
                 return;
             }
             saveBtn.setEnabled(false);
-            MessageFilterSheetWidgets.hideKeyboard(activity, tagEditor.inputEt);
+            AndroidHelpers.hideKeyboard(activity, tagEditor.inputEt);
             if (onChanged != null) onChanged.run();
-            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                    Translator.get(Keys.FilterRuleSaved));
+            sheet.showToast(Translator.get(Keys.FilterRuleSaved));
             if (onAfterSave != null) onAfterSave.run();
         });
         page.addView(saveBtn, UiSheetComponents.topMarginLp(activity, 14));
@@ -611,7 +603,7 @@ final class MessageFilterRuleEditorPage {
             delRuleBtn.setTextColor(p.tokens.dangerRed);
             delRuleBtn.setMinimumHeight(UiSheetComponents.dp(activity, 42));
             delRuleBtn.setOnClickListener(v -> {
-                MessageFilterSheetWidgets.hideKeyboard(activity, tagEditor.inputEt);
+                AndroidHelpers.hideKeyboard(activity, tagEditor.inputEt);
                 new UiDialog.Builder(activity)
                         .setTitle(Translator.get(Keys.FilterDeleteRule))
                         .setMessage(existingRule.getDisplayLabel())

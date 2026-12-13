@@ -1,8 +1,6 @@
 package com.magiii.televipnext.virtuals.tgnet;
 
 import android.net.Uri;
-import android.os.Handler;
-import android.os.Looper;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -23,6 +21,7 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Reusable helper for looking up public Telegram channels by {@code @username}
  * (via Telegram's in-memory {@code MessagesController} cache or MTProto
@@ -211,16 +210,15 @@ public final class TelegramChannelClient {
      */
     public static Handle resolveChannel(
             int account, String username, boolean forceRemote, ChannelCallback callback) {
-        final Handler mainHandler = new Handler(Looper.getMainLooper());
         final String clean = normalizeUsername(username);
         if (clean == null) {
-            return postChannel(mainHandler, callback, null);
+            return postAsync(() -> { if (callback != null) callback.onResult(null); });
         }
 
         if (!forceRemote) {
             ChannelInfo local = findLocalChannelInfo(account, clean);
             if (local != null) {
-                return postChannel(mainHandler, callback, local);
+                return postAsync(() -> { if (callback != null) callback.onResult(local); });
             }
         }
 
@@ -236,20 +234,19 @@ public final class TelegramChannelClient {
      * the network call fails or times out.
      */
     public static Handle resolveUser(int account, String username, boolean preferNetwork, UserCallback callback) {
-        final Handler mainHandler = new Handler(Looper.getMainLooper());
         final String clean = normalizeUsername(username);
         if (clean == null) {
-            return postUser(mainHandler, callback, null);
+            return postAsync(() -> { if (callback != null) callback.onResult(null); });
         }
 
         final UserInfo localFallback = findLocalUserInfo(account, clean);
         if (!preferNetwork && localFallback != null) {
-            return postUser(mainHandler, callback, localFallback);
+            return postAsync(() -> { if (callback != null) callback.onResult(localFallback); });
         }
 
         final Object connMgr = getConnectionsManagerInstance(account);
         if (connMgr == null) {
-            return postUser(mainHandler, callback, localFallback);
+            return postAsync(() -> { if (callback != null) callback.onResult(localFallback); });
         }
 
         final AtomicBoolean done = new AtomicBoolean(false);
@@ -261,17 +258,17 @@ public final class TelegramChannelClient {
         };
         final Handle handle = () -> {
             if (done.compareAndSet(false, true)) {
-                mainHandler.removeCallbacks(timeoutTask);
+                MainThread.removeCallbacks(timeoutTask);
                 cancelMtprotoRequest(connMgr, activeReqId.get());
             }
         };
-        final UserCallback complete = info -> mainHandler.post(() -> {
+        final UserCallback complete = info -> MainThread.post(() -> {
             if (!done.compareAndSet(false, true)) return;
-            mainHandler.removeCallbacks(timeoutTask);
+            MainThread.removeCallbacks(timeoutTask);
             if (callback != null) callback.onResult(info);
         });
 
-        mainHandler.postDelayed(timeoutTask, RESOLVE_TIMEOUT_MS);
+        MainThread.postDelayed(timeoutTask, RESOLVE_TIMEOUT_MS);
 
         try {
             Object req = buildResolveUsernameRequest(clean);
@@ -451,14 +448,13 @@ public final class TelegramChannelClient {
      */
     public static Handle joinChannel(
             int account, String username, ChannelInfo knownPeer, JoinCallback callback) {
-        final Handler mainHandler = new Handler(Looper.getMainLooper());
         final Object connMgr = getConnectionsManagerInstance(account);
         if (connMgr == null) {
-            return postOutcome(mainHandler, callback, JoinOutcome.FAILED_PERMANENT);
+            return postAsync(() -> { if (callback != null) callback.onResult(JoinOutcome.FAILED_PERMANENT); });
         }
 
         if (knownPeer != null && knownPeer.member) {
-            return postOutcome(mainHandler, callback, JoinOutcome.JOINED);
+            return postAsync(() -> { if (callback != null) callback.onResult(JoinOutcome.JOINED); });
         }
 
         if (knownPeer != null && knownPeer.channelId != 0L && knownPeer.accessHash != 0L) {
@@ -467,7 +463,7 @@ public final class TelegramChannelClient {
 
         final String clean = normalizeUsername(username);
         if (clean == null) {
-            return postOutcome(mainHandler, callback, JoinOutcome.FAILED_PERMANENT);
+            return postAsync(() -> { if (callback != null) callback.onResult(JoinOutcome.FAILED_PERMANENT); });
         }
 
         final AtomicBoolean cancelled = new AtomicBoolean(false);
@@ -496,41 +492,15 @@ public final class TelegramChannelClient {
         };
     }
 
-    private static Handle postChannel(Handler mainHandler, ChannelCallback callback, ChannelInfo info) {
+    private static Handle postAsync(Runnable action) {
         final AtomicBoolean cancelled = new AtomicBoolean(false);
         final Runnable task = () -> {
-            if (!cancelled.get() && callback != null) callback.onResult(info);
+            if (!cancelled.get()) action.run();
         };
-        mainHandler.post(task);
+        MainThread.post(task);
         return () -> {
             if (cancelled.compareAndSet(false, true)) {
-                mainHandler.removeCallbacks(task);
-            }
-        };
-    }
-
-    private static Handle postUser(Handler mainHandler, UserCallback callback, UserInfo info) {
-        final AtomicBoolean cancelled = new AtomicBoolean(false);
-        final Runnable task = () -> {
-            if (!cancelled.get() && callback != null) callback.onResult(info);
-        };
-        mainHandler.post(task);
-        return () -> {
-            if (cancelled.compareAndSet(false, true)) {
-                mainHandler.removeCallbacks(task);
-            }
-        };
-    }
-
-    private static Handle postOutcome(Handler mainHandler, JoinCallback callback, JoinOutcome outcome) {
-        final AtomicBoolean cancelled = new AtomicBoolean(false);
-        final Runnable task = () -> {
-            if (!cancelled.get() && callback != null) callback.onResult(outcome);
-        };
-        mainHandler.post(task);
-        return () -> {
-            if (cancelled.compareAndSet(false, true)) {
-                mainHandler.removeCallbacks(task);
+                MainThread.removeCallbacks(task);
             }
         };
     }
@@ -826,7 +796,6 @@ public final class TelegramChannelClient {
 
     private static Handle resolveChannelViaMtproto(
             int account, String cleanUsername, long timeoutMs, ResolveInternalCallback callback) {
-        final Handler mainHandler = new Handler(Looper.getMainLooper());
         final Object connMgr = getConnectionsManagerInstance(account);
         if (connMgr == null) {
             final AtomicBoolean cancelled = new AtomicBoolean(false);
@@ -835,10 +804,10 @@ public final class TelegramChannelClient {
                     callback.onResult(null, JoinOutcome.FAILED_PERMANENT);
                 }
             };
-            mainHandler.post(task);
+            MainThread.post(task);
             return () -> {
                 if (cancelled.compareAndSet(false, true)) {
-                    mainHandler.removeCallbacks(task);
+                    MainThread.removeCallbacks(task);
                 }
             };
         }
@@ -852,17 +821,17 @@ public final class TelegramChannelClient {
         };
         final Handle handle = () -> {
             if (done.compareAndSet(false, true)) {
-                mainHandler.removeCallbacks(timeoutTask);
+                MainThread.removeCallbacks(timeoutTask);
                 cancelMtprotoRequest(connMgr, activeReqId.get());
             }
         };
-        final ResolveInternalCallback complete = (info, failureOutcome) -> mainHandler.post(() -> {
+        final ResolveInternalCallback complete = (info, failureOutcome) -> MainThread.post(() -> {
             if (!done.compareAndSet(false, true)) return;
-            mainHandler.removeCallbacks(timeoutTask);
+            MainThread.removeCallbacks(timeoutTask);
             if (callback != null) callback.onResult(info, failureOutcome);
         });
 
-        mainHandler.postDelayed(timeoutTask, timeoutMs);
+        MainThread.postDelayed(timeoutTask, timeoutMs);
 
         try {
             Object req = buildResolveUsernameRequest(cleanUsername);
@@ -900,7 +869,6 @@ public final class TelegramChannelClient {
 
     private static Handle sendJoinChannelRequest(
             int account, Object connMgr, long channelId, long accessHash, JoinCallback callback) {
-        final Handler mainHandler = new Handler(Looper.getMainLooper());
         final AtomicBoolean done = new AtomicBoolean(false);
         final AtomicInteger activeReqId = new AtomicInteger(0);
         final Runnable timeoutTask = () -> {
@@ -910,17 +878,17 @@ public final class TelegramChannelClient {
         };
         final Handle handle = () -> {
             if (done.compareAndSet(false, true)) {
-                mainHandler.removeCallbacks(timeoutTask);
+                MainThread.removeCallbacks(timeoutTask);
                 cancelMtprotoRequest(connMgr, activeReqId.get());
             }
         };
-        final JoinCallback complete = outcome -> mainHandler.post(() -> {
+        final JoinCallback complete = outcome -> MainThread.post(() -> {
             if (!done.compareAndSet(false, true)) return;
-            mainHandler.removeCallbacks(timeoutTask);
+            MainThread.removeCallbacks(timeoutTask);
             if (callback != null) callback.onResult(outcome);
         });
 
-        mainHandler.postDelayed(timeoutTask, JOIN_TIMEOUT_MS);
+        MainThread.postDelayed(timeoutTask, JOIN_TIMEOUT_MS);
 
         try {
             Object req = buildJoinChannelRequest(channelId, accessHash);

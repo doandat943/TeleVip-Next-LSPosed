@@ -3,8 +3,6 @@ package com.magiii.televipnext.features.chats;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Typeface;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
@@ -17,7 +15,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ai.context.ChatContextCollector;
@@ -48,6 +45,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Enables searching chat messages AND browsing Shared Media filtered by ANY sender in a chat.
  * <p>
@@ -62,10 +61,6 @@ public final class ChatSenderSearchHelper {
     private static final int MEDIA_PAGE_SIZE = 30;
     private static final int TL_SEARCH_FLAG_FROM_ID = 1;
     private static final int TL_SEARCH_FLAG_TOP_MSG_ID = 1 << 1;
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     public enum SenderMediaFilter {
         PHOTOS_VIDEOS("org.telegram.tgnet.TLRPC$TL_inputMessagesFilterPhotoVideo", Keys.SearchMediaFilterPhotosVideos),
@@ -196,7 +191,7 @@ public final class ChatSenderSearchHelper {
                 }
             }
 
-            MainHandlerHolder.INSTANCE.post(() -> {
+            MainThread.post(() -> {
                 Context ctx = Utils.getCurrentActivity();
                 if (ctx != null) {
                     Toast.makeText(ctx, Translator.get(Keys.SearchBySenderNotResolvedToast), Toast.LENGTH_SHORT).show();
@@ -239,7 +234,7 @@ public final class ChatSenderSearchHelper {
 
         try {
             final UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-            final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            final Typeface mediumTf = AndroidHelpers.mediumTypeface();
             final boolean rtl = Translator.isRtl();
 
             final UiBottomSheet sheet = UiBottomSheet.create(
@@ -312,7 +307,7 @@ public final class ChatSenderSearchHelper {
 
             MessageStorage.getStorage().post(() -> {
                 List<ChatContextCollector.SenderSummary> loaded = buildSenderChoices(account, dialogId);
-                AndroidUtilities.runOnUIThread(() -> {
+                MainThread.post(() -> {
                     if (activity.isFinishing()) return;
                     allSenders.clear();
                     allSenders.addAll(loaded);
@@ -460,7 +455,7 @@ public final class ChatSenderSearchHelper {
 
         try {
             final UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-            final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            final Typeface mediumTf = AndroidHelpers.mediumTypeface();
             final boolean rtl = Translator.isRtl();
             final String resolvedSender = !TextUtils.isEmpty(senderName)
                     ? senderName
@@ -615,7 +610,7 @@ public final class ChatSenderSearchHelper {
 
                 querySenderMediaPage(
                         account, dialogId, topicId, senderId, chosenFilter, offsetId,
-                        (pageHits, errMsg) -> AndroidUtilities.runOnUIThread(() -> {
+                        (pageHits, errMsg) -> MainThread.post(() -> {
                             if (activity.isFinishing() || gen != filterGeneration[0]) return;
                             loading[0] = false;
                             if (errMsg != null) {

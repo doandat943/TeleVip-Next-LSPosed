@@ -6,8 +6,6 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -59,6 +57,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.IntConsumer;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Invoked by {@link com.magiii.televipnext.features.menus.MessageMenuHubHooks} with option ID
  * {@code 8353904} ("AI Actions") to open a compact Pre-Send Action &amp; Privacy Gate sheet
@@ -67,10 +67,6 @@ import java.util.function.IntConsumer;
 public final class AiMessageMenuHooks {
 
     public static final int OPTION_AI_ACTIONS = 8353904;
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "tv-ai-msg-prep");
@@ -192,7 +188,7 @@ public final class AiMessageMenuHooks {
         long did = dialogId != 0L ? dialogId : msgObj.getDialogId();
         String text = extractMessageText(msgObj);
         boolean hasImage = visionExtractor != null && visionExtractor.hasInspectableImage(rawMsgObj);
-        MainHandlerHolder.INSTANCE.post(() -> showActionGateSheet(
+        MainThread.post(() -> showActionGateSheet(
                 chatFrag, rawMsgObj, account, did, text != null ? text : "", hasImage));
     }
 
@@ -211,7 +207,7 @@ public final class AiMessageMenuHooks {
         if (activity == null || activity.isFinishing()) return;
 
         UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        Typeface mediumTf = AndroidHelpers.mediumTypeface();
         boolean rtl = Translator.isRtl();
 
         UiBottomSheet sheet = UiBottomSheet.create(
@@ -224,7 +220,7 @@ public final class AiMessageMenuHooks {
         // 1. Message preview + optional recent context toggle
         LinearLayout previewCard = UiSheetComponents.createCard(activity, p);
         LinearLayout.LayoutParams pclp = UiSheetComponents.matchWrap();
-        pclp.bottomMargin = dp(activity, 10);
+        pclp.bottomMargin = AndroidHelpers.dp(activity, 10);
 
         String previewStr = !TextUtils.isEmpty(messageText)
                 ? (messageText.length() > 180 ? messageText.substring(0, 180) + "…" : messageText)
@@ -233,10 +229,10 @@ public final class AiMessageMenuHooks {
         previewTv.setText(previewStr);
         previewTv.setTextColor(p.textSecondary);
         previewTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        previewTv.setLineSpacing(dp(activity, 2f), 1f);
+        previewTv.setLineSpacing(AndroidHelpers.dp(activity, 2f), 1f);
         previewTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         previewTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        previewTv.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 12));
+        previewTv.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12));
         previewCard.addView(previewTv, UiSheetComponents.matchWrap());
 
         final boolean[] includeContext = {false};
@@ -334,17 +330,17 @@ public final class AiMessageMenuHooks {
             syncCtxUi[0].run();
 
             LinearLayout.LayoutParams cLp = UiSheetComponents.matchWrap();
-            int chipPad = dp(activity, 14);
-            cLp.setMargins(chipPad, dp(activity, 2), chipPad, dp(activity, 10));
+            int chipPad = AndroidHelpers.dp(activity, 14);
+            cLp.setMargins(chipPad, AndroidHelpers.dp(activity, 2), chipPad, AndroidHelpers.dp(activity, 10));
             previewCard.addView(ctxChips, cLp);
         }
         sheet.content.addView(previewCard, pclp);
 
         // 2. Quick custom question row
         LinearLayout askCard = UiSheetComponents.createCard(activity, p);
-        askCard.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
+        askCard.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10));
         LinearLayout.LayoutParams aclp = UiSheetComponents.matchWrap();
-        aclp.bottomMargin = dp(activity, 10);
+        aclp.bottomMargin = AndroidHelpers.dp(activity, 10);
 
         LinearLayout askRow = new LinearLayout(activity);
         askRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -384,7 +380,7 @@ public final class AiMessageMenuHooks {
                 activity, p, mediumTf, Translator.get(Keys.AiSend), UiSheetComponents.BUTTON_PRIMARY);
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        glp.setMarginStart(dp(activity, 8));
+        glp.setMarginStart(AndroidHelpers.dp(activity, 8));
         goBtn.setOnClickListener(v -> submitCustom.run());
         askRow.addView(goBtn, glp);
         askCard.addView(askRow);
@@ -399,7 +395,7 @@ public final class AiMessageMenuHooks {
             if (i > 0) listCard.addView(UiSheetComponents.createDivider(activity, p));
             LinearLayout row = new LinearLayout(activity);
             row.setOrientation(LinearLayout.VERTICAL);
-            row.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 12));
+            row.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12));
             row.setBackground(UiDesign.createRowRipple(p.ripple));
 
             TextView t = new TextView(activity);
@@ -420,7 +416,7 @@ public final class AiMessageMenuHooks {
                 sub.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
                 sub.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 LinearLayout.LayoutParams slp = UiSheetComponents.matchWrap();
-                slp.topMargin = dp(activity, 2f);
+                slp.topMargin = AndroidHelpers.dp(activity, 2f);
                 row.addView(sub, slp);
             }
 
@@ -504,7 +500,7 @@ public final class AiMessageMenuHooks {
                     ? AiMessage.userWithImage(rendered.userPrompt, finalImg.base64, finalImg.mimeType)
                     : AiMessage.user(rendered.userPrompt);
 
-            MainHandlerHolder.INSTANCE.post(() -> {
+            MainThread.post(() -> {
                 Activity a = actRef.get();
                 if (a == null || a.isFinishing()) return;
                 Object frag = chatRef.get();
@@ -553,7 +549,7 @@ public final class AiMessageMenuHooks {
 
     public static void insertIntoComposer(Object chatFrag, long dialogId, String text) {
         if (TextUtils.isEmpty(text)) return;
-        MainHandlerHolder.INSTANCE.post(() -> {
+        MainThread.post(() -> {
             try {
                 EditText et = chatFrag != null
                         ? ComposeTranslateHooks.findComposerEditTextForFragment(chatFrag)
@@ -645,17 +641,13 @@ public final class AiMessageMenuHooks {
                 .show();
     }
 
-    private static int dp(Context ctx, float dp) {
-        return UiSheetComponents.dp(ctx, dp);
-    }
-
     private static TextView buildInlineFilterChip(Context ctx, String label) {
         TextView tv = new TextView(ctx);
         tv.setText(label);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         tv.setSingleLine(true);
         tv.setGravity(Gravity.CENTER);
-        tv.setPadding(dp(ctx, 10), dp(ctx, 5), dp(ctx, 10), dp(ctx, 5));
+        tv.setPadding(AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 5), AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 5));
         return tv;
     }
 
@@ -663,9 +655,9 @@ public final class AiMessageMenuHooks {
             Context ctx, UiDesign.Palette p, TextView chip, boolean selected) {
         if (chip == null) return;
         GradientDrawable gd = new GradientDrawable();
-        gd.setCornerRadius(dp(ctx, 12));
+        gd.setCornerRadius(AndroidHelpers.dp(ctx, 12));
         gd.setColor(selected ? p.accentSoft : p.nativeChipBg);
-        gd.setStroke(Math.max(1, dp(ctx, 0.8f)), selected ? p.accentBlue : p.nativeChipBorder);
+        gd.setStroke(Math.max(1, AndroidHelpers.dp(ctx, 0.8f)), selected ? p.accentBlue : p.nativeChipBorder);
         chip.setBackground(gd);
         chip.setTextColor(selected ? p.tokens.accentText : p.textSecondary);
     }

@@ -1,8 +1,6 @@
 package com.magiii.televipnext.features.ai.hooks;
 
 import android.app.Activity;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.widget.Toast;
 
@@ -23,6 +21,7 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Outgoing Voice Dictation hook on {@code SendMessagesHelper#sendMessage(SendMessageParams)}:
  * intercepts recorded outgoing voice messages when opt-in dictation is enabled, cancels audio
@@ -30,8 +29,6 @@ import java.util.concurrent.Executors;
  * review before sending.
  */
 public final class AiComposerCopilotHooks {
-
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "tv-ai-copilot");
         t.setDaemon(true);
@@ -51,19 +48,19 @@ public final class AiComposerCopilotHooks {
                 if (!st.enableVoiceDictation || !st.hasAnyReadyModel()) return;
 
                 Object sendParams = ctx.sendParams;
-                if (readMappedObject(sendParams, "SendMessageParams", "retryMessageObject") != null
-                        || readMappedObject(sendParams, "SendMessageParams", "editingMessageObject") != null) {
+                if (MappedReflect.getObject(sendParams, "SendMessageParams", "retryMessageObject") != null
+                        || MappedReflect.getObject(sendParams, "SendMessageParams", "editingMessageObject") != null) {
                     return;
                 }
-                long peerId = readMappedLong(sendParams, "SendMessageParams", "peer", 0L);
+                long peerId = MappedReflect.getLong(sendParams, "SendMessageParams", "peer", 0L);
                 if (com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlockedForModel(
                         ctx.account, peerId, com.magiii.televipnext.features.ai.core.AiTaskSlot.AUDIO_STT, true)) {
                     return;
                 }
 
-                Object document = readMappedObject(sendParams, "SendMessageParams", "document");
+                Object document = MappedReflect.getObject(sendParams, "SendMessageParams", "document");
                 if (document != null && isOutgoingVoiceDocument(document)) {
-                    String path = readMappedString(sendParams, "SendMessageParams", "path");
+                    String path = MappedReflect.getString(sendParams, "SendMessageParams", "path");
                     if (path != null && !path.trim().isEmpty()) {
                         File audioFile = new File(path);
                         if (audioFile.isFile() && audioFile.length() > 0L) {
@@ -122,13 +119,13 @@ public final class AiComposerCopilotHooks {
     private static boolean isOutgoingVoiceDocument(Object document) {
         if (document == null) return false;
         try {
-            Object attrs = readMappedObject(document, "TLRPC$Document", "attributes");
+            Object attrs = MappedReflect.getObject(document, "TLRPC$Document", "attributes");
             if (!(attrs instanceof List)) return false;
             Class<?> audioAttrCls = ClassLoad.getClass(
                     ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO, Utils.classLoader, false);
             for (Object a : (List<?>) attrs) {
                 if (a != null && audioAttrCls != null && audioAttrCls.isInstance(a)) {
-                    if (readMappedBoolean(a, "TLRPC$DocumentAttribute", "voice")) {
+                    if (MappedReflect.getBoolean(a, "TLRPC$DocumentAttribute", "voice")) {
                         return true;
                     }
                 }
@@ -139,7 +136,7 @@ public final class AiComposerCopilotHooks {
 
     private static void showShortToast(String msg) {
         if (msg == null || msg.trim().isEmpty()) return;
-        MAIN.post(() -> {
+        MainThread.post(() -> {
             try {
                 Activity act = Utils.getCurrentActivity();
                 if (act != null) Toast.makeText(act, msg, Toast.LENGTH_SHORT).show();
@@ -147,19 +144,4 @@ public final class AiComposerCopilotHooks {
         });
     }
 
-    private static Object readMappedObject(Object obj, String classKey, String fieldKey) {
-        return MappedReflect.getObject(obj, classKey, fieldKey);
-    }
-
-    private static String readMappedString(Object obj, String classKey, String fieldKey) {
-        return MappedReflect.getString(obj, classKey, fieldKey);
-    }
-
-    private static boolean readMappedBoolean(Object obj, String classKey, String fieldKey) {
-        return MappedReflect.getBoolean(obj, classKey, fieldKey);
-    }
-
-    private static long readMappedLong(Object obj, String classKey, String fieldKey, long def) {
-        return MappedReflect.getLong(obj, classKey, fieldKey, def);
-    }
 }

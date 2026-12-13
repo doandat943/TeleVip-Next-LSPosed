@@ -21,6 +21,7 @@ import com.magiii.televipnext.utils.Utils;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Bottom sheet for managing Auto-Forwarding Rules (source chat -> target chat, media-only,
  * keywords, without sender name, without caption).
@@ -33,7 +34,7 @@ final class AutoForwardSheet {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
         try {
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.AutoForward), 0.88f, 660).setFixedHeight(true);

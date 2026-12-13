@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Bottom sheet for Chat &amp; Composer UX enhancements (Composer, Reactions &amp; Stickers,
  * Chat Declutter, Default Hide Sender Forward, RTL/LTR menu, Crop Guard &amp; Special Contacts).
@@ -37,7 +38,7 @@ final class ChatUxSheet {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
         try {
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.ChatUxPack), 0.90f, 680);

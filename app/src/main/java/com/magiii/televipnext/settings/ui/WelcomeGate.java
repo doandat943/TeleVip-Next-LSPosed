@@ -39,6 +39,7 @@ import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.virtuals.tgnet.TelegramChannelClient;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Full-screen first-run Welcome & notice screen inside TeleVip Next Settings.
  * Displays concise privacy, disclaimer, and quick-tip notices alongside an optional,
@@ -111,8 +112,8 @@ public final class WelcomeGate {
         this.rtl = Translator.isRtl();
         this.callbacks = callbacks;
 
-        this.mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
-        Typeface boldTf = Typeface.create("sans-serif-medium", Typeface.BOLD);
+        this.mediumTf = AndroidHelpers.mediumTypeface();
+        Typeface boldTf = AndroidHelpers.mediumBoldTypeface();
 
         final AtmospherePack activePack = AtmosphereEngine.resolveActivePack();
         final boolean hasAtm = activePack.isActive();
@@ -665,7 +666,7 @@ public final class WelcomeGate {
     }
 
     private int dp(float v) {
-        return Math.round(v * context.getResources().getDisplayMetrics().density);
+        return AndroidHelpers.dp(context, v);
     }
 
     private static Drawable createCustomBadgeDrawable(

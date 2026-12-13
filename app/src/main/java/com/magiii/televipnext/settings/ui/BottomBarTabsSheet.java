@@ -25,6 +25,7 @@ import com.magiii.televipnext.utils.Utils;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Bottom sheet for managing each bottom navigation bar slot (Contacts/News, Settings/Calls,
  * Profile) with a live visual bar preview and instant updates on Telegram 13.4+.
@@ -48,7 +49,7 @@ final class BottomBarTabsSheet {
         if (activity == null || activity.isFinishing()) return;
 
         try {
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             boolean newsSupported = EnableNewsFeed.isSupported();
             boolean callsTabSupported = EnableNewsFeed.isCallsTabSupported();

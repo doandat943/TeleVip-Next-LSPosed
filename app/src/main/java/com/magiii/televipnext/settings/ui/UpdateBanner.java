@@ -30,6 +30,7 @@ import com.magiii.televipnext.virtuals.actionbar.Theme;
 
 import java.util.WeakHashMap;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Floating notification banner anchored at the top of the foreground Activity.
  * Designed for 1-tap update installation and 1-tap post-update host restart.
@@ -68,7 +69,7 @@ public final class UpdateBanner {
             final boolean light = Theme.isLight();
             final boolean rtl = Translator.isRtl();
             final UiDesign.Palette p = UiDesign.Palette.of(light);
-            final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            final Typeface mediumTf = AndroidHelpers.mediumTypeface();
 
             final int touchSlop = ViewConfiguration.get(activity).getScaledTouchSlop();
             final LinearLayout card = new LinearLayout(activity) {
@@ -101,13 +102,13 @@ public final class UpdateBanner {
                         if (action == MotionEvent.ACTION_MOVE) {
                             float dy = ev.getRawY() - downY;
                             setTranslationY(Math.min(0f, dy));
-                            float fade = 1f - Math.min(1f, Math.abs(dy) / dp(activity, 90));
+                            float fade = 1f - Math.min(1f, Math.abs(dy) / AndroidHelpers.dp(activity, 90));
                             setAlpha(Math.max(0.2f, fade));
                             return true;
                         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                             float dy = ev.getRawY() - downY;
                             draggingUp = false;
-                            if (dy < -dp(activity, 26)) {
+                            if (dy < -AndroidHelpers.dp(activity, 26)) {
                                 animateDismiss(this, root, onDismiss);
                             } else {
                                 animate().translationY(0f).alpha(1f).setDuration(140).start();
@@ -123,12 +124,12 @@ public final class UpdateBanner {
             card.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             card.setOrientation(LinearLayout.HORIZONTAL);
             card.setGravity(Gravity.CENTER_VERTICAL);
-            card.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 10), dp(activity, 10));
-            float cardRadius = dp(activity, p.cardRadiusDp);
+            card.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 10));
+            float cardRadius = AndroidHelpers.dp(activity, p.cardRadiusDp);
             card.setBackground(UiDesign.createDialogDrawable(p, cardRadius));
             card.setForeground(UiDesign.createPillRippleOverlay(p.ripple, cardRadius));
             card.setClipToOutline(true);
-            card.setElevation(dp(activity, 8));
+            card.setElevation(AndroidHelpers.dp(activity, 8));
             card.setClickable(true);
             card.setFocusable(true);
 
@@ -137,12 +138,12 @@ public final class UpdateBanner {
             int badgeIconFg = isRestartMode ? ContrastGuard.bestOnColor(restartFill) : p.tokens.onAccentText;
             int iconType = isRestartMode ? UiDesign.ICON_RESTART : UiDesign.ICON_UPDATE;
             ImageView iconIv = new ImageView(activity);
-            iconIv.setImageDrawable(UiDesign.UiIcons.badgeDrawable(p, badgeColor, dp(activity, 10), iconType, badgeIconFg));
-            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(activity, 34), dp(activity, 34));
+            iconIv.setImageDrawable(UiDesign.UiIcons.badgeDrawable(p, badgeColor, AndroidHelpers.dp(activity, 10), iconType, badgeIconFg));
+            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(activity, 34), AndroidHelpers.dp(activity, 34));
             if (rtl) {
-                iconLp.leftMargin = dp(activity, 10);
+                iconLp.leftMargin = AndroidHelpers.dp(activity, 10);
             } else {
-                iconLp.rightMargin = dp(activity, 10);
+                iconLp.rightMargin = AndroidHelpers.dp(activity, 10);
             }
             card.addView(iconIv, iconLp);
 
@@ -172,16 +173,16 @@ public final class UpdateBanner {
                 subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                subLp.topMargin = dp(activity, 1.5f);
+                subLp.topMargin = AndroidHelpers.dp(activity, 1.5f);
                 textCol.addView(subTv, subLp);
             }
 
             LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (rtl) {
-                textLp.leftMargin = dp(activity, 8);
+                textLp.leftMargin = AndroidHelpers.dp(activity, 8);
             } else {
-                textLp.rightMargin = dp(activity, 8);
+                textLp.rightMargin = AndroidHelpers.dp(activity, 8);
             }
             card.addView(textCol, textLp);
 
@@ -201,9 +202,9 @@ public final class UpdateBanner {
             ctaBtn.setSingleLine(true);
             ctaBtn.setEllipsize(android.text.TextUtils.TruncateAt.END);
             ctaBtn.setGravity(Gravity.CENTER);
-            ctaBtn.setMinimumHeight(dp(activity, 40));
-            ctaBtn.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8));
-            float ctaRadius = dp(activity, p.usesFloatingChrome ? 12f : 10f);
+            ctaBtn.setMinimumHeight(AndroidHelpers.dp(activity, 40));
+            ctaBtn.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8));
+            float ctaRadius = AndroidHelpers.dp(activity, p.usesFloatingChrome ? 12f : 10f);
             final android.graphics.drawable.Drawable ctaBg;
             if (isRestartMode) {
                 GradientDrawable solidBg = new GradientDrawable();
@@ -225,17 +226,17 @@ public final class UpdateBanner {
             LinearLayout.LayoutParams ctaLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             if (rtl) {
-                ctaLp.leftMargin = dp(activity, 6);
+                ctaLp.leftMargin = AndroidHelpers.dp(activity, 6);
             } else {
-                ctaLp.rightMargin = dp(activity, 6);
+                ctaLp.rightMargin = AndroidHelpers.dp(activity, 6);
             }
             card.addView(ctaBtn, ctaLp);
 
             ImageView closeBtn = UiDesign.createCloseCircleButton(
                     activity, p, () -> animateDismiss(card, root, onDismiss));
             closeBtn.setContentDescription(Translator.get(Keys.Cancel));
-            int closeSize = dp(activity, 40);
-            int closePad = dp(activity, 10);
+            int closeSize = AndroidHelpers.dp(activity, 40);
+            int closePad = AndroidHelpers.dp(activity, 10);
             closeBtn.setPadding(closePad, closePad, closePad, closePad);
             card.addView(closeBtn, new LinearLayout.LayoutParams(closeSize, closeSize));
 
@@ -244,15 +245,15 @@ public final class UpdateBanner {
             int statusH = getTopInset(activity, root);
             FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP);
-            cardLp.leftMargin = dp(activity, 12);
-            cardLp.rightMargin = dp(activity, 12);
-            cardLp.topMargin = statusH + dp(activity, 10);
+            cardLp.leftMargin = AndroidHelpers.dp(activity, 12);
+            cardLp.rightMargin = AndroidHelpers.dp(activity, 12);
+            cardLp.topMargin = statusH + AndroidHelpers.dp(activity, 10);
 
             root.addView(card, cardLp);
             BANNER_KEYS.put(card, bannerKey);
             card.bringToFront();
 
-            card.setTranslationY(-dp(activity, 90));
+            card.setTranslationY(-AndroidHelpers.dp(activity, 90));
             card.setAlpha(0f);
             card.animate()
                     .translationY(0f)
@@ -282,7 +283,7 @@ public final class UpdateBanner {
         BANNER_KEYS.remove(banner);
         banner.animate().withEndAction(null).cancel();
         banner.animate()
-                .translationY(-dp(banner.getContext(), 90))
+                .translationY(-AndroidHelpers.dp(banner.getContext(), 90))
                 .alpha(0f)
                 .setDuration(170)
                 .setInterpolator(new AccelerateInterpolator(1.5f))
@@ -312,10 +313,7 @@ public final class UpdateBanner {
         } catch (Throwable ignored) {
         }
         int id = activity.getResources().getIdentifier("status_bar_height", "dimen", "android");
-        return id > 0 ? activity.getResources().getDimensionPixelSize(id) : dp(activity, 24);
+        return id > 0 ? activity.getResources().getDimensionPixelSize(id) : AndroidHelpers.dp(activity, 24);
     }
 
-    private static int dp(android.content.Context ctx, float v) {
-        return UiDesign.dp(ctx, v);
-    }
 }

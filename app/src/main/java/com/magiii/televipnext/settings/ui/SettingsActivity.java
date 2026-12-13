@@ -2,11 +2,9 @@ package com.magiii.televipnext.settings.ui;
 
 import android.content.Context;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -49,6 +47,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.utils.MainThread;
 public class SettingsActivity {
 
     private static final int TAB_PRIVACY = 0;
@@ -60,7 +60,6 @@ public class SettingsActivity {
 
     private static final int TAB_COUNT = 4;
 
-    final Handler uiHandler = new Handler(Looper.getMainLooper());
     private FrameLayout rootView;
     private int currentTab = TAB_PRIVACY;
 
@@ -124,7 +123,7 @@ public class SettingsActivity {
         });
         this.searchController = new SettingsSearchOverlayController(new SettingsSearchOverlayController.Host() {
             @Override public Context getContext() { return SettingsActivity.this.context; }
-            @Override public Handler getUiHandler() { return uiHandler; }
+            @Override public Handler getUiHandler() { return com.magiii.televipnext.utils.MainThread.handler(); }
             @Override public boolean isRtl() { return isRtl; }
             @Override public UiDesign.Palette getCurrentPalette() { return currentPalette; }
             @Override public View getRootView() { return rootView; }
@@ -569,7 +568,7 @@ public class SettingsActivity {
             titleTv.setText(Translator.get(Keys.SettingsTitle));
             titleTv.setTextColor(p.textPrimary);
             titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-            titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            titleTv.setTypeface(AndroidHelpers.mediumTypeface());
             titleTv.setSingleLine(true);
             titleTv.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams titleTextLp = new LinearLayout.LayoutParams(
@@ -729,7 +728,7 @@ public class SettingsActivity {
             titleTv.setText(Translator.get(Keys.SettingsTitle));
             titleTv.setTextColor(p.textPrimary);
             titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f);
-            titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            titleTv.setTypeface(AndroidHelpers.mediumTypeface());
             titleTv.setLetterSpacing(-0.02f);
             titleTv.setSingleLine(true);
             titleTv.setEllipsize(TextUtils.TruncateAt.END);
@@ -872,7 +871,7 @@ public class SettingsActivity {
         TextView bannerText = new TextView(context);
         bannerText.setTextColor(p.restartBadgeText);
         bannerText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        bannerText.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        bannerText.setTypeface(AndroidHelpers.mediumTypeface());
         bannerText.setSingleLine(true);
         bannerText.setEllipsize(TextUtils.TruncateAt.END);
         bannerText.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
@@ -882,7 +881,7 @@ public class SettingsActivity {
         TextView bannerBtn = new TextView(context);
         bannerBtn.setText(Translator.get(Keys.RestartApp));
         bannerBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        bannerBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        bannerBtn.setTypeface(AndroidHelpers.mediumTypeface());
         bannerBtn.setTextColor(ContrastGuard.bestOnColor(p.restartBadgeText));
         bannerBtn.setSingleLine(true);
         bannerBtn.setPadding(dp(10), dp(5), dp(10), dp(5));
@@ -1204,7 +1203,7 @@ public class SettingsActivity {
             headerTv.setText(Translator.get(headerKey));
             headerTv.setTextColor(p.tokens.accentText);
             headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-            headerTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            headerTv.setTypeface(AndroidHelpers.mediumTypeface());
             headerTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
             headerTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
@@ -1232,7 +1231,7 @@ public class SettingsActivity {
         headerTv.setText(Translator.get(headerKey));
         headerTv.setTextColor(p.tokens.accentText);
         headerTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        headerTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        headerTv.setTypeface(AndroidHelpers.mediumTypeface());
         headerTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
         headerTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         headerTv.setPadding(dp(16), dp(2), dp(16), dp(7));
@@ -1277,7 +1276,7 @@ public class SettingsActivity {
         badge.setText(BuildIdentity.getHeaderDevBadgeLabel());
         badge.setTextColor(UiDesign.devBadgeTextColor(p));
         badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
-        badge.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        badge.setTypeface(AndroidHelpers.mediumBoldTypeface());
         badge.setSingleLine(true);
         badge.setPadding(dp(5.5f), dp(1.5f), dp(5.5f), dp(1.5f));
         GradientDrawable bg = new GradientDrawable();
@@ -1319,7 +1318,7 @@ public class SettingsActivity {
         TextView tv = new TextView(context);
         tv.setTextColor(UiDesign.floatingToastTextColor(p));
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        tv.setTypeface(AndroidHelpers.mediumTypeface());
         tv.setGravity(Gravity.CENTER);
         tv.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         tv.setPadding(dp(16), dp(9), dp(16), dp(9));
@@ -1333,7 +1332,7 @@ public class SettingsActivity {
     void showFloatingToast(String text, long durationMs) {
         if (floatingToastView == null || TextUtils.isEmpty(text)) return;
         if (hideToastRunnable != null) {
-            uiHandler.removeCallbacks(hideToastRunnable);
+            com.magiii.televipnext.utils.MainThread.removeCallbacks(hideToastRunnable);
             hideToastRunnable = null;
         }
         floatingToastView.setText(text);
@@ -1351,12 +1350,12 @@ public class SettingsActivity {
                         }).start();
             }
         };
-        uiHandler.postDelayed(hideToastRunnable, durationMs);
+        com.magiii.televipnext.utils.MainThread.postDelayed(hideToastRunnable, durationMs);
     }
 
     private void hideFloatingToastImmediate() {
         if (hideToastRunnable != null) {
-            uiHandler.removeCallbacks(hideToastRunnable);
+            com.magiii.televipnext.utils.MainThread.removeCallbacks(hideToastRunnable);
             hideToastRunnable = null;
         }
         if (floatingToastView != null) {
@@ -1418,7 +1417,7 @@ public class SettingsActivity {
     }
 
     int dp(float v) {
-        return Math.round(v * context.getResources().getDisplayMetrics().density);
+        return AndroidHelpers.dp(context, v);
     }
 
     // -------------------------------------------------------------------------

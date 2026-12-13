@@ -6,8 +6,6 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -36,6 +34,8 @@ import com.magiii.televipnext.virtuals.actionbar.Theme;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * "What's New" dialog presented before launching an update installation.
  * Formats GitHub Release Markdown into readable sections, bullets, and inline styling,
@@ -46,9 +46,6 @@ public final class UpdateReleaseDialog {
     private static final int TRANSLATE_STATE_IDLE = 0;
     private static final int TRANSLATE_STATE_LOADING = 1;
     private static final int TRANSLATE_STATE_TRANSLATED = 2;
-
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
-
     private UpdateReleaseDialog() {}
 
     /**
@@ -70,7 +67,7 @@ public final class UpdateReleaseDialog {
             boolean light = Theme.isLight();
             boolean rtl = Translator.isRtl();
             UiDesign.Palette p = UiDesign.Palette.of(light);
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
 
             final ReleaseNotesParser.ParsedNotes originalNotes = ReleaseNotesParser.parse(rawChangelog);
             final String targetLang = ReleaseNotesTranslator.resolveTargetLang();
@@ -93,13 +90,13 @@ public final class UpdateReleaseDialog {
 
             LinearLayout bodyCol = new LinearLayout(activity);
             bodyCol.setOrientation(LinearLayout.VERTICAL);
-            bodyCol.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 12));
+            bodyCol.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12));
             populateReleaseNotes(activity, bodyCol, p, mediumTf, rtl, originalNotes, false);
 
             scroll.addView(bodyCol, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            final int dividerH = Math.max(1, dp(activity, 0.7f));
+            final int dividerH = Math.max(1, AndroidHelpers.dp(activity, 0.7f));
             LinearLayout box = new LinearLayout(activity) {
                 @Override
                 protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
@@ -126,7 +123,7 @@ public final class UpdateReleaseDialog {
             box.setOrientation(LinearLayout.VERTICAL);
             box.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
             box.setBackground(UiDesign.createInsetSurfaceDrawable(
-                    p, dp(activity, p.usesFloatingChrome ? 16 : 12)));
+                    p, AndroidHelpers.dp(activity, p.usesFloatingChrome ? 16 : 12)));
             box.setClipToOutline(true);
 
             box.addView(headerRow, new LinearLayout.LayoutParams(
@@ -165,7 +162,7 @@ public final class UpdateReleaseDialog {
                         try {
                             ReleaseNotesParser.ParsedNotes translated =
                                     ReleaseNotesTranslator.translate(rawChangelog, originalNotes, targetLang);
-                            MAIN.post(() -> {
+                            MainThread.post(() -> {
                                 if (dismissed.get() || activity.isFinishing() || activity.isDestroyed()) return;
                                 translating[0] = false;
                                 if (translated == null || translated.isEmpty()) {
@@ -183,7 +180,7 @@ public final class UpdateReleaseDialog {
                             });
                         } catch (Throwable t) {
                             Logger.e(t);
-                            MAIN.post(() -> {
+                            MainThread.post(() -> {
                                 if (dismissed.get() || activity.isFinishing() || activity.isDestroyed()) return;
                                 translating[0] = false;
                                 applyTranslatePillState(activity, translatePill, p, TRANSLATE_STATE_IDLE);
@@ -251,18 +248,18 @@ public final class UpdateReleaseDialog {
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setClickable(true);
         pill.setFocusable(true);
-        pill.setMinimumHeight(dp(ctx, 40));
-        pill.setPadding(dp(ctx, 10), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8));
-        pill.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(ctx, 8)));
+        pill.setMinimumHeight(AndroidHelpers.dp(ctx, 40));
+        pill.setPadding(AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 8), AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 8));
+        pill.setForeground(UiDesign.createPillRippleOverlay(p.ripple, AndroidHelpers.dp(ctx, 8)));
         UiDesign.attachPressScale(pill);
 
         ImageView icon = new ImageView(ctx);
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(ctx, 13), dp(ctx, 13));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(ctx, 13), AndroidHelpers.dp(ctx, 13));
         if (rtl) {
-            iconLp.leftMargin = dp(ctx, 4);
+            iconLp.leftMargin = AndroidHelpers.dp(ctx, 4);
         } else {
-            iconLp.rightMargin = dp(ctx, 4);
+            iconLp.rightMargin = AndroidHelpers.dp(ctx, 4);
         }
 
         TextView label = new TextView(ctx);
@@ -285,8 +282,8 @@ public final class UpdateReleaseDialog {
             UiDesign.Palette p,
             int state) {
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(ctx, 8));
-        int strokeW = Math.max(1, dp(ctx, 0.8f));
+        bg.setCornerRadius(AndroidHelpers.dp(ctx, 8));
+        int strokeW = Math.max(1, AndroidHelpers.dp(ctx, 0.8f));
 
         final int fgColor;
         final String text;
@@ -335,7 +332,7 @@ public final class UpdateReleaseDialog {
         LinearLayout header = new LinearLayout(ctx);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(ctx, 14), dp(ctx, 10), dp(ctx, 14), dp(ctx, 10));
+        header.setPadding(AndroidHelpers.dp(ctx, 14), AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 14), AndroidHelpers.dp(ctx, 10));
 
         TextView whatsNewTv = new TextView(ctx);
         whatsNewTv.setText(Translator.get(Keys.UpdateWhatsNew));
@@ -349,9 +346,9 @@ public final class UpdateReleaseDialog {
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         if (rtl) {
-            titleLp.leftMargin = dp(ctx, 8);
+            titleLp.leftMargin = AndroidHelpers.dp(ctx, 8);
         } else {
-            titleLp.rightMargin = dp(ctx, 8);
+            titleLp.rightMargin = AndroidHelpers.dp(ctx, 8);
         }
         header.addView(whatsNewTv, titleLp);
 
@@ -363,9 +360,9 @@ public final class UpdateReleaseDialog {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             if (hasSize) {
                 if (rtl) {
-                    trLp.leftMargin = dp(ctx, 6);
+                    trLp.leftMargin = AndroidHelpers.dp(ctx, 6);
                 } else {
-                    trLp.rightMargin = dp(ctx, 6);
+                    trLp.rightMargin = AndroidHelpers.dp(ctx, 6);
                 }
             }
             header.addView(translatePill.root, trLp);
@@ -378,10 +375,10 @@ public final class UpdateReleaseDialog {
             sizePill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
             sizePill.setTypeface(mediumTf);
             sizePill.setSingleLine(true);
-            sizePill.setPadding(dp(ctx, 8), dp(ctx, 3.5f), dp(ctx, 8), dp(ctx, 3.5f));
+            sizePill.setPadding(AndroidHelpers.dp(ctx, 8), AndroidHelpers.dp(ctx, 3.5f), AndroidHelpers.dp(ctx, 8), AndroidHelpers.dp(ctx, 3.5f));
             GradientDrawable pillBg = new GradientDrawable();
             pillBg.setColor(p.nativeMutedPillBg);
-            pillBg.setCornerRadius(dp(ctx, 8));
+            pillBg.setCornerRadius(AndroidHelpers.dp(ctx, 8));
             sizePill.setBackground(pillBg);
             header.addView(sizePill);
         }
@@ -417,7 +414,7 @@ public final class UpdateReleaseDialog {
             emptyTv.setText(Translator.get(Keys.UpdateNoChangelog));
             emptyTv.setTextColor(p.textSecondary);
             emptyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-            emptyTv.setLineSpacing(dp(ctx, 3), 1.0f);
+            emptyTv.setLineSpacing(AndroidHelpers.dp(ctx, 3), 1.0f);
             emptyTv.setGravity(uiRtl ? Gravity.RIGHT : Gravity.LEFT);
             emptyTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             container.addView(emptyTv);
@@ -443,9 +440,9 @@ public final class UpdateReleaseDialog {
                 LinearLayout.LayoutParams secLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 if (sIdx > 0) {
-                    secLp.topMargin = dp(ctx, 10);
+                    secLp.topMargin = AndroidHelpers.dp(ctx, 10);
                 }
-                secLp.bottomMargin = dp(ctx, 4);
+                secLp.bottomMargin = AndroidHelpers.dp(ctx, 4);
                 container.addView(secTv, secLp);
             }
 
@@ -458,7 +455,7 @@ public final class UpdateReleaseDialog {
                 LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 if (eIdx > 0 || (!hasSectionTitle && sIdx > 0)) {
-                    itemLp.topMargin = dp(ctx, 4);
+                    itemLp.topMargin = AndroidHelpers.dp(ctx, 4);
                 }
                 container.addView(itemView, itemLp);
             }
@@ -480,9 +477,9 @@ public final class UpdateReleaseDialog {
         dotTv.setTextColor(p.tokens.accentText);
         dotTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
         dotTv.setTypeface(Typeface.DEFAULT_BOLD);
-        dotTv.setLineSpacing(dp(ctx, 2.5f), 1.0f);
+        dotTv.setLineSpacing(AndroidHelpers.dp(ctx, 2.5f), 1.0f);
         dotTv.setGravity(contentRtl ? Gravity.RIGHT : Gravity.LEFT);
-        row.addView(dotTv, new LinearLayout.LayoutParams(dp(ctx, 14), ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.addView(dotTv, new LinearLayout.LayoutParams(AndroidHelpers.dp(ctx, 14), ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView textTv = createEntryTextView(ctx, p, entry, p.textPrimary, contentRtl);
         row.addView(textTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -499,7 +496,7 @@ public final class UpdateReleaseDialog {
         tv.setText(buildStyledText(entry, p));
         tv.setTextColor(textColor);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        tv.setLineSpacing(dp(ctx, 2.5f), 1.0f);
+        tv.setLineSpacing(AndroidHelpers.dp(ctx, 2.5f), 1.0f);
         tv.setLayoutDirection(contentRtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         tv.setGravity(contentRtl ? Gravity.RIGHT : Gravity.LEFT);
         tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
@@ -524,7 +521,4 @@ public final class UpdateReleaseDialog {
         return ssb;
     }
 
-    private static int dp(Context ctx, float v) {
-        return Math.round(v * ctx.getResources().getDisplayMetrics().density);
-    }
 }

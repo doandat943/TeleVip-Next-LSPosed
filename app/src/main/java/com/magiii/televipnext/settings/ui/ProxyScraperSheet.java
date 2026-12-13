@@ -1,14 +1,10 @@
 package com.magiii.televipnext.settings.ui;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -19,7 +15,6 @@ import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -43,6 +38,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Configuration bottom sheet for Proxy Scraper: toggles the feature live and provides
  * an inline channel composer with one-tap clipboard paste, live MTProto channel/proxy
@@ -71,11 +67,9 @@ public final class ProxyScraperSheet {
         if (activity == null || activity.isFinishing()) return;
 
         try {
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             int errorColor = p.tokens.dangerRed;
-            Handler mainHandler = new Handler(Looper.getMainLooper());
-            Runnable[] hideToastHolder = new Runnable[1];
             AtomicBoolean dismissed = new AtomicBoolean(false);
             AtomicBoolean busy = new AtomicBoolean(false);
             ProxyScraper.VerifyHandle[] activeHandle = new ProxyScraper.VerifyHandle[1];
@@ -84,7 +78,6 @@ public final class ProxyScraperSheet {
                     activity, p, mediumTf, Translator.get(Keys.ProxyScraper), 0.90f, 720)
                     .setFixedHeight(true);
             sheet.enableKeyboardInsets();
-            TextView toastView = sheet.attachToastOverlay();
 
             LinearLayout content = sheet.content;
 
@@ -386,16 +379,14 @@ public final class ProxyScraperSheet {
             // One-tap clipboard paste with smart @channel / t.me extraction
             pasteBtn.setOnClickListener(v -> {
                 if (busy.get()) return;
-                String clip = readClipboardText(activity);
+                String clip = AndroidHelpers.readClipboardText(activity);
                 if (TextUtils.isEmpty(clip)) {
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                            Translator.get(Keys.ProxyScraperClipboardEmpty));
+                    sheet.showToast(Translator.get(Keys.ProxyScraperClipboardEmpty));
                     return;
                 }
                 String extracted = ProxyScraperConfig.extractChannelsForPaste(clip);
                 if (TextUtils.isEmpty(extracted)) {
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                            Translator.get(Keys.ProxyScraperClipboardEmpty));
+                    sheet.showToast(Translator.get(Keys.ProxyScraperClipboardEmpty));
                     return;
                 }
                 inputEt.setText(extracted);
@@ -406,7 +397,7 @@ public final class ProxyScraperSheet {
             // Verify via native MTProto before adding
             Runnable submitAdd = () -> {
                 if (busy.get()) return;
-                hideKeyboard(activity, inputEt);
+                AndroidHelpers.hideKeyboard(activity, inputEt);
                 String raw = inputEt.getText() != null ? inputEt.getText().toString() : "";
                 List<String> parsed = ProxyScraperConfig.parseValidTokens(raw);
                 if (parsed.isEmpty()) {
@@ -495,7 +486,7 @@ public final class ProxyScraperSheet {
                                             Translator.get(Keys.ProxyScraperSourcesSaved),
                                             merged.channels.size());
                                 }
-                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, toast);
+                                sheet.showToast(toast);
                             } else {
                                 renderUiHolder[0].run();
                                 if (!failures.isEmpty()) {
@@ -519,7 +510,7 @@ public final class ProxyScraperSheet {
             // One-tap check all configured channels and remove any dead / non-proxy ones
             verifyAllRow.setOnClickListener(v -> {
                 if (busy.get()) return;
-                hideKeyboard(activity, inputEt);
+                AndroidHelpers.hideKeyboard(activity, inputEt);
                 List<String> current = ProxyScraperConfig.getChannels();
                 if (current.isEmpty()) return;
 
@@ -565,7 +556,7 @@ public final class ProxyScraperSheet {
                                         Translator.get(Keys.ProxyScraperAllValid),
                                         ProxyScraperConfig.getChannels().size());
                             }
-                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
+                            sheet.showToast(msg);
                         });
             });
 
@@ -585,7 +576,7 @@ public final class ProxyScraperSheet {
                             notifyChanged.run();
                             String msg = String.format(
                                     Locale.getDefault(), Translator.get(Keys.ProxyScraperSourcesSaved), 1);
-                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
+                            sheet.showToast(msg);
                         })
                         .setNegativeButton(Translator.get(Keys.Cancel), null)
                         .show();
@@ -616,14 +607,10 @@ public final class ProxyScraperSheet {
 
             sheet.dialog.setOnDismissListener(d -> {
                 dismissed.set(true);
-                hideKeyboard(activity, inputEt);
+                AndroidHelpers.hideKeyboard(activity, inputEt);
                 if (activeHandle[0] != null) {
                     activeHandle[0].cancel();
                     activeHandle[0] = null;
-                }
-                if (hideToastHolder[0] != null) {
-                    mainHandler.removeCallbacks(hideToastHolder[0]);
-                    hideToastHolder[0] = null;
                 }
             });
 
@@ -714,28 +701,6 @@ public final class ProxyScraperSheet {
         tv.setTextColor(color);
         tv.setText(text);
         tv.setVisibility(View.VISIBLE);
-    }
-
-    private static String readClipboardText(Context ctx) {
-        try {
-            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm == null || !cm.hasPrimaryClip()) return null;
-            ClipData clip = cm.getPrimaryClip();
-            if (clip == null || clip.getItemCount() == 0) return null;
-            CharSequence cs = clip.getItemAt(0).coerceToText(ctx);
-            return cs != null ? cs.toString() : null;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private static void hideKeyboard(Context ctx, View focusView) {
-        try {
-            InputMethodManager imm = (InputMethodManager) ctx.getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (imm != null && focusView != null) {
-                imm.hideSoftInputFromWindow(focusView.getWindowToken(), 0);
-            }
-        } catch (Throwable ignored) {}
     }
 
     private static View buildChannelRow(

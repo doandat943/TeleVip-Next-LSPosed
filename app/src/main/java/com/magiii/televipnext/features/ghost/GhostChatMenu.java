@@ -17,12 +17,9 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.application.AndroidUtilities;
-import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.language.Keys;
@@ -49,6 +46,8 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Integrates Ghost Mode directly into {@code ChatActivity} across all 21 clients:
  * <ul>
@@ -112,7 +111,7 @@ public final class GhostChatMenu {
     }
 
     public static void refreshAllBadges() {
-        AndroidUtilities.runOnUIThread(() -> {
+        MainThread.post(() -> {
             List<HeaderBadgeEntry> snapshot;
             synchronized (HEADER_BADGES) {
                 snapshot = new ArrayList<>(HEADER_BADGES.values());
@@ -426,11 +425,11 @@ public final class GhostChatMenu {
 
             int menuOccupiedW = computeVisibleMenuOccupiedWidth(entry.menu);
             if (menuOccupiedW <= 0) {
-                menuOccupiedW = dp(ctx, 88);
+                menuOccupiedW = AndroidHelpers.dp(ctx, 88);
             }
 
             int clampedWidth = clampAvatarContainerWidth(
-                    passedSize, actionBarW, leftMargin, menuOccupiedW, dp(ctx, 14), dp(ctx, 110));
+                    passedSize, actionBarW, leftMargin, menuOccupiedW, AndroidHelpers.dp(ctx, 14), AndroidHelpers.dp(ctx, 110));
             if (clampedWidth < passedSize) {
                 int targetMode = (passedMode == View.MeasureSpec.EXACTLY)
                         ? View.MeasureSpec.EXACTLY : View.MeasureSpec.AT_MOST;
@@ -540,7 +539,7 @@ public final class GhostChatMenu {
         }
 
         // 3. Fallback heuristic for forks that obfuscate ChatAvatarContainer method names
-        int minLeft = dp(ctx, 36);
+        int minLeft = AndroidHelpers.dp(ctx, 36);
         for (int i = 0; i < actionBar.getChildCount(); i++) {
             View child = actionBar.getChildAt(i);
             if (child == null || child == menu) continue;
@@ -580,8 +579,8 @@ public final class GhostChatMenu {
                 account,
                 dialogId,
                 null,
-                () -> showToast(Translator.get(Keys.GhostMarkedAsRead)),
-                () -> showToast(Translator.get(Keys.GhostMarkAsReadFailed)));
+                () -> AndroidHelpers.showToast(null, Translator.get(Keys.GhostMarkedAsRead)),
+                () -> AndroidHelpers.showToast(null, Translator.get(Keys.GhostMarkAsReadFailed)));
     }
 
     // -------------------------------------------------------------------------
@@ -598,7 +597,7 @@ public final class GhostChatMenu {
 
         UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
         boolean rtl = Translator.isRtl();
-        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        Typeface mediumTf = AndroidHelpers.mediumTypeface();
         GhostConfig.OverrideEntry existing = GhostConfig.getOverrideEntry(dialogId);
         int initialMode = existing != null ? existing.mode : GhostConfig.OVERRIDE_DEFAULT;
 
@@ -641,10 +640,10 @@ public final class GhostChatMenu {
         customPanel.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable panelBg = new GradientDrawable();
         panelBg.setColor(p.accentSoft);
-        panelBg.setCornerRadius(dp(activity, 12));
+        panelBg.setCornerRadius(AndroidHelpers.dp(activity, 12));
         customPanel.setBackground(panelBg);
         customPanel.setClipToOutline(true);
-        customPanel.setPadding(dp(activity, 12), dp(activity, 6), dp(activity, 12), dp(activity, 6));
+        customPanel.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 6), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 6));
 
         final int[] capBits = {
                 GhostConfig.CAP_READ,
@@ -676,7 +675,7 @@ public final class GhostChatMenu {
             capRow.setOrientation(LinearLayout.HORIZONTAL);
             capRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             capRow.setGravity(Gravity.CENTER_VERTICAL);
-            capRow.setPadding(dp(activity, 4), dp(activity, 7), dp(activity, 4), dp(activity, 7));
+            capRow.setPadding(AndroidHelpers.dp(activity, 4), AndroidHelpers.dp(activity, 7), AndroidHelpers.dp(activity, 4), AndroidHelpers.dp(activity, 7));
             capRow.setBackground(UiDesign.createRowRipple(p.ripple));
 
             TextView nameTv = new TextView(activity);
@@ -690,18 +689,18 @@ public final class GhostChatMenu {
             pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             pill.setTypeface(mediumTf);
             pill.setSingleLine(true);
-            pill.setPadding(dp(activity, 10), dp(activity, 4), dp(activity, 10), dp(activity, 4));
+            pill.setPadding(AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 4), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 4));
             capPills[i] = pill;
 
             LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             if (rtl) {
-                pillLp.rightMargin = dp(activity, 8);
+                pillLp.rightMargin = AndroidHelpers.dp(activity, 8);
                 capRow.addView(pill, pillLp);
                 capRow.addView(nameTv, nameLp);
             } else {
-                nameLp.rightMargin = dp(activity, 8);
+                nameLp.rightMargin = AndroidHelpers.dp(activity, 8);
                 capRow.addView(nameTv, nameLp);
                 capRow.addView(pill, pillLp);
             }
@@ -740,7 +739,7 @@ public final class GhostChatMenu {
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(activity, 8), dp(activity, 9), dp(activity, 8), dp(activity, 9));
+            row.setPadding(AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 9), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 9));
             row.setBackground(UiDesign.createRowRipple(p.ripple));
 
             View dot = new View(activity);
@@ -767,18 +766,18 @@ public final class GhostChatMenu {
                 subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                 LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                subLp.topMargin = dp(activity, 2);
+                subLp.topMargin = AndroidHelpers.dp(activity, 2);
                 textCol.addView(subTv, subLp);
             }
 
-            LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(activity, 18), dp(activity, 18));
+            LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(activity, 18), AndroidHelpers.dp(activity, 18));
             LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (rtl) {
-                dotLp.leftMargin = dp(activity, 12);
+                dotLp.leftMargin = AndroidHelpers.dp(activity, 12);
                 row.addView(textCol, textLp);
                 row.addView(dot, dotLp);
             } else {
-                dotLp.rightMargin = dp(activity, 12);
+                dotLp.rightMargin = AndroidHelpers.dp(activity, 12);
                 row.addView(dot, dotLp);
                 row.addView(textCol, textLp);
             }
@@ -789,7 +788,7 @@ public final class GhostChatMenu {
                     GhostConfig.setChatOverride(dialogId, targetMode, chatTitle);
                     if (dialogRef[0] != null) dialogRef[0].dismiss();
                     if (onSaved != null) onSaved.run();
-                    showToast(Translator.get(Keys.GhostChatOverrideSaved));
+                    AndroidHelpers.showToast(null, Translator.get(Keys.GhostChatOverrideSaved));
                 } else {
                     refreshModes.run();
                 }
@@ -800,7 +799,7 @@ public final class GhostChatMenu {
 
         LinearLayout.LayoutParams cpLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cpLp.topMargin = dp(activity, 6);
+        cpLp.topMargin = AndroidHelpers.dp(activity, 6);
         root.addView(customPanel, cpLp);
         refreshModes.run();
 
@@ -829,7 +828,7 @@ public final class GhostChatMenu {
                         GhostConfig.setChatOverride(dialogId, selectedMode[0], chatTitle);
                     }
                     if (onSaved != null) onSaved.run();
-                    showToast(Translator.get(Keys.GhostChatOverrideSaved));
+                    AndroidHelpers.showToast(null, Translator.get(Keys.GhostChatOverrideSaved));
                 })
                 .setNegativeButton(Translator.get(Keys.Cancel), null);
 
@@ -842,7 +841,7 @@ public final class GhostChatMenu {
 
     private static void styleCapStatePill(Context ctx, UiDesign.Palette p, TextView pill, int state) {
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(ctx, 10));
+        bg.setCornerRadius(AndroidHelpers.dp(ctx, 10));
         if (state == GhostConfig.STATE_HIDE) {
             pill.setText(Translator.get(Keys.GhostStateHide));
             pill.setTextColor(0xFFFFFFFF);
@@ -864,28 +863,12 @@ public final class GhostChatMenu {
         bg.setShape(GradientDrawable.OVAL);
         if (selected) {
             bg.setColor(p.accentBlue);
-            bg.setStroke(dp(ctx, 2), p.accentBlue);
+            bg.setStroke(AndroidHelpers.dp(ctx, 2), p.accentBlue);
         } else {
             bg.setColor(0x00000000);
-            bg.setStroke(dp(ctx, 2), p.textSecondary);
+            bg.setStroke(AndroidHelpers.dp(ctx, 2), p.textSecondary);
         }
         v.setBackground(bg);
     }
 
-    private static int dp(Context ctx, float dp) {
-        return Math.round(dp * ctx.getResources().getDisplayMetrics().density);
-    }
-
-    private static void showToast(String message) {
-        if (message == null || message.isEmpty()) return;
-        AndroidUtilities.runOnUIThread(() -> {
-            try {
-                Context ctx = Utils.getCurrentActivity();
-                if (ctx == null) ctx = ApplicationLoaderHook.getApplicationContext();
-                if (ctx != null) {
-                    Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show();
-                }
-            } catch (Throwable ignored) {}
-        });
-    }
 }

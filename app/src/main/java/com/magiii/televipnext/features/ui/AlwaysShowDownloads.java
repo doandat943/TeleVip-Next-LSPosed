@@ -7,7 +7,6 @@ import android.view.View;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
@@ -23,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Keeps Telegram's native Downloads icon always visible in the DialogsActivity top bar without requiring a restart.
  */
@@ -61,7 +61,7 @@ public class AlwaysShowDownloads {
      * Re-applies the downloads icon visibility across all tracked DialogsActivity instances on the UI thread.
      */
     public static void refreshAll() {
-        AndroidUtilities.runOnUIThread(() -> {
+        MainThread.post(() -> {
             List<Object> snapshot;
             synchronized (ACTIVE_DIALOGS) {
                 snapshot = new ArrayList<>(ACTIVE_DIALOGS.keySet());

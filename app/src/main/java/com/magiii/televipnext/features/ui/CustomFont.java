@@ -4,8 +4,6 @@ import android.app.Application;
 import android.content.Context;
 import android.graphics.Paint;
 import android.graphics.Typeface;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextPaint;
 import android.widget.TextView;
 
@@ -29,6 +27,8 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * 4-layer Xposed-native Custom App Font engine across all 21 Telegram clients:
  * <ul>
@@ -104,7 +104,7 @@ public final class CustomFont {
             snapshotStockTypefaces();
             if (loadTypefacesFromState(app, state)) {
                 installFrameworkHooks();
-                new Handler(Looper.getMainLooper()).postDelayed(
+                MainThread.postDelayed(
                         () -> CustomFontConfig.markBootSucceeded(app), 3500L);
             } else {
                 CustomFontConfig.markBootSucceeded(app);
@@ -177,7 +177,7 @@ public final class CustomFont {
                     putStock(Typeface.DEFAULT_BOLD, CustomFontValidator.SLOT_BOLD);
                     putStock(Typeface.create(Typeface.DEFAULT, Typeface.BOLD), CustomFontValidator.SLOT_BOLD);
                     putStock(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD), CustomFontValidator.SLOT_BOLD);
-                    putStock(Typeface.create("sans-serif-medium", Typeface.NORMAL), CustomFontValidator.SLOT_BOLD);
+                    putStock(AndroidHelpers.mediumTypeface(), CustomFontValidator.SLOT_BOLD);
                     putStock(Typeface.create("sans-serif", Typeface.NORMAL), CustomFontValidator.SLOT_REGULAR);
                     putStock(Typeface.create(Typeface.DEFAULT, Typeface.ITALIC), CustomFontValidator.SLOT_ITALIC);
                     putStock(Typeface.create(Typeface.SANS_SERIF, Typeface.ITALIC), CustomFontValidator.SLOT_ITALIC);

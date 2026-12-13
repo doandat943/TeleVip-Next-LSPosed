@@ -1,8 +1,5 @@
 package com.magiii.televipnext.features.messages;
 
-import android.os.Handler;
-import android.os.Looper;
-
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.base.BaseMethodHook;
@@ -32,6 +29,7 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Two-layer Auto-Split Long Messages hook across all 21 Telegram clients:
  * <ol>
@@ -65,10 +63,6 @@ public final class AutoSplitHooks {
     private static final Map<String, PeerSendQueue> PEER_QUEUES = new ConcurrentHashMap<>();
 
     private static volatile boolean hasGetMaxMessageLengthMethod = true;
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     private static final class ClassicLengthPatch {
         final Object mcObj;
@@ -244,20 +238,20 @@ public final class AutoSplitHooks {
     private static void handleOutgoingParams(Object helperInstance, Object paramsObj) {
         if (!isPureTextEligible(paramsObj)) return;
 
-        String text = readMappedString(paramsObj, "SendMessageParams", "message");
+        String text = MappedReflect.getString(paramsObj, "SendMessageParams", "message");
         if (text == null || text.isEmpty()) return;
 
         AutoSplitConfig.State cfg = AutoSplitConfig.load();
         int effectiveLimit = cfg.maxChunkLength;
 
         // Paid-message safety: never split below 4096 if payStars > 0 (avoids extra Star charges!)
-        long payStars = readMappedLong(paramsObj, "SendMessageParams", "payStars");
+        long payStars = MappedReflect.getLong(paramsObj, "SendMessageParams", "payStars");
         if (payStars > 0L) {
             effectiveLimit = Math.max(effectiveLimit, TELEGRAM_HARD_LIMIT);
         }
         if (text.length() <= effectiveLimit) return;
 
-        Object rawEntitiesObj = readMappedObject(paramsObj, "SendMessageParams", "entities");
+        Object rawEntitiesObj = MappedReflect.getObject(paramsObj, "SendMessageParams", "entities");
         List<?> origEntities = (rawEntitiesObj instanceof List<?>) ? (List<?>) rawEntitiesObj : null;
         List<AutoSplitEngine.EntitySpan> spans = extractEntitySpans(origEntities);
 
@@ -266,11 +260,11 @@ public final class AutoSplitHooks {
 
         // Mutate chunk 0 in-place so the current sendMessage(params) call dispatches it immediately.
         AutoSplitEngine.Chunk first = chunks.get(0);
-        writeMappedObject(paramsObj, "SendMessageParams", "message", first.text);
-        writeMappedObject(paramsObj, "SendMessageParams", "entities", materializeEntities(origEntities, first.entities));
+        MappedReflect.setObject(paramsObj, "SendMessageParams", "message", first.text);
+        MappedReflect.setObject(paramsObj, "SendMessageParams", "entities", materializeEntities(origEntities, first.entities));
 
         // Build clones for chunks 1..N-1 BEFORE chunk 0 finishes mutating internal fields.
-        long peer = readMappedLong(paramsObj, "SendMessageParams", "peer");
+        long peer = MappedReflect.getLong(paramsObj, "SendMessageParams", "peer");
         int acc = MessagesStorage.resolveAccountFromController(helperInstance);
         if (acc < 0) acc = UserConfig.getSelectedAccount();
         String queueKey = acc + ":" + peer;
@@ -283,31 +277,31 @@ public final class AutoSplitHooks {
                 Logger.w("AutoSplitHooks: failed to clone SendMessageParams for chunk " + i);
                 break;
             }
-            writeMappedObject(clone, "SendMessageParams", "message", chunk.text);
-            writeMappedObject(clone, "SendMessageParams", "entities", materializeEntities(origEntities, chunk.entities));
+            MappedReflect.setObject(clone, "SendMessageParams", "message", chunk.text);
+            MappedReflect.setObject(clone, "SendMessageParams", "entities", materializeEntities(origEntities, chunk.entities));
 
             // Clone HashMap params to avoid concurrent mutation between chunks
-            Object origMap = readMappedObject(paramsObj, "SendMessageParams", "params");
+            Object origMap = MappedReflect.getObject(paramsObj, "SendMessageParams", "params");
             if (origMap instanceof Map<?, ?>) {
-                writeMappedObject(clone, "SendMessageParams", "params", new HashMap<>((Map<?, ?>) origMap));
+                MappedReflect.setObject(clone, "SendMessageParams", "params", new HashMap<>((Map<?, ?>) origMap));
             }
 
             // Always clear single-message visual/preview extras on follow-up chunks
-            writeMappedObject(clone, "SendMessageParams", "webPage", null);
-            writeMappedObject(clone, "SendMessageParams", "mediaWebPage", null);
-            writeMappedObject(clone, "SendMessageParams", "sendAnimationData", null);
-            writeMappedBoolean(clone, "SendMessageParams", "searchLinks", false);
-            writeMappedLong(clone, "SendMessageParams", "effect_id", 0L);
+            MappedReflect.setObject(clone, "SendMessageParams", "webPage", null);
+            MappedReflect.setObject(clone, "SendMessageParams", "mediaWebPage", null);
+            MappedReflect.setObject(clone, "SendMessageParams", "sendAnimationData", null);
+            MappedReflect.setBoolean(clone, "SendMessageParams", "searchLinks", false);
+            MappedReflect.setLong(clone, "SendMessageParams", "effect_id", 0L);
 
             // Keep replyToTopMsg intact for forum topics / discussion threads; clear replyToMsg if configured
             if (cfg.replyFirstChunkOnly) {
-                writeMappedObject(clone, "SendMessageParams", "replyToMsg", null);
-                writeMappedObject(clone, "SendMessageParams", "replyQuote", null);
-                writeMappedObject(clone, "SendMessageParams", "replyToStoryItem", null);
+                MappedReflect.setObject(clone, "SendMessageParams", "replyToMsg", null);
+                MappedReflect.setObject(clone, "SendMessageParams", "replyQuote", null);
+                MappedReflect.setObject(clone, "SendMessageParams", "replyToStoryItem", null);
             }
 
             if (cfg.silentFollowUpChunks) {
-                writeMappedBoolean(clone, "SendMessageParams", "notify", false);
+                MappedReflect.setBoolean(clone, "SendMessageParams", "notify", false);
             }
 
             followUps.add(new QueuedChunk(helperInstance, clone, cfg.chunkDelayMs));
@@ -319,14 +313,14 @@ public final class AutoSplitHooks {
     }
 
     private static boolean isPureTextEligible(Object paramsObj) {
-        if (readMappedObject(paramsObj, "SendMessageParams", "caption") != null) return false;
-        if (readMappedObject(paramsObj, "SendMessageParams", "document") != null) return false;
-        if (readMappedObject(paramsObj, "SendMessageParams", "photo") != null) return false;
-        if (readMappedObject(paramsObj, "SendMessageParams", "location") != null) return false;
-        if (readMappedObject(paramsObj, "SendMessageParams", "user") != null) return false;
-        if (readMappedObject(paramsObj, "SendMessageParams", "richMessage") != null) return false;
-        if (readMappedObject(paramsObj, "SendMessageParams", "retryMessageObject") != null) return false;
-        String path = readMappedString(paramsObj, "SendMessageParams", "path");
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "caption") != null) return false;
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "document") != null) return false;
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "photo") != null) return false;
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "location") != null) return false;
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "user") != null) return false;
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "richMessage") != null) return false;
+        if (MappedReflect.getObject(paramsObj, "SendMessageParams", "retryMessageObject") != null) return false;
+        String path = MappedReflect.getString(paramsObj, "SendMessageParams", "path");
         return path == null || path.isEmpty();
     }
 
@@ -336,8 +330,8 @@ public final class AutoSplitHooks {
         for (int i = 0; i < origEntities.size(); i++) {
             Object ent = origEntities.get(i);
             if (ent == null) continue;
-            int offset = readMappedInt(ent, "TLRPC$MessageEntity", "offset");
-            int length = readMappedInt(ent, "TLRPC$MessageEntity", "length");
+            int offset = MappedReflect.getInt(ent, "TLRPC$MessageEntity", "offset");
+            int length = MappedReflect.getInt(ent, "TLRPC$MessageEntity", "length");
             if (length <= 0 || offset < 0) continue;
             boolean customEmoji = isCustomEmojiEntity(ent);
             boolean atomic = customEmoji || !isSplittableFormattingEntity(ent);
@@ -356,8 +350,8 @@ public final class AutoSplitHooks {
             if (orig == null) continue;
             Object cloned = allocateAndShallowCopy(orig);
             if (cloned == null) continue;
-            writeMappedInt(cloned, "TLRPC$MessageEntity", "offset", se.offset);
-            writeMappedInt(cloned, "TLRPC$MessageEntity", "length", se.length);
+            MappedReflect.setInt(cloned, "TLRPC$MessageEntity", "offset", se.offset);
+            MappedReflect.setInt(cloned, "TLRPC$MessageEntity", "length", se.length);
             out.add(cloned);
         }
         return out.isEmpty() ? null : out;
@@ -393,7 +387,7 @@ public final class AutoSplitHooks {
         }
         if (startNow) {
             int firstDelay = Math.max(40, followUps.get(0).delayMs);
-            MainHandlerHolder.INSTANCE.postDelayed(() -> drainNextChunk(queueKey, queue), firstDelay);
+            MainThread.postDelayed(() -> drainNextChunk(queueKey, queue), firstDelay);
         }
     }
 
@@ -430,7 +424,7 @@ public final class AutoSplitHooks {
         }
 
         if (hasMore) {
-            MainHandlerHolder.INSTANCE.postDelayed(() -> drainNextChunk(queueKey, queue), followingDelay);
+            MainThread.postDelayed(() -> drainNextChunk(queueKey, queue), followingDelay);
         }
     }
 
@@ -476,35 +470,4 @@ public final class AutoSplitHooks {
     // Mapped reflection helpers
     // -------------------------------------------------------------------------
 
-    private static Object readMappedObject(Object obj, String classKey, String rawField) {
-        return MappedReflect.getObject(obj, classKey, rawField);
-    }
-
-    private static String readMappedString(Object obj, String classKey, String rawField) {
-        return MappedReflect.getString(obj, classKey, rawField);
-    }
-
-    private static int readMappedInt(Object obj, String classKey, String rawField) {
-        return MappedReflect.getInt(obj, classKey, rawField);
-    }
-
-    private static long readMappedLong(Object obj, String classKey, String rawField) {
-        return MappedReflect.getLong(obj, classKey, rawField);
-    }
-
-    private static void writeMappedObject(Object obj, String classKey, String rawField, Object val) {
-        MappedReflect.setObject(obj, classKey, rawField, val);
-    }
-
-    private static void writeMappedInt(Object obj, String classKey, String rawField, int val) {
-        MappedReflect.setInt(obj, classKey, rawField, val);
-    }
-
-    private static void writeMappedLong(Object obj, String classKey, String rawField, long val) {
-        MappedReflect.setLong(obj, classKey, rawField, val);
-    }
-
-    private static void writeMappedBoolean(Object obj, String classKey, String rawField, boolean val) {
-        MappedReflect.setBoolean(obj, classKey, rawField, val);
-    }
 }

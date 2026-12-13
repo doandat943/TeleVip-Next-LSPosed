@@ -4,8 +4,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
@@ -41,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Renders configurable 3-layer Peer Badges (Relationship, Intrinsic, and Supplemental) across
  * Telegram Users, Bots, Groups, Forums, Channels, and TeleVip local/context states via three
@@ -84,10 +83,6 @@ public final class PeerBadges {
 
     private static volatile Class<?> cachedAvatarDrawableClass;
 
-    private static final class UiMain {
-        static final Handler HANDLER = new Handler(Looper.getMainLooper());
-    }
-
     private static final class ProfileStripHost {
         WeakReference<PeerBadgeStripView> stripRef;
         int lastExtraPx;
@@ -111,7 +106,7 @@ public final class PeerBadges {
 
     public static void refreshLiveViews() {
         try {
-            UiMain.HANDLER.post(() -> {
+            MainThread.post(() -> {
                 List<Object> profiles;
                 synchronized (LIVE_PROFILES) {
                     profiles = new ArrayList<>(LIVE_PROFILES.keySet());

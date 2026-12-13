@@ -13,7 +13,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -54,6 +53,8 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Runtime hooks for Chat List &amp; Navigation UX enhancements:
  * <ul>
@@ -672,7 +673,7 @@ public final class ChatListUxHooks {
         }
         if (snapshot.isEmpty()) return;
         String updName = Obfuscate.getMethodName("DialogsActivity", "updateTabsMetadata");
-        AndroidUtilities.runOnUIThread(() -> {
+        MainThread.post(() -> {
             for (Object dialogs : snapshot) {
                 if (dialogs == null) continue;
                 try {
@@ -785,7 +786,7 @@ public final class ChatListUxHooks {
         Context ctx = root.getContext();
         if (ctx == null) return;
         UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        Typeface mediumTf = AndroidHelpers.mediumTypeface();
         int padH = UiSheetComponents.dp(ctx, 10);
         int padV = UiSheetComponents.dp(ctx, 8);
 
@@ -937,7 +938,7 @@ public final class ChatListUxHooks {
     private static void showQuickSideMenu(Activity activity) {
         try {
             UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.SideMenuTitle), 0.65f, 440);
             int pad = UiSheetComponents.dp(activity, 14);
@@ -992,7 +993,7 @@ public final class ChatListUxHooks {
     }
 
     public static void refreshLiveDialogsHeaderTitle() {
-        AndroidUtilities.runOnUIThread(() -> {
+        MainThread.post(() -> {
             List<Object> snapshot;
             synchronized (ACTIVE_MAIN_DIALOGS) {
                 snapshot = new ArrayList<>(ACTIVE_MAIN_DIALOGS.keySet());

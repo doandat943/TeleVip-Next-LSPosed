@@ -5,8 +5,6 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.View;
@@ -47,6 +45,8 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Chat &amp; Unread Catch-up Summarizer hooks:
  * <ul>
@@ -59,10 +59,6 @@ import java.util.concurrent.Executors;
  * </ul>
  */
 public final class AiChatCatchupHooks {
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "tv-ai-catchup");
@@ -84,7 +80,7 @@ public final class AiChatCatchupHooks {
 
     public static void openCatchupForChat(Object chatFrag, int account, long dialogId) {
         recordActiveChatFragment(chatFrag);
-        MainHandlerHolder.INSTANCE.post(() -> openCatchupSheet(Utils.getCurrentActivity(), chatFrag, account, dialogId, false));
+        MainThread.post(() -> openCatchupSheet(Utils.getCurrentActivity(), chatFrag, account, dialogId, false));
     }
 
     private AiChatCatchupHooks() {}
@@ -199,7 +195,7 @@ public final class AiChatCatchupHooks {
             ChatContextCollector.UnreadInfo unread = ChatContextCollector.queryUnreadInfo(account, dialogId);
             List<ChatContextCollector.SenderSummary> recentSenders =
                     ChatContextCollector.collectRecentSenders(account, dialogId, 200, 8);
-            MainHandlerHolder.INSTANCE.post(() -> {
+            MainThread.post(() -> {
                 Activity a = actRef.get();
                 if (a != null && !a.isFinishing()) {
                     showCatchupConfigSheet(a, chatRef.get(), account, dialogId, unread, recentSenders, preferUnread);
@@ -219,7 +215,7 @@ public final class AiChatCatchupHooks {
         if (activity == null || activity.isFinishing()) return;
 
         UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        Typeface mediumTf = AndroidHelpers.mediumTypeface();
         boolean rtl = Translator.isRtl();
 
         UiBottomSheet sheet = UiBottomSheet.create(
@@ -231,7 +227,7 @@ public final class AiChatCatchupHooks {
                 activity, p, mediumTf, Translator.get(Keys.AiCatchupScopeHeader),
                 Color.rgb(59, 130, 246), UiDesign.ICON_MESSAGES));
 
-        int padH = dp(activity, 16);
+        int padH = AndroidHelpers.dp(activity, 16);
 
         // Range selection: 0 = Unread, else 50 / 100 / 200 / 500
         boolean hasUnread = unread != null && unread.unreadCount > 0;
@@ -284,7 +280,7 @@ public final class AiChatCatchupHooks {
         rangeGroup.addView(customRangeChipRef[0]);
 
         LinearLayout.LayoutParams rgLp = UiSheetComponents.matchWrap();
-        rgLp.setMargins(padH, dp(activity, 4), padH, dp(activity, 12));
+        rgLp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 12));
         card.addView(rangeGroup, rgLp);
 
         final long[] selectedSenderId = {0L};
@@ -296,7 +292,7 @@ public final class AiChatCatchupHooks {
             senderLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             senderLbl.setTypeface(mediumTf);
             LinearLayout.LayoutParams sdlp = UiSheetComponents.matchWrap();
-            sdlp.setMargins(padH, dp(activity, 10), padH, dp(activity, 6));
+            sdlp.setMargins(padH, AndroidHelpers.dp(activity, 10), padH, AndroidHelpers.dp(activity, 6));
             card.addView(senderLbl, sdlp);
 
             WrapChipGroup senderGroup = new WrapChipGroup(activity, 8f, 8f, rtl);
@@ -329,7 +325,7 @@ public final class AiChatCatchupHooks {
                 senderGroup.addView(sc);
             }
             LinearLayout.LayoutParams sgLp = UiSheetComponents.matchWrap();
-            sgLp.setMargins(padH, 0, padH, dp(activity, 12));
+            sgLp.setMargins(padH, 0, padH, AndroidHelpers.dp(activity, 12));
             card.addView(senderGroup, sgLp);
         }
 
@@ -342,7 +338,7 @@ public final class AiChatCatchupHooks {
         styleLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         styleLbl.setTypeface(mediumTf);
         LinearLayout.LayoutParams sllp = UiSheetComponents.matchWrap();
-        sllp.setMargins(padH, dp(activity, 10), padH, dp(activity, 6));
+        sllp.setMargins(padH, AndroidHelpers.dp(activity, 10), padH, AndroidHelpers.dp(activity, 6));
         card.addView(styleLbl, sllp);
 
         final String[] selectedStyle = {ChatContextCollector.STYLE_BULLETS};
@@ -372,20 +368,20 @@ public final class AiChatCatchupHooks {
             styleGroup.addView(ch);
         }
         LinearLayout.LayoutParams stLp = UiSheetComponents.matchWrap();
-        stLp.setMargins(padH, 0, padH, dp(activity, 12));
+        stLp.setMargins(padH, 0, padH, AndroidHelpers.dp(activity, 12));
         card.addView(styleGroup, stLp);
 
         // Optional focus question
         EditText focusEt = UiSheetComponents.createInput(activity, p, rtl, Translator.get(Keys.AiCatchupFocusHint));
         LinearLayout.LayoutParams flp = UiSheetComponents.matchWrap();
-        flp.setMargins(padH, 0, padH, dp(activity, 14));
+        flp.setMargins(padH, 0, padH, AndroidHelpers.dp(activity, 14));
         card.addView(focusEt, flp);
 
         // Summarize CTA button
         TextView runBtn = UiSheetComponents.createActionButton(
                 activity, p, mediumTf, Translator.get(Keys.AiCatchupRun), UiSheetComponents.BUTTON_PRIMARY);
         LinearLayout.LayoutParams blp = UiSheetComponents.matchWrap();
-        blp.setMargins(padH, 0, padH, dp(activity, 16));
+        blp.setMargins(padH, 0, padH, AndroidHelpers.dp(activity, 16));
         runBtn.setOnClickListener(v -> {
             String focus = focusEt.getText() != null ? focusEt.getText().toString().trim() : "";
             int chosenRange = selectedRange[0];
@@ -419,7 +415,7 @@ public final class AiChatCatchupHooks {
                             account, dialogId, range, ChatContextCollector.DEFAULT_MAX_CHARS, filterSenderId);
 
             if (batch.entries.isEmpty() || TextUtils.isEmpty(batch.formattedTranscript)) {
-                MainHandlerHolder.INSTANCE.post(() -> {
+                MainThread.post(() -> {
                     Activity a = actRef.get();
                     if (a != null && !a.isFinishing()) {
                         Toast.makeText(a, Translator.get(Keys.AiCatchupNoMessages), Toast.LENGTH_SHORT).show();
@@ -436,7 +432,7 @@ public final class AiChatCatchupHooks {
             String chipLabel = String.format(Locale.US, Translator.get(Keys.AiContextChipMessages),
                     batch.entries.size(), estKTokens);
 
-            MainHandlerHolder.INSTANCE.post(() -> {
+            MainThread.post(() -> {
                 Activity a = actRef.get();
                 if (a == null || a.isFinishing()) return;
                 Object frag = chatRef.get();
@@ -469,7 +465,7 @@ public final class AiChatCatchupHooks {
         tv.setText(label);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         tv.setSingleLine(true);
-        tv.setPadding(dp(ctx, 12), dp(ctx, 6), dp(ctx, 12), dp(ctx, 6));
+        tv.setPadding(AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 6), AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 6));
         styleChoiceChip(ctx, p, mediumTf, tv, selected);
         UiDesign.attachPressScale(tv);
         return tv;
@@ -481,11 +477,8 @@ public final class AiChatCatchupHooks {
         tv.setTextColor(selected ? Color.WHITE : p.textPrimary);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(selected ? p.accentBlue : p.accentSoft);
-        bg.setCornerRadius(dp(ctx, 14));
+        bg.setCornerRadius(AndroidHelpers.dp(ctx, 14));
         tv.setBackground(bg);
     }
 
-    private static int dp(Context ctx, float dp) {
-        return UiSheetComponents.dp(ctx, dp);
-    }
 }

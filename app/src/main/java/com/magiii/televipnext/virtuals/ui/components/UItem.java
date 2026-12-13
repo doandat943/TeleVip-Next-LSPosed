@@ -1,8 +1,6 @@
 package com.magiii.televipnext.virtuals.ui.components;
 
 import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.utils.Utils;
-
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 public class UItem {
@@ -18,10 +16,20 @@ public class UItem {
     }
 
     public String getText(){
-        return Utils.getFieldAsString(ReflectHelper.getObjectField(uItem, Obfuscate.getFieldName("UItem", "text")));
+        return getFieldAsString(ReflectHelper.getObjectField(uItem, Obfuscate.getFieldName("UItem", "text")));
     }
 
     public String getSubtext(){
-        return Utils.getFieldAsString(ReflectHelper.getObjectField(uItem, Obfuscate.getFieldName("UItem", "subtext")));
+        return getFieldAsString(ReflectHelper.getObjectField(uItem, Obfuscate.getFieldName("UItem", "subtext")));
+    }
+
+    private static String getFieldAsString(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof CharSequence) {
+            return value.toString();
+        }
+        return String.valueOf(value);
     }
 }

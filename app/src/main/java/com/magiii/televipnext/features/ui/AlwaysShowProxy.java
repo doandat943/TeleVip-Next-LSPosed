@@ -11,7 +11,6 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
@@ -31,6 +30,7 @@ import java.util.WeakHashMap;
 import com.magiii.televipnext.xposed.XposedCompat;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
+import com.magiii.televipnext.utils.MainThread;
 public class AlwaysShowProxy {
 
     private static final int PROXY_MENU_ITEM_ID = -94301;
@@ -194,7 +194,7 @@ public class AlwaysShowProxy {
      * Re-applies the top-bar proxy icon visibility to all tracked DialogsActivity instances on the UI thread.
      */
     public static void refreshAll() {
-        AndroidUtilities.runOnUIThread(() -> {
+        MainThread.post(() -> {
             List<Object> snapshot;
             synchronized (ACTIVE_DIALOGS) {
                 snapshot = new ArrayList<>(ACTIVE_DIALOGS.keySet());

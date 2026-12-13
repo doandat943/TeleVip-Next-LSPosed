@@ -1,7 +1,5 @@
 package com.magiii.televipnext.features.filters;
 
-import android.os.Looper;
-
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -28,6 +26,7 @@ import java.util.Map;
 import java.util.TimeZone;
 import java.util.WeakHashMap;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Manages {@code ChatActivity} data-level feed pruning ({@code MODE_HIDE} shadow-snapshot swap),
  * live feed reconciliation, and {@code ChatActivityAdapter} synchronization for Message Filters.
@@ -68,7 +67,7 @@ final class MessageFilterFeedController {
         HMethod.hookMethod(didRec, new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
-                if (Looper.myLooper() != Looper.getMainLooper()) return;
+                if (!MainThread.isMainThread()) return;
                 Object chatActivity = param.thisObject;
                 if (chatActivity == null) return;
                 onBeforeDidReceivedNotification(chatActivity, extractNotificationArgs(param));
@@ -76,7 +75,7 @@ final class MessageFilterFeedController {
 
             @Override
             protected void afterMethod(MethodHookParam param) {
-                if (Looper.myLooper() != Looper.getMainLooper()) return;
+                if (!MainThread.isMainThread()) return;
                 Object chatActivity = param.thisObject;
                 if (chatActivity == null) return;
                 onAfterDidReceivedNotification(chatActivity, extractNotificationArgs(param));

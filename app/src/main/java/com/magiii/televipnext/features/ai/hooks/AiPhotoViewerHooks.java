@@ -7,8 +7,6 @@ import android.graphics.PorterDuff;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -54,6 +52,8 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Vision &amp; OCR integration across both chat message menus and full-screen {@code PhotoViewer}:
  * <ul>
@@ -69,10 +69,6 @@ public final class AiPhotoViewerHooks {
 
     private static final String AI_BUTTON_TAG = "televipnext_ai_vision_btn";
     private static final String AI_DIVIDER_TAG = "televip_ai_photo_divider";
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "tv-ai-vision");
@@ -193,7 +189,7 @@ public final class AiPhotoViewerHooks {
                 if (gap != null) {
                     gap.setTag(AI_DIVIDER_TAG);
                     verticalParent.addView(gap, new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, dp(galleryBtn.getContext(), 8)));
+                            ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(galleryBtn.getContext(), 8)));
                 }
             } else if (existingDivider != null) {
                 existingDivider.setVisibility(View.VISIBLE);
@@ -207,17 +203,17 @@ public final class AiPhotoViewerHooks {
             aiItem = buildPhotoViewerPill(galleryBtn.getContext());
             if (parent instanceof LinearLayout) {
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(galleryBtn.getContext(), 32));
+                        ViewGroup.LayoutParams.WRAP_CONTENT, AndroidHelpers.dp(galleryBtn.getContext(), 32));
                 lp.gravity = Gravity.CENTER_VERTICAL;
-                lp.leftMargin = dp(galleryBtn.getContext(), 6);
-                lp.rightMargin = dp(galleryBtn.getContext(), 6);
+                lp.leftMargin = AndroidHelpers.dp(galleryBtn.getContext(), 6);
+                lp.rightMargin = AndroidHelpers.dp(galleryBtn.getContext(), 6);
                 parent.addView(aiItem, lp);
             } else {
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(galleryBtn.getContext(), 32));
+                        ViewGroup.LayoutParams.WRAP_CONTENT, AndroidHelpers.dp(galleryBtn.getContext(), 32));
                 lp.gravity = Gravity.TOP | Gravity.END;
-                lp.topMargin = dp(galleryBtn.getContext(), 54);
-                lp.rightMargin = dp(galleryBtn.getContext(), 14);
+                lp.topMargin = AndroidHelpers.dp(galleryBtn.getContext(), 54);
+                lp.rightMargin = AndroidHelpers.dp(galleryBtn.getContext(), 14);
                 parent.addView(aiItem, lp);
             }
         }
@@ -264,7 +260,7 @@ public final class AiPhotoViewerHooks {
                     ? AiImagePreprocessor.encodeFileToBase64Jpeg(imageFile)
                     : null;
             if (payload == null || payload.base64 == null || payload.base64.isEmpty()) {
-                MainHandlerHolder.INSTANCE.post(() -> {
+                MainThread.post(() -> {
                     Activity a = actRef.get();
                     if (a != null && !a.isFinishing()) {
                         Toast.makeText(a, Translator.get(Keys.AiVisionReadFailed), Toast.LENGTH_SHORT).show();
@@ -302,7 +298,7 @@ public final class AiPhotoViewerHooks {
                     ? AiActionRegistry.wrapUntrustedData(caption) : "";
             String captionNote = !safeCaption.isEmpty() ? ("\nCaption:\n" + safeCaption) : "";
 
-            MainHandlerHolder.INSTANCE.post(() -> {
+            MainThread.post(() -> {
                 Activity a = actRef.get();
                 if (a == null || a.isFinishing()) return;
                 AiResponseSheet.LaunchSpec spec = AiResponseSheet.LaunchSpec.builder()
@@ -344,9 +340,9 @@ public final class AiPhotoViewerHooks {
                 ? sampleTv.getTypeface() : Typeface.DEFAULT;
 
         int padLeft = templateRow != null && templateRow.getPaddingLeft() > 0
-                ? templateRow.getPaddingLeft() : dp(ctx, 18);
+                ? templateRow.getPaddingLeft() : AndroidHelpers.dp(ctx, 18);
         int padRight = templateRow != null && templateRow.getPaddingRight() > 0
-                ? templateRow.getPaddingRight() : dp(ctx, 18);
+                ? templateRow.getPaddingRight() : AndroidHelpers.dp(ctx, 18);
         int rowHeight = resolveRowHeight(ctx, templateRow);
         boolean rtl = Translator.isRtl()
                 || (templateRow != null && templateRow.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
@@ -361,7 +357,7 @@ public final class AiPhotoViewerHooks {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(padLeft, 0, padRight, 0);
         row.setMinimumHeight(rowHeight);
-        row.setMinimumWidth(dp(ctx, 196));
+        row.setMinimumWidth(AndroidHelpers.dp(ctx, 196));
         row.setClickable(true);
         row.setFocusable(true);
         row.setBackground(UiDesign.createRowRipple(rippleColor));
@@ -370,7 +366,7 @@ public final class AiPhotoViewerHooks {
         iconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         Drawable iconDrawable = resolveNativeMenuIcon(ctx, textColor);
         iconView.setImageDrawable(iconDrawable);
-        int iconSize = dp(ctx, 24);
+        int iconSize = AndroidHelpers.dp(ctx, 24);
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(iconSize, iconSize);
 
         TextView labelTv = new TextView(ctx);
@@ -385,7 +381,7 @@ public final class AiPhotoViewerHooks {
         LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
 
-        int iconGap = dp(ctx, 18);
+        int iconGap = AndroidHelpers.dp(ctx, 18);
         if (rtl) {
             iconLp.leftMargin = iconGap;
             row.addView(labelTv, labelLp);
@@ -416,14 +412,14 @@ public final class AiPhotoViewerHooks {
     private static int resolveRowHeight(Context ctx, View templateRow) {
         if (templateRow != null) {
             ViewGroup.LayoutParams lp = templateRow.getLayoutParams();
-            if (lp != null && lp.height >= dp(ctx, 40)) {
+            if (lp != null && lp.height >= AndroidHelpers.dp(ctx, 40)) {
                 return lp.height;
             }
-            if (templateRow.getMinimumHeight() >= dp(ctx, 40)) {
+            if (templateRow.getMinimumHeight() >= AndroidHelpers.dp(ctx, 40)) {
                 return templateRow.getMinimumHeight();
             }
         }
-        return dp(ctx, 48);
+        return AndroidHelpers.dp(ctx, 48);
     }
 
     private static TextView findFirstTextView(View v) {
@@ -482,13 +478,13 @@ public final class AiPhotoViewerHooks {
         btn.setText("AI");
         btn.setTextColor(Color.WHITE);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        btn.setTypeface(AndroidHelpers.mediumBoldTypeface());
         btn.setGravity(Gravity.CENTER);
-        btn.setPadding(dp(ctx, 12), 0, dp(ctx, 12), 0);
+        btn.setPadding(AndroidHelpers.dp(ctx, 12), 0, AndroidHelpers.dp(ctx, 12), 0);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0xB81E293B);
-        bg.setCornerRadius(dp(ctx, 16));
-        bg.setStroke(Math.max(1, dp(ctx, 1)), 0x55FFFFFF);
+        bg.setCornerRadius(AndroidHelpers.dp(ctx, 16));
+        bg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, 1)), 0x55FFFFFF);
         btn.setBackground(bg);
         return btn;
     }
@@ -542,8 +538,4 @@ public final class AiPhotoViewerHooks {
         return null;
     }
 
-    private static int dp(Context ctx, float v) {
-        return Math.round(TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP, v, ctx.getResources().getDisplayMetrics()));
-    }
 }

@@ -1,10 +1,5 @@
 package com.magiii.televipnext.features.messages;
 
-import android.app.Activity;
-import android.os.Handler;
-import android.os.Looper;
-import android.widget.Toast;
-
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -37,6 +32,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Intercepts forwarding in {@code SendMessagesHelper} to bypass restricted-chat copy
  * restrictions when Removes Content-Saving is enabled and present the interactive
@@ -57,10 +54,6 @@ public class ForwardAsCopyHelper {
     private static final long RETRIGGER_DOWNLOAD_MS = 15_000L;
     private static final long DEFAULT_DOWNLOAD_TIMEOUT_MS = 90_000L;
     private static final long LARGE_DOWNLOAD_TIMEOUT_MS = 180_000L;
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     private static final ScheduledExecutorService DOWNLOAD_POLL_EXECUTOR =
             Executors.newSingleThreadScheduledExecutor(r -> {
@@ -816,7 +809,7 @@ public class ForwardAsCopyHelper {
             return;
         }
 
-        showToast(Translator.get(Keys.DownloadingMediaToForward));
+        AndroidHelpers.showToast(null, Translator.get(Keys.DownloadingMediaToForward));
         PendingForwardTask task = new PendingForwardTask(
                 smh, account, orderedBuckets, idx, peer, forwardFromMyName, hideCaption,
                 notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer, allowServerMediaRef, attrConfig);
@@ -903,7 +896,7 @@ public class ForwardAsCopyHelper {
                 headFailCount++;
                 if (!retriggered && state != 1) {
                     retriggered = true;
-                    MainHandlerHolder.INSTANCE.post(() -> ForwardAsCopySender.triggerDownloadsForBucket(head, account));
+                    MainThread.post(() -> ForwardAsCopySender.triggerDownloadsForBucket(head, account));
                     return;
                 }
                 if (state == 1 || headFailCount >= 2) {
@@ -928,7 +921,7 @@ public class ForwardAsCopyHelper {
                     long timeoutMs = ForwardAsCopySender.hasLargeMedia(head) ? LARGE_DOWNLOAD_TIMEOUT_MS : DEFAULT_DOWNLOAD_TIMEOUT_MS;
                     if (!retriggered && elapsed >= RETRIGGER_DOWNLOAD_MS) {
                         retriggered = true;
-                        MainHandlerHolder.INSTANCE.post(() -> ForwardAsCopySender.triggerDownloadsForBucket(head, account));
+                        MainThread.post(() -> ForwardAsCopySender.triggerDownloadsForBucket(head, account));
                     }
                     if (elapsed >= timeoutMs) {
                         dispatchReadyOnlyAndAdvance(head);
@@ -953,10 +946,10 @@ public class ForwardAsCopyHelper {
                 dispatchBucket(readyItems, true);
             }
             if (!unreadyItems.isEmpty()) {
-                MainHandlerHolder.INSTANCE.post(() -> {
+                MainThread.post(() -> {
                     if (!missingToastShown) {
                         missingToastShown = true;
-                        showToast(Translator.get(Keys.DownloadMediaForForwardFailed));
+                        AndroidHelpers.showToast(null, Translator.get(Keys.DownloadMediaForForwardFailed));
                     }
                 });
             }
@@ -964,16 +957,16 @@ public class ForwardAsCopyHelper {
         }
 
         private void dispatchBucket(List<Object> items, boolean allowFallbackPhotoSize) {
-            MainHandlerHolder.INSTANCE.post(() -> {
+            MainThread.post(() -> {
                 int r = ForwardAsCopySender.sendBucket(smh, account, items, peer, forwardFromMyName, hideCaption,
                         notify, scheduleDate, scheduleRepeat, replyToTopMsg, monoForumPeer,
                         allowServerMediaRef, allowFallbackPhotoSize, attrConfig);
                 if (r == RESULT_MISSING_MEDIA && !missingToastShown) {
                     missingToastShown = true;
-                    showToast(Translator.get(Keys.DownloadMediaForForwardFailed));
+                    AndroidHelpers.showToast(null, Translator.get(Keys.DownloadMediaForForwardFailed));
                 } else if (r == RESULT_SEND_FAILED && !failedToastShown) {
                     failedToastShown = true;
-                    showToast(Translator.get(Keys.ForwardRestrictedFailed));
+                    AndroidHelpers.showToast(null, Translator.get(Keys.ForwardRestrictedFailed));
                 }
             });
         }
@@ -998,19 +991,10 @@ public class ForwardAsCopyHelper {
 
     private static void notifyErrorToast(boolean missingMedia, boolean sendFailed) {
         if (missingMedia) {
-            showToast(Translator.get(Keys.DownloadMediaForForwardFailed));
+            AndroidHelpers.showToast(null, Translator.get(Keys.DownloadMediaForForwardFailed));
         } else if (sendFailed) {
-            showToast(Translator.get(Keys.ForwardRestrictedFailed));
+            AndroidHelpers.showToast(null, Translator.get(Keys.ForwardRestrictedFailed));
         }
-    }
-
-    private static void showToast(String msg) {
-        MainHandlerHolder.INSTANCE.post(() -> {
-            Activity act = Utils.getCurrentActivity();
-            if (act != null) {
-                Toast.makeText(act, msg, Toast.LENGTH_SHORT).show();
-            }
-        });
     }
 
     static Object getOwner(Object msgObj) {

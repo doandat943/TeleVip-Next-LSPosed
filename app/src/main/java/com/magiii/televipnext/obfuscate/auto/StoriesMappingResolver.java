@@ -239,7 +239,6 @@ final class StoriesMappingResolver {
         }
     }
 
-
     static void resolveStoriesController(MappingContext ctx, DexScanner scanner) {
         String storiesCtrlDesc = scanner.findClassByStrings(null, null, "StoriesController loadAllStoriesForDialog ");
         if (storiesCtrlDesc == null) return;

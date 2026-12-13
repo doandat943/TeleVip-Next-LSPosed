@@ -12,8 +12,6 @@ import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.widget.Toast;
@@ -56,6 +54,8 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Handles rate-limit-safe GitHub Release checking, silent background APK pre-downloading,
  * SHA-256 & package verification, and 1-tap Liquid Glass notification banners.
@@ -123,8 +123,6 @@ public final class UpdateManager {
     private static final long RESUME_DEBOUNCE_MS = 20_000L;
     private static final long TELEVIPNEXT_OPEN_DEBOUNCE_MS = 15_000L;
     private static final long MIN_APK_BYTES = 100L * 1024L;
-
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
     private static final CopyOnWriteArrayList<WeakReference<Listener>> LISTENERS = new CopyOnWriteArrayList<>();
 
@@ -205,7 +203,7 @@ public final class UpdateManager {
                     public void onReceive(Context ctx, Intent intent) {
                         if (intent == null || intent.getData() == null) return;
                         if (!MODULE_PACKAGE.equals(intent.getData().getSchemeSpecificPart())) return;
-                        MAIN.post(() -> {
+                        MainThread.post(() -> {
                             Activity fg = resolveForegroundActivity(null);
                             if (checkPendingRestart(fg != null ? fg : ctx)) {
                                 Activity cur = fg != null ? fg : resolveForegroundActivity(null);
@@ -338,7 +336,7 @@ public final class UpdateManager {
     }
 
     public static void onCheckRowClicked(Context context) {
-        Activity act = resolveActivity(context);
+        Activity act = AndroidHelpers.resolveActivityOrCurrent(context);
         if (act == null) return;
 
         if (checkPendingRestart(act) || currentState == State.INSTALLED_NEEDS_RESTART) {
@@ -450,7 +448,7 @@ public final class UpdateManager {
                         updateState(State.ERROR, latestRelease);
                     }
                     if (manual) {
-                        MAIN.post(() -> {
+                        MainThread.post(() -> {
                             Activity act = resolveForegroundActivity(actRef.get());
                             if (act != null) {
                                 Toast.makeText(act, Translator.get(Keys.UpdateCheckFailed), Toast.LENGTH_SHORT).show();
@@ -468,7 +466,7 @@ public final class UpdateManager {
                     readyApkAuthority = null;
                     updateState(State.UP_TO_DATE, release);
                     if (manual) {
-                        MAIN.post(() -> {
+                        MainThread.post(() -> {
                             Activity act = resolveForegroundActivity(actRef.get());
                             if (act != null) {
                                 Toast.makeText(act, Translator.get(Keys.UpdateUpToDate), Toast.LENGTH_SHORT).show();
@@ -516,7 +514,7 @@ public final class UpdateManager {
                     updateState(State.READY_TO_INSTALL, release);
                 }
 
-                MAIN.post(() -> {
+                MainThread.post(() -> {
                     Activity fg = resolveForegroundActivity(actRef.get());
                     if (fg == null) return;
                     if (checkPendingRestart(fg)) {
@@ -538,7 +536,7 @@ public final class UpdateManager {
                     updateState(State.ERROR, latestRelease);
                 }
                 if (manual) {
-                    MAIN.post(() -> {
+                    MainThread.post(() -> {
                         Activity fg = resolveForegroundActivity(actRef.get());
                         if (fg != null) {
                             Toast.makeText(fg, Translator.get(Keys.UpdateCheckFailed), Toast.LENGTH_SHORT).show();
@@ -861,7 +859,7 @@ public final class UpdateManager {
         readyApkAuthority = null;
         updateState(State.INSTALLED_NEEDS_RESTART, latestRelease);
         if (showBannerNow) {
-            MAIN.post(() -> {
+            MainThread.post(() -> {
                 Activity fg = resolveForegroundActivity(null);
                 if (fg != null) {
                     showRestartBanner(fg);
@@ -947,7 +945,7 @@ public final class UpdateManager {
 
     private static void updateState(State newState, ReleaseInfo info) {
         currentState = newState;
-        MAIN.post(() -> {
+        MainThread.post(() -> {
             for (WeakReference<Listener> ref : LISTENERS) {
                 Listener l = ref.get();
                 if (l == null) {
@@ -961,10 +959,6 @@ public final class UpdateManager {
                 }
             }
         });
-    }
-
-    private static Activity resolveActivity(Context ctx) {
-        return ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
     }
 
     private static Activity resolveForegroundActivity(Activity fallback) {

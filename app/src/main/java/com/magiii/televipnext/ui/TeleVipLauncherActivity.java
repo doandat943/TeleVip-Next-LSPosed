@@ -9,7 +9,6 @@ import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Insets;
-import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -37,6 +36,7 @@ import com.magiii.televipnext.language.Translator;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Standalone module launcher &amp; Safe Mode recovery dashboard.
  * Allows opening TeleVip Next settings directly inside any installed Telegram client or
@@ -84,7 +84,7 @@ public class TeleVipLauncherActivity extends Activity {
         sectionLabel.setText(Translator.get(Keys.LauncherInstalledClients));
         sectionLabel.setTextColor(colorAccent);
         sectionLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        sectionLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        sectionLabel.setTypeface(AndroidHelpers.mediumTypeface());
         sectionLabel.setPadding(dp(4), 0, dp(4), dp(8));
         content.addView(sectionLabel);
 
@@ -212,7 +212,7 @@ public class TeleVipLauncherActivity extends Activity {
         nameTv.setText("TeleVip Next");
         nameTv.setTextColor(colorTextPrimary);
         nameTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f);
-        nameTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        nameTv.setTypeface(AndroidHelpers.mediumBoldTypeface());
         nameBadgeRow.addView(nameTv);
 
         TextView verPill = new TextView(this);
@@ -220,7 +220,7 @@ public class TeleVipLauncherActivity extends Activity {
         verPill.setText(verText);
         verPill.setTextColor(colorAccent);
         verPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        verPill.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        verPill.setTypeface(AndroidHelpers.mediumBoldTypeface());
         verPill.setPadding(dp(8), dp(3), dp(8), dp(3));
         verPill.setBackground(createPillDrawable(colorAccentSoft, 0, dp(8)));
         LinearLayout.LayoutParams verLp = new LinearLayout.LayoutParams(
@@ -309,7 +309,7 @@ public class TeleVipLauncherActivity extends Activity {
         titleTv.setText(title);
         titleTv.setTextColor(colorTextPrimary);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
-        titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleTv.setTypeface(AndroidHelpers.mediumTypeface());
         titleTv.setSingleLine(true);
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
         infoCol.addView(titleTv);
@@ -372,7 +372,7 @@ public class TeleVipLauncherActivity extends Activity {
         titleTv.setText(Translator.get(Keys.LauncherNoClientsTitle));
         titleTv.setTextColor(colorTextPrimary);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-        titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleTv.setTypeface(AndroidHelpers.mediumTypeface());
         card.addView(titleTv);
 
         TextView descTv = new TextView(this);
@@ -400,7 +400,7 @@ public class TeleVipLauncherActivity extends Activity {
         titleTv.setText(Translator.get(Keys.LauncherShowIconTitle));
         titleTv.setTextColor(colorTextPrimary);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleTv.setTypeface(AndroidHelpers.mediumTypeface());
         textCol.addView(titleTv);
 
         TextView descTv = new TextView(this);
@@ -486,7 +486,7 @@ public class TeleVipLauncherActivity extends Activity {
         btn.setText(label);
         btn.setTextColor(textColor);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        btn.setTypeface(AndroidHelpers.mediumTypeface());
         btn.setGravity(Gravity.CENTER);
         btn.setSingleLine(true);
         btn.setEllipsize(TextUtils.TruncateAt.END);
@@ -525,6 +525,6 @@ public class TeleVipLauncherActivity extends Activity {
     }
 
     private int dp(float v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
+        return AndroidHelpers.dp(this, v);
     }
 }

@@ -10,8 +10,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
-import android.os.Handler;
-import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -52,6 +50,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Runtime hooks for Clean Tracking Links &amp; Safe Link Preview across all 21 Telegram clients:
  * <ul>
@@ -81,10 +81,6 @@ public final class CleanLinksHooks {
         t.setDaemon(true);
         return t;
     });
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     private interface UrlAction {
         void open(String targetUrl);
@@ -143,7 +139,7 @@ public final class CleanLinksHooks {
                         }
 
                         if (cfg.safeLinkPreview && ShortLinkResolver.isShortLink(urlStr)) {
-                            Activity act = resolveActivity((Context) param.args[0]);
+                            Activity act = AndroidHelpers.resolveActivityOrCurrent((Context) param.args[0]);
                             if (act != null) {
                                 final Object[] savedArgs = param.args.clone();
                                 final Member targetMember = param.method;
@@ -247,7 +243,7 @@ public final class CleanLinksHooks {
             if (consumeApprovedUrl(urlStr)) return;
 
             if (cfg.safeLinkPreview && ShortLinkResolver.isShortLink(urlStr)) {
-                Activity act = resolveActivity(ctx);
+                Activity act = AndroidHelpers.resolveActivityOrCurrent(ctx);
                 if (act != null) {
                     final Object[] savedArgs = param.args.clone();
                     final Member targetMember = param.method;
@@ -303,11 +299,11 @@ public final class CleanLinksHooks {
             LinearLayout box = new LinearLayout(activity);
             box.setOrientation(LinearLayout.HORIZONTAL);
             box.setGravity(Gravity.CENTER_VERTICAL);
-            box.setPadding(dp(activity, 4), dp(activity, 8), dp(activity, 4), dp(activity, 8));
+            box.setPadding(AndroidHelpers.dp(activity, 4), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 4), AndroidHelpers.dp(activity, 8));
 
             ProgressBar pb = new ProgressBar(activity);
-            LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(dp(activity, 26), dp(activity, 26));
-            pbLp.rightMargin = dp(activity, 14);
+            LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(activity, 26), AndroidHelpers.dp(activity, 26));
+            pbLp.rightMargin = AndroidHelpers.dp(activity, 14);
             box.addView(pb, pbLp);
 
             TextView tv = new TextView(activity);
@@ -327,15 +323,15 @@ public final class CleanLinksHooks {
             }
         };
 
-        if (Looper.myLooper() == Looper.getMainLooper()) {
+        if (MainThread.isMainThread()) {
             showLoading.run();
         } else {
-            MainHandlerHolder.INSTANCE.post(showLoading);
+            MainThread.post(showLoading);
         }
 
         RESOLVE_EXECUTOR.execute(() -> {
             ShortLinkResolver.ResolveResult res = ShortLinkResolver.resolve(shortUrl, cleanTrackers, cancelled);
-            MainHandlerHolder.INSTANCE.post(() -> {
+            MainThread.post(() -> {
                 if (loadingRef[0] != null) {
                     try {
                         loadingRef[0].dismiss();
@@ -354,7 +350,7 @@ public final class CleanLinksHooks {
         boolean light = Theme.isLight();
         boolean rtl = Translator.isRtl();
         UiDesign.Palette p = UiDesign.Palette.of(light);
-        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        Typeface mediumTf = AndroidHelpers.mediumTypeface();
 
         String targetUrl = res.cleanedFinalUrl != null && !res.cleanedFinalUrl.isEmpty()
                 ? res.cleanedFinalUrl
@@ -381,17 +377,17 @@ public final class CleanLinksHooks {
         fromUrl.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams fromLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        fromLp.bottomMargin = dp(activity, 10);
+        fromLp.bottomMargin = AndroidHelpers.dp(activity, 10);
         body.addView(fromUrl, fromLp);
 
         // Destination card
         LinearLayout destCard = new LinearLayout(activity);
         destCard.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable destBg = new GradientDrawable();
-        destBg.setCornerRadius(dp(activity, 12));
+        destBg.setCornerRadius(AndroidHelpers.dp(activity, 12));
         destBg.setColor(p.accentSoft);
         destCard.setBackground(destBg);
-        destCard.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
+        destCard.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10));
 
         TextView destLabel = new TextView(activity);
         destLabel.setText(Translator.get(Keys.SafeLinkPreviewDestination));
@@ -410,7 +406,7 @@ public final class CleanLinksHooks {
         destUrlTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams duLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        duLp.topMargin = dp(activity, 4);
+        duLp.topMargin = AndroidHelpers.dp(activity, 4);
         destCard.addView(destUrlTv, duLp);
 
         body.addView(destCard, new LinearLayout.LayoutParams(
@@ -435,7 +431,7 @@ public final class CleanLinksHooks {
             metaTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            mLp.topMargin = dp(activity, 8);
+            mLp.topMargin = AndroidHelpers.dp(activity, 8);
             body.addView(metaTv, mLp);
         }
 
@@ -459,13 +455,13 @@ public final class CleanLinksHooks {
             warnTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             warnTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             GradientDrawable warnBg = new GradientDrawable();
-            warnBg.setCornerRadius(dp(activity, 10));
+            warnBg.setCornerRadius(AndroidHelpers.dp(activity, 10));
             warnBg.setColor(Color.argb(26, 229, 72, 77));
             warnTv.setBackground(warnBg);
-            warnTv.setPadding(dp(activity, 10), dp(activity, 8), dp(activity, 10), dp(activity, 8));
+            warnTv.setPadding(AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 8));
             LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            wLp.topMargin = dp(activity, 8);
+            wLp.topMargin = AndroidHelpers.dp(activity, 8);
             body.addView(warnTv, wLp);
         }
 
@@ -480,7 +476,7 @@ public final class CleanLinksHooks {
                 .setScrollableView(scroll)
                 .setNegativeButton(Translator.get(Keys.Cancel), null)
                 .setNeutralButton(Translator.get(Keys.SafeLinkPreviewCopy), () -> {
-                    copyToClipboard(activity, targetUrl);
+                    AndroidHelpers.copyToClipboard(activity, targetUrl);
                     Toast.makeText(activity, Translator.get(Keys.SafeLinkPreviewCopied), Toast.LENGTH_SHORT).show();
                 });
 
@@ -509,26 +505,26 @@ public final class CleanLinksHooks {
     }
 
     private static void cleanOutgoingSendParams(Object paramsObj, CleanLinksConfig.State cfg) {
-        Object rawEntitiesObj = readMappedObject(paramsObj, "SendMessageParams", "entities");
+        Object rawEntitiesObj = MappedReflect.getObject(paramsObj, "SendMessageParams", "entities");
         List<?> entities = (rawEntitiesObj instanceof List<?>) ? (List<?>) rawEntitiesObj : null;
 
         if (cfg.cleanOutgoingSend) {
             // 1. Clean text message (or caption when message is empty) and remap entity offsets
-            String message = readMappedString(paramsObj, "SendMessageParams", "message");
-            String caption = readMappedString(paramsObj, "SendMessageParams", "caption");
+            String message = MappedReflect.getString(paramsObj, "SendMessageParams", "message");
+            String caption = MappedReflect.getString(paramsObj, "SendMessageParams", "caption");
 
             if (message != null && !message.isEmpty()) {
                 List<UrlCleaner.EntityRange> ranges = extractEntityRanges(entities);
                 UrlCleaner.TextCleanResult res = UrlCleaner.cleanTextAndRemapEntities(message, ranges);
                 if (res.changed) {
-                    writeMappedObject(paramsObj, "SendMessageParams", "message", res.text);
+                    MappedReflect.setObject(paramsObj, "SendMessageParams", "message", res.text);
                     applyRemappedRanges(entities, ranges);
                 }
             } else if (caption != null && !caption.isEmpty()) {
                 List<UrlCleaner.EntityRange> ranges = extractEntityRanges(entities);
                 UrlCleaner.TextCleanResult res = UrlCleaner.cleanTextAndRemapEntities(caption, ranges);
                 if (res.changed) {
-                    writeMappedObject(paramsObj, "SendMessageParams", "caption", res.text);
+                    MappedReflect.setObject(paramsObj, "SendMessageParams", "caption", res.text);
                     applyRemappedRanges(entities, ranges);
                 }
             }
@@ -538,24 +534,24 @@ public final class CleanLinksHooks {
                 for (Object ent : entities) {
                     if (ent == null) continue;
                     if (ClassLoad.isTlInstance(ent, ClassNames.TLRPC_TL_MESSAGE_ENTITY_TEXT_URL, "TL_messageEntityTextUrl")) {
-                        String entUrl = readMappedString(ent, "TLRPC$MessageEntity", "url");
+                        String entUrl = MappedReflect.getString(ent, "TLRPC$MessageEntity", "url");
                         if (entUrl != null && !entUrl.isEmpty()) {
                             String cleaned = UrlCleaner.cleanUrlDetailed(entUrl, cfg.unwrapRedirects).url;
                             if (cleaned != null && !cleaned.equals(entUrl)) {
-                                writeMappedObject(ent, "TLRPC$MessageEntity", "url", cleaned);
+                                MappedReflect.setObject(ent, "TLRPC$MessageEntity", "url", cleaned);
                             }
                         }
                     }
                 }
             }
             // 3. Clean attached WebPage preview URL so Telegram generates a clean link preview
-            Object webPage = readMappedObject(paramsObj, "SendMessageParams", "webPage");
+            Object webPage = MappedReflect.getObject(paramsObj, "SendMessageParams", "webPage");
             if (webPage != null) {
-                String wpUrl = readMappedString(webPage, "TLRPC$WebPage", "url");
+                String wpUrl = MappedReflect.getString(webPage, "TLRPC$WebPage", "url");
                 if (wpUrl != null && !wpUrl.isEmpty()) {
                     String cleaned = UrlCleaner.cleanUrlDetailed(wpUrl, cfg.unwrapRedirects).url;
                     if (cleaned != null && !cleaned.equals(wpUrl)) {
-                        writeMappedObject(webPage, "TLRPC$WebPage", "url", cleaned);
+                        MappedReflect.setObject(webPage, "TLRPC$WebPage", "url", cleaned);
                     }
                 }
             }
@@ -568,16 +564,16 @@ public final class CleanLinksHooks {
                 List<LinkPreviewFixer.Rule> rules = LinkPreviewFixer.parseRules(cfg.linkPreviewRules);
                 if (!rules.isEmpty()) {
                     for (String fieldKey : new String[]{"message", "caption"}) {
-                        String curText = readMappedString(paramsObj, "SendMessageParams", fieldKey);
+                        String curText = MappedReflect.getString(paramsObj, "SendMessageParams", fieldKey);
                         if (curText == null || curText.isEmpty()) continue;
                         List<?> ents = null;
-                        Object rawEnts = readMappedObject(paramsObj, "SendMessageParams", "entities");
+                        Object rawEnts = MappedReflect.getObject(paramsObj, "SendMessageParams", "entities");
                         if (rawEnts instanceof List) ents = (List<?>) rawEnts;
                         List<UrlCleaner.EntityRange> ranges = extractEntityRanges(ents);
                         UrlCleaner.TextCleanResult fixed =
                                 LinkPreviewFixer.rewriteTextAndRemapEntities(curText, ranges, rules);
                         if (fixed.changed) {
-                            writeMappedObject(paramsObj, "SendMessageParams", fieldKey, fixed.text);
+                            MappedReflect.setObject(paramsObj, "SendMessageParams", fieldKey, fixed.text);
                             applyRemappedRanges(ents, ranges);
                         }
                     }
@@ -725,8 +721,8 @@ public final class CleanLinksHooks {
         for (int i = 0; i < entities.size(); i++) {
             Object ent = entities.get(i);
             if (ent == null) continue;
-            int offset = readMappedInt(ent, "TLRPC$MessageEntity", "offset");
-            int length = readMappedInt(ent, "TLRPC$MessageEntity", "length");
+            int offset = MappedReflect.getInt(ent, "TLRPC$MessageEntity", "offset");
+            int length = MappedReflect.getInt(ent, "TLRPC$MessageEntity", "length");
             boolean isCode = ClassLoad.isTlInstance(ent, ClassNames.TLRPC_TL_MESSAGE_ENTITY_CODE, "TL_messageEntityCode")
                     || ClassLoad.isTlInstance(ent, ClassNames.TLRPC_TL_MESSAGE_ENTITY_PRE, "TL_messageEntityPre");
             out.add(new UrlCleaner.EntityRange(i, offset, length, isCode));
@@ -740,8 +736,8 @@ public final class CleanLinksHooks {
             if (r.index < 0 || r.index >= entities.size()) continue;
             Object ent = entities.get(r.index);
             if (ent == null) continue;
-            writeMappedInt(ent, "TLRPC$MessageEntity", "offset", r.offset);
-            writeMappedInt(ent, "TLRPC$MessageEntity", "length", r.length);
+            MappedReflect.setInt(ent, "TLRPC$MessageEntity", "offset", r.offset);
+            MappedReflect.setInt(ent, "TLRPC$MessageEntity", "length", r.length);
         }
     }
 
@@ -829,46 +825,4 @@ public final class CleanLinksHooks {
         }
     }
 
-    private static Activity resolveActivity(Context ctx) {
-        if (ctx instanceof Activity) {
-            Activity a = (Activity) ctx;
-            if (!a.isFinishing() && !a.isDestroyed()) return a;
-        }
-        Activity cur = Utils.getCurrentActivity();
-        if (cur != null && !cur.isFinishing() && !cur.isDestroyed()) return cur;
-        return null;
-    }
-
-    private static void copyToClipboard(Context ctx, String text) {
-        try {
-            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("url", text));
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    private static int dp(Context ctx, float dp) {
-        return Math.round(dp * ctx.getResources().getDisplayMetrics().density);
-    }
-
-    private static Object readMappedObject(Object obj, String classKey, String rawField) {
-        return MappedReflect.getObject(obj, classKey, rawField);
-    }
-
-    private static String readMappedString(Object obj, String classKey, String rawField) {
-        return MappedReflect.getString(obj, classKey, rawField);
-    }
-
-    private static int readMappedInt(Object obj, String classKey, String rawField) {
-        return MappedReflect.getInt(obj, classKey, rawField);
-    }
-
-    private static void writeMappedObject(Object obj, String classKey, String rawField, Object val) {
-        MappedReflect.setObject(obj, classKey, rawField, val);
-    }
-
-    private static void writeMappedInt(Object obj, String classKey, String rawField, int val) {
-        MappedReflect.setInt(obj, classKey, rawField, val);
-    }
 }

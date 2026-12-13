@@ -22,6 +22,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.NativeFeatureTarget;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.utils.MainThread;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 import com.magiii.televipnext.virtuals.messenger.LocaleController;
@@ -41,6 +42,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * 3-tier universal settings row locator (direct adapter position, synchronous RecyclerView scan,
  * generic ScrollView scan) and highlight pulse animation for {@link NativeFeatureNavigator}.
@@ -141,7 +143,7 @@ final class NativeFeatureRowLocator {
                     }
                     if (matched != null) {
                         int delta = matched.getTop() - desiredTop;
-                        if (Math.abs(delta) > NativeFeatureNavigator.dp(rv.getContext(), 8)) {
+                        if (Math.abs(delta) > AndroidHelpers.dp(rv.getContext(), 8)) {
                             rv.scrollBy(0, delta);
                         }
                         scheduleHighlightPulse(activity, rv, matched, expectedLabels, navStartMs);
@@ -225,7 +227,7 @@ final class NativeFeatureRowLocator {
             int totalScrolled = 0;
 
             if (matched == null) {
-                int step = Math.max(NativeFeatureNavigator.dp(rv.getContext(), 180), (int) (rv.getHeight() * 0.78f));
+                int step = Math.max(AndroidHelpers.dp(rv.getContext(), 180), (int) (rv.getHeight() * 0.78f));
                 for (int i = 0; i < MAX_SCAN_STEPS; i++) {
                     if (!rv.canScrollVertically(1)) break;
                     rv.scrollBy(0, step);
@@ -238,7 +240,7 @@ final class NativeFeatureRowLocator {
             if (matched != null) {
                 int desiredTop = (int) (rv.getHeight() * 0.32f);
                 int delta = matched.getTop() - desiredTop;
-                if (Math.abs(delta) > NativeFeatureNavigator.dp(rv.getContext(), 8)) {
+                if (Math.abs(delta) > AndroidHelpers.dp(rv.getContext(), 8)) {
                     rv.scrollBy(0, delta);
                 }
                 scheduleHighlightPulse(activity, rv, matched, expectedLabels, navStartMs);
@@ -319,7 +321,7 @@ final class NativeFeatureRowLocator {
         long elapsed = SystemClock.uptimeMillis() - navStartMs;
         long delay = Math.max(120L, HIGHLIGHT_SETTLE_MS - elapsed);
 
-        NativeFeatureNavigator.MAIN_HANDLER.postDelayed(() -> {
+        MainThread.postDelayed(() -> {
             try {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
                 View targetView = initialTarget;
@@ -348,7 +350,7 @@ final class NativeFeatureRowLocator {
 
         final GradientDrawable highlight = new GradientDrawable();
         highlight.setColor(Color.argb(0, r, g, b));
-        highlight.setCornerRadius(NativeFeatureNavigator.dp(targetView.getContext(), 6));
+        highlight.setCornerRadius(AndroidHelpers.dp(targetView.getContext(), 6));
         highlight.setBounds(0, 0, targetView.getWidth(), targetView.getHeight());
         targetView.getOverlay().add(highlight);
 

@@ -1,13 +1,8 @@
 package com.magiii.televipnext.features.messages;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.TypedValue;
@@ -44,6 +39,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Inspects any Telegram message to present structured metadata (IDs, timestamps, file name,
  * MIME type, media resolution, duration, calculated average bitrate, size) and a sanitized
@@ -250,7 +246,7 @@ public final class MessageInspector {
         if (activity == null || activity.isFinishing() || rawMsgObj == null) return;
         try {
             UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
 
             Details d = extractDetails(account, rawMsgObj, dialogId);
@@ -262,9 +258,6 @@ public final class MessageInspector {
                     activity, p, mediumTf, Translator.get(Keys.MsgMenuDetailsTitle), 0.88f, 660)
                     .setFixedHeight(true);
             sheet.enableKeyboardInsets();
-            Handler mainHandler = new Handler(Looper.getMainLooper());
-            Runnable[] hideToastHolder = new Runnable[1];
-            TextView toastView = sheet.attachToastOverlay();
             LinearLayout content = sheet.content;
             int pad = UiSheetComponents.dp(activity, 14);
 
@@ -371,8 +364,11 @@ public final class MessageInspector {
                     Translator.get(Keys.MsgMenuDetailsCopySummary),
                     UiSheetComponents.BUTTON_SECONDARY);
             copyDetailsBtn.setMinimumHeight(UiSheetComponents.dp(activity, 42));
-            copyDetailsBtn.setOnClickListener(v -> copyText(
-                    activity, summaryText, toastView, mainHandler, hideToastHolder));
+            copyDetailsBtn.setOnClickListener(v -> {
+                if (AndroidHelpers.copyToClipboard(activity, "details", summaryText)) {
+                    sheet.showToast(Translator.get(Keys.Copied, "JSON"));
+                }
+            });
 
             TextView copyJsonBtn = UiSheetComponents.createActionButton(
                     activity, p, mediumTf,
@@ -380,8 +376,11 @@ public final class MessageInspector {
                     UiSheetComponents.BUTTON_PRIMARY);
             copyJsonBtn.setTextColor(p.tokens.onAccentText);
             copyJsonBtn.setMinimumHeight(UiSheetComponents.dp(activity, 42));
-            copyJsonBtn.setOnClickListener(v -> copyText(
-                    activity, fullJson[0], toastView, mainHandler, hideToastHolder));
+            copyJsonBtn.setOnClickListener(v -> {
+                if (AndroidHelpers.copyToClipboard(activity, "details", fullJson[0])) {
+                    sheet.showToast(Translator.get(Keys.Copied, "JSON"));
+                }
+            });
 
             LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             lp1.setMarginEnd(UiSheetComponents.dp(activity, 8));
@@ -391,28 +390,10 @@ public final class MessageInspector {
             jsonCard.addView(jsonTv, UiSheetComponents.matchWrap());
 
             content.addView(jsonCard, UiSheetComponents.topMarginLp(activity, 12));
-            sheet.dialog.setOnDismissListener(dlg -> {
-                if (hideToastHolder[0] != null) {
-                    mainHandler.removeCallbacks(hideToastHolder[0]);
-                    hideToastHolder[0] = null;
-                }
-            });
             sheet.present(p.light);
         } catch (Throwable t) {
             Logger.e(t);
         }
-    }
-
-    private static void copyText(
-            Context ctx, String text, TextView toastView, Handler mainHandler, Runnable[] hideToastHolder) {
-        try {
-            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("details", text));
-                UiBottomSheet.showToast(
-                        toastView, mainHandler, hideToastHolder, Translator.get(Keys.Copied, "JSON"));
-            }
-        } catch (Throwable ignored) {}
     }
 
     private static String safeStr(String s) {

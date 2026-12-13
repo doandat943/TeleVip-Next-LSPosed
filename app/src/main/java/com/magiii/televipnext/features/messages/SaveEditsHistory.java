@@ -1,8 +1,6 @@
 package com.magiii.televipnext.features.messages;
 
 import android.app.Activity;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
@@ -40,6 +38,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.magiii.televipnext.utils.MainThread;
 public class SaveEditsHistory {
 
     public static final int OPTION_EDIT_HISTORY = 8353847;
@@ -393,7 +392,6 @@ public class SaveEditsHistory {
             final long liveCurrentDateMillis,
             final Runnable onJump) {
         if (activity == null || activity.isFinishing() || dialogId == 0L || msgId <= 0) return;
-        final Handler mainHandler = new Handler(Looper.getMainLooper());
         MessageStorage.getStorage().post(() -> {
             VaultDatabase db = VaultDatabase.getInstance();
             if (db == null) return;
@@ -406,7 +404,7 @@ public class SaveEditsHistory {
             if (TextUtils.isEmpty(title)) title = "Edits History";
             final String finalTitle = title;
 
-            mainHandler.post(() -> {
+            MainThread.post(() -> {
                 if (activity.isFinishing()) return;
                 try {
                     EditHistorySheet.show(activity, finalTitle, msgId, entries, onJump);

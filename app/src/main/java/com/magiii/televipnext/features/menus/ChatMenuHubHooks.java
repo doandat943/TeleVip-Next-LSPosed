@@ -2,8 +2,6 @@ package com.magiii.televipnext.features.menus;
 
 import android.app.Activity;
 import android.content.Context;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
@@ -56,6 +54,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Unified orchestrator for {@code ChatActivity}'s {@code ⋮} overflow menu.
  * Replaces 11 separate {@code createView} / {@code onItemClick} hook sites with one registry,
@@ -69,10 +68,6 @@ public final class ChatMenuHubHooks {
      */
     public static final int ID_CHAT_MENU_HUB = -128;
     public static final int ID_CHAT_MENU_DIVIDER = PopupMenuStyler.ID_TELEVIP_MENU_DIVIDER;
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     public static final class ChatMenuContext {
         public final Object chatActivityObj;
@@ -772,7 +767,7 @@ public final class ChatMenuHubHooks {
                                 outerChat, chat, chat.getCurrentAccount(), dialogId);
 
                         if (id == ID_CHAT_MENU_HUB) {
-                            MainHandlerHolder.INSTANCE.post(() -> {
+                            MainThread.post(() -> {
                                 Activity act = Utils.getCurrentActivity();
                                 if (act == null || act.isFinishing()) return;
                                 List<ChatMenuAction> hubActions = resolveAvailableActionsForContext(ctx);
@@ -780,7 +775,7 @@ public final class ChatMenuHubHooks {
                                 ChatToolsHubSheet.show(act, ctx);
                             });
                         } else {
-                            MainHandlerHolder.INSTANCE.post(() -> {
+                            MainThread.post(() -> {
                                 try {
                                     action.executor.accept(ctx);
                                     refreshLiveSubItems(ctx);

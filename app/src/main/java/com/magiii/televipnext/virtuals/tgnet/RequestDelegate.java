@@ -21,7 +21,6 @@ public class RequestDelegate {
         ReflectHelper.callMethod(requestDelegate, Obfuscate.getMethodName("RequestDelegate", "run"), response, error);
     }
 
-
     @FunctionalInterface
     public interface requestDelegate {
         void run(Object response, Object error);

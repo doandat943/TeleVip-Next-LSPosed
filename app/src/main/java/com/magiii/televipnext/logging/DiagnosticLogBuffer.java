@@ -20,6 +20,7 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import com.magiii.televipnext.utils.MainThread;
 
 /**
  * Bounded, privacy-sanitized ring buffer for recent TeleVip Next warnings and errors.
@@ -387,12 +388,7 @@ public final class DiagnosticLogBuffer {
     }
 
     private static boolean isAndroidMainThread() {
-        try {
-            android.os.Looper main = android.os.Looper.getMainLooper();
-            return main != null && android.os.Looper.myLooper() == main;
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return com.magiii.televipnext.utils.MainThread.isMainThread();
     }
 
     private void ensureLoadedLocked() {

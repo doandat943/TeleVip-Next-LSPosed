@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.net.Uri;
-import android.os.Handler;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -23,6 +22,7 @@ import com.magiii.televipnext.messages.MessageStorage;
 import com.magiii.televipnext.settings.ui.FilterKeywordChips.WrapChipGroup;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.utils.DownloadsFileWriter;
+import com.magiii.televipnext.utils.MainThread;
 import com.magiii.televipnext.vault.VaultBackupCodec;
 import com.magiii.televipnext.vault.VaultDatabase;
 import com.magiii.televipnext.vault.VaultMediaStore;
@@ -51,14 +51,12 @@ final class VaultManageTabPage {
 
     static void build(
             final Activity activity,
+            final UiBottomSheet sheet,
             final UiDesign.Palette p,
             final Typeface mediumTf,
             final boolean rtl,
             final int account,
-            final Handler mainHandler,
             final AtomicBoolean dismissed,
-            final TextView toastView,
-            final Runnable[] hideToastHolder,
             final LinearLayout parent,
             final Runnable[] reloadHolder,
             final Runnable onVaultMutated) {
@@ -218,7 +216,7 @@ final class VaultManageTabPage {
                             MessageStorage.getStorage().post(() -> {
                                 VaultDatabase db = VaultDatabase.getInstance();
                                 if (db != null) db.pruneExpired(days);
-                                mainHandler.post(() -> {
+                                MainThread.post(() -> {
                                     if (!dismissed.get() && !activity.isFinishing()) {
                                         onVaultMutated.run();
                                     }
@@ -264,7 +262,7 @@ final class VaultManageTabPage {
                                                     ? String.format(Locale.getDefault(),
                                                     Translator.get(Keys.ClearedDeletedCount), count)
                                                     : Translator.get(Keys.NoDeletedMessages);
-                                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
+                                            sheet.showToast(msg);
                                             onVaultMutated.run();
                                         });
                             })
@@ -285,11 +283,10 @@ final class VaultManageTabPage {
                                 MessageStorage.getStorage().post(() -> {
                                     VaultDatabase db = VaultDatabase.getInstance();
                                     int removed = db != null ? db.clearEditedForAccount(account) : 0;
-                                    mainHandler.post(() -> {
+                                    MainThread.post(() -> {
                                         if (dismissed.get()) return;
-                                        UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                                String.format(Locale.getDefault(),
-                                                        Translator.get(Keys.VaultClearedCount), removed));
+                                        sheet.showToast(String.format(Locale.getDefault(),
+                                                Translator.get(Keys.VaultClearedCount), removed));
                                         onVaultMutated.run();
                                     });
                                 });
@@ -311,11 +308,10 @@ final class VaultManageTabPage {
                                 MessageStorage.getStorage().post(() -> {
                                     VaultDatabase db = VaultDatabase.getInstance();
                                     int removed = db != null ? db.clearAllForAccount(account) : 0;
-                                    mainHandler.post(() -> {
+                                    MainThread.post(() -> {
                                         if (dismissed.get()) return;
-                                        UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                                String.format(Locale.getDefault(),
-                                                        Translator.get(Keys.VaultClearedCount), removed));
+                                        sheet.showToast(String.format(Locale.getDefault(),
+                                                Translator.get(Keys.VaultClearedCount), removed));
                                         onVaultMutated.run();
                                     });
                                 });
@@ -334,7 +330,7 @@ final class VaultManageTabPage {
                     ? db.getStats(account, concealed)
                     : new VaultModels.VaultStats(0, 0, 0, 0, 0, 0L, 0L);
             final VaultModels.AccountState accState = VaultAccountStateBridge.captureForAccount(account);
-            mainHandler.post(() -> {
+            MainThread.post(() -> {
                 if (dismissed.get() || activity.isFinishing()) return;
                 delStatVal.setText(String.valueOf(st.deletedCount));
                 String editSummary = st.editedVersionCount > 0
@@ -366,7 +362,7 @@ final class VaultManageTabPage {
             final boolean incMedia = includeMedia[0] && incDel;
             final boolean incAccState = includeAccountState[0];
             if (!incDel && !incEdit && !incAccState) {
-                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, Translator.get(Keys.VaultExportEmpty));
+                sheet.showToast(Translator.get(Keys.VaultExportEmpty));
                 return;
             }
             if (!ioBusy.compareAndSet(false, true)) return;
@@ -388,12 +384,11 @@ final class VaultManageTabPage {
                             : VaultModels.AccountState.empty();
 
                     if (deletedList.isEmpty() && editedList.isEmpty() && accState.isEmpty()) {
-                        mainHandler.post(() -> {
+                        MainThread.post(() -> {
                             ioBusy.set(false);
                             syncIoButtons.run();
                             if (!dismissed.get()) {
-                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                        Translator.get(Keys.VaultExportEmpty));
+                                sheet.showToast(Translator.get(Keys.VaultExportEmpty));
                             }
                         });
                         return;
@@ -406,7 +401,7 @@ final class VaultManageTabPage {
                             activity, fileName, deletedList, editedList, incMedia,
                             accState, owner.userId, owner.displayLabel);
 
-                    mainHandler.post(() -> {
+                    MainThread.post(() -> {
                         ioBusy.set(false);
                         syncIoButtons.run();
                         if (dismissed.get()) return;
@@ -422,20 +417,18 @@ final class VaultManageTabPage {
                                         Translator.get(Keys.VaultAccountStateCount),
                                         outcome.result.accountStateCount));
                             }
-                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, sb.toString());
+                            sheet.showToast(sb.toString());
                         } else {
-                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                    Translator.get(Keys.DeletedExportFailed));
+                            sheet.showToast(Translator.get(Keys.DeletedExportFailed));
                         }
                     });
                 } catch (Throwable t) {
                     Logger.e(t);
-                    mainHandler.post(() -> {
+                    MainThread.post(() -> {
                         ioBusy.set(false);
                         syncIoButtons.run();
                         if (!dismissed.get()) {
-                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                    Translator.get(Keys.DeletedExportFailed));
+                            sheet.showToast(Translator.get(Keys.DeletedExportFailed));
                         }
                     });
                 }
@@ -453,8 +446,7 @@ final class VaultManageTabPage {
                         if (!ioBusy.compareAndSet(false, true)) return;
                         syncIoButtons.run();
                         importVaultFromUri(
-                                activity, uri, account, mainHandler, dismissed,
-                                toastView, hideToastHolder, () -> {
+                                activity, sheet, uri, account, dismissed, () -> {
                                     ioBusy.set(false);
                                     syncIoButtons.run();
                                 }, onVaultMutated);
@@ -530,16 +522,14 @@ final class VaultManageTabPage {
 
     private static void importVaultFromUri(
             final Activity activity,
+            final UiBottomSheet sheet,
             final Uri uri,
             final int account,
-            final Handler mainHandler,
             final AtomicBoolean dismissed,
-            final TextView toastView,
-            final Runnable[] hideToastHolder,
             final Runnable onDone,
             final Runnable onImported) {
         if (uri == null) {
-            if (onDone != null) mainHandler.post(onDone);
+            if (onDone != null) MainThread.post(onDone);
             return;
         }
         MessageStorage.getStorage().post(() -> {
@@ -559,7 +549,7 @@ final class VaultManageTabPage {
                             ? Translator.get(Keys.VaultImportWrongSettingsFile)
                             : Translator.get(Keys.DeletedImportFailed);
                     handedOff = true;
-                    postFeedback(activity, mainHandler, dismissed, toastView, hideToastHolder, errMsg, onDone, null);
+                    postFeedback(sheet, dismissed, errMsg, onDone, null);
                     return;
                 }
 
@@ -572,7 +562,7 @@ final class VaultManageTabPage {
                             : ("ID " + summary.ownerUserId);
                     final String currentOwnerStr = currentOwner.formattedSummary();
                     handedOff = true;
-                    mainHandler.post(() -> {
+                    MainThread.post(() -> {
                         if (dismissed.get() || activity.isFinishing()) {
                             if (onDone != null) onDone.run();
                             return;
@@ -586,13 +576,13 @@ final class VaultManageTabPage {
                                 .setPositiveButton(Translator.get(Keys.VaultImportAnyway), () -> {
                                     confirmed.set(true);
                                     MessageStorage.getStorage().post(() -> executeVaultImport(
-                                            activity, uri, account, mainHandler, dismissed,
-                                            toastView, hideToastHolder, onDone, onImported));
+                                            activity, sheet, uri, account, dismissed,
+                                            onDone, onImported));
                                 })
                                 .setNegativeButton(Translator.get(Keys.Cancel), null)
                                 .show();
                         if (dlg != null) {
-                            dlg.setOnDismissListener(d -> mainHandler.post(() -> {
+                            dlg.setOnDismissListener(d -> MainThread.post(() -> {
                                 if (!confirmed.get() && onDone != null) onDone.run();
                             }));
                         } else if (onDone != null) {
@@ -604,12 +594,12 @@ final class VaultManageTabPage {
 
                 handedOff = true;
                 executeVaultImport(
-                        activity, uri, account, mainHandler, dismissed,
-                        toastView, hideToastHolder, onDone, onImported);
+                        activity, sheet, uri, account, dismissed,
+                        onDone, onImported);
             } catch (Throwable t) {
                 Logger.e(t);
                 if (!handedOff) {
-                    postFeedback(activity, mainHandler, dismissed, toastView, hideToastHolder,
+                    postFeedback(sheet, dismissed,
                             Translator.get(Keys.DeletedImportFailed), onDone, null);
                 }
             }
@@ -618,12 +608,10 @@ final class VaultManageTabPage {
 
     private static void executeVaultImport(
             final Activity activity,
+            final UiBottomSheet sheet,
             final Uri uri,
             final int account,
-            final Handler mainHandler,
             final AtomicBoolean dismissed,
-            final TextView toastView,
-            final Runnable[] hideToastHolder,
             final Runnable onDone,
             final Runnable onImported) {
         boolean notified = false;
@@ -651,7 +639,7 @@ final class VaultManageTabPage {
 
             if (bundle == null || !bundle.validFormat || bundle.totalEntries() == 0) {
                 notified = true;
-                postFeedback(activity, mainHandler, dismissed, toastView, hideToastHolder,
+                postFeedback(sheet, dismissed,
                         Translator.get(Keys.DeletedImportFailed), onDone, null);
                 return;
             }
@@ -674,10 +662,10 @@ final class VaultManageTabPage {
             final String finalMsg = msgSb.toString();
             final boolean suggestRestart = accOutcome.needsRestart;
             notified = true;
-            mainHandler.post(() -> {
+            MainThread.post(() -> {
                 if (onDone != null) onDone.run();
                 if (!dismissed.get()) {
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, finalMsg);
+                    sheet.showToast(finalMsg);
                     if (onImported != null) onImported.run();
                 }
                 if (suggestRestart && !activity.isFinishing()) {
@@ -693,25 +681,22 @@ final class VaultManageTabPage {
         } catch (Throwable t) {
             Logger.e(t);
             if (!notified) {
-                postFeedback(activity, mainHandler, dismissed, toastView, hideToastHolder,
+                postFeedback(sheet, dismissed,
                         Translator.get(Keys.DeletedImportFailed), onDone, null);
             }
         }
     }
 
     private static void postFeedback(
-            final Activity activity,
-            final Handler mainHandler,
+            final UiBottomSheet sheet,
             final AtomicBoolean dismissed,
-            final TextView toastView,
-            final Runnable[] hideToastHolder,
             final String msg,
             final Runnable onDone,
             final Runnable onSuccess) {
-        mainHandler.post(() -> {
+        MainThread.post(() -> {
             if (onDone != null) onDone.run();
             if (!dismissed.get()) {
-                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
+                sheet.showToast(msg);
                 if (onSuccess != null) onSuccess.run();
             }
         });

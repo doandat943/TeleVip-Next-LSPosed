@@ -7,7 +7,6 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.view.MotionEvent;
 import android.view.View;
@@ -26,6 +25,7 @@ import java.lang.ref.WeakReference;
 import java.util.Collections;
 import java.util.List;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Vector badge rendering, profile pill strip view, wrapped row layout, and pure-Java geometry/alpha
  * helpers for {@link PeerBadges}.
@@ -81,7 +81,7 @@ public final class PeerBadgeRenderer {
             ICON_STROKE.setStrokeCap(Paint.Cap.ROUND);
             ICON_STROKE.setStrokeJoin(Paint.Join.ROUND);
             ICON_FILL.setStyle(Paint.Style.FILL);
-            PILL_MEASURE.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            PILL_MEASURE.setTypeface(AndroidHelpers.mediumTypeface());
         }
     }
 
@@ -494,7 +494,7 @@ public final class PeerBadgeRenderer {
             borderPaint.setStrokeWidth(Math.max(1f, 0.75f * this.density));
             textPaint.setColor(Color.WHITE);
             textPaint.setTextSize(PROFILE_STRIP_TEXT_DP * this.density);
-            textPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            textPaint.setTypeface(AndroidHelpers.mediumTypeface());
             Paint.FontMetrics fm = textPaint.getFontMetrics();
             this.labelBaselineOffset = -(fm.ascent + fm.descent) * 0.5f;
         }

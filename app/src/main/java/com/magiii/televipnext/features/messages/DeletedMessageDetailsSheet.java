@@ -1,16 +1,12 @@
 package com.magiii.televipnext.features.messages;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.MediaPlayer;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -35,6 +31,8 @@ import com.magiii.televipnext.settings.ui.AiResponseSheet;
 import com.magiii.televipnext.settings.ui.UiBottomSheet;
 import com.magiii.televipnext.settings.ui.UiDesign;
 import com.magiii.televipnext.settings.ui.UiDialog;
+import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.utils.MainThread;
 import com.magiii.televipnext.settings.ui.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.vault.VaultDatabase;
@@ -48,7 +46,6 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
-
 /**
  * In-chat modal bottom sheet displaying complete deletion metadata (chat, sender, ID, sent time,
  * exact deletion time, elapsed delta, media tag, inline saved image/audio preview, and full archived
@@ -73,7 +70,6 @@ public final class DeletedMessageDetailsSheet {
         final Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
 
-        final Handler mainHandler = new Handler(Looper.getMainLooper());
         MessageStorage.getStorage().post(() -> {
             VaultModels.DeletedEntry dbEntry = null;
             try {
@@ -87,7 +83,7 @@ public final class DeletedMessageDetailsSheet {
                     dbEntry, account, dialogId, channelId, msgId,
                     fallbackSenderId, fallbackText, fallbackMedia, fallbackSentAtSec);
 
-            mainHandler.post(() -> {
+            MainThread.post(() -> {
                 if (!activity.isFinishing()) {
                     presentSheetInternal(activity, resolved, channelId, null, null);
                 }
@@ -158,10 +154,8 @@ public final class DeletedMessageDetailsSheet {
             final Runnable onJump) {
         try {
             UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
-            Handler mainHandler = new Handler(Looper.getMainLooper());
-            Runnable[] hideToast = new Runnable[1];
             AtomicBoolean dismissed = new AtomicBoolean(false);
             MediaPlayer[] activePlayer = new MediaPlayer[1];
             Runnable[] progressTicker = new Runnable[1];
@@ -172,7 +166,6 @@ public final class DeletedMessageDetailsSheet {
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.DeletedMessageInfo), subtitle, 0.88f, 660)
                     .setFixedHeight(true);
-            TextView toastView = sheet.attachToastOverlay();
             LinearLayout content = sheet.content;
 
             // 1. Metadata Card
@@ -233,8 +226,8 @@ public final class DeletedMessageDetailsSheet {
             // 2. Saved Media Preview / Audio Player Card (when locally backed up in Vault)
             if (VaultMediaStore.hasSavedFile(entry.mediaPath)) {
                 LinearLayout mediaCard = buildSavedMediaCard(
-                        activity, p, mediumTf, rtl, entry.mediaPath,
-                        mainHandler, dismissed, toastView, hideToast, activePlayer, progressTicker);
+                        activity, sheet, p, mediumTf, rtl, entry.mediaPath,
+                        dismissed, activePlayer, progressTicker);
                 content.addView(mediaCard, UiSheetComponents.topMarginLp(activity, 12));
             }
 
@@ -299,9 +292,8 @@ public final class DeletedMessageDetailsSheet {
                 copyBtn = createActionPill(activity, p, mediumTf, Translator.get(Keys.CopyAction),
                         accentPillFg, p.accentSoft);
                 copyBtn.setOnClickListener(v -> {
-                    copyToClipboard(activity, copyPayload);
-                    UiBottomSheet.showToast(
-                            toastView, mainHandler, hideToast, Translator.get(Keys.FilterCopiedToClipboard));
+                    AndroidHelpers.copyToClipboard(activity, copyPayload);
+                    sheet.showToast(Translator.get(Keys.FilterCopiedToClipboard));
                 });
             }
 
@@ -410,12 +402,8 @@ public final class DeletedMessageDetailsSheet {
 
             sheet.dialog.setOnDismissListener(d -> {
                 dismissed.set(true);
-                if (hideToast[0] != null) {
-                    mainHandler.removeCallbacks(hideToast[0]);
-                    hideToast[0] = null;
-                }
                 if (progressTicker[0] != null) {
-                    mainHandler.removeCallbacks(progressTicker[0]);
+                    MainThread.removeCallbacks(progressTicker[0]);
                     progressTicker[0] = null;
                 }
                 releasePlayerSafe(activePlayer);
@@ -428,14 +416,12 @@ public final class DeletedMessageDetailsSheet {
 
     private static LinearLayout buildSavedMediaCard(
             final Activity activity,
+            final UiBottomSheet sheet,
             final UiDesign.Palette p,
             final Typeface mediumTf,
             final boolean rtl,
             final String mediaPath,
-            final Handler mainHandler,
             final AtomicBoolean dismissed,
-            final TextView toastView,
-            final Runnable[] hideToast,
             final MediaPlayer[] activePlayer,
             final Runnable[] progressTicker) {
         final File mediaFile = new File(mediaPath);
@@ -471,7 +457,7 @@ public final class DeletedMessageDetailsSheet {
             MessageStorage.getStorage().post(() -> {
                 final Bitmap bmp = VaultMediaStore.decodeSampledBitmap(mediaPath, MAX_PREVIEW_DIM_PX);
                 if (bmp == null) return;
-                mainHandler.post(() -> {
+                MainThread.post(() -> {
                     if (dismissed.get() || activity.isFinishing()) {
                         bmp.recycle();
                         return;
@@ -528,7 +514,7 @@ public final class DeletedMessageDetailsSheet {
 
             final Runnable stopTick = () -> {
                 if (progressTicker[0] != null) {
-                    mainHandler.removeCallbacks(progressTicker[0]);
+                    MainThread.removeCallbacks(progressTicker[0]);
                     progressTicker[0] = null;
                 }
             };
@@ -542,7 +528,7 @@ public final class DeletedMessageDetailsSheet {
                             int pos = Math.max(0, mp.getCurrentPosition());
                             int dur = Math.max(0, mp.getDuration());
                             timeTv.setText(formatAudioMs(pos) + " / " + formatAudioMs(dur));
-                            mainHandler.postDelayed(this, 250L);
+                            MainThread.postDelayed(this, 250L);
                         }
                     } catch (Throwable ignored) {}
                 }
@@ -562,7 +548,7 @@ public final class DeletedMessageDetailsSheet {
                             playBtn.setText(pauseLabel);
                             stopTick.run();
                             progressTicker[0] = tick;
-                            mainHandler.post(tick);
+                            MainThread.post(tick);
                         }
                         return;
                     }
@@ -588,14 +574,13 @@ public final class DeletedMessageDetailsSheet {
                             playBtn.setText(pauseLabel);
                             stopTick.run();
                             progressTicker[0] = tick;
-                            mainHandler.post(tick);
+                            MainThread.post(tick);
                         } catch (Throwable t) {
                             Logger.e(t);
                             playerPrepared.set(false);
                             releasePlayerSafe(activePlayer);
                             playBtn.setText(playLabel);
-                            UiBottomSheet.showToast(
-                                    toastView, mainHandler, hideToast, Translator.get(Keys.MsgMenuActionFailed));
+                            sheet.showToast(Translator.get(Keys.MsgMenuActionFailed));
                         }
                     });
                     created.setOnCompletionListener(done -> {
@@ -619,8 +604,7 @@ public final class DeletedMessageDetailsSheet {
                             playBtn.setEnabled(true);
                             playBtn.setAlpha(1f);
                             playBtn.setText(playLabel);
-                            UiBottomSheet.showToast(
-                                    toastView, mainHandler, hideToast, Translator.get(Keys.MsgMenuActionFailed));
+                            sheet.showToast(Translator.get(Keys.MsgMenuActionFailed));
                         }
                         return true;
                     });
@@ -634,8 +618,7 @@ public final class DeletedMessageDetailsSheet {
                     playBtn.setAlpha(1f);
                     releasePlayerSafe(activePlayer);
                     playBtn.setText(playLabel);
-                    UiBottomSheet.showToast(
-                            toastView, mainHandler, hideToast, Translator.get(Keys.MsgMenuActionFailed));
+                    sheet.showToast(Translator.get(Keys.MsgMenuActionFailed));
                 }
             });
 
@@ -694,14 +677,13 @@ public final class DeletedMessageDetailsSheet {
             MessageStorage.getStorage().post(() -> {
                 String relPath = SmartSavePathBuilder.buildVaultExportRelativePath(StoragePathConfig.load());
                 final VaultMediaStore.ExportResult res = VaultMediaStore.exportToDownloads(activity, mediaFile, relPath);
-                mainHandler.post(() -> {
+                MainThread.post(() -> {
                     exportInFlight.set(false);
                     if (dismissed.get() || activity.isFinishing()) return;
                     openBtn.setEnabled(true);
                     openBtn.setAlpha(1f);
                     if (res == null) {
-                        UiBottomSheet.showToast(
-                                toastView, mainHandler, hideToast, Translator.get(Keys.DeletedExportFailed));
+                        sheet.showToast(Translator.get(Keys.DeletedExportFailed));
                         return;
                     }
                     if (res.contentUri != null) {
@@ -713,9 +695,8 @@ public final class DeletedMessageDetailsSheet {
                             return;
                         } catch (Throwable ignored) {}
                     }
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToast,
-                            String.format(Locale.getDefault(),
-                                    Translator.get(Keys.DeletedMediaSavedTo), res.displayTarget));
+                    sheet.showToast(String.format(Locale.getDefault(),
+                            Translator.get(Keys.DeletedMediaSavedTo), res.displayTarget));
                 });
             });
         });
@@ -829,12 +810,4 @@ public final class DeletedMessageDetailsSheet {
         return btn;
     }
 
-    private static void copyToClipboard(Context ctx, String text) {
-        try {
-            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("Deleted Message", text));
-            }
-        } catch (Throwable ignored) {}
-    }
 }

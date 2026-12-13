@@ -20,14 +20,4 @@ public class Utils {
     public static Activity getCurrentActivity() {
         return currentActivity != null ? currentActivity.get() : null;
     }
-
-    public static String getFieldAsString(Object value) {
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof CharSequence) {
-            return value.toString();
-        }
-        return String.valueOf(value);
-    }
 }

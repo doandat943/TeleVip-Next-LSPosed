@@ -33,6 +33,7 @@ import com.magiii.televipnext.settings.ui.UiSheetComponents;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Reusable visual widgets and helpers extracted from {@link DesignStudioSheet}:
  * card headers, material thumbnails, swatch chips, mode pills, pack tiles, launcher rows,
@@ -41,32 +42,6 @@ import java.util.List;
 final class DesignStudioWidgets {
 
     private DesignStudioWidgets() {}
-
-    /**
-     * Recursively toggles interactivity on a dimmed sub-group so disabled child rows,
-     * switches, and sliders cannot be clicked while their master toggle is OFF.
-     */
-    static void setGroupInteractive(View view, boolean enabled) {
-        if (view == null) return;
-        if (view instanceof UiDesign.PillSwitchView) {
-            ((UiDesign.PillSwitchView) view).setDisabled(!enabled);
-            return;
-        }
-        if (view instanceof UiDesign.UiSliderView) {
-            ((UiDesign.UiSliderView) view).setEnabledState(enabled);
-            return;
-        }
-        view.setEnabled(enabled);
-        if (view.hasOnClickListeners()) {
-            view.setClickable(enabled);
-        }
-        if (view instanceof ViewGroup) {
-            ViewGroup vg = (ViewGroup) view;
-            for (int i = 0; i < vg.getChildCount(); i++) {
-                setGroupInteractive(vg.getChildAt(i), enabled);
-            }
-        }
-    }
 
     /**
      * Applies unified selected / unselected chip styling inside Design Studio cards:
@@ -104,12 +79,12 @@ final class DesignStudioWidgets {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(ctx, 16), dp(ctx, 13), dp(ctx, 16), dp(ctx, 11));
+        header.setPadding(AndroidHelpers.dp(ctx, 16), AndroidHelpers.dp(ctx, 13), AndroidHelpers.dp(ctx, 16), AndroidHelpers.dp(ctx, 11));
 
         ImageView badge = new ImageView(ctx);
         badge.setImageDrawable(UiDesign.UiIcons.badgeDrawable(
-                p, badgeColor, dp(ctx, 8), iconType, ContrastGuard.bestOnColor(badgeColor)));
-        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(ctx, 26), dp(ctx, 26));
+                p, badgeColor, AndroidHelpers.dp(ctx, 8), iconType, ContrastGuard.bestOnColor(badgeColor)));
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(ctx, 26), AndroidHelpers.dp(ctx, 26));
 
         TextView titleTv = new TextView(ctx);
         titleTv.setText(title);
@@ -126,14 +101,14 @@ final class DesignStudioWidgets {
         LinearLayout.LayoutParams pillLp = UiSheetComponents.wrapWrap();
 
         if (rtl) {
-            pillLp.rightMargin = dp(ctx, 10);
-            badgeLp.leftMargin = dp(ctx, 10);
+            pillLp.rightMargin = AndroidHelpers.dp(ctx, 10);
+            badgeLp.leftMargin = AndroidHelpers.dp(ctx, 10);
             header.addView(pill, pillLp);
             header.addView(titleTv, titleLp);
             header.addView(badge, badgeLp);
         } else {
-            badgeLp.rightMargin = dp(ctx, 10);
-            pillLp.leftMargin = dp(ctx, 10);
+            badgeLp.rightMargin = AndroidHelpers.dp(ctx, 10);
+            pillLp.leftMargin = AndroidHelpers.dp(ctx, 10);
             header.addView(badge, badgeLp);
             header.addView(titleTv, titleLp);
             header.addView(pill, pillLp);
@@ -152,13 +127,13 @@ final class DesignStudioWidgets {
             Runnable onClick) {
         LinearLayout tile = new LinearLayout(ctx);
         tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setPadding(dp(ctx, 8), dp(ctx, 8), dp(ctx, 8), dp(ctx, 10));
+        tile.setPadding(AndroidHelpers.dp(ctx, 8), AndroidHelpers.dp(ctx, 8), AndroidHelpers.dp(ctx, 8), AndroidHelpers.dp(ctx, 10));
 
-        float r = dp(ctx, 14);
+        float r = AndroidHelpers.dp(ctx, 14);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(r);
         bg.setColor(selected ? p.accentSoft : p.pillFillTop);
-        bg.setStroke(Math.max(1, dp(ctx, selected ? 1.6f : 0.75f)), selected ? p.accentBlue : p.divider);
+        bg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, selected ? 1.6f : 0.75f)), selected ? p.accentBlue : p.divider);
         tile.setBackground(bg);
         tile.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
         tile.setClipToOutline(true);
@@ -171,7 +146,7 @@ final class DesignStudioWidgets {
         FrameLayout thumbBox = new FrameLayout(ctx);
         MaterialThumbView thumb = new MaterialThumbView(ctx, material, p.light, cfg);
         thumbBox.addView(thumb, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 56)));
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(ctx, 56)));
 
         if (selected) {
             FrameLayout checkCircle = new FrameLayout(ctx);
@@ -181,14 +156,14 @@ final class DesignStudioWidgets {
             checkCircle.setBackground(cBg);
             ImageView checkIv = new ImageView(ctx);
             checkIv.setImageDrawable(UiDesign.UiIcons.checkIcon(p.tokens.onAccentText));
-            checkCircle.addView(checkIv, new FrameLayout.LayoutParams(dp(ctx, 12), dp(ctx, 12), Gravity.CENTER));
+            checkCircle.addView(checkIv, new FrameLayout.LayoutParams(AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 12), Gravity.CENTER));
             FrameLayout.LayoutParams cLp = new FrameLayout.LayoutParams(
-                    dp(ctx, 18), dp(ctx, 18), Gravity.TOP | (rtl ? Gravity.LEFT : Gravity.RIGHT));
-            cLp.setMargins(dp(ctx, 5), dp(ctx, 5), dp(ctx, 5), dp(ctx, 5));
+                    AndroidHelpers.dp(ctx, 18), AndroidHelpers.dp(ctx, 18), Gravity.TOP | (rtl ? Gravity.LEFT : Gravity.RIGHT));
+            cLp.setMargins(AndroidHelpers.dp(ctx, 5), AndroidHelpers.dp(ctx, 5), AndroidHelpers.dp(ctx, 5), AndroidHelpers.dp(ctx, 5));
             thumbBox.addView(checkCircle, cLp);
         }
         tile.addView(thumbBox, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(ctx, 56)));
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(ctx, 56)));
 
         TextView lbl = new TextView(ctx);
         lbl.setText(Translator.get(material.labelKey));
@@ -200,21 +175,21 @@ final class DesignStudioWidgets {
         lbl.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         lbl.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams lLp = UiSheetComponents.matchWrap();
-        lLp.topMargin = dp(ctx, 7);
+        lLp.topMargin = AndroidHelpers.dp(ctx, 7);
         tile.addView(lbl, lLp);
 
         TextView desc = new TextView(ctx);
         desc.setText(Translator.get(material.descKey));
         desc.setTextColor(p.textSecondary);
         desc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-        desc.setLineSpacing(dp(ctx, 1f), 1f);
+        desc.setLineSpacing(AndroidHelpers.dp(ctx, 1f), 1f);
         desc.setMaxLines(2);
         desc.setMinLines(2);
         desc.setEllipsize(TextUtils.TruncateAt.END);
         desc.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         desc.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams dLp = UiSheetComponents.matchWrap();
-        dLp.topMargin = dp(ctx, 2);
+        dLp.topMargin = AndroidHelpers.dp(ctx, 2);
         tile.addView(desc, dLp);
 
         return tile;
@@ -234,10 +209,10 @@ final class DesignStudioWidgets {
         chip.setOrientation(LinearLayout.HORIZONTAL);
         chip.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         chip.setGravity(Gravity.CENTER_VERTICAL);
-        chip.setMinimumHeight(dp(ctx, 40));
-        chip.setPadding(dp(ctx, 10), dp(ctx, 8), dp(ctx, 12), dp(ctx, 8));
+        chip.setMinimumHeight(AndroidHelpers.dp(ctx, 40));
+        chip.setPadding(AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 8), AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 8));
 
-        float r = dp(ctx, 11);
+        float r = AndroidHelpers.dp(ctx, 11);
         int fill = selected ? ContrastGuard.withAlpha(colorPrimary, p.light ? 28 : 48) : p.pillFillTop;
         int effectiveSurface = ContrastGuard.compositeOver(fill, ContrastGuard.compositeOver(p.cardFillTop, p.baseBg));
         int labelAccent = ContrastGuard.ensureContrast(colorPrimary, effectiveSurface, ContrastGuard.MIN_TEXT_CONTRAST);
@@ -245,7 +220,7 @@ final class DesignStudioWidgets {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(r);
         bg.setColor(fill);
-        bg.setStroke(Math.max(1, dp(ctx, selected ? 1.5f : 0.75f)), selected ? colorPrimary : p.divider);
+        bg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, selected ? 1.5f : 0.75f)), selected ? colorPrimary : p.divider);
         chip.setBackground(bg);
         chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
         UiDesign.attachPressScale(chip);
@@ -259,7 +234,7 @@ final class DesignStudioWidgets {
                 GradientDrawable.Orientation.TL_BR, new int[]{colorPrimary, colorSecondary});
         dotBg.setShape(GradientDrawable.OVAL);
         dot.setBackground(dotBg);
-        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(ctx, 15), dp(ctx, 15));
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(ctx, 15), AndroidHelpers.dp(ctx, 15));
 
         TextView tv = new TextView(ctx);
         tv.setText(label);
@@ -269,11 +244,11 @@ final class DesignStudioWidgets {
         tv.setSingleLine(true);
 
         if (rtl) {
-            dotLp.leftMargin = dp(ctx, 7);
+            dotLp.leftMargin = AndroidHelpers.dp(ctx, 7);
             chip.addView(tv);
             chip.addView(dot, dotLp);
         } else {
-            dotLp.rightMargin = dp(ctx, 7);
+            dotLp.rightMargin = AndroidHelpers.dp(ctx, 7);
             chip.addView(dot, dotLp);
             chip.addView(tv);
         }
@@ -295,8 +270,8 @@ final class DesignStudioWidgets {
         btn.setGravity(Gravity.CENTER);
         btn.setSingleLine(true);
         btn.setEllipsize(TextUtils.TruncateAt.END);
-        btn.setMinimumHeight(dp(ctx, 40));
-        btn.setPadding(dp(ctx, 10), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8));
+        btn.setMinimumHeight(AndroidHelpers.dp(ctx, 40));
+        btn.setPadding(AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 8), AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 8));
         styleSelectableChip(ctx, p, btn, active, radius);
         UiDesign.attachPressScale(btn);
         btn.setOnClickListener(v -> {
@@ -318,19 +293,19 @@ final class DesignStudioWidgets {
         tile.setOrientation(LinearLayout.HORIZONTAL);
         tile.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         tile.setGravity(Gravity.CENTER_VERTICAL);
-        tile.setMinimumHeight(dp(ctx, 52));
-        tile.setPadding(dp(ctx, 10), dp(ctx, 9), dp(ctx, 10), dp(ctx, 9));
+        tile.setMinimumHeight(AndroidHelpers.dp(ctx, 52));
+        tile.setPadding(AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 9), AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 9));
 
         int accent = p.light ? pack.accentLight : pack.accentDark;
         int fill = selected ? ContrastGuard.withAlpha(accent, p.light ? 26 : 44) : p.pillFillTop;
         int effectiveSurface = ContrastGuard.compositeOver(fill, ContrastGuard.compositeOver(p.cardFillTop, p.baseBg));
         int safeAccentText = ContrastGuard.ensureContrast(accent, effectiveSurface, ContrastGuard.MIN_TEXT_CONTRAST);
 
-        float r = dp(ctx, 13);
+        float r = AndroidHelpers.dp(ctx, 13);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(r);
         bg.setColor(fill);
-        bg.setStroke(Math.max(1, dp(ctx, selected ? 1.5f : 0.75f)), selected ? accent : p.divider);
+        bg.setStroke(Math.max(1, AndroidHelpers.dp(ctx, selected ? 1.5f : 0.75f)), selected ? accent : p.divider);
         tile.setBackground(bg);
         tile.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
         tile.setClipToOutline(true);
@@ -342,7 +317,7 @@ final class DesignStudioWidgets {
 
         ImageView iconIv = new ImageView(ctx);
         iconIv.setImageDrawable(AtmosphereArtwork.createPackIconDrawable(pack, accent));
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(ctx, 22), dp(ctx, 22));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(ctx, 22), AndroidHelpers.dp(ctx, 22));
 
         TextView lbl = new TextView(ctx);
         lbl.setText(Translator.get(pack.titleKey));
@@ -356,11 +331,11 @@ final class DesignStudioWidgets {
         LinearLayout.LayoutParams lblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
 
         if (rtl) {
-            iconLp.leftMargin = dp(ctx, 8);
+            iconLp.leftMargin = AndroidHelpers.dp(ctx, 8);
             tile.addView(lbl, lblLp);
             tile.addView(iconIv, iconLp);
         } else {
-            iconLp.rightMargin = dp(ctx, 8);
+            iconLp.rightMargin = AndroidHelpers.dp(ctx, 8);
             tile.addView(iconIv, iconLp);
             tile.addView(lbl, lblLp);
         }
@@ -380,8 +355,8 @@ final class DesignStudioWidgets {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(ctx, 16), dp(ctx, 12), dp(ctx, 14), dp(ctx, 12));
-        row.setMinimumHeight(dp(ctx, 56));
+        row.setPadding(AndroidHelpers.dp(ctx, 16), AndroidHelpers.dp(ctx, 12), AndroidHelpers.dp(ctx, 14), AndroidHelpers.dp(ctx, 12));
+        row.setMinimumHeight(AndroidHelpers.dp(ctx, 56));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
         row.setOnClickListener(v -> onClick.run());
 
@@ -402,30 +377,30 @@ final class DesignStudioWidgets {
             sTv.setText(subtitle);
             sTv.setTextColor(p.textSecondary);
             sTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            sTv.setLineSpacing(dp(ctx, 1.5f), 1f);
+            sTv.setLineSpacing(AndroidHelpers.dp(ctx, 1.5f), 1f);
             sTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             sTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams sLp = UiSheetComponents.matchWrap();
-            sLp.topMargin = dp(ctx, 2);
+            sLp.topMargin = AndroidHelpers.dp(ctx, 2);
             textCol.addView(sTv, sLp);
         }
 
         TextView pill = createCompactPill(ctx, p, mediumTf, badgeText);
         ImageView chev = new ImageView(ctx);
         chev.setImageDrawable(UiDesign.UiIcons.chevronRight(p.textMuted, rtl));
-        LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(ctx, 15), dp(ctx, 15));
+        LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(ctx, 15), AndroidHelpers.dp(ctx, 15));
         LinearLayout.LayoutParams pillLp = UiSheetComponents.wrapWrap();
         LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
 
         if (rtl) {
-            chevLp.rightMargin = dp(ctx, 4);
-            pillLp.rightMargin = dp(ctx, 10);
+            chevLp.rightMargin = AndroidHelpers.dp(ctx, 4);
+            pillLp.rightMargin = AndroidHelpers.dp(ctx, 10);
             row.addView(chev, chevLp);
             row.addView(pill, pillLp);
             row.addView(textCol, textLp);
         } else {
-            textLp.rightMargin = dp(ctx, 10);
-            chevLp.leftMargin = dp(ctx, 4);
+            textLp.rightMargin = AndroidHelpers.dp(ctx, 10);
+            chevLp.leftMargin = AndroidHelpers.dp(ctx, 4);
             row.addView(textCol, textLp);
             row.addView(pill, pillLp);
             row.addView(chev, chevLp);
@@ -441,10 +416,10 @@ final class DesignStudioWidgets {
         tv.setTypeface(mediumTf);
         tv.setSingleLine(true);
         tv.setEllipsize(TextUtils.TruncateAt.END);
-        tv.setMaxWidth(dp(ctx, 150));
-        tv.setPadding(dp(ctx, 10), dp(ctx, 4), dp(ctx, 10), dp(ctx, 4));
+        tv.setMaxWidth(AndroidHelpers.dp(ctx, 150));
+        tv.setPadding(AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 4), AndroidHelpers.dp(ctx, 10), AndroidHelpers.dp(ctx, 4));
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(ctx, 10));
+        bg.setCornerRadius(AndroidHelpers.dp(ctx, 10));
         bg.setColor(p.accentSoft);
         tv.setBackground(bg);
         return tv;
@@ -641,9 +616,5 @@ final class DesignStudioWidgets {
                 }
             }
         }
-    }
-
-    static int dp(Context ctx, float v) {
-        return UiDesign.dp(ctx, v);
     }
 }

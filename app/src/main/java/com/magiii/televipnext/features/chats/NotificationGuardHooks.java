@@ -1,8 +1,6 @@
 package com.magiii.televipnext.features.chats;
 
 import android.content.Context;
-import android.os.Handler;
-import android.os.Looper;
 import android.widget.Toast;
 
 import com.magiii.televipnext.application.ApplicationLoaderHook;
@@ -24,6 +22,7 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Runtime hooks for Smart Notification Controls:
  * <ul>
@@ -36,10 +35,6 @@ public final class NotificationGuardHooks {
 
     private static volatile boolean initialized = false;
 
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
-
     private NotificationGuardHooks() {}
 
     public static void toggleDndFromMenu() {
@@ -47,7 +42,7 @@ public final class NotificationGuardHooks {
         if (nowOn) {
             init();
         }
-        MainHandlerHolder.INSTANCE.post(() -> {
+        MainThread.post(() -> {
             try {
                 Context ctx = Utils.getCurrentActivity();
                 if (ctx == null) ctx = ApplicationLoaderHook.getApplicationContext();

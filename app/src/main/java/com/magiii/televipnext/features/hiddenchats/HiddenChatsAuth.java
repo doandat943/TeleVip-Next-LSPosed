@@ -2,7 +2,6 @@ package com.magiii.televipnext.features.hiddenchats;
 
 import android.app.Activity;
 import android.app.Dialog;
-import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -27,6 +26,7 @@ import com.magiii.televipnext.virtuals.actionbar.Theme;
 
 import java.util.Locale;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Self-contained PIN pad &amp; Biometric authentication UI for Hidden Chats Vault.
  * <p>
@@ -133,7 +133,7 @@ public final class HiddenChatsAuth {
             PinCreatedCallback createCb) {
         boolean light = Theme.isLight();
         UiDesign.Palette p = UiDesign.Palette.of(light);
-        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        Typeface mediumTf = AndroidHelpers.mediumTypeface();
         final StringBuilder entered = new StringBuilder();
         final Dialog[] dlgRef = new Dialog[1];
 
@@ -147,7 +147,7 @@ public final class HiddenChatsAuth {
         dotsTv.setTypeface(mediumTf);
         dotsTv.setGravity(Gravity.CENTER);
         dotsTv.setLetterSpacing(0.35f);
-        dotsTv.setMinHeight(dp(activity, 44));
+        dotsTv.setMinHeight(AndroidHelpers.dp(activity, 44));
         dotsTv.setText("\u25CB \u25CB \u25CB \u25CB");
         root.addView(dotsTv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -156,7 +156,7 @@ public final class HiddenChatsAuth {
         statusTv.setTextColor(p.textSecondary);
         statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         statusTv.setGravity(Gravity.CENTER);
-        statusTv.setPadding(0, dp(activity, 2), 0, dp(activity, 12));
+        statusTv.setPadding(0, AndroidHelpers.dp(activity, 2), 0, AndroidHelpers.dp(activity, 12));
         statusTv.setText(Translator.get(Keys.HiddenChatsPinLengthHint));
         root.addView(statusTv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -242,7 +242,7 @@ public final class HiddenChatsAuth {
             rowLayout.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (r > 0) rlp.topMargin = dp(activity, 8);
+            if (r > 0) rlp.topMargin = AndroidHelpers.dp(activity, 8);
 
             for (int c = 0; c < 3; c++) {
                 final String label = rows[r][c];
@@ -257,11 +257,11 @@ public final class HiddenChatsAuth {
                 keyBtn.setTextColor(isOk ? Color.WHITE : p.textPrimary);
 
                 GradientDrawable kbg = new GradientDrawable();
-                kbg.setCornerRadius(dp(activity, 14));
+                kbg.setCornerRadius(AndroidHelpers.dp(activity, 14));
                 kbg.setColor(isOk ? p.accentBlue : p.accentSoft);
                 keyBtn.setBackground(kbg);
                 keyBtn.setForeground(UiDesign.createPillRippleOverlay(
-                        isOk ? Color.argb(48, 255, 255, 255) : p.ripple, dp(activity, 14)));
+                        isOk ? Color.argb(48, 255, 255, 255) : p.ripple, AndroidHelpers.dp(activity, 14)));
                 UiDesign.attachPressScale(keyBtn);
 
                 keyBtn.setOnClickListener(v -> {
@@ -279,8 +279,8 @@ public final class HiddenChatsAuth {
                     }
                 });
 
-                LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(0, dp(activity, 50), 1f);
-                if (c > 0) klp.leftMargin = dp(activity, 8);
+                LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(0, AndroidHelpers.dp(activity, 50), 1f);
+                if (c > 0) klp.leftMargin = AndroidHelpers.dp(activity, 8);
                 rowLayout.addView(keyBtn, klp);
             }
             root.addView(rowLayout, rlp);
@@ -307,7 +307,4 @@ public final class HiddenChatsAuth {
         }
     }
 
-    private static int dp(Context ctx, float dp) {
-        return Math.round(dp * ctx.getResources().getDisplayMetrics().density);
-    }
 }

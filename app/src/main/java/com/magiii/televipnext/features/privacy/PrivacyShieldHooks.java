@@ -4,8 +4,6 @@ import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.GeolocationPermissions;
@@ -35,6 +33,7 @@ import java.lang.reflect.Modifier;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Runtime hooks for TeleVip Next's Privacy Shield &amp; Anti-Telemetry suite.
  */
@@ -62,10 +61,6 @@ public final class PrivacyShieldHooks {
     private static final AtomicLong BLOCKED_DRAFTS_AND_PREVIEWS = new AtomicLong(0);
     private static final AtomicLong BLOCKED_SEARCHES = new AtomicLong(0);
     private static final AtomicLong BLOCKED_OUTGOING_RO = new AtomicLong(0);
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     private PrivacyShieldHooks() {}
 
@@ -237,7 +232,7 @@ public final class PrivacyShieldHooks {
                         && m.getParameterCount() == 2) {
                     m.setAccessible(true);
                     final Method target = m;
-                    MainHandlerHolder.INSTANCE.post(() -> {
+                    MainThread.post(() -> {
                         try {
                             target.invoke(requestDelegate, resp, null);
                         } catch (Throwable ignored) {}
@@ -252,7 +247,7 @@ public final class PrivacyShieldHooks {
         long now = System.currentTimeMillis();
         if (now - lastReceiveOnlyToastMs < 2500L) return;
         lastReceiveOnlyToastMs = now;
-        MainHandlerHolder.INSTANCE.post(() -> {
+        MainThread.post(() -> {
             try {
                 Context ctx = Utils.getCurrentActivity();
                 if (ctx == null) ctx = ApplicationLoaderHook.getApplicationContext();

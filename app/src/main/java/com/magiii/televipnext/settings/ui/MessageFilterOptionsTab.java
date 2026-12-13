@@ -3,7 +3,8 @@ package com.magiii.televipnext.settings.ui;
 import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.os.Handler;
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -31,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Builds and renders Tab 2 (display mode, behavior switches, whitelisted chats,
  * and import/export/clear actions) inside {@link MessageFilterSheet}.
@@ -93,14 +95,12 @@ final class MessageFilterOptionsTab {
 
     static Refs build(
             Activity activity,
+            UiBottomSheet sheet,
             UiDesign.Palette p,
             Typeface mediumTf,
             boolean rtl,
             int errorColor,
             LinearLayout optionsTab,
-            TextView toastView,
-            Handler mainHandler,
-            Runnable[] hideToastHolder,
             AtomicBoolean dismissed,
             Runnable notifyChanged) {
         LinearLayout displayCard = UiSheetComponents.createCard(activity, p);
@@ -223,10 +223,9 @@ final class MessageFilterOptionsTab {
                 activity, p, mediumTf, Translator.get(Keys.FilterExportJson), false);
 
         impClipBtn.setOnClickListener(v -> {
-            String clip = MessageFilterSheetWidgets.readClipboard(activity);
+            String clip = AndroidHelpers.readClipboardText(activity);
             if (TextUtils.isEmpty(clip)) {
-                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                        Translator.get(Keys.FilterImportNone));
+                sheet.showToast(Translator.get(Keys.FilterImportNone));
                 return;
             }
             ImportResult res = MessageFilterConfig.importFromJson(clip);
@@ -238,14 +237,13 @@ final class MessageFilterOptionsTab {
             String msg = res.totalAdded() > 0
                     ? String.format(Locale.getDefault(), Translator.get(Keys.FilterImportResult), res.totalAdded())
                     : Translator.get(Keys.FilterImportNone);
-            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
+            sheet.showToast(msg);
         });
 
         expJsonBtn.setOnClickListener(v -> {
-            MessageFilterSheetWidgets.copyClipboard(activity, "TeleVip Next Filters JSON",
+            AndroidHelpers.copyToClipboard(activity, "TeleVip Next Filters JSON",
                     MessageFilterConfig.exportJson(MessageFilterConfig.getState()));
-            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                    Translator.get(Keys.FilterCopiedToClipboard));
+            sheet.showToast(Translator.get(Keys.FilterCopiedToClipboard));
         });
 
         LinearLayout.LayoutParams ioBtnLp1 = new LinearLayout.LayoutParams(
@@ -298,7 +296,7 @@ final class MessageFilterOptionsTab {
                         Logger.e(t);
                     }
                     final ImportResult finalRes = res;
-                    mainHandler.post(() -> {
+                    MainThread.post(() -> {
                         busyHolder[0].set(false);
                         if (dismissed.get() || activity.isFinishing()) return;
                         impFileBtnHolder[0].setEnabled(MessageFilterConfig.isEnabled());
@@ -311,10 +309,9 @@ final class MessageFilterOptionsTab {
                             notifyChanged.run();
                             String msg = String.format(Locale.getDefault(),
                                     Translator.get(Keys.FilterImportResult), finalRes.totalAdded());
-                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
+                            sheet.showToast(msg);
                         } else {
-                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                    Translator.get(Keys.FilterImportNone));
+                            sheet.showToast(Translator.get(Keys.FilterImportNone));
                         }
                     });
                 }, "tv-filter-file-import");
@@ -342,10 +339,10 @@ final class MessageFilterOptionsTab {
                                     ? String.format(Locale.getDefault(),
                                     Translator.get(Keys.FilterImportResult), res.totalAdded())
                                     : Translator.get(Keys.FilterImportNone);
-                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
+                            sheet.showToast(msg);
                         }, err -> {
                             if (dismissed.get() || activity.isFinishing()) return;
-                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, err);
+                            sheet.showToast(err);
                         });
                     })
                     .setNegativeButton(Translator.get(Keys.Cancel), null)
@@ -381,8 +378,7 @@ final class MessageFilterOptionsTab {
                 .setPositiveButton(Translator.get(Keys.ClearAction), () -> {
                     MessageFilterConfig.clearAllRulesAndBans();
                     notifyChanged.run();
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                            Translator.get(Keys.FilterClearAllDone));
+                    sheet.showToast(Translator.get(Keys.FilterClearAllDone));
                 })
                 .setNegativeButton(Translator.get(Keys.Cancel), null)
                 .show());

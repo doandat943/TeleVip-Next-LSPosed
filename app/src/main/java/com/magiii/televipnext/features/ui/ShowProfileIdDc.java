@@ -615,10 +615,10 @@ public class ShowProfileIdDc {
             setTextAndValueMethod.invoke(itemView, titleText, dcLine, false);
 
             if (setImageMethod != null) {
-                final long chatJoinDateSec = userId == 0 && chat != null ? readMappedInt(chat, "TLRPC$Chat", "date") : 0;
-                final String chatTitle = userId == 0 && chat != null ? readMappedString(chat, "TLRPC$Chat", "title") : null;
-                final boolean chatIsCreator = userId == 0 && chat != null && readMappedBoolean(chat, "TLRPC$Chat", "creator");
-                final boolean chatIsLeft = userId == 0 && chat != null && readMappedBoolean(chat, "TLRPC$Chat", "left");
+                final long chatJoinDateSec = userId == 0 && chat != null ? MappedReflect.getInt(chat, "TLRPC$Chat", "date") : 0;
+                final String chatTitle = userId == 0 && chat != null ? MappedReflect.getString(chat, "TLRPC$Chat", "title") : null;
+                final boolean chatIsCreator = userId == 0 && chat != null && MappedReflect.getBoolean(chat, "TLRPC$Chat", "creator");
+                final boolean chatIsLeft = userId == 0 && chat != null && MappedReflect.getBoolean(chat, "TLRPC$Chat", "left");
                 boolean showCalendar = userId > 1 || (chatId != 0 && chatJoinDateSec > 0);
                 if (showCalendar) {
                     int iconColor = resolveCalendarAccentColor(itemView);
@@ -833,7 +833,7 @@ public class ShowProfileIdDc {
     private static int readPhotoDcId(Object entity, String entityKey, String photoKey) {
         Object photo = getFieldMappedOrRaw(entity, entityKey, "photo");
         if (photo == null) return 0;
-        return readMappedInt(photo, photoKey, "dc_id");
+        return MappedReflect.getInt(photo, photoKey, "dc_id");
     }
 
     private static int readFullPhotoDcId(Object profileObj, String infoKey, String photoFieldName) {
@@ -847,7 +847,7 @@ public class ShowProfileIdDc {
             fPhoto.setAccessible(true);
             Object photo = fPhoto.get(info);
             if (photo == null) return 0;
-            return readMappedInt(photo, "TLRPC$Photo", "dc_id");
+            return MappedReflect.getInt(photo, "TLRPC$Photo", "dc_id");
         } catch (Throwable ignored) {
             return 0;
         }
@@ -872,18 +872,6 @@ public class ShowProfileIdDc {
         } catch (Throwable ignored) {
             return null;
         }
-    }
-
-    private static int readMappedInt(Object target, String clsKey, String rawName) {
-        return MappedReflect.getInt(target, clsKey, rawName);
-    }
-
-    private static String readMappedString(Object target, String clsKey, String rawName) {
-        return MappedReflect.getString(target, clsKey, rawName);
-    }
-
-    private static boolean readMappedBoolean(Object target, String clsKey, String rawName) {
-        return MappedReflect.getBoolean(target, clsKey, rawName);
     }
 
     private static boolean isBasicLegacyChat(Object chat) {

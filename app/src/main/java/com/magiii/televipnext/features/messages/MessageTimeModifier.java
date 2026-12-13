@@ -2,8 +2,6 @@ package com.magiii.televipnext.features.messages;
 
 import android.content.res.Resources;
 import android.graphics.Canvas;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
@@ -41,6 +39,7 @@ import java.util.WeakHashMap;
 
 import com.magiii.televipnext.xposed.ReflectHelper;
 
+import com.magiii.televipnext.utils.MainThread;
 public class MessageTimeModifier {
 
     public static boolean loaded;
@@ -52,7 +51,6 @@ public class MessageTimeModifier {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, PendingBind> ACTIVE_CELLS =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static volatile Handler cachedMainHandler;
     private static Method cachedGetMessageObjectMethod;
     private static Field cachedCurrentMsgObjField;
     private static Field cachedForceUpdateField;
@@ -303,16 +301,7 @@ public class MessageTimeModifier {
     }
 
     private static void postOnMain(Runnable r) {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            r.run();
-            return;
-        }
-        Handler h = cachedMainHandler;
-        if (h == null) {
-            h = new Handler(Looper.getMainLooper());
-            cachedMainHandler = h;
-        }
-        h.post(r);
+        MainThread.runOrPost(r);
     }
 
     /**

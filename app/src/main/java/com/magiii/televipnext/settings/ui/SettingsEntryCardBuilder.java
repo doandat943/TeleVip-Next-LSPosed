@@ -34,6 +34,8 @@ import com.magiii.televipnext.virtuals.messenger.UserConfig;
 
 import java.util.Locale;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Package-internal builders for top-level entry cards and safe-mode banners
  * rendered by {@link SettingsActivity}.
@@ -50,7 +52,7 @@ final class SettingsEntryCardBuilder {
         }
         pill.setTextColor(p.tokens.accentText);
         pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        pill.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        pill.setTypeface(AndroidHelpers.mediumTypeface());
         pill.setGravity(Gravity.CENTER);
         pill.setSingleLine(true);
         pill.setEllipsize(TextUtils.TruncateAt.END);
@@ -65,7 +67,7 @@ final class SettingsEntryCardBuilder {
     }
 
     static LinearLayout buildSafeModeWarningBanner(SettingsActivity host, UiDesign.Palette p) {
-        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        Typeface mediumTf = AndroidHelpers.mediumTypeface();
         LinearLayout card = new LinearLayout(host.context);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(host.dp(16), host.dp(14), host.dp(16), host.dp(14));
@@ -241,7 +243,7 @@ final class SettingsEntryCardBuilder {
                 VaultDatabase db = VaultDatabase.getInstance();
                 if (db == null) return;
                 final VaultModels.VaultStats st = db.getStats(account, HiddenChatsSession.getConcealedDialogs(account));
-                host.uiHandler.post(() -> {
+                MainThread.post(() -> {
                     if (!host.isViewAttached() || !subTv.isAttachedToWindow()) return;
                     if (st.totalItems() > 0) {
                         subTv.setText(String.format(Locale.getDefault(),
@@ -330,7 +332,7 @@ final class SettingsEntryCardBuilder {
         titleTv.setText(text);
         titleTv.setTextColor(p.textPrimary);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
-        titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleTv.setTypeface(AndroidHelpers.mediumTypeface());
         titleTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
         titleTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         return titleTv;

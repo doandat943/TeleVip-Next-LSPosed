@@ -7,8 +7,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
-import android.os.Handler;
-import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -37,6 +35,8 @@ import java.io.OutputStream;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Bottom sheet for importing, previewing, and managing Custom App Fonts ({@code .ttf} / {@code .otf})
  * across 4 slots (Regular, Bold/Medium, Italic, Monospace) with a real-time multi-weight preview card.
@@ -49,25 +49,18 @@ final class CustomFontSheet {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
         try {
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
-            Handler mainHandler = new Handler(Looper.getMainLooper());
-            Runnable[] hideToastHolder = new Runnable[1];
             AtomicBoolean dismissed = new AtomicBoolean(false);
             AtomicInteger previewGen = new AtomicInteger(0);
 
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.CustomAppFont), 0.90f, 680)
                     .setFixedHeight(true);
-            TextView toastView = sheet.attachToastOverlay();
             sheet.dialog.setOnDismissListener(d -> {
                 dismissed.set(true);
                 previewGen.incrementAndGet();
                 UiFilePicker.clearPendingCallback();
-                if (hideToastHolder[0] != null) {
-                    mainHandler.removeCallbacks(hideToastHolder[0]);
-                    hideToastHolder[0] = null;
-                }
             });
             LinearLayout content = sheet.content;
 
@@ -195,7 +188,7 @@ final class CustomFontSheet {
                         loaded[2] = ital;
                         loaded[3] = mono;
                     });
-                    mainHandler.post(() -> {
+                    MainThread.post(() -> {
                         if (dismissed.get() || gen != previewGen.get() || activity.isFinishing()) return;
                         CustomFont.runWithoutOverride(() -> {
                             prevReg.setTypeface(loaded[0] != null ? loaded[0] : Typeface.DEFAULT);
@@ -247,8 +240,7 @@ final class CustomFontSheet {
             }
             Runnable toggleMaster = () -> {
                 if (!state.enabled && !state.hasAnyFont()) {
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                            Translator.get(Keys.CustomFontImportFirst));
+                    sheet.showToast(Translator.get(Keys.CustomFontImportFirst));
                     return;
                 }
                 state.enabled = !state.enabled;
@@ -352,11 +344,10 @@ final class CustomFontSheet {
                 View.OnClickListener pickListener = v -> UiFilePicker.openDocument(activity, "*/*", null, uri -> {
                     if (uri == null) return;
                     MessageStorage.getStorage().post(() -> importFontFromUri(
-                            activity, uri, slotFileNames[idx], (ok, displayName, isVar) -> mainHandler.post(() -> {
+                            activity, uri, slotFileNames[idx], (ok, displayName, isVar) -> MainThread.post(() -> {
                                 if (dismissed.get() || activity.isFinishing()) return;
                                 if (!ok) {
-                                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                            Translator.get(Keys.CustomFontInvalidFile));
+                                    sheet.showToast(Translator.get(Keys.CustomFontInvalidFile));
                                     return;
                                 }
                                 CustomFontConfig.SlotInfo slot = getSlot(state, idx);
@@ -365,8 +356,7 @@ final class CustomFontSheet {
                                 slot.variableFont = isVar;
                                 state.enabled = true;
                                 persistAndApply.run();
-                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                        Translator.get(Keys.CustomFontAppliedToast));
+                                sheet.showToast(Translator.get(Keys.CustomFontAppliedToast));
                             })));
                 });
                 row.setOnClickListener(pickListener);

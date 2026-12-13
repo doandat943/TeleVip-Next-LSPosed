@@ -1,15 +1,11 @@
 package com.magiii.televipnext.settings.ui;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
-import android.os.Handler;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -38,6 +34,8 @@ import java.io.File;
 import java.lang.reflect.Constructor;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.utils.MainThread;
 /**
  * In-sheet Bug Report sub-page pushed from {@link CreditsSheet}.
  * Prepares privacy-safe environment diagnostics and recent error logs automatically without
@@ -54,9 +52,6 @@ final class BugReportSheet {
     private final Typeface mediumTf;
     private final boolean rtl;
     private final String displayHandle;
-    private final Handler mainHandler;
-    private final TextView toastView;
-    private final Runnable[] hideToastHolder;
     private final AtomicBoolean sending = new AtomicBoolean(false);
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
@@ -79,19 +74,13 @@ final class BugReportSheet {
             UiBottomSheet sheet,
             UiDesign.Palette p,
             Typeface mediumTf,
-            String botHandle,
-            Handler mainHandler,
-            TextView toastView,
-            Runnable[] hideToastHolder) {
+            String botHandle) {
         this.activity = activity;
         this.sheet = sheet;
         this.p = p;
         this.mediumTf = mediumTf;
         this.rtl = Translator.isRtl();
         this.displayHandle = DiagnosticReportBuilder.formatDisplayHandle(botHandle);
-        this.mainHandler = mainHandler;
-        this.toastView = toastView;
-        this.hideToastHolder = hideToastHolder;
         this.snapshot = DiagnosticReportBuilder.collect(activity);
         this.includeLogs = !this.snapshot.recentLogs.isEmpty();
     }
@@ -101,16 +90,10 @@ final class BugReportSheet {
             UiBottomSheet sheet,
             UiDesign.Palette p,
             Typeface mediumTf,
-            String botHandle,
-            Handler mainHandler,
-            TextView toastView,
-            Runnable[] hideToastHolder) {
+            String botHandle) {
         if (activity == null || sheet == null) return;
         try {
-            new BugReportSheet(
-                    activity, sheet, p, mediumTf, botHandle,
-                    mainHandler, toastView, hideToastHolder
-            ).render();
+            new BugReportSheet(activity, sheet, p, mediumTf, botHandle).render();
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -151,7 +134,7 @@ final class BugReportSheet {
         Runnable pending = pendingDispatchRunnable;
         pendingDispatchRunnable = null;
         if (pending != null) {
-            mainHandler.removeCallbacks(pending);
+            MainThread.removeCallbacks(pending);
         }
     }
 
@@ -489,7 +472,7 @@ final class BugReportSheet {
 
         MessageStorage.getStorage().post(() -> {
             final File reportFile = DiagnosticReportBuilder.writeTempReportFile(activity, fullReport);
-            mainHandler.post(() -> {
+            MainThread.post(() -> {
                 if (isInactive()) {
                     sending.set(false);
                     return;
@@ -521,8 +504,7 @@ final class BugReportSheet {
                         if (sent) {
                             sending.set(false);
                             setSendingState(false);
-                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                    Translator.get(Keys.BugReportOpeningBotToast, displayHandle));
+                            sheet.showToast(Translator.get(Keys.BugReportOpeningBotToast, displayHandle));
                             openBotChat(botUserId);
                         } else {
                             fallbackShareOrOpenBot(fullReport, caption);
@@ -534,7 +516,7 @@ final class BugReportSheet {
                         // initializes the conversation before receiving the report attachment.
                         TelegramChannelClient.sendTextToPeer(account, botUserId, "/start");
                         pendingDispatchRunnable = dispatchDocument;
-                        mainHandler.postDelayed(dispatchDocument, 450L);
+                        MainThread.postDelayed(dispatchDocument, 450L);
                     } else {
                         dispatchDocument.run();
                     }
@@ -583,7 +565,7 @@ final class BugReportSheet {
         MessageStorage.getStorage().post(() -> {
             final DiagnosticReportBuilder.ExportedReport exported =
                     DiagnosticReportBuilder.exportReportToDownloadsWithUri(activity, fullReport);
-            mainHandler.post(() -> {
+            MainThread.post(() -> {
                 sending.set(false);
                 setSendingState(false);
                 if (isInactive()) return;
@@ -611,8 +593,7 @@ final class BugReportSheet {
                 }
 
                 if (exported != null && exported.displayPath != null) {
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                            Translator.get(Keys.BugReportSavedFile, exported.displayPath));
+                    sheet.showToast(Translator.get(Keys.BugReportSavedFile, exported.displayPath));
                 }
                 String url = DiagnosticReportBuilder.buildTelegramBotUrl(displayHandle);
                 CreditsItemRenderer.openUrl(activity, url, sheet.dialog);
@@ -622,8 +603,8 @@ final class BugReportSheet {
 
     private void copyFullReport() {
         String full = DiagnosticReportBuilder.buildFullReport(snapshot, includeFeatures, includeLogs);
-        copyToClipboard("TeleVip Next Diagnostic Report", full);
-        UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, Translator.get(Keys.BugReportCopiedFull));
+        AndroidHelpers.copyToClipboard(activity, "TeleVip Next Diagnostic Report", full);
+        sheet.showToast(Translator.get(Keys.BugReportCopiedFull));
     }
 
     private void saveFullReportAsync(AtomicBoolean saving) {
@@ -637,17 +618,13 @@ final class BugReportSheet {
                 Logger.e(t);
             }
             final String target = savedPath;
-            mainHandler.post(() -> {
+            MainThread.post(() -> {
                 saving.set(false);
                 if (activity.isFinishing() || !sheet.dialog.isShowing()) return;
                 if (target != null) {
-                    UiBottomSheet.showToast(
-                            toastView, mainHandler, hideToastHolder,
-                            Translator.get(Keys.BugReportSavedFile, target));
+                    sheet.showToast(Translator.get(Keys.BugReportSavedFile, target));
                 } else {
-                    UiBottomSheet.showToast(
-                            toastView, mainHandler, hideToastHolder,
-                            Translator.get(Keys.BugReportSaveFailed));
+                    sheet.showToast(Translator.get(Keys.BugReportSaveFailed));
                 }
             });
         });
@@ -667,16 +644,7 @@ final class BugReportSheet {
         DiagnosticLogBuffer.getDefault().clear();
         snapshot = DiagnosticReportBuilder.collect(activity);
         refreshDynamicViews();
-        UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, Translator.get(Keys.BugReportLogsCleared));
-    }
-
-    private void copyToClipboard(String label, String text) {
-        try {
-            ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null && text != null) {
-                cm.setPrimaryClip(ClipData.newPlainText(label, text));
-            }
-        } catch (Throwable ignored) {}
+        sheet.showToast(Translator.get(Keys.BugReportLogsCleared));
     }
 
     private int dp(float v) {

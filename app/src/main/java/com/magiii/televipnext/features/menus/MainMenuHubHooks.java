@@ -3,8 +3,6 @@ package com.magiii.televipnext.features.menus;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Typeface;
-import android.os.Handler;
-import android.os.Looper;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
@@ -48,6 +46,8 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Unified orchestrator for {@code DialogsActivity}'s {@code ⋮} overflow menu ({@code ItemOptions}).
  * Routes global TeleVip Next tools into the unified Hub entry ({@link PopupMenuStyler#HUB_BRAND_TITLE})
@@ -57,10 +57,6 @@ public final class MainMenuHubHooks {
 
     /** Signed-byte menu ID (-90..-82) with zero collision against Chat (-128..-104). */
     public static final int ID_MAIN_MENU_HUB = -90;
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     public static final class MainMenuContext {
         public final Object dialogsActivityObj;
@@ -150,7 +146,7 @@ public final class MainMenuHubHooks {
                 ctx -> {
                     SettingsController controller = SettingsManager.getSettingsController();
                     if (controller != null) {
-                        MainHandlerHolder.INSTANCE.post(controller::openView);
+                        MainThread.post(controller::openView);
                     }
                 }));
 
@@ -228,7 +224,7 @@ public final class MainMenuHubHooks {
                 ctx -> Translator.get(GhostConfig.isMasterPaused() ? Keys.CopyAttrOff : Keys.CopyAttrOn),
                 ctx -> {
                     boolean nowActive = GhostConfig.toggleMasterQuick();
-                    MainHandlerHolder.INSTANCE.post(() -> {
+                    MainThread.post(() -> {
                         Context c = Utils.getCurrentActivity();
                         if (c != null) {
                             Toast.makeText(c,
@@ -298,7 +294,7 @@ public final class MainMenuHubHooks {
                 int iconRes = resolveActionIcon(action.resolveIconNames(ctx));
                 String label = action.resolveLabel(ctx);
                 invokeAddIconItem(itemOptions, addIconItemMethod, iconRes, label, () ->
-                        MainHandlerHolder.INSTANCE.post(() -> {
+                        MainThread.post(() -> {
                             try {
                                 action.executor.accept(ctx);
                             } catch (Throwable t) {
@@ -314,7 +310,7 @@ public final class MainMenuHubHooks {
                         Translator.get(Keys.MenuHubToolsCount), subtextCount, "tools");
                 int hubIcon = resolveActionIcon(new String[]{"msg_list", "msg_settings", "msg_info"});
                 invokeAddIconItem(itemOptions, addIconItemMethod, hubIcon, PopupMenuStyler.HUB_BRAND_TITLE,
-                        () -> MainHandlerHolder.INSTANCE.post(() -> openHubSheet(ctx)));
+                        () -> MainThread.post(() -> openHubSheet(ctx)));
                 LinearLayout afterContainer = PopupMenuStyler.findItemOptionsContainer(itemOptions);
                 if (afterContainer != null && afterContainer.getChildCount() > 0) {
                     PopupMenuStyler.decorateHubSubItem(
@@ -350,7 +346,7 @@ public final class MainMenuHubHooks {
 
         try {
             UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             final boolean[] editMode = { false };
             final Map<String, Boolean> expandState = new LinkedHashMap<>();

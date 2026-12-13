@@ -1,8 +1,5 @@
 package com.magiii.televipnext.features.chats;
 
-import android.os.Handler;
-import android.os.Looper;
-
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
@@ -21,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Hooks {@code NotificationsController#processNewMessages} to send an automatic Out-of-Office
  * reply on newly received private messages with strict per-peer cooldown and loop prevention.
@@ -29,9 +27,6 @@ public final class AutoReplyHooks {
 
     private static final int MAX_COOLDOWN_CACHE = 512;
 
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
     private static final Map<String, Long> LAST_REPLY_MS = new LinkedHashMap<String, Long>(64, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
@@ -98,7 +93,7 @@ public final class AutoReplyHooks {
                                 final String reply = cfg.replyText.trim();
                                 final int fAcc = account;
                                 final long fDid = dialogId;
-                                MainHandlerHolder.INSTANCE.postDelayed(() -> sendPlainText(fAcc, fDid, reply), 900L);
+                                MainThread.postDelayed(() -> sendPlainText(fAcc, fDid, reply), 900L);
                             }
                         } catch (Throwable t) {
                             Logger.e(t);

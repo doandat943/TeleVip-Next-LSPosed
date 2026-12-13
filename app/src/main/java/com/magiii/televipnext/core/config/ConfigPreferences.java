@@ -2,7 +2,6 @@ package com.magiii.televipnext.core.config;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
-import android.os.Looper;
 
 import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.logging.Logger;
@@ -11,13 +10,13 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import com.magiii.televipnext.utils.MainThread;
 
 public class ConfigPreferences {
 
     public static final String PREFS_NAME = "TeleVipNext";
 
     private static volatile SharedPreferences sharedPreferences;
-
 
     public static void init() {
         sharedPreferences = ApplicationLoaderHook.getApplicationContext().getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE);
@@ -170,12 +169,7 @@ public class ConfigPreferences {
     }
 
     private static boolean isOnMainThread() {
-        try {
-            Looper main = Looper.getMainLooper();
-            return main != null && Looper.myLooper() == main;
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return MainThread.isMainThread();
     }
 
 }

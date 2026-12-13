@@ -10,8 +10,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.media.AudioManager;
 import android.net.ConnectivityManager;
-import android.os.Handler;
-import android.os.Looper;
 import android.util.TypedValue;
 import android.view.KeyEvent;
 import android.widget.LinearLayout;
@@ -44,6 +42,8 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Runtime hooks for Media Playback &amp; Data Saver enhancements and On-Demand Song Lyrics.
  */
@@ -62,10 +62,6 @@ public final class PlaybackHooks {
         t.setDaemon(true);
         return t;
     });
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     private PlaybackHooks() {}
 
@@ -309,12 +305,12 @@ public final class PlaybackHooks {
         Activity act = Utils.getCurrentActivity();
         if (act == null || act.isFinishing()) return;
         long msgDateSec = extractMessageDateSeconds(rawMsgObj);
-        MainHandlerHolder.INSTANCE.post(() -> openLyricsSheet(act, meta[0], meta[1], msgDateSec));
+        MainThread.post(() -> openLyricsSheet(act, meta[0], meta[1], msgDateSec));
     }
 
     private static void openLyricsSheet(Activity activity, String title, String artist, long msgDateSec) {
         UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        Typeface mediumTf = AndroidHelpers.mediumTypeface();
         String baseSub = artist.isEmpty() ? title : (artist + " — " + title);
         if (msgDateSec > 0L) {
             String dateStr = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
@@ -356,7 +352,7 @@ public final class PlaybackHooks {
 
         LYRICS_EXECUTOR.execute(() -> {
             LrclibLyricsClient.LyricsResult res = LrclibLyricsClient.lookupBlocking(title, artist);
-            MainHandlerHolder.INSTANCE.post(() -> {
+            MainThread.post(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
                 if (res == null || !res.hasLyrics()) {
                     bodyTv.setText(Translator.get(Keys.PlaybackLyricsNotFound));

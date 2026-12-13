@@ -4,8 +4,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.StyleSpan;
@@ -42,6 +40,7 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Installs runtime hooks for Message Filters across:
  * <ol>
@@ -59,10 +58,6 @@ public final class MessageFilterHooks {
     public static final int OPTION_FILTER_MESSAGE = 8353901;
 
     private static volatile boolean initialized = false;
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     // Live weak registry for instant DialogCell refresh when rules change
     private static final Map<View, Boolean> LIVE_DIALOG_CELLS = Collections.synchronizedMap(new WeakHashMap<>());
@@ -199,7 +194,7 @@ public final class MessageFilterHooks {
         MessageFilterEngine.clearRuntimeCache();
         REVEAL_EPOCH.incrementAndGet();
         MessageFilterBubbleRenderer.clearCaches();
-        MainHandlerHolder.INSTANCE.post(() -> {
+        MainThread.post(() -> {
             MessageFilterFeedController.refreshLiveFeeds();
             List<View> msgViews = MessageBubblePipeline.snapshotLiveCells();
             Set<View> containersToRefresh = new HashSet<>();

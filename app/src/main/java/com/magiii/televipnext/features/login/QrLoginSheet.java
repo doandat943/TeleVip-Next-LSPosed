@@ -6,8 +6,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.util.Base64;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -44,6 +42,8 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Interactive QR-Code login bottom sheet built on Telegram's native {@code auth.exportLoginToken}
  * / {@code auth.importLoginToken} RPCs so users blocked by SMS Fee can sign in by scanning from
@@ -66,7 +66,6 @@ public final class QrLoginSheet {
     private final Activity activity;
     private final Object loginActivity;
     private final int account;
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final UiBottomSheet sheet;
     private final UiDesign.Palette palette;
 
@@ -97,7 +96,7 @@ public final class QrLoginSheet {
         this.account = account;
         boolean light = Theme.isLight();
         this.palette = UiDesign.Palette.of(light);
-        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        Typeface mediumTf = AndroidHelpers.mediumTypeface();
 
         this.sheet = UiBottomSheet.create(
                 activity,
@@ -275,7 +274,7 @@ public final class QrLoginSheet {
         refreshBtn.setAlpha(0.65f);
 
         final int reqGen = ++generation;
-        exportReqId = sendRequest(tlReq, FLAGS_LOGIN_TOKEN, (response, error) -> mainHandler.post(() -> {
+        exportReqId = sendRequest(tlReq, FLAGS_LOGIN_TOKEN, (response, error) -> MainThread.post(() -> {
             if (closed || reqGen != generation) return;
             exportInFlight = false;
             exportReqId = 0;
@@ -353,7 +352,7 @@ public final class QrLoginSheet {
         }
         setDefaultDatacenterId(cm, dcId);
         ReflectHelper.setObjectField(importReq, "token", tokenBytes);
-        importReqId = sendRequest(importReq, FLAGS_LOGIN_TOKEN, (response, error) -> mainHandler.post(() -> {
+        importReqId = sendRequest(importReq, FLAGS_LOGIN_TOKEN, (response, error) -> MainThread.post(() -> {
             if (closed || reqGen != generation) return;
             importReqId = 0;
             handleTokenResponse(response, error, reqGen);
@@ -389,7 +388,7 @@ public final class QrLoginSheet {
             return;
         }
         final int reqGen = generation;
-        passwordReqId = sendRequest(getPwdReq, FLAGS_GET_PASSWORD, (response, error) -> mainHandler.post(() -> {
+        passwordReqId = sendRequest(getPwdReq, FLAGS_GET_PASSWORD, (response, error) -> MainThread.post(() -> {
             if (closed || reqGen != generation) return;
             passwordReqId = 0;
             if (error != null || response == null) {
@@ -415,7 +414,7 @@ public final class QrLoginSheet {
 
     private void completeAuthSuccess(Object authorization) {
         sheet.dismiss();
-        mainHandler.postDelayed(() -> invokeOnAuthSuccess(authorization, false), 140L);
+        MainThread.postDelayed(() -> invokeOnAuthSuccess(authorization, false), 140L);
     }
 
     private void renderAndDisplayQr(String uri, int reqGen) {
@@ -436,7 +435,7 @@ public final class QrLoginSheet {
                 Logger.e(t);
                 return;
             }
-            mainHandler.post(() -> {
+            MainThread.post(() -> {
                 if (closed || reqGen != generation) {
                     if (bmp != null && !bmp.isRecycled()) {
                         bmp.recycle();
@@ -470,7 +469,7 @@ public final class QrLoginSheet {
                 requestExportToken(false);
             }
         };
-        mainHandler.postDelayed(refreshRunnable, refreshDelaySec * 1000L);
+        MainThread.postDelayed(refreshRunnable, refreshDelaySec * 1000L);
 
         countdownRunnable = new Runnable() {
             @Override
@@ -488,15 +487,15 @@ public final class QrLoginSheet {
                             left), false);
                 }
                 if (left > 0) {
-                    mainHandler.postDelayed(this, 1000L);
+                    MainThread.postDelayed(this, 1000L);
                 }
             }
         };
-        mainHandler.post(countdownRunnable);
+        MainThread.post(countdownRunnable);
     }
 
     private void onUpdateLoginTokenReceived() {
-        mainHandler.post(() -> {
+        MainThread.post(() -> {
             if (!closed) {
                 requestExportToken(false);
             }
@@ -523,11 +522,11 @@ public final class QrLoginSheet {
 
     private void cancelScheduledRunnables() {
         if (refreshRunnable != null) {
-            mainHandler.removeCallbacks(refreshRunnable);
+            MainThread.removeCallbacks(refreshRunnable);
             refreshRunnable = null;
         }
         if (countdownRunnable != null) {
-            mainHandler.removeCallbacks(countdownRunnable);
+            MainThread.removeCallbacks(countdownRunnable);
             countdownRunnable = null;
         }
     }
@@ -810,6 +809,6 @@ public final class QrLoginSheet {
     }
 
     private int dp(float v) {
-        return Math.round(v * activity.getResources().getDisplayMetrics().density);
+        return AndroidHelpers.dp(activity, v);
     }
 }

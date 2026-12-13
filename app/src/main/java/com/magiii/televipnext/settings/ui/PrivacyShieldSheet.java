@@ -22,6 +22,7 @@ import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Bottom sheet for configuring TeleVip Next's Privacy Shield &amp; Anti-Telemetry suite.
  */
@@ -33,7 +34,7 @@ final class PrivacyShieldSheet {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
         try {
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.PrivacyShield), 0.90f, 680);

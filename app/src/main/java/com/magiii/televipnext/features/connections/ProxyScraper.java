@@ -1,12 +1,9 @@
 package com.magiii.televipnext.features.connections;
 
 import android.content.Context;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -39,6 +36,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Adds two one-tap rows directly below "Use Proxy" in Telegram's Proxy Settings
  * ({@code ProxyListActivity}):
@@ -197,7 +196,6 @@ public final class ProxyScraper {
         final List<String> deadChannels = new ArrayList<>();
         final Set<Integer> activeReqIds = new HashSet<>();
         final Object lock = new Object();
-        final Handler mainHandler = new Handler(Looper.getMainLooper());
         final AtomicBoolean completed = new AtomicBoolean(false);
         final AtomicInteger succeededChannels = new AtomicInteger(0);
         final Runnable timeoutTask;
@@ -286,7 +284,7 @@ public final class ProxyScraper {
             } else {
                 state.scrapingLabel = Translator.get(Keys.ProxyScraperFetching);
             }
-            mainHandler.post(() -> refreshRowUi(state, state.scrapeRow));
+            MainThread.post(() -> refreshRowUi(state, state.scrapeRow));
         }
 
         void dispatchMore() {
@@ -341,9 +339,9 @@ public final class ProxyScraper {
         }
 
         void finish() {
-            mainHandler.post(() -> {
+            MainThread.post(() -> {
                 if (!completed.compareAndSet(false, true)) return;
-                mainHandler.removeCallbacks(timeoutTask);
+                MainThread.removeCallbacks(timeoutTask);
                 cancelAllActiveRequests();
                 finishOnMain();
             });
@@ -382,7 +380,7 @@ public final class ProxyScraper {
                 String msg = pruned > 0
                         ? String.format(Locale.getDefault(), Translator.get(Keys.ProxyScraperChannelsPruned), pruned)
                         : Translator.get(Keys.ProxyScraperFailed);
-                showToast(ctx, msg);
+                if (ctx != null) AndroidHelpers.showToast(ctx, msg);
                 return;
             }
             if (extractedTotal == 0) {
@@ -390,12 +388,12 @@ public final class ProxyScraper {
                 String msg = pruned > 0
                         ? String.format(Locale.getDefault(), Translator.get(Keys.ProxyScraperChannelsPruned), pruned)
                         : Translator.get(Keys.ProxyScraperEmpty);
-                showToast(ctx, msg);
+                if (ctx != null) AndroidHelpers.showToast(ctx, msg);
                 return;
             }
             if (selected.isEmpty()) {
                 refreshRowUi(state, state.scrapeRow);
-                showToast(ctx, Translator.get(Keys.ProxyScraperUpToDate) + prunedSuffix);
+                if (ctx != null) AndroidHelpers.showToast(ctx, Translator.get(Keys.ProxyScraperUpToDate) + prunedSuffix);
                 return;
             }
 
@@ -411,7 +409,7 @@ public final class ProxyScraper {
             String baseToast = added > 0
                     ? String.format(Locale.getDefault(), Translator.get(Keys.ProxyScraperAdded), added)
                     : Translator.get(Keys.ProxyScraperUpToDate);
-            showToast(ctx, baseToast + prunedSuffix);
+            if (ctx != null) AndroidHelpers.showToast(ctx, baseToast + prunedSuffix);
         }
     }
 
@@ -447,7 +445,7 @@ public final class ProxyScraper {
 
         void settle(List<ScrapedProxy> scraped, boolean succeeded, boolean markDead) {
             if (!done.compareAndSet(false, true)) return;
-            session.mainHandler.removeCallbacks(timeoutRunnable);
+            MainThread.removeCallbacks(timeoutRunnable);
             int id = currentReqId.getAndSet(0);
             session.untrackRequest(id);
             session.onChannelSettled(index, scraped, succeeded, markDead);
@@ -1059,7 +1057,7 @@ public final class ProxyScraper {
         state.lastDeadCount = ProxyScraperStore.countDeadProxies();
         if (!res.hadDead) {
             refreshRowUi(state, state.cleanDeadRow);
-            showToast(ctx, Translator.get(Keys.ProxyScraperNoDead));
+            if (ctx != null) AndroidHelpers.showToast(ctx, Translator.get(Keys.ProxyScraperNoDead));
             return;
         }
         if (!res.deleteSupported) return;
@@ -1068,18 +1066,16 @@ public final class ProxyScraper {
         if (res.removedCount > 0) {
             String msg = String.format(
                     Locale.getDefault(), Translator.get(Keys.ProxyScraperDeadRemoved), res.removedCount);
-            showToast(ctx, msg);
+            if (ctx != null) AndroidHelpers.showToast(ctx, msg);
         } else {
-            showToast(ctx, Translator.get(Keys.ProxyScraperNoDead));
+            if (ctx != null) AndroidHelpers.showToast(ctx, Translator.get(Keys.ProxyScraperNoDead));
         }
     }
 
-
     public static VerifyHandle verifyChannel(String rawUsername, ChannelVerifyCallback callback) {
-        final Handler mainHandler = new Handler(Looper.getMainLooper());
         final String cleaned = ProxyScraperConfig.normalizeChannelToken(rawUsername);
         if (cleaned == null) {
-            mainHandler.post(() -> {
+            MainThread.post(() -> {
                 if (callback != null) {
                     callback.onResult(new ChannelVerifyResult(rawUsername != null ? rawUsername : "", VerifyStatus.NOT_FOUND, 0));
                 }
@@ -1091,7 +1087,7 @@ public final class ProxyScraper {
         final long userId = ProxyScraperMtproto.resolveUserId(account);
         final Object connMgr = ProxyScraperMtproto.getConnectionsManagerInstance(account);
         if (connMgr == null) {
-            mainHandler.post(() -> {
+            MainThread.post(() -> {
                 if (callback != null) {
                     callback.onResult(new ChannelVerifyResult(cleaned, VerifyStatus.NETWORK_ERROR, 0));
                 }
@@ -1111,20 +1107,20 @@ public final class ProxyScraper {
 
         final VerifyHandle handle = () -> {
             if (done.compareAndSet(false, true)) {
-                mainHandler.removeCallbacks(timeoutTask);
+                MainThread.removeCallbacks(timeoutTask);
                 ProxyScraperMtproto.cancelMtprotoRequest(connMgr, activeReqId.get());
             }
         };
 
-        final ChannelVerifyCallback complete = result -> mainHandler.post(() -> {
+        final ChannelVerifyCallback complete = result -> MainThread.post(() -> {
             if (!done.compareAndSet(false, true)) return;
-            mainHandler.removeCallbacks(timeoutTask);
+            MainThread.removeCallbacks(timeoutTask);
             if (callback != null) {
                 callback.onResult(result);
             }
         });
 
-        mainHandler.postDelayed(timeoutTask, REQUEST_TIMEOUT_MS);
+        MainThread.postDelayed(timeoutTask, REQUEST_TIMEOUT_MS);
 
         ResolvedChannel cached = lookupCachedChannel(userId, cleaned);
         if (cached != null) {
@@ -1248,7 +1244,7 @@ public final class ProxyScraper {
         int account = ProxyScraperMtproto.resolveAccountIndex(activity);
         Object connMgr = ProxyScraperMtproto.getConnectionsManagerInstance(account);
         if (connMgr == null) {
-            showToast(resolveToastContext(state), Translator.get(Keys.ProxyScraperFailed));
+            if (resolveToastContext(state) != null) AndroidHelpers.showToast(resolveToastContext(state), Translator.get(Keys.ProxyScraperFailed));
             return;
         }
 
@@ -1264,7 +1260,7 @@ public final class ProxyScraper {
 
         int waves = (channels.size() + session.maxConcurrency - 1) / session.maxConcurrency;
         long totalTimeoutMs = Math.min(MAX_SESSION_TIMEOUT_MS, Math.max(REQUEST_TIMEOUT_MS, waves * PER_CHANNEL_TIMEOUT_MS + 4_000L));
-        session.mainHandler.postDelayed(session.timeoutTask, totalTimeoutMs);
+        MainThread.postDelayed(session.timeoutTask, totalTimeoutMs);
 
         session.dispatchMore();
     }
@@ -1273,7 +1269,7 @@ public final class ProxyScraper {
         if (session.completed.get()) return;
         String username = session.channels.get(index);
         ChannelTask task = new ChannelTask(session, index, username);
-        session.mainHandler.postDelayed(task.timeoutRunnable, PER_CHANNEL_TIMEOUT_MS);
+        MainThread.postDelayed(task.timeoutRunnable, PER_CHANNEL_TIMEOUT_MS);
 
         ResolvedChannel cached = lookupCachedChannel(session.userId, username);
         if (cached != null) {
@@ -1426,13 +1422,6 @@ public final class ProxyScraper {
         }
         Context act = Utils.getCurrentActivity();
         return act != null ? act : ApplicationLoaderHook.getApplicationContext();
-    }
-
-    private static void showToast(Context ctx, String msg) {
-        if (ctx == null || msg == null || msg.isEmpty()) return;
-        try {
-            Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show();
-        } catch (Throwable ignored) {}
     }
 
     private static ActivityState getOrCreateState(Object activity) {

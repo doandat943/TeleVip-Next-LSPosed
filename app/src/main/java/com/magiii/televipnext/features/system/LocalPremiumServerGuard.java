@@ -1,8 +1,6 @@
 package com.magiii.televipnext.features.system;
 
 import android.content.Context;
-import android.os.Handler;
-import android.os.Looper;
 import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
@@ -23,6 +21,7 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Prevents server-only Local Premium RPC rejections from showing confusing native
  * {@code "Unknown error"} dialogs while Local Premium is enabled on a non-Premium account.
@@ -72,10 +71,6 @@ public final class LocalPremiumServerGuard {
             "ABOUT_TOO_LONG",
             "MESSAGE_TOO_LONG"
     )));
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     private static volatile boolean initialized = false;
     private static volatile long lastToastMs = 0L;
@@ -200,7 +195,7 @@ public final class LocalPremiumServerGuard {
         long now = System.currentTimeMillis();
         if (now - lastToastMs < TOAST_COOLDOWN_MS) return;
         lastToastMs = now;
-        MainHandlerHolder.INSTANCE.post(() -> {
+        MainThread.post(() -> {
             Context ctx = Utils.getCurrentActivity();
             if (ctx != null) {
                 Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show();

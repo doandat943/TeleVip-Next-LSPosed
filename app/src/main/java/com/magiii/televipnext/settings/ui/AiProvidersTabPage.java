@@ -42,6 +42,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Providers tab and provider/model editor sub-pages extracted from {@link AiPlatformSheet}.
  */
@@ -76,12 +77,12 @@ final class AiProvidersTabPage {
             empty.setText(Translator.get(Keys.AiNoProviders));
             empty.setTextColor(p.textSecondary);
             empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-            empty.setLineSpacing(AiPlatformSheet.dp(activity, 2f), 1f);
+            empty.setLineSpacing(AndroidHelpers.dp(activity, 2f), 1f);
             empty.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             empty.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams lp = UiSheetComponents.matchWrap();
-            lp.setMargins(AiPlatformSheet.dp(activity, 16), AiPlatformSheet.dp(activity, 4),
-                    AiPlatformSheet.dp(activity, 16), AiPlatformSheet.dp(activity, 12));
+            lp.setMargins(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4),
+                    AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12));
             listCard.addView(empty, lp);
         } else {
             AiResolvedModel def = state.resolveModel(AiTaskSlot.DEFAULT_CHAT);
@@ -128,9 +129,9 @@ final class AiProvidersTabPage {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(AiPlatformSheet.dp(activity, 56));
-        row.setPadding(AiPlatformSheet.dp(activity, 16), AiPlatformSheet.dp(activity, 10),
-                AiPlatformSheet.dp(activity, 14), AiPlatformSheet.dp(activity, 10));
+        row.setMinimumHeight(AndroidHelpers.dp(activity, 56));
+        row.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10),
+                AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         LinearLayout textCol = new LinearLayout(activity);
@@ -158,7 +159,7 @@ final class AiProvidersTabPage {
         sub.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         sub.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams subLp = UiSheetComponents.matchWrap();
-        subLp.topMargin = AiPlatformSheet.dp(activity, 2);
+        subLp.topMargin = AndroidHelpers.dp(activity, 2);
         textCol.addView(sub, subLp);
 
         UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, prov.enabled, p);
@@ -174,11 +175,11 @@ final class AiProvidersTabPage {
         LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         if (rtl) {
-            swLp.rightMargin = AiPlatformSheet.dp(activity, 10);
+            swLp.rightMargin = AndroidHelpers.dp(activity, 10);
             row.addView(swHolder, swLp);
             row.addView(textCol, tLp);
         } else {
-            swLp.leftMargin = AiPlatformSheet.dp(activity, 10);
+            swLp.leftMargin = AndroidHelpers.dp(activity, 10);
             row.addView(textCol, tLp);
             row.addView(swHolder, swLp);
         }
@@ -202,7 +203,7 @@ final class AiProvidersTabPage {
                 Translator.get(isNew ? Keys.AiAddProvider : Keys.AiEditProvider), null);
         if (page == null) return;
 
-        int padH = AiPlatformSheet.dp(activity, 16);
+        int padH = AndroidHelpers.dp(activity, 16);
         int errorColor = p.tokens.dangerRed;
         int successColor = p.tokens.successGreen;
 
@@ -214,7 +215,7 @@ final class AiProvidersTabPage {
         final EditText[] nameEtHolder = new EditText[1];
         if (isNew) {
             AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, connCard,
-                    Translator.get(Keys.AiQuickPresetsLabel), padH, AiPlatformSheet.dp(activity, 14));
+                    Translator.get(Keys.AiQuickPresetsLabel), padH, AndroidHelpers.dp(activity, 14));
             WrapChipGroup presetGroup = new WrapChipGroup(activity, 6f, 6f, rtl);
             String[][] presets = {
                     {"OpenAI", AiProtocol.OPENAI_RESPONSES.id, "https://api.openai.com/v1"},
@@ -237,20 +238,20 @@ final class AiProvidersTabPage {
                 presetGroup.addView(pChip);
             }
             LinearLayout.LayoutParams prLp = UiSheetComponents.matchWrap();
-            prLp.setMargins(padH, AiPlatformSheet.dp(activity, 4), padH, AiPlatformSheet.dp(activity, 4));
+            prLp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 4));
             connCard.addView(presetGroup, prLp);
         }
         EditText nameEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, connCard,
                 Translator.get(Keys.AiProviderName), draft.name, "OpenRouter / OpenAI / Ollama",
-                InputType.TYPE_CLASS_TEXT, padH, AiPlatformSheet.dp(activity, isNew ? 8 : 14));
+                InputType.TYPE_CLASS_TEXT, padH, AndroidHelpers.dp(activity, isNew ? 8 : 14));
         nameEtHolder[0] = nameEt;
 
         AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, connCard,
-                Translator.get(Keys.AiProtocolLabel), padH, AiPlatformSheet.dp(activity, 10));
+                Translator.get(Keys.AiProtocolLabel), padH, AndroidHelpers.dp(activity, 10));
         LinearLayout protoWrap = new LinearLayout(activity);
         protoWrap.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams pwLp = UiSheetComponents.matchWrap();
-        pwLp.setMargins(padH, AiPlatformSheet.dp(activity, 4), padH, AiPlatformSheet.dp(activity, 6));
+        pwLp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 6));
         connCard.addView(protoWrap, pwLp);
         rebuildProtoRef[0] = () -> {
             protoWrap.removeAllViews();
@@ -276,13 +277,13 @@ final class AiProvidersTabPage {
 
         EditText urlEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, connCard,
                 Translator.get(Keys.AiBaseUrlLabel), draft.baseUrl, AiProtocol.OPENAI_RESPONSES.defaultBaseUrl,
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, padH, AiPlatformSheet.dp(activity, 10));
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, padH, AndroidHelpers.dp(activity, 10));
         urlEtRef[0] = urlEt;
 
         EditText keysEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, connCard,
                 Translator.get(Keys.AiApiKeysLabel), draft.apiKeys, Translator.get(Keys.AiApiKeysHint),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
-                padH, AiPlatformSheet.dp(activity, 10));
+                padH, AndroidHelpers.dp(activity, 10));
         keysEt.setMinLines(1);
         keysEt.setMaxLines(3);
         keysEt.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
@@ -295,9 +296,9 @@ final class AiProvidersTabPage {
         keysVisToggle.setTextColor(p.accentBlue);
         keysVisToggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         keysVisToggle.setTypeface(mediumTf);
-        keysVisToggle.setPadding(AiPlatformSheet.dp(activity, 10), AiPlatformSheet.dp(activity, 4),
-                AiPlatformSheet.dp(activity, 10), AiPlatformSheet.dp(activity, 4));
-        keysVisToggle.setBackground(UiDesign.createCardDrawable(p, AiPlatformSheet.dp(activity, 8)));
+        keysVisToggle.setPadding(AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 4),
+                AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 4));
+        keysVisToggle.setBackground(UiDesign.createCardDrawable(p, AndroidHelpers.dp(activity, 8)));
         UiDesign.attachPressScale(keysVisToggle);
         keysVisToggle.setOnClickListener(v -> {
             keysVisible[0] = !keysVisible[0];
@@ -313,23 +314,23 @@ final class AiProvidersTabPage {
         });
         LinearLayout.LayoutParams kvtLp = UiSheetComponents.wrapWrap();
         kvtLp.gravity = rtl ? Gravity.LEFT : Gravity.RIGHT;
-        kvtLp.setMargins(padH, AiPlatformSheet.dp(activity, 4), padH, AiPlatformSheet.dp(activity, 4));
+        kvtLp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 4));
         connCard.addView(keysVisToggle, kvtLp);
 
         EditText headersEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, connCard,
                 Translator.get(Keys.AiExtraHeadersLabel), draft.extraHeadersJson,
                 "{\"HTTP-Referer\":\"https://example.com\"}",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, AiPlatformSheet.dp(activity, 10));
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, AndroidHelpers.dp(activity, 10));
         headersEt.setMinLines(1);
         headersEt.setMaxLines(3);
         headersEt.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
         headersEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams padBottom = (LinearLayout.LayoutParams) headersEt.getLayoutParams();
-        padBottom.bottomMargin = AiPlatformSheet.dp(activity, 14);
+        padBottom.bottomMargin = AndroidHelpers.dp(activity, 14);
         headersEt.setLayoutParams(padBottom);
 
         LinearLayout.LayoutParams ccLp = UiSheetComponents.matchWrap();
-        ccLp.bottomMargin = AiPlatformSheet.dp(activity, 10);
+        ccLp.bottomMargin = AndroidHelpers.dp(activity, 10);
         page.addView(connCard, ccLp);
 
         // Card 2: Managed Models List (1 -> N)
@@ -343,7 +344,7 @@ final class AiProvidersTabPage {
         addRow.setOrientation(LinearLayout.HORIZONTAL);
         addRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams arLp = UiSheetComponents.matchWrap();
-        arLp.setMargins(padH, AiPlatformSheet.dp(activity, 4), padH, AiPlatformSheet.dp(activity, 8));
+        arLp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 8));
 
         EditText manualModelEt = AiPlatformSheet.createInlineInput(
                 activity, p, rtl, Translator.get(Keys.AiAddManualModelHint));
@@ -352,17 +353,17 @@ final class AiProvidersTabPage {
         addRow.addView(manualModelEt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView addManualBtn = AiPlatformSheet.buildPrimaryButton(activity, p, mediumTf, "+");
-        addManualBtn.setMinimumWidth(AiPlatformSheet.dp(activity, 44));
+        addManualBtn.setMinimumWidth(AndroidHelpers.dp(activity, 44));
         LinearLayout.LayoutParams amLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        amLp.setMarginStart(AiPlatformSheet.dp(activity, 8));
+        amLp.setMarginStart(AndroidHelpers.dp(activity, 8));
         addRow.addView(addManualBtn, amLp);
         modelsCard.addView(addRow, arLp);
 
         TextView syncBtn = AiPlatformSheet.buildTintedAccentButton(
                 activity, p, mediumTf, Translator.get(Keys.AiSyncModels));
         LinearLayout.LayoutParams sbLp = UiSheetComponents.matchWrap();
-        sbLp.setMargins(padH, 0, padH, AiPlatformSheet.dp(activity, 10));
+        sbLp.setMargins(padH, 0, padH, AndroidHelpers.dp(activity, 10));
         modelsCard.addView(syncBtn, sbLp);
 
         LinearLayout modelsListBox = new LinearLayout(activity);
@@ -370,7 +371,7 @@ final class AiProvidersTabPage {
         modelsCard.addView(modelsListBox, UiSheetComponents.matchWrap());
 
         LinearLayout.LayoutParams mcLp = UiSheetComponents.matchWrap();
-        mcLp.bottomMargin = AiPlatformSheet.dp(activity, 10);
+        mcLp.bottomMargin = AndroidHelpers.dp(activity, 10);
         page.addView(modelsCard, mcLp);
 
         // Live mutable working copy of provider models while editing
@@ -384,7 +385,7 @@ final class AiProvidersTabPage {
                 empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
                 empty.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
                 empty.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-                empty.setPadding(padH, AiPlatformSheet.dp(activity, 4), padH, AiPlatformSheet.dp(activity, 12));
+                empty.setPadding(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 12));
                 modelsListBox.addView(empty, UiSheetComponents.matchWrap());
                 return;
             }
@@ -477,13 +478,13 @@ final class AiProvidersTabPage {
         testStatusTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         testStatusTv.setVisibility(View.GONE);
         LinearLayout.LayoutParams tsLp = UiSheetComponents.matchWrap();
-        tsLp.setMargins(padH, AiPlatformSheet.dp(activity, 12), padH, 0);
+        tsLp.setMargins(padH, AndroidHelpers.dp(activity, 12), padH, 0);
         actionCard.addView(testStatusTv, tsLp);
 
         LinearLayout btnRow = new LinearLayout(activity);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams brLp = UiSheetComponents.matchWrap();
-        brLp.setMargins(padH, AiPlatformSheet.dp(activity, 12), padH, AiPlatformSheet.dp(activity, 12));
+        brLp.setMargins(padH, AndroidHelpers.dp(activity, 12), padH, AndroidHelpers.dp(activity, 12));
 
         TextView testBtn = AiPlatformSheet.buildTintedAccentButton(
                 activity, p, mediumTf, Translator.get(Keys.AiTestConnection));
@@ -491,7 +492,7 @@ final class AiProvidersTabPage {
                 activity, p, mediumTf, Translator.get(Keys.AiSaveProfile));
 
         LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        b1Lp.setMarginEnd(AiPlatformSheet.dp(activity, 10));
+        b1Lp.setMarginEnd(AndroidHelpers.dp(activity, 10));
         LinearLayout.LayoutParams b2Lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         btnRow.addView(testBtn, b1Lp);
         btnRow.addView(saveBtn, b2Lp);
@@ -576,9 +577,9 @@ final class AiProvidersTabPage {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(AiPlatformSheet.dp(activity, 52));
-        row.setPadding(AiPlatformSheet.dp(activity, 16), AiPlatformSheet.dp(activity, 10),
-                AiPlatformSheet.dp(activity, 14), AiPlatformSheet.dp(activity, 10));
+        row.setMinimumHeight(AndroidHelpers.dp(activity, 52));
+        row.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10),
+                AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         LinearLayout col = new LinearLayout(activity);
@@ -622,7 +623,7 @@ final class AiProvidersTabPage {
                 caps.addView(AiModelPickerPage.buildCapabilityBadge(activity, p, cap));
             }
             LinearLayout.LayoutParams cLp = UiSheetComponents.matchWrap();
-            cLp.topMargin = AiPlatformSheet.dp(activity, 4);
+            cLp.topMargin = AndroidHelpers.dp(activity, 4);
             col.addView(caps, cLp);
         }
 
@@ -639,11 +640,11 @@ final class AiProvidersTabPage {
         LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         if (rtl) {
-            swLp.rightMargin = AiPlatformSheet.dp(activity, 8);
+            swLp.rightMargin = AndroidHelpers.dp(activity, 8);
             row.addView(swHolder, swLp);
             row.addView(col, tLp);
         } else {
-            swLp.leftMargin = AiPlatformSheet.dp(activity, 8);
+            swLp.leftMargin = AndroidHelpers.dp(activity, 8);
             row.addView(col, tLp);
             row.addView(swHolder, swLp);
         }
@@ -682,14 +683,14 @@ final class AiProvidersTabPage {
         TextView applyBtn = AiPlatformSheet.buildPrimaryButton(activity, p, mediumTf,
                 String.format(Locale.US, Translator.get(Keys.AiSyncModelsApply), selectedIds.size()));
         LinearLayout.LayoutParams aLp = UiSheetComponents.matchWrap();
-        aLp.bottomMargin = AiPlatformSheet.dp(activity, 10);
+        aLp.bottomMargin = AndroidHelpers.dp(activity, 10);
         page.addView(applyBtn, aLp);
 
         EditText searchEt = AiPlatformSheet.createInlineInput(
                 activity, p, rtl, Translator.get(Keys.AiSearchModelsHint));
         searchEt.setSingleLine(true);
         LinearLayout.LayoutParams sLp = UiSheetComponents.matchWrap();
-        sLp.bottomMargin = AiPlatformSheet.dp(activity, 10);
+        sLp.bottomMargin = AndroidHelpers.dp(activity, 10);
         page.addView(searchEt, sLp);
 
         LinearLayout listCard = UiSheetComponents.createCard(activity, p);
@@ -716,9 +717,9 @@ final class AiProvidersTabPage {
                 if (shown > 0) listCard.addView(UiSheetComponents.createDivider(activity, p));
                 LinearLayout row = new LinearLayout(activity);
                 row.setOrientation(LinearLayout.VERTICAL);
-                row.setMinimumHeight(AiPlatformSheet.dp(activity, 48));
-                row.setPadding(AiPlatformSheet.dp(activity, 16), AiPlatformSheet.dp(activity, 11),
-                        AiPlatformSheet.dp(activity, 16), AiPlatformSheet.dp(activity, 11));
+                row.setMinimumHeight(AndroidHelpers.dp(activity, 48));
+                row.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 11),
+                        AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 11));
                 row.setBackground(UiDesign.createRowRipple(p.ripple));
 
                 boolean checked = selectedIds.contains(entry.id);
@@ -739,7 +740,7 @@ final class AiProvidersTabPage {
                     sub.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
                     sub.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
                     LinearLayout.LayoutParams subLp = UiSheetComponents.matchWrap();
-                    subLp.topMargin = AiPlatformSheet.dp(activity, 2);
+                    subLp.topMargin = AndroidHelpers.dp(activity, 2);
                     row.addView(sub, subLp);
                 }
                 if (entry.capabilities != null && !entry.capabilities.isEmpty()) {
@@ -748,7 +749,7 @@ final class AiProvidersTabPage {
                         caps.addView(AiModelPickerPage.buildCapabilityBadge(activity, p, cap));
                     }
                     LinearLayout.LayoutParams cLp = UiSheetComponents.matchWrap();
-                    cLp.topMargin = AiPlatformSheet.dp(activity, 4);
+                    cLp.topMargin = AndroidHelpers.dp(activity, 4);
                     row.addView(caps, cLp);
                 }
 
@@ -777,8 +778,8 @@ final class AiProvidersTabPage {
                 empty.setTextColor(p.textSecondary);
                 empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
                 empty.setGravity(Gravity.CENTER);
-                empty.setPadding(AiPlatformSheet.dp(activity, 16), AiPlatformSheet.dp(activity, 16),
-                        AiPlatformSheet.dp(activity, 16), AiPlatformSheet.dp(activity, 16));
+                empty.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 16),
+                        AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 16));
                 listCard.addView(empty, UiSheetComponents.matchWrap());
             } else if (totalMatched > SYNC_MODELS_PAGE_LIMIT) {
                 listCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -787,8 +788,8 @@ final class AiProvidersTabPage {
                 more.setTextColor(p.textMuted);
                 more.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
                 more.setGravity(Gravity.CENTER);
-                more.setPadding(AiPlatformSheet.dp(activity, 16), AiPlatformSheet.dp(activity, 10),
-                        AiPlatformSheet.dp(activity, 16), AiPlatformSheet.dp(activity, 12));
+                more.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10),
+                        AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12));
                 listCard.addView(more, UiSheetComponents.matchWrap());
             }
         };
@@ -848,7 +849,7 @@ final class AiProvidersTabPage {
         LinearLayout page = sheet.pushPage(Translator.get(Keys.AiEditModel), null);
         if (page == null) return;
 
-        int padH = AiPlatformSheet.dp(activity, 16);
+        int padH = AndroidHelpers.dp(activity, 16);
 
         LinearLayout card = UiSheetComponents.createCard(activity, p);
 
@@ -860,20 +861,20 @@ final class AiProvidersTabPage {
         idBadge.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         idBadge.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams idLp = UiSheetComponents.matchWrap();
-        idLp.setMargins(padH, AiPlatformSheet.dp(activity, 14), padH, 0);
+        idLp.setMargins(padH, AndroidHelpers.dp(activity, 14), padH, 0);
         card.addView(idBadge, idLp);
 
         EditText displayEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiModelDisplayName), draft.displayName, draft.id,
-                InputType.TYPE_CLASS_TEXT, padH, AiPlatformSheet.dp(activity, 10));
+                InputType.TYPE_CLASS_TEXT, padH, AndroidHelpers.dp(activity, 10));
 
         // Explicit Capability Tags
         AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, card,
-                Translator.get(Keys.AiModelCapabilities), padH, AiPlatformSheet.dp(activity, 12));
+                Translator.get(Keys.AiModelCapabilities), padH, AndroidHelpers.dp(activity, 12));
         LinearLayout capWrap = new LinearLayout(activity);
         capWrap.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams cwLp = UiSheetComponents.matchWrap();
-        cwLp.setMargins(padH, AiPlatformSheet.dp(activity, 4), padH, AiPlatformSheet.dp(activity, 6));
+        cwLp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 6));
         card.addView(capWrap, cwLp);
 
         Runnable[] rebuildCapsRef = new Runnable[1];
@@ -897,11 +898,11 @@ final class AiProvidersTabPage {
 
         // Reasoning Mode (per-model default; Auto omits from wire)
         AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, card,
-                Translator.get(Keys.AiReasoningLabel), padH, AiPlatformSheet.dp(activity, 10));
+                Translator.get(Keys.AiReasoningLabel), padH, AndroidHelpers.dp(activity, 10));
         final String[] reasonRef = new String[]{draft.reasoningMode};
         LinearLayout reasonWrap = AiPlatformSheet.buildReasoningChipGroup(activity, p, mediumTf, rtl, reasonRef);
         LinearLayout.LayoutParams rwLp = UiSheetComponents.matchWrap();
-        rwLp.setMargins(padH, AiPlatformSheet.dp(activity, 4), padH, AiPlatformSheet.dp(activity, 6));
+        rwLp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 6));
         card.addView(reasonWrap, rwLp);
 
         // Temperature & Max Tokens overrides (blank = Auto / SDK default)
@@ -914,7 +915,7 @@ final class AiProvidersTabPage {
         btnBar.setOrientation(LinearLayout.HORIZONTAL);
         btnBar.setGravity(Gravity.END);
         LinearLayout.LayoutParams bLp = UiSheetComponents.matchWrap();
-        bLp.setMargins(padH, AiPlatformSheet.dp(activity, 4), padH, AiPlatformSheet.dp(activity, 16));
+        bLp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 16));
 
         TextView rmBtn = AiPlatformSheet.buildDangerButton(
                 activity, p, mediumTf, Translator.get(Keys.AiDeleteAction));
@@ -924,7 +925,7 @@ final class AiProvidersTabPage {
         });
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.setMarginEnd(AiPlatformSheet.dp(activity, 8));
+        rlp.setMarginEnd(AndroidHelpers.dp(activity, 8));
         btnBar.addView(rmBtn, rlp);
 
         TextView saveBtn = AiPlatformSheet.buildPrimaryButton(

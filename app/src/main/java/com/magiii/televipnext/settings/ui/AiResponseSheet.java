@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
@@ -62,6 +61,8 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Reusable SSE streaming AI response bottom sheet with:
  * <ul>
@@ -360,8 +361,6 @@ public final class AiResponseSheet {
         final int errorColor;
 
         final UiBottomSheet sheet;
-        final TextView toastView;
-        final Runnable[] hideToastRef = new Runnable[1];
 
         final List<AiMessage> history = new ArrayList<>();
         final List<ContextAttachment> activeContextChips = new ArrayList<>();
@@ -398,7 +397,7 @@ public final class AiResponseSheet {
             this.activity = activity;
             this.spec = spec;
             this.p = UiDesign.Palette.of(Theme.isLight());
-            this.mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            this.mediumTf = AndroidHelpers.mediumTypeface();
             this.rtl = Translator.isRtl();
             this.density = activity.getResources().getDisplayMetrics().density;
             this.errorColor = p.tokens.dangerRed;
@@ -420,7 +419,6 @@ public final class AiResponseSheet {
                     activity, p, mediumTf, spec.title, spec.subtitle, 0.90f, 740)
                     .setFixedHeight(true);
             this.sheet.enableKeyboardInsets();
-            this.toastView = this.sheet.attachToastOverlay();
         }
 
         void present() {
@@ -431,11 +429,6 @@ public final class AiResponseSheet {
             sheet.dialog.setOnDismissListener(d -> {
                 dismissed.set(true);
                 cancelActiveStream();
-                toastView.animate().cancel();
-                if (hideToastRef[0] != null) {
-                    main.removeCallbacks(hideToastRef[0]);
-                    hideToastRef[0] = null;
-                }
                 main.removeCallbacksAndMessages(null);
             });
 
@@ -1377,49 +1370,13 @@ public final class AiResponseSheet {
             if (decor != null) {
                 decor.postDelayed(jump, 140L);
             } else {
-                new Handler(Looper.getMainLooper()).postDelayed(jump, 140L);
+                MainThread.postDelayed(jump, 140L);
             }
         }
 
         void showToast(String message, boolean isErr) {
-            if (dismissed.get() || TextUtils.isEmpty(message)) return;
-            toastView.animate().cancel();
-            if (hideToastRef[0] != null) {
-                main.removeCallbacks(hideToastRef[0]);
-                hideToastRef[0] = null;
-            }
-            if (isErr) {
-                int errBg = p.tokens.dangerRed;
-                GradientDrawable bg = new GradientDrawable();
-                bg.setCornerRadius(dp(20));
-                bg.setColor(errBg);
-                toastView.setBackground(bg);
-                toastView.setTextColor(ContrastGuard.bestOnColor(errBg));
-                int slidePx = dp(12);
-                toastView.setText(message);
-                toastView.setVisibility(View.VISIBLE);
-                toastView.setAlpha(0f);
-                toastView.setTranslationY(slidePx);
-                toastView.animate()
-                        .alpha(1f)
-                        .translationY(0f)
-                        .setDuration(180)
-                        .start();
-                Runnable hide = () -> {
-                    if (dismissed.get()) return;
-                    toastView.animate()
-                            .alpha(0f)
-                            .translationY(slidePx)
-                            .setDuration(160)
-                            .withEndAction(() -> toastView.setVisibility(View.GONE))
-                            .start();
-                };
-                hideToastRef[0] = hide;
-                main.postDelayed(hide, 2200L);
-            } else {
-                toastView.setBackground(UiDesign.createFloatingToastDrawable(p, dp(20)));
-                toastView.setTextColor(Color.WHITE);
-                UiBottomSheet.showToast(toastView, main, hideToastRef, message);
+            if (!dismissed.get()) {
+                sheet.showToast(message, isErr);
             }
         }
 

@@ -1,8 +1,5 @@
 package com.magiii.televipnext.settings.ui;
 
-import android.os.Handler;
-import android.os.Looper;
-
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -28,6 +25,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Fetches and caches GitHub repository contributors with ETag conditional requests
  * and TTL throttling to stay well within unauthenticated API rate limits.
@@ -79,7 +77,6 @@ public final class ContributorsRepository {
 
     private static ExecutorService executor;
     private static OkHttpClient client;
-    private static Handler mainHandler;
 
     private static volatile List<Contributor> memoryCache = null;
     private static final AtomicBoolean FETCH_RUNNING = new AtomicBoolean(false);
@@ -316,7 +313,7 @@ public final class ContributorsRepository {
     }
 
     private static void notifyListeners(List<Contributor> contributors, boolean loading) {
-        postToMain(() -> {
+        MainThread.post(() -> {
             for (WeakReference<Listener> ref : LISTENERS) {
                 Listener l = ref.get();
                 if (l == null) {
@@ -330,17 +327,6 @@ public final class ContributorsRepository {
                 }
             }
         });
-    }
-
-    private static void postToMain(Runnable r) {
-        Handler h;
-        synchronized (ContributorsRepository.class) {
-            if (mainHandler == null) {
-                mainHandler = new Handler(Looper.getMainLooper());
-            }
-            h = mainHandler;
-        }
-        h.post(r);
     }
 
     private static synchronized OkHttpClient getClient() {

@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Tools &amp; MCP connectors, Telegram AI integrations, and Privacy &amp; Guardrails tab
  * extracted from {@link AiPlatformSheet}.
@@ -52,7 +53,7 @@ final class AiToolsTabPage {
             BiConsumer<String, Boolean> showToast,
             AiPlatformSheet.SheetCallbacks callbacks) {
         page.removeAllViews();
-        int padH = AiPlatformSheet.dp(activity, 16);
+        int padH = AndroidHelpers.dp(activity, 16);
         AiConfig.State state = AiConfig.getState();
 
         // Card 1: Modular Tools & MCP Connectors
@@ -66,11 +67,11 @@ final class AiToolsTabPage {
             empty.setText(Translator.get(Keys.AiNoToolConnectors));
             empty.setTextColor(p.textSecondary);
             empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-            empty.setLineSpacing(AiPlatformSheet.dp(activity, 2f), 1f);
+            empty.setLineSpacing(AndroidHelpers.dp(activity, 2f), 1f);
             empty.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             empty.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams lp = UiSheetComponents.matchWrap();
-            lp.setMargins(padH, AiPlatformSheet.dp(activity, 4), padH, AiPlatformSheet.dp(activity, 10));
+            lp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 10));
             toolsCard.addView(empty, lp);
         } else {
             for (AiToolConnector tc : state.toolConnectors) {
@@ -100,7 +101,7 @@ final class AiToolsTabPage {
                         true, main, dismissed, showToast, callbacks));
 
         LinearLayout.LayoutParams tcLp = UiSheetComponents.matchWrap();
-        tcLp.bottomMargin = AiPlatformSheet.dp(activity, 10);
+        tcLp.bottomMargin = AndroidHelpers.dp(activity, 10);
         page.addView(toolsCard, tcLp);
 
         // Card 2: Telegram Integrations (in-place switch updates keep 180ms slide animation smooth)
@@ -154,7 +155,7 @@ final class AiToolsTabPage {
                 callbacks::onExternalChanged, true);
 
         LinearLayout.LayoutParams icLp = UiSheetComponents.matchWrap();
-        icLp.bottomMargin = AiPlatformSheet.dp(activity, 10);
+        icLp.bottomMargin = AndroidHelpers.dp(activity, 10);
         page.addView(intCard, icLp);
 
         // Card 3: Privacy & Guardrails
@@ -185,7 +186,7 @@ final class AiToolsTabPage {
 
         privCard.addView(UiSheetComponents.createDivider(activity, p));
         AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, privCard,
-                Translator.get(Keys.AiMaxConcurrency), padH, AiPlatformSheet.dp(activity, 12));
+                Translator.get(Keys.AiMaxConcurrency), padH, AndroidHelpers.dp(activity, 12));
         TextView cDesc = new TextView(activity);
         cDesc.setText(Translator.get(Keys.AiMaxConcurrencyDesc));
         cDesc.setTextColor(p.textSecondary);
@@ -193,7 +194,7 @@ final class AiToolsTabPage {
         cDesc.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         cDesc.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams cdLp = UiSheetComponents.matchWrap();
-        cdLp.setMargins(padH, AiPlatformSheet.dp(activity, 2), padH, AiPlatformSheet.dp(activity, 8));
+        cdLp.setMargins(padH, AndroidHelpers.dp(activity, 2), padH, AndroidHelpers.dp(activity, 8));
         privCard.addView(cDesc, cdLp);
 
         WrapChipGroup cGroup = new WrapChipGroup(activity, 8f, 8f, rtl);
@@ -219,12 +220,12 @@ final class AiToolsTabPage {
             cGroup.addView(chip);
         }
         LinearLayout.LayoutParams cgLp = UiSheetComponents.matchWrap();
-        cgLp.setMargins(padH, 0, padH, AiPlatformSheet.dp(activity, 14));
+        cgLp.setMargins(padH, 0, padH, AndroidHelpers.dp(activity, 14));
         privCard.addView(cGroup, cgLp);
 
         privCard.addView(UiSheetComponents.createDivider(activity, p));
         AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, privCard,
-                Translator.get(Keys.AiDefaultContextMessages), padH, AiPlatformSheet.dp(activity, 12));
+                Translator.get(Keys.AiDefaultContextMessages), padH, AndroidHelpers.dp(activity, 12));
         TextView ctxDesc = new TextView(activity);
         ctxDesc.setText(Translator.get(Keys.AiDefaultContextMessagesDesc));
         ctxDesc.setTextColor(p.textSecondary);
@@ -232,7 +233,7 @@ final class AiToolsTabPage {
         ctxDesc.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         ctxDesc.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams ctxDescLp = UiSheetComponents.matchWrap();
-        ctxDescLp.setMargins(padH, AiPlatformSheet.dp(activity, 2), padH, AiPlatformSheet.dp(activity, 8));
+        ctxDescLp.setMargins(padH, AndroidHelpers.dp(activity, 2), padH, AndroidHelpers.dp(activity, 8));
         privCard.addView(ctxDesc, ctxDescLp);
 
         WrapChipGroup ctxGroup = new WrapChipGroup(activity, 8f, 8f, rtl);
@@ -289,7 +290,7 @@ final class AiToolsTabPage {
         refreshDefaultCtxChips.run();
 
         LinearLayout.LayoutParams dcgLp = UiSheetComponents.matchWrap();
-        dcgLp.setMargins(padH, 0, padH, AiPlatformSheet.dp(activity, 14));
+        dcgLp.setMargins(padH, 0, padH, AndroidHelpers.dp(activity, 14));
         privCard.addView(ctxGroup, dcgLp);
 
         page.addView(privCard, UiSheetComponents.matchWrap());
@@ -302,9 +303,9 @@ final class AiToolsTabPage {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(AiPlatformSheet.dp(activity, 54));
-        row.setPadding(AiPlatformSheet.dp(activity, 16), AiPlatformSheet.dp(activity, 10),
-                AiPlatformSheet.dp(activity, 14), AiPlatformSheet.dp(activity, 10));
+        row.setMinimumHeight(AndroidHelpers.dp(activity, 54));
+        row.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10),
+                AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         LinearLayout col = new LinearLayout(activity);
@@ -347,11 +348,11 @@ final class AiToolsTabPage {
         LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         if (rtl) {
-            swLp.rightMargin = AiPlatformSheet.dp(activity, 8);
+            swLp.rightMargin = AndroidHelpers.dp(activity, 8);
             row.addView(swHolder, swLp);
             row.addView(col, tLp);
         } else {
-            swLp.leftMargin = AiPlatformSheet.dp(activity, 8);
+            swLp.leftMargin = AndroidHelpers.dp(activity, 8);
             row.addView(col, tLp);
             row.addView(swHolder, swLp);
         }
@@ -375,22 +376,22 @@ final class AiToolsTabPage {
                 Translator.get(isNew ? Keys.AiAddToolConnector : Keys.AiEditToolConnector), null);
         if (sub == null) return;
 
-        int padH = AiPlatformSheet.dp(activity, 16);
+        int padH = AndroidHelpers.dp(activity, 16);
 
         LinearLayout card = UiSheetComponents.createCard(activity, p);
 
         EditText nameEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiToolNameLabel), draft.name, "e.g. Tavily MCP / Brave Search",
-                InputType.TYPE_CLASS_TEXT, padH, AiPlatformSheet.dp(activity, 14));
+                InputType.TYPE_CLASS_TEXT, padH, AndroidHelpers.dp(activity, 14));
 
         // Connector Type selector
         AiPlatformSheet.addFieldLabel(activity, p, mediumTf, rtl, card,
-                Translator.get(Keys.AiToolTypeLabel), padH, AiPlatformSheet.dp(activity, 10));
+                Translator.get(Keys.AiToolTypeLabel), padH, AndroidHelpers.dp(activity, 10));
         final String[] typeRef = {draft.type};
         LinearLayout typeWrap = new LinearLayout(activity);
         typeWrap.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams twLp = UiSheetComponents.matchWrap();
-        twLp.setMargins(padH, AiPlatformSheet.dp(activity, 4), padH, AiPlatformSheet.dp(activity, 6));
+        twLp.setMargins(padH, AndroidHelpers.dp(activity, 4), padH, AndroidHelpers.dp(activity, 6));
         card.addView(typeWrap, twLp);
         Runnable[] rebuildType = new Runnable[1];
         rebuildType[0] = () -> {
@@ -418,17 +419,17 @@ final class AiToolsTabPage {
         EditText urlEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiWebSearchEndpointLabel), draft.endpointUrl,
                 "https://mcp.example.com/mcp",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, padH, AiPlatformSheet.dp(activity, 10));
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, padH, AndroidHelpers.dp(activity, 10));
 
         EditText keyEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiWebSearchApiKeyLabel), draft.apiKey,
                 "Optional Bearer API key",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, padH, AiPlatformSheet.dp(activity, 10));
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, padH, AndroidHelpers.dp(activity, 10));
 
         EditText headersEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiExtraHeadersLabel), draft.extraHeadersJson,
                 "{\"X-API-Key\":\"...\"}",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, AiPlatformSheet.dp(activity, 10));
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, padH, AndroidHelpers.dp(activity, 10));
         headersEt.setMinLines(1);
         headersEt.setMaxLines(2);
         headersEt.setGravity(Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT));
@@ -437,7 +438,7 @@ final class AiToolsTabPage {
         EditText toolNameEt = AiPlatformSheet.addLabeledField(activity, p, mediumTf, rtl, card,
                 Translator.get(Keys.AiWebSearchToolNameLabel), draft.defaultToolName,
                 "web_search",
-                InputType.TYPE_CLASS_TEXT, padH, AiPlatformSheet.dp(activity, 10));
+                InputType.TYPE_CLASS_TEXT, padH, AndroidHelpers.dp(activity, 10));
 
         // Optional live MCP tools/list discovery button
         TextView discStatusTv = new TextView(activity);
@@ -454,7 +455,7 @@ final class AiToolsTabPage {
             discStatusTv.setVisibility(View.GONE);
         }
         LinearLayout.LayoutParams dsLp = UiSheetComponents.matchWrap();
-        dsLp.setMargins(padH, AiPlatformSheet.dp(activity, 8), padH, 0);
+        dsLp.setMargins(padH, AndroidHelpers.dp(activity, 8), padH, 0);
         card.addView(discStatusTv, dsLp);
 
         AiPlatformSheet.ToolDiscoveryHook discHook = AiPlatformSheet.getToolDiscoveryHook();
@@ -462,7 +463,7 @@ final class AiToolsTabPage {
             TextView discBtn = AiPlatformSheet.buildTintedAccentButton(
                     activity, p, mediumTf, Translator.get(Keys.AiDiscoverTools));
             LinearLayout.LayoutParams dbLp = UiSheetComponents.matchWrap();
-            dbLp.setMargins(padH, AiPlatformSheet.dp(activity, 10), padH, 0);
+            dbLp.setMargins(padH, AndroidHelpers.dp(activity, 10), padH, 0);
             discBtn.setOnClickListener(v -> {
                 String u = urlEt.getText() != null ? urlEt.getText().toString().trim() : "";
                 String err = AiWebSearchClient.validateEndpointUrlSyntax(u);
@@ -529,7 +530,7 @@ final class AiToolsTabPage {
             });
             LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            dlp.setMarginEnd(AiPlatformSheet.dp(activity, 8));
+            dlp.setMarginEnd(AndroidHelpers.dp(activity, 8));
             btnBar.addView(delBtn, dlp);
         }
 
@@ -568,7 +569,7 @@ final class AiToolsTabPage {
         btnBar.addView(saveBtn);
 
         LinearLayout.LayoutParams bLp = UiSheetComponents.matchWrap();
-        bLp.setMargins(padH, AiPlatformSheet.dp(activity, 14), padH, AiPlatformSheet.dp(activity, 16));
+        bLp.setMargins(padH, AndroidHelpers.dp(activity, 14), padH, AndroidHelpers.dp(activity, 16));
         card.addView(btnBar, bLp);
 
         sub.addView(card, UiSheetComponents.matchWrap());

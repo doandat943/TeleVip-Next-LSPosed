@@ -11,7 +11,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.google.gson.stream.JsonWriter;
-import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsAuth;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
@@ -53,6 +52,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Multi-account bulk exporter streaming cached messages across all logged-in accounts and dialogs
  * into one self-contained {@code .zip} archive in {@code Downloads/} containing:
@@ -399,7 +400,7 @@ public final class FullAccountHistoryExporter {
 
         try {
             final UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-            final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            final Typeface mediumTf = AndroidHelpers.mediumTypeface();
             final boolean rtl = Translator.isRtl();
             final int currentAcc = UserConfig.getSelectedAccount();
 
@@ -568,7 +569,7 @@ public final class FullAccountHistoryExporter {
                     final int accTotal = accounts.size();
                     final int chatPos = ci + 1;
                     final int chatTotal = dialogIds.size();
-                    AndroidUtilities.runOnUIThread(() -> {
+                    MainThread.post(() -> {
                         if (!activity.isFinishing()) {
                             statusTv.setText(Translator.get(
                                     Keys.FullExportProgress, accPos, accTotal, chatPos, chatTotal));
@@ -589,7 +590,7 @@ public final class FullAccountHistoryExporter {
             }
 
             if (cancelled.get()) {
-                AndroidUtilities.runOnUIThread(() -> {
+                MainThread.post(() -> {
                     running.set(false);
                     if (!activity.isFinishing()) {
                         Toast.makeText(activity, Translator.get(Keys.FullExportCancelled), Toast.LENGTH_SHORT).show();
@@ -600,7 +601,7 @@ public final class FullAccountHistoryExporter {
             }
 
             if (totalChats == 0) {
-                AndroidUtilities.runOnUIThread(() -> {
+                MainThread.post(() -> {
                     running.set(false);
                     startBtn.setVisibility(View.VISIBLE);
                     cancelBtn.setVisibility(View.GONE);
@@ -620,7 +621,7 @@ public final class FullAccountHistoryExporter {
 
             final String savedPath = res != null ? res.displayPath : null;
             final int exportedChatCount = totalChats;
-            AndroidUtilities.runOnUIThread(() -> {
+            MainThread.post(() -> {
                 running.set(false);
                 if (!activity.isFinishing()) {
                     if (savedPath != null) {
@@ -638,7 +639,7 @@ public final class FullAccountHistoryExporter {
             });
         } catch (Throwable t) {
             Logger.e(t);
-            AndroidUtilities.runOnUIThread(() -> {
+            MainThread.post(() -> {
                 running.set(false);
                 if (!activity.isFinishing()) {
                     startBtn.setVisibility(View.VISIBLE);

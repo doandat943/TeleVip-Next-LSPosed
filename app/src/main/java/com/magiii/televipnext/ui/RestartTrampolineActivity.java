@@ -9,8 +9,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.SystemClock;
 
 import com.magiii.televipnext.clients.ClientManager;
@@ -18,6 +16,7 @@ import com.magiii.televipnext.core.classes.ClassNames;
 
 import java.util.Locale;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Cross-process restart trampoline hosted in the module APK.
  * Holds foreground focus briefly while the host Telegram client exits, then cold-starts it.
@@ -70,7 +69,7 @@ public class RestartTrampolineActivity extends Activity {
             }
             act.startActivity(trampoline);
             act.overridePendingTransition(0, 0);
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            MainThread.postDelayed(() -> {
                 try { act.finishAffinity(); } catch (Throwable ignored) {}
                 android.os.Process.killProcess(android.os.Process.myPid());
                 Runtime.getRuntime().exit(0);
@@ -81,7 +80,7 @@ public class RestartTrampolineActivity extends Activity {
         // Fallback if module trampoline could not be launched: shorten alarm delay and exit cleanly.
         if (hostLaunch != null) {
             scheduleBackupAlarm(act, hostLaunch, 450L);
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            MainThread.postDelayed(() -> {
                 try { act.finishAffinity(); } catch (Throwable ignored) {}
                 android.os.Process.killProcess(android.os.Process.myPid());
                 Runtime.getRuntime().exit(0);
@@ -166,7 +165,7 @@ public class RestartTrampolineActivity extends Activity {
         @SuppressWarnings("deprecation")
         ComponentName fallbackComp = incoming != null ? incoming.getParcelableExtra(EXTRA_TARGET_COMPONENT) : null;
 
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+        MainThread.postDelayed(() -> {
             Intent launchIntent = null;
             try {
                 launchIntent = getPackageManager().getLaunchIntentForPackage(targetPkg);

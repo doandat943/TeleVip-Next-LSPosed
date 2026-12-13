@@ -72,7 +72,6 @@ final class AiSseParser {
         return completedResponseObj;
     }
 
-
     static String stripBomAndTrim(String raw) {
         if (raw == null) return "";
         String s = raw;

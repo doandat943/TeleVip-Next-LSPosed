@@ -34,7 +34,6 @@ public class ProfileActivity {
         return new Object[]{val};
     }
 
-
     public void needLayout(boolean animated){
         try {
             if (profileActivity == null) return;

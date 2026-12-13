@@ -1,14 +1,12 @@
 package com.magiii.televipnext.settings.ui;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
+import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.utils.MainThread;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -53,6 +51,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Centralized 3-tab Vault bottom sheet for all archived sensitive/private data:
  * <ul>
@@ -91,11 +90,9 @@ public final class VaultSheet {
 
         try {
             final UiDesign.Palette p = palette != null ? palette : UiDesign.Palette.of(Theme.isLight());
-            final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            final Typeface mediumTf = AndroidHelpers.mediumTypeface();
             final boolean rtl = Translator.isRtl();
             final int account = UserConfig.getSelectedAccount();
-            final Handler mainHandler = new Handler(Looper.getMainLooper());
-            final Runnable[] hideToastHolder = new Runnable[1];
             final Runnable[] pendingDeletedSearch = new Runnable[1];
             final Runnable[] pendingEditedSearch = new Runnable[1];
             final AtomicBoolean dismissed = new AtomicBoolean(false);
@@ -110,7 +107,6 @@ public final class VaultSheet {
             final UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.VaultTitle), headerSub, 0.92f, 780);
             sheet.enableKeyboardInsets();
-            final TextView toastView = sheet.attachToastOverlay();
 
             final UiBottomSheet.TabController tabs = sheet.setupTabs(
                     new String[]{
@@ -136,8 +132,8 @@ public final class VaultSheet {
             };
 
             buildDeletedTab(
-                    activity, sheet, p, mediumTf, rtl, account, mainHandler, dismissed,
-                    toastView, hideToastHolder, pendingDeletedSearch,
+                    activity, sheet, p, mediumTf, rtl, account, dismissed,
+                    pendingDeletedSearch,
                     initialDialogId, initialChatTitle, activeChatActivity,
                     deletedContainer, reloadDeleted, () -> {
                         if (reloadManage[0] != null) reloadManage[0].run();
@@ -145,8 +141,8 @@ public final class VaultSheet {
                     });
 
             buildEditedTab(
-                    activity, sheet, p, mediumTf, rtl, account, mainHandler, dismissed,
-                    toastView, hideToastHolder, pendingEditedSearch,
+                    activity, sheet, p, mediumTf, rtl, account, dismissed,
+                    pendingEditedSearch,
                     initialDialogId, initialChatTitle, activeChatActivity,
                     editedContainer, reloadEdited, () -> {
                         if (reloadManage[0] != null) reloadManage[0].run();
@@ -154,8 +150,7 @@ public final class VaultSheet {
                     });
 
             VaultManageTabPage.build(
-                    activity, p, mediumTf, rtl, account, mainHandler, dismissed,
-                    toastView, hideToastHolder,
+                    activity, sheet, p, mediumTf, rtl, account, dismissed,
                     manageContainer, reloadManage, notifyAllChanged);
 
             tabs.setOnTabChangedListener(index -> {
@@ -168,16 +163,12 @@ public final class VaultSheet {
                 dismissed.set(true);
                 UiFilePicker.clearPendingCallback();
                 if (pendingDeletedSearch[0] != null) {
-                    mainHandler.removeCallbacks(pendingDeletedSearch[0]);
+                    MainThread.removeCallbacks(pendingDeletedSearch[0]);
                     pendingDeletedSearch[0] = null;
                 }
                 if (pendingEditedSearch[0] != null) {
-                    mainHandler.removeCallbacks(pendingEditedSearch[0]);
+                    MainThread.removeCallbacks(pendingEditedSearch[0]);
                     pendingEditedSearch[0] = null;
-                }
-                if (hideToastHolder[0] != null) {
-                    mainHandler.removeCallbacks(hideToastHolder[0]);
-                    hideToastHolder[0] = null;
                 }
             });
 
@@ -233,10 +224,7 @@ public final class VaultSheet {
             final Typeface mediumTf,
             final boolean rtl,
             final int account,
-            final Handler mainHandler,
             final AtomicBoolean dismissed,
-            final TextView toastView,
-            final Runnable[] hideToastHolder,
             final Runnable[] pendingSearch,
             final long initialDialogId,
             final String initialChatTitle,
@@ -333,7 +321,7 @@ public final class VaultSheet {
                         ? db.listDeletedEntries(account, selectedDialogId[0], searchQuery[0], currentLimit[0], 0, concealed)
                         : new ArrayList<>();
 
-                mainHandler.post(() -> {
+                MainThread.post(() -> {
                     if (dismissed.get() || activity.isFinishing() || myGen != reloadGen.get()) return;
                     statsTv.setText(String.format(Locale.getDefault(),
                             Translator.get(Keys.DeletedStatsFormat),
@@ -398,8 +386,7 @@ public final class VaultSheet {
                         for (int i = 0; i < entries.size(); i++) {
                             View card = VaultTimelineEntryCardBuilder.buildDeletedEntryCard(
                                     activity, sheet, p, mediumTf, rtl, entries.get(i), timeFmt, rawBadgeColor,
-                                    activeChatActivity, mainHandler, dismissed, reloadGen, myGen,
-                                    toastView, hideToastHolder, () -> {
+                                    activeChatActivity, dismissed, reloadGen, myGen, () -> {
                                         if (reloadHolder[0] != null) reloadHolder[0].run();
                                         onDataChanged.run();
                                     });
@@ -434,9 +421,9 @@ public final class VaultSheet {
             public void afterTextChanged(Editable s) {
                 searchQuery[0] = s != null ? s.toString().trim() : "";
                 currentLimit[0] = PAGE_SIZE;
-                if (pendingSearch[0] != null) mainHandler.removeCallbacks(pendingSearch[0]);
+                if (pendingSearch[0] != null) MainThread.removeCallbacks(pendingSearch[0]);
                 pendingSearch[0] = reload;
-                mainHandler.postDelayed(reload, 180L);
+                MainThread.postDelayed(reload, 180L);
             }
         });
 
@@ -455,7 +442,7 @@ public final class VaultSheet {
                                                 ? String.format(Locale.getDefault(),
                                                 Translator.get(Keys.ClearedDeletedCount), count)
                                                 : Translator.get(Keys.NoDeletedMessages);
-                                        UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
+                                        sheet.showToast(msg);
                                         reload.run();
                                         onDataChanged.run();
                                     }))
@@ -473,7 +460,7 @@ public final class VaultSheet {
                         String msg = count > 0
                                 ? String.format(Locale.getDefault(), Translator.get(Keys.DeletedRestoredCount), count)
                                 : Translator.get(Keys.DeletedNothingToRestore);
-                        UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
+                        sheet.showToast(msg);
                     });
         });
 
@@ -514,10 +501,7 @@ public final class VaultSheet {
             final Typeface mediumTf,
             final boolean rtl,
             final int account,
-            final Handler mainHandler,
             final AtomicBoolean dismissed,
-            final TextView toastView,
-            final Runnable[] hideToastHolder,
             final Runnable[] pendingSearch,
             final long initialDialogId,
             final String initialChatTitle,
@@ -603,7 +587,7 @@ public final class VaultSheet {
                         ? db.listEditedMessages(account, selectedDialogId[0], searchQuery[0], currentLimit[0], 0, concealed)
                         : new ArrayList<>();
 
-                mainHandler.post(() -> {
+                MainThread.post(() -> {
                     if (dismissed.get() || activity.isFinishing() || myGen != reloadGen.get()) return;
                     statsTv.setText(String.format(Locale.getDefault(),
                             Translator.get(Keys.VaultEditedStatsFormat),
@@ -661,7 +645,7 @@ public final class VaultSheet {
                         for (int i = 0; i < items.size(); i++) {
                             View card = VaultTimelineEntryCardBuilder.buildEditedEntryCard(
                                     activity, sheet, p, mediumTf, rtl, items.get(i), timeFmt,
-                                    activeChatActivity, mainHandler, dismissed, toastView, hideToastHolder, () -> {
+                                    activeChatActivity, dismissed, () -> {
                                         if (reloadHolder[0] != null) reloadHolder[0].run();
                                         onDataChanged.run();
                                     });
@@ -696,9 +680,9 @@ public final class VaultSheet {
             public void afterTextChanged(Editable s) {
                 searchQuery[0] = s != null ? s.toString().trim() : "";
                 currentLimit[0] = PAGE_SIZE;
-                if (pendingSearch[0] != null) mainHandler.removeCallbacks(pendingSearch[0]);
+                if (pendingSearch[0] != null) MainThread.removeCallbacks(pendingSearch[0]);
                 pendingSearch[0] = reload;
-                mainHandler.postDelayed(reload, 180L);
+                MainThread.postDelayed(reload, 180L);
             }
         });
 
@@ -712,12 +696,11 @@ public final class VaultSheet {
                             MessageStorage.getStorage().post(() -> {
                                 VaultDatabase db = VaultDatabase.getInstance();
                                 int removed = db != null ? db.deleteEditedDialogEntries(account, targetDialog) : 0;
-                                mainHandler.post(() -> {
+                                MainThread.post(() -> {
                                     if (dismissed.get()) return;
                                     selectedDialogId[0] = 0L;
-                                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                            String.format(Locale.getDefault(),
-                                                    Translator.get(Keys.VaultClearedCount), removed));
+                                    sheet.showToast(String.format(Locale.getDefault(),
+                                            Translator.get(Keys.VaultClearedCount), removed));
                                     reload.run();
                                     onDataChanged.run();
                                 });
@@ -862,15 +845,6 @@ public final class VaultSheet {
     private static String trimChipTitle(String title, long dialogId) {
         String label = (title != null && !title.isEmpty()) ? title : ("ID " + dialogId);
         return label.length() > 20 ? (label.substring(0, 19) + "\u2026") : label;
-    }
-
-    static void copyToClipboard(Context ctx, String text) {
-        try {
-            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("Vault", text));
-            }
-        } catch (Throwable ignored) {}
     }
 
     public static String formatSize(long bytes) {

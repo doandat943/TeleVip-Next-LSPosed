@@ -42,6 +42,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Manages Pull-to-Search gestures, the fullscreen cross-tab search overlay, IME-aware
  * search result scrolling, layout-safe jump/highlight navigation, and virtual search actions
@@ -217,7 +218,7 @@ final class SettingsSearchOverlayController {
         pullHintText.setText(Translator.get(Keys.PullToSearch));
         pullHintText.setTextColor(p.textSecondary);
         pullHintText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        pullHintText.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        pullHintText.setTypeface(AndroidHelpers.mediumTypeface());
         pullHintText.setSingleLine(true);
 
         if (isRtl) {
@@ -653,7 +654,7 @@ final class SettingsSearchOverlayController {
         box.addView(tv);
 
         if (showQuickChips) {
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             TextView capTv = new TextView(ctx);
             capTv.setText(Translator.get(Keys.SearchPopularLabel));
             capTv.setTextColor(p.textMuted);
@@ -757,7 +758,7 @@ final class SettingsSearchOverlayController {
         pathBadge.setText(pathText);
         pathBadge.setTextColor(p.tokens.accentText);
         pathBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        pathBadge.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        pathBadge.setTypeface(AndroidHelpers.mediumTypeface());
         pathBadge.setSingleLine(true);
         pathBadge.setMaxWidth(dp(135));
         pathBadge.setEllipsize(TextUtils.TruncateAt.END);

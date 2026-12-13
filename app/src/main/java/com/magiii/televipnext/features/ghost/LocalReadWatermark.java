@@ -3,7 +3,6 @@ package com.magiii.televipnext.features.ghost;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
@@ -30,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Preserves local read positions ({@code read_inbox_max_id}) and unread counts for dialogs
  * read while Ghost Mode's Hide Seen is active, preventing server sync responses
@@ -615,8 +615,8 @@ public final class LocalReadWatermark {
         // 1. TLRPC$messages_Dialogs (TL_messages_dialogs / TL_messages_dialogsSlice)
         Class<?> dlgsCls = ClassLoad.getClass(ClassNames.TL_MESSAGES_DIALOGS, Utils.classLoader, false);
         if (dlgsCls != null && dlgsCls.isInstance(response)) {
-            Object dlgsObj = readMappedObject(response, "TLRPC$messages_Dialogs", "dialogs");
-            Object msgsObj = readMappedObject(response, "TLRPC$messages_Dialogs", "messages");
+            Object dlgsObj = MappedReflect.getObject(response, "TLRPC$messages_Dialogs", "dialogs");
+            Object msgsObj = MappedReflect.getObject(response, "TLRPC$messages_Dialogs", "messages");
             if (dlgsObj instanceof List<?>) {
                 reconcileDialogList(account, (List<?>) dlgsObj, msgsObj instanceof List<?> ? (List<?>) msgsObj : null, true, false);
             }
@@ -625,8 +625,8 @@ public final class LocalReadWatermark {
 
         // 2. TLRPC$TL_messages_peerDialogs (getPinnedDialogs & getPeerDialogs)
         if (ClassLoad.isTlInstance(response, ClassNames.TL_MESSAGES_PEER_DIALOGS, "TL_messages_peerDialogs")) {
-            Object dlgsObj = readMappedObject(response, "TLRPC$TL_messages_peerDialogs", "dialogs");
-            Object msgsObj = readMappedObject(response, "TLRPC$TL_messages_peerDialogs", "messages");
+            Object dlgsObj = MappedReflect.getObject(response, "TLRPC$TL_messages_peerDialogs", "dialogs");
+            Object msgsObj = MappedReflect.getObject(response, "TLRPC$TL_messages_peerDialogs", "messages");
             if (dlgsObj instanceof List<?>) {
                 reconcileDialogList(account, (List<?>) dlgsObj, msgsObj instanceof List<?> ? (List<?>) msgsObj : null, true, false);
             }
@@ -635,8 +635,8 @@ public final class LocalReadWatermark {
 
         // 3. TLRPC$TL_updates_channelDifferenceTooLong (getChannelDifference)
         if (ClassLoad.isTlInstance(response, ClassNames.TL_UPDATES_CHANNEL_DIFFERENCE_TOO_LONG, "TL_updates_channelDifferenceTooLong")) {
-            Object dialog = readMappedObject(response, "TLRPC$updates_ChannelDifference", "dialog");
-            Object msgsObj = readMappedObject(response, "TLRPC$updates_ChannelDifference", "messages");
+            Object dialog = MappedReflect.getObject(response, "TLRPC$updates_ChannelDifference", "dialog");
+            Object msgsObj = MappedReflect.getObject(response, "TLRPC$updates_ChannelDifference", "messages");
             if (dialog != null) {
                 List<Object> single = new ArrayList<>(1);
                 single.add(dialog);
@@ -647,7 +647,7 @@ public final class LocalReadWatermark {
 
         // 4. TLRPC$TL_messages_chatFull (getFullChannel)
         if (ClassLoad.isTlInstance(response, ClassNames.TL_MESSAGES_CHAT_FULL, "TL_messages_chatFull")) {
-            Object fullChat = readMappedObject(response, "TLRPC$TL_messages_chatFull", "full_chat");
+            Object fullChat = MappedReflect.getObject(response, "TLRPC$TL_messages_chatFull", "full_chat");
             if (fullChat != null) {
                 reconcileChatFull(account, fullChat);
             }
@@ -681,12 +681,12 @@ public final class LocalReadWatermark {
                 WatermarkEntry wm = map.get(did);
                 if (wm == null || wm.isEmpty()) continue;
 
-                int serverReadId = readMappedInt(d, "TLRPC$Dialog", "read_inbox_max_id");
-                int serverTopId = readMappedInt(d, "TLRPC$Dialog", "top_message");
-                int serverUnread = readMappedInt(d, "TLRPC$Dialog", "unread_count");
-                int serverMentions = readMappedInt(d, "TLRPC$Dialog", "unread_mentions_count");
-                int serverReactions = readMappedInt(d, "TLRPC$Dialog", "unread_reactions_count");
-                int serverPolls = readMappedIntIfExists(d, "TLRPC$Dialog", "unread_poll_votes_count");
+                int serverReadId = MappedReflect.getInt(d, "TLRPC$Dialog", "read_inbox_max_id");
+                int serverTopId = MappedReflect.getInt(d, "TLRPC$Dialog", "top_message");
+                int serverUnread = MappedReflect.getInt(d, "TLRPC$Dialog", "unread_count");
+                int serverMentions = MappedReflect.getInt(d, "TLRPC$Dialog", "unread_mentions_count");
+                int serverReactions = MappedReflect.getInt(d, "TLRPC$Dialog", "unread_reactions_count");
+                int serverPolls = MappedReflect.getInt(d, "TLRPC$Dialog", "unread_poll_votes_count");
 
                 Boolean topOutgoing = null;
                 int exactNewFromResp = -1;
@@ -707,19 +707,19 @@ public final class LocalReadWatermark {
 
                 if (res.modified) {
                     if (res.newReadInboxMaxId != serverReadId) {
-                        writeMappedInt(d, "TLRPC$Dialog", "read_inbox_max_id", res.newReadInboxMaxId);
+                        MappedReflect.setInt(d, "TLRPC$Dialog", "read_inbox_max_id", res.newReadInboxMaxId);
                     }
                     if (res.newUnreadCount != serverUnread) {
-                        writeMappedInt(d, "TLRPC$Dialog", "unread_count", res.newUnreadCount);
+                        MappedReflect.setInt(d, "TLRPC$Dialog", "unread_count", res.newUnreadCount);
                     }
                     if (res.newUnreadMentions != serverMentions) {
-                        writeMappedInt(d, "TLRPC$Dialog", "unread_mentions_count", res.newUnreadMentions);
+                        MappedReflect.setInt(d, "TLRPC$Dialog", "unread_mentions_count", res.newUnreadMentions);
                     }
                     if (res.newUnreadReactions != serverReactions) {
-                        writeMappedInt(d, "TLRPC$Dialog", "unread_reactions_count", res.newUnreadReactions);
+                        MappedReflect.setInt(d, "TLRPC$Dialog", "unread_reactions_count", res.newUnreadReactions);
                     }
                     if (res.newUnreadPollVotes != serverPolls) {
-                        writeMappedIntIfExists(d, "TLRPC$Dialog", "unread_poll_votes_count", res.newUnreadPollVotes);
+                        MappedReflect.setInt(d, "TLRPC$Dialog", "unread_poll_votes_count", res.newUnreadPollVotes);
                     }
                 }
                 if (res.pruned) {
@@ -747,13 +747,13 @@ public final class LocalReadWatermark {
     }
 
     private static void reconcileChatFull(int account, Object fullChat) {
-        long chatId = readMappedLong(fullChat, "TLRPC$ChatFull", "id");
+        long chatId = MappedReflect.getLong(fullChat, "TLRPC$ChatFull", "id");
         if (chatId <= 0L) return;
         long did = -chatId;
         if (!isDialogScopeHidden(account, did)) return;
 
-        int serverReadId = readMappedInt(fullChat, "TLRPC$ChatFull", "read_inbox_max_id");
-        int serverUnread = readMappedInt(fullChat, "TLRPC$ChatFull", "unread_count");
+        int serverReadId = MappedReflect.getInt(fullChat, "TLRPC$ChatFull", "read_inbox_max_id");
+        int serverUnread = MappedReflect.getInt(fullChat, "TLRPC$ChatFull", "unread_count");
 
         synchronized (LOCK) {
             Map<Long, WatermarkEntry> map = getAccountMapLocked(account);
@@ -770,17 +770,17 @@ public final class LocalReadWatermark {
                 return;
             }
 
-            writeMappedInt(fullChat, "TLRPC$ChatFull", "read_inbox_max_id", wm.readMaxId);
+            MappedReflect.setInt(fullChat, "TLRPC$ChatFull", "read_inbox_max_id", wm.readMaxId);
             if (serverUnread > 0) {
                 int knownTop = getInMemoryDialogTopMessage(account, did);
                 if (knownTop <= 0) knownTop = wm.lastKnownTopId;
                 if (knownTop > 0 && knownTop <= wm.readMaxId) {
-                    writeMappedInt(fullChat, "TLRPC$ChatFull", "unread_count", 0);
+                    MappedReflect.setInt(fullChat, "TLRPC$ChatFull", "unread_count", 0);
                 } else if (wm.cachedServerReadId == serverReadId
                         && wm.cachedReadMaxId == wm.readMaxId
                         && wm.cachedLocallyReadCount >= 0) {
                     int exact = Math.max(0, serverUnread - wm.cachedLocallyReadCount);
-                    writeMappedInt(fullChat, "TLRPC$ChatFull", "unread_count", exact);
+                    MappedReflect.setInt(fullChat, "TLRPC$ChatFull", "unread_count", exact);
                 }
             }
         }
@@ -821,8 +821,8 @@ public final class LocalReadWatermark {
                     if (tlDialogs == null) return;
                     try {
                         int account = resolveAccount(param.thisObject);
-                        Object dlgsObj = readMappedObject(tlDialogs, "TLRPC$messages_Dialogs", "dialogs");
-                        Object msgsObj = readMappedObject(tlDialogs, "TLRPC$messages_Dialogs", "messages");
+                        Object dlgsObj = MappedReflect.getObject(tlDialogs, "TLRPC$messages_Dialogs", "dialogs");
+                        Object msgsObj = MappedReflect.getObject(tlDialogs, "TLRPC$messages_Dialogs", "messages");
                         if (dlgsObj instanceof List<?>) {
                             // Never prune on storage put (objects may already have been patched by RequestDelegate)
                             reconcileDialogList(account, (List<?>) dlgsObj,
@@ -882,26 +882,26 @@ public final class LocalReadWatermark {
                 String clsKey;
                 if (isCh) {
                     clsKey = "TL_update$TL_updateReadChannelInbox";
-                    long chId = readMappedLong(u, clsKey, "channel_id");
+                    long chId = MappedReflect.getLong(u, clsKey, "channel_id");
                     did = chId > 0L ? -chId : 0L;
                 } else {
                     clsKey = "TL_update$TL_updateReadHistoryInbox";
-                    Object peer = readMappedObject(u, clsKey, "peer");
+                    Object peer = MappedReflect.getObject(u, clsKey, "peer");
                     did = extractPeerDialogId(peer);
                 }
                 if (!isDialogScopeHidden(account, did)) continue;
                 WatermarkEntry wm = map.get(did);
                 if (wm == null || wm.readMaxId <= 0) continue;
 
-                int updMaxId = readMappedInt(u, clsKey, "max_id");
-                int updStill = readMappedIntIfExists(u, clsKey, "still_unread_count");
+                int updMaxId = MappedReflect.getInt(u, clsKey, "max_id");
+                int updStill = MappedReflect.getInt(u, clsKey, "still_unread_count");
                 int localUnread = getInMemoryDialogUnreadCount(mcObj, did);
 
                 ReadUpdateReconcileResult res = reconcileReadUpdate(wm, updMaxId, updStill, localUnread);
                 if (res.modified) {
-                    writeMappedInt(u, clsKey, "max_id", res.newMaxId);
+                    MappedReflect.setInt(u, clsKey, "max_id", res.newMaxId);
                     if (res.newStillUnreadCount != updStill) {
-                        writeMappedIntIfExists(u, clsKey, "still_unread_count", res.newStillUnreadCount);
+                        MappedReflect.setInt(u, clsKey, "still_unread_count", res.newStillUnreadCount);
                     }
                 }
                 if (res.pruned) {
@@ -976,7 +976,7 @@ public final class LocalReadWatermark {
                 }
                 if (unreadUpdates != null && !unreadUpdates.isEmpty()) {
                     final List<long[]> updatesToApply = unreadUpdates;
-                    AndroidUtilities.runOnUIThread(() -> applyInMemoryUnreadUpdates(account, updatesToApply));
+                    MainThread.post(() -> applyInMemoryUnreadUpdates(account, updatesToApply));
                 }
             });
         } catch (Throwable t) {
@@ -1031,7 +1031,7 @@ public final class LocalReadWatermark {
                 }
                 if (repaired != null && !repaired.isEmpty()) {
                     final List<long[]> repairedFinal = repaired;
-                    AndroidUtilities.runOnUIThread(() -> applyInMemoryRepair(account, repairedFinal));
+                    MainThread.post(() -> applyInMemoryRepair(account, repairedFinal));
                 }
             });
         } catch (Throwable t) {
@@ -1135,9 +1135,9 @@ public final class LocalReadWatermark {
                 Object d = lookupInMemoryDialog(mc, pair[0]);
                 if (d != null) {
                     int target = (int) pair[1];
-                    int cur = readMappedInt(d, "TLRPC$Dialog", "unread_count");
+                    int cur = MappedReflect.getInt(d, "TLRPC$Dialog", "unread_count");
                     if (cur != target) {
-                        writeMappedInt(d, "TLRPC$Dialog", "unread_count", target);
+                        MappedReflect.setInt(d, "TLRPC$Dialog", "unread_count", target);
                         changed = true;
                     }
                 }
@@ -1161,10 +1161,10 @@ public final class LocalReadWatermark {
                 int newUnread = (int) triple[2];
                 Object d = lookupInMemoryDialog(mc, did);
                 if (d != null) {
-                    int curRead = readMappedInt(d, "TLRPC$Dialog", "read_inbox_max_id");
+                    int curRead = MappedReflect.getInt(d, "TLRPC$Dialog", "read_inbox_max_id");
                     if (curRead < wmRead) {
-                        writeMappedInt(d, "TLRPC$Dialog", "read_inbox_max_id", wmRead);
-                        writeMappedInt(d, "TLRPC$Dialog", "unread_count", newUnread);
+                        MappedReflect.setInt(d, "TLRPC$Dialog", "read_inbox_max_id", wmRead);
+                        MappedReflect.setInt(d, "TLRPC$Dialog", "unread_count", newUnread);
                         changed = true;
                     }
                 }
@@ -1185,7 +1185,7 @@ public final class LocalReadWatermark {
         Map<Long, List<Object>> byDialog = new HashMap<>();
         for (Object msg : messages) {
             if (msg == null) continue;
-            Object peer = readMappedObject(msg, "TLRPC$Message", "peer_id");
+            Object peer = MappedReflect.getObject(msg, "TLRPC$Message", "peer_id");
             long did = extractPeerDialogId(peer);
             if (did == 0L) continue;
             byDialog.computeIfAbsent(did, k -> new ArrayList<>(2)).add(msg);
@@ -1196,9 +1196,9 @@ public final class LocalReadWatermark {
     private static Boolean findTopMessageOutgoing(List<Object> dlgMsgs, int topMessageId) {
         for (Object msg : dlgMsgs) {
             if (msg == null) continue;
-            int id = readMappedInt(msg, "TLRPC$Message", "id");
+            int id = MappedReflect.getInt(msg, "TLRPC$Message", "id");
             if (id == topMessageId) {
-                int flags = readMappedInt(msg, "TLRPC$Message", "flags");
+                int flags = MappedReflect.getInt(msg, "TLRPC$Message", "flags");
                 return (flags & MSG_FLAG_OUT) != 0;
             }
         }
@@ -1210,11 +1210,11 @@ public final class LocalReadWatermark {
         int incomingAfter = 0;
         for (Object msg : dlgMsgs) {
             if (msg == null) continue;
-            int id = readMappedInt(msg, "TLRPC$Message", "id");
+            int id = MappedReflect.getInt(msg, "TLRPC$Message", "id");
             if (id <= 0) continue;
             if (id < minId) minId = id;
             if (id > readMaxId) {
-                int flags = readMappedInt(msg, "TLRPC$Message", "flags");
+                int flags = MappedReflect.getInt(msg, "TLRPC$Message", "flags");
                 if ((flags & MSG_FLAG_OUT) == 0) {
                     incomingAfter++;
                 }
@@ -1247,7 +1247,7 @@ public final class LocalReadWatermark {
                 if (v != 0L) return v;
             } catch (Throwable ignored) {}
         }
-        Object peer = readMappedObject(dialog, "TLRPC$Dialog", "peer");
+        Object peer = MappedReflect.getObject(dialog, "TLRPC$Dialog", "peer");
         return extractPeerDialogId(peer);
     }
 
@@ -1316,12 +1316,12 @@ public final class LocalReadWatermark {
     private static int getInMemoryDialogTopMessage(int account, long dialogId) {
         Object mc = getMessagesControllerInstance(account);
         Object d = lookupInMemoryDialog(mc, dialogId);
-        return d != null ? readMappedInt(d, "TLRPC$Dialog", "top_message") : 0;
+        return d != null ? MappedReflect.getInt(d, "TLRPC$Dialog", "top_message") : 0;
     }
 
     private static int getInMemoryDialogUnreadCount(Object mc, long dialogId) {
         Object d = lookupInMemoryDialog(mc, dialogId);
-        return d != null ? readMappedInt(d, "TLRPC$Dialog", "unread_count") : -1;
+        return d != null ? MappedReflect.getInt(d, "TLRPC$Dialog", "unread_count") : -1;
     }
 
     private static void postDialogsNeedReload(int account) {
@@ -1373,27 +1373,4 @@ public final class LocalReadWatermark {
         return cachedDialogsNeedReloadId;
     }
 
-    private static Object readMappedObject(Object obj, String classKey, String rawName) {
-        return MappedReflect.getObject(obj, classKey, rawName);
-    }
-
-    private static int readMappedInt(Object obj, String classKey, String rawName) {
-        return MappedReflect.getInt(obj, classKey, rawName);
-    }
-
-    private static int readMappedIntIfExists(Object obj, String classKey, String rawName) {
-        return MappedReflect.getInt(obj, classKey, rawName);
-    }
-
-    private static long readMappedLong(Object obj, String classKey, String rawName) {
-        return MappedReflect.getLong(obj, classKey, rawName);
-    }
-
-    private static void writeMappedInt(Object obj, String classKey, String rawName, int value) {
-        MappedReflect.setInt(obj, classKey, rawName, value);
-    }
-
-    private static void writeMappedIntIfExists(Object obj, String classKey, String rawName, int value) {
-        MappedReflect.setInt(obj, classKey, rawName, value);
-    }
 }

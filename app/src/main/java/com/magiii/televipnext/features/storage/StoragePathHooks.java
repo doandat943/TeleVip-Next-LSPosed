@@ -12,7 +12,6 @@ import android.util.SparseArray;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.ghost.GhostChatMenu;
 import com.magiii.televipnext.hooks.HMethod;
@@ -35,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Dual-mode storage hooks across all 21 Telegram clients:
  * <ol>
@@ -171,7 +171,7 @@ public final class StoragePathHooks {
                 if (ilObj == null) return;
                 Object newDirs = createM.invoke(ilObj);
                 if (newDirs instanceof SparseArray<?>) {
-                    AndroidUtilities.runOnUIThread(() -> {
+                    MainThread.post(() -> {
                         try {
                             mediaDirsField.set(null, newDirs);
                         } catch (Throwable ignored) {}

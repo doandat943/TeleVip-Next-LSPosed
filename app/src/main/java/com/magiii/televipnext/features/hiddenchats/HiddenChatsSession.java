@@ -7,11 +7,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.WindowManager;
 
-import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -25,6 +22,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Manages the in-memory unlock session, background/screen-off auto-lock, automatic dismissal of
  * open hidden {@code ChatActivity} fragments, and {@code FLAG_SECURE} window protection.
@@ -45,10 +43,6 @@ public final class HiddenChatsSession {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Activity, Boolean> SECURED_ACTIVITIES =
             Collections.synchronizedMap(new WeakHashMap<>());
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     private static final Runnable DELAYED_LOCK_TASK = () -> {
         if (STARTED_ACTIVITIES.get() <= 0) {
@@ -79,7 +73,7 @@ public final class HiddenChatsSession {
                     public void onActivityStarted(Activity a) {
                         int count = STARTED_ACTIVITIES.incrementAndGet();
                         if (count == 1) {
-                            MainHandlerHolder.INSTANCE.removeCallbacks(DELAYED_LOCK_TASK);
+                            MainThread.removeCallbacks(DELAYED_LOCK_TASK);
                             checkElapsedBackgroundLock();
                             backgroundSinceMs = 0L;
                         }
@@ -164,7 +158,7 @@ public final class HiddenChatsSession {
         unlocked = true;
         decoySession = decoy;
         backgroundSinceMs = 0L;
-        MainHandlerHolder.INSTANCE.removeCallbacks(DELAYED_LOCK_TASK);
+        MainThread.removeCallbacks(DELAYED_LOCK_TASK);
     }
 
     public static boolean hasActiveProtectedUi() {
@@ -205,7 +199,7 @@ public final class HiddenChatsSession {
 
     public static void applyFlagSecure(Activity activity, boolean secure) {
         if (activity == null || activity.isFinishing() || activity.getWindow() == null) return;
-        AndroidUtilities.runOnUIThread(() -> {
+        MainThread.post(() -> {
             try {
                 if (secure) {
                     activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -222,10 +216,10 @@ public final class HiddenChatsSession {
         unlocked = false;
         decoySession = false;
         backgroundSinceMs = 0L;
-        MainHandlerHolder.INSTANCE.removeCallbacks(DELAYED_LOCK_TASK);
+        MainThread.removeCallbacks(DELAYED_LOCK_TASK);
         if (!wasOpen) return;
 
-        AndroidUtilities.runOnUIThread(() -> {
+        MainThread.post(() -> {
             List<Object> chats;
             synchronized (OPEN_HIDDEN_CHATS) {
                 chats = new ArrayList<>(OPEN_HIDDEN_CHATS.keySet());
@@ -263,8 +257,8 @@ public final class HiddenChatsSession {
             lockNow();
         } else {
             backgroundSinceMs = System.currentTimeMillis();
-            MainHandlerHolder.INSTANCE.removeCallbacks(DELAYED_LOCK_TASK);
-            MainHandlerHolder.INSTANCE.postDelayed(DELAYED_LOCK_TASK, cfg.autoLockSeconds * 1000L);
+            MainThread.removeCallbacks(DELAYED_LOCK_TASK);
+            MainThread.postDelayed(DELAYED_LOCK_TASK, cfg.autoLockSeconds * 1000L);
         }
     }
 

@@ -14,7 +14,6 @@ public class ChatMessageCell {
         return new MessageObject(ReflectHelper.callMethod(chatMessageCell, Obfuscate.getMethodName("ChatMessageCell", "getMessageObject")));
     }
 
-
     public int getTimeTextWidth()
     {
         return ReflectHelper.getIntField(this.chatMessageCell, Obfuscate.getFieldName("ChatMessageCell", "timeTextWidth"));

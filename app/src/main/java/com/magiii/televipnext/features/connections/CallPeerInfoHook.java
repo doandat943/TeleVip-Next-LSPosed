@@ -6,7 +6,6 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.widget.Toast;
 
-import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
@@ -30,6 +29,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Displays a crisp post-call connection diagnostic summary (peer/relay IP endpoint, P2P vs Relay
  * mode, protocol/library, and latency) parsed from Telegram's {@code VoIPService#getDebugString()}
@@ -235,7 +235,7 @@ public final class CallPeerInfoHook {
         lastShownMs = now;
 
         final String summary = formatSummary(info);
-        AndroidUtilities.runOnUIThread(() -> {
+        MainThread.post(() -> {
             try {
                 Activity activity = Utils.getCurrentActivity();
                 if (activity == null || activity.isFinishing()) return;

@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Interactive quick-action and in-place customization bottom sheet opened from
  * {@code ChatActivity}'s {@code ⋮} overflow menu, with enabled and disabled items grouped inside
@@ -35,7 +36,7 @@ public final class ChatToolsHubSheet {
 
         try {
             UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             String chatTitle = resolveSubtitle(ctx.dialogId);
             if (TextUtils.isEmpty(chatTitle)) {

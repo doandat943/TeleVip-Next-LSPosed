@@ -24,6 +24,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Bottom sheet displaying bookmarked messages (FR-125) for the active chat or across all chats,
  * with swipeable fixed-height tabs, 1-tap jump to message, and quick deletion.
@@ -51,7 +52,7 @@ public final class MessageBookmarksSheet {
 
         try {
             UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
 
             UiBottomSheet sheet = UiBottomSheet.create(

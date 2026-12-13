@@ -1,13 +1,9 @@
 package com.magiii.televipnext.settings.ui;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -21,6 +17,7 @@ import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.language.Keys;
 import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.utils.AndroidHelpers;
 import com.magiii.televipnext.utils.Utils;
 
 import java.util.List;
@@ -38,10 +35,7 @@ final class SupportedClientsSheet {
             UiBottomSheet sheet,
             UiDesign.Palette p,
             Typeface mediumTf,
-            Typeface boldTf,
-            Handler mainHandler,
-            TextView toastView,
-            Runnable[] hideToastHolder) {
+            Typeface boldTf) {
         if (activity == null || sheet == null) return;
         try {
             LinearLayout page = sheet.pushPage(Translator.get(Keys.SupportedClientsTitle), null);
@@ -53,18 +47,18 @@ final class SupportedClientsSheet {
             boolean rtl = Translator.isRtl();
 
             View officialCard = buildCategoryCard(
-                    activity, p, mediumTf, boldTf, rtl,
+                    activity, sheet, p, mediumTf, boldTf, rtl,
                     Translator.get(Keys.SupportedClientsOfficial),
                     Color.rgb(42, 133, 255),
-                    officialClients, currentPkg, mainHandler, toastView, hideToastHolder);
+                    officialClients, currentPkg);
             page.addView(officialCard, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             View thirdPartyCard = buildCategoryCard(
-                    activity, p, mediumTf, boldTf, rtl,
+                    activity, sheet, p, mediumTf, boldTf, rtl,
                     Translator.get(Keys.SupportedClientsThirdParty),
                     Color.rgb(175, 82, 222),
-                    thirdPartyClients, currentPkg, mainHandler, toastView, hideToastHolder);
+                    thirdPartyClients, currentPkg);
             LinearLayout.LayoutParams tpLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             tpLp.topMargin = UiSheetComponents.dp(activity, 12);
@@ -76,6 +70,7 @@ final class SupportedClientsSheet {
 
     private static View buildCategoryCard(
             Activity activity,
+            UiBottomSheet sheet,
             UiDesign.Palette p,
             Typeface mediumTf,
             Typeface boldTf,
@@ -83,10 +78,7 @@ final class SupportedClientsSheet {
             String title,
             int badgeColor,
             List<ClientManager.Client> clients,
-            String currentPkg,
-            Handler mainHandler,
-            TextView toastView,
-            Runnable[] hideToastHolder) {
+            String currentPkg) {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(UiDesign.createCardDrawable(p, UiSheetComponents.dp(activity, p.cardRadiusDp)));
@@ -111,22 +103,20 @@ final class SupportedClientsSheet {
 
         for (ClientManager.Client client : clients) {
             card.addView(UiSheetComponents.createDivider(activity, p));
-            card.addView(buildClientRow(activity, p, mediumTf, boldTf, rtl, client, currentPkg, mainHandler, toastView, hideToastHolder));
+            card.addView(buildClientRow(activity, sheet, p, mediumTf, boldTf, rtl, client, currentPkg));
         }
         return card;
     }
 
     private static View buildClientRow(
             Activity activity,
+            UiBottomSheet sheet,
             UiDesign.Palette p,
             Typeface mediumTf,
             Typeface boldTf,
             boolean rtl,
             ClientManager.Client client,
-            String currentPkg,
-            Handler mainHandler,
-            TextView toastView,
-            Runnable[] hideToastHolder) {
+            String currentPkg) {
         String pkg = client.getPackageName();
         String name = client.getDisplayName();
         String variant = client.getVariantTag();
@@ -254,12 +244,8 @@ final class SupportedClientsSheet {
         }
 
         row.setOnClickListener(v -> {
-            ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("Client Package", pkg));
-            }
-            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                    Translator.get(Keys.CopiedItem, pkg));
+            AndroidHelpers.copyToClipboard(activity, "Client Package", pkg);
+            sheet.showToast(Translator.get(Keys.CopiedItem, pkg));
         });
         return row;
     }

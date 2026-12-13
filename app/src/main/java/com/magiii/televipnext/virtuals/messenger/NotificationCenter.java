@@ -1,8 +1,5 @@
 package com.magiii.televipnext.virtuals.messenger;
 
-import android.os.Handler;
-import android.os.Looper;
-
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.features.messages.ShowDeletedMessages;
@@ -18,8 +15,8 @@ import java.util.ArrayList;
 
 import com.magiii.televipnext.xposed.ReflectHelper;
 
+import com.magiii.televipnext.utils.MainThread;
 public class NotificationCenter {
-
 
     private static int messagesDeleted = -1;
     private static int tlSchemeParseException = -1;
@@ -111,7 +108,6 @@ public class NotificationCenter {
         return null;
     }
 
-
     public static int getMessagesDeleted() {
         if (messagesDeleted == -1) {
             try {
@@ -166,10 +162,10 @@ public class NotificationCenter {
         int notifId = getDialogsNeedReload();
         if (notifId < 0) return;
         Runnable task = () -> postNotificationOnCurrentThread(account, notifId, new Object[0]);
-        if (Looper.myLooper() == Looper.getMainLooper()) {
+        if (MainThread.isMainThread()) {
             task.run();
         } else {
-            new Handler(Looper.getMainLooper()).post(task);
+            MainThread.post(task);
         }
     }
 
@@ -181,7 +177,7 @@ public class NotificationCenter {
         int notifId = getMessagesDeleted();
         if (notifId < 0) return;
 
-        new Handler(Looper.getMainLooper()).post(() -> {
+        MainThread.post(() -> {
             ShowDeletedMessages.allowLocalDeleteIds(msgIds, 3000L);
             postNotificationOnCurrentThread(account, notifId,
                     new Object[]{msgIds, channelId, Boolean.FALSE, Boolean.FALSE, Boolean.FALSE, 0});

@@ -8,8 +8,6 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.os.Build;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -47,6 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Unified opt-in projection of TeleVip Next's active {@link AtmospherePack} (all 8 cultural &amp;
  * holiday packs: Việt Nam Nón Lá, Tết, Christmas, Mid-Autumn, Sakura, Korea Autumn, Halloween,
@@ -72,8 +71,6 @@ public final class TelegramAtmosphereHook {
     private static final String TAG_CHAT_BG_OVERLAY = "televipnext_tg_atmosphere_chat_bg";
     private static final String TAG_PROFILE_OVERLAY = "televipnext_tg_atmosphere_profile";
     private static final String TAG_DRAWER_OVERLAY = "televipnext_tg_atmosphere_drawer";
-
-    private static volatile Handler mainHandler;
     private static final Map<Object, WeakReference<ViewGroup>> ACTIVE_DIALOGS =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, WeakReference<ViewGroup>> ACTIVE_CHATS =
@@ -124,22 +121,8 @@ public final class TelegramAtmosphereHook {
         return Math.max(0, safeTopInsetPx) + Math.round(2f * Math.max(1f, density));
     }
 
-    private static Handler getMainHandler() {
-        Handler h = mainHandler;
-        if (h == null) {
-            synchronized (TelegramAtmosphereHook.class) {
-                h = mainHandler;
-                if (h == null) {
-                    h = new Handler(Looper.getMainLooper());
-                    mainHandler = h;
-                }
-            }
-        }
-        return h;
-    }
-
     public static void refreshAll() {
-        getMainHandler().post(() -> {
+        MainThread.post(() -> {
             List<Map.Entry<Object, WeakReference<ViewGroup>>> dialogs;
             synchronized (ACTIVE_DIALOGS) {
                 dialogs = new ArrayList<>(ACTIVE_DIALOGS.entrySet());

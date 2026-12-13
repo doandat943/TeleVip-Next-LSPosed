@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.magiii.televipnext.core.reflect.MappedReflect;
 /**
  * Single-pass classifier for outbound Telegram RPC objects intercepted in
  * {@code ConnectionsManager#sendRequestInternal}, plus the unified Ghost Mode allowlist
@@ -134,64 +135,64 @@ public final class GhostRpcClassifier {
 
         // 1. Online status
         if (ClassLoad.isTlInstance(req, ClassNames.TL_ACCOUNT_UPDATE_STATUS, "TL_account$updateStatus")) {
-            boolean offline = GhostPeerResolver.readMappedBoolean(req, "TL_account$updateStatus", "offline");
+            boolean offline = MappedReflect.getBoolean(req, "TL_account$updateStatus", "offline");
             return new RpcInfo(Kind.ONLINE_STATUS, 0L, GhostPolicy.ChatScope.UNKNOWN, null, false, false, 0, 0, offline);
         }
 
         // 2. Read receipts (cloud history, channels, encrypted, contents, sub-counters)
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_READ_HISTORY, "TL_messages_readHistory")) {
-            Object peer = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_messages_readHistory", "peer");
+            Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_readHistory", "peer");
             long did = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
-            int maxId = GhostPeerResolver.readMappedInt(req, "TLRPC$TL_messages_readHistory", "max_id");
+            int maxId = MappedReflect.getInt(req, "TLRPC$TL_messages_readHistory", "max_id");
             return new RpcInfo(Kind.READ_HISTORY, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, false, 0, maxId, false);
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_CHANNELS_READ_HISTORY, "TL_channels_readHistory")) {
-            Object ch = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_channels_readHistory", "channel");
+            Object ch = MappedReflect.getObject(req, "TLRPC$TL_channels_readHistory", "channel");
             long did = GhostPeerResolver.dialogIdFromInputChannel(ch);
-            int maxId = GhostPeerResolver.readMappedInt(req, "TLRPC$TL_channels_readHistory", "max_id");
+            int maxId = MappedReflect.getInt(req, "TLRPC$TL_channels_readHistory", "max_id");
             return new RpcInfo(Kind.READ_HISTORY, did, GhostPolicy.ChatScope.UNKNOWN, ch, false, false, 0, maxId, false);
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_READ_ENCRYPTED_HISTORY, "TL_messages_readEncryptedHistory")) {
-            Object peer = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_messages_readEncryptedHistory", "peer");
+            Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_readEncryptedHistory", "peer");
             long did = GhostPeerResolver.dialogIdFromInputEncryptedChat(peer);
-            int maxDate = GhostPeerResolver.readMappedInt(req, "TLRPC$TL_messages_readEncryptedHistory", "max_date");
+            int maxDate = MappedReflect.getInt(req, "TLRPC$TL_messages_readEncryptedHistory", "max_date");
             return new RpcInfo(Kind.READ_ENCRYPTED_HISTORY, did, GhostPolicy.ChatScope.SECRET, peer, true, false, 0, maxDate, false);
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_READ_MESSAGE_CONTENTS, "TL_messages_readMessageContents")) {
-            Object ids = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_messages_readMessageContents", "id");
+            Object ids = MappedReflect.getObject(req, "TLRPC$TL_messages_readMessageContents", "id");
             long did = GhostPeerResolver.dialogIdFromMessageContentsIds(account, ids);
             // TL_messages_readMessageContents is only used for private chats and basic groups (never channels)
             GhostPolicy.ChatScope hint = did == 0L ? GhostPolicy.ChatScope.PRIVATE : GhostPolicy.ChatScope.UNKNOWN;
             return new RpcInfo(Kind.READ_CONTENTS, did, hint, null, false, false, 0, 0, false);
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_CHANNELS_READ_MESSAGE_CONTENTS, "TL_channels_readMessageContents")) {
-            Object ch = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_channels_readMessageContents", "channel");
+            Object ch = MappedReflect.getObject(req, "TLRPC$TL_channels_readMessageContents", "channel");
             long did = GhostPeerResolver.dialogIdFromInputChannel(ch);
             return new RpcInfo(Kind.READ_CONTENTS, did, GhostPolicy.ChatScope.UNKNOWN, ch, false, false, 0, 0, false);
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_READ_DISCUSSION, "TL_messages_readDiscussion")) {
-            Object peer = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_messages_readDiscussion", "peer");
+            Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_readDiscussion", "peer");
             long did = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
             return new RpcInfo(Kind.READ_HISTORY, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, false, 0, 0, false);
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_READ_MENTIONS, "TL_messages_readMentions")) {
-            Object peer = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_messages_readMentions", "peer");
+            Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_readMentions", "peer");
             long did = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
             return new RpcInfo(Kind.READ_SUBCOUNTER, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, true, 1, 0, false);
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_READ_REACTIONS, "TL_messages_readReactions")) {
-            Object peer = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_messages_readReactions", "peer");
+            Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_readReactions", "peer");
             long did = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
             return new RpcInfo(Kind.READ_SUBCOUNTER, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, true, 2, 0, false);
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_READ_POLL_VOTES, "TL_messages_readPollVotes")) {
-            Object peer = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_messages_readPollVotes", "peer");
+            Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_readPollVotes", "peer");
             long did = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
             return new RpcInfo(Kind.READ_SUBCOUNTER, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, true, 3, 0, false);
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_READ_SAVED_HISTORY, "TL_messages_readSavedHistory")) {
-            Object parentPeer = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_messages_readSavedHistory", "parent_peer");
-            Object peer = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_messages_readSavedHistory", "peer");
+            Object parentPeer = MappedReflect.getObject(req, "TLRPC$TL_messages_readSavedHistory", "parent_peer");
+            Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_readSavedHistory", "peer");
             long parentDid = GhostPeerResolver.dialogIdFromInputPeer(parentPeer, account);
             long peerDid = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
             long did = parentDid != 0L ? parentDid : peerDid;
@@ -200,26 +201,26 @@ public final class GhostRpcClassifier {
 
         // 3. Typing & upload/recording status
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_SET_TYPING, "TL_messages_setTyping")) {
-            Object peer = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_messages_setTyping", "peer");
-            Object action = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_messages_setTyping", "action");
+            Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_setTyping", "peer");
+            Object action = MappedReflect.getObject(req, "TLRPC$TL_messages_setTyping", "action");
             long did = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
             Kind typingKind = classifyTypingAction(action);
             return new RpcInfo(typingKind, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, false, 0, 0, false);
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_SET_ENCRYPTED_TYPING, "TL_messages_setEncryptedTyping")) {
-            Object peer = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_messages_setEncryptedTyping", "peer");
+            Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_setEncryptedTyping", "peer");
             long did = GhostPeerResolver.dialogIdFromInputEncryptedChat(peer);
             return new RpcInfo(Kind.TYPING_TEXT, did, GhostPolicy.ChatScope.SECRET, peer, true, false, 0, 0, false);
         }
 
         // 4. Story views
         if (ClassLoad.isTlInstance(req, ClassNames.TL_STORIES_READ_STORIES, "TL_stories_readStories")) {
-            Object peer = GhostPeerResolver.readMappedObject(req, "TL_stories$TL_stories_readStories", "peer");
+            Object peer = MappedReflect.getObject(req, "TL_stories$TL_stories_readStories", "peer");
             long did = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
             return new RpcInfo(Kind.STORY_VIEW, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, false, 0, 0, false);
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_STORIES_INCREMENT_STORY_VIEWS, "TL_stories_incrementStoryViews")) {
-            Object peer = GhostPeerResolver.readMappedObject(req, "TL_stories$TL_stories_incrementStoryViews", "peer");
+            Object peer = MappedReflect.getObject(req, "TL_stories$TL_stories_incrementStoryViews", "peer");
             long did = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
             return new RpcInfo(Kind.STORY_VIEW, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, false, 0, 0, false);
         }
@@ -227,35 +228,35 @@ public final class GhostRpcClassifier {
         // 5. Outgoing user messages & reactions (triggers MarkReadAfterSend / MarkReadOnReaction + SendOffline)
         String sendKey = matchCloudMessageSendKey(req);
         if (sendKey != null) {
-            Object peer = GhostPeerResolver.readMappedObject(req, sendKey, "peer");
+            Object peer = MappedReflect.getObject(req, sendKey, "peer");
             long did = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
             return new RpcInfo(Kind.OUTGOING_MESSAGE, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, false, 0, 0, false);
         }
         String reactionKey = matchReactionSendKey(req);
         if (reactionKey != null) {
-            Object peer = GhostPeerResolver.readMappedObject(req, reactionKey, "peer");
+            Object peer = MappedReflect.getObject(req, reactionKey, "peer");
             long did = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
             return new RpcInfo(Kind.OUTGOING_REACTION, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, false, 0, 0, false);
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_SEND_ENCRYPTED, "TL_messages_sendEncrypted")) {
-            Object peer = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_messages_sendEncrypted", "peer");
+            Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_sendEncrypted", "peer");
             long did = GhostPeerResolver.dialogIdFromInputEncryptedChat(peer);
             return new RpcInfo(Kind.OUTGOING_MESSAGE, did, GhostPolicy.ChatScope.SECRET, peer, true, false, 0, 0, false);
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_SEND_ENCRYPTED_FILE, "TL_messages_sendEncryptedFile")) {
-            Object peer = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_messages_sendEncryptedFile", "peer");
+            Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_sendEncryptedFile", "peer");
             long did = GhostPeerResolver.dialogIdFromInputEncryptedChat(peer);
             return new RpcInfo(Kind.OUTGOING_MESSAGE, did, GhostPolicy.ChatScope.SECRET, peer, true, false, 0, 0, false);
         }
 
         // 6. Dialog cleanup (deleteHistory / leaveChannel)
         if (ClassLoad.isTlInstance(req, ClassNames.TL_MESSAGES_DELETE_HISTORY, "TL_messages_deleteHistory")) {
-            Object peer = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_messages_deleteHistory", "peer");
+            Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_deleteHistory", "peer");
             long did = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
             return new RpcInfo(Kind.DIALOG_CLEANUP, did, GhostPolicy.ChatScope.UNKNOWN, peer, false, false, 0, 0, false);
         }
         if (ClassLoad.isTlInstance(req, ClassNames.TL_CHANNELS_LEAVE_CHANNEL, "TL_channels_leaveChannel")) {
-            Object ch = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_channels_leaveChannel", "channel");
+            Object ch = MappedReflect.getObject(req, "TLRPC$TL_channels_leaveChannel", "channel");
             long did = GhostPeerResolver.dialogIdFromInputChannel(ch);
             return new RpcInfo(Kind.DIALOG_CLEANUP, did, GhostPolicy.ChatScope.UNKNOWN, ch, false, false, 0, 0, false);
         }

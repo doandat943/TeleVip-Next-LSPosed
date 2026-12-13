@@ -41,6 +41,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import com.magiii.televipnext.utils.MainThread;
 public class MessageStorage {
 
     public interface ClearCallback {
@@ -49,8 +50,7 @@ public class MessageStorage {
 
     private static final class Handlers {
         static final Handler STORAGE = new Handler(makeLooper("Storage"));
-        static final Handler MAIN = new Handler(Looper.getMainLooper());
-    }
+            }
 
     public static File getStorageFile() {
         File dir = new File(
@@ -242,7 +242,7 @@ public class MessageStorage {
 
             if (!markedByDialog.isEmpty()) {
                 final Map<Long, ArrayList<Integer>> liveRefreshMap = markedByDialog;
-                Handlers.MAIN.post(() -> {
+                MainThread.post(() -> {
                     for (Map.Entry<Long, ArrayList<Integer>> e : liveRefreshMap.entrySet()) {
                         MessageTimeModifier.refreshVisibleDeletedMessages(account, e.getKey(), e.getValue());
                     }
@@ -260,7 +260,7 @@ public class MessageStorage {
                     ShowDeletedMessages.allowLocalDeleteIds(e.getValue(), 3000L);
                     notifyByChannel.computeIfAbsent(chId, k -> new ArrayList<>()).addAll(e.getValue());
                 }
-                Handlers.MAIN.post(() -> {
+                MainThread.post(() -> {
                     for (Map.Entry<Long, ArrayList<Integer>> e : finalDisallowed.entrySet()) {
                         long uid = e.getKey();
                         long chId = (dialogId < 0L || (finalChans != null && finalChans.contains(uid)))
@@ -426,7 +426,7 @@ public class MessageStorage {
             final long resolvedChannelId = (sawChannelRow && dialogId < 0L) ? -dialogId : 0L;
             if (!markedIds.isEmpty()) {
                 final ArrayList<Integer> finalMarked = markedIds;
-                Handlers.MAIN.post(() -> {
+                MainThread.post(() -> {
                     markInMemoryDialogMessages(account, dialogId, resolvedChannelId, finalMarked);
                     MessageTimeModifier.refreshVisibleDeletedMessages(account, dialogId, finalMarked);
                 });
@@ -435,7 +435,7 @@ public class MessageStorage {
             if (disallowedIds != null && !disallowedIds.isEmpty()) {
                 final ArrayList<Integer> finalDisallowed = disallowedIds;
                 ShowDeletedMessages.allowLocalDeleteIds(finalDisallowed, 3000L);
-                Handlers.MAIN.post(() -> {
+                MainThread.post(() -> {
                     pruneInMemoryMessages(account, dialogId, resolvedChannelId, finalDisallowed);
                     NotificationCenter.postMessagesDeleted(account, finalDisallowed, resolvedChannelId);
                 });
@@ -448,7 +448,7 @@ public class MessageStorage {
      */
     public static void deleteLocalMessage(MessagesStorage messagesStorage, final long dialogId, final long channelId, final int msgId, final Runnable onComplete) {
         if (messagesStorage == null || msgId <= 0) {
-            if (onComplete != null) Handlers.MAIN.post(onComplete);
+            if (onComplete != null) MainThread.post(onComplete);
             return;
         }
 
@@ -498,7 +498,7 @@ public class MessageStorage {
                 ArrayList<Integer> ids = new ArrayList<>(1);
                 ids.add(msgId);
                 ShowDeletedMessages.allowLocalDeleteIds(ids, 3000L);
-                Handlers.MAIN.post(() -> {
+                MainThread.post(() -> {
                     pruneInMemoryMessages(account, dialogId, channelId, ids);
                     NotificationCenter.postMessagesDeleted(account, ids, channelId);
                     if (onComplete != null) onComplete.run();
@@ -513,7 +513,7 @@ public class MessageStorage {
      */
     public static void clearDialogDeletedMessages(MessagesStorage messagesStorage, final long dialogId, final ClearCallback callback) {
         if (messagesStorage == null || dialogId == 0L) {
-            if (callback != null) Handlers.MAIN.post(() -> callback.onComplete(0));
+            if (callback != null) MainThread.post(() -> callback.onComplete(0));
             return;
         }
         final int account = messagesStorage.getCurrentAccount();
@@ -597,7 +597,7 @@ public class MessageStorage {
             if (!notifyIds.isEmpty()) {
                 ShowDeletedMessages.allowLocalDeleteIds(notifyIds, 3000L);
             }
-            Handlers.MAIN.post(() -> {
+            MainThread.post(() -> {
                 if (!notifyIds.isEmpty()) {
                     pruneInMemoryMessages(account, dialogId, chId, notifyIds);
                     NotificationCenter.postMessagesDeleted(account, notifyIds, chId);
@@ -613,7 +613,7 @@ public class MessageStorage {
      */
     public static void clearAllDeletedMessages(MessagesStorage messagesStorage, final ClearCallback callback) {
         if (messagesStorage == null) {
-            if (callback != null) Handlers.MAIN.post(() -> callback.onComplete(0));
+            if (callback != null) MainThread.post(() -> callback.onComplete(0));
             return;
         }
 
@@ -710,7 +710,7 @@ public class MessageStorage {
             if (!notifyByChannel.isEmpty()) {
                 ShowDeletedMessages.allowLocalDeleteFor(3000L);
             }
-            Handlers.MAIN.post(() -> {
+            MainThread.post(() -> {
                 for (Map.Entry<Long, ArrayList<Integer>> e : pruneByDialog.entrySet()) {
                     long uid = e.getKey();
                     long chId = dialogToChannel.getOrDefault(uid, 0L);
@@ -733,7 +733,7 @@ public class MessageStorage {
      */
     public static void restoreArchivedMessagesToStorage(MessagesStorage messagesStorage, final long filterDialogId, final ClearCallback callback) {
         if (messagesStorage == null) {
-            if (callback != null) Handlers.MAIN.post(() -> callback.onComplete(0));
+            if (callback != null) MainThread.post(() -> callback.onComplete(0));
             return;
         }
         final int account = messagesStorage.getCurrentAccount();
@@ -743,7 +743,7 @@ public class MessageStorage {
                     ? vaultDb.listDeletedEntriesWithRawData(account, filterDialogId, 2000)
                     : null;
             if (entries == null || entries.isEmpty()) {
-                if (callback != null) Handlers.MAIN.post(() -> callback.onComplete(0));
+                if (callback != null) MainThread.post(() -> callback.onComplete(0));
                 return;
             }
             postToStorage(messagesStorage, () -> {
@@ -752,7 +752,7 @@ public class MessageStorage {
                 try {
                     SQLiteDatabase db = messagesStorage.getDatabase();
                     if (db == null) {
-                        if (callback != null) Handlers.MAIN.post(() -> callback.onComplete(0));
+                        if (callback != null) MainThread.post(() -> callback.onComplete(0));
                         return;
                     }
                     insertStmt = db.executeFast(
@@ -760,7 +760,7 @@ public class MessageStorage {
                                     + "(mid, uid, read_state, send_state, date, data, out, ttl, media, imp, mention, forwards, is_channel) "
                                     + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                     if (insertStmt == null) {
-                        if (callback != null) Handlers.MAIN.post(() -> callback.onComplete(0));
+                        if (callback != null) MainThread.post(() -> callback.onComplete(0));
                         return;
                     }
                     for (VaultModels.DeletedEntry entry : entries) {
@@ -810,7 +810,7 @@ public class MessageStorage {
                     if (insertStmt != null) try { insertStmt.dispose(); } catch (Throwable ignored) {}
                 }
                 final int count = restored;
-                if (callback != null) Handlers.MAIN.post(() -> callback.onComplete(count));
+                if (callback != null) MainThread.post(() -> callback.onComplete(count));
             });
         });
     }
@@ -855,13 +855,13 @@ public class MessageStorage {
     private static long resolveSenderId(int account, long dialogId, int flags, Object rawTlMsg) {
         if (rawTlMsg != null) {
             try {
-                Object fromPeer = readMappedObject(rawTlMsg, "TLRPC$Message", "from_id");
+                Object fromPeer = MappedReflect.getObject(rawTlMsg, "TLRPC$Message", "from_id");
                 if (fromPeer != null) {
-                    long uid = readMappedLong(fromPeer, "TLRPC$Peer", "user_id");
+                    long uid = MappedReflect.getLong(fromPeer, "TLRPC$Peer", "user_id");
                     if (uid != 0L) return uid;
-                    long cid = readMappedLong(fromPeer, "TLRPC$Peer", "channel_id");
+                    long cid = MappedReflect.getLong(fromPeer, "TLRPC$Peer", "channel_id");
                     if (cid != 0L) return -cid;
-                    long gid = readMappedLong(fromPeer, "TLRPC$Peer", "chat_id");
+                    long gid = MappedReflect.getLong(fromPeer, "TLRPC$Peer", "chat_id");
                     if (gid != 0L) return -gid;
                 }
             } catch (Throwable ignored) {}
@@ -879,7 +879,7 @@ public class MessageStorage {
     }
 
     private static boolean isBotMessage(int account, long dialogId, int flags, Object rawTlMsg) {
-        if (rawTlMsg != null && readMappedLong(rawTlMsg, "TLRPC$Message", "via_bot_id") != 0L) {
+        if (rawTlMsg != null && MappedReflect.getLong(rawTlMsg, "TLRPC$Message", "via_bot_id") != 0L) {
             return true;
         }
         long senderId = resolveSenderId(account, dialogId, flags, rawTlMsg);
@@ -889,7 +889,7 @@ public class MessageStorage {
             if (mc == null || mc.getMessagesControllerObject() == null) return false;
             Object user = mc.getUser(senderId);
             if (user == null) return false;
-            return readMappedBoolean(user, "TLRPC$User", "bot");
+            return MappedReflect.getBoolean(user, "TLRPC$User", "bot");
         } catch (Throwable ignored) {
             return false;
         }
@@ -987,7 +987,7 @@ public class MessageStorage {
             } else {
                 Object chat = mc.getChat(-peerId);
                 if (chat != null) {
-                    Object title = readMappedObject(chat, "TLRPC$Chat", "title");
+                    Object title = MappedReflect.getObject(chat, "TLRPC$Chat", "title");
                     if (title instanceof String && !((String) title).trim().isEmpty()) {
                         return ((String) title).trim();
                     }
@@ -998,11 +998,11 @@ public class MessageStorage {
     }
 
     private static String formatUserName(Object user) {
-        String first = readMappedString(user, "TLRPC$User", "first_name");
-        String last = readMappedString(user, "TLRPC$User", "last_name");
+        String first = MappedReflect.getString(user, "TLRPC$User", "first_name");
+        String last = MappedReflect.getString(user, "TLRPC$User", "last_name");
         String joined = ((first != null ? first.trim() : "") + " " + (last != null ? last.trim() : "")).trim();
         if (!joined.isEmpty()) return joined;
-        String username = readMappedString(user, "TLRPC$User", "username");
+        String username = MappedReflect.getString(user, "TLRPC$User", "username");
         if (username != null && !username.trim().isEmpty()) return "@" + username.trim();
         return "";
     }
@@ -1015,30 +1015,30 @@ public class MessageStorage {
     public static String describeMessageMedia(Object rawTlMsg) {
         if (rawTlMsg == null) return "";
         try {
-            Object media = readMappedObject(rawTlMsg, "TLRPC$Message", "media");
+            Object media = MappedReflect.getObject(rawTlMsg, "TLRPC$Message", "media");
             if (media == null) return "";
             String clsName = media.getClass().getSimpleName().toLowerCase(Locale.US);
             if (clsName.contains("empty") || isMappedTlClass(media, "org.telegram.tgnet.TLRPC$TL_messageMediaEmpty")) {
                 return "";
             }
-            if (clsName.contains("photo") || readMappedObject(media, "TLRPC$MessageMedia", "photo") != null) {
+            if (clsName.contains("photo") || MappedReflect.getObject(media, "TLRPC$MessageMedia", "photo") != null) {
                 return "[Photo]";
             }
             if (clsName.contains("poll") || isMappedTlClass(media, "org.telegram.tgnet.TLRPC$TL_messageMediaPoll")) {
                 return "[Poll]";
             }
             if (clsName.contains("geo") || clsName.contains("venue")
-                    || readMappedObject(media, "TLRPC$MessageMedia", "geo") != null) {
+                    || MappedReflect.getObject(media, "TLRPC$MessageMedia", "geo") != null) {
                 return "[Location]";
             }
-            String contactPhone = readMappedString(media, "TLRPC$MessageMedia", "phone_number");
+            String contactPhone = MappedReflect.getString(media, "TLRPC$MessageMedia", "phone_number");
             if (clsName.contains("contact") || (contactPhone != null && !contactPhone.trim().isEmpty())) {
                 return "[Contact]";
             }
             if (clsName.contains("dice") || isMappedTlClass(media, "org.telegram.tgnet.TLRPC$TL_messageMediaDice")) {
                 return "[Dice]";
             }
-            Object wp = readMappedObject(media, "TLRPC$MessageMedia", "webpage");
+            Object wp = MappedReflect.getObject(media, "TLRPC$MessageMedia", "webpage");
             if (clsName.contains("webpage") || wp != null) {
                 String title = wp != null ? readStringField(wp, "title") : null;
                 if (title != null && !title.trim().isEmpty()) {
@@ -1046,16 +1046,16 @@ public class MessageStorage {
                 }
                 return "[Link]";
             }
-            Object doc = readMappedObject(media, "TLRPC$MessageMedia", "document");
+            Object doc = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
             if (clsName.contains("document") || doc != null) {
-                String mime = doc != null ? readMappedString(doc, "TLRPC$Document", "mime_type") : null;
+                String mime = doc != null ? MappedReflect.getString(doc, "TLRPC$Document", "mime_type") : null;
                 String fileName = null;
                 boolean isSticker = false;
                 boolean isGif = false;
-                boolean isVoice = readMappedBoolean(media, "TLRPC$MessageMedia", "voice");
-                boolean isRound = readMappedBoolean(media, "TLRPC$MessageMedia", "round");
+                boolean isVoice = MappedReflect.getBoolean(media, "TLRPC$MessageMedia", "voice");
+                boolean isRound = MappedReflect.getBoolean(media, "TLRPC$MessageMedia", "round");
                 boolean isAudio = false;
-                boolean isVideo = readMappedBoolean(media, "TLRPC$MessageMedia", "video");
+                boolean isVideo = MappedReflect.getBoolean(media, "TLRPC$MessageMedia", "video");
 
                 if (mime != null) {
                     String lm = mime.toLowerCase(Locale.US);
@@ -1064,7 +1064,7 @@ public class MessageStorage {
                     else if (lm.startsWith("video/")) isVideo = true;
                     else if (lm.startsWith("audio/")) isAudio = true;
                 }
-                Object attrs = doc != null ? readMappedObject(doc, "TLRPC$Document", "attributes") : null;
+                Object attrs = doc != null ? MappedReflect.getObject(doc, "TLRPC$Document", "attributes") : null;
                 if (attrs instanceof List) {
                     for (Object attr : (List<?>) attrs) {
                         if (attr == null) continue;
@@ -1091,7 +1091,7 @@ public class MessageStorage {
                 if (isAudio) return fileName != null ? "[Audio: " + trimTo(fileName, 40) + "]" : "[Audio]";
                 return fileName != null ? "[File: " + trimTo(fileName, 40) + "]" : "[Document]";
             }
-            if (clsName.contains("story") || readMappedObject(media, "TLRPC$MessageMedia", "storyItem") != null) {
+            if (clsName.contains("story") || MappedReflect.getObject(media, "TLRPC$MessageMedia", "storyItem") != null) {
                 return "[Story]";
             }
             if (clsName.contains("giveaway")) return "[Giveaway]";
@@ -1109,22 +1109,6 @@ public class MessageStorage {
 
     private static String trimTo(String s, int max) {
         return s.length() <= max ? s : (s.substring(0, max - 1) + "\u2026");
-    }
-
-    private static Object readMappedObject(Object obj, String tlOwner, String field) {
-        return MappedReflect.getObject(obj, tlOwner, field);
-    }
-
-    private static String readMappedString(Object obj, String tlOwner, String field) {
-        return MappedReflect.getString(obj, tlOwner, field);
-    }
-
-    private static long readMappedLong(Object obj, String tlOwner, String field) {
-        return MappedReflect.getLong(obj, tlOwner, field);
-    }
-
-    private static boolean readMappedBoolean(Object obj, String tlOwner, String field) {
-        return MappedReflect.getBoolean(obj, tlOwner, field);
     }
 
     private static Object readObjectField(Object obj, String name) {

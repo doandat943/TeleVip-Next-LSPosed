@@ -3,7 +3,6 @@ package com.magiii.televipnext.features.ui;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
@@ -11,6 +10,7 @@ import com.magiii.televipnext.obfuscate.ArgsResolver;
 import com.magiii.televipnext.obfuscate.Obfuscate;
 import com.magiii.televipnext.virtuals.messenger.MessagesController;
 
+import com.magiii.televipnext.utils.MainThread;
 public class HideProxySponsor {
 
     public static boolean isEnable = false;
@@ -26,7 +26,7 @@ public class HideProxySponsor {
                                 protected void afterMethod(MethodHookParam param) {
                                     if (ConfigManager.hideProxySponsor.isEnable()) {
                                         MessagesController messagesController = new MessagesController(param.thisObject);
-                                        AndroidUtilities.runOnUIThread(messagesController::removePromoDialog);
+                                        MainThread.post(messagesController::removePromoDialog);
                                         removePromoDialog();
                                     }
                                 }

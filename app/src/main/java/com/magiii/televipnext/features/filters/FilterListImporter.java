@@ -1,8 +1,5 @@
 package com.magiii.televipnext.features.filters;
 
-import android.os.Handler;
-import android.os.Looper;
-
 import com.magiii.televipnext.BuildConfig;
 
 import com.magiii.televipnext.features.filters.MessageFilterConfig.FilterRule;
@@ -25,6 +22,7 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Local file (.txt / .json) and remote URL Anti-AD wordlist importer for Message Filters (FR-063).
  */
@@ -44,10 +42,6 @@ public final class FilterListImporter {
         t.setDaemon(true);
         return t;
     });
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     private FilterListImporter() {}
 
@@ -124,7 +118,7 @@ public final class FilterListImporter {
     /** Downloads a remote filter list URL (.txt or .json) on a background thread and merges it cleanly. */
     public static void fetchAndImportUrl(String rawUrl, Consumer<ImportResult> onComplete, Consumer<String> onError) {
         if (rawUrl == null || (!rawUrl.startsWith("https://") && !rawUrl.startsWith("http://"))) {
-            if (onError != null) MainHandlerHolder.INSTANCE.post(() -> onError.accept("Invalid HTTP/HTTPS URL"));
+            if (onError != null) MainThread.post(() -> onError.accept("Invalid HTTP/HTTPS URL"));
             return;
         }
         IO_EXEC.execute(() -> {
@@ -145,12 +139,12 @@ public final class FilterListImporter {
                     }
                     String text = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
                     ImportResult res = importFromTextOrJson(text, "URL Sync");
-                    if (onComplete != null) MainHandlerHolder.INSTANCE.post(() -> onComplete.accept(res));
+                    if (onComplete != null) MainThread.post(() -> onComplete.accept(res));
                 }
             } catch (Throwable t) {
                 Logger.e(t);
                 String msg = t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName();
-                if (onError != null) MainHandlerHolder.INSTANCE.post(() -> onError.accept(msg));
+                if (onError != null) MainThread.post(() -> onError.accept(msg));
             }
         });
     }

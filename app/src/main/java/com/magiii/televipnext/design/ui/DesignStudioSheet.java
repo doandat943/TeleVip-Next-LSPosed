@@ -4,8 +4,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -36,6 +34,7 @@ import com.magiii.televipnext.settings.ui.UiSheetComponents;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.actionbar.Theme;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Dedicated 2-tab bottom sheet for TeleVip Next's 3-Axis Design &amp; Atmosphere Studio:
  * <ul>
@@ -65,10 +64,8 @@ public final class DesignStudioSheet {
         if (activity == null || activity.isFinishing()) return;
         try {
             final boolean rtl = Translator.isRtl();
-            final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            final Typeface mediumTf = AndroidHelpers.mediumTypeface();
             final UiDesign.Palette initialPalette = UiDesign.Palette.of(Theme.isLight());
-            final Handler mainHandler = new Handler(Looper.getMainLooper());
-            final Runnable[] hideToastHolder = new Runnable[1];
 
             final UiBottomSheet sheet = UiBottomSheet.create(
                     activity,
@@ -78,9 +75,7 @@ public final class DesignStudioSheet {
                     0.90f,
                     680).setFixedHeight(true);
 
-            final TextView toastView = sheet.attachToastOverlay();
-            final java.util.function.Consumer<String> showSheetToast = msg ->
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
+            final java.util.function.Consumer<String> showSheetToast = sheet::showToast;
 
             final UiBottomSheet.TabController tabs = sheet.setupTabs(
                     new String[]{
@@ -213,7 +208,7 @@ public final class DesignStudioSheet {
 
         LinearLayout matGrid = new LinearLayout(activity);
         matGrid.setOrientation(LinearLayout.VERTICAL);
-        matGrid.setPadding(dp(activity, 12), dp(activity, 12), dp(activity, 12), dp(activity, 12));
+        matGrid.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 12));
 
         SurfaceMaterial[] materials = SurfaceMaterial.values();
         for (int rowIdx = 0; rowIdx < materials.length; rowIdx += 2) {
@@ -221,7 +216,7 @@ public final class DesignStudioSheet {
             row.setOrientation(LinearLayout.HORIZONTAL);
             if (rowIdx > 0) {
                 LinearLayout.LayoutParams rLp = UiSheetComponents.matchWrap();
-                rLp.topMargin = dp(activity, 8);
+                rLp.topMargin = AndroidHelpers.dp(activity, 8);
                 row.setLayoutParams(rLp);
             } else {
                 row.setLayoutParams(UiSheetComponents.matchWrap());
@@ -241,8 +236,8 @@ public final class DesignStudioSheet {
                         });
                 LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (col == 0) tLp.setMarginEnd(dp(activity, 4));
-                else tLp.setMarginStart(dp(activity, 4));
+                if (col == 0) tLp.setMarginEnd(AndroidHelpers.dp(activity, 4));
+                else tLp.setMarginStart(AndroidHelpers.dp(activity, 4));
                 row.addView(tile, tLp);
             }
             matGrid.addView(row);
@@ -269,14 +264,14 @@ public final class DesignStudioSheet {
 
         LinearLayout srcGrid = new LinearLayout(activity);
         srcGrid.setOrientation(LinearLayout.VERTICAL);
-        srcGrid.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 12));
+        srcGrid.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12));
 
-        float chipRadius = dp(activity, p.usesFloatingChrome ? 11f : 9f);
+        float chipRadius = AndroidHelpers.dp(activity, p.usesFloatingChrome ? 11f : 9f);
         for (int rowIdx = 0; rowIdx < sources.length; rowIdx += 2) {
             LinearLayout row = new LinearLayout(activity);
             row.setOrientation(LinearLayout.HORIZONTAL);
             LinearLayout.LayoutParams rLp = UiSheetComponents.matchWrap();
-            if (rowIdx > 0) rLp.topMargin = dp(activity, 8);
+            if (rowIdx > 0) rLp.topMargin = AndroidHelpers.dp(activity, 8);
             row.setLayoutParams(rLp);
 
             for (int col = 0; col < 2; col++) {
@@ -291,8 +286,8 @@ public final class DesignStudioSheet {
                 chip.setGravity(Gravity.CENTER);
                 chip.setSingleLine(true);
                 chip.setEllipsize(TextUtils.TruncateAt.END);
-                chip.setMinimumHeight(dp(activity, 40));
-                chip.setPadding(dp(activity, 10), dp(activity, 8), dp(activity, 10), dp(activity, 8));
+                chip.setMinimumHeight(AndroidHelpers.dp(activity, 40));
+                chip.setPadding(AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 8));
                 DesignStudioWidgets.styleSelectableChip(activity, p, chip, active, chipRadius);
                 UiDesign.attachPressScale(chip);
                 chip.setOnClickListener(v -> {
@@ -305,8 +300,8 @@ public final class DesignStudioSheet {
 
                 LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (col == 0) cLp.setMarginEnd(dp(activity, 4));
-                else cLp.setMarginStart(dp(activity, 4));
+                if (col == 0) cLp.setMarginEnd(AndroidHelpers.dp(activity, 4));
+                else cLp.setMarginStart(AndroidHelpers.dp(activity, 4));
                 row.addView(chip, cLp);
             }
             srcGrid.addView(row);
@@ -317,8 +312,8 @@ public final class DesignStudioSheet {
         if (currentSource == PaletteSource.PRESET) {
             palCard.addView(UiSheetComponents.createDivider(activity, p));
             DesignStudioWidgets.WrapFlowLayout presetFlow = new DesignStudioWidgets.WrapFlowLayout(
-                    activity, dp(activity, 8), dp(activity, 8), rtl);
-            presetFlow.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 12));
+                    activity, AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 8), rtl);
+            presetFlow.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12));
             for (final PaletteEngine.PalettePreset preset : PaletteEngine.PRESETS) {
                 boolean sel = preset.id.equals(cfg.palettePreset);
                 int c0 = p.light ? preset.accentLight : preset.accentDark;
@@ -334,8 +329,8 @@ public final class DesignStudioSheet {
         } else if (currentSource == PaletteSource.CUSTOM && !cfg.customThemes.isEmpty()) {
             palCard.addView(UiSheetComponents.createDivider(activity, p));
             DesignStudioWidgets.WrapFlowLayout customFlow = new DesignStudioWidgets.WrapFlowLayout(
-                    activity, dp(activity, 8), dp(activity, 8), rtl);
-            customFlow.setPadding(dp(activity, 14), dp(activity, 12), dp(activity, 14), dp(activity, 12));
+                    activity, AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 8), rtl);
+            customFlow.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12));
             for (final CustomThemeSpec ct : cfg.customThemes) {
                 boolean sel = ct.id.equals(cfg.activeCustomThemeId);
                 int c0 = ContrastGuard.parseHexColor(p.light ? ct.accentLight : ct.accentDark, p.accentBlue);
@@ -369,7 +364,7 @@ public final class DesignStudioSheet {
                 checked -> {
                     DesignConfig.setApplyThemeToTelegram(checked);
                     themeSubGroup.animate().alpha(checked ? 1f : 0.45f).setDuration(160).start();
-                    DesignStudioWidgets.setGroupInteractive(themeSubGroup, checked);
+                    UiSheetComponents.setGroupInteractive(themeSubGroup, checked);
                 },
                 onDesignChanged,
                 true);
@@ -411,14 +406,14 @@ public final class DesignStudioSheet {
                 true);
 
         themeSubGroup.setAlpha(cfg.applyThemeToTelegram ? 1f : 0.45f);
-        DesignStudioWidgets.setGroupInteractive(themeSubGroup, cfg.applyThemeToTelegram);
+        UiSheetComponents.setGroupInteractive(themeSubGroup, cfg.applyThemeToTelegram);
         tgThemeCard.addView(themeSubGroup, UiSheetComponents.matchWrap());
 
         // Chat Background Replacement Selector (Telegram / Gradient / Pattern / Custom Photo)
         tgThemeCard.addView(UiSheetComponents.createDivider(activity, p));
         LinearLayout wpWrap = new LinearLayout(activity);
         wpWrap.setOrientation(LinearLayout.VERTICAL);
-        wpWrap.setPadding(dp(activity, 14), dp(activity, 13), dp(activity, 14), dp(activity, 12));
+        wpWrap.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 13), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 12));
 
         String currentWpMode = DesignConfig.normalizeWallpaperMode(cfg.telegramChatWallpaperMode);
         String[] wpModes = {
@@ -445,7 +440,7 @@ public final class DesignStudioSheet {
         wpTop.setOrientation(LinearLayout.HORIZONTAL);
         wpTop.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         wpTop.setGravity(Gravity.CENTER_VERTICAL);
-        wpTop.setPadding(dp(activity, 2), 0, dp(activity, 2), dp(activity, 10));
+        wpTop.setPadding(AndroidHelpers.dp(activity, 2), 0, AndroidHelpers.dp(activity, 2), AndroidHelpers.dp(activity, 10));
 
         TextView wpLabel = new TextView(activity);
         wpLabel.setText(Translator.get(Keys.DesignChatWallpaperMode));
@@ -458,11 +453,11 @@ public final class DesignStudioSheet {
         LinearLayout.LayoutParams wpLblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         if (rtl) {
             LinearLayout.LayoutParams wpValLp = UiSheetComponents.wrapWrap();
-            wpValLp.rightMargin = dp(activity, 10);
+            wpValLp.rightMargin = AndroidHelpers.dp(activity, 10);
             wpTop.addView(wpPill, wpValLp);
             wpTop.addView(wpLabel, wpLblLp);
         } else {
-            wpLblLp.rightMargin = dp(activity, 10);
+            wpLblLp.rightMargin = AndroidHelpers.dp(activity, 10);
             wpTop.addView(wpLabel, wpLblLp);
             wpTop.addView(wpPill);
         }
@@ -490,7 +485,7 @@ public final class DesignStudioSheet {
             LinearLayout wpRow = new LinearLayout(activity);
             wpRow.setOrientation(LinearLayout.HORIZONTAL);
             LinearLayout.LayoutParams rLp = UiSheetComponents.matchWrap();
-            if (rowIdx > 0) rLp.topMargin = dp(activity, 8);
+            if (rowIdx > 0) rLp.topMargin = AndroidHelpers.dp(activity, 8);
             wpRow.setLayoutParams(rLp);
 
             for (int col = 0; col < 2; col++) {
@@ -505,8 +500,8 @@ public final class DesignStudioSheet {
                 chip.setGravity(Gravity.CENTER);
                 chip.setSingleLine(true);
                 chip.setEllipsize(TextUtils.TruncateAt.END);
-                chip.setMinimumHeight(dp(activity, 40));
-                chip.setPadding(dp(activity, 10), dp(activity, 8), dp(activity, 10), dp(activity, 8));
+                chip.setMinimumHeight(AndroidHelpers.dp(activity, 40));
+                chip.setPadding(AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 8));
                 DesignStudioWidgets.styleSelectableChip(activity, p, chip, active, chipRadius);
                 UiDesign.attachPressScale(chip);
                 chip.setOnClickListener(v -> {
@@ -523,8 +518,8 @@ public final class DesignStudioSheet {
                 });
                 LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (col == 0) cLp.setMarginEnd(dp(activity, 4));
-                else cLp.setMarginStart(dp(activity, 4));
+                if (col == 0) cLp.setMarginEnd(AndroidHelpers.dp(activity, 4));
+                else cLp.setMarginStart(AndroidHelpers.dp(activity, 4));
                 wpRow.addView(chip, cLp);
             }
             wpWrap.addView(wpRow);
@@ -535,7 +530,7 @@ public final class DesignStudioSheet {
             LinearLayout photoActions = new LinearLayout(activity);
             photoActions.setOrientation(LinearLayout.HORIZONTAL);
             LinearLayout.LayoutParams paLp = UiSheetComponents.matchWrap();
-            paLp.topMargin = dp(activity, 10);
+            paLp.topMargin = AndroidHelpers.dp(activity, 10);
 
             TextView pickBtn = UiSheetComponents.createActionButton(
                     activity, p, mediumTf,
@@ -544,8 +539,8 @@ public final class DesignStudioSheet {
             pickBtn.setOnClickListener(v -> pickCustomChatPhoto.run());
 
             if (hasPhoto) {
-                LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0, dp(activity, 42), 1f);
-                p1.setMarginEnd(dp(activity, 8));
+                LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0, AndroidHelpers.dp(activity, 42), 1f);
+                p1.setMarginEnd(AndroidHelpers.dp(activity, 8));
                 photoActions.addView(pickBtn, p1);
 
                 TextView clearBtn = UiSheetComponents.createActionButton(
@@ -558,10 +553,10 @@ public final class DesignStudioSheet {
                     DesignConfig.setTelegramChatWallpaperMode(DesignConfig.WALLPAPER_MODE_TELEGRAM);
                     notifyAndRebind.run();
                 });
-                photoActions.addView(clearBtn, new LinearLayout.LayoutParams(0, dp(activity, 42), 1f));
+                photoActions.addView(clearBtn, new LinearLayout.LayoutParams(0, AndroidHelpers.dp(activity, 42), 1f));
             } else {
                 photoActions.addView(pickBtn, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 42)));
+                        ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 42)));
             }
             wpWrap.addView(photoActions, paLp);
         }
@@ -598,7 +593,7 @@ public final class DesignStudioSheet {
         tgThemeCard.addView(UiSheetComponents.createDivider(activity, p));
         LinearLayout dimWrap = new LinearLayout(activity);
         dimWrap.setOrientation(LinearLayout.VERTICAL);
-        dimWrap.setPadding(dp(activity, 16), dp(activity, 13), dp(activity, 16), dp(activity, 10));
+        dimWrap.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 13), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10));
 
         LinearLayout dimTop = new LinearLayout(activity);
         dimTop.setOrientation(LinearLayout.HORIZONTAL);
@@ -617,11 +612,11 @@ public final class DesignStudioSheet {
         LinearLayout.LayoutParams dimLblLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         if (rtl) {
             LinearLayout.LayoutParams dimValLp = UiSheetComponents.wrapWrap();
-            dimValLp.rightMargin = dp(activity, 12);
+            dimValLp.rightMargin = AndroidHelpers.dp(activity, 12);
             dimTop.addView(dimPill, dimValLp);
             dimTop.addView(dimLabel, dimLblLp);
         } else {
-            dimLblLp.rightMargin = dp(activity, 12);
+            dimLblLp.rightMargin = AndroidHelpers.dp(activity, 12);
             dimTop.addView(dimLabel, dimLblLp);
             dimTop.addView(dimPill);
         }
@@ -637,8 +632,8 @@ public final class DesignStudioSheet {
             }
         });
         LinearLayout.LayoutParams dimSlLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 42));
-        dimSlLp.topMargin = dp(activity, 4);
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 42));
+        dimSlLp.topMargin = AndroidHelpers.dp(activity, 4);
         dimWrap.addView(dimSlider, dimSlLp);
         tgThemeCard.addView(dimWrap);
 
@@ -666,7 +661,4 @@ public final class DesignStudioSheet {
         page.addView(studioCard, UiSheetComponents.topMarginLp(activity, 12));
     }
 
-    private static int dp(Context ctx, float v) {
-        return UiDesign.dp(ctx, v);
-    }
 }

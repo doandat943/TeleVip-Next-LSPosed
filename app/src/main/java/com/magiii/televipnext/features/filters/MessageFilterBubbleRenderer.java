@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Handles {@code ChatMessageCell} filter evaluation, compact tap-to-reveal pill rendering,
  * GPU {@link RenderNode} blur overlays, native bubble path capture, revealed side re-hide
@@ -86,8 +87,8 @@ final class MessageFilterBubbleRenderer {
         final Path eyePath = new Path();
         final TextPaint titlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         final TextPaint actionPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        final Typeface bannerTitleTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
-        final Typeface bannerActionTf = Typeface.create("sans-serif-medium", Typeface.BOLD);
+        final Typeface bannerTitleTf = AndroidHelpers.mediumTypeface();
+        final Typeface bannerActionTf = AndroidHelpers.mediumBoldTypeface();
         final RectF tmpRect = new RectF();
         final RectF tmpChipRect = new RectF();
         final Rect tmpShellRect = new Rect();

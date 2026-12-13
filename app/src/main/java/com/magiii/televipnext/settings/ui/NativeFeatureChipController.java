@@ -3,7 +3,6 @@ package com.magiii.televipnext.settings.ui;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -27,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Manages native-feature hint chips, live state synchronization, quick-toggle /
  * long-press navigation, and 1-of-2 mutual exclusion (or simultaneous coexistence
@@ -91,7 +91,7 @@ final class NativeFeatureChipController {
 
         TextView chipTv = new TextView(context);
         chipTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-        chipTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        chipTv.setTypeface(AndroidHelpers.mediumTypeface());
         chipTv.setGravity(isRtl ? Gravity.RIGHT : Gravity.LEFT);
         chipTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
 
@@ -307,7 +307,7 @@ final class NativeFeatureChipController {
     }
 
     private int dp(float v) {
-        return Math.round(v * context.getResources().getDisplayMetrics().density);
+        return AndroidHelpers.dp(context, v);
     }
 
     private static final class NativeChipHandle {

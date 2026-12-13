@@ -1,8 +1,5 @@
 package com.magiii.televipnext.features.ui;
 
-import android.os.Handler;
-import android.os.Looper;
-
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.clients.ClientManager;
 import com.magiii.televipnext.core.classes.ClassLoad;
@@ -18,6 +15,7 @@ import com.magiii.televipnext.xposed.ReflectHelper;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Blocks Telegram Sponsored Ads (channels, bots, video player, and global search peers),
  * promotional chat-list banners ({@code help.getPromoData}), and recommended channels, bots,
@@ -35,10 +33,6 @@ public class HideSponsoredAds {
     }
 
     private static volatile boolean loaded;
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     public static boolean isEnabled() {
         return ConfigManager.hideSponsoredAds != null && ConfigManager.hideSponsoredAds.isEnable();
@@ -195,7 +189,7 @@ public class HideSponsoredAds {
                         && m.getParameterCount() == 2) {
                     m.setAccessible(true);
                     final Method target = m;
-                    MainHandlerHolder.INSTANCE.post(() -> {
+                    MainThread.post(() -> {
                         try {
                             target.invoke(requestDelegate, resp, null);
                         } catch (Throwable ignored) {}

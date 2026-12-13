@@ -1,8 +1,5 @@
 package com.magiii.televipnext.features.ghost;
 
-import android.os.Handler;
-import android.os.Looper;
-
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
@@ -13,6 +10,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import com.magiii.televipnext.utils.MainThread;
 
 /**
  * Single source of truth for all Ghost Mode settings, Master Pause state,
@@ -51,7 +49,6 @@ public final class GhostConfig {
     private static volatile Boolean testMasterPaused = null;
     private static volatile Long testPauseUntilMs = null;
     private static volatile Long testNowMs = null;
-    private static volatile Handler resumeHandler = null;
     private static volatile long scheduledResumeUntilMs = 0L;
     private static final Runnable AUTO_RESUME_RUNNABLE = GhostConfig::checkAndAutoResumeMasterPause;
 
@@ -314,27 +311,17 @@ public final class GhostConfig {
 
     private static void scheduleMasterAutoResume(long untilMs, long delayMs) {
         try {
-            Looper main = Looper.getMainLooper();
-            if (main == null) return;
-            Handler h = resumeHandler;
-            if (h == null) {
-                h = new Handler(main);
-                resumeHandler = h;
-            }
-            h.removeCallbacks(AUTO_RESUME_RUNNABLE);
+            MainThread.removeCallbacks(AUTO_RESUME_RUNNABLE);
             long clamped = Math.max(500L, Math.min(delayMs + 250L, 24L * 60L * 60L * 1000L));
             scheduledResumeUntilMs = untilMs;
-            h.postDelayed(AUTO_RESUME_RUNNABLE, clamped);
+            MainThread.postDelayed(AUTO_RESUME_RUNNABLE, clamped);
         } catch (Throwable ignored) {}
     }
 
     private static void cancelScheduledAutoResume() {
         scheduledResumeUntilMs = 0L;
         try {
-            Handler h = resumeHandler;
-            if (h != null) {
-                h.removeCallbacks(AUTO_RESUME_RUNNABLE);
-            }
+            MainThread.removeCallbacks(AUTO_RESUME_RUNNABLE);
         } catch (Throwable ignored) {}
     }
 

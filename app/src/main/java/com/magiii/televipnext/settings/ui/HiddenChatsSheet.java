@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Hidden Chats Vault bottom sheet ({@code FLAG_SECURE} protected):
  * <ul>
@@ -78,7 +79,7 @@ public final class HiddenChatsSheet {
         if (activity == null || activity.isFinishing()) return;
         try {
             UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             int account = UserConfig.getSelectedAccount();
 

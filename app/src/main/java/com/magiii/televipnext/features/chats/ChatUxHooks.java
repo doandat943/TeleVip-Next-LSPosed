@@ -4,8 +4,6 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Rect;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.Editable;
 import android.view.ActionMode;
 import android.view.Menu;
@@ -46,6 +44,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Runtime hooks for Chat &amp; Composer UX enhancements:
  * <ul>
@@ -86,10 +85,6 @@ public final class ChatUxHooks {
         float baseH;
         float lastAppliedW;
         float lastAppliedH;
-    }
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
     }
 
     private ChatUxHooks() {}
@@ -496,7 +491,7 @@ public final class ChatUxHooks {
     public static void toggleFakeTypingForChat(int account, long dialogId) {
         if (dialogId == 0L) return;
         boolean nowActive = GhostActions.toggleFakeTyping(account, dialogId);
-        MainHandlerHolder.INSTANCE.post(() -> {
+        MainThread.post(() -> {
             Context ctx = Utils.getCurrentActivity();
             if (ctx != null) {
                 Toast.makeText(ctx,
@@ -1083,7 +1078,7 @@ public final class ChatUxHooks {
                             if (param.args == null || param.args.length < 2 || param.args[1] == null) return;
                             if (param.getResult() == null || param.getThrowable() != null) {
                                 lastCropFailureAtMs = System.currentTimeMillis();
-                                MainHandlerHolder.INSTANCE.post(() -> {
+                                MainThread.post(() -> {
                                     Context ctx = Utils.getCurrentActivity();
                                     if (ctx != null) {
                                         Toast.makeText(ctx,

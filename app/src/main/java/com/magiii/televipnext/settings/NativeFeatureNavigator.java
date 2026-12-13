@@ -1,12 +1,9 @@
 package com.magiii.televipnext.settings;
 
 import android.app.Activity;
-import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
@@ -33,6 +30,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Navigates from TeleVip Next settings directly into a client's native settings screen,
  * then scrolls to and highlights the exact target row using client-native helpers
@@ -45,8 +43,6 @@ public final class NativeFeatureNavigator {
 
     private static final long[] POLL_DELAYS_MS = {40L, 90L, 150L, 230L, 340L, 480L, 680L, 950L};
 
-    static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
-
     private NativeFeatureNavigator() {}
 
     public static void navigate(Activity activity, NativeFeatureTarget target, String clientName) {
@@ -55,11 +51,7 @@ public final class NativeFeatureNavigator {
         if (act == null) return;
 
         Runnable task = () -> navigateInternal(act, target, clientName, 0);
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            task.run();
-        } else {
-            MAIN_HANDLER.post(task);
-        }
+        MainThread.runOrPost(task);
     }
 
     public static boolean openChat(Activity activity, long dialogId) {
@@ -407,7 +399,7 @@ public final class NativeFeatureNavigator {
                 ? POLL_DELAYS_MS[0]
                 : (POLL_DELAYS_MS[attempt] - POLL_DELAYS_MS[attempt - 1]);
 
-        MAIN_HANDLER.postDelayed(() -> {
+        MainThread.postDelayed(() -> {
             try {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
 
@@ -464,7 +456,7 @@ public final class NativeFeatureNavigator {
                 }
             } catch (Throwable ignored) {}
         };
-        Runnable fallbackRunner = () -> MAIN_HANDLER.post(universalFallback);
+        Runnable fallbackRunner = () -> MainThread.post(universalFallback);
 
         try {
             if (target.nativeScrollMode == NativeScrollMode.CHERRYGRAM_SLUG) {
@@ -472,7 +464,7 @@ public final class NativeFeatureNavigator {
                     return true;
                 }
             } else if (target.nativeScrollMode == NativeScrollMode.NEKO_SCROLL_TO_ROW) {
-                Runnable nekoNotFound = () -> MAIN_HANDLER.post(() -> {
+                Runnable nekoNotFound = () -> MainThread.post(() -> {
                     if (activity.isFinishing() || activity.isDestroyed()) return;
                     if (allowNagramHiddenPrompt
                             && ClientManager.is(ClientManager.Client.Nagram)
@@ -623,10 +615,5 @@ public final class NativeFeatureNavigator {
             }
         }
         return null;
-    }
-
-    static int dp(Context context, float value) {
-        float density = context != null ? context.getResources().getDisplayMetrics().density : 2f;
-        return Math.round(value * density);
     }
 }

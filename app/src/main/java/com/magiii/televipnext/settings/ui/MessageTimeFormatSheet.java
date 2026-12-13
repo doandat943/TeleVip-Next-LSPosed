@@ -5,8 +5,6 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -14,7 +12,6 @@ import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -29,6 +26,7 @@ import com.magiii.televipnext.utils.Utils;
 
 import java.util.Locale;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Bottom sheet for configuring custom message timestamp formats (FR-054) and independent
  * timezone overrides (FR-055) with live preview and quick preset chips.
@@ -42,16 +40,13 @@ final class MessageTimeFormatSheet {
         if (activity == null || activity.isFinishing()) return;
 
         try {
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
-            Handler mainHandler = new Handler(Looper.getMainLooper());
             final MessageTimeConfig.State working = MessageTimeConfig.getCopy();
 
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.CustomMessageTimeFormat), 0.88f, 680);
             sheet.enableKeyboardInsets();
-            TextView toastView = sheet.attachToastOverlay();
-            final Runnable[] hideToast = new Runnable[1];
             LinearLayout content = sheet.content;
 
             // Live preview card
@@ -149,15 +144,15 @@ final class MessageTimeFormatSheet {
             addInputWithApplyRow(activity, p, mediumTf, patternCard, patternEt, () -> {
                 String raw = patternEt.getText() != null ? patternEt.getText().toString().trim() : "";
                 if (!MessageTimeConfig.isValidPattern(raw)) {
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToast,
-                            Translator.get(Keys.MessageTimePatternInvalid));
+                    sheet.showToast(Translator.get(Keys.MessageTimePatternInvalid));
                     return;
                 }
                 working.pattern = raw;
                 if (!raw.isEmpty()) working.enabled = true;
                 persist.run();
-                hideKeyboard(activity, patternEt);
-                UiBottomSheet.showToast(toastView, mainHandler, hideToast, Translator.get(Keys.Done));
+                if (patternEt != null) patternEt.clearFocus();
+                AndroidHelpers.hideKeyboard(activity, patternEt);
+                sheet.showToast(Translator.get(Keys.Done));
             });
             content.addView(patternCard, UiSheetComponents.topMarginLp(activity, 12));
 
@@ -184,16 +179,16 @@ final class MessageTimeFormatSheet {
             addInputWithApplyRow(activity, p, mediumTf, tzCard, tzEt, () -> {
                 String raw = tzEt.getText() != null ? tzEt.getText().toString().trim() : "";
                 if (!raw.isEmpty() && MessageTimeConfig.parseTimeZoneId(raw) == null) {
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToast,
-                            Translator.get(Keys.MessageTimeTimezoneInvalid));
+                    sheet.showToast(Translator.get(Keys.MessageTimeTimezoneInvalid));
                     return;
                 }
                 working.timezoneId = MessageTimeConfig.sanitizeTimezoneId(raw);
                 tzEt.setText(working.timezoneId);
                 if (!working.timezoneId.isEmpty()) working.enabled = true;
                 persist.run();
-                hideKeyboard(activity, tzEt);
-                UiBottomSheet.showToast(toastView, mainHandler, hideToast, Translator.get(Keys.Done));
+                if (tzEt != null) tzEt.clearFocus();
+                AndroidHelpers.hideKeyboard(activity, tzEt);
+                sheet.showToast(Translator.get(Keys.Done));
             });
             content.addView(tzCard, UiSheetComponents.topMarginLp(activity, 12));
 
@@ -203,18 +198,6 @@ final class MessageTimeFormatSheet {
         } catch (Throwable t) {
             Logger.e(t);
         }
-    }
-
-    private static void hideKeyboard(Activity activity, View focusView) {
-        if (focusView != null) {
-            focusView.clearFocus();
-        }
-        try {
-            InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (imm != null && focusView != null && focusView.getWindowToken() != null) {
-                imm.hideSoftInputFromWindow(focusView.getWindowToken(), 0);
-            }
-        } catch (Throwable ignored) {}
     }
 
     private static MessageTimeConfig.State createPreviewFallback(String tzId) {

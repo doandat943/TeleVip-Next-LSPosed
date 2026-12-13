@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.TimeZone;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Customization bottom sheet for "Say where a copy came from"
  * featuring a live message-bubble preview, a master enable switch, per-field
@@ -67,7 +68,7 @@ final class CopyAttributionSheet {
         if (activity == null || activity.isFinishing()) return;
 
         try {
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.SayWhereCopyCameFrom), 0.88f, 740);

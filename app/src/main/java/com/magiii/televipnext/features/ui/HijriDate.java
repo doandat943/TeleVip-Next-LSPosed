@@ -65,7 +65,6 @@ public class HijriDate {
                                     param.setResult(formatDate);
                                 }
 
-
                             }
                         }));
 
@@ -103,7 +102,6 @@ public class HijriDate {
                                 if (formatDate != null && !formatDate.isEmpty()) {
                                     param.setResult(formatDate);
                                 }
-
 
                             }
                         }));

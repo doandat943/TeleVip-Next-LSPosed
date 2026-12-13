@@ -12,7 +12,6 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -35,6 +34,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Reusable searchable Telegram chat multi-select sub-page for {@link UiBottomSheet}.
  * <p>
@@ -177,18 +177,18 @@ public final class UiChatPickerPage {
         directCard = createCard(activity, p);
         directCard.setVisibility(View.GONE);
         LinearLayout.LayoutParams dcLp = matchWrap();
-        dcLp.topMargin = dp(activity, 10);
+        dcLp.topMargin = AndroidHelpers.dp(activity, 10);
         page.addView(directCard, dcLp);
 
         listCard = createCard(activity, p);
         LinearLayout.LayoutParams lcLp = matchWrap();
-        lcLp.topMargin = dp(activity, 10);
+        lcLp.topMargin = AndroidHelpers.dp(activity, 10);
         page.addView(listCard, lcLp);
 
         doneBtn = buildDoneButton();
         LinearLayout.LayoutParams doneLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 44));
-        doneLp.topMargin = dp(activity, 12);
+                ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 44));
+        doneLp.topMargin = AndroidHelpers.dp(activity, 12);
         page.addView(doneBtn, doneLp);
 
         renderList();
@@ -225,7 +225,7 @@ public final class UiChatPickerPage {
 
     private LinearLayout buildSearchCard() {
         LinearLayout card = createCard(activity, p);
-        card.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
+        card.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 10));
 
         searchEt = new EditText(activity);
         searchEt.setHint(Translator.get(Keys.FilterPickChatsSearch));
@@ -236,8 +236,8 @@ public final class UiChatPickerPage {
         searchEt.setSingleLine(true);
         searchEt.setGravity(Gravity.CENTER_VERTICAL | (rtl ? Gravity.RIGHT : Gravity.LEFT));
         searchEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        searchEt.setMinimumHeight(dp(activity, 40));
-        searchEt.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 6), dp(activity, 8));
+        searchEt.setMinimumHeight(AndroidHelpers.dp(activity, 40));
+        searchEt.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 6), AndroidHelpers.dp(activity, 8));
         searchEt.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
@@ -256,10 +256,10 @@ public final class UiChatPickerPage {
         searchPill.setOrientation(LinearLayout.HORIZONTAL);
         searchPill.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         searchPill.setGravity(Gravity.CENTER_VERTICAL);
-        searchPill.setBackground(UiDesign.createPillDrawable(p, dp(activity, 12f)));
+        searchPill.setBackground(UiDesign.createPillDrawable(p, AndroidHelpers.dp(activity, 12f)));
 
         LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams clrLp = new LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40));
+        LinearLayout.LayoutParams clrLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(activity, 40), AndroidHelpers.dp(activity, 40));
         if (rtl) {
             searchPill.addView(clearBtn, clrLp);
             searchPill.addView(searchEt, etLp);
@@ -287,13 +287,13 @@ public final class UiChatPickerPage {
             filterGroup.addView(chip);
         }
         LinearLayout.LayoutParams fgLp = matchWrap();
-        fgLp.topMargin = dp(activity, 9);
+        fgLp.topMargin = AndroidHelpers.dp(activity, 9);
         card.addView(filterGroup, fgLp);
         return card;
     }
 
     private TextView buildDoneButton() {
-        float btnRadius = dp(activity, p.usesFloatingChrome ? 13f : 10f);
+        float btnRadius = AndroidHelpers.dp(activity, p.usesFloatingChrome ? 13f : 10f);
         int onAccent = p.tokens.onAccentText;
         TextView btn = new TextView(activity);
         btn.setTextColor(onAccent);
@@ -344,7 +344,7 @@ public final class UiChatPickerPage {
             emptyTv.setTextColor(p.textSecondary);
             emptyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
             emptyTv.setGravity(Gravity.CENTER);
-            emptyTv.setPadding(dp(activity, 16), dp(activity, 20), dp(activity, 16), dp(activity, 20));
+            emptyTv.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 20), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 20));
             listCard.addView(emptyTv, matchWrap());
         }
     }
@@ -378,7 +378,7 @@ public final class UiChatPickerPage {
         String displayTarget = parsedId != null ? ("ID " + parsedId) : ("@" + normUn);
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(dp(activity, 14), dp(activity, 11), dp(activity, 14), dp(activity, 11));
+        row.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 11), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 11));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         TextView addTv = new TextView(activity);
@@ -397,7 +397,7 @@ public final class UiChatPickerPage {
         statusTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         statusTv.setVisibility(View.GONE);
         LinearLayout.LayoutParams stLp = matchWrap();
-        stLp.topMargin = dp(activity, 4);
+        stLp.topMargin = AndroidHelpers.dp(activity, 4);
         row.addView(statusTv, stLp);
 
         row.setOnClickListener(v -> handleDirectAdd(parsedId, normUn, row, statusTv));
@@ -406,7 +406,7 @@ public final class UiChatPickerPage {
     }
 
     private void handleDirectAdd(Long parsedId, String normUn, LinearLayout row, TextView statusTv) {
-        hideKeyboard(activity, searchEt);
+        AndroidHelpers.hideKeyboard(activity, searchEt);
         int account = UserConfig.getSelectedAccount();
         if (parsedId != null) {
             if (HiddenChatsSession.shouldConcealDialog(account, parsedId)) {
@@ -492,8 +492,8 @@ public final class UiChatPickerPage {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(activity, 54));
-        row.setPadding(dp(activity, 14), dp(activity, 9), dp(activity, 14), dp(activity, 9));
+        row.setMinimumHeight(AndroidHelpers.dp(activity, 54));
+        row.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 9), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 9));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         LinearLayout textCol = new LinearLayout(activity);
@@ -523,7 +523,7 @@ public final class UiChatPickerPage {
         subTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         subTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams subLp = matchWrap();
-        subLp.topMargin = dp(activity, 2);
+        subLp.topMargin = AndroidHelpers.dp(activity, 2);
 
         textCol.addView(titleTv, matchWrap());
         textCol.addView(subTv, subLp);
@@ -543,7 +543,7 @@ public final class UiChatPickerPage {
                 checkView.setTextColor(p.tokens.onAccentText);
             } else {
                 circle.setColor(Color.TRANSPARENT);
-                circle.setStroke(dp(activity, 1.5f), p.textMuted);
+                circle.setStroke(AndroidHelpers.dp(activity, 1.5f), p.textMuted);
                 checkView.setText("");
             }
             checkView.setBackground(circle);
@@ -552,13 +552,13 @@ public final class UiChatPickerPage {
         syncCheck.run();
 
         LinearLayout.LayoutParams tcLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams ckLp = new LinearLayout.LayoutParams(dp(activity, 24), dp(activity, 24));
+        LinearLayout.LayoutParams ckLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(activity, 24), AndroidHelpers.dp(activity, 24));
         if (rtl) {
-            ckLp.rightMargin = dp(activity, 12);
+            ckLp.rightMargin = AndroidHelpers.dp(activity, 12);
             row.addView(checkView, ckLp);
             row.addView(textCol, tcLp);
         } else {
-            tcLp.rightMargin = dp(activity, 12);
+            tcLp.rightMargin = AndroidHelpers.dp(activity, 12);
             row.addView(textCol, tcLp);
             row.addView(checkView, ckLp);
         }
@@ -576,7 +576,7 @@ public final class UiChatPickerPage {
 
     private void cleanup() {
         closed = true;
-        hideKeyboard(activity, searchEt);
+        AndroidHelpers.hideKeyboard(activity, searchEt);
         if (activeResolve != null) {
             activeResolve.cancel();
             activeResolve = null;
@@ -605,10 +605,10 @@ public final class UiChatPickerPage {
         tv.setTypeface(tf);
         tv.setGravity(Gravity.CENTER);
         tv.setSingleLine(true);
-        tv.setMinimumHeight(dp(ctx, 40));
-        tv.setPadding(dp(ctx, 13), dp(ctx, 8), dp(ctx, 13), dp(ctx, 8));
+        tv.setMinimumHeight(AndroidHelpers.dp(ctx, 40));
+        tv.setPadding(AndroidHelpers.dp(ctx, 13), AndroidHelpers.dp(ctx, 8), AndroidHelpers.dp(ctx, 13), AndroidHelpers.dp(ctx, 8));
         tv.setBackground(new GradientDrawable());
-        tv.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(ctx, 13)));
+        tv.setForeground(UiDesign.createPillRippleOverlay(p.ripple, AndroidHelpers.dp(ctx, 13)));
         tv.setClipToOutline(true);
         UiDesign.attachPressScale(tv);
         return tv;
@@ -616,10 +616,10 @@ public final class UiChatPickerPage {
 
     static void styleToggleChip(Context ctx, UiDesign.Palette p, TextView chip, boolean active) {
         GradientDrawable bg = (GradientDrawable) chip.getBackground();
-        bg.setCornerRadius(dp(ctx, 13));
+        bg.setCornerRadius(AndroidHelpers.dp(ctx, 13));
         bg.setColor(active ? p.accentSoft : p.divider);
         bg.setStroke(
-                active ? Math.max(1, dp(ctx, 0.8f)) : 0,
+                active ? Math.max(1, AndroidHelpers.dp(ctx, 0.8f)) : 0,
                 active ? Color.argb(95, Color.red(p.accentBlue), Color.green(p.accentBlue), Color.blue(p.accentBlue)) : Color.TRANSPARENT);
         chip.setTextColor(active ? p.tokens.accentText : p.textSecondary);
     }
@@ -633,21 +633,9 @@ public final class UiChatPickerPage {
     private static LinearLayout createCard(Context ctx, UiDesign.Palette p) {
         LinearLayout card = new LinearLayout(ctx);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiDesign.createCardDrawable(p, dp(ctx, p.cardRadiusDp)));
+        card.setBackground(UiDesign.createCardDrawable(p, AndroidHelpers.dp(ctx, p.cardRadiusDp)));
         card.setClipToOutline(true);
         return card;
-    }
-
-    private static void hideKeyboard(Activity activity, View view) {
-        if (activity == null || view == null) return;
-        try {
-            InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (imm != null) imm.hideSoftInputFromWindow(view.getWindowToken(), 0);
-        } catch (Throwable ignored) {}
-    }
-
-    private static int dp(Context ctx, float dp) {
-        return UiDesign.dp(ctx, dp);
     }
 
     private static LinearLayout.LayoutParams matchWrap() {

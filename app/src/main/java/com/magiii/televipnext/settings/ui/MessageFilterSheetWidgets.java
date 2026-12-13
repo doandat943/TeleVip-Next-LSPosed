@@ -1,12 +1,9 @@
 package com.magiii.televipnext.settings.ui;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.SpannableStringBuilder;
@@ -20,7 +17,6 @@ import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -59,21 +55,12 @@ final class MessageFilterSheetWidgets {
     static void applyMasterEnabledState(View container, boolean enabled) {
         if (container == null) return;
         container.setAlpha(enabled ? 1f : 0.45f);
-        setSubtreeEnabled(container, enabled);
-    }
-
-    private static void setSubtreeEnabled(View view, boolean enabled) {
-        view.setEnabled(enabled);
-        if (view instanceof ViewGroup) {
-            ViewGroup vg = (ViewGroup) view;
-            for (int i = 0; i < vg.getChildCount(); i++) {
-                setSubtreeEnabled(vg.getChildAt(i), enabled);
-            }
-        }
+        UiSheetComponents.setGroupInteractive(container, enabled);
     }
 
     static View buildQuickShadowBanRow(
             Activity activity,
+            UiBottomSheet sheet,
             UiDesign.Palette p,
             Typeface mediumTf,
             boolean rtl,
@@ -81,9 +68,6 @@ final class MessageFilterSheetWidgets {
             String username,
             String displayName,
             boolean isForwardSource,
-            TextView toastView,
-            Handler mainHandler,
-            Runnable[] hideToastHolder,
             Runnable onChanged) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -161,16 +145,14 @@ final class MessageFilterSheetWidgets {
             State st = MessageFilterConfig.getState();
             if (st.isShadowBanned(peerId)) {
                 MessageFilterConfig.removeShadowBan(peerId);
-                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                        Translator.get(Keys.FilterShadowBanRemoved));
+                sheet.showToast(Translator.get(Keys.FilterShadowBanRemoved));
             } else {
                 if (!MessageFilterConfig.isEnabled()) {
                     MessageFilterConfig.setEnabled(true);
                     MessageFilterHooks.init();
                 }
                 MessageFilterConfig.addShadowBan(peerId, username, displayName);
-                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                        Translator.get(Keys.FilterShadowBanAdded));
+                sheet.showToast(Translator.get(Keys.FilterShadowBanAdded));
             }
             syncBanUi.run();
             if (onChanged != null) onChanged.run();
@@ -613,35 +595,6 @@ final class MessageFilterSheetWidgets {
             sb.append(" +").append(count - 2);
         }
         return sb.toString();
-    }
-
-    static String readClipboard(Context ctx) {
-        try {
-            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm == null || !cm.hasPrimaryClip()) return null;
-            ClipData clip = cm.getPrimaryClip();
-            if (clip == null || clip.getItemCount() == 0) return null;
-            CharSequence cs = clip.getItemAt(0).coerceToText(ctx);
-            return cs != null ? cs.toString() : null;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    static void copyClipboard(Context ctx, String label, String text) {
-        try {
-            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null && text != null) {
-                cm.setPrimaryClip(ClipData.newPlainText(label, text));
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    static void hideKeyboard(Context ctx, View v) {
-        try {
-            InputMethodManager imm = (InputMethodManager) ctx.getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (imm != null && v != null) imm.hideSoftInputFromWindow(v.getWindowToken(), 0);
-        } catch (Throwable ignored) {}
     }
 
     static LinearLayout.LayoutParams startMarginLp(Context ctx, float dpVal) {

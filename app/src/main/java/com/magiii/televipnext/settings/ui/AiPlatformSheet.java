@@ -41,6 +41,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Modern 4-tab AI Settings Sheet coordinator:
  * <ul>
@@ -99,7 +100,7 @@ public final class AiPlatformSheet {
         Activity activity = ctx instanceof Activity ? (Activity) ctx : Utils.getCurrentActivity();
         if (activity == null || activity.isFinishing()) return;
         try {
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             Handler main = new Handler(Looper.getMainLooper());
             AtomicBoolean dismissed = new AtomicBoolean(false);
@@ -108,52 +109,11 @@ public final class AiPlatformSheet {
                     activity, p, mediumTf, Translator.get(Keys.AiPlatform), 0.92f, 760)
                     .setFixedHeight(true);
             sheet.enableKeyboardInsets();
-            TextView toastView = sheet.attachToastOverlay();
-            Runnable[] hideToastRef = new Runnable[1];
 
             BiConsumer<String, Boolean> showToast = (msg, isErr) -> {
-                if (dismissed.get() || msg == null || msg.trim().isEmpty()) return;
-                main.post(() -> {
-                    if (dismissed.get()) return;
-                    toastView.animate().cancel();
-                    if (hideToastRef[0] != null) {
-                        main.removeCallbacks(hideToastRef[0]);
-                        hideToastRef[0] = null;
-                    }
-                    if (Boolean.TRUE.equals(isErr)) {
-                        int errBg = p.tokens.dangerRed;
-                        GradientDrawable bg = new GradientDrawable();
-                        bg.setCornerRadius(dp(activity, 20));
-                        bg.setColor(errBg);
-                        toastView.setBackground(bg);
-                        toastView.setTextColor(ContrastGuard.bestOnColor(errBg));
-                        int slidePx = dp(activity, 12);
-                        toastView.setText(msg);
-                        toastView.setVisibility(View.VISIBLE);
-                        toastView.setAlpha(0f);
-                        toastView.setTranslationY(slidePx);
-                        toastView.animate()
-                                .alpha(1f)
-                                .translationY(0f)
-                                .setDuration(180)
-                                .start();
-                        Runnable hide = () -> {
-                            if (dismissed.get()) return;
-                            toastView.animate()
-                                    .alpha(0f)
-                                    .translationY(slidePx)
-                                    .setDuration(160)
-                                    .withEndAction(() -> toastView.setVisibility(View.GONE))
-                                    .start();
-                        };
-                        hideToastRef[0] = hide;
-                        main.postDelayed(hide, 2400L);
-                    } else {
-                        toastView.setBackground(UiDesign.createFloatingToastDrawable(p, dp(activity, 20)));
-                        toastView.setTextColor(Color.WHITE);
-                        UiBottomSheet.showToast(toastView, main, hideToastRef, msg);
-                    }
-                });
+                if (!dismissed.get()) {
+                    sheet.showToast(msg, Boolean.TRUE.equals(isErr));
+                }
             };
 
             UiBottomSheet.TabController tabs = sheet.setupTabs(
@@ -206,11 +166,6 @@ public final class AiPlatformSheet {
 
             sheet.dialog.setOnDismissListener(d -> {
                 dismissed.set(true);
-                toastView.animate().cancel();
-                if (hideToastRef[0] != null) {
-                    main.removeCallbacks(hideToastRef[0]);
-                    hideToastRef[0] = null;
-                }
                 main.removeCallbacksAndMessages(null);
                 if (onChanged != null) onChanged.run();
             });
@@ -297,7 +252,7 @@ public final class AiPlatformSheet {
         }
 
         LinearLayout.LayoutParams cLp = UiSheetComponents.matchWrap();
-        cLp.bottomMargin = dp(activity, 10);
+        cLp.bottomMargin = AndroidHelpers.dp(activity, 10);
         page.addView(card, cLp);
 
         // Card 2: Automatic Failover / Fallback Model
@@ -336,8 +291,8 @@ public final class AiPlatformSheet {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(activity, 54));
-        row.setPadding(dp(activity, 16), dp(activity, 12), dp(activity, 16), dp(activity, 12));
+        row.setMinimumHeight(AndroidHelpers.dp(activity, 54));
+        row.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 12));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         LinearLayout textCol = new LinearLayout(activity);
@@ -360,7 +315,7 @@ public final class AiPlatformSheet {
             dTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             dTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams dlp = UiSheetComponents.matchWrap();
-            dlp.topMargin = dp(activity, 2);
+            dlp.topMargin = AndroidHelpers.dp(activity, 2);
             textCol.addView(dTv, dlp);
         }
 
@@ -370,23 +325,23 @@ public final class AiPlatformSheet {
         pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         pill.setTypeface(mediumTf);
         pill.setSingleLine(true);
-        pill.setMaxWidth(dp(activity, 150));
+        pill.setMaxWidth(AndroidHelpers.dp(activity, 150));
         pill.setEllipsize(TextUtils.TruncateAt.END);
-        pill.setPadding(dp(activity, 10), dp(activity, 5), dp(activity, 10), dp(activity, 5));
+        pill.setPadding(AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 5), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 5));
         GradientDrawable pillBg = new GradientDrawable();
         pillBg.setColor(p.accentSoft);
-        pillBg.setCornerRadius(dp(activity, 10));
+        pillBg.setCornerRadius(AndroidHelpers.dp(activity, 10));
         pill.setBackground(pillBg);
 
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         if (rtl) {
-            pLp.rightMargin = dp(activity, 10);
+            pLp.rightMargin = AndroidHelpers.dp(activity, 10);
             row.addView(pill, pLp);
             row.addView(textCol, tLp);
         } else {
-            pLp.leftMargin = dp(activity, 10);
+            pLp.leftMargin = AndroidHelpers.dp(activity, 10);
             row.addView(textCol, tLp);
             row.addView(pill, pLp);
         }
@@ -411,10 +366,10 @@ public final class AiPlatformSheet {
     static FrameLayout wrapSwitchTouchTarget(
             Activity activity, UiDesign.PillSwitchView sw, View.OnClickListener onClick) {
         FrameLayout holder = new FrameLayout(activity);
-        holder.setMinimumWidth(dp(activity, 48));
-        holder.setMinimumHeight(dp(activity, 44));
+        holder.setMinimumWidth(AndroidHelpers.dp(activity, 48));
+        holder.setMinimumHeight(AndroidHelpers.dp(activity, 44));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                dp(activity, 48), dp(activity, 28), Gravity.CENTER);
+                AndroidHelpers.dp(activity, 48), AndroidHelpers.dp(activity, 28), Gravity.CENTER);
         holder.addView(sw, lp);
         holder.setOnClickListener(onClick);
         sw.setOnClickListener(onClick);
@@ -459,7 +414,7 @@ public final class AiPlatformSheet {
         LinearLayout numRow = new LinearLayout(activity);
         numRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams nrLp = UiSheetComponents.matchWrap();
-        nrLp.setMargins(padH, dp(activity, 8), padH, dp(activity, 12));
+        nrLp.setMargins(padH, AndroidHelpers.dp(activity, 8), padH, AndroidHelpers.dp(activity, 12));
 
         LinearLayout tempCol = new LinearLayout(activity);
         tempCol.setOrientation(LinearLayout.VERTICAL);
@@ -476,7 +431,7 @@ public final class AiPlatformSheet {
                 "Auto", InputType.TYPE_CLASS_NUMBER, 0, 0);
 
         LinearLayout.LayoutParams halfLp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        halfLp1.setMarginEnd(dp(activity, 10));
+        halfLp1.setMarginEnd(AndroidHelpers.dp(activity, 10));
         LinearLayout.LayoutParams halfLp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         numRow.addView(tempCol, halfLp1);
         numRow.addView(maxCol, halfLp2);
@@ -514,9 +469,9 @@ public final class AiPlatformSheet {
         et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
         et.setGravity((rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL);
         et.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-        et.setMinimumHeight(dp(activity, 42));
-        et.setPadding(dp(activity, 12), dp(activity, 9), dp(activity, 12), dp(activity, 9));
-        et.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(activity, 10)));
+        et.setMinimumHeight(AndroidHelpers.dp(activity, 42));
+        et.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 9), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 9));
+        et.setBackground(UiDesign.createInsetSurfaceDrawable(p, AndroidHelpers.dp(activity, 10)));
         return et;
     }
 
@@ -531,7 +486,7 @@ public final class AiPlatformSheet {
         tv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         tv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams lp = UiSheetComponents.matchWrap();
-        lp.setMargins(padH, topMargin, padH, dp(activity, 4));
+        lp.setMargins(padH, topMargin, padH, AndroidHelpers.dp(activity, 4));
         parent.addView(tv, lp);
     }
 
@@ -557,9 +512,9 @@ public final class AiPlatformSheet {
         chip.setGravity(Gravity.CENTER);
         chip.setSingleLine(true);
         chip.setEllipsize(TextUtils.TruncateAt.END);
-        chip.setMinimumHeight(dp(activity, 40));
-        chip.setMinimumWidth(dp(activity, 40));
-        chip.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8));
+        chip.setMinimumHeight(AndroidHelpers.dp(activity, 40));
+        chip.setMinimumWidth(AndroidHelpers.dp(activity, 40));
+        chip.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8));
         styleSelectChip(activity, p, mediumTf, chip, selected);
         UiDesign.attachPressScale(chip);
         return chip;
@@ -567,7 +522,7 @@ public final class AiPlatformSheet {
 
     static void styleSelectChip(
             Activity activity, UiDesign.Palette p, Typeface mediumTf, TextView chip, boolean selected) {
-        float r = dp(activity, 14);
+        float r = AndroidHelpers.dp(activity, 14);
         chip.setTypeface(selected ? mediumTf : Typeface.DEFAULT);
         if (selected) {
             chip.setTextColor(p.tokens.onAccentText);
@@ -583,7 +538,7 @@ public final class AiPlatformSheet {
 
     static TextView buildPrimaryButton(
             Activity activity, UiDesign.Palette p, Typeface mediumTf, String text) {
-        float r = dp(activity, p.usesFloatingChrome ? 12f : 10f);
+        float r = AndroidHelpers.dp(activity, p.usesFloatingChrome ? 12f : 10f);
         TextView btn = new TextView(activity);
         btn.setText(text);
         btn.setTextColor(p.tokens.onAccentText);
@@ -592,8 +547,8 @@ public final class AiPlatformSheet {
         btn.setGravity(Gravity.CENTER);
         btn.setSingleLine(true);
         btn.setEllipsize(TextUtils.TruncateAt.END);
-        btn.setMinimumHeight(dp(activity, 42));
-        btn.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 10));
+        btn.setMinimumHeight(AndroidHelpers.dp(activity, 42));
+        btn.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10));
         btn.setBackground(UiDesign.createPrimaryButtonDrawable(p, r));
         btn.setForeground(UiDesign.createPillRippleOverlay(
                 ContrastGuard.withAlpha(p.tokens.onAccentText, 46), r));
@@ -603,7 +558,7 @@ public final class AiPlatformSheet {
 
     static TextView buildTintedAccentButton(
             Activity activity, UiDesign.Palette p, Typeface mediumTf, String text) {
-        float r = dp(activity, p.usesFloatingChrome ? 12f : 10f);
+        float r = AndroidHelpers.dp(activity, p.usesFloatingChrome ? 12f : 10f);
         TextView btn = new TextView(activity);
         btn.setText(text);
         btn.setTextColor(p.tokens.accentText);
@@ -612,8 +567,8 @@ public final class AiPlatformSheet {
         btn.setGravity(Gravity.CENTER);
         btn.setSingleLine(true);
         btn.setEllipsize(TextUtils.TruncateAt.END);
-        btn.setMinimumHeight(dp(activity, 42));
-        btn.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 10));
+        btn.setMinimumHeight(AndroidHelpers.dp(activity, 42));
+        btn.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(p.accentSoft);
         bg.setCornerRadius(r);
@@ -625,7 +580,7 @@ public final class AiPlatformSheet {
 
     static TextView buildDangerButton(
             Activity activity, UiDesign.Palette p, Typeface mediumTf, String text) {
-        float r = dp(activity, p.usesFloatingChrome ? 12f : 10f);
+        float r = AndroidHelpers.dp(activity, p.usesFloatingChrome ? 12f : 10f);
         TextView btn = new TextView(activity);
         btn.setText(text);
         btn.setTextColor(p.tokens.dangerRed);
@@ -634,8 +589,8 @@ public final class AiPlatformSheet {
         btn.setGravity(Gravity.CENTER);
         btn.setSingleLine(true);
         btn.setEllipsize(TextUtils.TruncateAt.END);
-        btn.setMinimumHeight(dp(activity, 42));
-        btn.setPadding(dp(activity, 14), dp(activity, 10), dp(activity, 14), dp(activity, 10));
+        btn.setMinimumHeight(AndroidHelpers.dp(activity, 42));
+        btn.setPadding(AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 10));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(ContrastGuard.withAlpha(p.tokens.dangerRed, p.light ? 26 : 40));
         bg.setCornerRadius(r);
@@ -643,9 +598,5 @@ public final class AiPlatformSheet {
         btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, r));
         UiDesign.attachPressScale(btn);
         return btn;
-    }
-
-    static int dp(Context ctx, float dp) {
-        return UiSheetComponents.dp(ctx, dp);
     }
 }

@@ -1,26 +1,20 @@
 package com.magiii.televipnext.features.ghost;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.application.AndroidUtilities;
-import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
@@ -48,6 +42,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Tracks exact local read timestamps for outgoing messages and surfaces them in two clean places:
  * <ol>
@@ -136,9 +132,9 @@ public final class OutgoingReadTimeHook {
         for (Object u : updates) {
             if (u == null) continue;
             if (ClassLoad.isTlInstance(u, ClassNames.TL_UPDATE_READ_HISTORY_OUTBOX, "TL_updateReadHistoryOutbox")) {
-                Object peer = GhostPeerResolver.readMappedObject(u, "TL_update$TL_updateReadHistoryOutbox", "peer");
+                Object peer = MappedReflect.getObject(u, "TL_update$TL_updateReadHistoryOutbox", "peer");
                 long did = GhostPeerResolver.dialogIdFromPeer(peer);
-                int maxId = GhostPeerResolver.readMappedInt(u, "TL_update$TL_updateReadHistoryOutbox", "max_id");
+                int maxId = MappedReflect.getInt(u, "TL_update$TL_updateReadHistoryOutbox", "max_id");
                 if (did == 0L || (selfId > 0L && did == selfId) || maxId <= 0 || maxId > MAX_VALID_CLOUD_ID) {
                     continue;
                 }
@@ -146,17 +142,17 @@ public final class OutgoingReadTimeHook {
                 OutgoingReadTimeStore.recordLiveOutboxAdvance(
                         account, did, Math.max(0, oldMax), oldMax >= 0, maxId, nowSec);
             } else if (ClassLoad.isTlInstance(u, ClassNames.TL_UPDATE_READ_CHANNEL_OUTBOX, "TL_updateReadChannelOutbox")) {
-                long chId = GhostPeerResolver.readMappedLong(u, "TL_update$TL_updateReadChannelOutbox", "channel_id");
-                int maxId = GhostPeerResolver.readMappedInt(u, "TL_update$TL_updateReadChannelOutbox", "max_id");
+                long chId = MappedReflect.getLong(u, "TL_update$TL_updateReadChannelOutbox", "channel_id");
+                int maxId = MappedReflect.getInt(u, "TL_update$TL_updateReadChannelOutbox", "max_id");
                 if (chId <= 0L || maxId <= 0 || maxId > MAX_VALID_CLOUD_ID) continue;
                 long did = -chId;
                 int oldMax = readDialogOutboxMaxId(mcObj, did);
                 OutgoingReadTimeStore.recordLiveOutboxAdvance(
                         account, did, Math.max(0, oldMax), oldMax >= 0, maxId, nowSec);
             } else if (ClassLoad.isTlInstance(u, ClassNames.TL_UPDATE_ENCRYPTED_MESSAGES_READ, "TL_updateEncryptedMessagesRead")) {
-                int chatId = GhostPeerResolver.readMappedInt(u, "TL_update$TL_updateEncryptedMessagesRead", "chat_id");
-                int maxDate = GhostPeerResolver.readMappedInt(u, "TL_update$TL_updateEncryptedMessagesRead", "max_date");
-                int readDate = GhostPeerResolver.readMappedInt(u, "TL_update$TL_updateEncryptedMessagesRead", "date");
+                int chatId = MappedReflect.getInt(u, "TL_update$TL_updateEncryptedMessagesRead", "chat_id");
+                int maxDate = MappedReflect.getInt(u, "TL_update$TL_updateEncryptedMessagesRead", "max_date");
+                int readDate = MappedReflect.getInt(u, "TL_update$TL_updateEncryptedMessagesRead", "date");
                 if (chatId == 0 || maxDate <= 0) continue;
                 long did = GhostPeerResolver.makeEncryptedDialogId(chatId);
                 long effectiveReadSec = readDate > 0 ? readDate : nowSec;
@@ -180,9 +176,9 @@ public final class OutgoingReadTimeHook {
             }
             try {
                 final int account = ctx.account;
-                Object peer = GhostPeerResolver.readMappedObject(req, "TLRPC$TL_messages_getOutboxReadDate", "peer");
+                Object peer = MappedReflect.getObject(req, "TLRPC$TL_messages_getOutboxReadDate", "peer");
                 long dialogId = GhostPeerResolver.dialogIdFromInputPeer(peer, account);
-                int msgId = GhostPeerResolver.readMappedInt(req, "TLRPC$TL_messages_getOutboxReadDate", "msg_id");
+                int msgId = MappedReflect.getInt(req, "TLRPC$TL_messages_getOutboxReadDate", "msg_id");
                 if (dialogId == 0L || msgId <= 0) return;
 
                 Class<?> reqDelegateCls = ClassLoad.getClass(ClassNames.REQUEST_DELEGATE, Utils.classLoader, false);
@@ -201,7 +197,7 @@ public final class OutgoingReadTimeHook {
                                 try {
                                     if (resp != null && err == null
                                             && ClassLoad.isTlInstance(resp, ClassNames.TL_OUTBOX_READ_DATE, "TL_outboxReadDate")) {
-                                        int srvDate = GhostPeerResolver.readMappedInt(resp, "TLRPC$TL_outboxReadDate", "date");
+                                        int srvDate = MappedReflect.getInt(resp, "TLRPC$TL_outboxReadDate", "date");
                                         if (srvDate > 0) {
                                             OutgoingReadTimeStore.recordExactServerReadDate(account, dialogId, msgId, srvDate);
                                         }
@@ -314,7 +310,7 @@ public final class OutgoingReadTimeHook {
 
         UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
         boolean rtl = Translator.isRtl();
-        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        Typeface mediumTf = AndroidHelpers.mediumTypeface();
         float d = activity.getResources().getDisplayMetrics().density;
 
         LinearLayout card = new LinearLayout(activity);
@@ -368,7 +364,7 @@ public final class OutgoingReadTimeHook {
         new UiDialog.Builder(activity)
                 .setTitle(Translator.get(Keys.OutgoingReadDetailsTitle))
                 .setView(card)
-                .setPositiveButton(Translator.get(Keys.CopyAction), () -> copyToClipboard(activity, copyPayload))
+                .setPositiveButton(Translator.get(Keys.CopyAction), () -> { if (AndroidHelpers.copyToClipboard(activity, "ReadTime", copyPayload)) AndroidHelpers.showToast(null, Translator.get(Keys.Copied)); })
                 .setNegativeButton(Translator.get(Keys.Done), null)
                 .show();
     }
@@ -429,28 +425,13 @@ public final class OutgoingReadTimeHook {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
-    private static void copyToClipboard(Context ctx, String text) {
-        if (ctx == null || TextUtils.isEmpty(text)) return;
-        try {
-            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("ReadTime", text));
-                AndroidUtilities.runOnUIThread(() -> {
-                    Context c = Utils.getCurrentActivity();
-                    if (c == null) c = ApplicationLoaderHook.getApplicationContext();
-                    if (c != null) Toast.makeText(c, Translator.get(Keys.Copied), Toast.LENGTH_SHORT).show();
-                });
-            }
-        } catch (Throwable ignored) {}
-    }
-
     // -------------------------------------------------------------------------
     // Reflection helpers
     // -------------------------------------------------------------------------
 
     private static boolean isOutgoingMessage(Object rawMsg, TLRPC.Message owner) {
         if (rawMsg == null || owner == null) return false;
-        if (GhostPeerResolver.readMappedBoolean(rawMsg, "TLRPC$Message", "out")) return true;
+        if (MappedReflect.getBoolean(rawMsg, "TLRPC$Message", "out")) return true;
         return (owner.getFlags() & 2) != 0;
     }
 
@@ -474,7 +455,7 @@ public final class OutgoingReadTimeHook {
             if (getM == null) return -1;
             Object dlg = getM.invoke(dict, dialogId);
             if (dlg == null) return -1;
-            return GhostPeerResolver.readMappedInt(dlg, "TLRPC$Dialog", "read_outbox_max_id");
+            return MappedReflect.getInt(dlg, "TLRPC$Dialog", "read_outbox_max_id");
         } catch (Throwable ignored) {
             return -1;
         }

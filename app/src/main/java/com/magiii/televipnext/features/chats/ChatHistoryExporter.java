@@ -8,7 +8,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.google.gson.stream.JsonWriter;
-import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
@@ -56,6 +55,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Exports cached chat history directly from Telegram's local {@code MessagesStorage} SQLite
  * database into a self-contained responsive HTML viewer + structured JSON bundle inside a
@@ -132,7 +133,7 @@ public final class ChatHistoryExporter {
             String chatTitle) {
         try {
             UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             String subtitle = topicId > 0L ? (chatTitle + " \u00B7 #" + topicId) : chatTitle;
             UiBottomSheet sheet = UiBottomSheet.create(
@@ -222,7 +223,7 @@ public final class ChatHistoryExporter {
 
     private static void showExportToast(
             WeakReference<Activity> activityRef, Context appCtx, String message, int duration) {
-        AndroidUtilities.runOnUIThread(() -> {
+        MainThread.post(() -> {
             Activity act = activityRef.get();
             Context toastCtx = (act != null && !act.isFinishing()) ? act : appCtx;
             if (toastCtx != null) {

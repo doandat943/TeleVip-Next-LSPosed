@@ -20,6 +20,7 @@ import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
 import com.magiii.televipnext.virtuals.messenger.UserConfig;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Compact Settings sheet for {@link Keys#MessageContextMenu}:
  * menu display style recovery (Compact Hub vs Direct List), reset customizations,
@@ -35,7 +36,7 @@ public final class MessageMenuSheet {
         if (activity == null || activity.isFinishing()) return;
 
         try {
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             MenuHubConfig.State hubState = MenuHubConfig.load();
             MessageMenuConfig.State msgState = MessageMenuConfig.load();

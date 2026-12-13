@@ -1,8 +1,5 @@
 package com.magiii.televipnext.features.chats;
 
-import android.os.Handler;
-import android.os.Looper;
-
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
@@ -26,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Runtime hooks for Auto-Forwarding Rules: watches newly received messages in
  * {@code NotificationsController#processNewMessages} and dispatches forwards cleanly with
@@ -41,10 +39,6 @@ public final class AutoForwardHooks {
             new AutoForwardConfig.RateLimiter(AutoForwardConfig.MAX_FORWARDS_PER_MINUTE);
     private static final Set<String> PROCESSED_KEYS = Collections.synchronizedSet(new LinkedHashSet<>());
     private static final Map<String, Long> RECENT_COPY_FINGERPRINTS = new LinkedHashMap<>(64, 0.75f, true);
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     private AutoForwardHooks() {}
 
@@ -110,7 +104,7 @@ public final class AutoForwardHooks {
                                     final long fTarget = rule.targetDialogId;
                                     final boolean fHideSender = rule.hideSenderName;
                                     final boolean fHideCaption = rule.hideCaption;
-                                    MainHandlerHolder.INSTANCE.postDelayed(() ->
+                                    MainThread.postDelayed(() ->
                                             dispatchForward(fAcc, fMsg, fTarget, fHideSender, fHideCaption), 600L);
                                 }
                             }

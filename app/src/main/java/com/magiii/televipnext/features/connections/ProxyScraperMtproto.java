@@ -223,7 +223,6 @@ final class ProxyScraperMtproto {
         return error.toString();
     }
 
-
     static String formatTlError(Object error) {
         if (error == null) return "null";
         try {

@@ -5,8 +5,6 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -44,6 +42,8 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Unified configuration bottom sheet for Message Filters, providing three entry points:
  * {@link #show} (Global Settings), {@link #showForChat} (in-chat manager), and
@@ -79,12 +79,10 @@ public final class MessageFilterSheet {
 
         try {
             UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             int errorColor = p.tokens.dangerRed;
             int successColor = p.tokens.successGreen;
-            Handler mainHandler = new Handler(Looper.getMainLooper());
-            Runnable[] hideToastHolder = new Runnable[1];
             EditText[] activeInputHolder = new EditText[1];
 
             long dialogId = snapshot.dialogId;
@@ -96,15 +94,14 @@ public final class MessageFilterSheet {
                     activity, p, mediumTf, Translator.get(Keys.FilterQuickTitle), resolvedTitle, 0.88f, 680)
                     .setFixedHeight(true);
             sheet.enableKeyboardInsets();
-            TextView toastView = sheet.attachToastOverlay();
             LinearLayout content = sheet.content;
 
             final Runnable autoDismiss = sheet::dismiss;
             MessageFilterRuleEditorPage.populateRuleEditorContent(
                     activity, sheet, content, p, mediumTf, rtl, errorColor, successColor,
                     dialogId, resolvedTitle, null, null, snapshot,
-                    activeInputHolder, toastView, mainHandler, hideToastHolder,
-                    onChanged, () -> mainHandler.postDelayed(autoDismiss, 450));
+                    activeInputHolder,
+                    onChanged, () -> MainThread.postDelayed(autoDismiss, 450));
 
             // One-Tap Shadow Ban Card (Sender + Forward Source)
             long normSender = MessageFilterConfig.normalizePeerId(snapshot.senderId);
@@ -119,8 +116,8 @@ public final class MessageFilterSheet {
                             : ("ID " + normSender);
                     String sUn = MessageSnapshotExtractor.resolveLocalPeerUsername(snapshot.senderId);
                     banCard.addView(MessageFilterSheetWidgets.buildQuickShadowBanRow(
-                            activity, p, mediumTf, rtl, normSender, sUn, sName, false,
-                            toastView, mainHandler, hideToastHolder, onChanged));
+                            activity, sheet, p, mediumTf, rtl, normSender, sUn, sName, false,
+                            onChanged));
                 }
                 if (showSenderBan && showForwardBan) {
                     banCard.addView(UiSheetComponents.createDivider(activity, p));
@@ -131,8 +128,8 @@ public final class MessageFilterSheet {
                             : ("ID " + normForward);
                     String fUn = MessageSnapshotExtractor.resolveLocalPeerUsername(snapshot.forwardPeerId);
                     banCard.addView(MessageFilterSheetWidgets.buildQuickShadowBanRow(
-                            activity, p, mediumTf, rtl, normForward, fUn, fName, true,
-                            toastView, mainHandler, hideToastHolder, onChanged));
+                            activity, sheet, p, mediumTf, rtl, normForward, fUn, fName, true,
+                            onChanged));
                 }
                 content.addView(banCard, UiSheetComponents.topMarginLp(activity, 10));
             }
@@ -151,21 +148,17 @@ public final class MessageFilterSheet {
             openAllTv.setTypeface(mediumTf);
             openAllRow.addView(openAllTv);
             openAllRow.setOnClickListener(v -> {
-                MessageFilterSheetWidgets.hideKeyboard(activity, activeInputHolder[0]);
+                AndroidHelpers.hideKeyboard(activity, activeInputHolder[0]);
                 sheet.dismiss();
-                mainHandler.postDelayed(() -> showForChat(activity, dialogId, resolvedTitle, onChanged), 180);
+                MainThread.postDelayed(() -> showForChat(activity, dialogId, resolvedTitle, onChanged), 180);
             });
             openAllCard.addView(openAllRow, UiSheetComponents.matchWrap());
             content.addView(openAllCard, UiSheetComponents.topMarginLp(activity, 10));
 
             sheet.dialog.setOnDismissListener(d -> {
-                mainHandler.removeCallbacks(autoDismiss);
+                MainThread.removeCallbacks(autoDismiss);
                 View focused = sheet.dialog.getCurrentFocus();
-                MessageFilterSheetWidgets.hideKeyboard(activity, focused != null ? focused : activeInputHolder[0]);
-                if (hideToastHolder[0] != null) {
-                    mainHandler.removeCallbacks(hideToastHolder[0]);
-                    hideToastHolder[0] = null;
-                }
+                AndroidHelpers.hideKeyboard(activity, focused != null ? focused : activeInputHolder[0]);
             });
 
             sheet.present(p.light);
@@ -188,13 +181,11 @@ public final class MessageFilterSheet {
             final String chatTitle = !TextUtils.isEmpty(contextChatTitle)
                     ? contextChatTitle.trim()
                     : (chatDialogId != 0L ? MessageSnapshotExtractor.resolveLocalPeerTitle(chatDialogId) : null);
-            final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            final Typeface mediumTf = AndroidHelpers.mediumTypeface();
             final boolean rtl = Translator.isRtl();
             final int errorColor = p.tokens.dangerRed;
             final int successColor = p.tokens.successGreen;
             final int warnColor = p.tokens.warningOrange;
-            final Handler mainHandler = new Handler(Looper.getMainLooper());
-            final Runnable[] hideToastHolder = new Runnable[1];
             final Runnable[] deferredRenderHolder = new Runnable[1];
             final AtomicBoolean dismissed = new AtomicBoolean(false);
             final TelegramChannelClient.Handle[] activeResolve = new TelegramChannelClient.Handle[1];
@@ -205,12 +196,11 @@ public final class MessageFilterSheet {
             UiBottomSheet sheet = UiBottomSheet.create(
                     activity, p, mediumTf, Translator.get(Keys.MessageFilters), subtitle, 0.92f, 760);
             sheet.enableKeyboardInsets();
-            TextView toastView = sheet.attachToastOverlay();
 
             final Runnable[] renderAllHolder = new Runnable[1];
             final Runnable notifyChanged = () -> {
                 if (deferredRenderHolder[0] != null) {
-                    mainHandler.removeCallbacks(deferredRenderHolder[0]);
+                    MainThread.removeCallbacks(deferredRenderHolder[0]);
                     deferredRenderHolder[0] = null;
                 }
                 if (renderAllHolder[0] != null) renderAllHolder[0].run();
@@ -220,7 +210,7 @@ public final class MessageFilterSheet {
             final Runnable notifyRuleSwitchToggled = () -> {
                 if (onChanged != null) onChanged.run();
                 if (deferredRenderHolder[0] != null) {
-                    mainHandler.removeCallbacks(deferredRenderHolder[0]);
+                    MainThread.removeCallbacks(deferredRenderHolder[0]);
                 }
                 Runnable deferred = () -> {
                     deferredRenderHolder[0] = null;
@@ -229,7 +219,7 @@ public final class MessageFilterSheet {
                     }
                 };
                 deferredRenderHolder[0] = deferred;
-                mainHandler.postDelayed(deferred, 210L);
+                MainThread.postDelayed(deferred, 210L);
             };
 
             // =================================================================
@@ -364,8 +354,7 @@ public final class MessageFilterSheet {
             final RuleEditorOpener openRuleEditor = (existingRule, templatePack) ->
                     MessageFilterRuleEditorPage.openRuleEditorPage(
                             activity, sheet, p, mediumTf, rtl, errorColor, successColor,
-                            chatDialogId, chatTitle, existingRule, templatePack,
-                            toastView, mainHandler, hideToastHolder, notifyChanged);
+                            chatDialogId, chatTitle, existingRule, templatePack, notifyChanged);
 
             // =================================================================
             // TAB 0: RULES (List-first: [+ Add Rule] [Test] + Collapsible Test + Rules List)
@@ -497,7 +486,7 @@ public final class MessageFilterSheet {
                 boolean show = sandboxCard.getVisibility() != View.VISIBLE;
                 sandboxCard.setVisibility(show ? View.VISIBLE : View.GONE);
                 testToggleBtn.setTextColor(show ? p.tokens.accentText : p.textPrimary);
-                if (!show) MessageFilterSheetWidgets.hideKeyboard(activity, testEt);
+                if (!show) AndroidHelpers.hideKeyboard(activity, testEt);
             });
 
             sandboxCard.addView(sandboxBody, UiSheetComponents.matchWrap());
@@ -578,7 +567,7 @@ public final class MessageFilterSheet {
             Runnable submitBan = () -> {
                 String raw = banInputEt.getText() != null ? banInputEt.getText().toString().trim() : "";
                 if (raw.isEmpty()) return;
-                MessageFilterSheetWidgets.hideKeyboard(activity, banInputEt);
+                AndroidHelpers.hideKeyboard(activity, banInputEt);
 
                 String stripped = raw.startsWith("#") ? raw.substring(1).trim() : raw;
                 try {
@@ -595,8 +584,7 @@ public final class MessageFilterSheet {
                         banInputEt.setText("");
                         banStatusTv.setVisibility(View.GONE);
                         notifyChanged.run();
-                        UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                Translator.get(Keys.FilterShadowBanAdded));
+                        sheet.showToast(Translator.get(Keys.FilterShadowBanAdded));
                         return;
                     }
                 } catch (NumberFormatException ignored) {}
@@ -619,8 +607,7 @@ public final class MessageFilterSheet {
                     banInputEt.setText("");
                     banStatusTv.setVisibility(View.GONE);
                     notifyChanged.run();
-                    UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                            Translator.get(Keys.FilterShadowBanAdded));
+                    sheet.showToast(Translator.get(Keys.FilterShadowBanAdded));
                     return;
                 }
 
@@ -643,8 +630,7 @@ public final class MessageFilterSheet {
                         banInputEt.setText("");
                         banStatusTv.setVisibility(View.GONE);
                         notifyChanged.run();
-                        UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                Translator.get(Keys.FilterShadowBanAdded));
+                        sheet.showToast(Translator.get(Keys.FilterShadowBanAdded));
                     } else {
                         banStatusTv.setTextColor(errorColor);
                         banStatusTv.setText(Translator.get(Keys.FilterShadowBanNotFound));
@@ -671,8 +657,8 @@ public final class MessageFilterSheet {
             // TAB 2: OPTIONS, WHITELISTED CHATS & IMPORT/EXPORT
             // =================================================================
             final MessageFilterOptionsTab.Refs optRefs = MessageFilterOptionsTab.build(
-                    activity, p, mediumTf, rtl, errorColor, optionsTab,
-                    toastView, mainHandler, hideToastHolder, dismissed, notifyChanged);
+                    activity, sheet, p, mediumTf, rtl, errorColor, optionsTab,
+                    dismissed, notifyChanged);
 
             // =================================================================
             // MASTER RE-RENDER CALLBACK
@@ -822,8 +808,7 @@ public final class MessageFilterSheet {
                                         .setPositiveButton(Translator.get(Keys.AiDeleteAction), () -> {
                                             MessageFilterConfig.removeShadowBan(banPeerId);
                                             notifyChanged.run();
-                                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                                    Translator.get(Keys.FilterShadowBanRemoved));
+                                            sheet.showToast(Translator.get(Keys.FilterShadowBanRemoved));
                                         })
                                         .setNegativeButton(Translator.get(Keys.Cancel), null)
                                         .show()));
@@ -853,18 +838,14 @@ public final class MessageFilterSheet {
                 dismissed.set(true);
                 UiFilePicker.clearPendingCallback();
                 View focused = sheet.dialog.getCurrentFocus();
-                MessageFilterSheetWidgets.hideKeyboard(activity, focused != null ? focused : testEt);
+                AndroidHelpers.hideKeyboard(activity, focused != null ? focused : testEt);
                 if (activeResolve[0] != null) {
                     activeResolve[0].cancel();
                     activeResolve[0] = null;
                 }
                 if (deferredRenderHolder[0] != null) {
-                    mainHandler.removeCallbacks(deferredRenderHolder[0]);
+                    MainThread.removeCallbacks(deferredRenderHolder[0]);
                     deferredRenderHolder[0] = null;
-                }
-                if (hideToastHolder[0] != null) {
-                    mainHandler.removeCallbacks(hideToastHolder[0]);
-                    hideToastHolder[0] = null;
                 }
             });
 

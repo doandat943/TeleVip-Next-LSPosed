@@ -1,7 +1,6 @@
 package com.magiii.televipnext.settings.ui;
 
 import android.app.AlertDialog;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -27,6 +26,7 @@ import com.magiii.televipnext.utils.Utils;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Package-internal builders for switch rows, expandable group rows, picker/action rows,
  * and section footnotes rendered by {@link SettingsActivity}.
@@ -567,7 +567,7 @@ final class SettingsRowBuilder {
                     randomBtn.setText(Translator.get(Keys.HidePhoneCustomRandomBtn));
                     randomBtn.setTextColor(p.tokens.accentText);
                     randomBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-                    randomBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                    randomBtn.setTypeface(AndroidHelpers.mediumTypeface());
                     randomBtn.setGravity(Gravity.CENTER);
                     randomBtn.setSingleLine(true);
                     randomBtn.setPadding(host.dp(13), host.dp(11), host.dp(13), host.dp(11));
@@ -642,7 +642,7 @@ final class SettingsRowBuilder {
             TextView valTv = new TextView(host.context);
             valTv.setTextColor(p.tokens.accentText);
             valTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-            valTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            valTv.setTypeface(AndroidHelpers.mediumTypeface());
             valTv.setSingleLine(true);
             valTv.setEllipsize(TextUtils.TruncateAt.END);
             valTv.setMaxWidth(host.dp(145));
@@ -768,7 +768,7 @@ final class SettingsRowBuilder {
         labelTv.setText(Translator.get(Keys.RestartRequired));
         labelTv.setTextColor(p.restartBadgeText);
         labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-        labelTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        labelTv.setTypeface(AndroidHelpers.mediumTypeface());
         labelTv.setSingleLine(true);
         labelTv.setGravity(host.isRtl ? Gravity.RIGHT : Gravity.LEFT);
         labelTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);

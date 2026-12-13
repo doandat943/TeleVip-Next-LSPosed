@@ -8,8 +8,6 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -50,6 +48,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Focused settings bottom sheet for the Show Deleted Messages suite:
  * master &amp; scope switches (Private/Groups/Channels), live bubble preview with composable
@@ -68,10 +68,9 @@ public final class DeletedMessagesSheet {
 
         try {
             final UiDesign.Palette p = palette != null ? palette : UiDesign.Palette.of(Theme.isLight());
-            final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            final Typeface mediumTf = AndroidHelpers.mediumTypeface();
             final boolean rtl = Translator.isRtl();
             final int account = UserConfig.getSelectedAccount();
-            final Handler mainHandler = new Handler(Looper.getMainLooper());
             final AtomicBoolean dismissed = new AtomicBoolean(false);
 
             final UiBottomSheet sheet = UiBottomSheet.create(
@@ -434,7 +433,7 @@ public final class DeletedMessagesSheet {
                     colorRow.addView(swatch, dLp);
                 }
                 if (styleCardHolder[0] != null) {
-                    setSubtreeEnabled(colorRow, ConfigManager.isShowDeletedAnyEnabled());
+                    UiSheetComponents.setGroupInteractive(colorRow, ConfigManager.isShowDeletedAnyEnabled());
                 }
             };
             renderBadgeControls[0].run();
@@ -566,7 +565,7 @@ public final class DeletedMessagesSheet {
                     });
                     excludedChips.addView(chip, UiSheetComponents.wrapWrap());
                 }
-                setSubtreeEnabled(excludedChips, ConfigManager.isShowDeletedAnyEnabled());
+                UiSheetComponents.setGroupInteractive(excludedChips, ConfigManager.isShowDeletedAnyEnabled());
             };
             renderExcluded[0].run();
 
@@ -627,7 +626,7 @@ public final class DeletedMessagesSheet {
                 VaultDatabase db = VaultDatabase.getInstance();
                 if (db == null) return;
                 final VaultModels.VaultStats st = db.getStats(account, HiddenChatsSession.getConcealedDialogs(account));
-                mainHandler.post(() -> {
+                MainThread.post(() -> {
                     if (dismissed.get() || activity.isFinishing()) return;
                     if (st.totalItems() > 0) {
                         vSub.setText(String.format(Locale.getDefault(),
@@ -660,18 +659,7 @@ public final class DeletedMessagesSheet {
     private static void applyCardEnabledState(View card, boolean enabled) {
         if (card == null) return;
         card.setAlpha(enabled ? 1f : 0.45f);
-        setSubtreeEnabled(card, enabled);
-    }
-
-    private static void setSubtreeEnabled(View view, boolean enabled) {
-        if (view == null) return;
-        view.setEnabled(enabled);
-        if (view instanceof ViewGroup) {
-            ViewGroup vg = (ViewGroup) view;
-            for (int i = 0; i < vg.getChildCount(); i++) {
-                setSubtreeEnabled(vg.getChildAt(i), enabled);
-            }
-        }
+        UiSheetComponents.setGroupInteractive(card, enabled);
     }
 
     private static View buildExcludedChatChip(

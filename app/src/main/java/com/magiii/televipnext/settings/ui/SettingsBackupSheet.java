@@ -1,18 +1,11 @@
 package com.magiii.televipnext.settings.ui;
 
 import android.app.Activity;
-import android.content.ClipData;
-import android.content.ClipDescription;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
-import android.os.Build;
-import android.os.Handler;
-import android.os.Looper;
-import android.os.PersistableBundle;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -48,6 +41,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Self-contained bottom sheet for exporting, restoring, and factory-resetting portable
  * TeleVip Next app-wide Settings configurations via {@code .json} files or clipboard JSON with a
@@ -67,10 +62,8 @@ public final class SettingsBackupSheet {
 
         try {
             final UiDesign.Palette p = palette != null ? palette : UiDesign.Palette.of(Theme.isLight());
-            final Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            final Typeface mediumTf = AndroidHelpers.mediumTypeface();
             final boolean rtl = Translator.isRtl();
-            final Handler mainHandler = new Handler(Looper.getMainLooper());
-            final Runnable[] hideToastHolder = new Runnable[1];
             final AtomicBoolean dismissed = new AtomicBoolean(false);
             final AtomicBoolean ioBusy = new AtomicBoolean(false);
             final boolean[] includeApiKeys = {false};
@@ -82,17 +75,16 @@ public final class SettingsBackupSheet {
                     0.88f, 640)
                     .setFixedHeight(true);
             sheet.enableKeyboardInsets();
-            final TextView toastView = sheet.attachToastOverlay();
             final LinearLayout content = sheet.content;
 
             // 1. Scope & Privacy Info Card
             LinearLayout infoCard = createCard(activity, p);
-            infoCard.setPadding(dp(activity, 16), dp(activity, 13), dp(activity, 16), dp(activity, 13));
+            infoCard.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 13), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 13));
             TextView scopeTv = new TextView(activity);
             scopeTv.setText(Translator.get(Keys.SettingsBackupScopeHint));
             scopeTv.setTextColor(p.textSecondary);
             scopeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.8f);
-            scopeTv.setLineSpacing(dp(activity, 2.2f), 1f);
+            scopeTv.setLineSpacing(AndroidHelpers.dp(activity, 2.2f), 1f);
             scopeTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             scopeTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             infoCard.addView(scopeTv, matchWrap());
@@ -101,24 +93,24 @@ public final class SettingsBackupSheet {
             // 2. Export Card
             LinearLayout exportCard = createCard(activity, p);
             LinearLayout.LayoutParams exCardLp = matchWrap();
-            exCardLp.topMargin = dp(activity, 12);
+            exCardLp.topMargin = AndroidHelpers.dp(activity, 12);
 
             TextView exportHeader = createSectionCaption(activity, p, mediumTf, rtl,
                     Translator.get(Keys.SettingsBackupSectionExport));
-            exportHeader.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 6));
+            exportHeader.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 6));
             exportCard.addView(exportHeader, matchWrap());
 
             final TextView apiWarnTv = new TextView(activity);
             apiWarnTv.setText(Translator.get(Keys.SettingsBackupApiKeyWarn));
             apiWarnTv.setTextColor(p.tokens.warningOrange);
             apiWarnTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            apiWarnTv.setLineSpacing(dp(activity, 1.5f), 1f);
+            apiWarnTv.setLineSpacing(AndroidHelpers.dp(activity, 1.5f), 1f);
             apiWarnTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             apiWarnTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            apiWarnTv.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8));
+            apiWarnTv.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8));
             GradientDrawable warnBg = new GradientDrawable();
             warnBg.setColor(ContrastGuard.withAlpha(p.tokens.warningOrange, p.light ? 26 : 38));
-            warnBg.setCornerRadius(dp(activity, 10));
+            warnBg.setCornerRadius(AndroidHelpers.dp(activity, 10));
             apiWarnTv.setBackground(warnBg);
             apiWarnTv.setVisibility(View.GONE);
 
@@ -132,13 +124,13 @@ public final class SettingsBackupSheet {
                     }));
 
             LinearLayout.LayoutParams warnLp = matchWrap();
-            warnLp.setMargins(dp(activity, 16), dp(activity, 4), dp(activity, 16), dp(activity, 4));
+            warnLp.setMargins(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4));
             exportCard.addView(apiWarnTv, warnLp);
 
             LinearLayout exportBtnRow = new LinearLayout(activity);
             exportBtnRow.setOrientation(LinearLayout.HORIZONTAL);
             exportBtnRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-            exportBtnRow.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 14));
+            exportBtnRow.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14));
 
             TextView exportFileBtn = createActionPill(activity, p, mediumTf,
                     Translator.get(Keys.SettingsBackupExportFile), true);
@@ -147,7 +139,7 @@ public final class SettingsBackupSheet {
 
             LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            b1Lp.setMarginEnd(dp(activity, 8));
+            b1Lp.setMarginEnd(AndroidHelpers.dp(activity, 8));
             exportBtnRow.addView(exportFileBtn, b1Lp);
             exportBtnRow.addView(copyJsonBtn, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -157,27 +149,27 @@ public final class SettingsBackupSheet {
             // 3. Import Card
             LinearLayout importCard = createCard(activity, p);
             LinearLayout.LayoutParams imCardLp = matchWrap();
-            imCardLp.topMargin = dp(activity, 12);
+            imCardLp.topMargin = AndroidHelpers.dp(activity, 12);
 
             TextView importHeader = createSectionCaption(activity, p, mediumTf, rtl,
                     Translator.get(Keys.SettingsBackupSectionImport));
-            importHeader.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 4));
+            importHeader.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4));
             importCard.addView(importHeader, matchWrap());
 
             TextView importHintTv = new TextView(activity);
             importHintTv.setText(Translator.get(Keys.SettingsBackupImportHint));
             importHintTv.setTextColor(p.textSecondary);
             importHintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            importHintTv.setLineSpacing(dp(activity, 1.8f), 1f);
+            importHintTv.setLineSpacing(AndroidHelpers.dp(activity, 1.8f), 1f);
             importHintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             importHintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            importHintTv.setPadding(dp(activity, 16), dp(activity, 2), dp(activity, 16), dp(activity, 4));
+            importHintTv.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 2), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4));
             importCard.addView(importHintTv, matchWrap());
 
             LinearLayout importBtnRow = new LinearLayout(activity);
             importBtnRow.setOrientation(LinearLayout.HORIZONTAL);
             importBtnRow.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-            importBtnRow.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 14));
+            importBtnRow.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14));
 
             TextView importFileBtn = createActionPill(activity, p, mediumTf,
                     Translator.get(Keys.SettingsBackupImportFile), true);
@@ -186,7 +178,7 @@ public final class SettingsBackupSheet {
 
             LinearLayout.LayoutParams ib1Lp = new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            ib1Lp.setMarginEnd(dp(activity, 8));
+            ib1Lp.setMarginEnd(AndroidHelpers.dp(activity, 8));
             importBtnRow.addView(importFileBtn, ib1Lp);
             importBtnRow.addView(pasteJsonBtn, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -196,26 +188,26 @@ public final class SettingsBackupSheet {
             // 3b. Full Multi-Account Chat Archive Card
             LinearLayout fullArchiveCard = createCard(activity, p);
             LinearLayout.LayoutParams fullArchLp = matchWrap();
-            fullArchLp.topMargin = dp(activity, 12);
+            fullArchLp.topMargin = AndroidHelpers.dp(activity, 12);
 
             TextView fullArchHeader = createSectionCaption(activity, p, mediumTf, rtl,
                     Translator.get(Keys.FullExportTitle));
-            fullArchHeader.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 4));
+            fullArchHeader.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4));
             fullArchiveCard.addView(fullArchHeader, matchWrap());
 
             TextView fullArchHintTv = new TextView(activity);
             fullArchHintTv.setText(Translator.get(Keys.FullExportSubtitle));
             fullArchHintTv.setTextColor(p.textSecondary);
             fullArchHintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            fullArchHintTv.setLineSpacing(dp(activity, 1.8f), 1f);
+            fullArchHintTv.setLineSpacing(AndroidHelpers.dp(activity, 1.8f), 1f);
             fullArchHintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             fullArchHintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            fullArchHintTv.setPadding(dp(activity, 16), dp(activity, 2), dp(activity, 16), dp(activity, 4));
+            fullArchHintTv.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 2), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4));
             fullArchiveCard.addView(fullArchHintTv, matchWrap());
 
             LinearLayout fullArchBtnWrap = new LinearLayout(activity);
             fullArchBtnWrap.setOrientation(LinearLayout.VERTICAL);
-            fullArchBtnWrap.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 14));
+            fullArchBtnWrap.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14));
             TextView fullExportBtn = createActionPill(activity, p, mediumTf,
                     Translator.get(Keys.FullExportAction), false);
             fullExportBtn.setOnClickListener(v -> {
@@ -230,27 +222,27 @@ public final class SettingsBackupSheet {
             // 4. Reset to Default Card
             LinearLayout resetCard = createCard(activity, p);
             LinearLayout.LayoutParams resetCardLp = matchWrap();
-            resetCardLp.topMargin = dp(activity, 12);
+            resetCardLp.topMargin = AndroidHelpers.dp(activity, 12);
 
             TextView resetHeader = createSectionCaption(activity, p, mediumTf, rtl,
                     Translator.get(Keys.FactoryResetSettings));
             resetHeader.setTextColor(p.tokens.dangerRed);
-            resetHeader.setPadding(dp(activity, 16), dp(activity, 14), dp(activity, 16), dp(activity, 4));
+            resetHeader.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4));
             resetCard.addView(resetHeader, matchWrap());
 
             TextView resetHintTv = new TextView(activity);
             resetHintTv.setText(Translator.get(Keys.FactoryResetSettingsDesc));
             resetHintTv.setTextColor(p.textSecondary);
             resetHintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            resetHintTv.setLineSpacing(dp(activity, 1.8f), 1f);
+            resetHintTv.setLineSpacing(AndroidHelpers.dp(activity, 1.8f), 1f);
             resetHintTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             resetHintTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
-            resetHintTv.setPadding(dp(activity, 16), dp(activity, 2), dp(activity, 16), dp(activity, 4));
+            resetHintTv.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 2), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 4));
             resetCard.addView(resetHintTv, matchWrap());
 
             LinearLayout resetBtnWrap = new LinearLayout(activity);
             resetBtnWrap.setOrientation(LinearLayout.VERTICAL);
-            resetBtnWrap.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 14));
+            resetBtnWrap.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 14));
             TextView resetBtn = createDangerPill(activity, p, mediumTf,
                     Translator.get(Keys.FactoryResetConfirmAction));
             resetBtnWrap.addView(resetBtn, matchWrap());
@@ -311,27 +303,25 @@ public final class SettingsBackupSheet {
                                 + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + ".json";
                         String savedTarget = SettingsBackupManager.writeJsonToDownloads(
                                 activity, fileName, outcome.json);
-                        mainHandler.post(() -> {
+                        MainThread.post(() -> {
                             ioBusy.set(false);
                             syncBusy.run();
                             if (dismissed.get()) return;
                             if (savedTarget != null) {
                                 String msg = Translator.get(Keys.SettingsBackupExportSuccess,
                                         outcome.settingCount, savedTarget);
-                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, msg);
+                                sheet.showToast(msg);
                             } else {
-                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                        Translator.get(Keys.SettingsBackupExportFailed));
+                                sheet.showToast(Translator.get(Keys.SettingsBackupExportFailed));
                             }
                         });
                     } catch (Throwable t) {
                         Logger.e(t);
-                        mainHandler.post(() -> {
+                        MainThread.post(() -> {
                             ioBusy.set(false);
                             syncBusy.run();
                             if (!dismissed.get()) {
-                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                        Translator.get(Keys.SettingsBackupExportFailed));
+                                sheet.showToast(Translator.get(Keys.SettingsBackupExportFailed));
                             }
                         });
                     }
@@ -347,22 +337,20 @@ public final class SettingsBackupSheet {
                     try {
                         SettingsBackupCodec.ExportOutcome outcome =
                                 SettingsBackupManager.exportCurrentSettings(incKeys);
-                        mainHandler.post(() -> {
+                        MainThread.post(() -> {
                             ioBusy.set(false);
                             syncBusy.run();
                             if (dismissed.get()) return;
-                            copyToClipboard(activity, outcome.json, outcome.includesApiKeys);
-                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                    Translator.get(Keys.SettingsBackupCopied, outcome.settingCount));
+                            AndroidHelpers.copyToClipboard(activity, "TeleVip Next Settings", outcome.json, outcome.includesApiKeys);
+                            sheet.showToast(Translator.get(Keys.SettingsBackupCopied, outcome.settingCount));
                         });
                     } catch (Throwable t) {
                         Logger.e(t);
-                        mainHandler.post(() -> {
+                        MainThread.post(() -> {
                             ioBusy.set(false);
                             syncBusy.run();
                             if (!dismissed.get()) {
-                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                        Translator.get(Keys.SettingsBackupExportFailed));
+                                sheet.showToast(Translator.get(Keys.SettingsBackupExportFailed));
                             }
                         });
                     }
@@ -378,60 +366,51 @@ public final class SettingsBackupSheet {
                         null,
                         uri -> readJsonUriAndPreview(
                                 activity, sheet, p, mediumTf, rtl, uri,
-                                ioBusy, syncBusy, mainHandler, dismissed,
-                                toastView, hideToastHolder, onSettingsRestored));
+                                ioBusy, syncBusy, dismissed, onSettingsRestored));
             });
 
             // Wire Paste JSON (auto-preview clipboard off UI thread if valid JSON, otherwise open paste box)
             pasteJsonBtn.setOnClickListener(v -> {
                 if (ioBusy.get()) return;
-                final String clip = readClipboardText(activity);
+                final String clip = AndroidHelpers.readClipboardText(activity);
                 if (!TextUtils.isEmpty(clip) && clip.length() <= SettingsBackupCodec.MAX_JSON_BYTES) {
                     if (!ioBusy.compareAndSet(false, true)) return;
                     syncBusy.run();
                     MessageStorage.getStorage().post(() -> {
                         final SettingsBackupCodec.ParseResult quick = SettingsBackupCodec.parseFromJson(clip);
-                        mainHandler.post(() -> {
+                        MainThread.post(() -> {
                             ioBusy.set(false);
                             syncBusy.run();
                             if (dismissed.get() || activity.isFinishing()) return;
                             if (quick.validFormat) {
                                 showImportPreviewDialog(
                                         activity, sheet, p, mediumTf, rtl, quick,
-                                        mainHandler, dismissed, toastView, hideToastHolder, onSettingsRestored);
+                                        dismissed, onSettingsRestored);
                                 return;
                             }
                             if (quick.isVaultBackup) {
-                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                        Translator.get(Keys.SettingsBackupWrongVaultFile));
+                                sheet.showToast(Translator.get(Keys.SettingsBackupWrongVaultFile));
                                 return;
                             }
                             if (quick.unsupportedVersion) {
-                                UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                        Translator.get(Keys.SettingsBackupUnsupportedVersion));
+                                sheet.showToast(Translator.get(Keys.SettingsBackupUnsupportedVersion));
                                 return;
                             }
                             showPasteDialog(
                                     activity, sheet, p, mediumTf, rtl, clip,
-                                    ioBusy, syncBusy, mainHandler, dismissed,
-                                    toastView, hideToastHolder, onSettingsRestored);
+                                    ioBusy, syncBusy, dismissed, onSettingsRestored);
                         });
                     });
                     return;
                 }
                 showPasteDialog(
                         activity, sheet, p, mediumTf, rtl, clip,
-                        ioBusy, syncBusy, mainHandler, dismissed,
-                        toastView, hideToastHolder, onSettingsRestored);
+                        ioBusy, syncBusy, dismissed, onSettingsRestored);
             });
 
             sheet.dialog.setOnDismissListener(d -> {
                 dismissed.set(true);
                 UiFilePicker.clearPendingCallback();
-                if (hideToastHolder[0] != null) {
-                    mainHandler.removeCallbacks(hideToastHolder[0]);
-                    hideToastHolder[0] = null;
-                }
             });
 
             sheet.present(p.light);
@@ -449,10 +428,7 @@ public final class SettingsBackupSheet {
             final Uri uri,
             final AtomicBoolean ioBusy,
             final Runnable syncBusy,
-            final Handler mainHandler,
             final AtomicBoolean dismissed,
-            final TextView toastView,
-            final Runnable[] hideToastHolder,
             final Runnable onSettingsRestored) {
         if (uri == null) return;
         if (!ioBusy.compareAndSet(false, true)) return;
@@ -468,13 +444,13 @@ public final class SettingsBackupSheet {
                 Logger.e(t);
             }
             final SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(rawJson);
-            mainHandler.post(() -> {
+            MainThread.post(() -> {
                 ioBusy.set(false);
                 syncBusy.run();
                 if (dismissed.get() || activity.isFinishing()) return;
                 handleParseResultForPreview(
                         activity, sheet, p, mediumTf, rtl, parsed,
-                        mainHandler, dismissed, toastView, hideToastHolder, onSettingsRestored);
+                        dismissed, onSettingsRestored);
             });
         });
     }
@@ -488,10 +464,7 @@ public final class SettingsBackupSheet {
             final String initialText,
             final AtomicBoolean ioBusy,
             final Runnable syncBusy,
-            final Handler mainHandler,
             final AtomicBoolean dismissed,
-            final TextView toastView,
-            final Runnable[] hideToastHolder,
             final Runnable onSettingsRestored) {
         EditText input = UiDialog.createEditText(
                 activity,
@@ -516,13 +489,13 @@ public final class SettingsBackupSheet {
                     syncBusy.run();
                     MessageStorage.getStorage().post(() -> {
                         final SettingsBackupCodec.ParseResult parsed = SettingsBackupCodec.parseFromJson(text);
-                        mainHandler.post(() -> {
+                        MainThread.post(() -> {
                             ioBusy.set(false);
                             syncBusy.run();
                             if (dismissed.get() || activity.isFinishing()) return;
                             handleParseResultForPreview(
                                     activity, sheet, p, mediumTf, rtl, parsed,
-                                    mainHandler, dismissed, toastView, hideToastHolder, onSettingsRestored);
+                                    dismissed, onSettingsRestored);
                         });
                     });
                 })
@@ -537,10 +510,7 @@ public final class SettingsBackupSheet {
             Typeface mediumTf,
             boolean rtl,
             SettingsBackupCodec.ParseResult parsed,
-            Handler mainHandler,
             AtomicBoolean dismissed,
-            TextView toastView,
-            Runnable[] hideToastHolder,
             Runnable onSettingsRestored) {
         if (parsed == null || !parsed.validFormat) {
             String err;
@@ -551,12 +521,12 @@ public final class SettingsBackupSheet {
             } else {
                 err = Translator.get(Keys.SettingsBackupInvalidFile);
             }
-            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder, err);
+            sheet.showToast(err);
             return;
         }
         showImportPreviewDialog(
                 activity, sheet, p, mediumTf, rtl, parsed,
-                mainHandler, dismissed, toastView, hideToastHolder, onSettingsRestored);
+                dismissed, onSettingsRestored);
     }
 
     private static void showImportPreviewDialog(
@@ -566,10 +536,7 @@ public final class SettingsBackupSheet {
             final Typeface mediumTf,
             final boolean rtl,
             final SettingsBackupCodec.ParseResult parsed,
-            final Handler mainHandler,
             final AtomicBoolean dismissed,
-            final TextView toastView,
-            final Runnable[] hideToastHolder,
             final Runnable onSettingsRestored) {
         ScrollView scroll = new ScrollView(activity);
         scroll.setVerticalScrollBarEnabled(false);
@@ -581,8 +548,8 @@ public final class SettingsBackupSheet {
         // Metadata summary card
         LinearLayout metaCard = new LinearLayout(activity);
         metaCard.setOrientation(LinearLayout.VERTICAL);
-        metaCard.setPadding(dp(activity, 13), dp(activity, 11), dp(activity, 13), dp(activity, 11));
-        metaCard.setBackground(UiDesign.createInsetSurfaceDrawable(p, dp(activity, 12)));
+        metaCard.setPadding(AndroidHelpers.dp(activity, 13), AndroidHelpers.dp(activity, 11), AndroidHelpers.dp(activity, 13), AndroidHelpers.dp(activity, 11));
+        metaCard.setBackground(UiDesign.createInsetSurfaceDrawable(p, AndroidHelpers.dp(activity, 12)));
 
         boolean firstMetaRow = true;
         if (parsed.exportedAtMs > 0L) {
@@ -611,11 +578,11 @@ public final class SettingsBackupSheet {
             catTv.setText(catSummary);
             catTv.setTextColor(p.textSecondary);
             catTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            catTv.setLineSpacing(dp(activity, 2f), 1f);
+            catTv.setLineSpacing(AndroidHelpers.dp(activity, 2f), 1f);
             catTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             catTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams cLp = matchWrap();
-            cLp.topMargin = dp(activity, 8);
+            cLp.topMargin = AndroidHelpers.dp(activity, 8);
             metaCard.addView(catTv, cLp);
         }
 
@@ -628,13 +595,13 @@ public final class SettingsBackupSheet {
         keyBadge.setTextColor(keyTint);
         keyBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
         keyBadge.setTypeface(mediumTf);
-        keyBadge.setPadding(dp(activity, 9), dp(activity, 4), dp(activity, 9), dp(activity, 4));
+        keyBadge.setPadding(AndroidHelpers.dp(activity, 9), AndroidHelpers.dp(activity, 4), AndroidHelpers.dp(activity, 9), AndroidHelpers.dp(activity, 4));
         GradientDrawable kbBg = new GradientDrawable();
         kbBg.setColor(ContrastGuard.withAlpha(keyTint, p.light ? 26 : 38));
-        kbBg.setCornerRadius(dp(activity, 8));
+        kbBg.setCornerRadius(AndroidHelpers.dp(activity, 8));
         keyBadge.setBackground(kbBg);
         LinearLayout.LayoutParams kbLp = wrapWrap();
-        kbLp.topMargin = dp(activity, 9);
+        kbLp.topMargin = AndroidHelpers.dp(activity, 9);
         kbLp.gravity = rtl ? Gravity.RIGHT : Gravity.LEFT;
         metaCard.addView(keyBadge, kbLp);
 
@@ -646,8 +613,8 @@ public final class SettingsBackupSheet {
         TextView modeCaption = createSectionCaption(activity, p, mediumTf, rtl,
                 Translator.get(Keys.SettingsBackupModeTitle));
         LinearLayout.LayoutParams mcLp = matchWrap();
-        mcLp.topMargin = dp(activity, 14);
-        mcLp.bottomMargin = dp(activity, 6);
+        mcLp.topMargin = AndroidHelpers.dp(activity, 14);
+        mcLp.bottomMargin = AndroidHelpers.dp(activity, 6);
         body.addView(modeCaption, mcLp);
 
         final LinearLayout[] modeCards = new LinearLayout[2];
@@ -655,7 +622,7 @@ public final class SettingsBackupSheet {
         final TextView[] modeTitles = new TextView[2];
 
         Runnable updateModeSelection = () -> {
-            float modeRadius = dp(activity, 12);
+            float modeRadius = AndroidHelpers.dp(activity, 12);
             for (int i = 0; i < 2; i++) {
                 boolean selected = (i == 0 && !resetFirst[0]) || (i == 1 && resetFirst[0]);
                 boolean destructive = (i == 1);
@@ -667,7 +634,7 @@ public final class SettingsBackupSheet {
                     GradientDrawable bg = new GradientDrawable();
                     bg.setCornerRadius(modeRadius);
                     bg.setColor(selSoft);
-                    bg.setStroke(dp(activity, 1.5f), selAccent);
+                    bg.setStroke(AndroidHelpers.dp(activity, 1.5f), selAccent);
                     modeCards[i].setBackground(bg);
                 } else {
                     modeCards[i].setBackground(UiDesign.createPillDrawable(p, modeRadius));
@@ -680,10 +647,10 @@ public final class SettingsBackupSheet {
                 dotBg.setShape(GradientDrawable.OVAL);
                 if (selected) {
                     dotBg.setColor(selAccent);
-                    dotBg.setStroke(dp(activity, 2f), selAccent);
+                    dotBg.setStroke(AndroidHelpers.dp(activity, 2f), selAccent);
                 } else {
                     dotBg.setColor(Color.TRANSPARENT);
-                    dotBg.setStroke(dp(activity, 1.5f), p.textMuted);
+                    dotBg.setStroke(AndroidHelpers.dp(activity, 1.5f), p.textMuted);
                 }
                 radioDots[i].setBackground(dotBg);
             }
@@ -706,7 +673,7 @@ public final class SettingsBackupSheet {
                     updateModeSelection.run();
                 });
         LinearLayout.LayoutParams m2Lp = matchWrap();
-        m2Lp.topMargin = dp(activity, 8);
+        m2Lp.topMargin = AndroidHelpers.dp(activity, 8);
         body.addView(modeCards[1], m2Lp);
         updateModeSelection.run();
 
@@ -714,11 +681,11 @@ public final class SettingsBackupSheet {
         vaultSafeNote.setText(Translator.get(Keys.SettingsBackupVaultUntouched));
         vaultSafeNote.setTextColor(p.textMuted);
         vaultSafeNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.8f);
-        vaultSafeNote.setLineSpacing(dp(activity, 1.5f), 1f);
+        vaultSafeNote.setLineSpacing(AndroidHelpers.dp(activity, 1.5f), 1f);
         vaultSafeNote.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         vaultSafeNote.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams vsLp = matchWrap();
-        vsLp.topMargin = dp(activity, 10);
+        vsLp.topMargin = AndroidHelpers.dp(activity, 10);
         body.addView(vaultSafeNote, vsLp);
 
         scroll.addView(body, new ViewGroup.LayoutParams(
@@ -732,8 +699,7 @@ public final class SettingsBackupSheet {
                             SettingsBackupManager.applyParsedSettings(parsed, resetFirst[0]);
                     if (!res.success) {
                         if (!dismissed.get()) {
-                            UiBottomSheet.showToast(toastView, mainHandler, hideToastHolder,
-                                    Translator.get(Keys.SettingsBackupInvalidFile));
+                            sheet.showToast(Translator.get(Keys.SettingsBackupInvalidFile));
                         }
                         return;
                     }
@@ -812,13 +778,13 @@ public final class SettingsBackupSheet {
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(activity, 13), dp(activity, 10), dp(activity, 13), dp(activity, 10));
-        card.setForeground(UiDesign.createPillRippleOverlay(p.ripple, dp(activity, 12)));
+        card.setPadding(AndroidHelpers.dp(activity, 13), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 13), AndroidHelpers.dp(activity, 10));
+        card.setForeground(UiDesign.createPillRippleOverlay(p.ripple, AndroidHelpers.dp(activity, 12)));
         card.setClipToOutline(true);
 
         View dot = new View(activity);
         dotHolder[index] = dot;
-        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(dp(activity, 16), dp(activity, 16));
+        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 16));
 
         LinearLayout textCol = new LinearLayout(activity);
         textCol.setOrientation(LinearLayout.VERTICAL);
@@ -837,20 +803,20 @@ public final class SettingsBackupSheet {
         dTv.setText(desc);
         dTv.setTextColor(p.textSecondary);
         dTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        dTv.setLineSpacing(dp(activity, 1.5f), 1f);
+        dTv.setLineSpacing(AndroidHelpers.dp(activity, 1.5f), 1f);
         dTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
         dTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         LinearLayout.LayoutParams dtLp = matchWrap();
-        dtLp.topMargin = dp(activity, 2);
+        dtLp.topMargin = AndroidHelpers.dp(activity, 2);
         textCol.addView(dTv, dtLp);
 
         LinearLayout.LayoutParams tcLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         if (rtl) {
-            tcLp.rightMargin = dp(activity, 10);
+            tcLp.rightMargin = AndroidHelpers.dp(activity, 10);
             card.addView(textCol, tcLp);
             card.addView(dot, dLp);
         } else {
-            dLp.rightMargin = dp(activity, 10);
+            dLp.rightMargin = AndroidHelpers.dp(activity, 10);
             card.addView(dot, dLp);
             card.addView(textCol, tcLp);
         }
@@ -874,7 +840,7 @@ public final class SettingsBackupSheet {
         row.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams rLp = matchWrap();
-        if (addTopMargin) rLp.topMargin = dp(activity, 5);
+        if (addTopMargin) rLp.topMargin = AndroidHelpers.dp(activity, 5);
 
         TextView lblTv = new TextView(activity);
         lblTv.setText(label);
@@ -907,8 +873,8 @@ public final class SettingsBackupSheet {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(activity, 50));
-        row.setPadding(dp(activity, 16), dp(activity, 10), dp(activity, 16), dp(activity, 10));
+        row.setMinimumHeight(AndroidHelpers.dp(activity, 50));
+        row.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 10));
         row.setBackground(UiDesign.createRowRipple(p.ripple));
 
         LinearLayout textCol = new LinearLayout(activity);
@@ -928,24 +894,24 @@ public final class SettingsBackupSheet {
             sTv.setText(subtitle);
             sTv.setTextColor(p.textSecondary);
             sTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            sTv.setLineSpacing(dp(activity, 1.5f), 1f);
+            sTv.setLineSpacing(AndroidHelpers.dp(activity, 1.5f), 1f);
             sTv.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
             sTv.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
             LinearLayout.LayoutParams sLp = matchWrap();
-            sLp.topMargin = dp(activity, 2);
+            sLp.topMargin = AndroidHelpers.dp(activity, 2);
             textCol.addView(sTv, sLp);
         }
 
         final boolean[] state = {initialValue};
         UiDesign.PillSwitchView sw = new UiDesign.PillSwitchView(activity, initialValue, p);
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 28));
+        LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(activity, 48), AndroidHelpers.dp(activity, 28));
         if (rtl) {
-            swLp.rightMargin = dp(activity, 12);
+            swLp.rightMargin = AndroidHelpers.dp(activity, 12);
             row.addView(sw, swLp);
             row.addView(textCol, tLp);
         } else {
-            tLp.rightMargin = dp(activity, 12);
+            tLp.rightMargin = AndroidHelpers.dp(activity, 12);
             row.addView(textCol, tLp);
             row.addView(sw, swLp);
         }
@@ -974,9 +940,9 @@ public final class SettingsBackupSheet {
         btn.setGravity(Gravity.CENTER);
         btn.setMaxLines(2);
         btn.setEllipsize(TextUtils.TruncateAt.END);
-        btn.setMinimumHeight(dp(activity, 42));
-        btn.setPadding(dp(activity, 10), dp(activity, 8), dp(activity, 10), dp(activity, 8));
-        float r = dp(activity, 12);
+        btn.setMinimumHeight(AndroidHelpers.dp(activity, 42));
+        btn.setPadding(AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 8));
+        float r = AndroidHelpers.dp(activity, 12);
         if (primary) {
             btn.setTextColor(p.tokens.onAccentText);
             btn.setBackground(UiDesign.createPrimaryButtonDrawable(p, r));
@@ -1004,13 +970,13 @@ public final class SettingsBackupSheet {
         btn.setGravity(Gravity.CENTER);
         btn.setMaxLines(2);
         btn.setEllipsize(TextUtils.TruncateAt.END);
-        btn.setMinimumHeight(dp(activity, 42));
-        btn.setPadding(dp(activity, 10), dp(activity, 8), dp(activity, 10), dp(activity, 8));
-        float r = dp(activity, 12);
+        btn.setMinimumHeight(AndroidHelpers.dp(activity, 42));
+        btn.setPadding(AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 8));
+        float r = AndroidHelpers.dp(activity, 12);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(r);
         bg.setColor(ContrastGuard.withAlpha(p.tokens.dangerRed, p.light ? 24 : 38));
-        bg.setStroke(Math.max(1, dp(activity, 1f)),
+        bg.setStroke(Math.max(1, AndroidHelpers.dp(activity, 1f)),
                 ContrastGuard.withAlpha(p.tokens.dangerRed, p.light ? 68 : 82));
         btn.setBackground(bg);
         btn.setForeground(UiDesign.createPillRippleOverlay(
@@ -1038,38 +1004,10 @@ public final class SettingsBackupSheet {
     private static LinearLayout createCard(Activity activity, UiDesign.Palette p) {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(UiDesign.createCardDrawable(p, dp(activity, p.cardRadiusDp)));
+        card.setBackground(UiDesign.createCardDrawable(p, AndroidHelpers.dp(activity, p.cardRadiusDp)));
         card.setClipToOutline(true);
         card.setClipToPadding(false);
         return card;
-    }
-
-    private static void copyToClipboard(Context ctx, String text, boolean sensitive) {
-        try {
-            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                ClipData clip = ClipData.newPlainText("TeleVip Next Settings", text);
-                if (sensitive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    PersistableBundle extras = new PersistableBundle();
-                    extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
-                    clip.getDescription().setExtras(extras);
-                }
-                cm.setPrimaryClip(clip);
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    private static String readClipboardText(Context ctx) {
-        try {
-            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm == null || !cm.hasPrimaryClip()) return "";
-            ClipData clip = cm.getPrimaryClip();
-            if (clip == null || clip.getItemCount() == 0) return "";
-            CharSequence cs = clip.getItemAt(0).coerceToText(ctx);
-            return cs != null ? cs.toString() : "";
-        } catch (Throwable ignored) {
-            return "";
-        }
     }
 
     private static LinearLayout.LayoutParams matchWrap() {
@@ -1080,7 +1018,4 @@ public final class SettingsBackupSheet {
         return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
-    private static int dp(Context ctx, float v) {
-        return Math.round(v * ctx.getResources().getDisplayMetrics().density);
-    }
 }

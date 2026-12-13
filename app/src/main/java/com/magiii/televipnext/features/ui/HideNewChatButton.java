@@ -6,7 +6,6 @@ import android.view.View;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.hooks.HMethod;
 import com.magiii.televipnext.logging.Logger;
@@ -21,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Hides the floating "+" (new chat) action button on DialogsActivity without requiring a restart.
  */
@@ -63,7 +63,7 @@ public class HideNewChatButton {
      * Updates the New Chat FAB visibility across all tracked DialogsActivity instances on the UI thread.
      */
     public static void refreshAll() {
-        AndroidUtilities.runOnUIThread(() -> {
+        MainThread.post(() -> {
             List<Object> snapshot;
             synchronized (ACTIVE_DIALOGS) {
                 snapshot = new ArrayList<>(ACTIVE_DIALOGS.keySet());

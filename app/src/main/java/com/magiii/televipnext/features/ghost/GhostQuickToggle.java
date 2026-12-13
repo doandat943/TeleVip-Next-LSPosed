@@ -15,13 +15,10 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.application.AndroidUtilities;
-import com.magiii.televipnext.application.ApplicationLoaderHook;
 import com.magiii.televipnext.base.BaseMethodHook;
 import com.magiii.televipnext.features.menus.PopupMenuStyler;
 import com.magiii.televipnext.hooks.HMethod;
@@ -53,6 +50,8 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Integrates Ghost Mode into {@code DialogsActivity} (chat list) across all 21 clients:
  * <ul>
@@ -116,7 +115,7 @@ public final class GhostQuickToggle {
     }
 
     public static void refreshAll() {
-        AndroidUtilities.runOnUIThread(() -> {
+        MainThread.post(() -> {
             List<Object> snapshot;
             synchronized (ACTIVE_DIALOGS) {
                 snapshot = new ArrayList<>(ACTIVE_DIALOGS.keySet());
@@ -239,7 +238,7 @@ public final class GhostQuickToggle {
 
             itemView.setOnClickListener(v -> {
                 boolean nowActive = GhostConfig.toggleMasterQuick();
-                showToast(Translator.get(nowActive ? Keys.GhostModeEnabled : Keys.GhostModePaused));
+                AndroidHelpers.showToast(null, Translator.get(nowActive ? Keys.GhostModeEnabled : Keys.GhostModePaused));
             });
             itemView.setOnLongClickListener(v -> {
                 showQuickStatusDialog();
@@ -309,7 +308,7 @@ public final class GhostQuickToggle {
 
         UiDesign.Palette p = UiDesign.Palette.of(Theme.isLight());
         boolean rtl = Translator.isRtl();
-        Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        Typeface mediumTf = AndroidHelpers.mediumTypeface();
         float d = activity.getResources().getDisplayMetrics().density;
 
         LinearLayout root = new LinearLayout(activity);
@@ -369,10 +368,10 @@ public final class GhostQuickToggle {
             row.setOnClickListener(v -> {
                 if (durMs > 0L) {
                     GhostConfig.pauseMasterFor(durMs);
-                    showToast(String.format(Locale.getDefault(), Translator.get(Keys.GhostPausedFor), label));
+                    AndroidHelpers.showToast(null, String.format(Locale.getDefault(), Translator.get(Keys.GhostPausedFor), label));
                 } else {
                     GhostConfig.setMasterPaused(true);
-                    showToast(Translator.get(Keys.GhostModePaused));
+                    AndroidHelpers.showToast(null, Translator.get(Keys.GhostModePaused));
                 }
                 if (dialogRef[0] != null) dialogRef[0].dismiss();
             });
@@ -397,7 +396,7 @@ public final class GhostQuickToggle {
         if (paused) {
             builder.setPositiveButton(Translator.get(Keys.GhostResumeNow), () -> {
                 GhostConfig.setMasterPaused(false);
-                showToast(Translator.get(Keys.GhostModeEnabled));
+                AndroidHelpers.showToast(null, Translator.get(Keys.GhostModeEnabled));
             });
         }
         dialogRef[0] = builder.show();
@@ -534,8 +533,8 @@ public final class GhostQuickToggle {
                     account,
                     dialogIds.get(0),
                     null,
-                    () -> showToast(Translator.get(Keys.GhostMarkedAsRead)),
-                    () -> showToast(Translator.get(Keys.GhostMarkAsReadFailed)));
+                    () -> AndroidHelpers.showToast(null, Translator.get(Keys.GhostMarkedAsRead)),
+                    () -> AndroidHelpers.showToast(null, Translator.get(Keys.GhostMarkAsReadFailed)));
             return;
         }
         final AtomicInteger remaining = new AtomicInteger(total);
@@ -544,9 +543,9 @@ public final class GhostQuickToggle {
             if (remaining.decrementAndGet() == 0) {
                 int ok = succeeded.get();
                 if (ok > 0) {
-                    showToast(String.format(Locale.getDefault(), Translator.get(Keys.GhostMarkedCount), ok));
+                    AndroidHelpers.showToast(null, String.format(Locale.getDefault(), Translator.get(Keys.GhostMarkedCount), ok));
                 } else {
-                    showToast(Translator.get(Keys.GhostMarkAsReadFailed));
+                    AndroidHelpers.showToast(null, Translator.get(Keys.GhostMarkAsReadFailed));
                 }
             }
         };
@@ -574,7 +573,7 @@ public final class GhostQuickToggle {
                             GhostConfig.setChatOverride(did, GhostConfig.OVERRIDE_FORCE_GHOST, null);
                         }
                     }
-                    showToast(String.format(Locale.getDefault(), Translator.get(Keys.GhostBatchUpdated), count));
+                    AndroidHelpers.showToast(null, String.format(Locale.getDefault(), Translator.get(Keys.GhostBatchUpdated), count));
                 })
                 .setNeutralButton(Translator.get(Keys.GhostAlwaysVisible), () -> {
                     for (Long did : dialogIds) {
@@ -582,7 +581,7 @@ public final class GhostQuickToggle {
                             GhostConfig.setChatOverride(did, GhostConfig.OVERRIDE_ALWAYS_VISIBLE, null);
                         }
                     }
-                    showToast(String.format(Locale.getDefault(), Translator.get(Keys.GhostBatchUpdated), count));
+                    AndroidHelpers.showToast(null, String.format(Locale.getDefault(), Translator.get(Keys.GhostBatchUpdated), count));
                 })
                 .setNegativeButton(Translator.get(Keys.GhostUseDefault), () -> {
                     for (Long did : dialogIds) {
@@ -590,7 +589,7 @@ public final class GhostQuickToggle {
                             GhostConfig.removeChatOverride(did);
                         }
                     }
-                    showToast(String.format(Locale.getDefault(), Translator.get(Keys.GhostBatchUpdated), count));
+                    AndroidHelpers.showToast(null, String.format(Locale.getDefault(), Translator.get(Keys.GhostBatchUpdated), count));
                 })
                 .show();
     }
@@ -830,14 +829,4 @@ public final class GhostQuickToggle {
         }
     }
 
-    private static void showToast(String message) {
-        if (message == null || message.isEmpty()) return;
-        AndroidUtilities.runOnUIThread(() -> {
-            try {
-                Context ctx = Utils.getCurrentActivity();
-                if (ctx == null) ctx = ApplicationLoaderHook.getApplicationContext();
-                if (ctx != null) Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show();
-            } catch (Throwable ignored) {}
-        });
-    }
 }

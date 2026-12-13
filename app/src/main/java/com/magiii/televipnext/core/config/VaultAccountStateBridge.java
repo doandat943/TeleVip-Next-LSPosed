@@ -81,11 +81,11 @@ public final class VaultAccountStateBridge {
                 Object rawUser = user != null ? user.getUser() : null;
                 if (rawUser != null) {
                     if (userId <= 0L) {
-                        userId = readMappedLong(rawUser, "TLRPC$User", "id");
+                        userId = MappedReflect.getLong(rawUser, "TLRPC$User", "id");
                     }
-                    String username = readMappedString(rawUser, "TLRPC$User", "username");
-                    String first = readMappedString(rawUser, "TLRPC$User", "first_name");
-                    String last = readMappedString(rawUser, "TLRPC$User", "last_name");
+                    String username = MappedReflect.getStringOrEmpty(rawUser, "TLRPC$User", "username").trim();
+                    String first = MappedReflect.getStringOrEmpty(rawUser, "TLRPC$User", "first_name").trim();
+                    String last = MappedReflect.getStringOrEmpty(rawUser, "TLRPC$User", "last_name").trim();
                     String fullName = (first + " " + last).trim();
                     if (!username.isEmpty() && !fullName.isEmpty()) {
                         label = fullName + " (@" + username + ")";
@@ -382,11 +382,4 @@ public final class VaultAccountStateBridge {
         return new ApplyOutcome(applied, needsRestart);
     }
 
-    private static String readMappedString(Object obj, String classKey, String fieldKey) {
-        return MappedReflect.getStringOrEmpty(obj, classKey, fieldKey).trim();
-    }
-
-    private static long readMappedLong(Object obj, String classKey, String fieldKey) {
-        return MappedReflect.getLong(obj, classKey, fieldKey);
-    }
 }

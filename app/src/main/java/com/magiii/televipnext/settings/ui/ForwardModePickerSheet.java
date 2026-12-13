@@ -20,6 +20,7 @@ import com.magiii.televipnext.virtuals.actionbar.Theme;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Quick-picker bottom sheet shown before sending whenever "Say where a copy came from"
  * is enabled, allowing per-forward selection among Native Forward, Message Only, and With Source Info.
@@ -50,7 +51,7 @@ public final class ForwardModePickerSheet {
         try {
             boolean light = Theme.isLight();
             UiDesign.Palette p = UiDesign.Palette.of(light);
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
 
             String title = Translator.get(Keys.CopyAttrPickerTitle);

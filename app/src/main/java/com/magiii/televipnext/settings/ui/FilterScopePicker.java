@@ -1,7 +1,6 @@
 package com.magiii.televipnext.settings.ui;
 
 import android.app.Activity;
-import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
@@ -25,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Unified "Apply to" scope selector used by {@link MessageFilterSheet} across Global Settings,
  * in-chat rule management, and direct message-context filtering. Lets every rule target any combination
@@ -105,10 +105,10 @@ final class FilterScopePicker {
         this.summaryTv.setTypeface(mediumTf);
         this.summaryTv.setSingleLine(true);
         this.summaryTv.setEllipsize(TextUtils.TruncateAt.END);
-        this.summaryTv.setMaxWidth(dp(activity, 180));
+        this.summaryTv.setMaxWidth(AndroidHelpers.dp(activity, 180));
 
         LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        titleLp.setMarginEnd(dp(activity, 8));
+        titleLp.setMarginEnd(AndroidHelpers.dp(activity, 8));
         headerRow.addView(titleTv, titleLp);
         headerRow.addView(summaryTv, wrapWrap());
         this.root.addView(headerRow, matchWrap());
@@ -133,13 +133,13 @@ final class FilterScopePicker {
             categoryGroup.addView(chip);
         }
         LinearLayout.LayoutParams catLp = matchWrap();
-        catLp.topMargin = dp(activity, 8);
+        catLp.topMargin = AndroidHelpers.dp(activity, 8);
         this.root.addView(categoryGroup, catLp);
 
         // Row 2: Specific target chat chips + "+ Add chats…" button
         this.chatsChipGroup = new WrapChipGroup(activity, 6f, 6f, rtl);
         LinearLayout.LayoutParams chatsLp = matchWrap();
-        chatsLp.topMargin = dp(activity, 8);
+        chatsLp.topMargin = AndroidHelpers.dp(activity, 8);
         this.root.addView(this.chatsChipGroup, chatsLp);
 
         render();
@@ -185,8 +185,8 @@ final class FilterScopePicker {
         chip.setOrientation(LinearLayout.HORIZONTAL);
         chip.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         chip.setGravity(Gravity.CENTER_VERTICAL);
-        chip.setMinimumHeight(dp(activity, 40));
-        chip.setPaddingRelative(dp(activity, 12), dp(activity, 8), dp(activity, 10), dp(activity, 8));
+        chip.setMinimumHeight(AndroidHelpers.dp(activity, 40));
+        chip.setPaddingRelative(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 10), AndroidHelpers.dp(activity, 8));
 
         int chipBgCol = ContrastGuard.withAlpha(p.accentBlue, p.light ? 24 : 40);
         int chipStrokeCol = ContrastGuard.withAlpha(p.accentBlue, p.light ? 88 : 115);
@@ -194,11 +194,11 @@ final class FilterScopePicker {
         int safeAccentFg = ContrastGuard.ensureContrast(
                 p.tokens.accentText, effBg, ContrastGuard.MIN_TEXT_CONTRAST);
 
-        float radius = dp(activity, 16);
+        float radius = AndroidHelpers.dp(activity, 16);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(radius);
         bg.setColor(chipBgCol);
-        bg.setStroke(dp(activity, 1), chipStrokeCol);
+        bg.setStroke(AndroidHelpers.dp(activity, 1), chipStrokeCol);
         chip.setBackground(bg);
         chip.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
         UiDesign.attachPressScale(chip);
@@ -210,7 +210,7 @@ final class FilterScopePicker {
         labelTv.setTypeface(mediumTf);
         labelTv.setSingleLine(true);
         labelTv.setEllipsize(TextUtils.TruncateAt.END);
-        labelTv.setMaxWidth(dp(activity, 200));
+        labelTv.setMaxWidth(AndroidHelpers.dp(activity, 200));
 
         TextView removeTv = new TextView(activity);
         removeTv.setText("\u00D7");
@@ -218,7 +218,7 @@ final class FilterScopePicker {
         removeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
         removeTv.setTypeface(mediumTf);
         LinearLayout.LayoutParams xLp = wrapWrap();
-        xLp.setMarginStart(dp(activity, 6));
+        xLp.setMarginStart(AndroidHelpers.dp(activity, 6));
 
         chip.addView(labelTv, wrapWrap());
         chip.addView(removeTv, xLp);
@@ -245,14 +245,14 @@ final class FilterScopePicker {
         btn.setGravity(Gravity.CENTER);
         btn.setSingleLine(true);
         btn.setEllipsize(TextUtils.TruncateAt.END);
-        btn.setMinimumHeight(dp(activity, 40));
-        btn.setPadding(dp(activity, 12), dp(activity, 8), dp(activity, 12), dp(activity, 8));
+        btn.setMinimumHeight(AndroidHelpers.dp(activity, 40));
+        btn.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8));
 
-        float radius = dp(activity, 16);
+        float radius = AndroidHelpers.dp(activity, 16);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(radius);
         bg.setColor(bgCol);
-        bg.setStroke(dp(activity, 1), strokeCol);
+        bg.setStroke(AndroidHelpers.dp(activity, 1), strokeCol);
         btn.setBackground(bg);
         btn.setForeground(UiDesign.createPillRippleOverlay(p.ripple, radius));
         UiDesign.attachPressScale(btn);
@@ -338,10 +338,6 @@ final class FilterScopePicker {
         if (s == null) return "";
         String t = s.trim();
         return t.length() > maxLen ? t.substring(0, maxLen - 1) + "\u2026" : t;
-    }
-
-    private static int dp(Context ctx, float dp) {
-        return UiSheetComponents.dp(ctx, dp);
     }
 
     private static LinearLayout.LayoutParams matchWrap() {

@@ -1,7 +1,5 @@
 package com.magiii.televipnext.features.ghost;
 
-import android.os.Handler;
-import android.os.Looper;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -36,6 +34,7 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Hides or spoilers the signed-in user's own phone number across SettingsActivity
  * and ProfileActivity (updateRowsIds / TextDetailCell) without mutating TLRPC$User#phone.
@@ -66,10 +65,6 @@ public class HidePhone {
     private static final String BULLET_SEP = " \u2022 ";
     private static final String EXTRA_RESTORE_CG_HIDE = "tv_restore_cg_hide";
     private static final String EXTRA_FALLBACK_BLUR = "tv_fallback_blur";
-
-    private static final class MainHandlerHolder {
-        static final Handler INSTANCE = new Handler(Looper.getMainLooper());
-    }
 
     private static volatile boolean loaded;
 
@@ -170,7 +165,7 @@ public class HidePhone {
             return;
         }
 
-        MainHandlerHolder.INSTANCE.post(() -> {
+        MainThread.post(() -> {
             List<Object> settingsActivities;
             List<Object> settingsUsers;
             synchronized (SETTINGS_ACTIVITIES) {

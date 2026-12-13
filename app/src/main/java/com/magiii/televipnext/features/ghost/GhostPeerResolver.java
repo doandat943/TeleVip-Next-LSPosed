@@ -39,11 +39,11 @@ public final class GhostPeerResolver {
 
     public static long dialogIdFromInputPeer(Object rawPeer, int account) {
         if (rawPeer == null) return 0L;
-        long channelId = readMappedLong(rawPeer, "TLRPC$InputPeer", "channel_id");
+        long channelId = MappedReflect.getLong(rawPeer, "TLRPC$InputPeer", "channel_id");
         if (channelId > 0L) return -channelId;
-        long chatId = readMappedLong(rawPeer, "TLRPC$InputPeer", "chat_id");
+        long chatId = MappedReflect.getLong(rawPeer, "TLRPC$InputPeer", "chat_id");
         if (chatId > 0L) return -chatId;
-        long userId = readMappedLong(rawPeer, "TLRPC$InputPeer", "user_id");
+        long userId = MappedReflect.getLong(rawPeer, "TLRPC$InputPeer", "user_id");
         if (userId > 0L) return userId;
         if (rawPeer.getClass().getSimpleName().contains("Self")) {
             return resolveSelfUserId(account);
@@ -53,23 +53,23 @@ public final class GhostPeerResolver {
 
     public static long dialogIdFromInputChannel(Object rawChannel) {
         if (rawChannel == null) return 0L;
-        long channelId = readMappedLong(rawChannel, "TLRPC$InputChannel", "channel_id");
+        long channelId = MappedReflect.getLong(rawChannel, "TLRPC$InputChannel", "channel_id");
         return channelId > 0L ? -channelId : 0L;
     }
 
     public static long dialogIdFromInputEncryptedChat(Object rawEncPeer) {
         if (rawEncPeer == null) return 0L;
-        int chatId = readMappedInt(rawEncPeer, "TLRPC$TL_inputEncryptedChat", "chat_id");
+        int chatId = MappedReflect.getInt(rawEncPeer, "TLRPC$TL_inputEncryptedChat", "chat_id");
         return chatId != 0 ? makeEncryptedDialogId(chatId) : 0L;
     }
 
     public static long dialogIdFromPeer(Object rawPeer) {
         if (rawPeer == null) return 0L;
-        long channelId = readMappedLong(rawPeer, "TLRPC$Peer", "channel_id");
+        long channelId = MappedReflect.getLong(rawPeer, "TLRPC$Peer", "channel_id");
         if (channelId > 0L) return -channelId;
-        long chatId = readMappedLong(rawPeer, "TLRPC$Peer", "chat_id");
+        long chatId = MappedReflect.getLong(rawPeer, "TLRPC$Peer", "chat_id");
         if (chatId > 0L) return -chatId;
-        long userId = readMappedLong(rawPeer, "TLRPC$Peer", "user_id");
+        long userId = MappedReflect.getLong(rawPeer, "TLRPC$Peer", "user_id");
         return userId > 0L ? userId : 0L;
     }
 
@@ -120,8 +120,8 @@ public final class GhostPeerResolver {
             MessagesController mc = MessagesController.getInstance(account);
             Object chat = mc != null ? mc.getChat(-dialogId) : null;
             if (chat != null) {
-                boolean broadcast = readMappedBoolean(chat, "TLRPC$Chat", "broadcast");
-                boolean megagroup = readMappedBoolean(chat, "TLRPC$Chat", "megagroup");
+                boolean broadcast = MappedReflect.getBoolean(chat, "TLRPC$Chat", "broadcast");
+                boolean megagroup = MappedReflect.getBoolean(chat, "TLRPC$Chat", "megagroup");
                 return (broadcast && !megagroup)
                         ? GhostPolicy.ChatScope.CHANNEL
                         : GhostPolicy.ChatScope.GROUP;
@@ -133,15 +133,15 @@ public final class GhostPeerResolver {
     public static boolean isInputPeerChannel(Object rawPeer) {
         if (rawPeer == null) return false;
         return ClassLoad.isTlInstance(rawPeer, ClassNames.TL_INPUT_PEER_CHANNEL, "TL_inputPeerChannel")
-                || readMappedLong(rawPeer, "TLRPC$InputPeer", "channel_id") > 0L;
+                || MappedReflect.getLong(rawPeer, "TLRPC$InputPeer", "channel_id") > 0L;
     }
 
     public static Object buildInputChannelFromInputPeer(Object rawPeer) {
         if (rawPeer == null) return null;
         try {
-            long channelId = readMappedLong(rawPeer, "TLRPC$InputPeer", "channel_id");
+            long channelId = MappedReflect.getLong(rawPeer, "TLRPC$InputPeer", "channel_id");
             if (channelId <= 0L) return null;
-            long accessHash = readMappedLong(rawPeer, "TLRPC$InputPeer", "access_hash");
+            long accessHash = MappedReflect.getLong(rawPeer, "TLRPC$InputPeer", "access_hash");
             Object ic = ClassLoad.newTlInstance(ClassNames.TL_INPUT_CHANNEL);
             if (ic == null) return null;
             setMappedLong(ic, "TLRPC$InputChannel", "channel_id", channelId);
@@ -178,22 +178,6 @@ public final class GhostPeerResolver {
             }
         } catch (Throwable ignored) {}
         return 0L;
-    }
-
-    public static Object readMappedObject(Object target, String classKey, String rawFieldName) {
-        return MappedReflect.getObject(target, classKey, rawFieldName);
-    }
-
-    public static int readMappedInt(Object target, String classKey, String rawFieldName) {
-        return MappedReflect.getInt(target, classKey, rawFieldName);
-    }
-
-    public static long readMappedLong(Object target, String classKey, String rawFieldName) {
-        return MappedReflect.getLong(target, classKey, rawFieldName);
-    }
-
-    public static boolean readMappedBoolean(Object target, String classKey, String rawFieldName) {
-        return MappedReflect.getBoolean(target, classKey, rawFieldName);
     }
 
     public static void setMappedObject(Object target, String classKey, String rawFieldName, Object value) {

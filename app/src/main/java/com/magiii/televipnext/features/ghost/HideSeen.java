@@ -2,7 +2,6 @@ package com.magiii.televipnext.features.ghost;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.application.AndroidUtilities;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.virtuals.messenger.DispatchQueue;
 import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
@@ -11,6 +10,7 @@ import com.magiii.televipnext.virtuals.messenger.Utilities;
 import com.magiii.televipnext.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.virtuals.tgnet.TLRPC;
 
+import com.magiii.televipnext.utils.MainThread;
 /**
  * Facade for Hide Seen fake-response synthesis and compatibility helpers.
  * Core routing, policy decisions, peer extraction, and server catch-up now live in
@@ -54,7 +54,7 @@ public class HideSeen {
             if (queue != null) {
                 queue.postRunnable(runnable);
             } else {
-                AndroidUtilities.runOnUIThread(runnable);
+                MainThread.post(runnable);
             }
         } catch (Throwable e) {
             Logger.e(e);

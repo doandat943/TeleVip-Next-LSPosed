@@ -42,6 +42,7 @@ import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
+import com.magiii.televipnext.utils.AndroidHelpers;
 
 /**
  * Self-contained multi-style UI primitives, programmatic icons, segmented tab bar,
@@ -425,7 +426,7 @@ public final class UiDesign {
         labelTv.setText(text);
         labelTv.setTextColor(accentFg);
         labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        labelTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        labelTv.setTypeface(AndroidHelpers.mediumTypeface());
         labelTv.setSingleLine(true);
 
         ImageView chevIv = new ImageView(context);
@@ -467,7 +468,7 @@ public final class UiDesign {
         labelTv.setText(text);
         labelTv.setTextColor(accentFg);
         labelTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        labelTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        labelTv.setTypeface(AndroidHelpers.mediumTypeface());
         labelTv.setSingleLine(true);
         labelTv.setIncludeFontPadding(false);
 
@@ -528,7 +529,7 @@ public final class UiDesign {
             rail.setLayoutDirection(rtl ? LAYOUT_DIRECTION_RTL : LAYOUT_DIRECTION_LTR);
 
             segments = new TextView[options.length];
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             float scaledDensity = ctx.getResources().getDisplayMetrics().scaledDensity;
             int minTextPx = Math.max(1, Math.round(9.5f * scaledDensity));
             int maxTextPx = Math.max(minTextPx + 1, Math.round(13f * scaledDensity));
@@ -846,7 +847,7 @@ public final class UiDesign {
     }
 
     public static int dp(Context ctx, float v) {
-        return Math.round(v * ctx.getResources().getDisplayMetrics().density);
+        return AndroidHelpers.dp(ctx, v);
     }
 
     public interface OnTabSelectedListener {
@@ -889,7 +890,7 @@ public final class UiDesign {
             addView(row, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
             labels = new TextView[titles.length];
-            Typeface medium = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface medium = AndroidHelpers.mediumTypeface();
             int labelHPad = Math.round(6f * density);
             float scaledDensity = ctx.getResources().getDisplayMetrics().scaledDensity;
             int minTextPx = Math.max(1, Math.round(10f * scaledDensity));
@@ -1039,7 +1040,7 @@ public final class UiDesign {
             addView(row, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
             labels = new TextView[titles.length];
-            Typeface medium = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface medium = AndroidHelpers.mediumTypeface();
             int labelHPad = Math.round(6f * density);
             float scaledDensity = ctx.getResources().getDisplayMetrics().scaledDensity;
             int minTextPx = Math.max(1, Math.round(9.5f * scaledDensity));

@@ -15,6 +15,7 @@ import com.magiii.televipnext.language.Translator;
 import com.magiii.televipnext.logging.Logger;
 import com.magiii.televipnext.utils.Utils;
 
+import com.magiii.televipnext.utils.AndroidHelpers;
 /**
  * Settings sheet for Auto-Reply / Out of Office with customizable message, per-user cooldown,
  * bot guard, and excluded chat picker.
@@ -30,7 +31,7 @@ public final class AutoReplySheet {
         if (activity == null || activity.isFinishing()) return;
 
         try {
-            Typeface mediumTf = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+            Typeface mediumTf = AndroidHelpers.mediumTypeface();
             boolean rtl = Translator.isRtl();
             AutoReplyConfig.State state = AutoReplyConfig.load();
 
