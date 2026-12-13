@@ -1,0 +1,354 @@
+package com.magiii.televipnext.telegram.obfuscate.auto.core;
+
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import com.magiii.televipnext.telegram.obfuscate.auto.ui.ChatCellResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiChatResolver;
+
+/**
+ * Resolves obfuscated {@code ChatActivity} hooks, search, scroll, jump-to-date, and theme delegate mappings.
+ */
+public final class ChatActivityResolver {
+
+    private ChatActivityResolver() {}
+
+    public static void resolveChatActivity(
+            MappingContext ctx,
+            DexScanner scanner,
+            String chatActDesc,
+            String msgObjDesc,
+            String baseFragmentDesc) {
+        ctx.addClass(ClassNames.CHAT_ACTIVITY, chatActDesc);
+        String chatCreateView = MappingContext.hasMethodNamed(scanner, chatActDesc, "createView")
+                ? "createView"
+                : scanner.findSingleMethod(chatActDesc, false, "Landroid/view/View;", "Landroid/content/Context;");
+        ctx.addMethod("ChatActivity", "createView", chatCreateView);
+
+        String scrollToMsg = resolveScrollToMessageIdMethod(scanner, chatActDesc);
+        if (scrollToMsg != null) {
+            ctx.addMethod("ChatActivity", "scrollToMessageId", scrollToMsg);
+        }
+
+        String fillMenuName = null;
+        String[] fillMenuParams = null;
+        if (msgObjDesc != null) {
+            String[][] fillMenuVariants = new String[][]{
+                    {msgObjDesc, "Ljava/util/ArrayList;", "Ljava/util/ArrayList;", "Ljava/util/ArrayList;"},
+                    {msgObjDesc, msgObjDesc, "Ljava/util/ArrayList;", "Ljava/util/ArrayList;", "Ljava/util/ArrayList;"},
+                    {msgObjDesc, "Ljava/util/ArrayList;", "Ljava/util/ArrayList;", "Ljava/util/ArrayList;", "Ljava/lang/CharSequence;"},
+                    {msgObjDesc, "Ljava/util/ArrayList;", "Ljava/util/ArrayList;", "Ljava/util/ArrayList;", "Landroid/view/View;"},
+                    {msgObjDesc, "Ljava/util/ArrayList;", "Ljava/util/ArrayList;", "Ljava/util/ArrayList;", "Ljava/util/HashMap;"},
+                    {msgObjDesc, "Ljava/util/ArrayList;", "Ljava/util/ArrayList;", "Ljava/util/ArrayList;", "Ljava/util/ArrayList;", "Ljava/util/ArrayList;", "Ljava/util/ArrayList;"}
+            };
+            for (String[] variant : fillMenuVariants) {
+                fillMenuName = scanner.findSingleMethod(chatActDesc, false, "V", variant);
+                if (fillMenuName != null) {
+                    fillMenuParams = variant;
+                    break;
+                }
+            }
+            if (fillMenuName == null) {
+                DexScanner.MethodInfo bestFillMenu = null;
+                for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length < 4
+                            || !msgObjDesc.equals(m.paramDescs[0]) || m.getInsnsSize() <= 1000) {
+                        continue;
+                    }
+                    int alCount = 0;
+                    for (String p : m.paramDescs) {
+                        if ("Ljava/util/ArrayList;".equals(p)) alCount++;
+                    }
+                    if (alCount >= 3 && (bestFillMenu == null || m.getInsnsSize() > bestFillMenu.getInsnsSize())) {
+                        bestFillMenu = m;
+                    }
+                }
+                if (bestFillMenu != null) {
+                    fillMenuName = bestFillMenu.name;
+                    fillMenuParams = bestFillMenu.paramDescs;
+                }
+            }
+            ctx.addMethod("ChatActivity", "fillMessageMenu", fillMenuName);
+
+            String getMsgTypeName = scanner.findMethodByString(chatActDesc, "attheme", false, "I", msgObjDesc);
+            if (getMsgTypeName != null) {
+                ctx.addMethod("ChatActivity", "getMessageType", getMsgTypeName);
+            }
+            boolean ttlObf = !MappingContext.hasFieldNamed(scanner, DexScanner.javaToDesc(ClassNames.MESSAGE), "ttl");
+            for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+                if (!m.isStatic && !"V".equals(m.returnDesc)) {
+                    boolean nonStdRet = m.returnDesc.startsWith("L")
+                            && !m.returnDesc.startsWith("Ljava/") && !m.returnDesc.startsWith("Landroid/");
+                    if (m.paramDescs.length == 2 && msgObjDesc.equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1])
+                            && ((m.readsFieldNamed("ttl") && m.readsFieldNamed("destroyTime"))
+                                || (ttlObf && m.containsConstInt(0x7FFFFFFF) && nonStdRet))) {
+                        ctx.addMethod("ChatActivity", "sendSecretMessageRead", m.name);
+                    } else if (m.paramDescs.length == 1 && msgObjDesc.equals(m.paramDescs[0])
+                            && m.containsConstInt(0x7FFFFFFF)
+                            && (m.readsFieldNamed("ttl") || (ttlObf && nonStdRet))) {
+                        ctx.addMethod("ChatActivity", "sendSecretMediaDelete", m.name);
+                    }
+                }
+            }
+        }
+
+        DexScanner.MethodInfo bestOpt = null;
+        DexScanner.MethodInfo bestHasNoforwards = null;
+        boolean exactHasNoforwards = MappingContext.hasZeroArgMethodNamed(
+                scanner, chatActDesc, "hasSelectedNoforwardsMessage");
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1 && "I".equals(m.paramDescs[0])) {
+                if (bestOpt == null || m.getInsnsSize() > bestOpt.getInsnsSize()) {
+                    bestOpt = m;
+                }
+            } else if (!exactHasNoforwards && !m.isStatic && "Z".equals(m.returnDesc)
+                    && m.paramDescs.length == 0 && m.readsFieldNamed("noforwards")) {
+                if (bestHasNoforwards == null || m.getInsnsSize() < bestHasNoforwards.getInsnsSize()) {
+                    bestHasNoforwards = m;
+                }
+            }
+        }
+        if (exactHasNoforwards) {
+            ctx.addMethod("ChatActivity", "hasSelectedNoforwardsMessage", "hasSelectedNoforwardsMessage");
+        } else if (bestHasNoforwards != null) {
+            ctx.addMethod("ChatActivity", "hasSelectedNoforwardsMessage", bestHasNoforwards.name);
+        }
+        if (bestOpt != null && bestOpt.getInsnsSize() > 500) {
+            ctx.addMethod("ChatActivity", "processSelectedOption", bestOpt.name);
+        }
+
+        if (msgObjDesc != null) {
+            String probeMethod = fillMenuName != null ? fillMenuName : (bestOpt != null ? bestOpt.name : null);
+            String[] probeParams = fillMenuName != null
+                    ? fillMenuParams
+                    : (bestOpt != null ? new String[]{"I"} : null);
+            if (probeMethod != null && probeParams != null) {
+                Map<String, Integer> moReads = new HashMap<>();
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        chatActDesc, probeMethod, probeParams, chatActDesc)) {
+                    if (msgObjDesc.equals(rf.typeDesc)) {
+                        Integer c = moReads.get(rf.name);
+                        moReads.put(rf.name, c == null ? 1 : c + 1);
+                    }
+                }
+                String bestSelectedObj = null;
+                int bestReads = 0;
+                for (Map.Entry<String, Integer> e : moReads.entrySet()) {
+                    if (e.getValue() > bestReads) {
+                        bestReads = e.getValue();
+                        bestSelectedObj = e.getKey();
+                    }
+                }
+                if (bestSelectedObj != null) {
+                    ctx.addField("ChatActivity", "selectedObject", bestSelectedObj);
+                }
+            }
+        }
+
+        UiChatResolver.resolveChatPinnedMessageView(ctx, scanner, chatActDesc);
+        UiChatResolver.resolveChatForwardPanelTargets(ctx, scanner, chatActDesc);
+        UiChatResolver.resolveChatPullUpTargets(ctx, scanner, chatActDesc, baseFragmentDesc);
+        ChatCellResolver.resolveChatActivityFeedAdapter(ctx, scanner, chatActDesc);
+        resolveChatActivityThemeDelegate(ctx, scanner, chatActDesc);
+        resolveChatActivitySearchMethods(ctx, scanner, chatActDesc);
+    }
+
+    public static void resolveChatActivitySearchMethods(
+            MappingContext ctx,
+            DexScanner scanner,
+            String chatActDesc) {
+        String userDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$User");
+        String chatDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$Chat");
+
+        String openUserM = MappingContext.hasMethodNamed(scanner, chatActDesc, "openSearchWithUser")
+                ? "openSearchWithUser"
+                : scanner.findSingleMethod(chatActDesc, false, "V", userDesc);
+        ctx.addMethod("ChatActivity", "openSearchWithUser", openUserM);
+
+        String openChatM = MappingContext.hasMethodNamed(scanner, chatActDesc, "openSearchWithChat")
+                ? "openSearchWithChat"
+                : scanner.findSingleMethod(chatActDesc, false, "V", chatDesc);
+        ctx.addMethod("ChatActivity", "openSearchWithChat", openChatM);
+    }
+
+    public static void resolveChatActivityThemeDelegate(
+            MappingContext ctx,
+            DexScanner scanner,
+            String chatActDesc) {
+        Map<String, List<String>> candidateFields = new LinkedHashMap<>();
+        for (DexScanner.FieldInfo f : scanner.getFields(chatActDesc)) {
+            if (f.isStatic || f.typeDesc == null || !f.typeDesc.startsWith("L")) continue;
+            if (f.typeDesc.startsWith("Ljava/") || f.typeDesc.startsWith("Landroid/")
+                    || f.typeDesc.startsWith("Lorg/telegram/tgnet/")) {
+                continue;
+            }
+            candidateFields.computeIfAbsent(f.typeDesc, k -> new ArrayList<>()).add(f.name);
+        }
+
+        String tdDesc = null;
+        String thisFld = null;
+        String curWpFld = null;
+        String wpFld = null;
+        String getDrawableM = null;
+        String setBgM = null;
+        String loadWpM = null;
+        String themeFldType = null;
+
+        for (String cand : candidateFields.keySet()) {
+            String fThis = scanner.findSingleField(cand, false, chatActDesc);
+            String fCurWp = scanner.findSingleField(cand, false, "Landroid/graphics/drawable/Drawable;");
+            String fWp = scanner.findSingleField(cand, false, "Lorg/telegram/tgnet/TLRPC$WallPaper;");
+            if (fThis == null || fCurWp == null || fWp == null) continue;
+
+            String mGet = MappingContext.hasZeroArgMethodNamed(scanner, cand, "getWallpaperDrawable")
+                    ? "getWallpaperDrawable"
+                    : scanner.findSingleMethod(cand, false, "Landroid/graphics/drawable/Drawable;");
+            String mSet = scanner.findSingleMethod(cand, false, "V", "Landroid/graphics/drawable/Drawable;");
+            if (mGet == null || mSet == null) continue;
+
+            DexScanner.MethodInfo loadM = null;
+            int loadCount = 0;
+            for (DexScanner.MethodInfo m : scanner.getMethods(cand)) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 3
+                        && "Lorg/telegram/tgnet/TLRPC$WallPaper;".equals(m.paramDescs[1])
+                        && "Z".equals(m.paramDescs[2])) {
+                    loadM = m;
+                    loadCount++;
+                }
+            }
+            if (loadCount != 1 || loadM == null) continue;
+
+            tdDesc = cand;
+            thisFld = fThis;
+            curWpFld = fCurWp;
+            wpFld = fWp;
+            getDrawableM = mGet;
+            setBgM = mSet;
+            loadWpM = loadM.name;
+            themeFldType = loadM.paramDescs[0];
+            break;
+        }
+
+        if (tdDesc == null) return;
+
+        ctx.addClass(ClassNames.CHAT_ACTIVITY_THEME_DELEGATE, tdDesc);
+        ctx.addField("ChatActivity$ThemeDelegate", "this$0", thisFld);
+        ctx.addField("ChatActivity$ThemeDelegate", "currentWallpaper", curWpFld);
+        ctx.addField("ChatActivity$ThemeDelegate", "wallpaper", wpFld);
+        ctx.addMethod("ChatActivity$ThemeDelegate", "getWallpaperDrawable", getDrawableM);
+        ctx.addMethod("ChatActivity$ThemeDelegate", "setBackgroundDrawable", setBgM);
+        ctx.addMethod("ChatActivity$ThemeDelegate", "loadWallpaper", loadWpM);
+
+        if (themeFldType != null && themeFldType.startsWith("L")) {
+            String curThemeFld = scanner.findSingleField(tdDesc, false, themeFldType);
+            if (curThemeFld != null) {
+                ctx.addField("ChatActivity$ThemeDelegate", "currentTheme", curThemeFld);
+            }
+        }
+
+        String themeDesc = DexScanner.javaToDesc(ClassNames.THEME);
+        String cachedWpM = ctx.methodMap.get("Theme#getCachedWallpaper");
+        String reloadM = null;
+        if (MappingContext.hasZeroArgMethodNamed(scanner, tdDesc, "reloadWallpaper")) {
+            reloadM = "reloadWallpaper";
+        } else {
+            for (DexScanner.MethodInfo m : scanner.getMethods(tdDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+                boolean callsSetBg = false;
+                boolean callsCachedWp = false;
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(tdDesc, m.name, m.paramDescs, null)) {
+                    if (tdDesc.equals(ref.ownerDesc) && setBgM.equals(ref.name)
+                            && ref.paramDescs.length == 1
+                            && "Landroid/graphics/drawable/Drawable;".equals(ref.paramDescs[0])) {
+                        callsSetBg = true;
+                    } else if (themeDesc.equals(ref.ownerDesc)
+                            && ((cachedWpM != null && cachedWpM.equals(ref.name))
+                                    || ("Landroid/graphics/drawable/Drawable;".equals(ref.returnDesc)
+                                            && ref.paramDescs.length == 0))) {
+                        callsCachedWp = true;
+                    }
+                }
+                if (callsSetBg && callsCachedWp) {
+                    reloadM = m.name;
+                    break;
+                }
+            }
+        }
+        if (reloadM != null) {
+            ctx.addMethod("ChatActivity$ThemeDelegate", "reloadWallpaper", reloadM);
+        }
+
+        List<String> caFields = candidateFields.get(tdDesc);
+        if (caFields != null && !caFields.isEmpty()) {
+            String chosenField = null;
+            if (caFields.contains("themeDelegate")) {
+                chosenField = "themeDelegate";
+            } else if (caFields.size() == 1) {
+                chosenField = caFields.get(0);
+            } else {
+                Set<String> readInSetBg = new HashSet<>();
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        tdDesc, setBgM, new String[]{"Landroid/graphics/drawable/Drawable;"}, chatActDesc)) {
+                    readInSetBg.add(rf.name);
+                }
+                for (String fName : caFields) {
+                    if (!readInSetBg.contains(fName)) {
+                        chosenField = fName;
+                        break;
+                    }
+                }
+            }
+            if (chosenField != null) {
+                ctx.addField("ChatActivity", "themeDelegate", chosenField);
+            }
+        }
+    }
+
+    public static String resolveScrollToMessageIdMethod(DexScanner scanner, String chatActDesc) {
+        if (MappingContext.hasMethodNamed(scanner, chatActDesc, "scrollToMessageId")) {
+            return "scrollToMessageId";
+        }
+        String sixArg = scanner.findSingleMethod(chatActDesc, false, "V", "I", "I", "Z", "I", "Z", "I");
+        if (sixArg != null) return sixArg;
+
+        String reorderedSixArg = scanner.findSingleMethod(chatActDesc, false, "V", "I", "I", "I", "I", "Z", "Z");
+        return reorderedSixArg;
+    }
+
+    public static String resolveJumpToDateMethod(DexScanner scanner, String chatActDesc, String msgCtrlDesc) {
+        if (MappingContext.hasMethodNamed(scanner, chatActDesc, "jumpToDate")) {
+            return "jumpToDate";
+        }
+        String match = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc)
+                    || m.paramDescs.length != 1 || !"I".equals(m.paramDescs[0])) {
+                continue;
+            }
+            boolean callsLoadMessages = false;
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    chatActDesc, m.name, m.paramDescs, msgCtrlDesc)) {
+                if ("V".equals(ref.returnDesc) && ref.paramDescs.length >= 10) {
+                    callsLoadMessages = true;
+                    break;
+                }
+            }
+            if (callsLoadMessages) {
+                if (match != null && !match.equals(m.name)) {
+                    return null;
+                }
+                match = m.name;
+            }
+        }
+        return match;
+    }
+
+}

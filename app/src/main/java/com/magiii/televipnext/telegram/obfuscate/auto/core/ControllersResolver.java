@@ -7,7 +7,9 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetCoreResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetConstructorResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetStorageResolver;
@@ -57,7 +59,7 @@ public final class ControllersResolver {
         String tlObjectDescEarly = TgnetCoreResolver.extractConnectionsManagerTypes(ctx, scanner);
         if (tgnetObfuscated) {
             TgnetCoreResolver.resolveObfuscatedTgnetBase(ctx, scanner, msgObjDesc, chatActDesc);
-            PrivacyAndSystemResolver.resolveObfuscatedNoForwardsMethods(ctx, scanner, msgObjDesc, chatActDesc);
+            NoForwardsResolver.resolveObfuscatedNoForwardsMethods(ctx, scanner, msgObjDesc, chatActDesc);
         }
         String tlObjectDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
         if (tlObjectDescEarly != null && DexScanner.javaToDesc(ClassNames.TL_OBJECT).equals(tlObjectDesc)) {
@@ -90,11 +92,11 @@ public final class ControllersResolver {
             resolveFileLoader(ctx, scanner, baseControllerDesc, tlMessageDesc, tlObjectDesc);
 
             MediaResolver.resolveSendMessagesHelper(ctx, scanner, baseControllerDesc);
-            PrivacyAndSystemResolver.resolveVoIPHelper(ctx, scanner);
+            SystemHooksResolver.resolveVoIPHelper(ctx, scanner);
 
             resolveNotificationsController(ctx, scanner, baseControllerDesc);
             resolveDownloadController(ctx, scanner, baseControllerDesc, msgObjDesc, tlMessageDesc);
-            PrivacyAndSystemResolver.resolveTranslateController(
+            TranslateResolver.resolveTranslateController(
                     ctx, scanner, baseControllerDesc, msgObjDesc, userConfigDesc);
         }
 
@@ -135,7 +137,7 @@ public final class ControllersResolver {
         }
         String getInstName = scanner.findSingleMethod(userConfigDesc, true, userConfigDesc, "I");
         ctx.addMethod("UserConfig", "getInstance", getInstName);
-        String selectedAccField = PrivacyAndSystemResolver.resolveSelectedAccountField(
+        String selectedAccField = resolveSelectedAccountField(
                 scanner, userConfigDesc, getInstName);
         ctx.addField("UserConfig", "selectedAccount", selectedAccField);
         if (tgnetObfuscated && tlObjectDesc != null) {
@@ -211,7 +213,7 @@ public final class ControllersResolver {
                 MappingContext.hasMethodNamed(scanner, msgStorageDesc, "getDatabase")
                         ? "getDatabase"
                         : scanner.findSingleMethod(msgStorageDesc, false, "Lorg/telegram/SQLite/SQLiteDatabase;"));
-        String dbField = StorageAndQueueResolver.resolveMessagesStorageDatabaseField(scanner, msgStorageDesc);
+        String dbField = MessagesStorageResolver.resolveMessagesStorageDatabaseField(scanner, msgStorageDesc);
         if (dbField != null) {
             ctx.addField("MessagesStorage", "database", dbField);
         }
@@ -224,7 +226,7 @@ public final class ControllersResolver {
         if (markMaxId != null) {
             ctx.addMethod("MessagesStorage", "markMessagesAsDeletedMaxId", markMaxId);
         }
-        StorageAndQueueResolver.resolveMessagesStorageSecretMediaCleanup(ctx, scanner, msgStorageDesc);
+        MessagesStorageResolver.resolveMessagesStorageSecretMediaCleanup(ctx, scanner, msgStorageDesc);
 
         String tlMsgsDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_MESSAGES);
         if (!MappingContext.hasClass(scanner, tlMsgsDesc) && tlObjectDesc != null) {
@@ -311,7 +313,7 @@ public final class ControllersResolver {
                 }
             }
         }
-        StorageAndQueueResolver.resolveDispatchQueueAndStorageQueue(ctx, scanner, msgStorageDesc);
+        MessagesStorageResolver.resolveDispatchQueueAndStorageQueue(ctx, scanner, msgStorageDesc);
         return msgStorageDesc;
     }
 
@@ -376,7 +378,7 @@ public final class ControllersResolver {
 
         String isChatNoForwardsM = scanner.findSingleMethod(msgCtrlDesc, false, "Z", tlChatDesc);
         if (isChatNoForwardsM == null) {
-            isChatNoForwardsM = PrivacyAndSystemResolver.resolveIsChatNoForwards(
+            isChatNoForwardsM = NoForwardsResolver.resolveIsChatNoForwards(
                     ctx, scanner, msgCtrlDesc, tlChatDesc);
         }
         ctx.addMethod("MessagesController", "isChatNoForwards", isChatNoForwardsM);
@@ -441,7 +443,7 @@ public final class ControllersResolver {
                     ctx.addMethod("MessagesController", "getUserFull", getUserFullM);
                 }
             }
-            isUserNoForwardsM = PrivacyAndSystemResolver.resolveIsUserNoForwards(
+            isUserNoForwardsM = NoForwardsResolver.resolveIsUserNoForwards(
                     ctx, scanner, msgCtrlDesc, userFullDesc);
             if (isUserNoForwardsM != null) {
                 ctx.addMethod("MessagesController", "isUserNoForwards", isUserNoForwardsM);
@@ -452,7 +454,7 @@ public final class ControllersResolver {
         TgnetCoreResolver.resolveGroupAdminMetadata(
                 ctx, scanner, msgCtrlDesc, chatActDesc, ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT));
 
-        String isPeerNoForwardsM = PrivacyAndSystemResolver.resolveIsPeerNoForwards(
+        String isPeerNoForwardsM = NoForwardsResolver.resolveIsPeerNoForwards(
                 scanner, msgCtrlDesc, isChatNoForwardsM, isUserNoForwardsM, getUserFullM);
         if (isPeerNoForwardsM != null) {
             ctx.addMethod("MessagesController", "isPeerNoForwards", isPeerNoForwardsM);
@@ -600,7 +602,7 @@ public final class ControllersResolver {
         TgnetStorageResolver.resolveDialogMessageField(ctx, scanner, msgCtrlDesc, deleteMeth);
         TgnetStorageResolver.resolveMessagesControllerExtras(ctx, scanner, msgCtrlDesc);
         TgnetStorageResolver.resolvePinnedDialogsMappings(ctx, scanner, msgCtrlDesc, msgStorageDesc);
-        PrivacyAndSystemResolver.resolveBlockedPeersField(ctx, scanner, msgCtrlDesc);
+        resolveBlockedPeersField(ctx, scanner, msgCtrlDesc);
 
         if (tlObjectDesc != null) {
             String getUserOrChat = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "getUserOrChat")
@@ -611,7 +613,7 @@ public final class ControllersResolver {
             }
         }
         if (chatActDesc != null) {
-            String jumpToDate = PrivacyAndSystemResolver.resolveJumpToDateMethod(scanner, chatActDesc, msgCtrlDesc);
+            String jumpToDate = ChatActivityResolver.resolveJumpToDateMethod(scanner, chatActDesc, msgCtrlDesc);
             if (jumpToDate != null) {
                 ctx.addMethod("ChatActivity", "jumpToDate", jumpToDate);
             }
@@ -946,4 +948,113 @@ public final class ControllersResolver {
         }
         return matchCount == 1 ? matched : null;
     }
+
+    private static void resolveBlockedPeersField(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
+        if (msgCtrlDesc == null) return;
+        if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "blockePeers")) {
+            ctx.addField("MessagesController", "blockePeers", "blockePeers");
+            return;
+        }
+        final String LSIA = "Lorg/telegram/messenger/support/LongSparseIntArray;";
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1 || !"J".equals(m.paramDescs[0])) {
+                continue;
+            }
+            List<DexScanner.FieldInfo> reads = scanner.getReadInstanceFieldsInMethod(
+                    msgCtrlDesc, m.name, m.paramDescs, msgCtrlDesc);
+            String lsiaField = null;
+            int lsiaCount = 0;
+            for (DexScanner.FieldInfo rf : reads) {
+                if (LSIA.equals(rf.typeDesc)) {
+                    if (!rf.name.equals(lsiaField)) {
+                        lsiaField = rf.name;
+                        lsiaCount++;
+                    }
+                }
+            }
+            if (lsiaCount != 1 || lsiaField == null) continue;
+            List<DexScanner.MethodRef> blockCalls = scanner.getCalledMethodsInMethod(
+                    msgCtrlDesc, m.name, m.paramDescs, "Lorg/telegram/tgnet/TLRPC$TL_contacts_block;");
+            if (!blockCalls.isEmpty()) {
+                ctx.addField("MessagesController", "blockePeers", lsiaField);
+                return;
+            }
+        }
+    }
+
+
+    private static String resolveSelectedAccountField(
+            DexScanner scanner, String userConfigDesc, String getInstName) {
+        if (scanner == null || userConfigDesc == null) return null;
+
+        for (DexScanner.FieldInfo f : scanner.getFields(userConfigDesc)) {
+            if (f.isStatic && "I".equals(f.typeDesc) && "selectedAccount".equals(f.name)) {
+                return f.name;
+            }
+        }
+
+        for (DexScanner.MethodInfo m : scanner.getMethods(userConfigDesc)) {
+            if (m.codeOff != 0 && m.usesString("selectedAccount")) {
+                for (DexScanner.FieldInfo wf : scanner.getWrittenStaticFieldsInMethod(
+                        userConfigDesc, m.name, m.paramDescs, userConfigDesc)) {
+                    if ("I".equals(wf.typeDesc)) {
+                        return wf.name;
+                    }
+                }
+            }
+        }
+
+        String single = scanner.findSingleField(userConfigDesc, true, "I");
+        if (single != null) {
+            return single;
+        }
+
+        Set<String> excludedMaxFields = new HashSet<>();
+        String firstInstRead = null;
+        if (getInstName != null) {
+            for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                    userConfigDesc, getInstName, new String[]{"I"}, userConfigDesc)) {
+                if ("I".equals(rf.typeDesc)) {
+                    excludedMaxFields.add(rf.name);
+                    if (firstInstRead == null) {
+                        firstInstRead = rf.name;
+                    }
+                }
+            }
+        }
+
+        String launchActDesc = DexScanner.javaToDesc(ClassNames.LAUNCH_ACTIVITY);
+        for (DexScanner.MethodInfo m : scanner.getMethods(launchActDesc)) {
+            if (m.codeOff == 0) continue;
+            for (DexScanner.FieldInfo wf : scanner.getWrittenStaticFieldsInMethod(
+                    launchActDesc, m.name, m.paramDescs, userConfigDesc)) {
+                if ("I".equals(wf.typeDesc) && !excludedMaxFields.contains(wf.name)) {
+                    return wf.name;
+                }
+            }
+        }
+
+        for (DexScanner.MethodInfo m : scanner.getMethods(userConfigDesc)) {
+            if (!m.isStatic || !"I".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+            String candidate = null;
+            boolean valid = true;
+            for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                    userConfigDesc, m.name, new String[0], userConfigDesc)) {
+                if ("I".equals(rf.typeDesc) && !excludedMaxFields.contains(rf.name)) {
+                    if (candidate == null) {
+                        candidate = rf.name;
+                    } else if (!candidate.equals(rf.name)) {
+                        valid = false;
+                        break;
+                    }
+                }
+            }
+            if (valid && candidate != null) {
+                return candidate;
+            }
+        }
+
+        return firstInstRead;
+    }
+
 }

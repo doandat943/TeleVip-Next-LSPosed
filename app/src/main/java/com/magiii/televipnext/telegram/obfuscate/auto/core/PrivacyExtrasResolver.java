@@ -1,0 +1,729 @@
+package com.magiii.televipnext.telegram.obfuscate.auto.core;
+
+import com.magiii.televipnext.core.classes.ClassNames;
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Resolves {@code SecretChatHelper}, {@code SharedConfig} privacy/UX hooks, {@code NotificationsController}, {@code MediaController}, {@code ChatMessageCell}, and {@code PhotoViewer} extras.
+ */
+public final class PrivacyExtrasResolver {
+
+    private PrivacyExtrasResolver() {}
+
+    public static void resolvePrivacyExtras(
+            MappingContext ctx,
+            DexScanner scanner,
+            String baseControllerDesc,
+            String baseFragmentDesc,
+            String sharedConfigDesc,
+            String notifCtrlDesc,
+            String mediaCtrlDesc,
+            String msgObjDesc,
+            String photoViewerDesc,
+            String chatCellDesc) {
+
+        // 1. SecretChatHelper (unobfuscated or BaseController subclass with processUpdateEncryption(*TL_updateEncryption, *ConcurrentHashMap))
+        String screenshotActDesc = ctx.resolvedDescOrRaw(ClassNames.TL_DECRYPTED_MESSAGE_ACTION_SCREENSHOT_MESSAGES);
+        String encChatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_ENCRYPTED_CHAT);
+        String schDesc = MappingContext.hasClass(scanner, "Lorg/telegram/messenger/SecretChatHelper;")
+                ? "Lorg/telegram/messenger/SecretChatHelper;" : null;
+        final String[] schProcEnc = new String[1];
+        if (schDesc == null) {
+            schDesc = scanner.findClassByPredicate(null, baseControllerDesc, (desc, fs, ms) -> {
+                for (DexScanner.MethodInfo m : ms) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
+                            && m.paramDescs[1].endsWith("/ConcurrentHashMap;")
+                            && m.paramDescs[0].contains("TL_updateEncryption")
+                            && m.getInsnsSize() >= 80) {
+                        schProcEnc[0] = m.name;
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
+        if (schDesc == null) {
+            // Fallback when TL_updateEncryption itself is obfuscated
+            schDesc = scanner.findClassByPredicate(null, baseControllerDesc, (desc, fs, ms) -> {
+                for (DexScanner.MethodInfo m : ms) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
+                            && m.paramDescs[1].endsWith("/ConcurrentHashMap;")
+                            && m.getInsnsSize() >= 100) {
+                        for (DexScanner.MethodInfo m2 : ms) {
+                            if (!m2.isStatic && "V".equals(m2.returnDesc) && m2.paramDescs.length == 3
+                                    && "Ljava/util/ArrayList;".equals(m2.paramDescs[1])
+                                    && (encChatDesc == null || encChatDesc.equals(m2.paramDescs[0]))) {
+                                schProcEnc[0] = m.name;
+                                return true;
+                            }
+                        }
+                    }
+                }
+                return false;
+            });
+        }
+        if (schDesc != null) {
+            ctx.addClass(ClassNames.SECRET_CHAT_HELPER, schDesc);
+            String sendScreen = MappingContext.hasMethodNamed(scanner, schDesc, "sendScreenshotMessage")
+                    ? "sendScreenshotMessage" : null;
+            if (sendScreen == null && screenshotActDesc != null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(schDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 3
+                            && "Ljava/util/ArrayList;".equals(m.paramDescs[1])) {
+                        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                                schDesc, m.name, m.paramDescs, screenshotActDesc)) {
+                            if ("<init>".equals(mr.name)) {
+                                sendScreen = m.name;
+                                break;
+                            }
+                        }
+                        if (sendScreen != null) break;
+                    }
+                }
+            }
+            if (sendScreen != null) {
+                ctx.addMethod("SecretChatHelper", "sendScreenshotMessage", sendScreen);
+            }
+
+            // performSendEncryptedRequest(DecryptedMessage, Message, EncryptedChat, InputEncryptedFile, String, MessageObject) -> V
+            String perfSend = MappingContext.hasMethodNamed(scanner, schDesc, "performSendEncryptedRequest")
+                    ? "performSendEncryptedRequest" : null;
+            if (perfSend == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(schDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 6
+                            && "Ljava/lang/String;".equals(m.paramDescs[4])
+                            && (encChatDesc == null || encChatDesc.equals(m.paramDescs[2]))) {
+                        perfSend = m.name;
+                        break;
+                    }
+                }
+            }
+            if (perfSend != null) {
+                ctx.addMethod("SecretChatHelper", "performSendEncryptedRequest", perfSend);
+            }
+
+            String procEnc = schProcEnc[0];
+            if (procEnc == null && MappingContext.hasMethodNamed(scanner, schDesc, "processUpdateEncryption")) {
+                procEnc = "processUpdateEncryption";
+            }
+            if (procEnc == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(schDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
+                            && m.paramDescs[1].endsWith("/ConcurrentHashMap;")
+                            && m.getInsnsSize() >= 80) {
+                        procEnc = m.name;
+                        break;
+                    }
+                }
+            }
+            if (procEnc != null) {
+                ctx.addMethod("SecretChatHelper", "processUpdateEncryption", procEnc);
+            }
+        }
+
+        // 2. SharedConfig extras (getChatSwipeAction, appLocked, passcodeHash, saveConfig)
+        if (sharedConfigDesc != null) {
+            DexScanner.MethodInfo loadConfigM = null;
+            DexScanner.MethodInfo saveConfigM = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(sharedConfigDesc)) {
+                if (!m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
+                if (m.usesString("appLocked") && m.usesString("autoLockIn")) {
+                    if (m.usesString("ChatSwipeAction")) {
+                        loadConfigM = m;
+                    } else if (saveConfigM == null || m.getInsnsSize() > saveConfigM.getInsnsSize()) {
+                        saveConfigM = m;
+                    }
+                }
+            }
+
+            String chatSwipeField = null;
+            if (loadConfigM != null) {
+                DexScanner.FieldInfo appLockedF = scanner.findStaticFieldWrittenAfterString(
+                        sharedConfigDesc, loadConfigM.name, loadConfigM.paramDescs,
+                        "appLocked", sharedConfigDesc, "Z", 24);
+                if (appLockedF != null) {
+                    ctx.addField("SharedConfig", "appLocked", appLockedF.name);
+                }
+                DexScanner.FieldInfo swipeF = scanner.findStaticFieldWrittenAfterString(
+                        sharedConfigDesc, loadConfigM.name, loadConfigM.paramDescs,
+                        "ChatSwipeAction", sharedConfigDesc, "I", 24);
+                if (swipeF != null) {
+                    chatSwipeField = swipeF.name;
+                }
+            }
+
+            if (saveConfigM != null) {
+                ctx.addMethod("SharedConfig", "saveConfig", saveConfigM.name);
+                // First static String field read in saveConfig() is always passcodeHash
+                for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                        sharedConfigDesc, saveConfigM.name, saveConfigM.paramDescs, sharedConfigDesc)) {
+                    if ("Ljava/lang/String;".equals(rf.typeDesc)) {
+                        ctx.addField("SharedConfig", "passcodeHash", rf.name);
+                        break;
+                    }
+                }
+            } else if (MappingContext.hasMethodNamed(scanner, sharedConfigDesc, "saveConfig")) {
+                ctx.addMethod("SharedConfig", "saveConfig", "saveConfig");
+            }
+
+            if (MappingContext.hasMethodNamed(scanner, sharedConfigDesc, "getChatSwipeAction")) {
+                ctx.addMethod("SharedConfig", "getChatSwipeAction", "getChatSwipeAction");
+            } else if (chatSwipeField != null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(sharedConfigDesc)) {
+                    if (m.isStatic && "I".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && "I".equals(m.paramDescs[0]) && m.getInsnsSize() <= 80) {
+                        boolean readsSwipe = false;
+                        for (DexScanner.FieldInfo rf : scanner.getReadStaticFieldsInMethod(
+                                sharedConfigDesc, m.name, m.paramDescs, sharedConfigDesc)) {
+                            if (chatSwipeField.equals(rf.name)) {
+                                readsSwipe = true;
+                                break;
+                            }
+                        }
+                        if (readsSwipe) {
+                            ctx.addMethod("SharedConfig", "getChatSwipeAction", m.name);
+                            break;
+                        }
+                    }
+                }
+            }
+            if (MappingContext.hasFieldNamed(scanner, sharedConfigDesc, "appLocked")) {
+                ctx.addField("SharedConfig", "appLocked", "appLocked");
+            }
+            if (MappingContext.hasFieldNamed(scanner, sharedConfigDesc, "passcodeHash")) {
+                ctx.addField("SharedConfig", "passcodeHash", "passcodeHash");
+            }
+        }
+
+        // 3. NotificationsController#playInChatSound
+        if (notifCtrlDesc != null) {
+            String playSound = MappingContext.hasMethodNamed(scanner, notifCtrlDesc, "playInChatSound")
+                    ? "playInChatSound" : null;
+            if (playSound == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(notifCtrlDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0
+                            && m.getInsnsSize() >= 45 && m.getInsnsSize() <= 110) {
+                        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                                notifCtrlDesc, m.name, m.paramDescs, "Landroid/media/AudioManager;")) {
+                            if ("getRingerMode".equals(mr.name)) {
+                                playSound = m.name;
+                                break;
+                            }
+                        }
+                        if (playSound != null) break;
+                    }
+                }
+            }
+            if (playSound != null) {
+                ctx.addMethod("NotificationsController", "playInChatSound", playSound);
+            }
+        }
+
+        // 4. MediaController playback controls (playNextMessageWithoutOrder, playNextMessage, playMessage)
+        if (mediaCtrlDesc != null && msgObjDesc != null) {
+            String playNextWO = MappingContext.hasMethodNamed(scanner, mediaCtrlDesc, "playNextMessageWithoutOrder")
+                    ? "playNextMessageWithoutOrder" : null;
+            String playMsg = MappingContext.hasMethodNamed(scanner, mediaCtrlDesc, "playMessage")
+                    ? "playMessage" : null;
+            if (playNextWO == null || playMsg == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(mediaCtrlDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && "Z".equals(m.paramDescs[0]) && m.getInsnsSize() >= 180) {
+                        String calledPlayMsg = null;
+                        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                                mediaCtrlDesc, m.name, m.paramDescs, mediaCtrlDesc)) {
+                            if (mr.paramDescs.length == 1 && msgObjDesc.equals(mr.paramDescs[0])
+                                    && "Z".equals(mr.returnDesc)) {
+                                calledPlayMsg = mr.name;
+                                break;
+                            }
+                        }
+                        if (calledPlayMsg != null) {
+                            if (playNextWO == null) playNextWO = m.name;
+                            if (playMsg == null) playMsg = calledPlayMsg;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (playMsg != null) {
+                ctx.addMethod("MediaController", "playMessage", playMsg);
+            }
+            if (playNextWO != null) {
+                ctx.addMethod("MediaController", "playNextMessageWithoutOrder", playNextWO);
+            }
+            if (MappingContext.hasMethodNamed(scanner, mediaCtrlDesc, "playNextMessage")) {
+                ctx.addMethod("MediaController", "playNextMessage", "playNextMessage");
+            }
+            String playingField = MappingContext.hasFieldNamed(scanner, mediaCtrlDesc, "playingMessageObject")
+                    ? "playingMessageObject" : null;
+            if (playingField == null && playNextWO != null) {
+                Map<String, Integer> moReads = new HashMap<>();
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        mediaCtrlDesc, playNextWO, new String[]{"Z"}, mediaCtrlDesc)) {
+                    if (msgObjDesc.equals(rf.typeDesc)) {
+                        moReads.put(rf.name, moReads.getOrDefault(rf.name, 0) + 1);
+                    }
+                }
+                int bestReads = 0;
+                for (Map.Entry<String, Integer> e : moReads.entrySet()) {
+                    if (e.getValue() > bestReads) {
+                        bestReads = e.getValue();
+                        playingField = e.getKey();
+                    }
+                }
+            }
+            if (playingField != null) {
+                ctx.addField("MediaController", "playingMessageObject", playingField);
+            }
+        }
+
+        // 5. ChatMessageCell#checkNeedDrawShareButton, drawReactionsLayout & hasReactionsToDraw
+        if (chatCellDesc != null) {
+            String shareM = MappingContext.hasMethodNamed(scanner, chatCellDesc, "checkNeedDrawShareButton")
+                    ? "checkNeedDrawShareButton" : null;
+            if (shareM == null && msgObjDesc != null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(chatCellDesc)) {
+                    if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && msgObjDesc.equals(m.paramDescs[0])
+                            && m.getInsnsSize() >= 55 && m.getInsnsSize() <= 130) {
+                        int msgObjBoolCalls = 0;
+                        boolean callsConnMgr = false;
+                        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                                chatCellDesc, m.name, m.paramDescs, null)) {
+                            if (msgObjDesc.equals(mr.ownerDesc) && "Z".equals(mr.returnDesc)) {
+                                msgObjBoolCalls++;
+                            } else if (mr.ownerDesc.contains("ConnectionsManager")) {
+                                callsConnMgr = true;
+                            }
+                        }
+                        if (msgObjBoolCalls >= 3 && !callsConnMgr) {
+                            shareM = m.name;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (shareM != null) {
+                ctx.addMethod("ChatMessageCell", "checkNeedDrawShareButton", shareM);
+            }
+
+            String drawReactM = MappingContext.hasMethodNamed(scanner, chatCellDesc, "drawReactionsLayout")
+                    ? "drawReactionsLayout" : null;
+            if (drawReactM == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(chatCellDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 3
+                            && "Landroid/graphics/Canvas;".equals(m.paramDescs[0])
+                            && "F".equals(m.paramDescs[1])
+                            && "Ljava/lang/Integer;".equals(m.paramDescs[2])) {
+                        drawReactM = m.name;
+                        break;
+                    }
+                }
+            }
+            if (drawReactM != null) {
+                ctx.addMethod("ChatMessageCell", "drawReactionsLayout", drawReactM);
+            }
+            if (MappingContext.hasMethodNamed(scanner, chatCellDesc, "hasReactionsToDraw")) {
+                ctx.addMethod("ChatMessageCell", "hasReactionsToDraw", "hasReactionsToDraw");
+            }
+        }
+
+        // 6. PhotoViewer video seek, videoPlayer & mute (seekVideoOrWebTo is the shorter (J)->V method: ~20-50 insns)
+        if (photoViewerDesc != null) {
+            String seekMethod = null;
+            if (MappingContext.hasMethodNamed(scanner, photoViewerDesc, "seekVideoOrWebTo")) {
+                seekMethod = "seekVideoOrWebTo";
+            } else {
+                DexScanner.MethodInfo bestSeek = null;
+                for (DexScanner.MethodInfo m : scanner.getMethods(photoViewerDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && "J".equals(m.paramDescs[0]) && m.getInsnsSize() >= 10 && m.getInsnsSize() <= 50) {
+                        if (bestSeek == null || m.getInsnsSize() < bestSeek.getInsnsSize()) {
+                            bestSeek = m;
+                        }
+                    }
+                }
+                if (bestSeek != null) {
+                    seekMethod = bestSeek.name;
+                }
+            }
+            if (seekMethod != null) {
+                ctx.addMethod("PhotoViewer", "seekVideoOrWebTo", seekMethod);
+                String videoPlayerField = null;
+                String videoPlayerDesc = null;
+                for (DexScanner.FieldInfo f : scanner.getFields(photoViewerDesc)) {
+                    if (!f.isStatic && "videoPlayer".equals(f.name)) {
+                        videoPlayerField = f.name;
+                        videoPlayerDesc = f.typeDesc;
+                        break;
+                    }
+                }
+                if (videoPlayerField == null) {
+                    // seekVideoOrWebTo reads videoPlayer and calls seekTo(J)V on it
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            photoViewerDesc, seekMethod, new String[]{"J"}, photoViewerDesc)) {
+                        if (rf.typeDesc.startsWith("L") && !rf.typeDesc.startsWith("Ljava/") && !rf.typeDesc.startsWith("Landroid/")) {
+                            boolean hasSeekTo = false;
+                            for (DexScanner.MethodInfo vm : scanner.getMethods(rf.typeDesc)) {
+                                if (!vm.isStatic && "V".equals(vm.returnDesc) && vm.paramDescs.length == 1 && "J".equals(vm.paramDescs[0])) {
+                                    hasSeekTo = true;
+                                    break;
+                                }
+                            }
+                            if (hasSeekTo) {
+                                videoPlayerField = rf.name;
+                                videoPlayerDesc = rf.typeDesc;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (videoPlayerField != null) {
+                    ctx.addField("PhotoViewer", "videoPlayer", videoPlayerField);
+                }
+                if (videoPlayerDesc != null) {
+                    ctx.addClass(ClassNames.VIDEO_PLAYER, videoPlayerDesc);
+                    String setPlayWhenReadyName = MappingContext.hasMethodNamed(scanner, videoPlayerDesc, "setPlayWhenReady")
+                            ? "setPlayWhenReady" : null;
+                    if (setPlayWhenReadyName == null) {
+                        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                                "Lorg/telegram/ui/LaunchActivity;", "onPause", new String[0], videoPlayerDesc)) {
+                            if (ref.paramDescs.length == 1 && "Z".equals(ref.paramDescs[0])
+                                    && "V".equals(ref.returnDesc)) {
+                                setPlayWhenReadyName = ref.name;
+                                break;
+                            }
+                        }
+                    }
+                    if (setPlayWhenReadyName != null) {
+                        ctx.addMethod("VideoPlayer", "setPlayWhenReady", setPlayWhenReadyName);
+                    }
+                }
+            }
+            String pvOnStopName = null;
+            for (DexScanner.MethodInfo pm : scanner.getMethods(photoViewerDesc)) {
+                if (!pm.isStatic && pm.codeOff != 0 && "V".equals(pm.returnDesc) && pm.paramDescs.length == 0
+                        && ("onStop".equals(pm.name)
+                        || pm.usesString("PhotoViewer: onStop in multi-window mode, keep playing"))) {
+                    pvOnStopName = pm.name;
+                    break;
+                }
+            }
+            if (pvOnStopName == null) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        "Lorg/telegram/ui/LaunchActivity;", "onStop", new String[0], photoViewerDesc)) {
+                    if (ref.paramDescs.length == 0 && "V".equals(ref.returnDesc)) {
+                        pvOnStopName = ref.name;
+                        break;
+                    }
+                }
+            }
+            if (pvOnStopName != null) {
+                ctx.addMethod("PhotoViewer", "onStop", pvOnStopName);
+            }
+            if (MappingContext.hasFieldNamed(scanner, photoViewerDesc, "muteVideo")) {
+                ctx.addField("PhotoViewer", "muteVideo", "muteVideo");
+            }
+            if (MappingContext.hasMethodNamed(scanner, photoViewerDesc, "updateMuteButton")) {
+                ctx.addMethod("PhotoViewer", "updateMuteButton", "updateMuteButton");
+            }
+        }
+
+        // 7. Wave 2 targets: ThemeColors (AMOLED key mapper), EmulatorDetector, ReactionsEffectOverlay,
+        // ChatAttachAlertPhotoLayout, PasscodeView, TranslateController, ChatMessageCell#drawTime, EnterView#updateSendAsButton
+        String themeMapper = scanner.findClassByPredicate(null, null, (d, fs, ms) -> {
+            for (DexScanner.MethodInfo m : ms) {
+                if (m.usesString("windowBackgroundWhite") && m.usesString("actionBarDefault")
+                        && "Landroid/util/SparseArray;".equals(m.returnDesc) && m.isStatic && m.paramDescs.length == 0) {
+                    return true;
+                }
+            }
+            return false;
+        });
+        if (themeMapper != null) {
+            ctx.addClass(ClassNames.THEME_KEY_MAPPER, themeMapper);
+        }
+
+        // EmulatorDetector (org.telegram.messenger.EmuDetector) — verified 19/19 APKs
+        String emuCls = MappingContext.hasClass(scanner, "Lorg/telegram/messenger/EmuDetector;")
+                ? "Lorg/telegram/messenger/EmuDetector;"
+                : scanner.findClassByStrings(null, null, "goldfish", "ranchu", "vbox86");
+        if (emuCls != null) {
+            ctx.addClass(ClassNames.EMULATOR_DETECTOR, emuCls);
+            String detectM = MappingContext.hasZeroArgMethodNamed(scanner, emuCls, "detect")
+                    ? "detect" : null;
+            if (detectM == null) {
+                // On R8-inlined builds (official/plus/nekogram/nagram/mercury/momo), checkBasic is inlined
+                // into detect(), making detect() the single largest instance ()Z method (>= 300 insns).
+                DexScanner.MethodInfo largestInst = null;
+                Map<String, DexScanner.MethodInfo> instBoolByName = new HashMap<>();
+                for (DexScanner.MethodInfo m : scanner.getMethods(emuCls)) {
+                    if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0) {
+                        instBoolByName.put(m.name, m);
+                        if (largestInst == null || m.getInsnsSize() > largestInst.getInsnsSize()) {
+                            largestInst = m;
+                        }
+                    }
+                }
+                if (largestInst != null && largestInst.getInsnsSize() >= 300) {
+                    detectM = largestInst.name;
+                } else {
+                    // On non-inlined obfuscated builds (Forkgram/Cherrygram), detect() (~45-70 insns) calls
+                    // both checkBasic (>= 200 insns) and checkAdvanced (>= 70 insns).
+                    for (DexScanner.MethodInfo m : instBoolByName.values()) {
+                        int sz = m.getInsnsSize();
+                        if (sz < 25 || sz > 90) continue;
+                        boolean callsBasic = false;
+                        boolean callsAdvanced = false;
+                        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                                emuCls, m.name, m.paramDescs, emuCls)) {
+                            if (ref.paramDescs.length == 0 && "Z".equals(ref.returnDesc) && !ref.name.equals(m.name)) {
+                                DexScanner.MethodInfo target = instBoolByName.get(ref.name);
+                                if (target != null) {
+                                    int tsz = target.getInsnsSize();
+                                    if (tsz >= 200) callsBasic = true;
+                                    else if (tsz >= 70 && tsz < 150) callsAdvanced = true;
+                                }
+                            }
+                        }
+                        if (callsBasic && callsAdvanced) {
+                            detectM = m.name;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (detectM != null) {
+                ctx.addMethod("EmulatorDetector", "detect", detectM);
+            }
+        }
+
+        // ContactAddActivity & CheckBoxCell#setChecked
+        String contactAddDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/ContactAddActivity;")
+                ? "Lorg/telegram/ui/ContactAddActivity;" : null;
+        final String[] bestCheckBoxCell = new String[1];
+        final String[] bestCheckBoxSetChecked = new String[1];
+        if (contactAddDesc == null && baseFragmentDesc != null) {
+            final String[] bestCa = new String[1];
+            final int[] bestCaFields = new int[]{Integer.MAX_VALUE};
+            scanner.findClassByPredicate(null, baseFragmentDesc, (d, fs, ms) -> {
+                if (fs.size() > 60 || ms.size() > 60) return false;
+                boolean hasAdd = false, hasPhone = false, hasUserId = false;
+                for (DexScanner.MethodInfo m : ms) {
+                    if (!hasAdd && m.usesString("addContact")) hasAdd = true;
+                    if (!hasPhone && m.usesString("phone")) hasPhone = true;
+                    if (!hasUserId && m.usesString("user_id")) hasUserId = true;
+                }
+                if (!hasAdd || !hasPhone || !hasUserId) return false;
+                if (fs.size() < bestCaFields[0]) {
+                    bestCaFields[0] = fs.size();
+                    bestCa[0] = d;
+                }
+                return false;
+            });
+            contactAddDesc = bestCa[0];
+        }
+        if (contactAddDesc != null) {
+            ctx.addClass(ClassNames.CONTACT_ADD_ACTIVITY, contactAddDesc);
+            for (DexScanner.FieldInfo f : scanner.getFields(contactAddDesc)) {
+                if (f.isStatic || !scanner.isSubclassOf(f.typeDesc, "Landroid/widget/FrameLayout;")) continue;
+                for (DexScanner.MethodInfo cm : scanner.getMethods(f.typeDesc)) {
+                    if (!cm.isStatic && "V".equals(cm.returnDesc) && cm.paramDescs.length == 2
+                            && "Z".equals(cm.paramDescs[0]) && "Z".equals(cm.paramDescs[1])) {
+                        if ("setChecked".equals(cm.name)) {
+                            bestCheckBoxCell[0] = f.typeDesc;
+                            bestCheckBoxSetChecked[0] = "setChecked";
+                            break;
+                        }
+                        if (bestCheckBoxSetChecked[0] == null && cm.getInsnsSize() >= 40 && cm.getInsnsSize() <= 150) {
+                            bestCheckBoxCell[0] = f.typeDesc;
+                            bestCheckBoxSetChecked[0] = cm.name;
+                        }
+                    }
+                }
+                if ("setChecked".equals(bestCheckBoxSetChecked[0])) break;
+            }
+            if (bestCheckBoxSetChecked[0] != null) {
+                ctx.addMethod("CheckBoxCell", "setChecked", bestCheckBoxSetChecked[0]);
+            }
+        }
+
+        // PasscodeView & PasscodeView#processDone(Z)V (anchored via SharedConfig#checkPasscode caller)
+        String passcodeViewDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/Components/PasscodeView;")
+                ? "Lorg/telegram/ui/Components/PasscodeView;" : null;
+        String processDoneM = passcodeViewDesc != null && MappingContext.hasMethodNamed(scanner, passcodeViewDesc, "processDone")
+                ? "processDone" : null;
+        String checkPassM = ctx.methodMap.get("SharedConfig#checkPasscode");
+        if ((passcodeViewDesc == null || processDoneM == null) && sharedConfigDesc != null && checkPassM != null) {
+            final String fSc = sharedConfigDesc;
+            final String fCp = checkPassM;
+            final String[] foundPv = new String[2];
+            scanner.findClassByPredicate(null, "Landroid/widget/FrameLayout;", (d, fs, ms) -> {
+                for (DexScanner.MethodInfo m : ms) {
+                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 1
+                            || !"Z".equals(m.paramDescs[0]) || m.getInsnsSize() < 80) {
+                        continue;
+                    }
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(d, m.name, m.paramDescs, fSc)) {
+                        if (fCp.equals(ref.name)) {
+                            foundPv[0] = d;
+                            foundPv[1] = m.name;
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            });
+            if (passcodeViewDesc == null && foundPv[0] != null) passcodeViewDesc = foundPv[0];
+            if (processDoneM == null && foundPv[1] != null) processDoneM = foundPv[1];
+        }
+        if (passcodeViewDesc != null) {
+            ctx.addClass(ClassNames.PASSCODE_VIEW, passcodeViewDesc);
+            if (processDoneM != null) {
+                ctx.addMethod("PasscodeView", "processDone", processDoneM);
+            }
+        }
+
+        final String[] reoShow = new String[1];
+        String reoCls = MappingContext.hasClass(scanner, "Lorg/telegram/ui/Components/Reactions/ReactionsEffectOverlay;")
+                ? "Lorg/telegram/ui/Components/Reactions/ReactionsEffectOverlay;" : null;
+        if (reoCls == null) {
+            reoCls = scanner.findClassByPredicate(null, null, (d, fs, ms) -> {
+                for (DexScanner.MethodInfo m : ms) {
+                    if (m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 9
+                            && "Landroid/view/View;".equals(m.paramDescs[2])
+                            && "Landroid/view/View;".equals(m.paramDescs[3])
+                            && "F".equals(m.paramDescs[4]) && "F".equals(m.paramDescs[5])
+                            && "I".equals(m.paramDescs[7]) && "I".equals(m.paramDescs[8])) {
+                        reoShow[0] = m.name;
+                        return true;
+                    }
+                }
+                return false;
+            });
+        } else if (MappingContext.hasMethodNamed(scanner, reoCls, "show")) {
+            reoShow[0] = "show";
+        }
+        if (reoCls != null) {
+            ctx.addClass(ClassNames.REACTIONS_EFFECT_OVERLAY, reoCls);
+            if (reoShow[0] != null) {
+                ctx.addMethod("ReactionsEffectOverlay", "show", reoShow[0]);
+            }
+        }
+
+        // ChatMessageCell#drawTime(Canvas, F, Z) / R8-reordered (F, Canvas, Z) & drawTimeInternal
+        if (chatCellDesc != null) {
+            String drawTimeInternalM = MappingContext.hasMethodNamed(scanner, chatCellDesc, "drawTimeInternal")
+                    ? "drawTimeInternal" : null;
+            if (drawTimeInternalM == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(chatCellDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 7
+                            && "Landroid/graphics/Canvas;".equals(m.paramDescs[0])
+                            && "F".equals(m.paramDescs[1]) && "Z".equals(m.paramDescs[2])
+                            && "Landroid/text/StaticLayout;".equals(m.paramDescs[4])
+                            && m.getInsnsSize() >= 1000) {
+                        drawTimeInternalM = m.name;
+                        break;
+                    }
+                }
+            }
+            if (drawTimeInternalM != null) {
+                ctx.addMethod("ChatMessageCell", "drawTimeInternal", drawTimeInternalM);
+            }
+            String drawTimeM = MappingContext.hasMethodNamed(scanner, chatCellDesc, "drawTime")
+                    ? "drawTime" : null;
+            if (drawTimeM == null && drawTimeInternalM != null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(chatCellDesc)) {
+                    if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 3) continue;
+                    boolean sigStd = "Landroid/graphics/Canvas;".equals(m.paramDescs[0])
+                            && "F".equals(m.paramDescs[1]) && "Z".equals(m.paramDescs[2]);
+                    boolean sigReordered = "F".equals(m.paramDescs[0])
+                            && "Landroid/graphics/Canvas;".equals(m.paramDescs[1]) && "Z".equals(m.paramDescs[2]);
+                    if (!sigStd && !sigReordered) continue;
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            chatCellDesc, m.name, m.paramDescs, chatCellDesc)) {
+                        if (drawTimeInternalM.equals(ref.name)) {
+                            drawTimeM = m.name;
+                            break;
+                        }
+                    }
+                    if (drawTimeM != null) break;
+                }
+            }
+            if (drawTimeM != null) {
+                ctx.addMethod("ChatMessageCell", "drawTime", drawTimeM);
+            }
+        }
+
+        // ChatActivityEnterView#updateSendAsButton(Z, Z)
+        String enterDesc = ctx.resolvedDescOrRaw(ClassNames.CHAT_ACTIVITY_ENTER_VIEW);
+        if (enterDesc != null) {
+            if (MappingContext.hasMethodNamed(scanner, enterDesc, "updateSendAsButton")) {
+                ctx.addMethod("ChatActivityEnterView", "updateSendAsButton", "updateSendAsButton");
+            }
+        }
+
+        // ChatAttachAlertPhotoLayout#checkCamera(Z), #onShow(AttachAlertLayout), #openCamera*
+        String photoLayoutDesc = MappingContext.hasClass(scanner, "Lorg/telegram/ui/Components/ChatAttachAlertPhotoLayout;")
+                ? "Lorg/telegram/ui/Components/ChatAttachAlertPhotoLayout;" : null;
+        final String[] checkCamM = new String[1];
+        if (photoLayoutDesc == null) {
+            photoLayoutDesc = scanner.findClassByPredicate(null, null, (d, fs, ms) -> {
+                for (DexScanner.MethodInfo m : ms) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                            && "Z".equals(m.paramDescs[0]) && m.usesString("android.permission.CAMERA")
+                            && m.getInsnsSize() >= 80 && m.getInsnsSize() <= 350) {
+                        checkCamM[0] = m.name;
+                        return true;
+                    }
+                }
+                return false;
+            });
+        } else if (MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "checkCamera")) {
+            checkCamM[0] = "checkCamera";
+        } else {
+            for (DexScanner.MethodInfo m : scanner.getMethods(photoLayoutDesc)) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1
+                        && "Z".equals(m.paramDescs[0]) && m.usesString("android.permission.CAMERA")) {
+                    checkCamM[0] = m.name;
+                    break;
+                }
+            }
+        }
+        if (photoLayoutDesc != null) {
+            ctx.addClass(ClassNames.CHAT_ATTACH_ALERT_PHOTO_LAYOUT, photoLayoutDesc);
+            if (checkCamM[0] != null) {
+                ctx.addMethod("ChatAttachAlertPhotoLayout", "checkCamera", checkCamM[0]);
+            }
+            String onShowM = MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "onShow")
+                    ? "onShow" : null;
+            if (onShowM == null) {
+                String plSuper = scanner.getSuperClass(photoLayoutDesc);
+                if (plSuper != null && !"Ljava/lang/Object;".equals(plSuper)) {
+                    onShowM = scanner.findSingleMethod(photoLayoutDesc, false, "V", plSuper);
+                }
+            }
+            if (onShowM != null) {
+                ctx.addMethod("ChatAttachAlertPhotoLayout", "onShow", onShowM);
+            }
+            if (MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "openCameraByClick")) {
+                ctx.addMethod("ChatAttachAlertPhotoLayout", "openCameraByClick", "openCameraByClick");
+            }
+            if (MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "openCameraWithPermissionCheck")) {
+                ctx.addMethod("ChatAttachAlertPhotoLayout", "openCameraWithPermissionCheck", "openCameraWithPermissionCheck");
+            }
+            if (MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "openCamera")) {
+                ctx.addMethod("ChatAttachAlertPhotoLayout", "openCamera", "openCamera");
+            }
+            if (MappingContext.hasMethodNamed(scanner, photoLayoutDesc, "showCamera")) {
+                ctx.addMethod("ChatAttachAlertPhotoLayout", "showCamera", "showCamera");
+            }
+        }
+    }
+}

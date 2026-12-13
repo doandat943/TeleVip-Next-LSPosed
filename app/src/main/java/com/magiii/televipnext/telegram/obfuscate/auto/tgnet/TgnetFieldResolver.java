@@ -3,7 +3,6 @@ package com.magiii.televipnext.telegram.obfuscate.auto.tgnet;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
 import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
-import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
 
 import java.util.ArrayList;
 import java.util.List;

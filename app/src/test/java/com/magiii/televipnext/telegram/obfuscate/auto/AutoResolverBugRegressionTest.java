@@ -28,7 +28,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.ControllersResolver;
-import com.magiii.televipnext.telegram.obfuscate.auto.core.PhotoAndChatResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.ChatActivityResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetConstructorResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.ui.ChatCellResolver;
 
@@ -725,7 +725,7 @@ public class AutoResolverBugRegressionTest {
         MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
         ctx.addMethod("Theme", "getCachedWallpaper", "s0");
 
-        PhotoAndChatResolver.resolveChatActivityThemeDelegate(ctx, scanner, chatActDesc);
+        ChatActivityResolver.resolveChatActivityThemeDelegate(ctx, scanner, chatActDesc);
 
         assertEquals("tr1", ctx.classMap.get(ClassNames.CHAT_ACTIVITY_THEME_DELEGATE));
         assertEquals("Da", ctx.fieldMap.get("ChatActivity#themeDelegate"));
@@ -766,7 +766,7 @@ public class AutoResolverBugRegressionTest {
 
         DexScanner scanner = fix.buildAndOpen(mList, cList);
         MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
-        PhotoAndChatResolver.resolveChatActivitySearchMethods(ctx, scanner, chatActDesc);
+        ChatActivityResolver.resolveChatActivitySearchMethods(ctx, scanner, chatActDesc);
 
         assertEquals("Ca", ctx.methodMap.get("ChatActivity#openSearchWithUser"));
         assertEquals("Aa", ctx.methodMap.get("ChatActivity#openSearchWithChat"));

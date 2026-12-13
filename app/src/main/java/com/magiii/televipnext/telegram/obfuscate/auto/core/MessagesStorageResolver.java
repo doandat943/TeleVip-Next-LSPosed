@@ -10,9 +10,9 @@ import java.util.List;
 /**
  * Resolves {@code DispatchQueue} and {@code MessagesStorage} database/queue/secret-cleanup mappings.
  */
-public final class StorageAndQueueResolver {
+public final class MessagesStorageResolver {
 
-    private StorageAndQueueResolver() {}
+    private MessagesStorageResolver() {}
 
     public static String resolveMessagesStorageDatabaseField(DexScanner scanner, String msgStorageDesc) {
         final String dbDesc = "Lorg/telegram/SQLite/SQLiteDatabase;";

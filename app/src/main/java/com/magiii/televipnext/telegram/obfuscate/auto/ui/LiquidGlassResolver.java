@@ -11,7 +11,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import com.magiii.televipnext.telegram.obfuscate.auto.core.PrivacyAndSystemResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.SystemHooksResolver;
 
 /**
  * Resolves Liquid Glass, blur, MessageDrawable, and ChatMessageCell background draw mappings.
@@ -317,7 +317,7 @@ public final class LiquidGlassResolver {
             }
         }
         resolveMessageDrawable(ctx, scanner);
-        PrivacyAndSystemResolver.resolveLoggingHooks(ctx, scanner);
+        SystemHooksResolver.resolveLoggingHooks(ctx, scanner);
     }
 
     private static void resolveMessageDrawable(MappingContext ctx, DexScanner scanner) {

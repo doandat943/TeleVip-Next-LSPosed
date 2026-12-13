@@ -4,9 +4,14 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.BaseFragmentResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.ControllersResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.MediaResolver;
-import com.magiii.televipnext.telegram.obfuscate.auto.core.PhotoAndChatResolver;
-import com.magiii.televipnext.telegram.obfuscate.auto.core.PrivacyAndSystemResolver;
-import com.magiii.televipnext.telegram.obfuscate.auto.core.ThemeAndLocaleResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.ChatActivityResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.CoreUtilitiesResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.LocaleResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.MessageObjectResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.PhotoViewerResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.PrivacyExtrasResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.SharedConfigResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.core.ThemeResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetStorageResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.ui.ChatCellResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiChatResolver;
@@ -31,8 +36,14 @@ public final class MappingPipeline {
                 BaseFragmentResolver.resolveBaseAndFragment(ctx, scanner, classLoader);
 
         // 2. PhotoViewer, SecretMediaViewer, MessageObject, ChatActivity
-        PhotoAndChatResolver.PhotoChatTargets pc =
-                PhotoAndChatResolver.resolvePhotoAndChat(ctx, scanner, base.baseFragmentDesc);
+        PhotoViewerResolver.PhotoViewerTargets pc =
+                PhotoViewerResolver.resolvePhotoViewer(ctx, scanner, base.baseFragmentDesc);
+        if (pc.msgObjDesc != null) {
+            MessageObjectResolver.resolveMessageObject(ctx, scanner, pc.msgObjDesc);
+        }
+        if (pc.chatActDesc != null) {
+            ChatActivityResolver.resolveChatActivity(ctx, scanner, pc.chatActDesc, pc.msgObjDesc, base.baseFragmentDesc);
+        }
 
         // 3. BaseController subclasses & TGNet core
         ControllersResolver.ControllerTargets ctrl =
@@ -40,7 +51,7 @@ public final class MappingPipeline {
                         ctx, scanner, base.baseControllerDesc, base.baseFragmentDesc, pc.msgObjDesc, pc.chatActDesc);
 
         // 4. LocaleController, Stories, Profile, Dialogs, MainTabs, SharedConfig, Browser, Theme
-        ThemeAndLocaleResolver.resolveLocaleController(ctx, scanner, pc.chatActDesc);
+        LocaleResolver.resolveLocaleController(ctx, scanner, pc.chatActDesc);
         StoriesResolver.resolveStoryItemHolder(ctx, scanner);
         ProfileResolver.resolveProfileActivity(ctx, scanner, ctrl.msgCtrlDesc);
         ProfileResolver.resolveProfileIdDc(ctx, scanner);
@@ -50,12 +61,12 @@ public final class MappingPipeline {
         StoriesResolver.resolveStoriesController(ctx, scanner);
         StoriesResolver.resolveStoryPostingGuard(ctx, scanner);
 
-        String sharedConfigDesc = ThemeAndLocaleResolver.resolveSharedConfigAndBrowser(
+        String sharedConfigDesc = SharedConfigResolver.resolveSharedConfigAndBrowser(
                 ctx, scanner, base.launchActDesc);
-        String themeDesc = ThemeAndLocaleResolver.resolveTheme(ctx, scanner);
+        String themeDesc = ThemeResolver.resolveTheme(ctx, scanner);
 
         // 5. NotificationCenter, AndroidUtilities, ActionBarMenuOnItemClick, FileLoadOperation, FileUploadOperation, ChatMessageCell
-        ThemeAndLocaleResolver.resolveCoreUtilitiesAndFileLoadOp(ctx, scanner);
+        CoreUtilitiesResolver.resolveCoreUtilities(ctx, scanner);
         BaseFragmentResolver.resolveActionBarMenuCallback(ctx, scanner, base.actionBarDesc);
         MediaResolver.resolveFileUploadOperation(ctx, scanner);
         ChatCellResolver.resolveChatMessageCell(ctx, scanner, pc.chatActDesc, pc.msgObjDesc, themeDesc);
@@ -73,7 +84,7 @@ public final class MappingPipeline {
         UiCoreResolver.resolveHidePhoneTargets(ctx, scanner);
         UiChatResolver.resolveSpoilerTargets(ctx, scanner);
         UiChatResolver.resolveAutoSplitTargets(ctx, scanner, ctrl.msgCtrlDesc);
-        PrivacyAndSystemResolver.resolvePrivacyAndUxExtras(
+        PrivacyExtrasResolver.resolvePrivacyExtras(
                 ctx,
                 scanner,
                 base.baseControllerDesc,
