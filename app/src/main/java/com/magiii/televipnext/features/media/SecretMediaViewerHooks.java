@@ -6,14 +6,14 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.xposed.BaseMethodHook;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.messenger.MessageObject;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.virtuals.tgnet.TLRPC;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.XposedCompat;
-import com.magiii.televipnext.virtuals.ui.PhotoViewer;
+import com.magiii.televipnext.telegram.virtuals.ui.PhotoViewer;
 
 public class SecretMediaViewerHooks {
 

@@ -8,16 +8,16 @@ import android.widget.TextView;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.utils.HostApplicationContext;
+import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.xposed.BaseMethodHook;
-import com.magiii.televipnext.hooks.HMethod;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.settings.sheets.ProxyScraperSheet;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.actionbar.Theme;
-import com.magiii.televipnext.virtuals.tgnet.RequestDelegate;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
+import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.ref.WeakReference;
@@ -36,8 +36,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import com.magiii.televipnext.utils.AndroidHelpers;
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Adds two one-tap rows directly below "Use Proxy" in Telegram's Proxy Settings
  * ({@code ProxyListActivity}):

@@ -11,19 +11,19 @@ import android.webkit.WebChromeClient;
 import android.widget.EditText;
 import android.widget.Toast;
 
-import com.magiii.televipnext.utils.HostApplicationContext;
+import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.xposed.BaseMethodHook;
-import com.magiii.televipnext.clients.ClientManager;
+import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
-import com.magiii.televipnext.hooks.HMethod;
-import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
@@ -33,7 +33,7 @@ import java.lang.reflect.Modifier;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Runtime hooks for TeleVip Next's Privacy Shield &amp; Anti-Telemetry suite.
  */

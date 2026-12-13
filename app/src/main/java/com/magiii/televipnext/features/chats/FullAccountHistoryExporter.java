@@ -15,20 +15,20 @@ import com.magiii.televipnext.core.privacy.PrivacyContext;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsAuth;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.messages.MessageTimeConfig;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.uikit.UiBottomSheet;
-import com.magiii.televipnext.uikit.UiDesign;
-import com.magiii.televipnext.uikit.UiSheetComponents;
-import com.magiii.televipnext.utils.DownloadsFileWriter;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.actionbar.Theme;
-import com.magiii.televipnext.virtuals.messenger.DispatchQueue;
-import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.virtuals.sqlite.SQLiteCursor;
-import com.magiii.televipnext.virtuals.sqlite.SQLiteDatabase;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.design.uikit.UiBottomSheet;
+import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.core.utils.DownloadsFileWriter;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
+import com.magiii.televipnext.telegram.virtuals.messenger.DispatchQueue;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteCursor;
+import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteDatabase;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -52,8 +52,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-import com.magiii.televipnext.utils.MainThread;
-import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
 /**
  * Multi-account bulk exporter streaming cached messages across all logged-in accounts and dialogs
  * into one self-contained {@code .zip} archive in {@code Downloads/} containing:

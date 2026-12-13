@@ -2,9 +2,9 @@ package com.magiii.televipnext.features.ghost;
 
 import android.text.TextUtils;
 
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.virtuals.tgnet.TLRPC;
-import com.magiii.televipnext.virtuals.ui.ProfileActivity;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
+import com.magiii.televipnext.telegram.virtuals.ui.ProfileActivity;
 
 /**
  * Matches phone numbers and profile ownership against signed-in Telegram accounts

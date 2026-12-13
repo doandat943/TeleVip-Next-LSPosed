@@ -6,7 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.magiii.televipnext.BuildConfig;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.logging.Logger;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -25,7 +25,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Fetches and caches GitHub repository contributors with ETag conditional requests
  * and TTL throttling to stay well within unauthenticated API rate limits.

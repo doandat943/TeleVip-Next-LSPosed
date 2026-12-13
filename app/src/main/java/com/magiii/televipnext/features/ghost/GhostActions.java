@@ -2,20 +2,20 @@ package com.magiii.televipnext.features.ghost;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.virtuals.sqlite.SQLiteCursor;
-import com.magiii.televipnext.virtuals.sqlite.SQLiteDatabase;
-import com.magiii.televipnext.virtuals.messenger.DispatchQueue;
-import com.magiii.televipnext.virtuals.messenger.MessagesController;
-import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
-import com.magiii.televipnext.virtuals.tgnet.ConnectionsManager;
-import com.magiii.televipnext.virtuals.tgnet.RequestDelegate;
-import com.magiii.televipnext.virtuals.tgnet.TLRPC;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteCursor;
+import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteDatabase;
+import com.magiii.televipnext.telegram.virtuals.messenger.DispatchQueue;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
+import com.magiii.televipnext.telegram.virtuals.tgnet.ConnectionsManager;
+import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
+import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 
 import java.util.function.IntConsumer;
 
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Active user-initiated and automatic Ghost Mode RPC operations:
  * <ul>

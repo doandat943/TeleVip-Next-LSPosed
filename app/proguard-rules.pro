@@ -13,10 +13,10 @@
 }
 
 # Client parameter resolvers invoked via reflection in ResolverRegistry & DiagnosticReportBuilder
--keep class com.magiii.televipnext.clients.Momogram {
+-keep class com.magiii.televipnext.telegram.clients.Momogram {
     public static void loadParameter();
 }
--keep class com.magiii.televipnext.clients.Momogram$ParameterResolver {
+-keep class com.magiii.televipnext.telegram.clients.Momogram$ParameterResolver {
     public static boolean has(java.lang.String);
     public static java.lang.Class[] resolve(java.lang.String);
 }

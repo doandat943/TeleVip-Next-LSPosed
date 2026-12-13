@@ -5,10 +5,10 @@ import android.util.SparseArray;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.virtuals.messenger.MessageObject;
-import com.magiii.televipnext.virtuals.messenger.MessagesController;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.util.List;

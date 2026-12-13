@@ -1,0 +1,52 @@
+package com.magiii.televipnext.telegram.virtuals.ui;
+
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.xposed.ReflectHelper;
+
+public class ProfileActivity {
+
+    Object profileActivity;
+
+    public ProfileActivity(Object obj){
+        profileActivity = obj;
+    }
+
+    public long getChatId(){
+        return ReflectHelper.getLongField(profileActivity, Obfuscate.getFieldName("ProfileActivity", "chatId"));
+    }
+
+    public long getUserId(){
+        return ReflectHelper.getLongField(profileActivity, Obfuscate.getFieldName("ProfileActivity", "userId"));
+    }
+
+    public Object[] getNameTextView(){
+        Object val = ReflectHelper.getObjectField(profileActivity, Obfuscate.getFieldName("ProfileActivity", "nameTextView"));
+        if (val == null) return null;
+        if (val instanceof Object[]) return (Object[]) val;
+        return new Object[]{val};
+    }
+
+    public Object[] getOnlineTextView(){
+        Object val = ReflectHelper.getObjectField(profileActivity, Obfuscate.getFieldName("ProfileActivity", "onlineTextView"));
+        if (val == null) return null;
+        if (val instanceof Object[]) return (Object[]) val;
+        return new Object[]{val};
+    }
+
+    public void needLayout(boolean animated){
+        try {
+            if (profileActivity == null) return;
+            String m = Obfuscate.getMethodName("ProfileActivity", "needLayout");
+            if (ReflectHelper.findMethodExactIfExists(profileActivity.getClass(), m, boolean.class) != null) {
+                ReflectHelper.callMethod(profileActivity, m, animated);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public UserConfig getUserConfig() {
+        Object uc = ReflectHelper.callMethod(profileActivity, Obfuscate.getMethodName("BaseFragment", "getUserConfig"));
+        return uc != null ? new UserConfig(uc) : null;
+    }
+}

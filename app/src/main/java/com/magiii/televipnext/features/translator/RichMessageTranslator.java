@@ -1,6 +1,6 @@
 package com.magiii.televipnext.features.translator;
 
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Constructor;

@@ -30,18 +30,18 @@ import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.components.GhostDrawable;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.ui.TelegramThemeEngine;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.uikit.UiDesign;
-import com.magiii.televipnext.virtuals.actionbar.Theme;
-import com.magiii.televipnext.virtuals.messenger.LocaleController;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
+import com.magiii.televipnext.telegram.virtuals.messenger.LocaleController;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Refined, normal-proportioned entry row injected into Telegram's Settings screen for opening

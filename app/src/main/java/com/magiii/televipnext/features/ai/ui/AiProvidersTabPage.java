@@ -26,9 +26,9 @@ import com.magiii.televipnext.features.ai.core.AiProtocol;
 import com.magiii.televipnext.features.ai.core.AiProvider;
 import com.magiii.televipnext.features.ai.core.AiResolvedModel;
 import com.magiii.televipnext.features.ai.core.AiTaskSlot;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.uikit.UiWrapFlowLayout;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -42,10 +42,10 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-import com.magiii.televipnext.utils.AndroidHelpers;
-import com.magiii.televipnext.uikit.UiBottomSheet;
-import com.magiii.televipnext.uikit.UiDesign;
-import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.design.uikit.UiBottomSheet;
+import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Providers tab and provider/model editor sub-pages extracted from {@link AiPlatformSheet}.

@@ -4,15 +4,15 @@ import android.app.Activity;
 import android.text.InputType;
 import android.widget.EditText;
 
-import com.magiii.televipnext.clients.ClientManager;
+import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.ui.ChatListUxHooks;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.uikit.UiDialog;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.messenger.MessagesController;
-import com.magiii.televipnext.virtuals.ui.ChatActivity;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.design.uikit.UiDialog;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 
 /**
  * Chat navigation helpers ("Go to first message", "To the message", "Go to Linked Channel")

@@ -7,7 +7,7 @@ import com.magiii.televipnext.design.material.MaterialSpec;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
 import com.magiii.televipnext.design.tokens.PaletteSource;
-import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.core.i18n.Keys;
 
 import java.util.ArrayList;
 import java.util.List;

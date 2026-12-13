@@ -3,13 +3,13 @@ package com.magiii.televipnext.features.chats;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.hooks.NotificationsPipeline;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.messenger.MessageObject;
-import com.magiii.televipnext.virtuals.messenger.MessagesController;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.xposed.pipelines.NotificationsPipeline;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
@@ -18,7 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Hooks {@code NotificationsController#processNewMessages} to send an automatic Out-of-Office
  * reply on newly received private messages with strict per-peer cooldown and loop prevention.

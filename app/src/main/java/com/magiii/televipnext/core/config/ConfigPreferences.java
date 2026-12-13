@@ -3,14 +3,14 @@ package com.magiii.televipnext.core.config;
 import android.app.Activity;
 import android.content.SharedPreferences;
 
-import com.magiii.televipnext.utils.HostApplicationContext;
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.utils.HostApplicationContext;
+import com.magiii.televipnext.core.logging.Logger;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 
 public class ConfigPreferences {
 

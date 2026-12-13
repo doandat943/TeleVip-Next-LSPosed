@@ -3,16 +3,16 @@ package com.magiii.televipnext.core.config;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.features.chats.SpecialContactsStore;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
-import com.magiii.televipnext.features.messages.DeletedMessagesConfig;
+import com.magiii.televipnext.features.messages.deleted.DeletedMessagesConfig;
 import com.magiii.televipnext.features.messages.LocalHiddenMessagesStore;
 import com.magiii.televipnext.features.messages.MessageBookmarksStore;
 import com.magiii.televipnext.features.chats.LocalFolderOrder;
 import com.magiii.televipnext.features.chats.LocalPinnedChats;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.vault.VaultModels;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.virtuals.tgnet.TLRPC;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.features.vault.VaultModels;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -27,7 +27,7 @@ import java.util.Set;
  * {@link MessageFilterConfig} shadow-bans/whitelisted chats, {@link MessageBookmarksStore},
  * {@link SpecialContactsStore}, and {@link LocalHiddenMessagesStore})
  * as well as Telegram account owner metadata. Keeping this bridge outside
- * {@code com.magiii.televipnext.vault} preserves strict package layering and zero feature imports
+ * {@code com.magiii.televipnext.features.vault} preserves strict package layering and zero feature imports
  * in {@code vault}.
  */
 public final class VaultAccountStateBridge {

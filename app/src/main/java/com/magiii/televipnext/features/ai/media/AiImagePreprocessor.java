@@ -4,9 +4,9 @@ import android.graphics.Bitmap;
 
 import com.magiii.televipnext.features.ai.hooks.AiMessageMenuHooks;
 import com.magiii.televipnext.features.ai.hooks.AiVoiceSttHooks;
-import com.magiii.televipnext.vault.VaultMediaStore;
-import com.magiii.televipnext.virtuals.messenger.MessageObject;
-import com.magiii.televipnext.virtuals.tgnet.TLRPC;
+import com.magiii.televipnext.features.vault.VaultMediaStore;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
+import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;

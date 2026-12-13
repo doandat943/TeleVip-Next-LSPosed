@@ -12,11 +12,11 @@ import android.widget.TextView;
 
 import com.magiii.televipnext.features.chats.ChatUxConfig;
 import com.magiii.televipnext.features.chats.SpecialContactsStore;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.messenger.LocalDialogCatalog;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -25,12 +25,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-import com.magiii.televipnext.utils.AndroidHelpers;
-import com.magiii.televipnext.uikit.UiBottomSheet;
-import com.magiii.televipnext.uikit.UiChatPickerPage;
-import com.magiii.televipnext.uikit.UiDesign;
-import com.magiii.televipnext.uikit.UiDialog;
-import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.design.uikit.UiBottomSheet;
+import com.magiii.televipnext.design.uikit.UiChatPickerPage;
+import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiDialog;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Bottom sheet for Chat &amp; Composer UX enhancements (Composer, Reactions &amp; Stickers,
@@ -222,7 +222,7 @@ public final class ChatUxSheet {
         box.addView(addBtn, UiSheetComponents.matchWrap());
 
         List<SpecialContactsStore.ChangeEvent> rawEvents = SpecialContactsStore.getRecentEvents();
-        int acc = com.magiii.televipnext.virtuals.messenger.UserConfig.getSelectedAccount();
+        int acc = com.magiii.televipnext.telegram.virtuals.messenger.UserConfig.getSelectedAccount();
         List<SpecialContactsStore.ChangeEvent> events = new java.util.ArrayList<>(rawEvents.size());
         for (SpecialContactsStore.ChangeEvent ev : rawEvents) {
             if (ev != null && !com.magiii.televipnext.core.privacy.PrivacyContext.isConcealedDialog(acc, ev.userId)) {
@@ -279,7 +279,7 @@ public final class ChatUxSheet {
             Activity activity, UiBottomSheet sheet, UiDesign.Palette p, Typeface mediumTf, boolean rtl, TextView valueRef) {
         final Map<Long, String> picked = new LinkedHashMap<>();
         SpecialContactsStore.State scState = SpecialContactsStore.load();
-        int acc = com.magiii.televipnext.virtuals.messenger.UserConfig.getSelectedAccount();
+        int acc = com.magiii.televipnext.telegram.virtuals.messenger.UserConfig.getSelectedAccount();
         for (Long uid : scState.trackedUserIds) {
             if (uid == null || uid <= 0L) continue;
             if (com.magiii.televipnext.core.privacy.PrivacyContext.isConcealedDialog(acc, uid)) continue;
@@ -326,7 +326,7 @@ public final class ChatUxSheet {
 
     private static int getVisibleSpecialContactsCount() {
         SpecialContactsStore.State scState = SpecialContactsStore.load();
-        int acc = com.magiii.televipnext.virtuals.messenger.UserConfig.getSelectedAccount();
+        int acc = com.magiii.televipnext.telegram.virtuals.messenger.UserConfig.getSelectedAccount();
         int count = 0;
         for (Long uid : scState.trackedUserIds) {
             if (uid != null && uid > 0L

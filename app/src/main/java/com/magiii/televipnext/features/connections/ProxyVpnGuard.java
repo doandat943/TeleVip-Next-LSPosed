@@ -7,13 +7,13 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 
-import com.magiii.televipnext.utils.HostApplicationContext;
+import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;

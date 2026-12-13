@@ -30,7 +30,7 @@ import androidx.core.content.FileProvider;
 
 import com.magiii.televipnext.BuildConfig;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
-import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.updater.UpdateVersion;
 
 import java.io.File;
@@ -52,8 +52,8 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 
-import com.magiii.televipnext.utils.MainThread;
-import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
 /**
  * Module-process translucent installer Activity.
  * Receives either a granted FileProvider APK URI pre-downloaded in the host process

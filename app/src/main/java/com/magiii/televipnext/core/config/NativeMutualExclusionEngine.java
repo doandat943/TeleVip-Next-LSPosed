@@ -2,14 +2,14 @@ package com.magiii.televipnext.core.config;
 
 import android.content.Context;
 
-import com.magiii.televipnext.clients.ClientManager;
+import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
-import com.magiii.televipnext.features.messages.AutoSplitConfig;
+import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.privacy.CleanLinksConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.ui.BottomBarTabsConfig;
-import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.core.i18n.Keys;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;

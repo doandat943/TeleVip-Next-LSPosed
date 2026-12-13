@@ -2,15 +2,15 @@ package com.magiii.televipnext.features.ghost;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.virtuals.messenger.DispatchQueue;
-import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.virtuals.messenger.Utilities;
-import com.magiii.televipnext.virtuals.tgnet.RequestDelegate;
-import com.magiii.televipnext.virtuals.tgnet.TLRPC;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.virtuals.messenger.DispatchQueue;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.telegram.virtuals.messenger.Utilities;
+import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
+import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Facade for Hide Seen fake-response synthesis and compatibility helpers.
  * Core routing, policy decisions, peer extraction, and server catch-up now live in

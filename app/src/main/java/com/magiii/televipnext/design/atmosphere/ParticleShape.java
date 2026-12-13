@@ -1,6 +1,6 @@
 package com.magiii.televipnext.design.atmosphere;
 
-import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.core.i18n.Keys;
 
 /**
  * Vector particle shapes supported by {@link ParticleOverlayView} across built-in cultural/holiday

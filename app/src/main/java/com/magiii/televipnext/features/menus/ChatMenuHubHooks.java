@@ -22,19 +22,19 @@ import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsHooks;
 import com.magiii.televipnext.features.messages.MessageBookmarksStore;
 import com.magiii.televipnext.features.messages.MessageMenuHooks;
-import com.magiii.televipnext.features.messages.ShowDeletedMessages;
+import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.features.translator.ComposeTranslateHooks;
-import com.magiii.televipnext.features.ui.PerChatWallpaperSheet;
-import com.magiii.televipnext.hooks.HMethod;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.features.ui.wallpaper.PerChatWallpaperSheet;
+import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.design.components.UiVectorIcons;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.actionbar.TelegramDrawableResolver;
-import com.magiii.televipnext.virtuals.actionbar.ActionBarMenuItem;
-import com.magiii.televipnext.virtuals.ui.ChatActivity;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.actionbar.TelegramDrawableResolver;
+import com.magiii.televipnext.telegram.virtuals.actionbar.ActionBarMenuItem;
+import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.ref.WeakReference;
@@ -54,7 +54,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Unified orchestrator for {@code ChatActivity}'s {@code ⋮} overflow menu.
  * Replaces 11 separate {@code createView} / {@code onItemClick} hook sites with one registry,

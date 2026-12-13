@@ -1,7 +1,7 @@
 package com.magiii.televipnext.features.login;
 
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.obfuscate.auto.AutoMappingResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.AutoMappingResolver;
 
 import org.junit.Test;
 

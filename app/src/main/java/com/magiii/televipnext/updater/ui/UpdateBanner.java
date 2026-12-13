@@ -23,15 +23,15 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.magiii.televipnext.design.tokens.ContrastGuard;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.virtuals.actionbar.Theme;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 
 import java.util.WeakHashMap;
 
-import com.magiii.televipnext.utils.AndroidHelpers;
-import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Floating notification banner anchored at the top of the foreground Activity.

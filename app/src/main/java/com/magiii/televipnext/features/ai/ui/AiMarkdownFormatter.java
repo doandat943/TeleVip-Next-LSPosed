@@ -29,7 +29,7 @@ import java.util.Set;
 import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiDesign;
 
 /**
  * Pure-Java lightweight Markdown parser and Android {@link SpannableStringBuilder} renderer

@@ -1,6 +1,6 @@
 package com.magiii.televipnext.design.material;
 
-import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.core.i18n.Keys;
 
 /**
  * Axis 2 — Surface Material for TeleVip Next's 3-Axis Design Engine.

@@ -10,20 +10,20 @@ import android.view.View;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.vault.VaultDatabase;
+import com.magiii.televipnext.features.vault.VaultDatabase;
 import com.magiii.televipnext.xposed.BaseMethodHook;
-import com.magiii.televipnext.hooks.HMethod;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.ArgsResolver;
-import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.actionbar.Theme;
-import com.magiii.televipnext.virtuals.messenger.MessageObject;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.virtuals.tgnet.TLRPC;
-import com.magiii.televipnext.virtuals.ui.cells.ChatMessageCell;
+import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
+import com.magiii.televipnext.telegram.virtuals.ui.cells.ChatMessageCell;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -39,7 +39,11 @@ import java.util.WeakHashMap;
 
 import com.magiii.televipnext.xposed.ReflectHelper;
 
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.features.messages.deleted.DeletedBadgeRenderer;
+import com.magiii.televipnext.features.messages.deleted.DeletedBubbleHighlighter;
+import com.magiii.televipnext.features.messages.deleted.DeletedMessagesConfig;
+import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 public class MessageTimeModifier {
 
     public static boolean loaded;

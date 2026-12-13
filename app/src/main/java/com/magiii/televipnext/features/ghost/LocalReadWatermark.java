@@ -4,18 +4,18 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.xposed.BaseMethodHook;
-import com.magiii.televipnext.hooks.HMethod;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.ArgsResolver;
+import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.sqlite.SQLiteCursor;
-import com.magiii.televipnext.virtuals.sqlite.SQLiteDatabase;
-import com.magiii.televipnext.virtuals.sqlite.SQLitePreparedStatement;
-import com.magiii.televipnext.virtuals.messenger.DispatchQueue;
-import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteCursor;
+import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteDatabase;
+import com.magiii.televipnext.telegram.virtuals.sqlite.SQLitePreparedStatement;
+import com.magiii.televipnext.telegram.virtuals.messenger.DispatchQueue;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Preserves local read positions ({@code read_inbox_max_id}) and unread counts for dialogs
  * read while Ghost Mode's Hide Seen is active, preventing server sync responses

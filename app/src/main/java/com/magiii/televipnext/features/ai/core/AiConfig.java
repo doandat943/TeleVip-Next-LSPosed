@@ -3,8 +3,8 @@ package com.magiii.televipnext.features.ai.core;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.magiii.televipnext.core.config.JsonConfigStore;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.logging.Logger;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

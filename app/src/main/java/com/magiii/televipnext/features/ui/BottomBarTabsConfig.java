@@ -1,7 +1,7 @@
 package com.magiii.televipnext.features.ui;
 
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.core.i18n.Keys;
 
 /**
  * Pure-Java configuration for the per-slot Bottom Bar Tab Manager.

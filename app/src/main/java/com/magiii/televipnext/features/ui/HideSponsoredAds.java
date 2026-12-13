@@ -1,21 +1,21 @@
 package com.magiii.televipnext.features.ui;
 
 import com.magiii.televipnext.xposed.BaseMethodHook;
-import com.magiii.televipnext.clients.ClientManager;
+import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.hooks.HMethod;
-import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Blocks Telegram Sponsored Ads (channels, bots, video player, and global search peers),
  * promotional chat-list banners ({@code help.getPromoData}), and recommended channels, bots,

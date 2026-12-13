@@ -7,11 +7,11 @@ import com.magiii.televipnext.features.filters.ChatFeedPruner.FeedViewState;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.State;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MessageSnapshot;
 import com.magiii.televipnext.features.messages.LocalHiddenMessagesStore;
-import com.magiii.televipnext.hooks.HMethod;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
@@ -26,7 +26,7 @@ import java.util.Map;
 import java.util.TimeZone;
 import java.util.WeakHashMap;
 
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Manages {@code ChatActivity} data-level feed pruning ({@code MODE_HIDE} shadow-snapshot swap),
  * live feed reconciliation, and {@code ChatActivityAdapter} synchronization for Message Filters.

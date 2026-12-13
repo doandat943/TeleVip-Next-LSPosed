@@ -3,7 +3,7 @@ package com.magiii.televipnext.features.media;
 import com.google.gson.JsonObject;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.JsonConfigStore;
-import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.core.i18n.Keys;
 
 /**
  * Configuration store for Media Playback, Quality &amp; Data Saver enhancements:

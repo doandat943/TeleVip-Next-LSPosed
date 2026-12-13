@@ -1,6 +1,6 @@
 package com.magiii.televipnext.settings.host;
 
-import com.magiii.televipnext.obfuscate.auto.DexScanner;
+import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
 
 import org.junit.Test;
 

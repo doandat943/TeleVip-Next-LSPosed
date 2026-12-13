@@ -1,8 +1,8 @@
 package com.magiii.televipnext.settings.ui;
 
 import com.magiii.televipnext.core.config.ConfigItem;
-import com.magiii.televipnext.features.ui.CustomFontConfig;
-import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.features.ui.font.CustomFontConfig;
+import com.magiii.televipnext.core.i18n.Keys;
 
 import java.util.HashMap;
 import java.util.List;

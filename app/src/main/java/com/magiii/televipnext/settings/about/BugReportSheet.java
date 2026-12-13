@@ -18,27 +18,27 @@ import android.widget.TextView;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.DiagnosticLogBuffer;
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
+import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.settings.NativeFeatureNavigator;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.virtuals.tgnet.TelegramChannelClient;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.messenger.LocalDialogCatalog;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.telegram.virtuals.tgnet.TelegramChannelClient;
 
 import java.io.File;
 import java.lang.reflect.Constructor;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import com.magiii.televipnext.utils.AndroidHelpers;
-import com.magiii.televipnext.utils.MainThread;
-import com.magiii.televipnext.utils.ModuleStorage;
-import com.magiii.televipnext.uikit.UiBottomSheet;
-import com.magiii.televipnext.uikit.UiDesign;
-import com.magiii.televipnext.uikit.UiDialog;
-import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.ModuleStorage;
+import com.magiii.televipnext.design.uikit.UiBottomSheet;
+import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiDialog;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * In-sheet Bug Report sub-page pushed from {@link CreditsSheet}.

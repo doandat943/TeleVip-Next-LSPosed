@@ -5,7 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.JsonConfigStore;
-import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.core.i18n.Keys;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;

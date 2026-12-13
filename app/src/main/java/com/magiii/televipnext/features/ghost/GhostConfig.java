@@ -3,14 +3,14 @@ package com.magiii.televipnext.features.ghost;
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 
 /**
  * Single source of truth for all Ghost Mode settings, Master Pause state,

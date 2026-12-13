@@ -3,14 +3,14 @@ package com.magiii.televipnext.design.tokens;
 import android.content.Context;
 import android.os.Build;
 
-import com.magiii.televipnext.utils.HostApplicationContext;
+import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.custom.CustomThemeSpec;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.material.MaterialSpec;
 import com.magiii.televipnext.design.material.SurfaceMaterial;
-import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.core.i18n.Keys;
 
 import java.util.Arrays;
 import java.util.Calendar;

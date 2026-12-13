@@ -5,7 +5,7 @@ import com.magiii.televipnext.BuildConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.FilterRule;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.ImportResult;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.State;
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.logging.Logger;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -22,7 +22,7 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Local file (.txt / .json) and remote URL Anti-AD wordlist importer for Message Filters (FR-063).
  */

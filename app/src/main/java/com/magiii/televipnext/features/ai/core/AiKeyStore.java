@@ -4,7 +4,7 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.logging.Logger;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;

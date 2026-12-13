@@ -15,19 +15,19 @@ import android.widget.TextView;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.FilterRule;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.uikit.UiWrapFlowLayout;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.magiii.televipnext.utils.AndroidHelpers;
-import com.magiii.televipnext.uikit.UiBottomSheet;
-import com.magiii.televipnext.uikit.UiChatPickerPage;
-import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.design.uikit.UiBottomSheet;
+import com.magiii.televipnext.design.uikit.UiChatPickerPage;
+import com.magiii.televipnext.design.uikit.UiDesign;
 /**
  * Unified "Apply to" scope selector used by {@link MessageFilterSheet} across Global Settings,
  * in-chat rule management, and direct message-context filtering. Lets every rule target any combination

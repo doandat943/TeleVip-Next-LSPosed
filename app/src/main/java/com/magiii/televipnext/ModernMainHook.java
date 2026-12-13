@@ -4,7 +4,7 @@ import android.content.pm.ApplicationInfo;
 
 import androidx.annotation.NonNull;
 
-import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ModernXposedBackend;
 import com.magiii.televipnext.xposed.XposedCompat;
 

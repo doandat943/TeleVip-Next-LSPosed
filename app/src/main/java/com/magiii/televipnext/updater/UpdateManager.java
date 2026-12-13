@@ -20,17 +20,17 @@ import androidx.core.content.FileProvider;
 
 import com.magiii.televipnext.BuildConfig;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.utils.HostApplicationContext;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.utils.HostApplicationContext;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.updater.ui.UpdateBanner;
 import com.magiii.televipnext.updater.ui.UpdateReleaseDialog;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.ui.UpdateInstallerActivity;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.actionbar.Theme;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -54,8 +54,8 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 
-import com.magiii.televipnext.utils.MainThread;
-import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
 /**
  * Handles rate-limit-safe GitHub Release checking, silent background APK pre-downloading,
  * SHA-256 & package verification, and 1-tap Liquid Glass notification banners.

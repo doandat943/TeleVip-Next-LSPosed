@@ -1,6 +1,6 @@
 package com.magiii.televipnext.settings.ui;
 
-import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.core.i18n.Keys;
 
 import org.junit.Test;
 

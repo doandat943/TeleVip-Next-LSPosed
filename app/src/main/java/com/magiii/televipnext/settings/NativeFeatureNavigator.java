@@ -11,17 +11,17 @@ import android.widget.Toast;
 
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.clients.ClientManager;
-import com.magiii.televipnext.clients.Nagram;
+import com.magiii.televipnext.telegram.clients.ClientManager;
+import com.magiii.televipnext.telegram.clients.Nagram;
 import com.magiii.televipnext.core.config.NativeFeatureTarget;
 import com.magiii.televipnext.core.config.NativeFeatureTarget.LaunchMode;
 import com.magiii.televipnext.core.config.NativeFeatureTarget.NativeScrollMode;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.uikit.UiDialog;
-import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.design.uikit.UiDialog;
+import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
@@ -30,7 +30,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Navigates from TeleVip Next settings directly into a client's native settings screen,
  * then scrolls to and highlights the exact target row using client-native helpers

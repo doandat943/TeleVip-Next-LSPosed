@@ -21,9 +21,9 @@ import com.magiii.televipnext.features.ai.core.AiToolConnector;
 import com.magiii.televipnext.features.ai.hooks.AiMessageMenuHooks;
 import com.magiii.televipnext.features.ai.media.AiSttEngine;
 import com.magiii.televipnext.features.ai.tools.AiWebSearchClient;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.uikit.UiWrapFlowLayout;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,10 +32,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
-import com.magiii.televipnext.utils.AndroidHelpers;
-import com.magiii.televipnext.uikit.UiBottomSheet;
-import com.magiii.televipnext.uikit.UiDesign;
-import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.design.uikit.UiBottomSheet;
+import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Tools &amp; MCP connectors, Telegram AI integrations, and Privacy &amp; Guardrails tab

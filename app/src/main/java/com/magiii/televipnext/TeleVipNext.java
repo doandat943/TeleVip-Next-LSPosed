@@ -1,14 +1,14 @@
 package com.magiii.televipnext;
 
-import static com.magiii.televipnext.obfuscate.ArgsResolver.resolverRegistry;
+import static com.magiii.televipnext.telegram.obfuscate.ArgsResolver.resolverRegistry;
 
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.DiagnosticLogBuffer;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.ObfuscationManager;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.DiagnosticLogBuffer;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.settings.SettingsManager;
-import com.magiii.televipnext.settings.controller.SettingsController;
+import com.magiii.televipnext.settings.SettingsController;
 
 public class TeleVipNext {
     

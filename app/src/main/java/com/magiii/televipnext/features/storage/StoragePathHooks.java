@@ -14,13 +14,13 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.ghost.GhostChatMenu;
-import com.magiii.televipnext.hooks.HMethod;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog;
-import com.magiii.televipnext.virtuals.messenger.MessageObject;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.messenger.LocalDialogCatalog;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
@@ -33,8 +33,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.magiii.televipnext.utils.MainThread;
-import com.magiii.televipnext.utils.ModuleStorage;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 /**
  * Dual-mode storage hooks across all 21 Telegram clients:
  * <ol>
@@ -491,8 +491,8 @@ public final class StoragePathHooks {
                 pf.setAccessible(true);
                 Object peerObj = pf.get(tlMsg);
                 if (peerObj != null) {
-                    com.magiii.televipnext.virtuals.tgnet.TLRPC.Peer peer =
-                            new com.magiii.televipnext.virtuals.tgnet.TLRPC.Peer(peerObj);
+                    com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC.Peer peer =
+                            new com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC.Peer(peerObj);
                     long uid = peer.getUser_id();
                     if (uid != 0L) return uid;
                     long cid = peer.getChat_id();
@@ -544,6 +544,6 @@ public final class StoragePathHooks {
     private static Context resolveAppContext() {
         Context act = Utils.getCurrentActivity();
         if (act != null) return act.getApplicationContext();
-        return com.magiii.televipnext.utils.HostApplicationContext.getApplicationContext();
+        return com.magiii.televipnext.core.utils.HostApplicationContext.getApplicationContext();
     }
 }

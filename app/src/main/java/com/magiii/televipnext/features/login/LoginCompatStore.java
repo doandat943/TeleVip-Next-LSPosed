@@ -3,9 +3,9 @@ package com.magiii.televipnext.features.login;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-import com.magiii.televipnext.utils.HostApplicationContext;
+import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.core.utils.Utils;
 
 /**
  * Persists fixed Telegram Web v12 login-compatibility state in {@code TeleVipNext} prefs so it can

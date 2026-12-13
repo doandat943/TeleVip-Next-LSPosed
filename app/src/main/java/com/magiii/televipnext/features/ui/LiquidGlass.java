@@ -14,12 +14,12 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.xposed.BaseMethodHook;
-import com.magiii.televipnext.hooks.MessageBubblePipeline;
-import com.magiii.televipnext.hooks.HMethod;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
+import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Constructor;
@@ -34,7 +34,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Controls Telegram's built-in Liquid Glass flag, blur gating, live AGSL optics/tint/chromatic
  * uniforms, translucent message bubbles, and surface expansion on Android 13+.

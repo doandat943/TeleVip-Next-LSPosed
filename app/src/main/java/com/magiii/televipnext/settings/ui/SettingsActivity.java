@@ -18,7 +18,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import com.magiii.televipnext.clients.ClientManager;
+import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.config.ConfigItem;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.CoreFeatureCatalog;
@@ -32,14 +32,14 @@ import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.features.chats.FullAccountHistoryExporter;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.LiquidGlass;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.updater.BuildIdentity;
 import com.magiii.televipnext.updater.UpdateManager;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.actionbar.Theme;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -47,11 +47,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import com.magiii.televipnext.utils.AndroidHelpers;
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.settings.about.CreditsSheet;
 import com.magiii.televipnext.settings.sheets.SettingsBackupSheet;
-import com.magiii.televipnext.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 public class SettingsActivity {
 
@@ -127,7 +127,7 @@ public class SettingsActivity {
         });
         this.searchController = new SettingsSearchOverlayController(new SettingsSearchOverlayController.Host() {
             @Override public Context getContext() { return SettingsActivity.this.context; }
-            @Override public Handler getUiHandler() { return com.magiii.televipnext.utils.MainThread.handler(); }
+            @Override public Handler getUiHandler() { return com.magiii.televipnext.core.utils.MainThread.handler(); }
             @Override public boolean isRtl() { return isRtl; }
             @Override public UiDesign.Palette getCurrentPalette() { return currentPalette; }
             @Override public View getRootView() { return rootView; }
@@ -1336,7 +1336,7 @@ public class SettingsActivity {
     void showFloatingToast(String text, long durationMs) {
         if (floatingToastView == null || TextUtils.isEmpty(text)) return;
         if (hideToastRunnable != null) {
-            com.magiii.televipnext.utils.MainThread.removeCallbacks(hideToastRunnable);
+            com.magiii.televipnext.core.utils.MainThread.removeCallbacks(hideToastRunnable);
             hideToastRunnable = null;
         }
         floatingToastView.setText(text);
@@ -1354,12 +1354,12 @@ public class SettingsActivity {
                         }).start();
             }
         };
-        com.magiii.televipnext.utils.MainThread.postDelayed(hideToastRunnable, durationMs);
+        com.magiii.televipnext.core.utils.MainThread.postDelayed(hideToastRunnable, durationMs);
     }
 
     private void hideFloatingToastImmediate() {
         if (hideToastRunnable != null) {
-            com.magiii.televipnext.utils.MainThread.removeCallbacks(hideToastRunnable);
+            com.magiii.televipnext.core.utils.MainThread.removeCallbacks(hideToastRunnable);
             hideToastRunnable = null;
         }
         if (floatingToastView != null) {

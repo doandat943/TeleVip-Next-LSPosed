@@ -1,6 +1,6 @@
 package com.magiii.televipnext.features.filters;
 
-import com.magiii.televipnext.clients.ClientManager;
+import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.config.NativeConfigBinding;
 import com.magiii.televipnext.core.config.NativeFeatureRegistry;
 import com.magiii.televipnext.core.config.NativeFeatureTarget;
@@ -13,7 +13,7 @@ import com.magiii.televipnext.features.filters.MessageFilterConfig.State;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MatchKind;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MatchResult;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MessageSnapshot;
-import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.core.i18n.Keys;
 
 import org.junit.After;
 import org.junit.Test;

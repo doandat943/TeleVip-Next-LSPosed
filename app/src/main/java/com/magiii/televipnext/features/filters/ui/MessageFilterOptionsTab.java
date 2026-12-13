@@ -3,8 +3,8 @@ package com.magiii.televipnext.features.filters.ui;
 import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import com.magiii.televipnext.utils.MainThread;
-import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -22,9 +22,9 @@ import com.magiii.televipnext.features.filters.MessageFilterConfig.ImportResult;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.State;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
 import com.magiii.televipnext.features.filters.MessageSnapshotExtractor;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -32,11 +32,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import com.magiii.televipnext.uikit.UiBottomSheet;
-import com.magiii.televipnext.uikit.UiDesign;
-import com.magiii.televipnext.uikit.UiDialog;
-import com.magiii.televipnext.uikit.UiFilePicker;
-import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiBottomSheet;
+import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiDialog;
+import com.magiii.televipnext.design.uikit.UiFilePicker;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Builds and renders Tab 2 (display mode, behavior switches, whitelisted chats,

@@ -1,7 +1,7 @@
 package com.magiii.televipnext.core.config;
 
-import com.magiii.televipnext.clients.ClientManager;
-import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.telegram.clients.ClientManager;
+import com.magiii.televipnext.core.i18n.Keys;
 
 import org.junit.After;
 import org.junit.Test;

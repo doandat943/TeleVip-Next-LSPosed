@@ -12,27 +12,27 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.clients.ClientManager;
+import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.login.LoginCompatHooks;
 import com.magiii.televipnext.features.system.DisableAppLogging;
-import com.magiii.televipnext.features.ui.CustomFont;
+import com.magiii.televipnext.features.ui.font.CustomFont;
 import com.magiii.televipnext.features.ui.DisablePredictiveBack;
 import com.magiii.televipnext.features.ui.LiquidGlass;
-import com.magiii.televipnext.hooks.HMethod;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.settings.SettingsManager;
-import com.magiii.televipnext.settings.controller.SettingsController;
+import com.magiii.televipnext.settings.SettingsController;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
 import com.magiii.televipnext.ui.TeleVipLauncherContract;
 import com.magiii.televipnext.updater.UpdateManager;
-import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.core.utils.Utils;
 
-import com.magiii.televipnext.utils.MainThread;
-import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
 /**
  * Target-package initialization invoked by ModernMainHook.
  * Keeps target hook wiring decoupled from libxposed API classes.

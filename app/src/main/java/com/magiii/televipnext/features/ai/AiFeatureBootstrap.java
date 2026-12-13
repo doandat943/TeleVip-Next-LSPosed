@@ -6,7 +6,7 @@ import com.magiii.televipnext.features.ai.hooks.AiPhotoViewerHooks;
 import com.magiii.televipnext.features.ai.hooks.AiVoiceSttHooks;
 import com.magiii.televipnext.features.ai.hooks.NativeTelegramAiHooks;
 import com.magiii.televipnext.features.ai.tools.AiMcpClient;
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.logging.Logger;
 
 /**
  * Single startup orchestrator registering all Telegram-native TeleVip AI hooks and MCP/Tool runtimes.

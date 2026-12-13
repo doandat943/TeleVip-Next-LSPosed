@@ -15,16 +15,16 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.features.filters.MessageFilterConfig.State;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MatchResult;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MessageSnapshot;
-import com.magiii.televipnext.hooks.HMethod;
-import com.magiii.televipnext.hooks.MessageBubblePipeline;
-import com.magiii.televipnext.hooks.NotificationsPipeline;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
+import com.magiii.televipnext.xposed.pipelines.NotificationsPipeline;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.features.filters.ui.MessageFilterSheet;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.ui.ChatActivity;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.ui.ChatActivity;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
@@ -40,7 +40,7 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Installs runtime hooks for Message Filters across:
  * <ol>

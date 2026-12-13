@@ -1,6 +1,6 @@
 package com.magiii.televipnext.features.ai.core;
 
-import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.core.i18n.Translator;
 
 import java.net.URI;
 import java.security.SecureRandom;

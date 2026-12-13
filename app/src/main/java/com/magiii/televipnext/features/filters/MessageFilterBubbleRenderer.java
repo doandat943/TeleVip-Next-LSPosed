@@ -26,10 +26,10 @@ import com.magiii.televipnext.features.filters.MessageFilterConfig.State;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MatchKind;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MatchResult;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MessageSnapshot;
-import com.magiii.televipnext.hooks.MessageBubblePipeline;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
@@ -40,7 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
 /**
  * Handles {@code ChatMessageCell} filter evaluation, compact tap-to-reveal pill rendering,
  * GPU {@link RenderNode} blur overlays, native bubble path capture, revealed side re-hide

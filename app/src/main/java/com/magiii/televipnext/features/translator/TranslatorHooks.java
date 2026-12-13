@@ -15,21 +15,21 @@ import com.magiii.televipnext.features.translator.TranslationEntityCodec.Encoded
 import com.magiii.televipnext.features.translator.TranslationEntityCodec.EntitySpan;
 import com.magiii.televipnext.features.translator.TranslatorConfig.State;
 import com.magiii.televipnext.features.translator.TranslatorEngine.TranslationResponse;
-import com.magiii.televipnext.hooks.HMethod;
-import com.magiii.televipnext.hooks.MessageBubblePipeline;
-import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
+import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
+import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.messenger.MessageObject;
-import com.magiii.televipnext.virtuals.messenger.MessagesStorage;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
-import com.magiii.televipnext.virtuals.sqlite.SQLiteCursor;
-import com.magiii.televipnext.virtuals.sqlite.SQLiteDatabase;
-import com.magiii.televipnext.virtuals.tgnet.NativeByteBuffer;
-import com.magiii.televipnext.virtuals.tgnet.RequestDelegate;
-import com.magiii.televipnext.virtuals.tgnet.TLRPC;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteCursor;
+import com.magiii.televipnext.telegram.virtuals.sqlite.SQLiteDatabase;
+import com.magiii.televipnext.telegram.virtuals.tgnet.NativeByteBuffer;
+import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
+import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.ReflectHelper;
 import com.magiii.televipnext.xposed.XposedCompat;
 
@@ -652,7 +652,7 @@ public final class TranslatorHooks {
                     latch.countDown();
                 }
             };
-            com.magiii.televipnext.virtuals.messenger.DispatchQueue sq = ms.getStorageQueue();
+            com.magiii.televipnext.telegram.virtuals.messenger.DispatchQueue sq = ms.getStorageQueue();
             if (sq != null) {
                 sq.postRunnable(task);
                 latch.await(SQLITE_FALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS);

@@ -5,7 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.features.ai.core.AiKeyStore;
-import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.core.i18n.Keys;
 
 import java.util.Locale;
 

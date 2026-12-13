@@ -1,12 +1,12 @@
 package com.magiii.televipnext.features.ghost;
 
-import com.magiii.televipnext.hooks.OutgoingRpcPipeline;
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
+import com.magiii.televipnext.core.logging.Logger;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Unified Ghost Mode RPC interceptor registered on {@link OutgoingRpcPipeline}.
  * Routes every outbound request through {@link GhostRpcClassifier} and {@link GhostPolicy}

@@ -11,7 +11,7 @@ import com.magiii.televipnext.features.ai.core.AiTaskSlot;
 import com.magiii.televipnext.features.ghost.GhostPeerResolver;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
-import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.core.utils.Utils;
 
 /**
  * Unified privacy &amp; security predicate authority across Hidden Chats, Secret Chats,

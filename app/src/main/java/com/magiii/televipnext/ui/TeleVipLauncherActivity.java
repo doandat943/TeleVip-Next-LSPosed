@@ -29,14 +29,14 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.magiii.televipnext.BuildConfig;
-import com.magiii.televipnext.clients.ClientManager;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.telegram.clients.ClientManager;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
 /**
  * Standalone module launcher &amp; Safe Mode recovery dashboard.
  * Allows opening TeleVip Next settings directly inside any installed Telegram client or

@@ -1,0 +1,713 @@
+package com.magiii.televipnext.features.messages.forward;
+
+import android.net.Uri;
+
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+public class ForwardAsCopyHelperTest {
+
+    @Rule
+    public TemporaryFolder tmpFolder = new TemporaryFolder();
+
+    private static final class FakeMessageObject {}
+
+    private static final class FakeAccountInstance {}
+
+    private static final class DummySendMessageParams {
+        long monoForumPeer;
+    }
+
+    private static final class DummyParamsWithoutMonoForum {
+        long payStars;
+    }
+
+    private static class FakePhotoSize {
+        int size;
+    }
+
+    private static final class FakePhotoSizeProgressive extends FakePhotoSize {
+        ArrayList<Integer> sizes = new ArrayList<>();
+    }
+
+    private static class FakeInputUser {
+        long user_id;
+        long access_hash;
+
+        FakeInputUser(long userId, long accessHash) {
+            this.user_id = userId;
+            this.access_hash = accessHash;
+        }
+    }
+
+    private static final class TL_inputUserSelf {}
+
+    private static final class TL_inputUserEmpty extends FakeInputUser {
+        TL_inputUserEmpty() {
+            super(0L, 0L);
+        }
+    }
+
+    private static final class FakePeer {
+        long user_id;
+        long channel_id;
+        long chat_id;
+    }
+
+    private static final class FakeFwdHeader {
+        FakePeer from_id;
+        String from_name;
+        String post_author;
+    }
+
+    private static final class FakeUser {
+        String first_name;
+        String last_name;
+        String username;
+
+        FakeUser(String firstName, String lastName, String username) {
+            this.first_name = firstName;
+            this.last_name = lastName;
+            this.username = username;
+        }
+    }
+
+    private static final class FakeChat {
+        String title;
+        String username;
+
+        FakeChat(String title, String username) {
+            this.title = title;
+            this.username = username;
+        }
+    }
+
+    private static final class FakeMessagesController {
+        FakeUser user;
+        FakeChat chat;
+
+        @SuppressWarnings("unused")
+        Object getUser(Long id) {
+            return id != null && id == 777L ? user : null;
+        }
+
+        @SuppressWarnings("unused")
+        Object getChat(Long id) {
+            return id != null && id == 888L ? chat : null;
+        }
+    }
+
+    private File writeBytes(String name, byte[] data) throws Exception {
+        File f = tmpFolder.newFile(name);
+        try (FileOutputStream fos = new FileOutputStream(f)) {
+            fos.write(data);
+        }
+        return f;
+    }
+
+    @Test
+    public void shouldAssignTopicReplySetsBothReplyToMsgAndReplyToTopMsgOnly() {
+        assertTrue(ForwardAsCopySender.shouldAssignTopicReply(0));
+        assertTrue(ForwardAsCopySender.shouldAssignTopicReply(1));
+        assertFalse(ForwardAsCopySender.shouldAssignTopicReply(2));
+        assertFalse(ForwardAsCopySender.shouldAssignTopicReply(3));
+        assertFalse(ForwardAsCopySender.shouldAssignTopicReply(-1));
+    }
+
+    @Test
+    public void extractReplyToTopMsgMatchesMessageObjectStrictly() {
+        assertNull(ForwardAsCopyHelper.extractReplyToTopMsg(null));
+
+        FakeMessageObject topicMsg = new FakeMessageObject();
+        Object[] args12 = new Object[]{
+                new ArrayList<>(), -100123L, false, false, true, 0, 0, topicMsg, 0, 0L, -100999L, null
+        };
+        assertSame(topicMsg, ForwardAsCopyHelper.extractReplyToTopMsg(args12));
+
+        Object[] args9 = new Object[]{
+                new ArrayList<>(), -100123L, false, false, true, 0, topicMsg, 0, 0L
+        };
+        assertSame(topicMsg, ForwardAsCopyHelper.extractReplyToTopMsg(args9));
+
+        Object[] nonMsgAt7 = new Object[]{
+                new ArrayList<>(), -100123L, false, false, true, 0, 0, Boolean.TRUE, 0, 0L, 0L, new Object()
+        };
+        assertNull(ForwardAsCopyHelper.extractReplyToTopMsg(nonMsgAt7));
+
+        Object[] intLongAt7 = new Object[]{
+                new ArrayList<>(), -100123L, false, false, true, 0, 0, 42, 0L
+        };
+        assertNull(ForwardAsCopyHelper.extractReplyToTopMsg(intLongAt7));
+    }
+
+    @Test
+    public void extractMonoForumPeerDistinguishesPayStarsAndMonoForumArgs() {
+        assertEquals(0L, ForwardAsCopyHelper.extractMonoForumPeer(null));
+
+        Object[] args6 = new Object[]{new ArrayList<>(), -100123L, false, false, true, 0};
+        assertEquals(0L, ForwardAsCopyHelper.extractMonoForumPeer(args6));
+
+        Object[] args7 = new Object[]{new ArrayList<>(), -100123L, false, false, true, 0, -200555L};
+        assertEquals(-200555L, ForwardAsCopyHelper.extractMonoForumPeer(args7));
+
+        Object[] args9WithPayStars = new Object[]{
+                new ArrayList<>(), -100123L, false, false, true, 0, null, 0, 100L
+        };
+        assertEquals(0L, ForwardAsCopyHelper.extractMonoForumPeer(args9WithPayStars));
+
+        Object[] args12 = new Object[]{
+                new ArrayList<>(), -100123L, false, false, true, 0, 0, null, 0, 50L, -300777L, null
+        };
+        assertEquals(-300777L, ForwardAsCopyHelper.extractMonoForumPeer(args12));
+    }
+
+    @Test
+    public void applyMonoForumPeerSetsFieldWhenPresentAndIgnoresZeroOrMissing() {
+        DummySendMessageParams params = new DummySendMessageParams();
+        ForwardAsCopySender.applyMonoForumPeer(params, 0L);
+        assertEquals(0L, params.monoForumPeer);
+
+        ForwardAsCopySender.applyMonoForumPeer(params, -100888L);
+        assertEquals(-100888L, params.monoForumPeer);
+
+        DummyParamsWithoutMonoForum noFieldParams = new DummyParamsWithoutMonoForum();
+        ForwardAsCopySender.applyMonoForumPeer(noFieldParams, -100888L);
+        assertEquals(0L, noFieldParams.payStars);
+
+        ForwardAsCopySender.applyMonoForumPeer(null, -100888L);
+    }
+
+    @Test
+    public void isCompletePhotoFileValidatesJpegPngWebpGifAndExpectedSize() throws Exception {
+        assertFalse(ForwardAsCopyMediaResolver.isCompletePhotoFile(null, 0L));
+
+        byte[] truncatedJpeg = new byte[]{
+                (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01, 0x02, 0x03
+        };
+        File truncJpegFile = writeBytes("trunc.jpg", truncatedJpeg);
+        assertFalse(ForwardAsCopyMediaResolver.isCompletePhotoFile(truncJpegFile, 0L));
+
+        byte[] completeJpeg = new byte[]{
+                (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01,
+                (byte) 0xFF, (byte) 0xD9, 0x00, 0x00
+        };
+        File okJpegFile = writeBytes("ok.jpg", completeJpeg);
+        assertTrue(ForwardAsCopyMediaResolver.isCompletePhotoFile(okJpegFile, completeJpeg.length));
+        assertFalse(ForwardAsCopyMediaResolver.isCompletePhotoFile(okJpegFile, completeJpeg.length + 1));
+
+        File tempJpegFile = writeBytes("partial.jpg.temp", completeJpeg);
+        assertFalse(ForwardAsCopyMediaResolver.isCompletePhotoFile(tempJpegFile, 0L));
+        File preloadJpegFile = writeBytes("partial.jpg.preload", completeJpeg);
+        assertFalse(ForwardAsCopyMediaResolver.isCompletePhotoFile(preloadJpegFile, 0L));
+
+        byte[] truncPng = new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 1, 2, 3};
+        assertFalse(ForwardAsCopyMediaResolver.isCompletePhotoFile(writeBytes("trunc.png", truncPng), 0L));
+        byte[] okPng = new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0, 'I', 'E', 'N', 'D', 0, 0, 0, 0};
+        assertTrue(ForwardAsCopyMediaResolver.isCompletePhotoFile(writeBytes("ok.png", okPng), okPng.length));
+
+        // RIFF header declaring 20 bytes payload -> total file must be >= 28 bytes
+        byte[] truncWebp = new byte[]{'R', 'I', 'F', 'F', 20, 0, 0, 0, 'W', 'E', 'B', 'P', 0, 0, 0, 0};
+        assertFalse(ForwardAsCopyMediaResolver.isCompletePhotoFile(writeBytes("trunc.webp", truncWebp), 0L));
+        byte[] okWebp = new byte[28];
+        System.arraycopy(truncWebp, 0, okWebp, 0, truncWebp.length);
+        assertTrue(ForwardAsCopyMediaResolver.isCompletePhotoFile(writeBytes("ok.webp", okWebp), 28L));
+
+        byte[] truncGif = new byte[]{'G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0, 0, 0, 0};
+        assertFalse(ForwardAsCopyMediaResolver.isCompletePhotoFile(writeBytes("trunc.gif", truncGif), 0L));
+        byte[] okGif = new byte[]{'G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0, 0, 0, 0x3B};
+        assertTrue(ForwardAsCopyMediaResolver.isCompletePhotoFile(writeBytes("ok.gif", okGif), okGif.length));
+    }
+
+    @Test
+    public void isCompleteDocumentFileChecksTempSuffixAndExpectedSize() throws Exception {
+        byte[] data = new byte[128];
+        File okDoc = writeBytes("doc.pdf", data);
+        assertTrue(ForwardAsCopyMediaResolver.isCompleteDocumentFile(okDoc, 128L));
+        assertTrue(ForwardAsCopyMediaResolver.isCompleteDocumentFile(okDoc, 0L));
+        assertFalse(ForwardAsCopyMediaResolver.isCompleteDocumentFile(okDoc, 129L));
+        assertFalse(ForwardAsCopyMediaResolver.isCompleteDocumentFile(writeBytes("doc.pdf.temp", data), 0L));
+        assertFalse(ForwardAsCopyMediaResolver.isCompleteDocumentFile(writeBytes("doc.pdf.preload", data), 0L));
+        assertFalse(ForwardAsCopyMediaResolver.isCompleteDocumentFile(writeBytes("empty.pdf", new byte[0]), 0L));
+    }
+
+    @Test
+    public void getExpectedPhotoSizeBytesPrefersProgressiveFinalSize() {
+        FakePhotoSize plain = new FakePhotoSize();
+        plain.size = 45_000;
+        assertEquals(45_000L, ForwardAsCopyMediaResolver.getExpectedPhotoSizeBytes(plain));
+
+        FakePhotoSizeProgressive prog = new FakePhotoSizeProgressive();
+        prog.size = 12_000;
+        prog.sizes.addAll(Arrays.asList(4_000, 18_000, 96_500));
+        assertEquals(96_500L, ForwardAsCopyMediaResolver.getExpectedPhotoSizeBytes(prog));
+
+        assertEquals(0L, ForwardAsCopyMediaResolver.getExpectedPhotoSizeBytes(null));
+    }
+
+    @Test
+    public void buildPrepareSendingPhotoArgsPopulatesOriginalPathAndScheduleAcrossVariants() {
+        FakeAccountInstance acc = new FakeAccountInstance();
+        FakeMessageObject topic = new FakeMessageObject();
+        ArrayList<Object> ents = new ArrayList<>();
+
+        // Official Telegram 13.4.5 (23 args, 2 ints: ttl, scheduleDate)
+        Class<?>[] tg1345 = new Class<?>[]{
+                FakeAccountInstance.class, String.class, String.class, Uri.class, long.class,
+                FakeMessageObject.class, FakeMessageObject.class, Object.class,
+                ArrayList.class, ArrayList.class, Object.class,
+                int.class, FakeMessageObject.class, Object.class,
+                boolean.class, int.class, boolean.class, CharSequence.class,
+                Object.class, long.class, long.class, long.class, Object.class
+        };
+        Object[] argsTg = ForwardAsCopySender.buildPrepareSendingPhotoArgs(
+                tg1345, acc, "/cache/img.jpg", -100123L, topic, -100777L, "cap", ents, true, 1700000, 3600);
+        assertSame(acc, argsTg[0]);
+        assertEquals("/cache/img.jpg", argsTg[1]);
+        assertEquals("/cache/img.jpg", argsTg[2]);
+        assertEquals(-100123L, argsTg[4]);
+        assertSame(topic, argsTg[5]);
+        assertSame(topic, argsTg[6]);
+        assertSame(ents, argsTg[8]);
+        assertNull(argsTg[9]);
+        assertEquals(0, argsTg[11]); // ttl
+        assertNull(argsTg[12]); // 3rd MessageObject must NOT get topic
+        assertEquals(Boolean.TRUE, argsTg[14]); // notify
+        assertEquals(1700000, argsTg[15]); // scheduleDate
+        assertEquals(Boolean.FALSE, argsTg[16]); // forceDocument
+        assertEquals("cap", argsTg[17]);
+        assertEquals(0L, argsTg[19]); // effectId
+        assertEquals(0L, argsTg[20]); // payStars
+        assertEquals(-100777L, argsTg[21]); // monoForumPeer
+
+        // Fork variant with 4 ints (ttl, scheduleDate, scheduleRepeat, quickReply)
+        Class<?>[] forkVariant = new Class<?>[]{
+                FakeAccountInstance.class, String.class, String.class, Uri.class, long.class,
+                FakeMessageObject.class, FakeMessageObject.class, Object.class, Object.class,
+                ArrayList.class, ArrayList.class, Object.class,
+                int.class, FakeMessageObject.class, Object.class,
+                boolean.class, int.class, int.class, int.class, boolean.class, CharSequence.class,
+                Object.class, long.class, long.class, long.class, Object.class
+        };
+        Object[] argsFork = ForwardAsCopySender.buildPrepareSendingPhotoArgs(
+                forkVariant, acc, "/cache/img2.jpg", 42L, topic, -555L, "hello", ents, false, 999, 7200);
+        assertEquals("/cache/img2.jpg", argsFork[1]);
+        assertEquals("/cache/img2.jpg", argsFork[2]);
+        assertEquals(Boolean.FALSE, argsFork[15]); // notify
+        assertEquals(999, argsFork[16]); // scheduleDate
+        assertEquals(7200, argsFork[17]); // scheduleRepeat
+        assertEquals(0, argsFork[18]); // quickReply
+        assertEquals("hello", argsFork[20]);
+        assertEquals(-555L, argsFork[24]); // monoForumPeer
+    }
+
+    @Test
+    public void unsupportedMediaWithoutFallbackTextReportsSendFailed() {
+        assertEquals(
+                ForwardAsCopyHelper.RESULT_SEND_FAILED,
+                ForwardAsCopySender.classifyUnsupportedFallbackResult(true, false));
+        assertEquals(
+                ForwardAsCopyHelper.RESULT_OK,
+                ForwardAsCopySender.classifyUnsupportedFallbackResult(true, true));
+        assertEquals(
+                ForwardAsCopyHelper.RESULT_OK,
+                ForwardAsCopySender.classifyUnsupportedFallbackResult(false, false));
+    }
+
+    @Test
+    public void isValidInputUserRejectsEmptyAndMissingAccessHash() {
+        assertFalse(ForwardAsCopyAttribution.isValidInputUser(null));
+        assertTrue(ForwardAsCopyAttribution.isValidInputUser(new TL_inputUserSelf()));
+        assertFalse(ForwardAsCopyAttribution.isValidInputUser(new TL_inputUserEmpty()));
+        assertFalse(ForwardAsCopyAttribution.isValidInputUser(new FakeInputUser(12345L, 0L)));
+        assertFalse(ForwardAsCopyAttribution.isValidInputUser(new FakeInputUser(0L, 98765L)));
+        assertTrue(ForwardAsCopyAttribution.isValidInputUser(new FakeInputUser(12345L, 98765L)));
+    }
+
+    @Test
+    public void resolveForwardedSenderHandlesUserChannelAndHiddenFromName() {
+        assertNull(ForwardAsCopyAttribution.resolveForwardedSender(null, null));
+
+        FakeMessagesController mc = new FakeMessagesController();
+        FakeUser alice = new FakeUser("Alice", "Smith", "alice_pub");
+        FakeChat news = new FakeChat("Daily News", "dailynews");
+        mc.user = alice;
+        mc.chat = news;
+
+        // 1. Hidden-account forward (from_name only, no from_id) -> plain name, no broken user link
+        FakeFwdHeader hidden = new FakeFwdHeader();
+        hidden.from_name = "  Hidden Author  ";
+        ForwardAsCopyAttribution.ResolvedSender hiddenRes = ForwardAsCopyAttribution.resolveForwardedSender(mc, hidden);
+        assertNotNull(hiddenRes);
+        assertEquals("Hidden Author", hiddenRes.name);
+        assertNull(hiddenRes.url);
+        assertNull(hiddenRes.user);
+
+        // 2. Forwarded from a user peer
+        FakeFwdHeader fromUser = new FakeFwdHeader();
+        fromUser.from_id = new FakePeer();
+        fromUser.from_id.user_id = 777L;
+        ForwardAsCopyAttribution.ResolvedSender userRes = ForwardAsCopyAttribution.resolveForwardedSender(mc, fromUser);
+        assertNotNull(userRes);
+        assertEquals("Alice Smith", userRes.name);
+        assertEquals("https://t.me/alice_pub", userRes.url);
+        assertSame(alice, userRes.user);
+
+        // 3. Forwarded from a channel peer
+        FakeFwdHeader fromChan = new FakeFwdHeader();
+        fromChan.from_id = new FakePeer();
+        fromChan.from_id.channel_id = 888L;
+        ForwardAsCopyAttribution.ResolvedSender chanRes = ForwardAsCopyAttribution.resolveForwardedSender(mc, fromChan);
+        assertNotNull(chanRes);
+        assertEquals("Daily News", chanRes.name);
+        assertEquals("https://t.me/dailynews", chanRes.url);
+        assertNull(chanRes.user);
+
+        // 4. Blank from_name yields null so caller falls back cleanly
+        FakeFwdHeader blank = new FakeFwdHeader();
+        blank.from_name = "   ";
+        assertNull(ForwardAsCopyAttribution.resolveForwardedSender(mc, blank));
+    }
+
+    // -------------------------------------------------------------------------
+    // R8 processForwardFromMyName & PlusForwardHelper resolution tests
+    // -------------------------------------------------------------------------
+
+    private static final class UnobfuscatedPlusSendMessagesHelper {
+        @SuppressWarnings("unused")
+        void processForwardFromMyName(ArrayList<Object> msgs, long peer) {}
+    }
+
+    private static final class ObfuscatedPlusSendMessagesHelper {
+        @SuppressWarnings("unused")
+        static void staticHelper(ArrayList<Object> msgs, long peer) {}
+
+        @SuppressWarnings("unused")
+        int sendMessage(ArrayList<Object> msgs, long peer) { return 0; }
+
+        @SuppressWarnings("unused")
+        void d0(ArrayList<Object> msgs, long peer) {}
+    }
+
+    private static final class OfficialR8SendMessagesHelper {
+        @SuppressWarnings("unused")
+        int p0(ArrayList<Object> msgs, long peer, boolean a, boolean b, boolean c, int d) { return 0; }
+
+        @SuppressWarnings("unused")
+        static void helper(ArrayList<Object> msgs, long peer) {}
+    }
+
+    private static final class AmbiguousSendMessagesHelper {
+        @SuppressWarnings("unused")
+        void a(ArrayList<Object> msgs, long peer) {}
+
+        @SuppressWarnings("unused")
+        void b(ArrayList<Object> msgs, long peer) {}
+    }
+
+    private static final class ObfuscatedPlusForwardHelper {
+        @SuppressWarnings("unused")
+        void a(ArrayList<Object> msgs, long peer, boolean notify, int schedule, Object replyTo) {}
+    }
+
+    private static final class AmbiguousPlusForwardHelper {
+        @SuppressWarnings("unused")
+        void a(ArrayList<Object> msgs, long peer, boolean notify, int schedule, Object replyTo) {}
+
+        @SuppressWarnings("unused")
+        void b(ArrayList<Object> msgs, long peer, boolean notify, int schedule, Object replyTo) {}
+    }
+
+    @Test
+    public void resolveProcessForwardFromMyNameHandlesRawMappedR8FallbackAndAmbiguity() {
+        assertNull(ForwardAsCopyHelper.resolveProcessForwardFromMyNameMethod(null));
+
+        Method raw = ForwardAsCopyHelper.resolveProcessForwardFromMyNameMethod(
+                UnobfuscatedPlusSendMessagesHelper.class);
+        assertNotNull(raw);
+        assertEquals("processForwardFromMyName", raw.getName());
+
+        Method mapped = ForwardAsCopyHelper.resolveProcessForwardFromMyNameMethod(
+                ObfuscatedPlusSendMessagesHelper.class, "d0");
+        assertNotNull(mapped);
+        assertEquals("d0", mapped.getName());
+
+        // Unmapped R8 fallback: unique non-static void (ArrayList, long) resolves to d0
+        Method r8Fallback = ForwardAsCopyHelper.resolveProcessForwardFromMyNameMethod(
+                ObfuscatedPlusSendMessagesHelper.class, "processForwardFromMyName");
+        assertNotNull(r8Fallback);
+        assertEquals("d0", r8Fallback.getName());
+
+        // Official R8 SendMessagesHelper has no 2-arg instance void method -> null
+        assertNull(ForwardAsCopyHelper.resolveProcessForwardFromMyNameMethod(
+                OfficialR8SendMessagesHelper.class, "processForwardFromMyName"));
+
+        // Ambiguous 2-arg instance void methods without name match -> null (refuses to guess)
+        assertNull(ForwardAsCopyHelper.resolveProcessForwardFromMyNameMethod(
+                AmbiguousSendMessagesHelper.class, "processForwardFromMyName"));
+        // Explicit mapped name disambiguates
+        Method disambiguated = ForwardAsCopyHelper.resolveProcessForwardFromMyNameMethod(
+                AmbiguousSendMessagesHelper.class, "b");
+        assertNotNull(disambiguated);
+        assertEquals("b", disambiguated.getName());
+    }
+
+    @Test
+    public void resolvePlusShareForwardMethodHandlesMappedUniqueFallbackAndAmbiguity() {
+        assertNull(ForwardAsCopyHelper.resolvePlusShareForwardMethod(null, "a"));
+
+        Method mapped = ForwardAsCopyHelper.resolvePlusShareForwardMethod(
+                ObfuscatedPlusForwardHelper.class, "a");
+        assertNotNull(mapped);
+        assertEquals("a", mapped.getName());
+
+        Method uniqueFallback = ForwardAsCopyHelper.resolvePlusShareForwardMethod(
+                ObfuscatedPlusForwardHelper.class, "processForwardFromMyName");
+        assertNotNull(uniqueFallback);
+        assertEquals("a", uniqueFallback.getName());
+
+        assertNull(ForwardAsCopyHelper.resolvePlusShareForwardMethod(
+                AmbiguousPlusForwardHelper.class, "processForwardFromMyName"));
+    }
+
+    // -------------------------------------------------------------------------
+    // R8 SendMessageParams album grouping tests (params HashMap + direct fields)
+    // -------------------------------------------------------------------------
+
+    private static final class ModernR8SendMessageParams {
+        @SuppressWarnings("unused")
+        long p;
+        HashMap<String, String> y;
+    }
+
+    private static final class LegacyDirectGroupSendMessageParams {
+        long groupId;
+        boolean finalGroupMessage;
+    }
+
+    private static final class MappedDirectGroupSendMessageParams {
+        long g;
+        boolean f;
+    }
+
+    private static final class AmbiguousMapSendMessageParams {
+        @SuppressWarnings("unused")
+        HashMap<String, String> a;
+        @SuppressWarnings("unused")
+        HashMap<String, String> b;
+    }
+
+    private static final class IncompatibleSendMessageParams {
+        @SuppressWarnings("unused")
+        long peer;
+        @SuppressWarnings("unused")
+        boolean notify;
+    }
+
+    @Test
+    public void albumGroupingWorksOnModernR8ParamsMapMappedAndUnmapped() {
+        // 1. Mapped params field ("y")
+        ForwardAsCopySender.AlbumGroupingBinding mappedBinding =
+                ForwardAsCopySender.resolveAlbumGroupingBinding(
+                        ModernR8SendMessageParams.class, "groupId", "finalGroupMessage", "y");
+        assertNotNull(mappedBinding);
+        assertFalse(mappedBinding.hasDirectFields());
+        assertTrue(mappedBinding.hasParamsMap());
+
+        // 2. Unmapped R8 fallback (unique HashMap field on SendMessageParams)
+        ForwardAsCopySender.AlbumGroupingBinding fallbackBinding =
+                ForwardAsCopySender.resolveAlbumGroupingBinding(
+                        ModernR8SendMessageParams.class, "groupId", "finalGroupMessage", "params");
+        assertNotNull(fallbackBinding);
+        assertTrue(fallbackBinding.hasParamsMap());
+
+        ModernR8SendMessageParams first = new ModernR8SendMessageParams();
+        assertTrue(ForwardAsCopySender.applyAlbumGrouping(fallbackBinding, first, 987654321L, false));
+        assertNotNull(first.y);
+        assertEquals("987654321", first.y.get("groupId"));
+        assertNull(first.y.get("final"));
+
+        // Existing params entries preserved and final flag set on last item
+        ModernR8SendMessageParams last = new ModernR8SendMessageParams();
+        last.y = new HashMap<>();
+        last.y.put("originalPath", "/tmp/a.jpg");
+        assertTrue(ForwardAsCopySender.applyAlbumGrouping(fallbackBinding, last, 987654321L, true));
+        assertEquals("/tmp/a.jpg", last.y.get("originalPath"));
+        assertEquals("987654321", last.y.get("groupId"));
+        assertEquals("1", last.y.get("final"));
+
+        // Re-applying with isFinal=false strips stale final marker
+        assertTrue(ForwardAsCopySender.applyAlbumGrouping(fallbackBinding, last, 987654321L, false));
+        assertNull(last.y.get("final"));
+    }
+
+    @Test
+    public void albumGroupingSupportsDirectFieldsRawAndMappedAndRejectsAmbiguousClasses() {
+        ForwardAsCopySender.AlbumGroupingBinding rawDirect =
+                ForwardAsCopySender.resolveAlbumGroupingBinding(LegacyDirectGroupSendMessageParams.class);
+        assertNotNull(rawDirect);
+        assertTrue(rawDirect.hasDirectFields());
+        LegacyDirectGroupSendMessageParams legacy = new LegacyDirectGroupSendMessageParams();
+        assertTrue(ForwardAsCopySender.applyAlbumGrouping(rawDirect, legacy, 424242L, true));
+        assertEquals(424242L, legacy.groupId);
+        assertTrue(legacy.finalGroupMessage);
+
+        ForwardAsCopySender.AlbumGroupingBinding mappedDirect =
+                ForwardAsCopySender.resolveAlbumGroupingBinding(
+                        MappedDirectGroupSendMessageParams.class, "g", "f", "params");
+        assertNotNull(mappedDirect);
+        assertTrue(mappedDirect.hasDirectFields());
+        MappedDirectGroupSendMessageParams obf = new MappedDirectGroupSendMessageParams();
+        assertTrue(ForwardAsCopySender.applyAlbumGrouping(mappedDirect, obf, 77777L, false));
+        assertEquals(77777L, obf.g);
+        assertFalse(obf.f);
+
+        // Zero groupId rejected
+        assertFalse(ForwardAsCopySender.applyAlbumGrouping(mappedDirect, obf, 0L, true));
+
+        // Ambiguous HashMap fields without mapped name -> null
+        assertNull(ForwardAsCopySender.resolveAlbumGroupingBinding(
+                AmbiguousMapSendMessageParams.class, "groupId", "finalGroupMessage", "params"));
+
+        // Incompatible class -> null
+        assertNull(ForwardAsCopySender.resolveAlbumGroupingBinding(IncompatibleSendMessageParams.class));
+    }
+
+    // -------------------------------------------------------------------------
+    // ForwardAsCopyPanelBridge decomposition tests
+    // -------------------------------------------------------------------------
+
+    private static final class FakeEnterView {
+        boolean forceShowCalled;
+        boolean forceShowArg1;
+        boolean forceShowArg2;
+        boolean hideTopCalled;
+        boolean hideTopAnimated;
+
+        @SuppressWarnings("unused")
+        void setForceShowSendButton(boolean show, boolean animated) {
+            this.forceShowCalled = true;
+            this.forceShowArg1 = show;
+            this.forceShowArg2 = animated;
+        }
+
+        @SuppressWarnings("unused")
+        void hideTopView(boolean animated) {
+            this.hideTopCalled = true;
+            this.hideTopAnimated = animated;
+        }
+    }
+
+    private static final class FakeChatActivity {
+        Object messagePreviewParams;
+        byte topViewWasVisible;
+        short fieldPanelShown;
+        boolean waitingForSendingMessageLoad;
+        FakeEnterView chatActivityEnterView = new FakeEnterView();
+    }
+
+    private static final class FakeForwardTargetSmh {
+        ArrayList<Object> capturedList;
+        boolean capturedFromMyName;
+        boolean bypassWasActive;
+
+        @SuppressWarnings("unused")
+        int sendMessage(ArrayList<Object> list, long peer, boolean fromMyName, boolean hideCaption) {
+            this.capturedList = list;
+            this.capturedFromMyName = fromMyName;
+            this.bypassWasActive = ForwardAsCopyHelper.isBypassInterceptActive();
+            return 1;
+        }
+    }
+
+    @Test
+    public void panelBridgeCapturesRestoresAndDismissesChatForwardPanelState() {
+        FakeChatActivity chat = new FakeChatActivity();
+        Object preview = new Object();
+        chat.messagePreviewParams = preview;
+        chat.topViewWasVisible = 2;
+        chat.fieldPanelShown = 3;
+
+        ForwardAsCopyPanelBridge.ChatForwardPanelSnapshot snap =
+                ForwardAsCopyPanelBridge.captureChatPanelSnapshot(chat);
+        assertNotNull(snap);
+
+        snap.markWaitingForSending();
+        assertTrue(chat.waitingForSendingMessageLoad);
+
+        // Simulate Telegram clearing preview state while picker is open
+        chat.messagePreviewParams = null;
+        chat.topViewWasVisible = 0;
+        chat.fieldPanelShown = 0;
+
+        // User cancels picker -> restorePendingForward puts everything back
+        snap.restorePendingForward();
+        assertFalse(chat.waitingForSendingMessageLoad);
+        assertSame(preview, chat.messagePreviewParams);
+        assertEquals((byte) 2, chat.topViewWasVisible);
+        assertEquals((short) 3, chat.fieldPanelShown);
+        assertTrue(chat.chatActivityEnterView.forceShowCalled);
+        assertTrue(chat.chatActivityEnterView.forceShowArg1);
+        assertTrue(chat.chatActivityEnterView.forceShowArg2);
+
+        // User confirms send -> dismissTopViewAfterSend clears waiting flag and hides top view
+        snap.markWaitingForSending();
+        snap.dismissTopViewAfterSend();
+        assertFalse(chat.waitingForSendingMessageLoad);
+        assertTrue(chat.chatActivityEnterView.hideTopCalled);
+        assertTrue(chat.chatActivityEnterView.hideTopAnimated);
+    }
+
+    @Test
+    public void panelBridgeInvokeOriginalForwardClonesArgsAndAppliesHideSenderFlag() throws Exception {
+        FakeForwardTargetSmh smh = new FakeForwardTargetSmh();
+        Method m = FakeForwardTargetSmh.class.getDeclaredMethod(
+                "sendMessage", ArrayList.class, long.class, boolean.class, boolean.class);
+        ArrayList<Object> originalList = new ArrayList<>();
+        originalList.add("orig");
+        Object[] savedArgs = new Object[]{originalList, -100555L, Boolean.FALSE, Boolean.TRUE};
+
+        ArrayList<Object> passthrough = new ArrayList<>();
+        passthrough.add("pass");
+        ForwardAsCopyPanelBridge.invokeOriginalForward(smh, m, savedArgs, passthrough, true);
+
+        assertSame(passthrough, smh.capturedList);
+        assertTrue(smh.capturedFromMyName);
+        assertTrue(smh.bypassWasActive);
+        assertFalse(ForwardAsCopyHelper.isBypassInterceptActive());
+        // Saved args must not be mutated
+        assertSame(originalList, savedArgs[0]);
+        assertEquals(Boolean.FALSE, savedArgs[2]);
+    }
+
+    private static final class NoDefaultCtor {
+        @SuppressWarnings("unused")
+        final int value;
+
+        private NoDefaultCtor(int v) {
+            this.value = v;
+        }
+    }
+
+    @Test
+    public void newNoArgInstanceFallsBackToUnsafeAllocationWhenNoDefaultConstructorExists() {
+        Object allocated = ForwardAsCopySender.newNoArgInstance(NoDefaultCtor.class);
+        assertNotNull(allocated);
+        assertTrue(allocated instanceof NoDefaultCtor);
+        assertNull(ForwardAsCopySender.newNoArgInstance(null));
+    }
+}

@@ -1,7 +1,7 @@
 package com.magiii.televipnext.core.reflect;
 
-import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.obfuscate.ObfuscationManager;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;

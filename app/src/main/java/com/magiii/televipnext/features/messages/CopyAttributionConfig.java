@@ -1,8 +1,8 @@
 package com.magiii.televipnext.features.messages;
 
 import com.magiii.televipnext.core.config.ConfigPreferences;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
 
 /**
  * Shared preference storage and defaults for "Say where a copy came from" customization.

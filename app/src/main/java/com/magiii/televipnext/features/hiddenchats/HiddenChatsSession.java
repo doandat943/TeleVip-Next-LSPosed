@@ -9,8 +9,8 @@ import android.content.IntentFilter;
 import android.os.Bundle;
 import android.view.WindowManager;
 
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
@@ -22,7 +22,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Manages the in-memory unlock session, background/screen-off auto-lock, automatic dismissal of
  * open hidden {@code ChatActivity} fragments, and {@code FLAG_SECURE} window protection.

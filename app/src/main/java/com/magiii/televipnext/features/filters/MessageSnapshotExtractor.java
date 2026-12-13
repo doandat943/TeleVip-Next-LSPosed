@@ -4,12 +4,12 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MessageSnapshot;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.messenger.LocalDialogCatalog;
-import com.magiii.televipnext.virtuals.messenger.MessageObject;
-import com.magiii.televipnext.virtuals.messenger.MessagesController;
-import com.magiii.televipnext.virtuals.tgnet.TLRPC;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.messenger.LocalDialogCatalog;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessageObject;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.telegram.virtuals.tgnet.TLRPC;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
@@ -193,7 +193,7 @@ public final class MessageSnapshotExtractor {
      * cache (0ms, no network). Returns {@code null} if not cached locally.
      */
     public static LocalPeerInfo resolveLocalPeerByUsername(String rawUsername) {
-        String clean = com.magiii.televipnext.virtuals.tgnet.TelegramChannelClient.normalizeUsername(rawUsername);
+        String clean = com.magiii.televipnext.telegram.virtuals.tgnet.TelegramChannelClient.normalizeUsername(rawUsername);
         if (clean == null) return null;
         try {
             MessagesController mcWrap = MessagesController.getMessagesController();

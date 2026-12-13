@@ -1,7 +1,7 @@
 package com.magiii.televipnext.core.config;
 
-import com.magiii.televipnext.clients.ClientManager;
-import com.magiii.televipnext.clients.Telegraph;
+import com.magiii.televipnext.telegram.clients.ClientManager;
+import com.magiii.televipnext.telegram.clients.Telegraph;
 import com.magiii.televipnext.features.ai.AiFeatureBootstrap;
 import com.magiii.televipnext.features.chats.AutoForwardConfig;
 import com.magiii.televipnext.features.chats.AutoForwardHooks;
@@ -30,17 +30,17 @@ import com.magiii.televipnext.features.media.ShowMediaFileSize;
 import com.magiii.televipnext.features.menus.ChatMenuHubHooks;
 import com.magiii.televipnext.features.menus.MainMenuHubHooks;
 import com.magiii.televipnext.features.menus.MessageMenuHubHooks;
-import com.magiii.televipnext.features.messages.AutoSplitConfig;
-import com.magiii.televipnext.features.messages.AutoSplitHooks;
+import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
+import com.magiii.televipnext.features.messages.autosplit.AutoSplitHooks;
 import com.magiii.televipnext.features.messages.ConfirmSendingConfig;
 import com.magiii.televipnext.features.messages.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.MessageTimeModifier;
-import com.magiii.televipnext.features.messages.ShowDeletedMessages;
+import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.features.media.AlwaysSaveMedia;
 import com.magiii.televipnext.features.ui.CopyNameHook;
 import com.magiii.televipnext.features.ui.EditOnlineTextView;
-import com.magiii.televipnext.features.messages.ForwardAsCopyHelper;
+import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
 import com.magiii.televipnext.features.chats.LocalPinnedChats;
 import com.magiii.televipnext.features.ui.ShowProfileIdDc;
 import com.magiii.televipnext.features.system.SuppressLanguagePopup;
@@ -55,18 +55,18 @@ import com.magiii.televipnext.features.translator.TranslatorHooks;
 import com.magiii.televipnext.features.ui.AlwaysShowDownloads;
 import com.magiii.televipnext.features.ui.AlwaysShowProxy;
 import com.magiii.televipnext.features.ui.ChatListUxHooks;
-import com.magiii.televipnext.features.ui.CustomFont;
-import com.magiii.televipnext.features.ui.CustomFontConfig;
+import com.magiii.televipnext.features.ui.font.CustomFont;
+import com.magiii.televipnext.features.ui.font.CustomFontConfig;
 import com.magiii.televipnext.features.ui.EnableNewsFeed;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.HideNewChatButton;
 import com.magiii.televipnext.features.ui.HideSponsoredAds;
 import com.magiii.televipnext.features.ui.LiquidGlass;
-import com.magiii.televipnext.features.ui.PeerBadges;
-import com.magiii.televipnext.features.ui.PeerBadgesConfig;
+import com.magiii.televipnext.features.ui.peerbadges.PeerBadges;
+import com.magiii.televipnext.features.ui.peerbadges.PeerBadgesConfig;
 import com.magiii.televipnext.features.ui.TelegramAtmosphereHook;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.logging.Logger;
 
 /**
  * Bootstraps TeleVip Next feature hooks cleanly (honoring Safe Mode / {@code PauseTeleVipHooks})

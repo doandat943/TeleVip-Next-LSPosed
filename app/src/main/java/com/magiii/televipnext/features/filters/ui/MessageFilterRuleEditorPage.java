@@ -3,7 +3,7 @@ package com.magiii.televipnext.features.filters.ui;
 import android.app.Activity;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
 import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -25,10 +25,10 @@ import com.magiii.televipnext.features.filters.MessageFilterConfig.PresetPack;
 import com.magiii.televipnext.features.filters.MessageFilterEngine;
 import com.magiii.televipnext.features.filters.MessageFilterEngine.MessageSnapshot;
 import com.magiii.televipnext.features.filters.MessageFilterHooks;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.features.filters.ui.FilterKeywordChips.KeywordTagEditor;
-import com.magiii.televipnext.uikit.UiWrapFlowLayout;
+import com.magiii.televipnext.design.uikit.UiWrapFlowLayout;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -37,11 +37,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-import com.magiii.televipnext.uikit.UiBottomSheet;
-import com.magiii.televipnext.uikit.UiChatPickerPage;
-import com.magiii.televipnext.uikit.UiDesign;
-import com.magiii.televipnext.uikit.UiDialog;
-import com.magiii.televipnext.uikit.UiSheetComponents;
+import com.magiii.televipnext.design.uikit.UiBottomSheet;
+import com.magiii.televipnext.design.uikit.UiChatPickerPage;
+import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiDialog;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Unified Rule Editor sub-page &amp; inline form shared by {@link MessageFilterSheet#show},

@@ -1,6 +1,6 @@
 package com.magiii.televipnext.settings.ui;
 
-import com.magiii.televipnext.virtuals.tgnet.TelegramChannelClient;
+import com.magiii.televipnext.telegram.virtuals.tgnet.TelegramChannelClient;
 
 import org.junit.Test;
 

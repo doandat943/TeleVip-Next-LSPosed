@@ -29,11 +29,11 @@ import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.tokens.ColorTokens;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
-import com.magiii.televipnext.hooks.HMethod;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.MappingKeys;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.actionbar.Theme;
+import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
@@ -45,7 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Unified opt-in projection of TeleVip Next's active {@link AtmospherePack} (all 8 cultural &amp;
  * holiday packs: Việt Nam Nón Lá, Tết, Christmas, Mid-Autumn, Sakura, Korea Autumn, Halloween,

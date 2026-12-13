@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 
 import com.google.gson.Gson;
 import com.magiii.televipnext.core.config.ConfigManager;
-import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.core.utils.Utils;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -364,7 +364,7 @@ public final class HiddenChatsConfig {
         if (ctx != null) return ctx.getApplicationContext();
         Context act = Utils.getCurrentActivity();
         if (act != null) return act.getApplicationContext();
-        return com.magiii.televipnext.utils.HostApplicationContext.getApplicationContext();
+        return com.magiii.televipnext.core.utils.HostApplicationContext.getApplicationContext();
     }
 
     private static String safe(String s) {

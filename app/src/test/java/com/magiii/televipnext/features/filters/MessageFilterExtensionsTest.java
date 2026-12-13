@@ -1,8 +1,8 @@
 package com.magiii.televipnext.features.filters;
 
 import com.magiii.televipnext.core.classes.ClassNames;
-import com.magiii.televipnext.obfuscate.ObfuscationManager;
-import com.magiii.televipnext.obfuscate.struct.ClientObfuscationData;
+import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
+import com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData;
 
 import org.junit.After;
 import org.junit.Test;

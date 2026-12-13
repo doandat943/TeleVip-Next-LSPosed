@@ -2,7 +2,7 @@ package com.magiii.televipnext.updater;
 
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.translator.TranslatorEngine;
-import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.core.i18n.Translator;
 
 import java.util.ArrayList;
 import java.util.Collections;

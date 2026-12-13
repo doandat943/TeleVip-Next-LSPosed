@@ -1,9 +1,7 @@
 package com.magiii.televipnext.settings;
 
-import com.magiii.televipnext.obfuscate.Obfuscate;
-import com.magiii.televipnext.settings.controller.SettingsController;
-import com.magiii.televipnext.settings.hook.SettingsHook;
-import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.core.utils.Utils;
 
 import com.magiii.televipnext.xposed.ReflectHelper;
 

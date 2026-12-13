@@ -1,6 +1,6 @@
 package com.magiii.televipnext.core.config;
 
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.logging.Logger;
 
 import java.util.ArrayList;
 import java.util.Collections;

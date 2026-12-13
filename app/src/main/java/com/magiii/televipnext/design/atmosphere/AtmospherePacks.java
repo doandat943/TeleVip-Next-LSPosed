@@ -1,13 +1,13 @@
 package com.magiii.televipnext.design.atmosphere;
 
-import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.core.i18n.Keys;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import com.magiii.televipnext.calendar.LunarCalendar;
+import com.magiii.televipnext.core.calendar.LunarCalendar;
 
 /**
  * Registry of all 8 built-in cultural &amp; holiday Atmosphere Packs (plus {@link #NONE}).

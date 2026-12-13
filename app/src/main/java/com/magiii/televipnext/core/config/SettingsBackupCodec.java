@@ -18,7 +18,7 @@ import com.magiii.televipnext.features.ghost.GhostConfig;
 import com.magiii.televipnext.features.login.LoginCompatStore;
 import com.magiii.televipnext.features.privacy.PrivacyShieldConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
-import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.core.i18n.Keys;
 
 import java.util.ArrayList;
 import java.util.Collections;

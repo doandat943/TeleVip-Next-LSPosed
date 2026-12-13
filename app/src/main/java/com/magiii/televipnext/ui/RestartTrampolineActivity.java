@@ -11,12 +11,12 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 
-import com.magiii.televipnext.clients.ClientManager;
+import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.classes.ClassNames;
 
 import java.util.Locale;
 
-import com.magiii.televipnext.utils.MainThread;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Cross-process restart trampoline hosted in the module APK.
  * Holds foreground focus briefly while the host Telegram client exits, then cold-starts it.

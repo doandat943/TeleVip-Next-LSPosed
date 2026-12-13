@@ -3,7 +3,7 @@ package com.magiii.televipnext.features.privacy;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.config.JsonConfigStore;
-import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.core.i18n.Keys;
 
 /**
  * Pure-Java configuration store for Clean Tracking Links, ClearURLs custom rules,

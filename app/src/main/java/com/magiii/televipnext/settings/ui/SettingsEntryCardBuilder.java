@@ -23,23 +23,23 @@ import com.magiii.televipnext.design.ui.DesignStudioSheet;
 import com.magiii.televipnext.features.ai.core.AiConfig;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsSession;
 import com.magiii.televipnext.features.ui.LiquidGlass;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.ui.RestartTrampolineActivity;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.vault.VaultDatabase;
-import com.magiii.televipnext.vault.VaultModels;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.features.vault.VaultDatabase;
+import com.magiii.televipnext.features.vault.VaultModels;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 
 import java.util.Locale;
 
-import com.magiii.televipnext.utils.AndroidHelpers;
-import com.magiii.televipnext.utils.MainThread;
-import com.magiii.televipnext.utils.ModuleStorage;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 import com.magiii.televipnext.features.ai.ui.AiPlatformSheet;
 import com.magiii.televipnext.settings.sheets.LiquidGlassSheet;
-import com.magiii.televipnext.uikit.UiDesign;
-import com.magiii.televipnext.vault.ui.VaultSheet;
+import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.features.vault.ui.VaultSheet;
 import com.magiii.televipnext.design.components.UiVectorIcons;
 /**
  * Package-internal builders for top-level entry cards and safe-mode banners

@@ -8,14 +8,14 @@ import com.magiii.televipnext.features.messages.MessageTimeModifier;
 import com.magiii.televipnext.features.ui.AlwaysShowDownloads;
 import com.magiii.televipnext.features.ui.AlwaysShowProxy;
 import com.magiii.televipnext.features.ui.ChatListUxHooks;
-import com.magiii.televipnext.features.ui.CustomFont;
+import com.magiii.televipnext.features.ui.font.CustomFont;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
 import com.magiii.televipnext.features.ui.HideNewChatButton;
 import com.magiii.televipnext.features.ui.LiquidGlass;
-import com.magiii.televipnext.features.ui.PeerBadges;
+import com.magiii.televipnext.features.ui.peerbadges.PeerBadges;
 import com.magiii.televipnext.features.ui.TelegramAtmosphereHook;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.utils.Utils;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.utils.Utils;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;

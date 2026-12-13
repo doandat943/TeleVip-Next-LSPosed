@@ -3,7 +3,7 @@ package com.magiii.televipnext.features.ui;
 import android.content.Context;
 import android.view.View;
 
-import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.core.i18n.Keys;
 import org.junit.Test;
 
 import java.lang.reflect.Field;

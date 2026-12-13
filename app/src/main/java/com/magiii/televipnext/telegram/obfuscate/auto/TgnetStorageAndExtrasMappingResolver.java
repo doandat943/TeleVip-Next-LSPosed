@@ -1,0 +1,948 @@
+package com.magiii.televipnext.telegram.obfuscate.auto;
+
+import com.magiii.televipnext.core.classes.ClassNames;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Resolves SQLite, MessagesController extras, pinned dialogs, obfuscated chat flags, and sponsored messages mappings.
+ */
+final class TgnetStorageAndExtrasMappingResolver {
+
+    private TgnetStorageAndExtrasMappingResolver() {}
+
+    static void resolveObfuscatedChatFlags(MappingContext ctx, DexScanner scanner) {
+        String chatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT);
+        if (chatDesc == null || MappingContext.hasFieldNamed(scanner, chatDesc, "broadcast")
+                || ctx.fieldMap.containsKey("TLRPC$Chat#noforwards")) {
+            return;
+        }
+        final AtomicReference<List<String>> bestBools = new AtomicReference<>();
+        final AtomicReference<List<String>> bestLongs = new AtomicReference<>();
+        final AtomicReference<List<String>> bestStrings = new AtomicReference<>();
+        final AtomicReference<List<String>> bestLists = new AtomicReference<>();
+        scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+            if (!chatDesc.equals(desc) && !scanner.isSubclassOf(desc, chatDesc)) return false;
+            for (DexScanner.MethodInfo m : methods) {
+                if (!m.isStatic && "V".equals(m.returnDesc)
+                        && m.paramDescs.length == 2 && "Z".equals(m.paramDescs[1])
+                        && m.getInsnsSize() > 200) {
+                    List<String> bools = new ArrayList<>();
+                    List<String> longs = new ArrayList<>();
+                    List<String> strings = new ArrayList<>();
+                    List<String> lists = new ArrayList<>();
+                    for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(desc, m.name, m.paramDescs, chatDesc)) {
+                        if ("Z".equals(wf.typeDesc) && !bools.contains(wf.name)) {
+                            bools.add(wf.name);
+                        } else if ("J".equals(wf.typeDesc) && !longs.contains(wf.name)) {
+                            longs.add(wf.name);
+                        } else if ("Ljava/lang/String;".equals(wf.typeDesc) && !strings.contains(wf.name)) {
+                            strings.add(wf.name);
+                        } else if ("Ljava/util/ArrayList;".equals(wf.typeDesc) && !lists.contains(wf.name)) {
+                            lists.add(wf.name);
+                        }
+                    }
+                    List<String> cur = bestBools.get();
+                    if (bools.size() >= 20 && (cur == null || bools.size() > cur.size())) {
+                        bestBools.set(bools);
+                        bestLongs.set(longs);
+                        bestStrings.set(strings);
+                        bestLists.set(lists);
+                    }
+                }
+            }
+            return false;
+        });
+        List<String> bools = bestBools.get();
+        if (bools != null && bools.size() > 4) {
+            ctx.addField("TLRPC$Chat", "creator", bools.get(0));
+            ctx.addField("TLRPC$Chat", "left", bools.get(1));
+            ctx.addField("TLRPC$Chat", "broadcast", bools.get(2));
+            ctx.addField("TLRPC$Chat", "megagroup", bools.get(4));
+            if (bools.size() > 5) ctx.addField("TLRPC$Chat", "restricted", bools.get(5));
+            if (bools.size() > 11) ctx.addField("TLRPC$Chat", "slowmode_enabled", bools.get(11));
+            if (bools.size() > 15) ctx.addField("TLRPC$Chat", "gigagroup", bools.get(15));
+            if (bools.size() > 16) ctx.addField("TLRPC$Chat", "noforwards", bools.get(16));
+            if (bools.size() > 17) ctx.addField("TLRPC$Chat", "join_to_send", bools.get(17));
+            if (bools.size() > 18) ctx.addField("TLRPC$Chat", "join_request", bools.get(18));
+            if (bools.size() > 19) ctx.addField("TLRPC$Chat", "forum", bools.get(19));
+            if (bools.size() > 26) ctx.addField("TLRPC$Chat", "monoforum", bools.get(26));
+        }
+        List<String> longs = bestLongs.get();
+        if (longs != null && !longs.isEmpty()) {
+            ctx.addField("TLRPC$Chat", "id", longs.get(0));
+            if (longs.size() >= 2) {
+                ctx.addField("TLRPC$Chat", "access_hash", longs.get(1));
+            }
+            if (longs.size() > 3) {
+                ctx.addField("TLRPC$Chat", "send_paid_messages_stars", longs.get(3));
+            }
+        }
+        List<String> strings = bestStrings.get();
+        if (strings != null && !strings.isEmpty()) {
+            ctx.addField("TLRPC$Chat", "title", strings.get(0));
+            if (strings.size() >= 2) {
+                ctx.addField("TLRPC$Chat", "username", strings.get(1));
+            }
+        }
+        List<String> lists = bestLists.get();
+        if (lists != null && lists.size() >= 2) {
+            ctx.addField("TLRPC$Chat", "usernames", lists.get(1));
+        }
+
+        if (!MappingContext.hasFieldNamed(scanner, chatDesc, "admin_rights")) {
+            String tlObjDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
+            Map<String, Integer> typeCounts = new HashMap<>();
+            List<DexScanner.FieldInfo> rightsCands = new ArrayList<>();
+            for (DexScanner.FieldInfo f : scanner.getFields(chatDesc)) {
+                if (f.isStatic || f.typeDesc == null || !f.typeDesc.startsWith("L")) continue;
+                if (tlObjDesc != null && !scanner.isSubclassOf(f.typeDesc, tlObjDesc)) continue;
+                List<DexScanner.FieldInfo> subFs = scanner.getFields(f.typeDesc);
+                if (subFs == null || subFs.size() < 10) continue;
+                int bCnt = 0;
+                int otherCnt = 0;
+                for (DexScanner.FieldInfo sf : subFs) {
+                    if (sf.isStatic) continue;
+                    if ("Z".equals(sf.typeDesc)) bCnt++;
+                    else if (!"I".equals(sf.typeDesc)) otherCnt++;
+                }
+                if (bCnt >= 10 && otherCnt == 0) {
+                    typeCounts.merge(f.typeDesc, 1, Integer::sum);
+                    rightsCands.add(f);
+                }
+            }
+            for (DexScanner.FieldInfo f : rightsCands) {
+                if (Integer.valueOf(1).equals(typeCounts.get(f.typeDesc))) {
+                    ctx.addField("TLRPC$Chat", "admin_rights", f.name);
+                    break;
+                }
+            }
+        }
+    }
+
+    static void resolveSQLite(MappingContext ctx, DexScanner scanner) {
+        String dbDesc = "Lorg/telegram/SQLite/SQLiteDatabase;";
+        String cursorDesc = "Lorg/telegram/SQLite/SQLiteCursor;";
+        String stmtDesc = "Lorg/telegram/SQLite/SQLitePreparedStatement;";
+        if (scanner.getMethods(dbDesc).isEmpty()) return;
+
+        ctx.addMethod("SQLiteDatabase", "queryFinalized",
+                scanner.findSingleMethod(dbDesc, false, cursorDesc, "Ljava/lang/String;", "[Ljava/lang/Object;"));
+        ctx.addMethod("SQLiteDatabase", "executeFast",
+                scanner.findSingleMethod(dbDesc, false, stmtDesc, "Ljava/lang/String;"));
+
+        if (!scanner.getMethods(cursorDesc).isEmpty()) {
+            ctx.addMethod("SQLiteCursor", "next", scanner.findSingleMethod(cursorDesc, false, "Z"));
+            ctx.addMethod("SQLiteCursor", "byteBufferValue",
+                    scanner.findSingleMethod(cursorDesc, false, "Lorg/telegram/tgnet/NativeByteBuffer;", "I"));
+
+            String intValMeth = null;
+            if (MappingContext.hasMethodNamed(scanner, cursorDesc, "intValue")) {
+                intValMeth = "intValue";
+            } else {
+                for (DexScanner.MethodInfo m : scanner.getMethods(cursorDesc)) {
+                    if (!m.isStatic && "I".equals(m.returnDesc) && m.paramDescs.length == 1 && "I".equals(m.paramDescs[0])) {
+                        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(cursorDesc, m.name, m.paramDescs, cursorDesc)) {
+                            if ("columnIntValue".equals(ref.name) && "I".equals(ref.returnDesc)
+                                    && ref.paramDescs.length == 2 && "J".equals(ref.paramDescs[0]) && "I".equals(ref.paramDescs[1])) {
+                                intValMeth = m.name;
+                                break;
+                            }
+                        }
+                        if (intValMeth != null) break;
+                    }
+                }
+            }
+            ctx.addMethod("SQLiteCursor", "intValue", intValMeth);
+            ctx.addMethod("SQLiteCursor", "longValue", scanner.findSingleMethod(cursorDesc, false, "J", "I"));
+
+            for (DexScanner.MethodInfo m : scanner.getMethods(cursorDesc)) {
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0) {
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(cursorDesc, m.name, new String[0], stmtDesc)) {
+                        if ("V".equals(ref.returnDesc) && ref.paramDescs.length == 0) {
+                            ctx.addMethod("SQLiteCursor", "dispose", m.name);
+                            ctx.addMethod("SQLitePreparedStatement", "dispose", ref.name);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!scanner.getMethods(stmtDesc).isEmpty()) {
+            ctx.addMethod("SQLitePreparedStatement", "bindByteBuffer",
+                    scanner.findSingleMethod(stmtDesc, false, "V", "I", "Lorg/telegram/tgnet/NativeByteBuffer;"));
+            ctx.addMethod("SQLitePreparedStatement", "bindInteger",
+                    scanner.findSingleMethod(stmtDesc, false, "V", "I", "I"));
+            ctx.addMethod("SQLitePreparedStatement", "bindLong",
+                    scanner.findSingleMethod(stmtDesc, false, "V", "I", "J"));
+
+            String requeryMeth = null;
+            if (MappingContext.hasZeroArgMethodNamed(scanner, stmtDesc, "requery")) {
+                requeryMeth = "requery";
+            } else {
+                for (DexScanner.MethodInfo m : scanner.getMethods(stmtDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0) {
+                        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(stmtDesc, m.name, new String[0], stmtDesc)) {
+                            if ("reset".equals(ref.name) && ref.paramDescs.length == 1 && "J".equals(ref.paramDescs[0])) {
+                                requeryMeth = m.name;
+                                break;
+                            }
+                        }
+                        if (requeryMeth != null) break;
+                    }
+                }
+            }
+            ctx.addMethod("SQLitePreparedStatement", "requery", requeryMeth);
+            String stepMeth = MappingContext.hasZeroArgMethodNamed(scanner, stmtDesc, "step")
+                    ? "step"
+                    : scanner.findSingleMethod(stmtDesc, false, "I");
+            if (stepMeth == null) {
+                // Fallback when R8 changes step() return type to void (e.g. Nekogram)
+                for (DexScanner.MethodInfo m : scanner.getMethods(stmtDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0) {
+                        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(stmtDesc, m.name, new String[0], stmtDesc)) {
+                            if ("step".equals(ref.name) && ref.paramDescs.length == 1 && "J".equals(ref.paramDescs[0])) {
+                                stepMeth = m.name;
+                                break;
+                            }
+                        }
+                        if (stepMeth != null) break;
+                    }
+                }
+            }
+            ctx.addMethod("SQLitePreparedStatement", "step", stepMeth);
+        }
+    }
+
+    static void resolveDialogMessageField(MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String deleteMeth) {
+        // 1. Mixed-mode raw field preservation
+        for (DexScanner.FieldInfo f : scanner.getFields(msgCtrlDesc)) {
+            if (!f.isStatic && "dialogMessage".equals(f.name)) {
+                String getLong = findLongSparseArrayGet(scanner, f.typeDesc);
+                if (getLong != null) {
+                    ctx.addClass(ClassNames.LONG_SPARES_ARRAY, f.typeDesc);
+                    ctx.addMethod("LongSparseArray", "get", getLong);
+                    ctx.addField("MessagesController", "dialogMessage", f.name);
+                    return;
+                }
+            }
+        }
+
+        // 2. Map all candidate LongSparseArray fields on MessagesController
+        Map<String, String> lsaFieldTypes = new HashMap<>();
+        Map<String, String> lsaTypeGetMethod = new HashMap<>();
+        for (DexScanner.FieldInfo f : scanner.getFields(msgCtrlDesc)) {
+            if (!f.isStatic && !f.typeDesc.startsWith("Lorg/telegram/")
+                    && !f.typeDesc.startsWith("Landroid/") && !f.typeDesc.startsWith("Ljava/")) {
+                String getLong = lsaTypeGetMethod.get(f.typeDesc);
+                if (getLong == null && !lsaTypeGetMethod.containsKey(f.typeDesc)) {
+                    getLong = findLongSparseArrayGet(scanner, f.typeDesc);
+                    lsaTypeGetMethod.put(f.typeDesc, getLong);
+                }
+                if (getLong != null) {
+                    lsaFieldTypes.put(f.name, f.typeDesc);
+                }
+            }
+        }
+        if (lsaFieldTypes.isEmpty()) return;
+
+        // 3. Find dialogMessage via 2-arg helper (J, ArrayList) or (ArrayList, J)
+        Set<String> delCalledNames = new HashSet<>();
+        if (deleteMeth != null) {
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(msgCtrlDesc, deleteMeth, null, msgCtrlDesc)) {
+                if (ref.paramDescs.length == 2
+                        && (("J".equals(ref.paramDescs[0]) && "Ljava/util/ArrayList;".equals(ref.paramDescs[1]))
+                        || ("Ljava/util/ArrayList;".equals(ref.paramDescs[0]) && "J".equals(ref.paramDescs[1])))) {
+                    delCalledNames.add(ref.name);
+                }
+            }
+        }
+
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+            if (m.isStatic || m.paramDescs.length != 2 || !delCalledNames.contains(m.name)) continue;
+            boolean isTwoArg = ("J".equals(m.paramDescs[0]) && "Ljava/util/ArrayList;".equals(m.paramDescs[1]))
+                    || ("Ljava/util/ArrayList;".equals(m.paramDescs[0]) && "J".equals(m.paramDescs[1]));
+            if (!isTwoArg) continue;
+            int insns = m.getInsnsSize();
+            if (insns < 20 || insns > 220) continue;
+
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, m.name, m.paramDescs, msgCtrlDesc)) {
+                if (lsaFieldTypes.containsKey(rf.name)) {
+                    String lsaType = lsaFieldTypes.get(rf.name);
+                    ctx.addClass(ClassNames.LONG_SPARES_ARRAY, lsaType);
+                    ctx.addMethod("LongSparseArray", "get", lsaTypeGetMethod.get(lsaType));
+                    ctx.addField("MessagesController", "dialogMessage", rf.name);
+                    return;
+                }
+            }
+        }
+    }
+
+    static String findLongSparseArrayGet(DexScanner scanner, String lsaDesc) {
+        String fallback = null;
+        for (DexScanner.MethodInfo lm : scanner.getMethods(lsaDesc)) {
+            if (!lm.isStatic && "Ljava/lang/Object;".equals(lm.returnDesc)
+                    && lm.paramDescs.length == 1 && "J".equals(lm.paramDescs[0])) {
+                if ("get".equals(lm.name)) return "get";
+                if (fallback == null) fallback = lm.name;
+            }
+        }
+        return fallback;
+    }
+
+    static void resolveMessagesControllerExtras(MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
+        String checkPromo = scanner.findMethodByString(msgCtrlDesc, "proxyDialogAddress", false, "V", "Z");
+        if (checkPromo != null) {
+            ctx.addMethod("MessagesController", "checkPromoInfoInternal", checkPromo);
+            for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(msgCtrlDesc, checkPromo, new String[]{"Z"}, msgCtrlDesc)) {
+                if (mr.paramDescs.length == 0 && "Landroid/content/SharedPreferences;".equals(mr.returnDesc)) {
+                    ctx.addMethod("MessagesController", "getGlobalMainSettings", mr.name);
+                    break;
+                }
+            }
+        }
+
+        String promoDlgField = scanner.findSingleField(msgCtrlDesc, false,
+                ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$Dialog"));
+        if (promoDlgField != null) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0
+                        || m.name.startsWith("lambda$")) continue;
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(msgCtrlDesc, m.name, new String[0], msgCtrlDesc)) {
+                    if (promoDlgField.equals(wf.name)) {
+                        ctx.addMethod("MessagesController", "removePromoDialog", m.name);
+                        break;
+                    }
+                }
+            }
+        }
+
+        String userDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER);
+        String storyEntitiesUser = null;
+        String entitiesStrField = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+            if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 1
+                    && userDesc.equals(m.paramDescs[0])
+                    && m.usesString("disabled") && m.usesString("premium") && m.usesString("enabled")) {
+                storyEntitiesUser = m.name;
+                break;
+            }
+        }
+        if (storyEntitiesUser != null) {
+            ctx.addMethod("MessagesController", "storyEntitiesAllowed2", storyEntitiesUser);
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, storyEntitiesUser, new String[]{userDesc}, msgCtrlDesc)) {
+                if ("Ljava/lang/String;".equals(rf.typeDesc)) {
+                    entitiesStrField = rf.name;
+                    break;
+                }
+            }
+        }
+        List<DexScanner.MethodInfo> zeroArgStoryMethods = new ArrayList<>();
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+            if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 0
+                    && m.usesString("disabled") && m.usesString("premium") && m.usesString("enabled")) {
+                zeroArgStoryMethods.add(m);
+            }
+        }
+        String entitiesZeroMethod = null;
+        if (entitiesStrField != null) {
+            for (DexScanner.MethodInfo m : zeroArgStoryMethods) {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, m.name, new String[0], msgCtrlDesc)) {
+                    if (entitiesStrField.equals(rf.name)) {
+                        entitiesZeroMethod = m.name;
+                        break;
+                    }
+                }
+                if (entitiesZeroMethod != null) break;
+            }
+        } else if (storyEntitiesUser != null && !zeroArgStoryMethods.isEmpty()) {
+            // In R8-inlined builds (e.g. Telegram 13.4.0), match the unique config-entry field read by both storyEntitiesAllowed(User) and storyEntitiesAllowed()
+            Set<String> userFields = new HashSet<>();
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, storyEntitiesUser, new String[]{userDesc}, null)) {
+                if (rf.typeDesc != null && rf.typeDesc.startsWith("L")
+                        && !rf.typeDesc.startsWith("Ljava/") && !rf.typeDesc.equals(userDesc)) {
+                    userFields.add(rf.name + ":" + rf.typeDesc);
+                }
+            }
+            Map<String, List<String>> fieldToZeroMethods = new HashMap<>();
+            for (DexScanner.MethodInfo m : zeroArgStoryMethods) {
+                Set<String> seen = new HashSet<>();
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, m.name, new String[0], null)) {
+                    String key = rf.name + ":" + rf.typeDesc;
+                    if (userFields.contains(key) && seen.add(key)) {
+                        fieldToZeroMethods.computeIfAbsent(key, k -> new ArrayList<>()).add(m.name);
+                    }
+                }
+            }
+            int bestShareCount = Integer.MAX_VALUE;
+            for (Map.Entry<String, List<String>> e : fieldToZeroMethods.entrySet()) {
+                int cnt = e.getValue().size();
+                if (cnt > 0 && cnt < bestShareCount) {
+                    bestShareCount = cnt;
+                    entitiesZeroMethod = e.getValue().get(0);
+                }
+            }
+        }
+        if (entitiesZeroMethod != null) {
+            ctx.addMethod("MessagesController", "storyEntitiesAllowed", entitiesZeroMethod);
+        }
+        String storiesEnabledMethod = null;
+        if (MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "storiesEnabled")) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+                if (!m.isStatic && "storiesEnabled".equals(m.name)
+                        && "Z".equals(m.returnDesc) && m.paramDescs.length == 0) {
+                    storiesEnabledMethod = m.name;
+                    break;
+                }
+            }
+        }
+        if (storiesEnabledMethod == null) {
+            for (DexScanner.MethodInfo m : zeroArgStoryMethods) {
+                if (m.name.equals(entitiesZeroMethod)) continue;
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(msgCtrlDesc, m.name, new String[0], msgCtrlDesc)) {
+                    if ("Ljava/lang/String;".equals(rf.typeDesc)) {
+                        storiesEnabledMethod = m.name;
+                        break;
+                    }
+                }
+                if (storiesEnabledMethod != null) break;
+            }
+        }
+        if (storiesEnabledMethod == null) {
+            for (DexScanner.MethodInfo m : zeroArgStoryMethods) {
+                if (!m.name.equals(entitiesZeroMethod)) {
+                    storiesEnabledMethod = m.name;
+                    break;
+                }
+            }
+        }
+        if (storiesEnabledMethod != null) {
+            ctx.addMethod("MessagesController", "storiesEnabled", storiesEnabledMethod);
+        }
+    }
+
+    static void resolvePinnedDialogsMappings(
+            MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String msgStorageDesc) {
+        if (msgCtrlDesc == null) return;
+
+        String togglePinDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_TOGGLE_DIALOG_PIN);
+        String reorderPinDesc = ctx.resolvedDescOrRaw(ClassNames.TL_MESSAGES_REORDER_PINNED_DIALOGS);
+        String lsaDesc = ctx.resolvedDescOrRaw(ClassNames.LONG_SPARES_ARRAY);
+
+        // 1. MessagesController#pinDialog(long, boolean, InputPeer, long) -> boolean
+        DexScanner.MethodInfo pinDialogMethod = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+            if (!m.isStatic && "Z".equals(m.returnDesc) && m.paramDescs.length == 4
+                    && "J".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1]) && "J".equals(m.paramDescs[3])) {
+                if ("pinDialog".equals(m.name)) {
+                    pinDialogMethod = m;
+                    break;
+                }
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        msgCtrlDesc, m.name, m.paramDescs, togglePinDesc)) {
+                    if ("<init>".equals(ref.name)) {
+                        pinDialogMethod = m;
+                        break;
+                    }
+                }
+                if (pinDialogMethod != null) break;
+            }
+        }
+        if (pinDialogMethod != null) {
+            ctx.addMethod("MessagesController", "pinDialog", pinDialogMethod.name);
+
+            // dialogs_dict
+            if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "dialogs_dict")) {
+                ctx.addField("MessagesController", "dialogs_dict", "dialogs_dict");
+            } else {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        msgCtrlDesc, pinDialogMethod.name, pinDialogMethod.paramDescs, msgCtrlDesc)) {
+                    if (lsaDesc.equals(rf.typeDesc)) {
+                        ctx.addField("MessagesController", "dialogs_dict", rf.name);
+                        break;
+                    }
+                }
+            }
+
+            // getDialogs(int) and sortDialogs(LongSparseArray)
+            String getDialogsMeth = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "getDialogs")
+                    ? "getDialogs" : null;
+            String sortDialogsMeth = MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "sortDialogs")
+                    ? "sortDialogs" : null;
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    msgCtrlDesc, pinDialogMethod.name, pinDialogMethod.paramDescs, msgCtrlDesc)) {
+                if (getDialogsMeth == null && "Ljava/util/ArrayList;".equals(ref.returnDesc)
+                        && ref.paramDescs.length == 1 && "I".equals(ref.paramDescs[0])) {
+                    getDialogsMeth = ref.name;
+                } else if (sortDialogsMeth == null && "V".equals(ref.returnDesc)
+                        && ref.paramDescs.length == 1 && lsaDesc.equals(ref.paramDescs[0])) {
+                    sortDialogsMeth = ref.name;
+                }
+            }
+            if (getDialogsMeth != null) ctx.addMethod("MessagesController", "getDialogs", getDialogsMeth);
+            if (sortDialogsMeth != null) ctx.addMethod("MessagesController", "sortDialogs", sortDialogsMeth);
+        }
+
+        // 2. MessagesController#reorderPinnedDialogs(int, ArrayList, long) or (int, long, ArrayList)
+        DexScanner.MethodInfo reorderMethod = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 3) continue;
+            if (!"I".equals(m.paramDescs[0])) continue;
+            boolean pairMatch = ("Ljava/util/ArrayList;".equals(m.paramDescs[1]) && "J".equals(m.paramDescs[2]))
+                    || ("J".equals(m.paramDescs[1]) && "Ljava/util/ArrayList;".equals(m.paramDescs[2]));
+            if (!pairMatch) continue;
+            if ("reorderPinnedDialogs".equals(m.name)) {
+                reorderMethod = m;
+                break;
+            }
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    msgCtrlDesc, m.name, m.paramDescs, reorderPinDesc)) {
+                if ("<init>".equals(ref.name)) {
+                    reorderMethod = m;
+                    break;
+                }
+            }
+            if (reorderMethod != null) break;
+        }
+        if (reorderMethod != null) {
+            ctx.addMethod("MessagesController", "reorderPinnedDialogs", reorderMethod.name);
+        }
+
+        // 3. MessagesStorage#setDialogsPinned & putDialogsInternal & unpinAllDialogsExceptNew
+        if (msgStorageDesc != null) {
+            if (MappingContext.hasMethodNamed(scanner, msgStorageDesc, "setDialogsPinned")) {
+                ctx.addMethod("MessagesStorage", "setDialogsPinned", "setDialogsPinned");
+            } else if (reorderMethod != null) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        msgCtrlDesc, reorderMethod.name, reorderMethod.paramDescs, msgStorageDesc)) {
+                    if ("V".equals(ref.returnDesc) && ref.paramDescs.length == 2
+                            && "Ljava/util/ArrayList;".equals(ref.paramDescs[0])
+                            && "Ljava/util/ArrayList;".equals(ref.paramDescs[1])) {
+                        ctx.addMethod("MessagesStorage", "setDialogsPinned", ref.name);
+                        break;
+                    }
+                }
+            }
+
+            if (MappingContext.hasMethodNamed(scanner, msgStorageDesc, "putDialogsInternal")) {
+                ctx.addMethod("MessagesStorage", "putDialogsInternal", "putDialogsInternal");
+            } else {
+                String tlDialogsRawDesc = DexScanner.javaToDesc(ClassNames.TL_MESSAGES_DIALOGS);
+                DexScanner.MethodInfo fallbackPut3 = null;
+                String fallbackDlgParam3 = null;
+                for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
+                    if (m.isStatic || !"V".equals(m.returnDesc)) continue;
+                    int len = m.paramDescs.length;
+                    if (len != 2 && len != 3) continue;
+                    if (!(m.usesString("REPLACE INTO dialog_settings VALUES(?, ?)")
+                            || m.usesString("REPLACE INTO dialogs VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"))) {
+                        continue;
+                    }
+                    String dlgParam = null;
+                    int intCount = 0;
+                    int boolCount = 0;
+                    for (String pd : m.paramDescs) {
+                        if ("I".equals(pd)) {
+                            intCount++;
+                        } else if ("Z".equals(pd)) {
+                            boolCount++;
+                        } else if (dlgParam == null && (tlDialogsRawDesc.equals(pd)
+                                || (pd.startsWith("L") && !pd.startsWith("Ljava/") && !pd.startsWith("Landroid/")))) {
+                            dlgParam = pd;
+                        }
+                    }
+                    if (len == 2 && intCount == 1 && dlgParam != null) {
+                        ctx.addMethod("MessagesStorage", "putDialogsInternal", m.name);
+                        if (!tlDialogsRawDesc.equals(dlgParam)
+                                && !ctx.classMap.containsKey(ClassNames.TL_MESSAGES_DIALOGS)) {
+                            ctx.addClass(ClassNames.TL_MESSAGES_DIALOGS, dlgParam);
+                        }
+                        fallbackPut3 = null;
+                        break;
+                    } else if (len == 3 && intCount == 1 && boolCount == 1 && dlgParam != null
+                            && fallbackPut3 == null) {
+                        fallbackPut3 = m;
+                        fallbackDlgParam3 = dlgParam;
+                    }
+                }
+                if (fallbackPut3 != null && !ctx.methodMap.containsKey("MessagesStorage#putDialogsInternal")) {
+                    ctx.addMethod("MessagesStorage", "putDialogsInternal", fallbackPut3.name);
+                    if (!tlDialogsRawDesc.equals(fallbackDlgParam3)
+                            && !ctx.classMap.containsKey(ClassNames.TL_MESSAGES_DIALOGS)) {
+                        ctx.addClass(ClassNames.TL_MESSAGES_DIALOGS, fallbackDlgParam3);
+                    }
+                }
+            }
+        }
+
+        // 4. Direct int limit fields on MessagesController (Telegram <= 13.3 & forks)
+        resolveLegacyPinnedLimitFields(ctx, scanner, msgCtrlDesc);
+
+        boolean needUnpin = false;
+        if (msgStorageDesc != null) {
+            if (MappingContext.hasMethodNamed(scanner, msgStorageDesc, "unpinAllDialogsExceptNew")) {
+                ctx.addMethod("MessagesStorage", "unpinAllDialogsExceptNew", "unpinAllDialogsExceptNew");
+            } else {
+                String unpinMethod = findUnpinAllExceptNewMethod(scanner, msgStorageDesc, msgStorageDesc);
+                if (unpinMethod != null) {
+                    ctx.addMethod("MessagesStorage", "unpinAllDialogsExceptNew", unpinMethod);
+                } else {
+                    needUnpin = true;
+                }
+            }
+        }
+        boolean needAppConfigInt = !ctx.fieldMap.containsKey("MessagesController#maxPinnedDialogsCountDefault");
+
+        if (needAppConfigInt || needUnpin) {
+            final boolean searchUnpinRunner = needUnpin;
+            final String[] unpinRunnerHolder = new String[1];
+            final String[] appConfigIntHolder = new String[1];
+            scanner.findClassByPredicate(null, (desc, fields, methods) -> {
+                if (unpinRunnerHolder[0] == null && searchUnpinRunner) {
+                    for (DexScanner.MethodInfo m : methods) {
+                        if ("run".equals(m.name) && "V".equals(m.returnDesc) && m.paramDescs.length == 0
+                                && usesUnpinDialogsSql(m)) {
+                            unpinRunnerHolder[0] = desc;
+                            break;
+                        }
+                    }
+                }
+                if (appConfigIntHolder[0] == null && needAppConfigInt) {
+                    for (DexScanner.MethodInfo m : methods) {
+                        if (m.codeOff != 0 && m.usesString("pinned_dialogs_count_max_default")
+                                && m.usesString("maxPinnedDialogsCountDefault")) {
+                            DexScanner.FieldInfo fi = scanner.findInstanceFieldWrittenAfterString(
+                                    desc, m.name, m.paramDescs, "maxPinnedDialogsCountDefault", desc, null, 12);
+                            if (fi != null && fi.typeDesc != null && fi.typeDesc.startsWith("L")
+                                    && !fi.typeDesc.startsWith("Ljava/") && !fi.typeDesc.startsWith("Landroid/")) {
+                                appConfigIntHolder[0] = fi.typeDesc;
+                                break;
+                            }
+                        }
+                    }
+                }
+                boolean unpinDone = !searchUnpinRunner || unpinRunnerHolder[0] != null;
+                boolean appCfgDone = !needAppConfigInt || appConfigIntHolder[0] != null;
+                return unpinDone && appCfgDone;
+            });
+
+            if (searchUnpinRunner && unpinRunnerHolder[0] != null) {
+                ctx.addClass(ClassNames.UNPIN_DIALOGS_RUNNABLE, unpinRunnerHolder[0]);
+            }
+
+            if (appConfigIntHolder[0] != null) {
+                String intCfgDesc = appConfigIntHolder[0];
+                ctx.addClass(ClassNames.APP_CONFIG_INT, intCfgDesc);
+                String getIntMeth = scanner.findSingleMethod(intCfgDesc, false, "I");
+                if (getIntMeth != null) {
+                    ctx.addMethod("AppConfigInt", "get", getIntMeth);
+                }
+                String superCfgDesc = scanner.getSuperClass(intCfgDesc);
+                if (superCfgDesc != null && !"Ljava/lang/Object;".equals(superCfgDesc)) {
+                    String getKeyMeth = null;
+                    for (DexScanner.MethodInfo sm : scanner.getMethods(superCfgDesc)) {
+                        if (!sm.isStatic && "Ljava/lang/String;".equals(sm.returnDesc) && sm.paramDescs.length == 0) {
+                            getKeyMeth = sm.name;
+                            break;
+                        }
+                    }
+                    if (getKeyMeth != null) {
+                        ctx.addMethod("AppConfigInt", "getKey", getKeyMeth);
+                    }
+                }
+            }
+        }
+    }
+
+    private static String findUnpinAllExceptNewMethod(
+            DexScanner scanner, String msgStorageDesc, String runnableOrOwnerDesc) {
+        if (msgStorageDesc == null || runnableOrOwnerDesc == null) return null;
+        if (msgStorageDesc.equals(runnableOrOwnerDesc)) {
+            Set<String> helperLambdas = new HashSet<>();
+            for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
+                if (usesUnpinDialogsSql(m)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2) {
+                        boolean isSig = ("I".equals(m.paramDescs[0]) && "Ljava/util/ArrayList;".equals(m.paramDescs[1]))
+                                || ("Ljava/util/ArrayList;".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1]));
+                        if (isSig) {
+                            return m.name;
+                        }
+                    }
+                    helperLambdas.add(m.name);
+                }
+            }
+            if (helperLambdas.isEmpty()) return null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
+                if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 2) continue;
+                boolean isSig = ("I".equals(m.paramDescs[0]) && "Ljava/util/ArrayList;".equals(m.paramDescs[1]))
+                        || ("Ljava/util/ArrayList;".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1]));
+                if (!isSig || helperLambdas.contains(m.name)) continue;
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        msgStorageDesc, m.name, m.paramDescs, msgStorageDesc)) {
+                    if (helperLambdas.contains(ref.name)) {
+                        return m.name;
+                    }
+                }
+            }
+            return null;
+        }
+        // R8 often merges unrelated Runnables into a single synthetic class with a byte switch tag
+        // and multiple <init> overloads. Mapping a caller on MessagesStorage in that case can mis-map
+        // an unrelated method (e.g. putWallpapers); hook UNPIN_DIALOGS_RUNNABLE's constructor instead.
+        if (isMergedRunnable(scanner, runnableOrOwnerDesc)) {
+            return null;
+        }
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgStorageDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 2) continue;
+            boolean isSig = ("I".equals(m.paramDescs[0]) && "Ljava/util/ArrayList;".equals(m.paramDescs[1]))
+                    || ("Ljava/util/ArrayList;".equals(m.paramDescs[0]) && "I".equals(m.paramDescs[1]));
+            if (!isSig) continue;
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                    msgStorageDesc, m.name, m.paramDescs, runnableOrOwnerDesc)) {
+                if ("<init>".equals(ref.name)) {
+                    return m.name;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isMergedRunnable(DexScanner scanner, String runnableDesc) {
+        for (DexScanner.FieldInfo f : scanner.getFields(runnableDesc)) {
+            if (!f.isStatic && "B".equals(f.typeDesc)) {
+                return true;
+            }
+        }
+        int initCount = 0;
+        for (DexScanner.MethodInfo m : scanner.getMethods(runnableDesc)) {
+            if ("<init>".equals(m.name)) {
+                initCount++;
+                if (initCount > 1) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean usesUnpinDialogsSql(DexScanner.MethodInfo m) {
+        return m.usesString("SELECT did, folder_id FROM dialogs WHERE pinned > 0 AND did NOT IN (")
+                || m.usesString("SELECT did, folder_id FROM dialogs WHERE pinned > 0 AND did NOT IN (%s)");
+    }
+
+    private static void resolveLegacyPinnedLimitFields(
+            MappingContext ctx, DexScanner scanner, String msgCtrlDesc) {
+        if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "maxPinnedDialogsCountDefault")) {
+            ctx.addField("MessagesController", "maxPinnedDialogsCountDefault", "maxPinnedDialogsCountDefault");
+            if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "maxPinnedDialogsCountPremium")) {
+                ctx.addField("MessagesController", "maxPinnedDialogsCountPremium", "maxPinnedDialogsCountPremium");
+            }
+            if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "dialogFiltersPinnedLimitDefault")) {
+                ctx.addField("MessagesController", "dialogFiltersPinnedLimitDefault", "dialogFiltersPinnedLimitDefault");
+            }
+            if (MappingContext.hasFieldNamed(scanner, msgCtrlDesc, "dialogFiltersPinnedLimitPremium")) {
+                ctx.addField("MessagesController", "dialogFiltersPinnedLimitPremium", "dialogFiltersPinnedLimitPremium");
+            }
+            if (MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "applyAppConfig")) {
+                ctx.addMethod("MessagesController", "applyAppConfig", "applyAppConfig");
+            }
+            return;
+        }
+
+        String[][] pairs = {
+                {"maxPinnedDialogsCountDefault", "pinned_dialogs_count_max_default", "maxPinnedDialogsCountDefault"},
+                {"maxPinnedDialogsCountPremium", "pinned_dialogs_count_max_premium", "maxPinnedDialogsCountPremium"},
+                {"dialogFiltersPinnedLimitDefault", "dialog_filters_pinned_limit_default", "dialogFiltersPinnedLimitDefault"},
+                {"dialogFiltersPinnedLimitPremium", "dialog_filters_pinned_limit_premium", "dialogFiltersPinnedLimitPremium"}
+        };
+        String folderDefField = null;
+        String folderPremField = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+            if (m.isStatic || m.codeOff == 0) continue;
+            if (!"<init>".equals(m.name) && !"V".equals(m.returnDesc)) continue;
+            if (!m.usesString("maxPinnedDialogsCountDefault")
+                    && !m.usesString("pinned_dialogs_count_max_default")
+                    && !m.usesString("maxPinnedDialogsCountPremium")
+                    && !m.usesString("pinned_dialogs_count_max_premium")
+                    && !m.usesString("dialogFiltersPinnedLimitDefault")
+                    && !m.usesString("dialog_filters_pinned_limit_default")) {
+                continue;
+            }
+            if (!"<init>".equals(m.name) && m.usesString("dialog_filters_pinned_limit_default")) {
+                ctx.addMethod("MessagesController", "applyAppConfig", m.name);
+            }
+            for (String[] spec : pairs) {
+                if (ctx.fieldMap.containsKey("MessagesController#" + spec[0])) continue;
+                DexScanner.FieldInfo fi = scanner.findInstanceFieldWrittenAfterString(
+                        msgCtrlDesc, m.name, m.paramDescs, spec[2], msgCtrlDesc, "I", 12);
+                if (fi == null) {
+                    fi = scanner.findInstanceFieldWrittenAfterString(
+                            msgCtrlDesc, m.name, m.paramDescs, spec[1], msgCtrlDesc, "I", 12);
+                }
+                if (fi != null) {
+                    ctx.addField("MessagesController", spec[0], fi.name);
+                }
+            }
+            if (folderDefField == null && m.usesString("maxFolderPinnedDialogsCountDefault")) {
+                DexScanner.FieldInfo fi = scanner.findInstanceFieldWrittenAfterString(
+                        msgCtrlDesc, m.name, m.paramDescs, "maxFolderPinnedDialogsCountDefault", msgCtrlDesc, "I", 12);
+                if (fi != null) folderDefField = fi.name;
+            }
+            if (folderPremField == null && m.usesString("maxFolderPinnedDialogsCountPremium")) {
+                DexScanner.FieldInfo fi = scanner.findInstanceFieldWrittenAfterString(
+                        msgCtrlDesc, m.name, m.paramDescs, "maxFolderPinnedDialogsCountPremium", msgCtrlDesc, "I", 12);
+                if (fi != null) folderPremField = fi.name;
+            }
+        }
+
+        // Fallback for forks (e.g. Telegraph) that omit the "maxPinnedDialogsCountDefault" pref string
+        // in MessagesController.<init>: DialogsActivity's pin-limit check reads exactly
+        // (maxPinnedDialogsCountDefault, maxPinnedDialogsCountPremium, maxFolderPinnedDialogsCountDefault, maxFolderPinnedDialogsCountPremium).
+        String premField = ctx.fieldMap.get("MessagesController#maxPinnedDialogsCountPremium");
+        if (!ctx.fieldMap.containsKey("MessagesController#maxPinnedDialogsCountDefault")
+                && premField != null && folderDefField != null && folderPremField != null) {
+            final String pF = premField;
+            final String fdF = folderDefField;
+            final String fpF = folderPremField;
+            final String[] foundDef = new String[1];
+            scanner.findClassByPredicate("Lorg/telegram/ui/", (desc, fs, ms) -> {
+                for (DexScanner.MethodInfo m : ms) {
+                    if (m.isStatic || m.codeOff == 0) continue;
+                    Set<String> intFields = new HashSet<>();
+                    for (DexScanner.FieldInfo fi : scanner.getReadInstanceFieldsInMethod(
+                            desc, m.name, m.paramDescs, msgCtrlDesc)) {
+                        if ("I".equals(fi.typeDesc)) {
+                            intFields.add(fi.name);
+                        }
+                    }
+                    if (intFields.size() == 4
+                            && intFields.contains(pF)
+                            && intFields.contains(fdF)
+                            && intFields.contains(fpF)) {
+                        intFields.remove(pF);
+                        intFields.remove(fdF);
+                        intFields.remove(fpF);
+                        if (intFields.size() == 1) {
+                            foundDef[0] = intFields.iterator().next();
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            });
+            if (foundDef[0] != null) {
+                ctx.addField("MessagesController", "maxPinnedDialogsCountDefault", foundDef[0]);
+            }
+        }
+    }
+
+    static void resolveSponsoredMessagesMethod(MappingContext ctx, DexScanner scanner, String msgCtrlDesc, String reqDescHint) {
+        if (msgCtrlDesc == null) return;
+        String mappedReq = ctx.classMap.get(ClassNames.TL_MESSAGES_GET_SPONSORED_MESSAGES);
+        String reqDesc = reqDescHint != null
+                ? reqDescHint
+                : (mappedReq != null
+                    ? DexScanner.javaToDesc(mappedReq)
+                    : DexScanner.javaToDesc(ClassNames.TL_MESSAGES_GET_SPONSORED_MESSAGES));
+        for (DexScanner.MethodInfo m : scanner.getMethods(msgCtrlDesc)) {
+            if (m.isStatic || m.paramDescs.length != 1 || !"J".equals(m.paramDescs[0])
+                    || "V".equals(m.returnDesc) || m.returnDesc.length() <= 1) {
+                continue;
+            }
+            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(msgCtrlDesc, m.name, m.paramDescs, reqDesc)) {
+                if ("<init>".equals(ref.name)) {
+                    ctx.addMethod("MessagesController", "getSponsoredMessages", m.name);
+                    return;
+                }
+            }
+        }
+    }
+
+    static void resolveChatTitleAndDate(MappingContext ctx, DexScanner scanner, String chatDesc) {
+        if (chatDesc == null) return;
+        String titleField = ctx.fieldMap.get("TLRPC$Chat#title");
+        if (titleField == null && MappingContext.hasFieldNamed(scanner, chatDesc, "title")) titleField = "title";
+        String dateField = ctx.fieldMap.get("TLRPC$Chat#date");
+        if (dateField == null && MappingContext.hasFieldNamed(scanner, chatDesc, "date")) dateField = "date";
+        String creatorField = ctx.fieldMap.get("TLRPC$Chat#creator");
+        if (creatorField == null && MappingContext.hasFieldNamed(scanner, chatDesc, "creator")) creatorField = "creator";
+        String leftField = ctx.fieldMap.get("TLRPC$Chat#left");
+        if (leftField == null && MappingContext.hasFieldNamed(scanner, chatDesc, "left")) leftField = "left";
+
+        if (titleField == null || dateField == null || creatorField == null || leftField == null) {
+            final String photoField = ctx.fieldMap.get("TLRPC$Chat#photo");
+            final String chatPhotoDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT_PHOTO);
+            final int[] bestSize = {0};
+            final String[] bestTitle = {null};
+            final String[] bestDate = {null};
+            final String[] bestCreator = {null};
+            final String[] bestLeft = {null};
+
+            scanner.findClassByPredicate(null, chatDesc, (desc, fields, methods) -> {
+                for (DexScanner.MethodInfo m : methods) {
+                    if (m.isStatic || !"V".equals(m.returnDesc)
+                            || m.paramDescs.length != 2 || !"Z".equals(m.paramDescs[1])) {
+                        continue;
+                    }
+                    List<DexScanner.FieldInfo> writes = scanner.getWrittenFieldsInMethod(
+                            desc, m.name, m.paramDescs, chatDesc);
+                    if (writes.size() < 20 || writes.size() <= bestSize[0]) continue;
+
+                    String firstStr = null;
+                    String dateAfterPhoto = null;
+                    String candCreator = null;
+                    String candLeft = null;
+                    boolean seenPhoto = false;
+                    for (DexScanner.FieldInfo wf : writes) {
+                        if ("Z".equals(wf.typeDesc)) {
+                            if (candCreator == null) {
+                                candCreator = wf.name;
+                            } else if (candLeft == null) {
+                                candLeft = wf.name;
+                            }
+                        } else if (firstStr == null && "Ljava/lang/String;".equals(wf.typeDesc)) {
+                            firstStr = wf.name;
+                        }
+                        if ((photoField != null && photoField.equals(wf.name))
+                                || (chatPhotoDesc != null && chatPhotoDesc.equals(wf.typeDesc))) {
+                            seenPhoto = true;
+                        } else if (seenPhoto && dateAfterPhoto == null && "I".equals(wf.typeDesc)) {
+                            dateAfterPhoto = wf.name;
+                        }
+                    }
+                    if (firstStr != null && dateAfterPhoto != null) {
+                        bestSize[0] = writes.size();
+                        bestTitle[0] = firstStr;
+                        bestDate[0] = dateAfterPhoto;
+                        bestCreator[0] = candCreator;
+                        bestLeft[0] = candLeft;
+                    }
+                }
+                return false;
+            });
+
+            if (titleField == null) titleField = bestTitle[0];
+            if (dateField == null) dateField = bestDate[0];
+            if (creatorField == null) creatorField = bestCreator[0];
+            if (leftField == null) leftField = bestLeft[0];
+        }
+
+        if (titleField != null && !ctx.fieldMap.containsKey("TLRPC$Chat#title")) {
+            ctx.addField("TLRPC$Chat", "title", titleField);
+        }
+        if (dateField != null && !ctx.fieldMap.containsKey("TLRPC$Chat#date")) {
+            ctx.addField("TLRPC$Chat", "date", dateField);
+        }
+        if (creatorField != null && !ctx.fieldMap.containsKey("TLRPC$Chat#creator")) {
+            ctx.addField("TLRPC$Chat", "creator", creatorField);
+        }
+        if (leftField != null && !ctx.fieldMap.containsKey("TLRPC$Chat#left")) {
+            ctx.addField("TLRPC$Chat", "left", leftField);
+        }
+    }
+}

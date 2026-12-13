@@ -22,23 +22,23 @@ import com.magiii.televipnext.features.chats.NotificationGuardHooks;
 import com.magiii.televipnext.features.ghost.GhostPeerResolver;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsHooks;
-import com.magiii.televipnext.hooks.HMethod;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.obfuscate.MappingKeys;
-import com.magiii.televipnext.obfuscate.Obfuscate;
+import com.magiii.televipnext.xposed.HMethod;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.telegram.obfuscate.MappingKeys;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.settings.NativeFeatureNavigator;
 import com.magiii.televipnext.settings.SettingsManager;
-import com.magiii.televipnext.settings.controller.SettingsController;
-import com.magiii.televipnext.uikit.UiBottomSheet;
-import com.magiii.televipnext.uikit.UiDesign;
-import com.magiii.televipnext.uikit.UiSheetComponents;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.actionbar.Theme;
-import com.magiii.televipnext.virtuals.messenger.LocaleController;
-import com.magiii.televipnext.virtuals.messenger.MessagesController;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.settings.SettingsController;
+import com.magiii.televipnext.design.uikit.UiBottomSheet;
+import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
+import com.magiii.televipnext.telegram.virtuals.messenger.LocaleController;
+import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Field;
@@ -53,8 +53,8 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
 
-import com.magiii.televipnext.utils.MainThread;
-import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
 /**
  * Runtime hooks for Chat List &amp; Navigation UX enhancements:
  * <ul>
@@ -841,8 +841,8 @@ public final class ChatListUxHooks {
             if (finishPrev != null) {
                 finishPrev.invoke(chatFrag);
             }
-            com.magiii.televipnext.virtuals.ui.ChatActivity chat =
-                    new com.magiii.televipnext.virtuals.ui.ChatActivity(chatFrag);
+            com.magiii.televipnext.telegram.virtuals.ui.ChatActivity chat =
+                    new com.magiii.televipnext.telegram.virtuals.ui.ChatActivity(chatFrag);
             long did = chat.getDialogId();
             Activity act = Utils.getCurrentActivity();
             if (did != 0L && act != null) {

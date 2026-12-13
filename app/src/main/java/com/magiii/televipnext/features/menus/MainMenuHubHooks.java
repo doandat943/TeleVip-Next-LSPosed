@@ -16,24 +16,24 @@ import com.magiii.televipnext.features.hiddenchats.HiddenChatsConfig;
 import com.magiii.televipnext.features.hiddenchats.HiddenChatsHooks;
 import com.magiii.televipnext.features.messages.MessageBookmarksStore;
 import com.magiii.televipnext.features.messages.MessageMenuHooks;
-import com.magiii.televipnext.features.messages.ShowDeletedMessages;
+import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
 import com.magiii.televipnext.features.ui.AlwaysShowProxy;
 import com.magiii.televipnext.features.ui.HideBottomBarTabs;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.settings.SettingsManager;
-import com.magiii.televipnext.settings.controller.SettingsController;
+import com.magiii.televipnext.settings.SettingsController;
 import com.magiii.televipnext.features.messages.MessageBookmarksSheet;
 import com.magiii.televipnext.settings.sheets.ProxyScraperSheet;
-import com.magiii.televipnext.uikit.UiBottomSheet;
-import com.magiii.televipnext.uikit.UiDesign;
-import com.magiii.televipnext.uikit.UiSheetComponents;
-import com.magiii.televipnext.vault.ui.VaultSheet;
-import com.magiii.televipnext.utils.Utils;
-import com.magiii.televipnext.virtuals.actionbar.TelegramDrawableResolver;
-import com.magiii.televipnext.virtuals.actionbar.Theme;
-import com.magiii.televipnext.virtuals.messenger.UserConfig;
+import com.magiii.televipnext.design.uikit.UiBottomSheet;
+import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.features.vault.ui.VaultSheet;
+import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.virtuals.actionbar.TelegramDrawableResolver;
+import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
+import com.magiii.televipnext.telegram.virtuals.messenger.UserConfig;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.reflect.Method;
@@ -46,8 +46,8 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-import com.magiii.televipnext.utils.MainThread;
-import com.magiii.televipnext.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
 /**
  * Unified orchestrator for {@code DialogsActivity}'s {@code ⋮} overflow menu ({@code ItemOptions}).
  * Routes global TeleVip Next tools into the unified Hub entry ({@link PopupMenuStyler#HUB_BRAND_TITLE})

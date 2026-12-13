@@ -39,15 +39,15 @@ import com.magiii.televipnext.design.tokens.ContrastGuard;
 import com.magiii.televipnext.design.tokens.PaletteEngine;
 import com.magiii.televipnext.design.tokens.PaletteSource;
 import com.magiii.televipnext.features.ui.TelegramThemeEngine;
-import com.magiii.televipnext.language.Keys;
-import com.magiii.televipnext.language.Translator;
-import com.magiii.televipnext.logging.Logger;
-import com.magiii.televipnext.uikit.UiBottomSheet;
-import com.magiii.televipnext.uikit.UiDesign;
-import com.magiii.televipnext.uikit.UiDialog;
-import com.magiii.televipnext.uikit.UiFilePicker;
-import com.magiii.televipnext.uikit.UiSheetComponents;
-import com.magiii.televipnext.virtuals.actionbar.Theme;
+import com.magiii.televipnext.core.i18n.Keys;
+import com.magiii.televipnext.core.i18n.Translator;
+import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.design.uikit.UiBottomSheet;
+import com.magiii.televipnext.design.uikit.UiDesign;
+import com.magiii.televipnext.design.uikit.UiDialog;
+import com.magiii.televipnext.design.uikit.UiFilePicker;
+import com.magiii.televipnext.design.uikit.UiSheetComponents;
+import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -56,9 +56,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-import com.magiii.televipnext.utils.AndroidHelpers;
-import com.magiii.televipnext.utils.MainThread;
-import com.magiii.televipnext.utils.ModuleStorage;
+import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
+import com.magiii.televipnext.core.utils.ModuleStorage;
 /**
  * Interactive in-app Custom Theme Studio allowing users to design, preview live, attach custom
  * WebP badge/header artwork (<= 96 KB), and import/export portable {@code .tvtheme.json} themes.

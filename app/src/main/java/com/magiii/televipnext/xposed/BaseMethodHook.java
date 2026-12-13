@@ -1,6 +1,6 @@
 package com.magiii.televipnext.xposed;
 
-import com.magiii.televipnext.logging.Logger;
+import com.magiii.televipnext.core.logging.Logger;
 
 import java.lang.reflect.Member;
 import java.util.HashMap;

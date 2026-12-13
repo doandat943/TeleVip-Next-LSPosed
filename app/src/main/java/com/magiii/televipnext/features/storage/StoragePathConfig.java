@@ -3,7 +3,7 @@ package com.magiii.televipnext.features.storage;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.config.JsonConfigStore;
-import com.magiii.televipnext.language.Keys;
+import com.magiii.televipnext.core.i18n.Keys;
 
 /**
  * Pure-Java configuration store for Custom Storage Path (FR-128) &amp; Smart Save Folders backed by {@link JsonConfigStore}.
