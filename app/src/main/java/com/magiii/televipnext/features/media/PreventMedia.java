@@ -14,59 +14,75 @@ import java.lang.reflect.Modifier;
 
 public class PreventMedia {
 
-    public static boolean isEnable = false;
-    private static boolean cleanupHooksInstalled = false;
+    public static volatile boolean isEnable = false;
+    private static volatile boolean cleanupHooksInstalled = false;
+    private static final Object INIT_LOCK = new Object();
+    private static final Object CLEANUP_LOCK = new Object();
 
     public static void init() {
         try {
+            boolean justInitialized = false;
             if (!isEnable) {
-                isEnable = true;
-
-                Class<?> chatActivityClass = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY);
-                if (chatActivityClass != null) {
-                    String readMethod = Obfuscate.getMethodName("ChatActivity", "sendSecretMessageRead");
-                    XposedCompat.hookAllMethods(chatActivityClass, readMethod, new BaseMethodHook() {
-                        @Override
-                        protected void beforeMethod(MethodHookParam param) {
-                            if (shouldBlockReadReceipt(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
-                                    && param.args.length == 2 && param.args[1] instanceof Boolean) {
-                                param.setResult(null);
+                synchronized (INIT_LOCK) {
+                    if (!isEnable) {
+                        Class<?> chatActivityClass = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY);
+                        Class<?> secretViewerClass = ClassLoad.getClass(ClassNames.SECRET_MEDIA_VIEWER);
+                        if (chatActivityClass == null && secretViewerClass == null) {
+                            return;
+                        }
+                        if (chatActivityClass != null) {
+                            String readMethod = Obfuscate.getMethodName("ChatActivity", "sendSecretMessageRead");
+                            if (readMethod != null && !readMethod.isEmpty()) {
+                                XposedCompat.hookAllMethods(chatActivityClass, readMethod, new BaseMethodHook() {
+                                    @Override
+                                    protected void beforeMethod(MethodHookParam param) {
+                                        if (shouldBlockReadReceipt(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
+                                                && param.args.length == 2 && param.args[1] instanceof Boolean) {
+                                            param.setResult(null);
+                                        }
+                                    }
+                                });
+                            }
+                            String deleteMethod = Obfuscate.getMethodName("ChatActivity", "sendSecretMediaDelete");
+                            if (deleteMethod != null && hasMethodWithArgCount(chatActivityClass, deleteMethod, 1)) {
+                                XposedCompat.hookAllMethods(chatActivityClass, deleteMethod, new BaseMethodHook() {
+                                    @Override
+                                    protected void beforeMethod(MethodHookParam param) {
+                                        if (shouldBlockLocalDestruction(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
+                                                && param.args.length == 1) {
+                                            param.setResult(null);
+                                        }
+                                    }
+                                });
                             }
                         }
-                    });
-                    String deleteMethod = Obfuscate.getMethodName("ChatActivity", "sendSecretMediaDelete");
-                    if (deleteMethod != null && hasMethodWithArgCount(chatActivityClass, deleteMethod, 1)) {
-                        XposedCompat.hookAllMethods(chatActivityClass, deleteMethod, new BaseMethodHook() {
-                            @Override
-                            protected void beforeMethod(MethodHookParam param) {
-                                if (shouldBlockLocalDestruction(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
-                                        && param.args.length == 1) {
-                                    param.setResult(null);
-                                }
+
+                        if (secretViewerClass != null) {
+                            String closeMethod = Obfuscate.getMethodName("SecretMediaViewer", "closePhoto");
+                            if (closeMethod != null && !closeMethod.isEmpty()) {
+                                XposedCompat.hookAllMethods(secretViewerClass, closeMethod, new BaseMethodHook() {
+                                    @Override
+                                    protected void beforeMethod(MethodHookParam param) {
+                                        if (shouldBlockLocalDestruction(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
+                                                && param.args.length == 2
+                                                && param.args[0] instanceof Boolean && param.args[1] instanceof Boolean) {
+                                            Object thisObject = param.thisObject;
+                                            ReflectHelper.setObjectField(thisObject, Obfuscate.getFieldName("SecretMediaViewer", "onClose"), null);
+                                        }
+                                    }
+                                });
                             }
-                        });
+                        }
+
+                        isEnable = true;
+                        justInitialized = true;
                     }
                 }
-
-                Class<?> secretViewerClass = ClassLoad.getClass(ClassNames.SECRET_MEDIA_VIEWER);
-                if (secretViewerClass != null) {
-                    SecretMediaViewerHooks.openMedia();
-                    String closeMethod = Obfuscate.getMethodName("SecretMediaViewer", "closePhoto");
-                    XposedCompat.hookAllMethods(secretViewerClass, closeMethod, new BaseMethodHook() {
-                        @Override
-                        protected void beforeMethod(MethodHookParam param) {
-                            if (shouldBlockLocalDestruction(isPreventMediaEnabled(), isReportViewedKeepLocalEnabled())
-                                    && param.args.length == 2
-                                    && param.args[0] instanceof Boolean && param.args[1] instanceof Boolean) {
-                                Object thisObject = param.thisObject;
-                                ReflectHelper.setObjectField(thisObject, Obfuscate.getFieldName("SecretMediaViewer", "onClose"), null);
-                            }
-                        }
-                    });
-                }
-
+            }
+            if (justInitialized) {
+                // Cross-class init runs outside INIT_LOCK to prevent AB-BA deadlocks.
+                SecretMediaViewerHooks.openMedia();
                 ensureSecretCleanupHooksInstalled();
-
                 SecretMediaSave.init();
                 SecretMediaMarkViewed.init();
             }
@@ -77,8 +93,12 @@ public class PreventMedia {
 
     public static void ensureSecretCleanupHooksInstalled() {
         if (cleanupHooksInstalled) return;
-        cleanupHooksInstalled = true;
-        hookMessagesStorageSecretCleanup();
+        synchronized (CLEANUP_LOCK) {
+            if (cleanupHooksInstalled) return;
+            if (hookMessagesStorageSecretCleanup()) {
+                cleanupHooksInstalled = true;
+            }
+        }
     }
 
     public static boolean isPreventMediaEnabled() {
@@ -116,7 +136,8 @@ public class PreventMedia {
         return false;
     }
 
-    private static void hookMessagesStorageSecretCleanup() {
+    private static boolean hookMessagesStorageSecretCleanup() {
+        boolean installedAny = false;
         try {
             Class<?> msClass = ClassLoad.getClass(ClassNames.MESSAGES_STORAGE);
             if (msClass != null) {
@@ -131,6 +152,7 @@ public class PreventMedia {
                             }
                         }
                     });
+                    installedAny = true;
                 }
 
                 String emptyTarget = resolveEmptyMessagesMediaMethod(
@@ -145,7 +167,7 @@ public class PreventMedia {
                             }
                         }
                     });
-                    return;
+                    return true;
                 }
             }
 
@@ -164,11 +186,14 @@ public class PreventMedia {
                             }
                         }
                     });
+                    installedAny = true;
                 }
             }
         } catch (Throwable t) {
             Logger.e(t);
+            return false;
         }
+        return installedAny;
     }
 
     static String resolveEmptyMessagesMediaMethod(Class<?> msClass, String mappedLambda) {

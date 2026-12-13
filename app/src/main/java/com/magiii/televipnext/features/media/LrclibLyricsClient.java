@@ -88,7 +88,11 @@ public final class LrclibLyricsClient {
             conn.setRequestProperty("Accept", "application/json");
             try {
                 if (conn.getResponseCode() != 200) return null;
-                String body = readUtf8Bounded(conn.getInputStream(), MAX_RESPONSE_BYTES);
+                final String body;
+                try (InputStream is = conn.getInputStream()) {
+                    body = readUtf8Bounded(is, MAX_RESPONSE_BYTES);
+                }
+                if (body == null) return null;
                 LyricsResult parsed = parseSearchResponse(body);
                 if (parsed != null && parsed.hasLyrics()) {
                     if (SESSION_CACHE.size() > 64) SESSION_CACHE.clear();
@@ -196,15 +200,19 @@ public final class LrclibLyricsClient {
         }
     }
 
-    private static String readUtf8Bounded(InputStream is, int maxBytes) throws Exception {
+    static String readUtf8Bounded(InputStream is, int maxBytes) throws Exception {
         if (is == null) return "";
+        if (maxBytes < 0) return null;
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         byte[] buf = new byte[4096];
         int total = 0;
         int n;
-        while ((n = is.read(buf)) > 0) {
+        while ((n = is.read(buf)) != -1) {
+            if (n == 0) continue;
             total += n;
-            if (total > maxBytes) break;
+            if (total > maxBytes) {
+                return null;
+            }
             baos.write(buf, 0, n);
         }
         return new String(baos.toByteArray(), StandardCharsets.UTF_8);

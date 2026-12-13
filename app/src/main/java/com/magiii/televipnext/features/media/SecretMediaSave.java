@@ -39,7 +39,8 @@ public class SecretMediaSave {
     public static final int VIEW_ONCE_TTL = 0x7FFFFFFF;
     private static final int MAX_CACHED_PATHS = 64;
 
-    public static boolean isEnable = false;
+    public static volatile boolean isEnable = false;
+    private static final Object INIT_LOCK = new Object();
 
     private static final Map<String, File> cachedSecretPaths = Collections.synchronizedMap(
             new LinkedHashMap<String, File>(MAX_CACHED_PATHS, 0.75f, true) {
@@ -53,70 +54,83 @@ public class SecretMediaSave {
 
     public static void init() {
         try {
+            boolean justInitialized = false;
             if (!isEnable) {
-                isEnable = true;
-                Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT);
-                if (msgObjCls != null) {
-                    BaseMethodHook secretFalseHook = new BaseMethodHook() {
-                        @Override
-                        protected void beforeMethod(MethodHookParam param) {
-                            if (ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable()) {
-                                param.setResult(false);
-                            }
+                synchronized (INIT_LOCK) {
+                    if (!isEnable) {
+                        Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT);
+                        Class<?> delegateCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL_DELEGATE);
+                        if (msgObjCls == null && delegateCls == null) {
+                            return;
                         }
-                    };
-                    List<Method> secretMethods = findSecretZeroArgMethods(
-                            msgObjCls,
-                            Obfuscate.getMethodName("MessageObject", "isSecret"),
-                            Obfuscate.getMethodName("MessageObject", "isSecretMedia"));
-                    for (Method m : secretMethods) {
-                        HMethod.hookMethod(m, secretFalseHook);
-                    }
-                }
-
-                Class<?> delegateCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL_DELEGATE);
-                if (delegateCls != null) {
-                    String didPressName = Obfuscate.getMethodName("ChatActivity$ChatMessageCellDelegate", "didPressImage");
-                    XposedCompat.hookAllMethods(delegateCls, didPressName, new BaseMethodHook() {
-                        @Override
-                        protected void beforeMethod(MethodHookParam param) {
-                            try {
-                                if (param.args == null || param.args.length < 3 || param.args[0] == null) return;
-                                boolean saveOn = ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable();
-                                boolean preventOn = PreventMedia.shouldBlockLocalDestruction(
-                                        PreventMedia.isPreventMediaEnabled(),
-                                        PreventMedia.isReportViewedKeepLocalEnabled());
-                                if (!saveOn && !preventOn) return;
-
-                                ChatMessageCell messageCell = new ChatMessageCell(param.args[0]);
-                                if (messageCell.getChatMessageCell() != null) {
-                                    MessageObject messageObject = messageCell.getMessageObject();
-                                    if (messageObject.getMessageObject() != null) {
-                                        TLRPC.Message message = messageObject.getMessageOwner();
-                                        if (message != null && message.get_Message() != null) {
-                                            Object rawMsg = message.get_Message();
-                                            if (hasSecretTtl(rawMsg)) {
-                                                int account = UserConfig.getSelectedAccount();
-                                                rememberCachedFile(account, rawMsg);
-                                                SecretMediaMarkViewed.trackSecretMedia(account, messageObject.getDialogId(), message.getId());
-                                            }
-                                            clearSecretTtl(rawMsg, saveOn, shouldClearViewOnceTtlBeforeOpen(saveOn, preventOn));
-                                        }
-                                    }
-                                    if (saveOn) {
-                                        bindPhotoViewerToActivity(messageCell);
+                        if (msgObjCls != null) {
+                            BaseMethodHook secretFalseHook = new BaseMethodHook() {
+                                @Override
+                                protected void beforeMethod(MethodHookParam param) {
+                                    if (ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable()) {
+                                        param.setResult(false);
                                     }
                                 }
-                            } catch (Throwable e) {
-                                Logger.e(e);
+                            };
+                            List<Method> secretMethods = findSecretZeroArgMethods(
+                                    msgObjCls,
+                                    Obfuscate.getMethodName("MessageObject", "isSecret"),
+                                    Obfuscate.getMethodName("MessageObject", "isSecretMedia"));
+                            for (Method m : secretMethods) {
+                                HMethod.hookMethod(m, secretFalseHook);
                             }
                         }
-                    });
+
+                        if (delegateCls != null) {
+                            String didPressName = Obfuscate.getMethodName("ChatActivity$ChatMessageCellDelegate", "didPressImage");
+                            if (didPressName != null && !didPressName.isEmpty()) {
+                                XposedCompat.hookAllMethods(delegateCls, didPressName, new BaseMethodHook() {
+                                    @Override
+                                    protected void beforeMethod(MethodHookParam param) {
+                                        try {
+                                            if (param.args == null || param.args.length < 3 || param.args[0] == null) return;
+                                            boolean saveOn = ConfigManager.secretMediaSave != null && ConfigManager.secretMediaSave.isEnable();
+                                            boolean preventOn = PreventMedia.shouldBlockLocalDestruction(
+                                                    PreventMedia.isPreventMediaEnabled(),
+                                                    PreventMedia.isReportViewedKeepLocalEnabled());
+                                            if (!saveOn && !preventOn) return;
+
+                                            ChatMessageCell messageCell = new ChatMessageCell(param.args[0]);
+                                            if (messageCell.getChatMessageCell() != null) {
+                                                MessageObject messageObject = messageCell.getMessageObject();
+                                                if (messageObject.getMessageObject() != null) {
+                                                    TLRPC.Message message = messageObject.getMessageOwner();
+                                                    if (message != null && message.get_Message() != null) {
+                                                        Object rawMsg = message.get_Message();
+                                                        if (hasSecretTtl(rawMsg)) {
+                                                            int account = UserConfig.getSelectedAccount();
+                                                            rememberCachedFile(account, rawMsg);
+                                                            SecretMediaMarkViewed.trackSecretMedia(account, messageObject.getDialogId(), message.getId());
+                                                        }
+                                                        clearSecretTtl(rawMsg, saveOn, shouldClearViewOnceTtlBeforeOpen(saveOn, preventOn));
+                                                    }
+                                                }
+                                                if (saveOn) {
+                                                    bindPhotoViewerToActivity(messageCell);
+                                                }
+                                            }
+                                        } catch (Throwable e) {
+                                            Logger.e(e);
+                                        }
+                                    }
+                                });
+                            }
+                        }
+
+                        hookFileLoaderPathMethods();
+                        isEnable = true;
+                        justInitialized = true;
+                    }
                 }
-
-                hookFileLoaderPathMethods();
-
-                // Always install SecretMediaViewer.openMedia hook so live toggle works without restarting.
+            }
+            if (justInitialized) {
+                // Cross-class hooks run outside INIT_LOCK to prevent lock ordering deadlocks.
+                AlwaysSaveMedia.init();
                 SecretMediaViewerHooks.openMedia();
                 SecretMediaMarkViewed.init();
             }

@@ -14,10 +14,12 @@ import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.HashSet;
@@ -26,9 +28,12 @@ import java.util.Set;
 
 public class DisableStories {
 
-    public static boolean isEnable = false;
+    public static volatile boolean isEnable = false;
+    private static final Object INIT_LOCK = new Object();
+    private static final Set<Method> HOOKED_METHODS = new HashSet<>();
+    private static boolean mcHooked = false;
     public static final ThreadLocal<Long> ORIGINAL_AVATAR_DIALOG_ID = new ThreadLocal<>();
-    private static final ThreadLocal<Object> sBlockedAddPostText = new ThreadLocal<>();
+    private static final ThreadLocal<WeakReference<Object>> sBlockedAddPostText = new ThreadLocal<>();
 
     private static boolean isHideChatList() {
         return ConfigManager.hideStoriesChatList != null && ConfigManager.hideStoriesChatList.isEnable();
@@ -51,47 +56,52 @@ public class DisableStories {
     }
 
     public static void init() {
-        try {
+        if (isEnable) return;
+        synchronized (INIT_LOCK) {
             if (isEnable) return;
-            isEnable = true;
+            try {
+                BaseMethodHook chatFalse = guardHook(DisableStories::isHideChatList, false, false);
+                BaseMethodHook chatNull = guardHook(DisableStories::isHideChatList, null, false);
+                BaseMethodHook chatZero = guardHook(DisableStories::isHideChatList, 0, false);
+                BaseMethodHook chatHideView = guardHook(DisableStories::isHideChatList, null, true);
 
-            Set<Method> hooked = new HashSet<>();
+                BaseMethodHook ringsHideView = guardHook(DisableStories::isHideRings, null, true);
 
-            BaseMethodHook chatFalse = guardHook(DisableStories::isHideChatList, false, false);
-            BaseMethodHook chatNull = guardHook(DisableStories::isHideChatList, null, false);
-            BaseMethodHook chatZero = guardHook(DisableStories::isHideChatList, 0, false);
-            BaseMethodHook chatHideView = guardHook(DisableStories::isHideChatList, null, true);
+                BaseMethodHook profileFalse = guardHook(DisableStories::isHideProfile, false, false);
+                BaseMethodHook profileZero = guardHook(DisableStories::isHideProfile, 0, false);
 
-            BaseMethodHook ringsHideView = guardHook(DisableStories::isHideRings, null, true);
+                BaseMethodHook postingFalse = guardHook(DisableStories::isDisablePosting, false, false);
+                BaseMethodHook allFalse = guardHook(DisableStories::isHideAllDisplay, false, false);
+                BaseMethodHook allNull = guardHook(DisableStories::isHideAllDisplay, null, false);
 
-            BaseMethodHook profileFalse = guardHook(DisableStories::isHideProfile, false, false);
-            BaseMethodHook profileZero = guardHook(DisableStories::isHideProfile, 0, false);
-
-            BaseMethodHook postingFalse = guardHook(DisableStories::isDisablePosting, false, false);
-            BaseMethodHook allFalse = guardHook(DisableStories::isHideAllDisplay, false, false);
-            BaseMethodHook allNull = guardHook(DisableStories::isHideAllDisplay, null, false);
-
-            Class<?> mcClass = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
-            if (mcClass != null) {
-                HMethod.hookMethod(mcClass, "MessagesController", new String[]{"storiesEnabled", "storyEntitiesAllowed"}, postingFalse);
-                String storyUserMethod = Obfuscate.getMethodName("MessagesController", "storyEntitiesAllowed2");
-                if ("storyEntitiesAllowed2".equals(storyUserMethod)) {
-                    storyUserMethod = "storyEntitiesAllowed";
+                Class<?> mcClass = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
+                if (mcClass == null) return;
+                if (!mcHooked) {
+                    HMethod.hookMethod(mcClass, "MessagesController", new String[]{"storiesEnabled", "storyEntitiesAllowed"}, postingFalse);
+                    String storyUserMethod = Obfuscate.getMethodName("MessagesController", "storyEntitiesAllowed2");
+                    if ("storyEntitiesAllowed2".equals(storyUserMethod)) {
+                        storyUserMethod = "storyEntitiesAllowed";
+                    }
+                    Class<?> userCls = ClassLoad.getClass(ClassNames.TLRPC_USER);
+                    if (userCls != null) {
+                        HMethod.hookMethod(mcClass, storyUserMethod,
+                                ArgsResolver.merge("storyEntitiesAllowed", new Class[]{userCls}, postingFalse));
+                    }
+                    mcHooked = true;
                 }
-                HMethod.hookMethod(mcClass, storyUserMethod,
-                        ArgsResolver.merge("storyEntitiesAllowed", new Class[]{ClassLoad.getClass(ClassNames.TLRPC_USER)}, postingFalse));
-            }
 
-            hookStoriesController(hooked, chatFalse, chatNull, postingFalse, allFalse, allNull);
-            hookStoriesList(hooked, profileFalse, profileZero);
-            hookSharedMediaLayout(hooked, profileFalse);
-            hookProfileActivity(hooked);
-            hookDialogStoriesCell(hooked, chatHideView, chatNull);
-            hookDialogsActivity(hooked, chatFalse, chatNull, chatZero);
-            hookProfileStoriesView(hooked, ringsHideView);
-            hookAvatarStoryRings(hooked);
-        } catch (Throwable t) {
-            Logger.e(t);
+                hookStoriesController(HOOKED_METHODS, chatFalse, chatNull, postingFalse, allFalse, allNull);
+                hookStoriesList(HOOKED_METHODS, profileFalse, profileZero);
+                hookSharedMediaLayout(HOOKED_METHODS, profileFalse);
+                hookProfileActivity(HOOKED_METHODS);
+                hookDialogStoriesCell(HOOKED_METHODS, chatHideView, chatNull);
+                hookDialogsActivity(HOOKED_METHODS, chatFalse, chatNull, chatZero);
+                hookProfileStoriesView(HOOKED_METHODS, ringsHideView);
+                hookAvatarStoryRings(HOOKED_METHODS);
+                isEnable = true;
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
         }
     }
 
@@ -216,42 +226,49 @@ public class DisableStories {
     }
 
     private static void hookSharedMediaLayout(Set<Method> hooked, BaseMethodHook profileFalse) {
+        Class<?> btnClass = ClassLoad.getClass(ClassNames.BUTTON_WITH_COUNTER_VIEW);
+        Method setTextM = null;
+        if (btnClass != null) {
+            String setText = Obfuscate.getMethodName("ButtonWithCounterView", "setText");
+            setTextM = ReflectHelper.findMethodExactIfExists(btnClass, setText, CharSequence.class, boolean.class);
+        }
+
         Class<?> smlClass = ClassLoad.getClass(ClassNames.SHARED_MEDIA_LAYOUT);
         if (smlClass != null) {
             String includeStories = Obfuscate.getMethodName("SharedMediaLayout", "includeStories");
             hookZeroArgBoolean(smlClass, includeStories, hooked, profileFalse);
 
-            String addPostText = Obfuscate.getMethodName("SharedMediaLayout", "addPostText");
-            for (Method m : smlClass.getDeclaredMethods()) {
-                if (!m.getName().equals(addPostText) || Modifier.isStatic(m.getModifiers()) || m.getParameterCount() != 0) {
-                    continue;
-                }
-                Class<?> rt = m.getReturnType();
-                if (CharSequence.class.isAssignableFrom(rt)) {
-                    hookMethodOnce(m, hooked, new BaseMethodHook() {
-                        @Override
-                        protected void afterMethod(MethodHookParam param) {
-                            if (!isDisablePosting()) return;
-                            Object res = param.getResult();
-                            if (res instanceof Spanned
-                                    && ((Spanned) res).getSpans(0, ((Spanned) res).length(), ImageSpan.class).length > 0) {
-                                sBlockedAddPostText.set(res);
+            if (setTextM != null) {
+                String addPostText = Obfuscate.getMethodName("SharedMediaLayout", "addPostText");
+                for (Method m : smlClass.getDeclaredMethods()) {
+                    if (!m.getName().equals(addPostText) || Modifier.isStatic(m.getModifiers()) || m.getParameterCount() != 0) {
+                        continue;
+                    }
+                    Class<?> rt = m.getReturnType();
+                    if (CharSequence.class.isAssignableFrom(rt)) {
+                        hookMethodOnce(m, hooked, new BaseMethodHook() {
+                            @Override
+                            protected void afterMethod(MethodHookParam param) {
+                                if (!isDisablePosting()) return;
+                                Object res = param.getResult();
+                                if (res instanceof Spanned
+                                        && ((Spanned) res).getSpans(0, ((Spanned) res).length(), ImageSpan.class).length > 0) {
+                                    sBlockedAddPostText.set(new WeakReference<>(res));
+                                }
                             }
-                        }
-                    });
+                        });
+                    }
                 }
             }
         }
 
-        Class<?> btnClass = ClassLoad.getClass(ClassNames.BUTTON_WITH_COUNTER_VIEW);
-        if (btnClass != null) {
-            String setText = Obfuscate.getMethodName("ButtonWithCounterView", "setText");
-            Method setTextM = ReflectHelper.findMethodExactIfExists(btnClass, setText, CharSequence.class, boolean.class);
+        if (setTextM != null) {
             hookMethodOnce(setTextM, hooked, new BaseMethodHook() {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
                     if (!isDisablePosting() || !(param.thisObject instanceof View) || param.args.length == 0) return;
-                    Object expected = sBlockedAddPostText.get();
+                    WeakReference<Object> ref = sBlockedAddPostText.get();
+                    Object expected = ref != null ? ref.get() : null;
                     if (expected != null && param.args[0] == expected) {
                         sBlockedAddPostText.remove();
                         ((View) param.thisObject).setVisibility(View.GONE);
@@ -287,10 +304,10 @@ public class DisableStories {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
                     if (!isHideProfile() || param.thisObject == null) return;
-                    if (hasUserInfo && clearStoriesPinned(ReflectHelper.getObjectField(param.thisObject, userInfoField))) {
+                    if (hasUserInfo && clearStoriesPinned(ReflectHelper.getObjectField(param.thisObject, userInfoField), "TLRPC$UserFull")) {
                         param.setObjectExtra("tv_u_spa", Boolean.TRUE);
                     }
-                    if (hasChatInfo && clearStoriesPinned(ReflectHelper.getObjectField(param.thisObject, chatInfoField))) {
+                    if (hasChatInfo && clearStoriesPinned(ReflectHelper.getObjectField(param.thisObject, chatInfoField), "TLRPC$ChatFull")) {
                         param.setObjectExtra("tv_c_spa", Boolean.TRUE);
                     }
                 }
@@ -300,19 +317,14 @@ public class DisableStories {
                     if (param.thisObject == null) return;
                     Object uInfo = hasUserInfo ? ReflectHelper.getObjectField(param.thisObject, userInfoField) : null;
                     Object cInfo = hasChatInfo ? ReflectHelper.getObjectField(param.thisObject, chatInfoField) : null;
-                    restoreStoriesPinned(uInfo, param.getObjectExtra("tv_u_spa"));
-                    restoreStoriesPinned(cInfo, param.getObjectExtra("tv_c_spa"));
+                    restoreStoriesPinned(uInfo, "TLRPC$UserFull", param.getObjectExtra("tv_u_spa"));
+                    restoreStoriesPinned(cInfo, "TLRPC$ChatFull", param.getObjectExtra("tv_c_spa"));
 
                     if (!isHideProfile() || !hasMyProfile || !hasSmRow || !hasBpRow) return;
                     if (!ReflectHelper.getBooleanField(param.thisObject, myProfileField)) return;
 
-                    boolean hasGifts = false;
-                    if (uInfo != null) {
-                        try {
-                            hasGifts = ReflectHelper.getIntField(uInfo, "stargifts_count") > 0;
-                        } catch (Throwable ignored) {
-                        }
-                    }
+                    boolean hasGifts = uInfo != null
+                            && MappedReflect.getInt(uInfo, "TLRPC$UserFull", "stargifts_count", 0) > 0;
                     if (!hasGifts) {
                         int smRow = ReflectHelper.getIntField(param.thisObject, smRowField);
                         if (smRow >= 0) {
@@ -388,24 +400,17 @@ public class DisableStories {
         }
     }
 
-    private static boolean clearStoriesPinned(Object info) {
+    private static boolean clearStoriesPinned(Object info, String classKey) {
         if (info == null) return false;
-        try {
-            if (ReflectHelper.getBooleanField(info, "stories_pinned_available")) {
-                ReflectHelper.setBooleanField(info, "stories_pinned_available", false);
-                return true;
-            }
-        } catch (Throwable ignored) {
+        if (MappedReflect.getBoolean(info, classKey, "stories_pinned_available", false)) {
+            return MappedReflect.setBoolean(info, classKey, "stories_pinned_available", false);
         }
         return false;
     }
 
-    private static void restoreStoriesPinned(Object info, Object marker) {
+    private static void restoreStoriesPinned(Object info, String classKey, Object marker) {
         if (info == null || !Boolean.TRUE.equals(marker)) return;
-        try {
-            ReflectHelper.setBooleanField(info, "stories_pinned_available", true);
-        } catch (Throwable ignored) {
-        }
+        MappedReflect.setBoolean(info, classKey, "stories_pinned_available", true);
     }
 
     private static void hookDialogStoriesCell(Set<Method> hooked, BaseMethodHook chatHideView, BaseMethodHook chatNull) {

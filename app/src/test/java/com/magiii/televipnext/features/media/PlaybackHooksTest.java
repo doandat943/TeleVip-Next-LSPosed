@@ -5,6 +5,9 @@ import android.view.KeyEvent;
 
 import org.junit.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -12,6 +15,7 @@ import java.util.List;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class PlaybackHooksTest {
@@ -124,5 +128,57 @@ public class PlaybackHooksTest {
         PlaybackHooks.restoreQueueTail(ops, deferred);
         assertEquals(3, ops.size());
         assertTrue(ops.get(0) == head && ops.get(1) == displaced1 && ops.get(2) == displaced2);
+    }
+
+    @Test
+    public void backgroundStopRequiresLiveHostActivityAndBoundedLyricsReadHandlesZeroAndOverflow() throws Exception {
+        PlaybackConfig.State cfg = new PlaybackConfig.State();
+        cfg.enabled = true;
+        cfg.backgroundVideoPlayback = true;
+        assertTrue(PlaybackHooks.shouldSkipPhotoViewerOnStop(cfg, true, true));
+        assertFalse(PlaybackHooks.shouldSkipPhotoViewerOnStop(cfg, true, false));
+        assertFalse(PlaybackHooks.shouldSkipPhotoViewerOnStop(cfg, false, true));
+        cfg.backgroundVideoPlayback = false;
+        assertFalse(PlaybackHooks.shouldSkipPhotoViewerOnStop(cfg, true, true));
+        cfg.backgroundVideoPlayback = true;
+        cfg.enabled = false;
+        assertFalse(PlaybackHooks.shouldSkipPhotoViewerOnStop(cfg, true, true));
+        assertFalse(PlaybackHooks.shouldSkipPhotoViewerOnStop(null, true, true));
+
+        assertEquals("hello", LrclibLyricsClient.readUtf8Bounded(
+                new ByteArrayInputStream("hello".getBytes(StandardCharsets.UTF_8)), 10));
+        assertNull(LrclibLyricsClient.readUtf8Bounded(
+                new ByteArrayInputStream("too long payload".getBytes(StandardCharsets.UTF_8)), 5));
+
+        InputStream zeroChunkStream = new InputStream() {
+            private int step = 0;
+            private final byte[] first = "ab".getBytes(StandardCharsets.UTF_8);
+            private final byte[] second = "cd".getBytes(StandardCharsets.UTF_8);
+
+            @Override
+            public int read() {
+                return -1;
+            }
+
+            @Override
+            public int read(byte[] b, int off, int len) {
+                if (step == 0) {
+                    step++;
+                    System.arraycopy(first, 0, b, off, first.length);
+                    return first.length;
+                }
+                if (step == 1) {
+                    step++;
+                    return 0;
+                }
+                if (step == 2) {
+                    step++;
+                    System.arraycopy(second, 0, b, off, second.length);
+                    return second.length;
+                }
+                return -1;
+            }
+        };
+        assertEquals("abcd", LrclibLyricsClient.readUtf8Bounded(zeroChunkStream, 16));
     }
 }

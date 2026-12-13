@@ -17,17 +17,19 @@ import com.magiii.televipnext.telegram.virtuals.ui.PhotoViewer;
 
 public class SecretMediaViewerHooks {
 
-    private static boolean isEnable = false;
+    private static volatile boolean isEnable = false;
+    private static final Object INIT_LOCK = new Object();
 
     public static void openMedia() {
-        try {
-            if (!isEnable) {
-                isEnable = true;
-
+        if (isEnable) return;
+        synchronized (INIT_LOCK) {
+            if (isEnable) return;
+            try {
                 Class<?> secretViewerClass = ClassLoad.getClass(ClassNames.SECRET_MEDIA_VIEWER);
                 if (secretViewerClass == null) return;
 
                 String openMediaMethod = Obfuscate.getMethodName("SecretMediaViewer", "openMedia");
+                if (openMediaMethod == null || openMediaMethod.isEmpty()) return;
                 XposedCompat.hookAllMethods(secretViewerClass, openMediaMethod, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
@@ -61,9 +63,10 @@ public class SecretMediaViewerHooks {
                         }
                     }
                 });
+                isEnable = true;
+            } catch (Throwable e) {
+                Logger.e(e);
             }
-        } catch (Throwable e) {
-            Logger.e(e);
         }
     }
 

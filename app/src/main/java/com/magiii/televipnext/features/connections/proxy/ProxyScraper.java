@@ -16,13 +16,16 @@ import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.settings.sheets.ProxyScraperSheet;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -61,10 +64,13 @@ public final class ProxyScraper {
     public static final int MAX_SOURCE_CHANNELS = ProxyScraperConfig.MAX_SOURCE_CHANNELS;
 
     private static final int INJECTED_ROW_COUNT = 2;
+    private static final int CHUNK_SIZE = 5;
     private static final int MAX_CONCURRENT_CHANNELS = 3;
     private static final long SCRAPE_STABLE_ID = 0x54565052L;
     private static final long CLEAN_DEAD_STABLE_ID = 0x54565053L;
     private static final int TAG_INJECTED_ROW = 0x54565052;
+    private static final int TAG_ORIG_TEXT_COLOR = 0x54565054;
+    private static final long DEAD_REFRESH_DEBOUNCE_MS = 150L;
     private static final String ROW_KIND_SCRAPE = "scrape";
     private static final String ROW_KIND_CLEAN_DEAD = "clean_dead";
     private static final long REQUEST_TIMEOUT_MS = 12_000L;
@@ -82,6 +88,7 @@ public final class ProxyScraper {
             new ConcurrentHashMap<>();
     private static final ThreadLocal<Integer> UPDATE_ROWS_DEPTH =
             ThreadLocal.withInitial(() -> 0);
+    private static final ThreadLocal<Boolean> UPDATE_ROWS_ORIG_NOTIFY = new ThreadLocal<>();
 
     private static volatile boolean initialized = false;
     private static volatile Method cachedUpdateRowsMethod;
@@ -106,6 +113,10 @@ public final class ProxyScraper {
         }
 
         public String dedupKey() {
+            return buildDedupKey(server, port, secret);
+        }
+
+        static String buildDedupKey(String server, int port, String secret) {
             return server.toLowerCase(Locale.US) + ":" + port + ":" + secret;
         }
     }
@@ -154,11 +165,13 @@ public final class ProxyScraper {
         volatile int scrapeRow = -1;
         volatile int cleanDeadRow = -1;
         volatile boolean scraping = false;
+        volatile boolean cleaning = false;
         volatile String scrapingLabel = null;
         volatile int lastDeadCount = -1;
         volatile Integer primaryTextColor = null;
         volatile WeakReference<Object> listAdapterRef;
         volatile WeakReference<Object> listViewRef;
+        Runnable deadRefreshRunnable;
 
         Object getListAdapter() {
             WeakReference<Object> r = listAdapterRef;
@@ -351,9 +364,7 @@ public final class ProxyScraper {
         }
 
         private void finishOnMain() {
-            state.scraping = false;
-            state.scrapingLabel = null;
-            Context ctx = resolveToastContext(state);
+            final Context ctx = resolveToastContext(state);
 
             List<List<ScrapedProxy>> resultsSnapshot;
             List<String> deadSnapshot;
@@ -372,13 +383,15 @@ public final class ProxyScraper {
                     evictCachedChannel(userId, dead);
                 }
             }
-            String prunedSuffix = pruned > 0
+            final String prunedSuffix = pruned > 0
                     ? " \u00B7 " + String.format(Locale.getDefault(), Translator.get(Keys.ProxyScraperChannelsPruned), pruned)
                     : "";
 
             List<ScrapedProxy> selected = ProxyScraperParser.selectProxies(resultsSnapshot, existingProxyKeys, maxCount, fetchMode);
 
             if (succeededChannels.get() == 0 && extractedTotal == 0) {
+                state.scraping = false;
+                state.scrapingLabel = null;
                 refreshRowUi(state, state.scrapeRow);
                 String msg = pruned > 0
                         ? String.format(Locale.getDefault(), Translator.get(Keys.ProxyScraperChannelsPruned), pruned)
@@ -387,6 +400,8 @@ public final class ProxyScraper {
                 return;
             }
             if (extractedTotal == 0) {
+                state.scraping = false;
+                state.scrapingLabel = null;
                 refreshRowUi(state, state.scrapeRow);
                 String msg = pruned > 0
                         ? String.format(Locale.getDefault(), Translator.get(Keys.ProxyScraperChannelsPruned), pruned)
@@ -395,24 +410,29 @@ public final class ProxyScraper {
                 return;
             }
             if (selected.isEmpty()) {
+                state.scraping = false;
+                state.scrapingLabel = null;
                 refreshRowUi(state, state.scrapeRow);
                 if (ctx != null) AndroidHelpers.showToast(ctx, Translator.get(Keys.ProxyScraperUpToDate) + prunedSuffix);
                 return;
             }
 
-            int added = ProxyScraperStore.addProxiesToSharedConfig(selected);
-            Object act = activityRef.get();
-            Object lv = state.getListView();
-            if (act != null && lv instanceof View && ((View) lv).isAttachedToWindow()) {
-                refreshProxyListActivity(act, state);
-            } else {
-                refreshRowUi(state, state.scrapeRow);
-            }
+            ProxyScraperStore.addProxiesToSharedConfigChunked(selected, CHUNK_SIZE, added -> {
+                state.scraping = false;
+                state.scrapingLabel = null;
+                Object act = activityRef.get();
+                Object lv = state.getListView();
+                if (act != null && lv instanceof View && ((View) lv).isAttachedToWindow()) {
+                    refreshProxyListActivity(act, state);
+                } else {
+                    refreshRowUi(state, state.scrapeRow);
+                }
 
-            String baseToast = added > 0
-                    ? String.format(Locale.getDefault(), Translator.get(Keys.ProxyScraperAdded), added)
-                    : Translator.get(Keys.ProxyScraperUpToDate);
-            if (ctx != null) AndroidHelpers.showToast(ctx, baseToast + prunedSuffix);
+                String baseToast = added > 0
+                        ? String.format(Locale.getDefault(), Translator.get(Keys.ProxyScraperAdded), added)
+                        : Translator.get(Keys.ProxyScraperUpToDate);
+                if (ctx != null) AndroidHelpers.showToast(ctx, baseToast + prunedSuffix);
+            });
         }
     }
 
@@ -568,7 +588,16 @@ public final class ProxyScraper {
             @Override
             protected void beforeMethod(MethodHookParam param) {
                 Integer d = UPDATE_ROWS_DEPTH.get();
-                UPDATE_ROWS_DEPTH.set((d != null ? d : 0) + 1);
+                int depth = d != null ? d : 0;
+                if (depth == 0) {
+                    boolean origNotify = param.args != null && param.args.length > 0
+                            && Boolean.TRUE.equals(param.args[0]);
+                    UPDATE_ROWS_ORIG_NOTIFY.set(origNotify);
+                    if (origNotify) {
+                        param.args[0] = Boolean.FALSE;
+                    }
+                }
+                UPDATE_ROWS_DEPTH.set(depth + 1);
             }
 
             @Override
@@ -578,46 +607,49 @@ public final class ProxyScraper {
                 UPDATE_ROWS_DEPTH.set(next);
                 if (next > 0) return;
 
+                boolean origNotify = Boolean.TRUE.equals(UPDATE_ROWS_ORIG_NOTIFY.get());
+                UPDATE_ROWS_ORIG_NOTIFY.remove();
+
                 Object activity = param.thisObject;
                 if (activity == null) return;
                 ActivityState state = getOrCreateState(activity);
-                if (!isEnabled()) {
-                    state.scrapeRow = -1;
-                    state.cleanDeadRow = -1;
-                    return;
-                }
+                try {
+                    if (!isEnabled()) {
+                        state.scrapeRow = -1;
+                        state.cleanDeadRow = -1;
+                        return;
+                    }
 
-                int useRow = readUseProxyRow(activity);
-                if (useRow < 0) {
-                    state.scrapeRow = -1;
-                    state.cleanDeadRow = -1;
-                    return;
-                }
+                    int useRow = readUseProxyRow(activity);
+                    if (useRow < 0) {
+                        state.scrapeRow = -1;
+                        state.cleanDeadRow = -1;
+                        return;
+                    }
 
-                // Shift every row/count field after useProxyRow down by +2 for scrapeRow & cleanDeadRow
-                for (Field f : cachedRowFields) {
-                    if (f.equals(cachedUseProxyRowField)) continue;
-                    try {
-                        int val = f.getInt(activity);
-                        if (val > useRow) {
-                            f.setInt(activity, val + INJECTED_ROW_COUNT);
+                    // Shift every row/count field after useProxyRow down by +2 for scrapeRow & cleanDeadRow
+                    for (Field f : cachedRowFields) {
+                        if (f.equals(cachedUseProxyRowField)) continue;
+                        try {
+                            int val = f.getInt(activity);
+                            if (val > useRow) {
+                                f.setInt(activity, val + INJECTED_ROW_COUNT);
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+
+                    state.useProxyRow = useRow;
+                    state.scrapeRow = useRow + 1;
+                    state.cleanDeadRow = useRow + 2;
+                    state.lastDeadCount = ProxyScraperStore.countDeadProxies();
+                } finally {
+                    if (origNotify) {
+                        Object adapter = state.getListAdapter();
+                        if (adapter == null) adapter = ProxyScraperReflect.findListAdapter(activity);
+                        if (adapter != null) {
+                            state.setListAdapter(adapter);
+                            ProxyScraperReflect.invokeNotifyDataSetChanged(adapter);
                         }
-                    } catch (Throwable ignored) {}
-                }
-
-                state.useProxyRow = useRow;
-                state.scrapeRow = useRow + 1;
-                state.cleanDeadRow = useRow + 2;
-                state.lastDeadCount = ProxyScraperStore.countDeadProxies();
-
-                boolean notify = param.args != null && param.args.length > 0
-                        && Boolean.TRUE.equals(param.args[0]);
-                if (notify) {
-                    Object adapter = state.getListAdapter();
-                    if (adapter == null) adapter = ProxyScraperReflect.findListAdapter(activity);
-                    if (adapter != null) {
-                        state.setListAdapter(adapter);
-                        ProxyScraperReflect.invokeNotifyDataSetChanged(adapter);
                     }
                 }
             }
@@ -658,8 +690,7 @@ public final class ProxyScraper {
     }
 
     private static void hookDidReceivedNotification(Class<?> proxyListCls) {
-        Method didRecv = ReflectHelper.findMethodExactIfExists(
-                proxyListCls, "didReceivedNotification", int.class, int.class, Object[].class);
+        Method didRecv = resolveDidReceivedNotificationMethod(proxyListCls);
         if (didRecv == null) return;
         HMethod.hookMethod(didRecv, new BaseMethodHook() {
             @Override
@@ -669,13 +700,52 @@ public final class ProxyScraper {
                 ActivityState state = ACTIVITY_STATES.get(activity);
                 if (state == null || state.cleanDeadRow < 0) return;
 
-                int dead = ProxyScraperStore.countDeadProxies();
-                if (dead != state.lastDeadCount) {
-                    state.lastDeadCount = dead;
-                    refreshRowUi(state, state.cleanDeadRow);
-                }
+                scheduleDeadCountRefresh(state);
             }
         });
+    }
+
+    private static Method resolveDidReceivedNotificationMethod(Class<?> proxyListCls) {
+        String mapped = Obfuscate.getMethodName(
+                "NotificationCenter$NotificationCenterDelegate", "didReceivedNotification");
+        if (mapped != null && !mapped.isEmpty()) {
+            Method m = ReflectHelper.findMethodExactIfExists(
+                    proxyListCls, mapped, int.class, int.class, Object[].class);
+            if (m != null) return m;
+        }
+        if (!"didReceivedNotification".equals(mapped)) {
+            Method raw = ReflectHelper.findMethodExactIfExists(
+                    proxyListCls, "didReceivedNotification", int.class, int.class, Object[].class);
+            if (raw != null) return raw;
+        }
+        Method unique = null;
+        for (Method m : proxyListCls.getDeclaredMethods()) {
+            if (!Modifier.isStatic(m.getModifiers()) && m.getReturnType() == void.class) {
+                Class<?>[] p = m.getParameterTypes();
+                if (p.length == 3 && p[0] == int.class && p[1] == int.class && p[2] == Object[].class) {
+                    if (unique != null) return null;
+                    unique = m;
+                }
+            }
+        }
+        return unique;
+    }
+
+    private static void scheduleDeadCountRefresh(ActivityState state) {
+        if (state.deadRefreshRunnable == null) {
+            final WeakReference<ActivityState> stateRef = new WeakReference<>(state);
+            state.deadRefreshRunnable = () -> {
+                ActivityState st = stateRef.get();
+                if (st == null || !isEnabled() || st.cleanDeadRow < 0) return;
+                int dead = ProxyScraperStore.countDeadProxies();
+                if (dead != st.lastDeadCount) {
+                    st.lastDeadCount = dead;
+                    refreshRowUi(st, st.cleanDeadRow);
+                }
+            };
+        }
+        MainThread.removeCallbacks(state.deadRefreshRunnable);
+        MainThread.postDelayed(state.deadRefreshRunnable, DEAD_REFRESH_DEBOUNCE_MS);
     }
 
     private static Object getActivityForAdapter(Object adapter) {
@@ -747,7 +817,7 @@ public final class ProxyScraper {
                     ActivityState state = ACTIVITY_STATES.get(activity);
                     View itemView = ProxyScraperReflect.extractViewHolderItemView(param.args[0]);
                     if (state == null || !isEnabled() || state.scrapeRow < 0) {
-                        if (itemView != null) itemView.setTag(TAG_INJECTED_ROW, null);
+                        restoreInjectedCellState(itemView);
                         return;
                     }
                     int pos = (Integer) param.args[1];
@@ -763,8 +833,8 @@ public final class ProxyScraper {
                             bindCleanDeadRowView(itemView, param.thisObject, state);
                         }
                         param.setResult(null);
-                    } else if (itemView != null) {
-                        itemView.setTag(TAG_INJECTED_ROW, null);
+                    } else {
+                        restoreInjectedCellState(itemView);
                     }
                 }
 
@@ -827,18 +897,16 @@ public final class ProxyScraper {
     private static void bindTextSettingsCell(
             View cell, ActivityState state, String title, String value, boolean divider) {
         try {
+            if (cell.getTag(TAG_ORIG_TEXT_COLOR) == null) {
+                TextView origTv = ProxyScraperReflect.findFirstTextView(cell);
+                if (origTv != null) {
+                    cell.setTag(TAG_ORIG_TEXT_COLOR, origTv.getCurrentTextColor());
+                }
+            }
             int primaryColor = state.primaryTextColor != null
                     ? state.primaryTextColor
                     : (Theme.isLight() ? 0xFF222222 : 0xFFFFFFFF);
-            try {
-                Method setTextColor = ReflectHelper.findMethodExactIfExists(cell.getClass(), "setTextColor", int.class);
-                if (setTextColor != null) {
-                    setTextColor.invoke(cell, primaryColor);
-                } else {
-                    TextView tv = ProxyScraperReflect.findFirstTextView(cell);
-                    if (tv != null) tv.setTextColor(primaryColor);
-                }
-            } catch (Throwable ignored) {}
+            applyCellTextColor(cell, primaryColor);
 
             Method set4 = ProxyScraperReflect.findMethodByParamTypes(cell.getClass(),
                     CharSequence.class, CharSequence.class, boolean.class, boolean.class);
@@ -866,6 +934,28 @@ public final class ProxyScraper {
         } catch (Throwable t) {
             Logger.e(t);
         }
+    }
+
+    private static void restoreInjectedCellState(View itemView) {
+        if (itemView == null) return;
+        itemView.setTag(TAG_INJECTED_ROW, null);
+        Object origColor = itemView.getTag(TAG_ORIG_TEXT_COLOR);
+        if (origColor instanceof Integer) {
+            itemView.setTag(TAG_ORIG_TEXT_COLOR, null);
+            applyCellTextColor(itemView, (Integer) origColor);
+        }
+    }
+
+    private static void applyCellTextColor(View cell, int color) {
+        try {
+            Method setTextColor = ReflectHelper.findMethodExactIfExists(cell.getClass(), "setTextColor", int.class);
+            if (setTextColor != null) {
+                setTextColor.invoke(cell, color);
+            } else {
+                TextView tv = ProxyScraperReflect.findFirstTextView(cell);
+                if (tv != null) tv.setTextColor(color);
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static void ensureUseProxyDivider(View checkCell, TextView titleTv) {
@@ -933,6 +1023,9 @@ public final class ProxyScraper {
                     listenerIface.getClassLoader(),
                     new Class<?>[]{listenerIface},
                     (p, method, args) -> {
+                        if (method.getDeclaringClass() == Object.class) {
+                            return handleProxyObjectMethod(p, method, args);
+                        }
                         if (args != null && isEnabled() && state.scrapeRow >= 0) {
                             Integer clickedPos = ProxyScraperReflect.extractFirstIntArg(args);
                             if (clickedPos != null) {
@@ -946,7 +1039,7 @@ public final class ProxyScraper {
                                 }
                             }
                         }
-                        return method.invoke(finalOrig, args);
+                        return forwardToOriginalListener(finalOrig, method, args);
                     });
             if (setter != null) {
                 setter.invoke(listView, proxy);
@@ -1013,6 +1106,9 @@ public final class ProxyScraper {
                     selectedIface.getClassLoader(),
                     new Class<?>[]{selectedIface},
                     (p, method, args) -> {
+                        if (method.getDeclaringClass() == Object.class) {
+                            return handleProxyObjectMethod(p, method, args);
+                        }
                         if (method.getReturnType() == boolean.class
                                 && args != null
                                 && isEnabled()
@@ -1028,10 +1124,7 @@ public final class ProxyScraper {
                                 }
                             }
                         }
-                        if (finalOrig != null) {
-                            return method.invoke(finalOrig, args);
-                        }
-                        return method.getReturnType() == boolean.class ? Boolean.FALSE : null;
+                        return forwardToOriginalListener(finalOrig, method, args);
                     });
             if (selectedSetter != null) {
                 selectedSetter.invoke(listView, proxy);
@@ -1040,6 +1133,32 @@ public final class ProxyScraper {
             }
         } catch (Throwable t) {
             Logger.e(t);
+        }
+    }
+
+    private static Object handleProxyObjectMethod(Object proxy, Method method, Object[] args) {
+        String name = method.getName();
+        if ("equals".equals(name) && method.getParameterCount() == 1) {
+            return args != null && proxy == args[0];
+        }
+        if ("hashCode".equals(name) && method.getParameterCount() == 0) {
+            return System.identityHashCode(proxy);
+        }
+        if ("toString".equals(name) && method.getParameterCount() == 0) {
+            return proxy.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(proxy));
+        }
+        return null;
+    }
+
+    private static Object forwardToOriginalListener(Object orig, Method method, Object[] args) throws Throwable {
+        if (orig == null) {
+            return method.getReturnType() == boolean.class ? Boolean.FALSE : null;
+        }
+        try {
+            return method.invoke(orig, args);
+        } catch (InvocationTargetException ite) {
+            Throwable cause = ite.getCause();
+            throw cause != null ? cause : ite;
         }
     }
 
@@ -1064,24 +1183,28 @@ public final class ProxyScraper {
     // -------------------------------------------------------------------------
 
     private static void onCleanDeadClicked(Object activity, ActivityState state) {
-        Context ctx = resolveToastContext(state);
-        ProxyScraperStore.CleanResult res = ProxyScraperStore.cleanDeadProxies();
-        state.lastDeadCount = ProxyScraperStore.countDeadProxies();
-        if (!res.hadDead) {
-            refreshRowUi(state, state.cleanDeadRow);
-            if (ctx != null) AndroidHelpers.showToast(ctx, Translator.get(Keys.ProxyScraperNoDead));
-            return;
-        }
-        if (!res.deleteSupported) return;
+        if (state.cleaning || state.scraping) return;
+        state.cleaning = true;
+        final Context ctx = resolveToastContext(state);
+        ProxyScraperStore.cleanDeadProxiesChunked(CHUNK_SIZE, res -> {
+            state.cleaning = false;
+            state.lastDeadCount = ProxyScraperStore.countDeadProxies();
+            if (!res.hadDead) {
+                refreshRowUi(state, state.cleanDeadRow);
+                if (ctx != null) AndroidHelpers.showToast(ctx, Translator.get(Keys.ProxyScraperNoDead));
+                return;
+            }
+            if (!res.deleteSupported) return;
 
-        refreshProxyListActivity(activity, state);
-        if (res.removedCount > 0) {
-            String msg = String.format(
-                    Locale.getDefault(), Translator.get(Keys.ProxyScraperDeadRemoved), res.removedCount);
-            if (ctx != null) AndroidHelpers.showToast(ctx, msg);
-        } else {
-            if (ctx != null) AndroidHelpers.showToast(ctx, Translator.get(Keys.ProxyScraperNoDead));
-        }
+            refreshProxyListActivity(activity, state);
+            if (res.removedCount > 0) {
+                String msg = String.format(
+                        Locale.getDefault(), Translator.get(Keys.ProxyScraperDeadRemoved), res.removedCount);
+                if (ctx != null) AndroidHelpers.showToast(ctx, msg);
+            } else {
+                if (ctx != null) AndroidHelpers.showToast(ctx, Translator.get(Keys.ProxyScraperNoDead));
+            }
+        });
     }
 
     public static VerifyHandle verifyChannel(String rawUsername, ChannelVerifyCallback callback) {
@@ -1185,7 +1308,7 @@ public final class ProxyScraper {
             if (reqId < 0) {
                 complete.onResult(new ChannelVerifyResult(cleaned, VerifyStatus.NETWORK_ERROR, 0));
             } else {
-                activeReqId.set(reqId);
+                trackVerifyRequest(connMgr, done, activeReqId, reqId);
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -1239,11 +1362,24 @@ public final class ProxyScraper {
             if (histReqId < 0) {
                 complete.onResult(new ChannelVerifyResult(resolvedName, VerifyStatus.NETWORK_ERROR, 0));
             } else {
-                activeReqId.set(histReqId);
+                trackVerifyRequest(connMgr, done, activeReqId, histReqId);
             }
         } catch (Throwable t) {
             Logger.e(t);
             complete.onResult(new ChannelVerifyResult(username, VerifyStatus.NETWORK_ERROR, 0));
+        }
+    }
+
+    private static void trackVerifyRequest(
+            Object connMgr, AtomicBoolean done, AtomicInteger activeReqId, int reqId) {
+        if (reqId <= 0) return;
+        if (done.get()) {
+            ProxyScraperMtproto.cancelMtprotoRequest(connMgr, reqId);
+            return;
+        }
+        activeReqId.set(reqId);
+        if (done.get() && activeReqId.compareAndSet(reqId, 0)) {
+            ProxyScraperMtproto.cancelMtprotoRequest(connMgr, reqId);
         }
     }
 
@@ -1252,7 +1388,7 @@ public final class ProxyScraper {
     // -------------------------------------------------------------------------
 
     private static void onScrapeClicked(Object activity, ActivityState state) {
-        if (state.scraping) return;
+        if (state.scraping || state.cleaning) return;
         int account = ProxyScraperMtproto.resolveAccountIndex(activity);
         Object connMgr = ProxyScraperMtproto.getConnectionsManagerInstance(account);
         if (connMgr == null) {
@@ -1453,15 +1589,21 @@ public final class ProxyScraper {
                 return cachedUseProxyRowField.getInt(activity);
             } catch (Throwable ignored) {}
         }
-        // Fallback: useProxyRow is always the unique row field set to 0
+        // Fallback: accept row==0 only when uniquely identified among row fields
+        Field zeroField = null;
+        int zeroCount = 0;
         for (Field f : cachedRowFields) {
             try {
                 if (f.getInt(activity) == 0) {
-                    cachedUseProxyRowField = f;
-                    return 0;
+                    zeroField = f;
+                    zeroCount++;
                 }
             } catch (Throwable ignored) {}
         }
-        return 0;
+        if (zeroCount == 1 && zeroField != null) {
+            cachedUseProxyRowField = zeroField;
+            return 0;
+        }
+        return -1;
     }
 }

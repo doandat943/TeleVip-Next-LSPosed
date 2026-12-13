@@ -57,6 +57,7 @@ public final class PlaybackHooks {
 
     private static final String PREF_ORIG_COMPRESS_VIDEO2 = "televipnext_orig_compress_video2";
     private static final String EXTRA_SEQUENTIAL_FRAME = "televip_seq_frame";
+    private static final String EXTRA_LAUNCH_PAUSE_INC = "televip_launch_pause_inc";
 
     private static volatile boolean initialized = false;
     private static final ThreadLocal<Set<Object>> ACTIVE_SEQUENTIAL_QUEUES =
@@ -79,21 +80,19 @@ public final class PlaybackHooks {
 
     private PlaybackHooks() {}
 
-    public static void init() {
+    public static synchronized void init() {
         if (initialized) return;
-        initialized = true;
         try {
             hookMediaController();
             hookPhotoViewer();
             hookDownloadController();
             hookVolumeKeyKeepMuted();
             hookVoiceFullPlayer();
-            hookBestQualityMediaDefault();
             hookSequentialDownloadQueue();
             hookBackgroundVideoPlayback();
             syncBestQualityPref();
+            initialized = true;
         } catch (Throwable t) {
-            initialized = false;
             Logger.e(t);
         }
     }
@@ -139,30 +138,56 @@ public final class PlaybackHooks {
         Class<?> pvCls = ClassLoad.getClass(ClassNames.PHOTO_VIEWER, Utils.classLoader, false);
         if (pvCls == null) return;
 
-        // 1. Start videos muted
+        String muteFieldName = Obfuscate.getFieldName("PhotoViewer", "muteVideo");
+        Field muteF = ReflectHelper.findFieldIfExists(pvCls, muteFieldName);
+        if (muteF == null && !"muteVideo".equals(muteFieldName)) {
+            muteF = ReflectHelper.findFieldIfExists(pvCls, "muteVideo");
+        }
+        final Field muteVideoField = (muteF != null && muteF.getType() == boolean.class) ? muteF : null;
+        if (muteVideoField != null) muteVideoField.setAccessible(true);
+
+        String updMuteName = Obfuscate.getMethodName("PhotoViewer", "updateMuteButton");
+        Method updMuteM = ReflectHelper.findMethodExactIfExists(pvCls, updMuteName);
+        if (updMuteM == null && !"updateMuteButton".equals(updMuteName)) {
+            updMuteM = ReflectHelper.findMethodExactIfExists(pvCls, "updateMuteButton");
+        }
+        final Method updateMuteMethod = updMuteM;
+        if (updateMuteMethod != null) updateMuteMethod.setAccessible(true);
+
+        String mappedHq = Obfuscate.getFieldName("PhotoViewer", "sendPhotoHighQuality");
+        Field hqF = ReflectHelper.findFieldIfExists(pvCls, mappedHq);
+        if (hqF == null && !"sendPhotoHighQuality".equals(mappedHq)) {
+            hqF = ReflectHelper.findFieldIfExists(pvCls, "sendPhotoHighQuality");
+        }
+        final Field sendHqField = (hqF != null && hqF.getType() == boolean.class) ? hqF : null;
+        if (sendHqField != null) sendHqField.setAccessible(true);
+
+        // 1. Start videos muted & apply Best Quality Media default on PhotoViewer#openPhoto
         String openName = Obfuscate.getMethodName("PhotoViewer", "openPhoto");
         if (openName != null && !openName.isEmpty()) {
             XposedCompat.hookAllMethods(pvCls, openName, new BaseMethodHook() {
                 @Override
                 protected void afterMethod(MethodHookParam param) {
                     PlaybackConfig.State cfg = PlaybackConfig.load();
-                    if (!cfg.enabled || !cfg.startVideosMuted || param.thisObject == null) return;
-                    try {
-                        String muteField = Obfuscate.getFieldName("PhotoViewer", "muteVideo");
-                        Field f = ReflectHelper.findFieldIfExists(pvCls, muteField);
-                        if (f == null) f = ReflectHelper.findFieldIfExists(pvCls, "muteVideo");
-                        if (f != null && f.getType() == boolean.class) {
-                            f.setAccessible(true);
-                            f.setBoolean(param.thisObject, true);
-                        }
-                        String updMute = Obfuscate.getMethodName("PhotoViewer", "updateMuteButton");
-                        Method um = ReflectHelper.findMethodExactIfExists(pvCls, updMute);
-                        if (um == null) um = ReflectHelper.findMethodExactIfExists(pvCls, "updateMuteButton");
-                        if (um != null) {
-                            um.setAccessible(true);
-                            um.invoke(param.thisObject);
-                        }
-                    } catch (Throwable ignored) {}
+                    if (!cfg.enabled || param.thisObject == null) return;
+                    if (cfg.startVideosMuted) {
+                        try {
+                            if (muteVideoField != null) {
+                                muteVideoField.setBoolean(param.thisObject, true);
+                            }
+                            if (updateMuteMethod != null) {
+                                updateMuteMethod.invoke(param.thisObject);
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                    if (cfg.sendBestQualityMedia) {
+                        try {
+                            if (sendHqField != null) {
+                                sendHqField.setBoolean(param.thisObject, true);
+                            }
+                            syncBestQualityPref();
+                        } catch (Throwable ignored) {}
+                    }
                 }
             });
         }
@@ -196,6 +221,25 @@ public final class PlaybackHooks {
         return cfg != null && cfg.enabled && cfg.backgroundVideoPlayback;
     }
 
+    static boolean shouldSkipPhotoViewerOnStop(
+            PlaybackConfig.State cfg, boolean hasVideoPlayer, boolean hasLiveActivity) {
+        return shouldKeepVideoPlayingInBackground(cfg) && hasVideoPlayer && hasLiveActivity;
+    }
+
+    private static boolean isLiveActivity(Activity activity) {
+        return activity != null && !activity.isFinishing() && !activity.isDestroyed();
+    }
+
+    private static Activity resolvePhotoViewerActivity(Object photoViewer) {
+        if (photoViewer != null) {
+            Object parent = MappedReflect.getObject(photoViewer, "PhotoViewer", "parentActivity");
+            if (parent instanceof Activity) {
+                return (Activity) parent;
+            }
+        }
+        return Utils.getCurrentActivity();
+    }
+
     private static void hookBackgroundVideoPlayback() {
         Class<?> launchCls = ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY, Utils.classLoader, false);
         if (launchCls != null) {
@@ -204,11 +248,18 @@ public final class PlaybackHooks {
                 HMethod.hookMethod(onPauseM, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
+                        if (param.thisObject instanceof Activity && !isLiveActivity((Activity) param.thisObject)) {
+                            return;
+                        }
                         IN_LAUNCH_ON_PAUSE.get()[0]++;
+                        param.setObjectExtra(EXTRA_LAUNCH_PAUSE_INC, Boolean.TRUE);
                     }
 
                     @Override
                     protected void afterMethod(MethodHookParam param) {
+                        if (!Boolean.TRUE.equals(param.getObjectExtra(EXTRA_LAUNCH_PAUSE_INC))) {
+                            return;
+                        }
                         int[] depth = IN_LAUNCH_ON_PAUSE.get();
                         if (depth[0] > 0) depth[0]--;
                     }
@@ -250,9 +301,12 @@ public final class PlaybackHooks {
                 HMethod.hookMethod(onStopM, new BaseMethodHook() {
                     @Override
                     protected void beforeMethod(MethodHookParam param) {
-                        if (param.thisObject != null
-                                && shouldKeepVideoPlayingInBackground(PlaybackConfig.load())
-                                && hasActiveVideoPlayer(param.thisObject)) {
+                        if (param.thisObject == null) return;
+                        PlaybackConfig.State cfg = PlaybackConfig.load();
+                        if (!shouldKeepVideoPlayingInBackground(cfg)) return;
+                        boolean hasPlayer = hasActiveVideoPlayer(param.thisObject);
+                        boolean live = isLiveActivity(resolvePhotoViewerActivity(param.thisObject));
+                        if (shouldSkipPhotoViewerOnStop(cfg, hasPlayer, live)) {
                             param.setResult(null);
                         }
                     }
@@ -644,31 +698,6 @@ public final class PlaybackHooks {
                         .apply();
             }
         } catch (Throwable ignored) {}
-    }
-
-    private static void hookBestQualityMediaDefault() {
-        Class<?> pvCls = ClassLoad.getClass(ClassNames.PHOTO_VIEWER, Utils.classLoader, false);
-        if (pvCls == null) return;
-        String openName = Obfuscate.getMethodName("PhotoViewer", "openPhoto");
-        if (openName != null && !openName.isEmpty()) {
-            XposedCompat.hookAllMethods(pvCls, openName, new BaseMethodHook() {
-                @Override
-                protected void afterMethod(MethodHookParam param) {
-                    PlaybackConfig.State cfg = PlaybackConfig.load();
-                    if (!cfg.enabled || !cfg.sendBestQualityMedia || param.thisObject == null) return;
-                    try {
-                        String mappedHq = Obfuscate.getFieldName("PhotoViewer", "sendPhotoHighQuality");
-                        Field hq = ReflectHelper.findFieldIfExists(pvCls, mappedHq);
-                        if (hq == null) hq = ReflectHelper.findFieldIfExists(pvCls, "sendPhotoHighQuality");
-                        if (hq != null && hq.getType() == boolean.class) {
-                            hq.setAccessible(true);
-                            hq.setBoolean(param.thisObject, true);
-                        }
-                        syncBestQualityPref();
-                    } catch (Throwable ignored) {}
-                }
-            });
-        }
     }
 
     /**

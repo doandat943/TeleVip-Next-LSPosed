@@ -61,4 +61,31 @@ public class LocalPremiumServerGuardTest {
         assertEquals("DIALOG_FILTERS_TOO_MUCH",
                 LocalPremiumServerGuard.humanizePremiumError(" DIALOG_FILTERS_TOO_MUCH "));
     }
+
+    @Test
+    public void skipsErrorExplainerWrappingOnReadTypingUploadAndPingRpcs() {
+        assertFalse(LocalPremiumServerGuard.shouldWrapDelegateForErrorExplainer(null));
+        assertFalse(LocalPremiumServerGuard.shouldWrapDelegateForErrorExplainer(""));
+        assertFalse(LocalPremiumServerGuard.shouldWrapDelegateForErrorExplainer(
+                "org.telegram.tgnet.TLRPC$TL_messages_readHistory"));
+        assertFalse(LocalPremiumServerGuard.shouldWrapDelegateForErrorExplainer(
+                "org.telegram.tgnet.TLRPC$TL_channels_readHistory"));
+        assertFalse(LocalPremiumServerGuard.shouldWrapDelegateForErrorExplainer(
+                "org.telegram.tgnet.TLRPC$TL_messages_readMessageContents"));
+        assertFalse(LocalPremiumServerGuard.shouldWrapDelegateForErrorExplainer(
+                "org.telegram.tgnet.TLRPC$TL_messages_setTyping"));
+        assertFalse(LocalPremiumServerGuard.shouldWrapDelegateForErrorExplainer(
+                "org.telegram.tgnet.TLRPC$TL_upload_saveFilePart"));
+        assertFalse(LocalPremiumServerGuard.shouldWrapDelegateForErrorExplainer(
+                "org.telegram.tgnet.TLRPC$TL_ping_delay_disconnect"));
+        assertFalse(LocalPremiumServerGuard.shouldWrapDelegateForErrorExplainer(
+                "org.telegram.tgnet.TLRPC$TL_account_updateStatus"));
+
+        assertTrue(LocalPremiumServerGuard.shouldWrapDelegateForErrorExplainer(
+                "org.telegram.tgnet.TLRPC$TL_messages_sendMessage"));
+        assertTrue(LocalPremiumServerGuard.shouldWrapDelegateForErrorExplainer(
+                "org.telegram.tgnet.tl.TL_stories$TL_stories_sendStory"));
+        assertTrue(LocalPremiumServerGuard.shouldWrapDelegateForErrorExplainer(
+                "org.telegram.tgnet.TLRPC$TL_messages_updateDialogFilter"));
+    }
 }

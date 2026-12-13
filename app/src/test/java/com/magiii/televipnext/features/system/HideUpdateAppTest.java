@@ -3,10 +3,12 @@ package com.magiii.televipnext.features.system;
 import org.junit.Test;
 
 import java.lang.reflect.Method;
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 public class HideUpdateAppTest {
 
@@ -21,6 +23,13 @@ public class HideUpdateAppTest {
         public void A(boolean force) {}
         public void A(int flags, boolean other) {}
         public boolean A(String s) { return false; }
+    }
+
+    static class OverloadedLaunch {
+        public void checkAppUpdate(boolean force) {}
+        public void checkAppUpdate(boolean force, DummyProgress progress) {}
+        public void checkAppUpdate(int unrelated) {}
+        public int checkAppUpdate(boolean force, DummyProgress progress, int extra) { return 0; }
     }
 
     static class UnobfuscatedBeta {
@@ -71,5 +80,13 @@ public class HideUpdateAppTest {
 
         assertNull(HideUpdateApp.findBetaCheckForUpdateMethod(ObfuscatedBeta.class, "missing"));
         assertNull(HideUpdateApp.findBetaDownloadUpdateMethod(ObfuscatedBeta.class, "missing"));
+    }
+
+    @Test
+    public void collectsAllMatchingCheckAppUpdateOverloadsWithoutDuplicates() {
+        List<Method> methods = HideUpdateApp.findCheckAppUpdateMethods(OverloadedLaunch.class, "A");
+        assertEquals(2, methods.size());
+        assertTrue(methods.stream().anyMatch(m -> m.getParameterCount() == 1));
+        assertTrue(methods.stream().anyMatch(m -> m.getParameterCount() == 2));
     }
 }

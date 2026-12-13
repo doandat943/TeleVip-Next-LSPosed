@@ -43,9 +43,10 @@ public class SecretMediaMarkViewed {
     private static final String KEY_MARKED = "marked_keys";
     private static final int MAX_PERSISTED_KEYS = 500;
 
-    private static boolean isEnable = false;
-    private static boolean stateLoaded = false;
+    private static volatile boolean isEnable = false;
+    private static volatile boolean stateLoaded = false;
 
+    private static final Object INIT_LOCK = new Object();
     private static final Object STATE_LOCK = new Object();
     private static final LinkedHashSet<String> trackedSecretKeys = new LinkedHashSet<>();
     private static final LinkedHashSet<String> markedViewedKeys = new LinkedHashSet<>();
@@ -53,11 +54,16 @@ public class SecretMediaMarkViewed {
 
     public static void init() {
         try {
-            if (isEnable) return;
-            isEnable = true;
-
+            if (!isEnable) {
+                synchronized (INIT_LOCK) {
+                    if (!isEnable) {
+                        ensureStateLoaded();
+                        isEnable = true;
+                    }
+                }
+            }
+            // Cross-class init runs outside INIT_LOCK to prevent lock ordering deadlocks.
             PreventMedia.ensureSecretCleanupHooksInstalled();
-            ensureStateLoaded();
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -105,8 +111,11 @@ public class SecretMediaMarkViewed {
 
         MainThread.post(() -> {
             Activity activity = Utils.getCurrentActivity();
-            if (activity == null || activity.isFinishing()) {
-                sendMarkAsViewedRpc(account, dialogId, msgId, randomId);
+            if (!canShowConfirmationDialog(
+                    activity != null,
+                    activity != null && activity.isFinishing(),
+                    activity != null && activity.isDestroyed())) {
+                AndroidHelpers.showToast(null, Translator.get(Keys.MarkAsViewedFailed));
                 return;
             }
             new UiDialog.Builder(activity)
@@ -117,6 +126,10 @@ public class SecretMediaMarkViewed {
                             () -> sendMarkAsViewedRpc(account, dialogId, msgId, randomId))
                     .show();
         });
+    }
+
+    static boolean canShowConfirmationDialog(boolean hasActivity, boolean isFinishing, boolean isDestroyed) {
+        return hasActivity && !isFinishing && !isDestroyed;
     }
 
     private static void sendMarkAsViewedRpc(int account, long dialogId, int msgId, long randomId) {
@@ -399,10 +412,10 @@ public class SecretMediaMarkViewed {
             try {
                 Context ctx = HostApplicationContext.getApplicationContext();
                 if (ctx == null) return;
-                stateLoaded = true;
                 SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
                 loadKeysInto(prefs.getString(KEY_TRACKED, ""), trackedSecretKeys, false);
                 loadKeysInto(prefs.getString(KEY_MARKED, ""), markedViewedKeys, true);
+                stateLoaded = true;
             } catch (Throwable ignored) {}
         }
     }

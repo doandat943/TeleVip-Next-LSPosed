@@ -5,11 +5,14 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.xposed.BaseMethodHook;
-import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.messenger.FileLoadOperation;
+import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.XposedCompat;
+
+import java.lang.reflect.Method;
 
 public class DownloadSpeed {
 
@@ -18,7 +21,7 @@ public class DownloadSpeed {
     public static final int MODE_ULTRA = 2;
     static final long MAX_FILE_SIZE_BYTES = 1024L * 1024L * 4000L;
 
-    public static boolean isEnable = false;
+    public static volatile boolean isEnable = false;
 
     static int computeMaxCdnParts(int downloadChunkSizeBig) {
         if (downloadChunkSizeBig <= 0) return 0;
@@ -38,32 +41,41 @@ public class DownloadSpeed {
         return mode;
     }
 
-    public static void init() {
+    public static synchronized void init() {
+        if (isEnable) return;
         try {
-            if (!isEnable) {
-                isEnable = true;
+            Class<?> opCls = ClassLoad.getClass(ClassNames.FILE_LOAD_OPERATION);
+            if (opCls == null) return;
 
-                if (ClassLoad.getClass(ClassNames.FILE_LOAD_OPERATION) != null) {
-                    HMethod.hookMethod(ClassLoad.getClass(ClassNames.FILE_LOAD_OPERATION), Obfuscate.getMethodName("FileLoadOperation", "updateParams"), new BaseMethodHook() {
-                        @Override
-                        protected void afterMethod(MethodHookParam param) {
-                            int mode = getMode();
-                            if (mode <= MODE_OFF) return;
-
-                            FileLoadOperation fileLoadOperation = new FileLoadOperation(param.thisObject);
-
-                            int downloadChunkSizeBig = (mode == MODE_ULTRA) ? (1024 * 1024) : (1024 * 512);
-                            int maxDownloadRequests = (mode == MODE_ULTRA) ? 12 : 8;
-                            int maxCdnParts = computeMaxCdnParts(downloadChunkSizeBig);
-
-                            fileLoadOperation.setDownloadChunkSizeBig(downloadChunkSizeBig);
-                            fileLoadOperation.setMaxDownloadRequests(maxDownloadRequests);
-                            fileLoadOperation.setMaxDownloadRequestsBig(maxDownloadRequests);
-                            fileLoadOperation.setMaxCdnParts(maxCdnParts);
-                        }
-                    });
-                }
+            String mapped = Obfuscate.getMethodName("FileLoadOperation", "updateParams");
+            Method target = (mapped != null && !mapped.isEmpty())
+                    ? ReflectHelper.findMethodExactIfExists(opCls, mapped)
+                    : null;
+            if (target == null && !"updateParams".equals(mapped)) {
+                target = ReflectHelper.findMethodExactIfExists(opCls, "updateParams");
             }
+            if (target == null) return;
+
+            XposedCompat.hookMethod(target, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (param.thisObject == null) return;
+                    int mode = getMode();
+                    if (mode <= MODE_OFF) return;
+
+                    FileLoadOperation fileLoadOperation = new FileLoadOperation(param.thisObject);
+
+                    int downloadChunkSizeBig = (mode == MODE_ULTRA) ? (1024 * 1024) : (1024 * 512);
+                    int maxDownloadRequests = (mode == MODE_ULTRA) ? 12 : 8;
+                    int maxCdnParts = computeMaxCdnParts(downloadChunkSizeBig);
+
+                    fileLoadOperation.setDownloadChunkSizeBig(downloadChunkSizeBig);
+                    fileLoadOperation.setMaxDownloadRequests(maxDownloadRequests);
+                    fileLoadOperation.setMaxDownloadRequestsBig(maxDownloadRequests);
+                    fileLoadOperation.setMaxCdnParts(maxCdnParts);
+                }
+            });
+            isEnable = true;
         } catch (Throwable t) {
             Logger.e(t);
         }

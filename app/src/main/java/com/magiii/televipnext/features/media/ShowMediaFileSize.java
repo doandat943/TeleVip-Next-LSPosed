@@ -4,6 +4,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.os.SystemClock;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
@@ -18,6 +19,7 @@ import com.magiii.televipnext.xposed.pipelines.MessageBubblePipeline;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
+import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -42,7 +44,7 @@ import com.magiii.televipnext.core.utils.AndroidHelpers;
  */
 public class ShowMediaFileSize {
 
-    public static boolean loaded;
+    public static volatile boolean loaded;
 
     private static final int KIND_PHOTO = MediaFileSizeConfig.KIND_PHOTO;
     private static final int KIND_VIDEO = MediaFileSizeConfig.KIND_VIDEO;
@@ -58,6 +60,7 @@ public class ShowMediaFileSize {
 
     private static final CachedMediaInfo NONE = new CachedMediaInfo(null, 0, false);
     private static final CachedMediaInfo PENDING = new CachedMediaInfo(null, 0, false);
+    private static final long TEMP_MISS_RETRY_MS = 1500L;
     private static final Map<Object, CachedMediaInfo> SIZE_CACHE =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, DurationPatch> PATCHED_DURATIONS =
@@ -145,39 +148,55 @@ public class ShowMediaFileSize {
         final String label;
         final int kind;
         final boolean hasThumb;
+        final long retryAfterMs;
 
         CachedMediaInfo(String label, int kind, boolean hasThumb) {
+            this(label, kind, hasThumb, 0L);
+        }
+
+        CachedMediaInfo(String label, int kind, boolean hasThumb, long retryAfterMs) {
             this.label = label;
             this.kind = kind;
             this.hasThumb = hasThumb;
+            this.retryAfterMs = retryAfterMs;
+        }
+
+        boolean isExpiredMiss() {
+            return retryAfterMs > 0L && SystemClock.elapsedRealtime() >= retryAfterMs;
         }
     }
 
-    public static void init() {
+    private static volatile boolean overlayRegistered;
+    private static final MessageBubblePipeline.CellOverlayDecorator OVERLAY_DECORATOR = (cell, canvas) -> {
+        MediaFileSizeConfig.Config cfg = MediaFileSizeConfig.load();
+        if (!cfg.enabled || cell == null || canvas == null) {
+            return;
+        }
+        try {
+            drawBadge(cell, canvas, cfg);
+        } catch (Throwable ignored) {
+        }
+    };
+
+    public static synchronized void init() {
         if (loaded) return;
-        loaded = true;
         try {
             Class<?> cellCls = ClassLoad.getClass(ClassNames.CHAT_MESSAGE_CELL);
             if (cellCls == null) return;
 
             initOverlayHook();
             initDurationHook(cellCls);
+            loaded = true;
         } catch (Throwable t) {
             Logger.e(t);
         }
     }
 
     private static void initOverlayHook() {
-        MessageBubblePipeline.registerOverlayDecorator((cell, canvas) -> {
-            MediaFileSizeConfig.Config cfg = MediaFileSizeConfig.load();
-            if (!cfg.enabled || cell == null || canvas == null) {
-                return;
-            }
-            try {
-                drawBadge(cell, canvas, cfg);
-            } catch (Throwable ignored) {
-            }
-        });
+        if (!overlayRegistered) {
+            MessageBubblePipeline.registerOverlayDecorator(OVERLAY_DECORATOR);
+            overlayRegistered = true;
+        }
     }
 
     private static void initDurationHook(Class<?> cellCls) {
@@ -278,12 +297,12 @@ public class ShowMediaFileSize {
             if (ownerMediaField == null) {
                 ownerMediaField = findInstanceFieldByTypeSimpleNameContains(ownerCls, "MessageMedia");
             }
-            ownerIdField = ReflectHelper.findFieldIfExists(ownerCls, "id");
-            ownerOutField = ReflectHelper.findFieldIfExists(ownerCls, "out");
-            ownerPostField = ReflectHelper.findFieldIfExists(ownerCls, "post");
-            ownerMessageField = ReflectHelper.findFieldIfExists(ownerCls, "message");
-            ownerInvertMediaField = ReflectHelper.findFieldIfExists(ownerCls, "invert_media");
-            ownerReactionsField = ReflectHelper.findFieldIfExists(ownerCls, "reactions");
+            ownerIdField = findFieldWithFallback(ownerCls, "TLRPC$Message", "id", "id");
+            ownerOutField = findFieldWithFallback(ownerCls, "TLRPC$Message", "out", "out");
+            ownerPostField = findFieldWithFallback(ownerCls, "TLRPC$Message", "post", "post");
+            ownerMessageField = findFieldWithFallback(ownerCls, "TLRPC$Message", "message", "message");
+            ownerInvertMediaField = findFieldWithFallback(ownerCls, "TLRPC$Message", "invert_media", "invert_media");
+            ownerReactionsField = findFieldWithFallback(ownerCls, "TLRPC$Message", "reactions", "reactions");
             ownerReflectionInitialized = true;
         }
     }
@@ -474,15 +493,16 @@ public class ShowMediaFileSize {
         synchronized (SIZE_CACHE) {
             info = SIZE_CACHE.get(msgObj);
         }
-        if (info == null) {
-            info = resolveMediaInfo(msgObj, invalidateTarget);
+        if (info == null || info.isExpiredMiss()) {
+            CachedMediaInfo resolved = resolveMediaInfo(msgObj, invalidateTarget);
             synchronized (SIZE_CACHE) {
                 CachedMediaInfo existing = SIZE_CACHE.get(msgObj);
-                if (existing != null) {
+                if (existing != null && !existing.isExpiredMiss()) {
                     return existing;
                 }
-                SIZE_CACHE.put(msgObj, info);
+                SIZE_CACHE.put(msgObj, resolved);
             }
+            return resolved;
         }
         return info;
     }
@@ -984,6 +1004,42 @@ public class ShowMediaFileSize {
         return 0;
     }
 
+    private static boolean isTlClass(Object obj, String className, String rawSub) {
+        if (obj == null) return false;
+        String mapped = Obfuscate.getClassName(className);
+        if (!ClientManager.isTgnetObfuscated()
+                || (mapped != null && !mapped.equals(className))
+                || Obfuscate.getTlDiscriminator(className) != null) {
+            return ClassLoad.isTlInstance(obj, className, rawSub);
+        }
+        return false;
+    }
+
+    private static boolean isNonBadgeMedia(Object media) {
+        if (isTlClass(media, ClassNames.TLRPC_MESSAGE_MEDIA_EMPTY, "Empty")
+                || isTlClass(media, ClassNames.TLRPC_MESSAGE_MEDIA_WEBPAGE, "WebPage")
+                || isTlClass(media, "org.telegram.tgnet.TLRPC$TL_messageMediaPoll", "Poll")
+                || isTlClass(media, "org.telegram.tgnet.TLRPC$TL_messageMediaDice", "Dice")) {
+            return true;
+        }
+        if (ClientManager.isTgnetObfuscated()) {
+            return false;
+        }
+        String mediaName = media.getClass().getSimpleName();
+        return mediaName.contains("Empty")
+                || mediaName.contains("WebPage")
+                || mediaName.contains("Geo")
+                || mediaName.contains("Venue")
+                || mediaName.contains("Contact")
+                || mediaName.contains("Poll")
+                || mediaName.contains("Dice")
+                || mediaName.contains("Game")
+                || mediaName.contains("Invoice")
+                || mediaName.contains("Story")
+                || mediaName.contains("Giveaway")
+                || mediaName.contains("Unsupported");
+    }
+
     private static CachedMediaInfo resolveMediaInfo(Object msgObj, View invalidateTarget) {
         try {
             ensureMessageObjectReflection(msgObj);
@@ -995,24 +1051,13 @@ public class ShowMediaFileSize {
             Object media = ownerMediaField != null ? ownerMediaField.get(owner) : null;
             if (media == null) return NONE;
 
-            String mediaName = media.getClass().getSimpleName();
-            if (mediaName.contains("Empty")
-                    || mediaName.contains("WebPage")
-                    || mediaName.contains("Geo")
-                    || mediaName.contains("Venue")
-                    || mediaName.contains("Contact")
-                    || mediaName.contains("Poll")
-                    || mediaName.contains("Dice")
-                    || mediaName.contains("Game")
-                    || mediaName.contains("Invoice")
-                    || mediaName.contains("Story")
-                    || mediaName.contains("Giveaway")
-                    || mediaName.contains("Unsupported")) {
+            if (isNonBadgeMedia(media)) {
                 return NONE;
             }
 
-            Object photo = MappedReflect.getObject(media, "photo");
-            if (photo != null && !photo.getClass().getSimpleName().contains("Empty")) {
+            Object photo = MappedReflect.getObject(media, "TLRPC$MessageMedia", "photo");
+            if (photo != null
+                    && !isTlClass(photo, "org.telegram.tgnet.TLRPC$TL_photoEmpty", "Empty")) {
                 long size = extractInMemoryPhotoSize(photo);
                 if (size > 0L) {
                     return new CachedMediaInfo(MediaFileSizeConfig.formatFileSize(size), KIND_PHOTO, false);
@@ -1020,8 +1065,9 @@ public class ShowMediaFileSize {
                 return scheduleAsyncAttachSize(msgObj, invalidateTarget, owner, null, KIND_PHOTO, false);
             }
 
-            Object document = MappedReflect.getObject(media, "document");
-            if (document != null && !document.getClass().getSimpleName().contains("Empty")) {
+            Object document = MappedReflect.getObject(media, "TLRPC$MessageMedia", "document");
+            if (document != null
+                    && !isTlClass(document, "org.telegram.tgnet.TLRPC$TL_documentEmpty", "Empty")) {
                 return resolveDocumentInfo(msgObj, owner, document, invalidateTarget);
             }
         } catch (Throwable ignored) {
@@ -1033,15 +1079,18 @@ public class ShowMediaFileSize {
         long bestArea = -1L;
         Object bestPs = null;
 
-        Object sizesObj = MappedReflect.getObject(photo, "sizes");
+        Object sizesObj = MappedReflect.getObject(photo, "TLRPC$Photo", "sizes");
         if (sizesObj instanceof ArrayList<?>) {
             ArrayList<?> sizes = (ArrayList<?>) sizesObj;
             for (Object ps : sizes) {
                 if (ps == null) continue;
                 String sn = ps.getClass().getSimpleName();
-                if (sn.contains("Empty") || sn.contains("Stripped")) continue;
-                int w = MappedReflect.getInt(ps, "w", 0);
-                int h = MappedReflect.getInt(ps, "h", 0);
+                if (!ClientManager.isTgnetObfuscated() && (sn.contains("Empty") || sn.contains("Stripped"))) continue;
+                int w = MappedReflect.getInt(ps, "TLRPC$PhotoSize", "w", 0);
+                int h = MappedReflect.getInt(ps, "TLRPC$PhotoSize", "h", 0);
+                int psSize = MappedReflect.getInt(ps, "TLRPC$PhotoSize", "size", 0);
+                // Stripped/path preview PhotoSizes have w==0, h==0, size==0; skip them cleanly under R8 too.
+                if ((w <= 0 || h <= 0) && psSize <= 0) continue;
                 long area = (long) w * h;
                 if (bestPs == null || area > bestArea) {
                     bestArea = area;
@@ -1051,10 +1100,10 @@ public class ShowMediaFileSize {
         }
 
         if (bestPs != null) {
-            int size = MappedReflect.getInt(bestPs, "size", 0);
+            int size = MappedReflect.getInt(bestPs, "TLRPC$PhotoSize", "size", 0);
             if (size > 0) return size;
 
-            Object progSizes = MappedReflect.getObject(bestPs, "sizes");
+            Object progSizes = MappedReflect.getObject(bestPs, "TLRPC$TL_photoSizeProgressive", "sizes");
             if (progSizes instanceof ArrayList<?>) {
                 ArrayList<?> list = (ArrayList<?>) progSizes;
                 for (int i = list.size() - 1; i >= 0; i--) {
@@ -1066,7 +1115,7 @@ public class ShowMediaFileSize {
                 }
             }
 
-            Object cachedBytes = MappedReflect.getObject(bestPs, "bytes");
+            Object cachedBytes = MappedReflect.getObject(bestPs, "TLRPC$PhotoSize", "bytes");
             if (cachedBytes instanceof byte[] && ((byte[]) cachedBytes).length > 0) {
                 return ((byte[]) cachedBytes).length;
             }
@@ -1077,7 +1126,7 @@ public class ShowMediaFileSize {
 
     private static CachedMediaInfo resolveDocumentInfo(
             Object msgObj, Object owner, Object document, View invalidateTarget) {
-        String mimeType = MappedReflect.getString(document, "mime_type");
+        String mimeType = MappedReflect.getString(document, "TLRPC$Document", "mime_type");
         boolean isSticker = "application/x-tgsticker".equals(mimeType);
         boolean isCustomEmoji = false;
         boolean isAudioMime = mimeType != null && mimeType.startsWith("audio/");
@@ -1087,33 +1136,32 @@ public class ShowMediaFileSize {
         boolean isVoiceAttr = false;
         boolean isVideo = false;
         boolean isGif = false;
-        Object attrsObj = MappedReflect.getObject(document, "attributes");
+        Object attrsObj = MappedReflect.getObject(document, "TLRPC$Document", "attributes");
         if (attrsObj instanceof ArrayList<?>) {
             ArrayList<?> attrs = (ArrayList<?>) attrsObj;
             for (Object attr : attrs) {
                 if (attr == null) continue;
-                String an = attr.getClass().getSimpleName();
-                if (an.contains("CustomEmoji")) {
+                if (isTlClass(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_CUSTOM_EMOJI, "CustomEmoji")) {
                     isCustomEmoji = true;
                     break;
                 }
-                if (an.contains("Sticker")) {
+                if (isTlClass(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_STICKER, "Sticker")) {
                     isSticker = true;
                 }
-                if (an.contains("Audio")) {
+                if (isTlClass(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_AUDIO, "Audio")) {
                     isAudioAttr = true;
-                    if (MappedReflect.getBoolean(attr, "voice", false)) {
+                    if (MappedReflect.getBoolean(attr, "TLRPC$DocumentAttribute", "voice", false)) {
                         isVoiceAttr = true;
                     }
                 }
-                if (an.contains("Video")) {
-                    if (MappedReflect.getBoolean(attr, "round_message", false)) {
+                if (isTlClass(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_VIDEO, "Video")) {
+                    if (MappedReflect.getBoolean(attr, "TLRPC$DocumentAttribute", "round_message", false)) {
                         isRoundVideo = true;
                     } else {
                         isVideo = true;
                     }
                 }
-                if (an.contains("Animated")) {
+                if (isTlClass(attr, ClassNames.TLRPC_TL_DOCUMENT_ATTRIBUTE_ANIMATED, "Animated")) {
                     isGif = true;
                 }
             }
@@ -1130,7 +1178,7 @@ public class ShowMediaFileSize {
                 isSticker, isRoundVideo, isAudioAttr, isVoiceAttr, isGif, isVideo, isAudioMime, msgIsVoice, msgIsMusic);
         if (kind == MediaFileSizeConfig.KIND_NONE) return NONE;
 
-        Object thumbsObj = MappedReflect.getObject(document, "thumbs");
+        Object thumbsObj = MappedReflect.getObject(document, "TLRPC$Document", "thumbs");
         boolean hasThumb = (thumbsObj instanceof ArrayList<?> && !((ArrayList<?>) thumbsObj).isEmpty())
                 || isVideo || isGif;
 
@@ -1242,7 +1290,7 @@ public class ShowMediaFileSize {
             }
         }
         if (size <= 0L && document != null) {
-            Object sizeVal = MappedReflect.getObject(document, "size");
+            Object sizeVal = MappedReflect.getObject(document, "TLRPC$Document", "size");
             if (sizeVal instanceof Number) {
                 size = ((Number) sizeVal).longValue();
             }
@@ -1250,8 +1298,17 @@ public class ShowMediaFileSize {
         return size;
     }
 
+    private static CachedMediaInfo missForLocalPending(boolean isLocalPending) {
+        if (isLocalPending) {
+            return new CachedMediaInfo(
+                    null, MediaFileSizeConfig.KIND_NONE, false, SystemClock.elapsedRealtime() + TEMP_MISS_RETRY_MS);
+        }
+        return NONE;
+    }
+
     private static CachedMediaInfo scheduleAsyncAttachSize(
             Object msgObj, View invalidateTarget, Object owner, Object document, int kind, boolean hasThumb) {
+        final boolean isLocalPending = readMessageId(msgObj) < 0;
         String attachPath = null;
         if (ownerAttachPathField != null && owner != null) {
             try {
@@ -1262,9 +1319,9 @@ public class ShowMediaFileSize {
             } catch (Throwable ignored) {
             }
         }
-        String localPath = document != null ? MappedReflect.getString(document, "localPath") : null;
+        String localPath = document != null ? MappedReflect.getString(document, "TLRPC$Document", "localPath") : null;
         if (TextUtils.isEmpty(attachPath) && TextUtils.isEmpty(localPath)) {
-            return NONE;
+            return missForLocalPending(isLocalPending);
         }
         final WeakReference<Object> msgRef = new WeakReference<>(msgObj);
         final WeakReference<View> viewRef = invalidateTarget != null ? new WeakReference<>(invalidateTarget) : null;
@@ -1274,17 +1331,28 @@ public class ShowMediaFileSize {
             long size = readFirstFileSize(candAttach, candLocal);
             CachedMediaInfo resolved = size > 0L
                     ? new CachedMediaInfo(MediaFileSizeConfig.formatFileSize(size), kind, hasThumb)
-                    : NONE;
+                    : missForLocalPending(isLocalPending);
             Object curMsg = msgRef.get();
             if (curMsg != null) {
                 synchronized (SIZE_CACHE) {
                     SIZE_CACHE.put(curMsg, resolved);
                 }
             }
-            if (resolved != NONE && viewRef != null) {
+            if (size > 0L && viewRef != null) {
                 View v = viewRef.get();
                 if (v != null && v.isAttachedToWindow()) {
-                    v.postInvalidate();
+                    if (MediaFileSizeConfig.isInlineDurationKind(kind)) {
+                        v.post(() -> {
+                            try {
+                                if (!v.isAttachedToWindow()) return;
+                                patchPlayingDuration(v, MediaFileSizeConfig.load());
+                                v.invalidate();
+                            } catch (Throwable ignored) {
+                            }
+                        });
+                    } else {
+                        v.postInvalidate();
+                    }
                 }
             }
         });

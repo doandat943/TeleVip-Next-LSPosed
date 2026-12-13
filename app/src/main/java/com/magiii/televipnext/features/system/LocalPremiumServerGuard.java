@@ -13,11 +13,16 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.utils.Utils;
+import com.magiii.televipnext.telegram.clients.ClientManager;
+import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.telegram.virtuals.tgnet.RequestDelegate;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -72,17 +77,86 @@ public final class LocalPremiumServerGuard {
             "MESSAGE_TOO_LONG"
     )));
 
+    private static final Set<String> SKIP_ERROR_EXPLAINER_RPCS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "TL_messages_readHistory",
+            "TL_channels_readHistory",
+            "TL_messages_readContents",
+            "TL_messages_readMessageContents",
+            "TL_messages_readMentions",
+            "TL_messages_readReactions",
+            "TL_messages_setTyping",
+            "TL_account_updateStatus",
+            "TL_updates_getDifference",
+            "TL_updates_getChannelDifference",
+            "TL_updates_getState"
+    )));
+
+    private static final String[] PERSONAL_PREMIUM_CANONICAL_NAMES = {
+            "org.telegram.tgnet.tl.TL_account$updateEmojiStatus",
+            "org.telegram.tgnet.tl.TL_account$updateColor",
+            "org.telegram.tgnet.tl.TL_account$updatePersonalChannel",
+            "org.telegram.tgnet.TLRPC$TL_messages_toggleDialogFilterTags",
+            "org.telegram.tgnet.tl.TL_account$updateBusinessWorkHours",
+            "org.telegram.tgnet.tl.TL_account$updateBusinessLocation",
+            "org.telegram.tgnet.tl.TL_account$updateBusinessGreetingMessage",
+            "org.telegram.tgnet.tl.TL_account$updateBusinessAwayMessage",
+            "org.telegram.tgnet.tl.TL_account$updateBusinessIntro",
+            "org.telegram.tgnet.tl.TL_account$toggleConnectedBotPaused",
+            "org.telegram.tgnet.tl.TL_account$updateConnectedBot"
+    };
+
+    private static final String[] SKIP_ERROR_EXPLAINER_CANONICAL_NAMES = {
+            ClassNames.TL_MESSAGES_READ_HISTORY,
+            ClassNames.TL_CHANNELS_READ_HISTORY,
+            ClassNames.TL_MESSAGES_READ_MESSAGE_CONTENTS,
+            ClassNames.TL_MESSAGES_READ_MENTIONS,
+            ClassNames.TL_MESSAGES_READ_REACTIONS,
+            ClassNames.TL_MESSAGES_SET_TYPING
+    };
+
+    private static final class TlRule {
+        final Class<?> cls;
+        final String disc;
+
+        TlRule(Class<?> cls, String disc) {
+            this.cls = cls;
+            this.disc = disc;
+        }
+
+        boolean matches(Object obj) {
+            if (obj == null || cls == null || !cls.equals(obj.getClass())) return false;
+            return disc == null || ClassLoad.matchesTlDiscriminator(obj, cls, disc);
+        }
+    }
+
+    private static final class TlRuleCache {
+        final Object epochRef;
+        final List<TlRule> personalPremiumRules;
+        final List<TlRule> skipErrorExplainerRules;
+
+        TlRuleCache(Object epochRef, List<TlRule> personal, List<TlRule> skip) {
+            this.epochRef = epochRef;
+            this.personalPremiumRules = personal;
+            this.skipErrorExplainerRules = skip;
+        }
+    }
+
     private static volatile boolean initialized = false;
     private static volatile long lastToastMs = 0L;
+    private static volatile TlRuleCache cachedTlRules;
 
     private LocalPremiumServerGuard() {}
 
-    public static void init() {
+    public static synchronized void init() {
         if (initialized) return;
-        initialized = true;
         OutgoingRpcPipeline.register("local_premium_server_guard", OutgoingRpcPipeline.PRIORITY_LOCAL_PREMIUM_GUARD, ctx -> {
             try {
                 if (!isEnabled() || !TelePremium.isLocalPremiumEnabled() || ctx.request == null) {
+                    return;
+                }
+                // Bail out before consulting account state for file-transfer/push non-generic connections.
+                if (ctx.args != null && ctx.args.length > 7 && ctx.args[7] instanceof Integer
+                        && ((((Integer) ctx.args[7]) & 1) == 0)) {
                     return;
                 }
                 if (TelePremium.isRealServerPremium(ctx.account)) {
@@ -91,17 +165,22 @@ public final class LocalPremiumServerGuard {
 
                 final Object origDelegate = ctx.getDelegate();
                 String reqClassName = ctx.request.getClass().getName();
-                if (isServerOnlyPersonalPremiumRequest(reqClassName)) {
+                TlRuleCache rules = getRuleCache();
+                boolean isPersonal = matchesAnyRule(ctx.request, rules.personalPremiumRules)
+                        || (!ClientManager.isTgnetObfuscated() && isServerOnlyPersonalPremiumRequest(reqClassName));
+                if (isPersonal) {
                     ctx.cancelWithSyntheticId();
                     postRateLimitedToast(Translator.get(Keys.LocalPremiumServerOnlyToast));
                     if (origDelegate != null) {
-                        Object syntheticErr = createSyntheticPremiumError();
-                        new RequestDelegate(origDelegate).run(null, syntheticErr);
+                        final Object syntheticErr = createSyntheticPremiumError();
+                        MainThread.post(() -> new RequestDelegate(origDelegate).run(null, syntheticErr));
                     }
                     return;
                 }
 
-                if (origDelegate != null) {
+                boolean shouldWrap = !matchesAnyRule(ctx.request, rules.skipErrorExplainerRules)
+                        && (ClientManager.isTgnetObfuscated() || shouldWrapDelegateForErrorExplainer(reqClassName));
+                if (origDelegate != null && shouldWrap) {
                     Object wrapped = RequestDelegate.run((res, err) -> {
                         if (err != null) {
                             String errText = MappedReflect.getString(err, "TL_error", "text");
@@ -121,6 +200,7 @@ public final class LocalPremiumServerGuard {
                 Logger.e(t);
             }
         });
+        initialized = true;
     }
 
     public static boolean isEnabled() {
@@ -154,6 +234,15 @@ public final class LocalPremiumServerGuard {
         return SERVER_ONLY_PERSONAL_RPCS.contains(normalized);
     }
 
+    static boolean shouldWrapDelegateForErrorExplainer(String rawClassName) {
+        String normalized = normalizeTlTypeName(rawClassName);
+        if (normalized.isEmpty()) return false;
+        if (normalized.startsWith("TL_upload_") || normalized.startsWith("TL_ping")) {
+            return false;
+        }
+        return !SKIP_ERROR_EXPLAINER_RPCS.contains(normalized);
+    }
+
     public static boolean isPremiumServerRejection(String errorText) {
         if (errorText == null || errorText.trim().isEmpty()) return false;
         String upper = errorText.trim().toUpperCase(Locale.ROOT);
@@ -177,11 +266,48 @@ public final class LocalPremiumServerGuard {
     // Runtime helpers
     // -------------------------------------------------------------------------
 
+    private static TlRuleCache getRuleCache() {
+        Object cur = ObfuscationManager.peekCurrent();
+        TlRuleCache cached = cachedTlRules;
+        if (cached != null && cached.epochRef == cur) {
+            return cached;
+        }
+        TlRuleCache built = new TlRuleCache(
+                cur,
+                buildRulesForNames(PERSONAL_PREMIUM_CANONICAL_NAMES),
+                buildRulesForNames(SKIP_ERROR_EXPLAINER_CANONICAL_NAMES));
+        cachedTlRules = built;
+        return built;
+    }
+
+    private static List<TlRule> buildRulesForNames(String[] canonicalNames) {
+        List<TlRule> rules = new ArrayList<>();
+        for (String cn : canonicalNames) {
+            String mapped = Obfuscate.getClassName(cn);
+            String disc = Obfuscate.getTlDiscriminator(cn);
+            if ((mapped != null && !mapped.equals(cn)) || disc != null) {
+                Class<?> cls = ClassLoad.getClass(cn, Utils.classLoader, false);
+                if (cls != null) {
+                    rules.add(new TlRule(cls, disc));
+                }
+            }
+        }
+        return Collections.unmodifiableList(rules);
+    }
+
+    private static boolean matchesAnyRule(Object req, List<TlRule> rules) {
+        for (int i = 0, n = rules.size(); i < n; i++) {
+            if (rules.get(i).matches(req)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static Object createSyntheticPremiumError() {
         try {
-            Class<?> errCls = ClassLoad.getClass(ClassNames.TL_ERROR, Utils.classLoader, false);
-            if (errCls == null) return null;
-            Object err = errCls.newInstance();
+            Object err = ClassLoad.newTlInstance(ClassNames.TL_ERROR);
+            if (err == null) return null;
             MappedReflect.setInt(err, "TL_error", "code", 403);
             MappedReflect.setObject(err, "TL_error", "text", "PREMIUM_ACCOUNT_REQUIRED");
             return err;

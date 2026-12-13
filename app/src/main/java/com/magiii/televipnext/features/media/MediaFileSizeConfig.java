@@ -34,6 +34,7 @@ public final class MediaFileSizeConfig {
     public static final float VIDEO_MIN_STACK_HEIGHT_DP = 56f;
 
     private static final String DURATION_SEPARATOR = " \u00B7 ";
+    private static volatile Config cachedConfig;
 
     private MediaFileSizeConfig() {}
 
@@ -110,51 +111,69 @@ public final class MediaFileSizeConfig {
         }
     }
 
+    public static void invalidateCache() {
+        cachedConfig = null;
+    }
+
     public static Config load() {
+        if (!ConfigPreferences.isInitialized()) {
+            return readFromPrefs();
+        }
+        Config cached = cachedConfig;
+        if (cached != null) {
+            return cached;
+        }
+        Config fresh = readFromPrefs();
+        cachedConfig = fresh;
+        return fresh;
+    }
+
+    private static Config readFromPrefs() {
         return new Config(
-                isEnabled(),
-                getPhotoEnabled(),
-                getVideoEnabled(),
-                getRoundVideoEnabled(),
-                getGifEnabled(),
-                getDocumentEnabled(),
-                getMusicEnabled(),
-                getVoiceEnabled(),
-                getStickerEnabled()
+                getBoolDefaultFalse(Keys.ShowMediaFileSize),
+                getBoolDefaultTrue(Keys.MediaFileSizePhoto),
+                getBoolDefaultTrue(Keys.MediaFileSizeVideo),
+                getBoolDefaultTrue(Keys.MediaFileSizeRoundVideo),
+                getBoolDefaultTrue(Keys.MediaFileSizeGif),
+                getBoolDefaultTrue(Keys.MediaFileSizeDocument),
+                getBoolDefaultTrue(Keys.MediaFileSizeMusic),
+                getBoolDefaultTrue(Keys.MediaFileSizeVoice),
+                getBoolDefaultFalse(Keys.MediaFileSizeSticker)
         );
     }
 
     public static boolean isEnabled() {
-        return ConfigPreferences.isInitialized() && ConfigPreferences.getBoolean(Keys.ShowMediaFileSize);
+        return load().enabled;
     }
 
     public static void setEnabled(boolean v) {
         if (!ConfigPreferences.isInitialized()) return;
         ConfigPreferences.putBoolean(Keys.ShowMediaFileSize, v);
+        invalidateCache();
     }
 
-    public static boolean getPhotoEnabled() { return getBoolDefaultTrue(Keys.MediaFileSizePhoto); }
+    public static boolean getPhotoEnabled() { return load().photo; }
     public static void setPhotoEnabled(boolean v) { putBool(Keys.MediaFileSizePhoto, v); }
 
-    public static boolean getVideoEnabled() { return getBoolDefaultTrue(Keys.MediaFileSizeVideo); }
+    public static boolean getVideoEnabled() { return load().video; }
     public static void setVideoEnabled(boolean v) { putBool(Keys.MediaFileSizeVideo, v); }
 
-    public static boolean getRoundVideoEnabled() { return getBoolDefaultTrue(Keys.MediaFileSizeRoundVideo); }
+    public static boolean getRoundVideoEnabled() { return load().roundVideo; }
     public static void setRoundVideoEnabled(boolean v) { putBool(Keys.MediaFileSizeRoundVideo, v); }
 
-    public static boolean getGifEnabled() { return getBoolDefaultTrue(Keys.MediaFileSizeGif); }
+    public static boolean getGifEnabled() { return load().gif; }
     public static void setGifEnabled(boolean v) { putBool(Keys.MediaFileSizeGif, v); }
 
-    public static boolean getDocumentEnabled() { return getBoolDefaultTrue(Keys.MediaFileSizeDocument); }
+    public static boolean getDocumentEnabled() { return load().document; }
     public static void setDocumentEnabled(boolean v) { putBool(Keys.MediaFileSizeDocument, v); }
 
-    public static boolean getMusicEnabled() { return getBoolDefaultTrue(Keys.MediaFileSizeMusic); }
+    public static boolean getMusicEnabled() { return load().music; }
     public static void setMusicEnabled(boolean v) { putBool(Keys.MediaFileSizeMusic, v); }
 
-    public static boolean getVoiceEnabled() { return getBoolDefaultTrue(Keys.MediaFileSizeVoice); }
+    public static boolean getVoiceEnabled() { return load().voice; }
     public static void setVoiceEnabled(boolean v) { putBool(Keys.MediaFileSizeVoice, v); }
 
-    public static boolean getStickerEnabled() { return getBoolDefaultFalse(Keys.MediaFileSizeSticker); }
+    public static boolean getStickerEnabled() { return load().sticker; }
     public static void setStickerEnabled(boolean v) { putBool(Keys.MediaFileSizeSticker, v); }
 
     private static boolean getBoolDefaultTrue(String key) {
@@ -171,6 +190,7 @@ public final class MediaFileSizeConfig {
     private static void putBool(String key, boolean v) {
         if (!ConfigPreferences.isInitialized()) return;
         ConfigPreferences.putBoolean(key, v);
+        invalidateCache();
     }
 
     public static int classifyDocumentKind(

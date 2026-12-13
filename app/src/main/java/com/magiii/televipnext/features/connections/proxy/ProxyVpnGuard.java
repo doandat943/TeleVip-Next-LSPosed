@@ -68,47 +68,50 @@ public final class ProxyVpnGuard {
     }
 
     public static void init() {
-        if (initialized) {
-            reconcileNow();
-            return;
-        }
-        initialized = true;
-        try {
-            Context ctx = HostApplicationContext.getApplicationContext();
-            if (ctx == null) {
-                initialized = false;
-                return;
-            }
-            pausedByVpn = readPersistedPausedByVpn(ctx);
-            ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
-            if (cm == null) return;
+        boolean alreadyInitialized;
+        synchronized (ProxyVpnGuard.class) {
+            alreadyInitialized = initialized;
+            if (!alreadyInitialized) {
+                try {
+                    Context ctx = HostApplicationContext.getApplicationContext();
+                    if (ctx == null) return;
+                    ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+                    if (cm == null) return;
 
-            reconcileVpnState(isAnyVpnActive(cm));
+                    pausedByVpn = readPersistedPausedByVpn(ctx);
 
-            NetworkRequest req = new NetworkRequest.Builder()
-                    .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
-                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                    .build();
-            cm.registerNetworkCallback(req, new ConnectivityManager.NetworkCallback() {
-                @Override
-                public void onAvailable(Network network) {
-                    if (network != null) {
-                        ACTIVE_VPN_NETWORKS.add(network);
-                    }
-                    reconcileVpnState(true);
-                }
+                    NetworkRequest req = new NetworkRequest.Builder()
+                            .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+                            .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                            .build();
+                    cm.registerNetworkCallback(req, new ConnectivityManager.NetworkCallback() {
+                        @Override
+                        public void onAvailable(Network network) {
+                            if (network != null) {
+                                ACTIVE_VPN_NETWORKS.add(network);
+                            }
+                            reconcileVpnState(true);
+                        }
 
-                @Override
-                public void onLost(Network network) {
-                    if (network != null) {
-                        ACTIVE_VPN_NETWORKS.remove(network);
-                    }
+                        @Override
+                        public void onLost(Network network) {
+                            if (network != null) {
+                                ACTIVE_VPN_NETWORKS.remove(network);
+                            }
+                            reconcileVpnState(isAnyVpnActive(cm));
+                        }
+                    });
+                    initialized = true;
                     reconcileVpnState(isAnyVpnActive(cm));
+                    return;
+                } catch (Throwable t) {
+                    Logger.e(t);
+                    return;
                 }
-            });
-        } catch (Throwable t) {
-            initialized = false;
-            Logger.e(t);
+            }
+        }
+        if (alreadyInitialized) {
+            reconcileNow();
         }
     }
 

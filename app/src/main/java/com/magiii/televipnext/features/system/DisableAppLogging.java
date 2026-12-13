@@ -8,17 +8,19 @@ import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.xposed.BaseMethodHook;
-import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.logging.Logger;
+import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
+import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.io.Writer;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 
 /**
  * Suppresses Telegram client debug, network, and MTProto file logging at the source
@@ -31,6 +33,7 @@ public class DisableAppLogging {
     private static final String SYSTEM_CONFIG_PREFS = "systemConfig";
     private static final String SYSTEM_LOGS_KEY = "logsEnabled";
 
+    private static final Object HOOK_LOCK = new Object();
     private static volatile boolean earlyInitDone = false;
     private static volatile boolean fileLogHooksInstalled = false;
     private static volatile boolean nativeInitHooksInstalled = false;
@@ -73,25 +76,27 @@ public class DisableAppLogging {
             closeActiveFileLogWriters();
         }
 
-        if (!fileLogHooksInstalled) {
-            fileLogHooksInstalled = true;
-            try {
-                hookFileLog();
-            } catch (Throwable t) {
-                fileLogHooksInstalled = false;
-                Logger.e(t);
+        synchronized (HOOK_LOCK) {
+            if (!fileLogHooksInstalled) {
+                try {
+                    if (hookFileLog()) {
+                        fileLogHooksInstalled = true;
+                    }
+                } catch (Throwable t) {
+                    Logger.e(t);
+                }
             }
-        }
 
-        // Only hook JNI ConnectionsManager.native_init during early startup (before ConnectionsManager
-        // initializes). Avoids hooking static native methods live mid-session on toggle (restartRequired=true).
-        if (shouldHookNativeInit(fromEarlyInit) && !nativeInitHooksInstalled) {
-            nativeInitHooksInstalled = true;
-            try {
-                hookConnectionsManagerNativeInit();
-            } catch (Throwable t) {
-                nativeInitHooksInstalled = false;
-                Logger.e(t);
+            // Only hook JNI ConnectionsManager.native_init during early startup (before ConnectionsManager
+            // initializes). Avoids hooking static native methods live mid-session on toggle (restartRequired=true).
+            if (shouldHookNativeInit(fromEarlyInit) && !nativeInitHooksInstalled) {
+                try {
+                    if (hookConnectionsManagerNativeInit()) {
+                        nativeInitHooksInstalled = true;
+                    }
+                } catch (Throwable t) {
+                    Logger.e(t);
+                }
             }
         }
     }
@@ -129,8 +134,7 @@ public class DisableAppLogging {
     }
 
     private static void applyBuildVarsDisabled() {
-        Class<?> buildVarsCls = ClassLoad.getClass(
-                Obfuscate.getClassName(ClassNames.BUILD_VARS), Utils.classLoader, false);
+        Class<?> buildVarsCls = ClassLoad.getClass(ClassNames.BUILD_VARS, Utils.classLoader, false);
         if (buildVarsCls == null) return;
         String logsFieldName = Obfuscate.getFieldName("BuildVars", "LOGS_ENABLED");
         Field f = ReflectHelper.findFieldIfExists(buildVarsCls, logsFieldName);
@@ -144,8 +148,7 @@ public class DisableAppLogging {
     }
 
     private static void closeActiveFileLogWriters() {
-        Class<?> fileLogCls = ClassLoad.getClass(
-                Obfuscate.getClassName(ClassNames.FILE_LOG), Utils.classLoader, false);
+        Class<?> fileLogCls = ClassLoad.getClass(ClassNames.FILE_LOG, Utils.classLoader, false);
         if (fileLogCls == null) return;
 
         String instFieldName = Obfuscate.getFieldName("FileLog", "Instance");
@@ -220,15 +223,15 @@ public class DisableAppLogging {
         }
     }
 
-    private static void hookFileLog() {
-        Class<?> fileLogCls = ClassLoad.getClass(
-                Obfuscate.getClassName(ClassNames.FILE_LOG), Utils.classLoader, false);
-        if (fileLogCls == null) return;
+    private static boolean hookFileLog() {
+        Class<?> fileLogCls = ClassLoad.getClass(ClassNames.FILE_LOG, Utils.classLoader, false);
+        if (fileLogCls == null) return false;
 
-        String getInstanceName = Obfuscate.getMethodName("FileLog", "getInstance");
-        Method getInstanceMethod = ReflectHelper.findMethodExactIfExists(fileLogCls, getInstanceName);
+        int hookedCount = 0;
+
+        Method getInstanceMethod = MappedReflect.resolveMethod(fileLogCls, "FileLog", "getInstance");
         if (getInstanceMethod != null) {
-            HMethod.hookMethod(getInstanceMethod, new BaseMethodHook() {
+            XposedCompat.hookMethod(getInstanceMethod, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
                     if (isDisableLoggingEnabled(null)) {
@@ -236,12 +239,12 @@ public class DisableAppLogging {
                     }
                 }
             });
+            hookedCount++;
         }
 
-        String initName = Obfuscate.getMethodName("FileLog", "init");
-        Method initMethod = ReflectHelper.findMethodExactIfExists(fileLogCls, initName);
+        Method initMethod = MappedReflect.resolveMethod(fileLogCls, "FileLog", "init");
         if (initMethod != null) {
-            HMethod.hookMethod(initMethod, new BaseMethodHook() {
+            XposedCompat.hookMethod(initMethod, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
                     if (isDisableLoggingEnabled(null)) {
@@ -250,6 +253,7 @@ public class DisableAppLogging {
                     }
                 }
             });
+            hookedCount++;
         }
 
         BaseMethodHook emptyPathHook = new BaseMethodHook() {
@@ -260,19 +264,22 @@ public class DisableAppLogging {
                 }
             }
         };
-        Method netPathMethod = ReflectHelper.findMethodExactIfExists(fileLogCls, "getNetworkLogPath");
+        Method netPathMethod = MappedReflect.resolveMethod(fileLogCls, "FileLog", "getNetworkLogPath");
         if (netPathMethod != null) {
-            HMethod.hookMethod(netPathMethod, emptyPathHook);
+            XposedCompat.hookMethod(netPathMethod, emptyPathHook);
+            hookedCount++;
         }
-        Method tonPathMethod = ReflectHelper.findMethodExactIfExists(fileLogCls, "getTonlibLogPath");
+        Method tonPathMethod = MappedReflect.resolveMethod(fileLogCls, "FileLog", "getTonlibLogPath");
         if (tonPathMethod != null) {
-            HMethod.hookMethod(tonPathMethod, emptyPathHook);
+            XposedCompat.hookMethod(tonPathMethod, emptyPathHook);
+            hookedCount++;
         }
+        return hookedCount > 0;
     }
 
-    private static void hookConnectionsManagerNativeInit() {
+    private static boolean hookConnectionsManagerNativeInit() {
         Class<?> cmCls = ClassLoad.getClass(ClassNames.CONNECTIONS_MANAGER, Utils.classLoader, false);
-        if (cmCls == null) return;
+        if (cmCls == null) return false;
 
         BaseMethodHook nativeInitHook = new BaseMethodHook() {
             @Override
@@ -283,11 +290,14 @@ public class DisableAppLogging {
                 }
             }
         };
+        int hookedCount = 0;
         for (Method m : cmCls.getDeclaredMethods()) {
-            if ("native_init".equals(m.getName())) {
-                HMethod.hookMethod(m, nativeInitHook);
+            if ("native_init".equals(m.getName()) && !Modifier.isAbstract(m.getModifiers())) {
+                XposedCompat.hookMethod(m, nativeInitHook);
+                hookedCount++;
             }
         }
+        return hookedCount > 0;
     }
 
     public static boolean isLogPathArg(String arg) {

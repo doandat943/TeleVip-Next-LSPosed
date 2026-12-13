@@ -8,7 +8,6 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.xposed.BaseMethodHook;
-import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
@@ -18,6 +17,12 @@ import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * Suppresses Telegram's built-in client update checks, prompts, and downloads across
@@ -27,6 +32,7 @@ import java.lang.reflect.Method;
 public class HideUpdateApp {
 
     public static volatile boolean isEnable = false;
+    private static final Object INIT_LOCK = new Object();
 
     private static final BaseMethodHook SUPPRESS_HOOK = new BaseMethodHook() {
         @Override
@@ -43,12 +49,17 @@ public class HideUpdateApp {
                 clearCachedUpdates();
             }
             if (isEnable) return;
-            isEnable = true;
-
-            hookLaunchActivity();
-            hookBetaUpdater();
-            hookSharedConfig();
-            hookExteraUpdater();
+            synchronized (INIT_LOCK) {
+                if (isEnable) return;
+                boolean hookedAny = false;
+                hookedAny |= hookLaunchActivity();
+                hookedAny |= hookBetaUpdater();
+                hookedAny |= hookSharedConfig();
+                hookedAny |= hookExteraUpdater();
+                if (hookedAny) {
+                    isEnable = true;
+                }
+            }
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -106,14 +117,16 @@ public class HideUpdateApp {
         }
     }
 
-    private static void hookLaunchActivity() {
+    private static boolean hookLaunchActivity() {
         Class<?> launchCls = ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY);
-        if (launchCls == null) return;
+        if (launchCls == null) return false;
 
-        Method checkMethod = findCheckAppUpdateMethod(
+        boolean hooked = false;
+        List<Method> checkMethods = findCheckAppUpdateMethods(
                 launchCls, Obfuscate.getMethodName("LaunchActivity", "checkAppUpdate"));
-        if (checkMethod != null) {
-            HMethod.hookMethod(checkMethod, SUPPRESS_HOOK);
+        for (Method checkMethod : checkMethods) {
+            XposedCompat.hookMethod(checkMethod, SUPPRESS_HOOK);
+            hooked = true;
         }
 
         Class<?> tlAppUpdateCls = ClassLoad.getClass(ClassNames.TL_HELP_APP_UPDATE, Utils.classLoader, false);
@@ -127,19 +140,22 @@ public class HideUpdateApp {
                 if (showMethod != null) break;
             }
             if (showMethod != null) {
-                HMethod.hookMethod(showMethod, SUPPRESS_HOOK);
+                XposedCompat.hookMethod(showMethod, SUPPRESS_HOOK);
+                hooked = true;
             }
         }
+        return hooked;
     }
 
-    private static void hookBetaUpdater() {
+    private static boolean hookBetaUpdater() {
         Class<?> betaCls = ClassLoad.getClass(ClassNames.BETA_UPDATER, Utils.classLoader, false);
-        if (betaCls == null) return;
+        if (betaCls == null) return false;
 
+        boolean hooked = false;
         Method checkMethod = findBetaCheckForUpdateMethod(
                 betaCls, Obfuscate.getMethodName("BetaUpdater", "checkForUpdate"));
         if (checkMethod != null) {
-            HMethod.hookMethod(checkMethod, new BaseMethodHook() {
+            XposedCompat.hookMethod(checkMethod, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
                     if (!isHideUpdateEnabled()) return;
@@ -154,19 +170,23 @@ public class HideUpdateApp {
                     param.setResult(null);
                 }
             });
+            hooked = true;
         }
 
         Method downloadMethod = findBetaDownloadUpdateMethod(
                 betaCls, Obfuscate.getMethodName("BetaUpdater", "downloadUpdate"));
         if (downloadMethod != null) {
-            HMethod.hookMethod(downloadMethod, SUPPRESS_HOOK);
+            XposedCompat.hookMethod(downloadMethod, SUPPRESS_HOOK);
+            hooked = true;
         }
+        return hooked;
     }
 
-    private static void hookSharedConfig() {
+    private static boolean hookSharedConfig() {
         Class<?> sharedConfigClass = ClassLoad.getClass(ClassNames.SHARED_CONFIG);
-        if (sharedConfigClass == null) return;
+        if (sharedConfigClass == null) return false;
 
+        boolean hooked = false;
         BaseMethodHook hideUpdateHook = new BaseMethodHook() {
             @Override
             protected void beforeMethod(MethodHookParam param) {
@@ -183,30 +203,44 @@ public class HideUpdateApp {
             String setNewVer = Obfuscate.getMethodName("SharedConfig", "setNewAppVersionAvailable");
             Class<?>[] setParams = ArgsResolver.resolveObject(
                     "setNewAppVersionAvailable", new Class[]{tlAppUpdateClass});
-            if (setParams != null && setParams.length > 0 && setParams[0] != null
-                    && ReflectHelper.findMethodExactIfExists(sharedConfigClass, setNewVer, (Object[]) setParams) != null) {
-                HMethod.hookMethod(sharedConfigClass, setNewVer,
-                        ArgsResolver.merge("setNewAppVersionAvailable", new Class[]{tlAppUpdateClass}, hideUpdateHook));
-            } else {
-                Method m = findVoidOrBoolUpdateSetter(sharedConfigClass, setNewVer, tlAppUpdateClass);
-                if (m != null) {
-                    HMethod.hookMethod(m, hideUpdateHook);
-                }
+            Method setter = null;
+            if (setParams != null && setParams.length > 0 && setParams[0] != null) {
+                setter = ReflectHelper.findMethodExactIfExists(
+                        sharedConfigClass, setNewVer, (Object[]) setParams);
+            }
+            if (setter == null) {
+                setter = findVoidOrBoolUpdateSetter(sharedConfigClass, setNewVer, tlAppUpdateClass);
+            }
+            if (setter != null) {
+                XposedCompat.hookMethod(setter, hideUpdateHook);
+                hooked = true;
             }
         }
 
         String isAvail = Obfuscate.getMethodName("SharedConfig", "isAppUpdateAvailable");
-        if (ReflectHelper.findMethodExactIfExists(sharedConfigClass, isAvail) != null) {
-            HMethod.hookMethod(sharedConfigClass, isAvail, hideUpdateHook);
+        Method isAvailM = ReflectHelper.findMethodExactIfExists(sharedConfigClass, isAvail);
+        if (isAvailM == null && !"isAppUpdateAvailable".equals(isAvail)) {
+            isAvailM = ReflectHelper.findMethodExactIfExists(sharedConfigClass, "isAppUpdateAvailable");
         }
+        if (isAvailM != null) {
+            XposedCompat.hookMethod(isAvailM, hideUpdateHook);
+            hooked = true;
+        }
+        return hooked;
     }
 
-    private static void hookExteraUpdater() {
+    private static boolean hookExteraUpdater() {
         Class<?> exteraUpdater = ReflectHelper.findClassIfExists(
                 "com.exteragram.messenger.updater.UpdaterUtils", Utils.classLoader);
-        if (exteraUpdater != null) {
-            XposedCompat.hookAllMethods(exteraUpdater, "getAppUpdate", SUPPRESS_HOOK);
+        if (exteraUpdater == null) return false;
+        boolean hooked = false;
+        for (Method m : exteraUpdater.getDeclaredMethods()) {
+            if ("getAppUpdate".equals(m.getName()) && !Modifier.isAbstract(m.getModifiers())) {
+                XposedCompat.hookMethod(m, SUPPRESS_HOOK);
+                hooked = true;
+            }
         }
+        return hooked;
     }
 
     private static Method findVoidOrBoolUpdateSetter(Class<?> cls, String mappedName, Class<?> tlAppUpdateCls) {
@@ -220,13 +254,15 @@ public class HideUpdateApp {
         return null;
     }
 
-    static Method findCheckAppUpdateMethod(Class<?> launchCls, String mappedName) {
-        if (launchCls == null) return null;
+    static List<Method> findCheckAppUpdateMethods(Class<?> launchCls, String mappedName) {
+        if (launchCls == null) return Collections.emptyList();
+        Set<Method> found = new LinkedHashSet<>();
         for (String name : new String[]{mappedName, "checkAppUpdate"}) {
             if (name == null || name.isEmpty()) continue;
             Method oneArg = ReflectHelper.findMethodInHierarchy(launchCls, name, boolean.class);
             if (oneArg != null && oneArg.getReturnType() == void.class) {
-                return oneArg;
+                oneArg.setAccessible(true);
+                found.add(oneArg);
             }
             for (Class<?> c = launchCls; c != null && c != Object.class; c = c.getSuperclass()) {
                 for (Method m : c.getDeclaredMethods()) {
@@ -234,12 +270,17 @@ public class HideUpdateApp {
                     Class<?>[] pt = m.getParameterTypes();
                     if (pt.length == 2 && pt[0] == boolean.class && !pt[1].isPrimitive()) {
                         m.setAccessible(true);
-                        return m;
+                        found.add(m);
                     }
                 }
             }
         }
-        return null;
+        return new ArrayList<>(found);
+    }
+
+    static Method findCheckAppUpdateMethod(Class<?> launchCls, String mappedName) {
+        List<Method> methods = findCheckAppUpdateMethods(launchCls, mappedName);
+        return methods.isEmpty() ? null : methods.get(0);
     }
 
     static Method findBetaCheckForUpdateMethod(Class<?> betaCls, String mappedName) {

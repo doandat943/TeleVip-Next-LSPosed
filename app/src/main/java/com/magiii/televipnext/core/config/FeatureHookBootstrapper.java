@@ -37,7 +37,6 @@ import com.magiii.televipnext.features.messages.confirm.ConfirmSendingHooks;
 import com.magiii.televipnext.features.messages.time.MessageTimeConfig;
 import com.magiii.televipnext.features.messages.time.MessageTimeModifier;
 import com.magiii.televipnext.features.messages.deleted.ShowDeletedMessages;
-import com.magiii.televipnext.features.media.AlwaysSaveMedia;
 import com.magiii.televipnext.features.ui.profile.CopyNameHook;
 import com.magiii.televipnext.features.ui.profile.EditOnlineTextView;
 import com.magiii.televipnext.features.messages.forward.ForwardAsCopyHelper;
@@ -114,7 +113,6 @@ public final class FeatureHookBootstrapper {
                 && !ClientManager.is(ClientManager.Client.Cherrygram)) {
             ensureHooked("CopyNameHook", CopyNameHook::init);
         }
-        ensureHooked("AlwaysSaveMedia", AlwaysSaveMedia::init);
         ensureHooked("LoginCompatHooks", LoginCompatHooks::init);
         ensureHooked("MainMenuHubHooks", MainMenuHubHooks::init);
         ensureHooked("ChatMenuHubHooks", ChatMenuHubHooks::init);

@@ -110,4 +110,13 @@ public class SecretMediaMarkViewedTest {
         assertEquals(Integer.valueOf(-55), SecretMediaMarkViewed.parseMsgIdFromKey("0:4611686018427387970:-55"));
         assertNull(SecretMediaMarkViewed.parseMsgIdFromKey("invalid"));
     }
+
+    @Test
+    public void confirmationDialogRequiresLiveActivity() {
+        assertTrue(SecretMediaMarkViewed.canShowConfirmationDialog(true, false, false));
+        assertFalse(SecretMediaMarkViewed.canShowConfirmationDialog(false, false, false));
+        assertFalse(SecretMediaMarkViewed.canShowConfirmationDialog(true, true, false));
+        assertFalse(SecretMediaMarkViewed.canShowConfirmationDialog(true, false, true));
+        assertFalse(SecretMediaMarkViewed.canShowConfirmationDialog(true, true, true));
+    }
 }

@@ -26,80 +26,92 @@ public class RemoveContentSaving {
 
     static final int FLAG_SECURE_MASK = WindowManager.LayoutParams.FLAG_SECURE;
 
-    public static boolean isEnable = false;
+    public static volatile boolean isEnable = false;
+    private static volatile boolean flagSecureHooked = false;
+    private static final Object INIT_LOCK = new Object();
+    private static final Object FLAG_SECURE_LOCK = new Object();
 
     public static void init() {
         try {
             if (isFeatureEnabled()) {
                 clearCurrentActivityFlagSecure();
             }
+            boolean justInitialized = false;
             if (!isEnable) {
-                isEnable = true;
-
-                BaseMethodHook returnFalseWhenEnabled = new BaseMethodHook() {
-                    @Override
-                    protected void beforeMethod(MethodHookParam param) {
-                        if (isFeatureEnabled()) {
-                            param.setResult(false);
-                        }
-                    }
-                };
-
-                Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
-                if (mcCls != null) {
-                    String chatNfMethod = Obfuscate.getMethodName("MessagesController", "isChatNoForwards");
-                    Class<?> chatCls = ClassLoad.getClass(ClassNames.TLRPC_CHAT);
-                    if (chatCls != null && chatNfMethod != null) {
-                        HMethod.hookMethod(mcCls, chatNfMethod,
-                                ArgsResolver.merge("isChatNoForwards", new Class[]{chatCls}, returnFalseWhenEnabled));
-                    }
-                    if ("isChatNoForwards".equals(chatNfMethod)) {
-                        hookBooleanLongMethod(mcCls, chatNfMethod, returnFalseWhenEnabled);
-                    }
-
-                    Class<?> userFullCls = ClassLoad.getClass(ClassNames.TLRPC_USER_FULL, Utils.classLoader, false);
-                    String userNfMethod = Obfuscate.getMethodName("MessagesController", "isUserNoForwards");
-                    Method userNf = (userFullCls != null && userNfMethod != null)
-                            ? ReflectHelper.findMethodExactIfExists(mcCls, userNfMethod, userFullCls)
-                            : null;
-                    if (userNf != null) {
-                        HMethod.hookMethod(userNf, returnFalseWhenEnabled);
-                    }
-                    if ("isUserNoForwards".equals(userNfMethod)) {
-                        hookBooleanLongMethod(mcCls, userNfMethod, returnFalseWhenEnabled);
-                    }
-
-                    String peerNfMethod = Obfuscate.getMethodName("MessagesController", "isPeerNoForwards");
-                    if (peerNfMethod != null) {
-                        hookBooleanLongMethod(mcCls, peerNfMethod, returnFalseWhenEnabled);
-                    }
-                }
-
-                Class<?> chatActCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY);
-                if (chatActCls != null && !ClientManager.is(ClientManager.Client.NagramXF)) {
-                    String hasNfMethod = Obfuscate.getMethodName("ChatActivity", "hasSelectedNoforwardsMessage");
-                    if (hasNfMethod != null) {
-                        HMethod.hookMethod(chatActCls, hasNfMethod, returnFalseWhenEnabled);
-                    }
-                }
-
-                Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT);
-                if (msgObjCls != null) {
-                    String canFwdMethod = Obfuscate.getMethodName("MessageObject", "canForwardMessage");
-                    if (canFwdMethod != null) {
-                        HMethod.hookMethod(msgObjCls, canFwdMethod, new BaseMethodHook() {
+                synchronized (INIT_LOCK) {
+                    if (!isEnable) {
+                        BaseMethodHook returnFalseWhenEnabled = new BaseMethodHook() {
                             @Override
                             protected void beforeMethod(MethodHookParam param) {
                                 if (isFeatureEnabled()) {
-                                    param.setResult(true);
+                                    param.setResult(false);
                                 }
                             }
-                        });
+                        };
+
+                        Class<?> mcCls = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
+                        if (mcCls == null) return;
+
+                        String chatNfMethod = Obfuscate.getMethodName("MessagesController", "isChatNoForwards");
+                        Class<?> chatCls = ClassLoad.getClass(ClassNames.TLRPC_CHAT);
+                        if (chatCls != null && chatNfMethod != null) {
+                            HMethod.hookMethod(mcCls, chatNfMethod,
+                                    ArgsResolver.merge("isChatNoForwards", new Class[]{chatCls}, returnFalseWhenEnabled));
+                        }
+                        String chatNfById = Obfuscate.getMethodName("MessagesController", "isChatNoForwardsById");
+                        String chatLongTarget = !"isChatNoForwardsById".equals(chatNfById) ? chatNfById : "isChatNoForwards";
+                        hookBooleanLongMethod(mcCls, chatLongTarget, returnFalseWhenEnabled);
+
+                        Class<?> userFullCls = ClassLoad.getClass(ClassNames.TLRPC_USER_FULL, Utils.classLoader, false);
+                        String userNfMethod = Obfuscate.getMethodName("MessagesController", "isUserNoForwards");
+                        Method userNf = (userFullCls != null && userNfMethod != null)
+                                ? ReflectHelper.findMethodExactIfExists(mcCls, userNfMethod, userFullCls)
+                                : null;
+                        if (userNf != null) {
+                            HMethod.hookMethod(userNf, returnFalseWhenEnabled);
+                        }
+                        String userNfById = Obfuscate.getMethodName("MessagesController", "isUserNoForwardsById");
+                        String userLongTarget = !"isUserNoForwardsById".equals(userNfById) ? userNfById : "isUserNoForwards";
+                        hookBooleanLongMethod(mcCls, userLongTarget, returnFalseWhenEnabled);
+
+                        String peerNfMethod = Obfuscate.getMethodName("MessagesController", "isPeerNoForwards");
+                        if (peerNfMethod != null) {
+                            hookBooleanLongMethod(mcCls, peerNfMethod, returnFalseWhenEnabled);
+                        }
+
+                        Class<?> chatActCls = ClassLoad.getClass(ClassNames.CHAT_ACTIVITY);
+                        if (chatActCls != null && !ClientManager.is(ClientManager.Client.NagramXF)) {
+                            String hasNfMethod = Obfuscate.getMethodName("ChatActivity", "hasSelectedNoforwardsMessage");
+                            if (hasNfMethod != null) {
+                                HMethod.hookMethod(chatActCls, hasNfMethod, returnFalseWhenEnabled);
+                            }
+                        }
+
+                        Class<?> msgObjCls = ClassLoad.getClass(ClassNames.MESSAGE_OBJECT);
+                        if (msgObjCls != null) {
+                            String canFwdMethod = Obfuscate.getMethodName("MessageObject", "canForwardMessage");
+                            if (canFwdMethod != null) {
+                                HMethod.hookMethod(msgObjCls, canFwdMethod, new BaseMethodHook() {
+                                    @Override
+                                    protected void beforeMethod(MethodHookParam param) {
+                                        if (isFeatureEnabled()) {
+                                            param.setResult(true);
+                                        }
+                                    }
+                                });
+                            }
+                        }
+
+                        initFlagSecureBypass();
+                        isEnable = true;
+                        justInitialized = true;
                     }
                 }
-
-                initFlagSecureBypass();
+            }
+            if (justInitialized) {
+                // Cross-class init runs outside INIT_LOCK to avoid lock ordering cycles.
                 ForwardAsCopyHelper.init();
+                AlwaysSaveMedia.init();
             }
         } catch (Throwable t) {
             Logger.e(t);
@@ -118,7 +130,10 @@ public class RemoveContentSaving {
     }
 
     private static void initFlagSecureBypass() {
-        try {
+        if (flagSecureHooked) return;
+        synchronized (FLAG_SECURE_LOCK) {
+            if (flagSecureHooked) return;
+            try {
             Method setFlags = ReflectHelper.findMethodExactIfExists(Window.class, "setFlags", int.class, int.class);
             if (setFlags != null) {
                 HMethod.hookMethod(setFlags, new BaseMethodHook() {
@@ -197,8 +212,10 @@ public class RemoveContentSaving {
                     }
                 });
             }
-        } catch (Throwable t) {
-            Logger.e(t);
+            flagSecureHooked = true;
+            } catch (Throwable t) {
+                Logger.e(t);
+            }
         }
     }
 

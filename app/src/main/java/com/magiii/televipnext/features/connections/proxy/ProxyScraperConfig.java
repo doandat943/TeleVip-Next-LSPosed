@@ -35,6 +35,8 @@ public final class ProxyScraperConfig {
     private static final int MAX_CACHED_PEERS = 32;
     public static final int SOFT_PRUNE_STRIKE_LIMIT = 3;
     private static final Map<String, Integer> SOFT_EMPTY_STRIKES = new ConcurrentHashMap<>();
+    private static LinkedHashMap<String, CachedPeer> peerCache;
+    private static String peerCacheRawSnapshot;
 
     private static final Pattern CHANNEL_USERNAME_PATTERN = Pattern.compile("^[A-Za-z][A-Za-z0-9_]{3,31}$");
     private static final Pattern EMBEDDED_CHANNEL_PATTERN = Pattern.compile(
@@ -245,12 +247,22 @@ public final class ProxyScraperConfig {
     // Persisted MTProto peer cache (userId:username -> channelId:accessHash)
     // -------------------------------------------------------------------------
 
+    private static LinkedHashMap<String, CachedPeer> getOrLoadPeerCacheLocked() {
+        String raw = ConfigPreferences.getString(Keys.ProxyScraperPeerCache);
+        if (peerCache != null && (raw == null ? peerCacheRawSnapshot == null : raw.equals(peerCacheRawSnapshot))) {
+            return peerCache;
+        }
+        LinkedHashMap<String, CachedPeer> parsed = parsePeerCache(raw);
+        peerCache = parsed;
+        peerCacheRawSnapshot = raw;
+        return parsed;
+    }
+
     public static synchronized CachedPeer getCachedPeer(long userId, String username) {
         if (!ConfigPreferences.isInitialized() || username == null) return null;
         String key = buildPeerCacheKey(userId, username);
         if (key == null) return null;
-        Map<String, CachedPeer> cache = parsePeerCache(ConfigPreferences.getString(Keys.ProxyScraperPeerCache));
-        return cache.get(key);
+        return getOrLoadPeerCacheLocked().get(key);
     }
 
     public static synchronized void putCachedPeer(
@@ -258,7 +270,7 @@ public final class ProxyScraperConfig {
         if (!ConfigPreferences.isInitialized() || channelId == 0L || username == null) return;
         String key = buildPeerCacheKey(userId, username);
         if (key == null) return;
-        LinkedHashMap<String, CachedPeer> cache = parsePeerCache(ConfigPreferences.getString(Keys.ProxyScraperPeerCache));
+        LinkedHashMap<String, CachedPeer> cache = getOrLoadPeerCacheLocked();
         cache.remove(key);
         String cleanCanon = normalizeChannelToken(canonicalUsername);
         cache.put(key, new CachedPeer(channelId, accessHash, cleanCanon));
@@ -266,20 +278,26 @@ public final class ProxyScraperConfig {
             String oldestKey = cache.keySet().iterator().next();
             cache.remove(oldestKey);
         }
-        ConfigPreferences.putString(Keys.ProxyScraperPeerCache, serializePeerCache(cache));
+        String serialized = serializePeerCache(cache);
+        peerCacheRawSnapshot = serialized;
+        ConfigPreferences.putString(Keys.ProxyScraperPeerCache, serialized);
     }
 
     public static synchronized void removeCachedPeer(long userId, String username) {
         if (!ConfigPreferences.isInitialized() || username == null) return;
         String key = buildPeerCacheKey(userId, username);
         if (key == null) return;
-        LinkedHashMap<String, CachedPeer> cache = parsePeerCache(ConfigPreferences.getString(Keys.ProxyScraperPeerCache));
+        LinkedHashMap<String, CachedPeer> cache = getOrLoadPeerCacheLocked();
         if (cache.remove(key) != null) {
-            ConfigPreferences.putString(Keys.ProxyScraperPeerCache, serializePeerCache(cache));
+            String serialized = serializePeerCache(cache);
+            peerCacheRawSnapshot = serialized;
+            ConfigPreferences.putString(Keys.ProxyScraperPeerCache, serialized);
         }
     }
 
     public static synchronized void clearCachedPeers() {
+        peerCache = null;
+        peerCacheRawSnapshot = null;
         if (!ConfigPreferences.isInitialized()) return;
         ConfigPreferences.remove(Keys.ProxyScraperPeerCache);
     }
