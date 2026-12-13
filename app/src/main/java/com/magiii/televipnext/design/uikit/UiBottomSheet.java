@@ -121,6 +121,8 @@ public final class UiBottomSheet {
     private final FrameLayout leftActionSlot;
     private final ImageView backBtn;
     private ImageView rootLeftBtn;
+    private Drawable rootLeftIcon;
+    private boolean rootLeftAccentActive = false;
     private boolean rootLeftConfigured = false;
     private final ImageView closeBtn;
     private final TextView titleTv;
@@ -131,7 +133,6 @@ public final class UiBottomSheet {
     private final SheetDialog sheetDialog;
     private final ColorDrawable scrimBg;
     private final int apronPx;
-    private final int maxSheetH;
     private boolean rtl;
     private boolean fixedHeight = false;
     private int subPageHeightPx = 0;
@@ -255,11 +256,9 @@ public final class UiBottomSheet {
         this.scrim.setBackground(scrimBg);
         this.scrim.setOnClickListener(v -> dismiss());
 
-        int screenH = activity.getResources().getDisplayMetrics().heightPixels;
-        this.maxSheetH = Math.min((int) (screenH * maxHeightRatio), AndroidHelpers.dp(activity, maxHeightDp));
         float topRadius = AndroidHelpers.dp(activity, p.sheetTopRadiusDp);
 
-        this.dragSheet = new UiSheetDragLayout(activity, this, this.maxSheetH);
+        this.dragSheet = new UiSheetDragLayout(activity, this, maxHeightRatio, maxHeightDp);
         dragSheet.setOrientation(LinearLayout.VERTICAL);
         dragSheet.setClickable(true);
         dragSheet.setPadding(0, 0, 0, apronPx);
@@ -385,9 +384,7 @@ public final class UiBottomSheet {
                 }
                 if (attachedToastView != null
                         && attachedToastView.getLayoutParams() instanceof FrameLayout.LayoutParams) {
-                    final int newToastBottom = (keyboardInsetsEnabled && imeBottom > 0)
-                            ? AndroidHelpers.dp(activity, 14)
-                            : (navBottom + AndroidHelpers.dp(activity, 20));
+                    final int newToastBottom = computeToastBottomMargin(navBottom, imeBottom);
                     final TextView toastTv = attachedToastView;
                     FrameLayout.LayoutParams toastLp = (FrameLayout.LayoutParams) toastTv.getLayoutParams();
                     if (toastLp.bottomMargin != newToastBottom) {
@@ -488,6 +485,9 @@ public final class UiBottomSheet {
         }
         UiDesign.styleHeaderCircleButton(backBtn, activity, newPalette, UiVectorIcons.backArrow(newPalette.textSecondary));
         UiDesign.styleHeaderCircleButton(closeBtn, activity, newPalette, UiVectorIcons.closeIcon(newPalette.textSecondary));
+        if (rootLeftConfigured && rootLeftBtn != null && rootLeftIcon != null) {
+            applyRootLeftButtonStyle(rootLeftBtn, newPalette, rootLeftIcon, rootLeftAccentActive);
+        }
 
         for (PageEntry entry : pageStack) {
             if (entry.scrollHairline != null) entry.scrollHairline.setBackgroundColor(newPalette.divider);
@@ -496,7 +496,7 @@ public final class UiBottomSheet {
         }
         if (attachedToastView != null) {
             attachedToastView.setTextColor(UiDesign.floatingToastTextColor(newPalette));
-            attachedToastView.setBackground(UiDesign.createFloatingToastDrawable(newPalette, AndroidHelpers.dp(activity, 20)));
+            attachedToastView.setBackground(UiDesign.createFloatingToastDrawable(activity, newPalette, AndroidHelpers.dp(activity, 20)));
         }
         UiDesign.applySheetSystemBarAppearance(dialog, newPalette.light);
     }
@@ -537,20 +537,9 @@ public final class UiBottomSheet {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         rootLeftConfigured = true;
-        if (accentActive) {
-            int pad = AndroidHelpers.dp(activity, 10);
-            rootLeftBtn.setPadding(pad, pad, pad, pad);
-            rootLeftBtn.setImageDrawable(icon);
-            rootLeftBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            GradientDrawable accentBg = new GradientDrawable();
-            accentBg.setShape(GradientDrawable.OVAL);
-            accentBg.setColor(palette.accentBlue);
-            rootLeftBtn.setBackground(accentBg);
-            rootLeftBtn.setForeground(UiDesign.createPillRippleOverlay(
-                    ContrastGuard.withAlpha(palette.tokens.onAccentText, 56), AndroidHelpers.dp(activity, 20)));
-        } else {
-            UiDesign.styleHeaderCircleButton(rootLeftBtn, activity, palette, icon);
-        }
+        rootLeftIcon = icon;
+        rootLeftAccentActive = accentActive;
+        applyRootLeftButtonStyle(rootLeftBtn, palette, icon, accentActive);
         rootLeftBtn.setContentDescription(contentDesc);
         rootLeftBtn.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
@@ -705,7 +694,7 @@ public final class UiBottomSheet {
         }
         hideKeyboard();
         if (!fixedHeight && pageStack.size() == 1) {
-            subPageHeightPx = Math.max(getVisibleSheetHeight(), Math.round(maxSheetH * 0.85f));
+            subPageHeightPx = Math.max(getVisibleSheetHeight(), Math.round(dragSheet.computeMaxSheetHeight() * 0.85f));
             dragSheet.requestLayout();
         }
         int navBottom = appliedNavInsetBottom >= 0 ? appliedNavInsetBottom : getNavBarHeight(activity);
@@ -769,12 +758,10 @@ public final class UiBottomSheet {
         cancelPageAnimator();
         pageTransitioning = true;
 
-        if (pageStack.size() > 1) {
-            // Only paint an opaque surface on the sliding sub-page during transitions so
-            // it cleanly covers the parallax page underneath, then clear it once settled.
-            PageEntry top = removeOutgoingOnEnd ? outgoing : incoming;
-            top.rootView.setBackgroundColor(palette.baseBg);
-        }
+        // Paint an opaque surface on the top sliding page during transitions so it cleanly
+        // covers the parallax page underneath (including root pops after pageStack removal).
+        PageEntry top = removeOutgoingOnEnd ? outgoing : incoming;
+        top.rootView.setBackgroundColor(palette.baseBg);
 
         incoming.rootView.setAlpha(incomingStartAlpha);
         incoming.rootView.setTranslationX(incomingStartX);
@@ -800,10 +787,20 @@ public final class UiBottomSheet {
             outgoing.rootView.setAlpha(1f + (outgoingEndAlpha - 1f) * t);
         });
         anim.addListener(new AnimatorListenerAdapter() {
+            private boolean cancelled = false;
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                cancelled = true;
+            }
+
             @Override
             public void onAnimationEnd(Animator animation) {
                 if (pageAnimator == animation) {
                     pageAnimator = null;
+                }
+                if (cancelled || dismissing) {
+                    return;
                 }
                 finishPageTransition(outgoing, incoming, outgoingEndX, removeOutgoingOnEnd);
             }
@@ -975,6 +972,7 @@ public final class UiBottomSheet {
     }
 
     public void present(boolean light) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         this.maxScrimAlpha = light ? 66 : 122;
         this.dismissing = false;
         dialog.setContentView(scrim);
@@ -1028,47 +1026,44 @@ public final class UiBottomSheet {
     public void showToast(String text, boolean isError) {
         if (dismissing || TextUtils.isEmpty(text)) return;
         MainThread.runOrPost(() -> {
-            if (dismissing) return;
+            if (dismissing || activity.isFinishing() || activity.isDestroyed()) return;
             TextView tv = attachToastOverlay();
             if (isError) {
-                if (toastHideHolder[0] != null) {
-                    MainThread.removeCallbacks(toastHideHolder[0]);
-                }
                 int errBg = palette.tokens.dangerRed;
                 GradientDrawable bg = new GradientDrawable();
                 bg.setCornerRadius(AndroidHelpers.dp(activity, 20));
                 bg.setColor(errBg);
                 tv.setBackground(bg);
                 tv.setTextColor(ContrastGuard.bestOnColor(errBg));
-                int slidePx = AndroidHelpers.dp(activity, 12);
-                tv.setText(text);
-                tv.setVisibility(View.VISIBLE);
-                tv.animate().cancel();
-                tv.setAlpha(0f);
-                tv.setTranslationY(slidePx);
-                tv.animate()
-                        .alpha(1f)
-                        .translationY(0f)
-                        .setDuration(180)
-                        .setInterpolator(new DecelerateInterpolator(1.6f))
-                        .start();
-                Runnable hide = () -> {
-                    if (dismissing) return;
-                    tv.animate()
-                            .alpha(0f)
-                            .translationY(slidePx)
-                            .setDuration(160)
-                            .withEndAction(() -> tv.setVisibility(View.GONE))
-                            .start();
-                };
-                toastHideHolder[0] = hide;
-                MainThread.postDelayed(hide, 2200L);
             } else {
-                tv.setBackground(UiDesign.createFloatingToastDrawable(palette, AndroidHelpers.dp(activity, 20)));
+                tv.setBackground(UiDesign.createFloatingToastDrawable(activity, palette, AndroidHelpers.dp(activity, 20)));
                 tv.setTextColor(UiDesign.floatingToastTextColor(palette));
-                showToast(tv, toastHideHolder, text);
             }
+            animateToastBanner(tv, text, isError ? 2200L : 1800L);
         });
+    }
+
+    private void applyRootLeftButtonStyle(ImageView btn, UiDesign.Palette p, Drawable icon, boolean accentActive) {
+        if (accentActive) {
+            int pad = AndroidHelpers.dp(activity, 10);
+            btn.setPadding(pad, pad, pad, pad);
+            btn.setImageDrawable(icon);
+            btn.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            GradientDrawable accentBg = new GradientDrawable();
+            accentBg.setShape(GradientDrawable.OVAL);
+            accentBg.setColor(p.accentBlue);
+            btn.setBackground(accentBg);
+            btn.setForeground(UiDesign.createPillRippleOverlay(
+                    ContrastGuard.withAlpha(p.tokens.onAccentText, 56), AndroidHelpers.dp(activity, 20)));
+        } else {
+            UiDesign.styleHeaderCircleButton(btn, activity, p, icon);
+        }
+    }
+
+    private int computeToastBottomMargin(int navBottom, int imeBottom) {
+        return (keyboardInsetsEnabled && imeBottom > 0)
+                ? AndroidHelpers.dp(activity, 14)
+                : (navBottom + AndroidHelpers.dp(activity, 20));
     }
 
     private void clearToastOverlay() {
@@ -1091,30 +1086,32 @@ public final class UiBottomSheet {
         toastView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         toastView.setTypeface(AndroidHelpers.mediumTypeface());
         toastView.setPadding(AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 9), AndroidHelpers.dp(activity, 16), AndroidHelpers.dp(activity, 9));
-        toastView.setBackground(UiDesign.createFloatingToastDrawable(palette, AndroidHelpers.dp(activity, 20)));
+        toastView.setBackground(UiDesign.createFloatingToastDrawable(activity, palette, AndroidHelpers.dp(activity, 20)));
         toastView.setElevation(AndroidHelpers.dp(activity, 6));
         toastView.setAlpha(0f);
         toastView.setVisibility(View.GONE);
 
         int navH = appliedNavInsetBottom >= 0 ? appliedNavInsetBottom : getNavBarHeight(activity);
+        int imeH = Math.max(0, appliedImeInsetBottom);
         FrameLayout.LayoutParams toastLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        toastLp.bottomMargin = navH + AndroidHelpers.dp(activity, 20);
+        toastLp.bottomMargin = computeToastBottomMargin(navH, imeH);
         scrim.addView(toastView, toastLp);
         attachedToastView = toastView;
         return toastView;
     }
 
-    private static void showToast(TextView tv, Runnable[] hideHolder, String text) {
-        if (tv == null || hideHolder == null) return;
-        if (hideHolder[0] != null) {
-            MainThread.removeCallbacks(hideHolder[0]);
+    private void animateToastBanner(TextView tv, String text, long holdMs) {
+        if (tv == null) return;
+        if (toastHideHolder[0] != null) {
+            MainThread.removeCallbacks(toastHideHolder[0]);
         }
-        int slidePx = AndroidHelpers.dp(tv.getContext(), 12);
+        int slidePx = AndroidHelpers.dp(activity, 12);
         tv.setText(text);
         tv.setVisibility(View.VISIBLE);
-        tv.animate().cancel();
+        tv.animate().withEndAction(null).cancel();
+        tv.setAlpha(0f);
         tv.setTranslationY(slidePx);
         tv.animate()
                 .alpha(1f)
@@ -1122,14 +1119,17 @@ public final class UiBottomSheet {
                 .setDuration(180)
                 .setInterpolator(new DecelerateInterpolator(1.6f))
                 .start();
-        Runnable hide = () -> tv.animate()
-                .alpha(0f)
-                .translationY(slidePx)
-                .setDuration(160)
-                .withEndAction(() -> tv.setVisibility(View.GONE))
-                .start();
-        hideHolder[0] = hide;
-        MainThread.postDelayed(hide, 1800);
+        Runnable hide = () -> {
+            if (dismissing) return;
+            tv.animate()
+                    .alpha(0f)
+                    .translationY(slidePx)
+                    .setDuration(160)
+                    .withEndAction(() -> tv.setVisibility(View.GONE))
+                    .start();
+        };
+        toastHideHolder[0] = hide;
+        MainThread.postDelayed(hide, holdMs);
     }
 
     int getApronPx() {
@@ -1238,9 +1238,17 @@ public final class UiBottomSheet {
                 prev.rootView.setAlpha(startPrevAlpha + (0.88f - startPrevAlpha) * t);
             });
             anim.addListener(new AnimatorListenerAdapter() {
+                private boolean cancelled = false;
+
+                @Override
+                public void onAnimationCancel(Animator animation) {
+                    cancelled = true;
+                }
+
                 @Override
                 public void onAnimationEnd(Animator animation) {
                     if (pageAnimator == animation) pageAnimator = null;
+                    if (cancelled || dismissing) return;
                     top.rootView.setTranslationX(0f);
                     top.rootView.setBackground(null);
                     prev.rootView.setTranslationX(0f);
@@ -1355,6 +1363,7 @@ public final class UiBottomSheet {
         if (dismissing) return;
         dismissing = true;
         pageTransitioning = false;
+        pendingAfterPop = null;
         clearToastOverlay();
         hideKeyboard();
         cancelActiveAnimator();

@@ -206,12 +206,8 @@ public final class PaletteEngine {
         int pillFillBottom;
         int pillBorderTop;
         int pillBorderBottom;
-        int tabTrackFill;
-        int tabTrackBorder;
         int tabThumbTop;
-        int tabThumbBottom;
         int tabThumbBorderTop;
-        int tabThumbBorderBottom;
         int glowPrimary;
         int glowSecondary;
         int glowTertiary;
@@ -232,12 +228,8 @@ public final class PaletteEngine {
                     pillFillBottom = pillFillTop;
                     pillBorderTop = ContrastGuard.withAlpha(rawAccent, 30);
                     pillBorderBottom = pillBorderTop;
-                    tabTrackFill = ContrastGuard.blend(0xFFE7ECF5, rawAccent, 0.10f);
-                    tabTrackBorder = 0x00000000;
                     tabThumbTop = ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.14f);
-                    tabThumbBottom = tabThumbTop;
                     tabThumbBorderTop = ContrastGuard.withAlpha(rawAccent, 45);
-                    tabThumbBorderBottom = tabThumbBorderTop;
                 } else {
                     baseBg = ContrastGuard.blend(0xFF101318, surfaceTint, 0.55f);
                     cardFillTop = ContrastGuard.blend(0xFF1A1E26, rawAccent, 0.08f);
@@ -252,12 +244,8 @@ public final class PaletteEngine {
                     pillFillBottom = pillFillTop;
                     pillBorderTop = ContrastGuard.withAlpha(rawAccent, 40);
                     pillBorderBottom = pillBorderTop;
-                    tabTrackFill = ContrastGuard.blend(0xFF1E2430, rawAccent, 0.10f);
-                    tabTrackBorder = 0x00000000;
                     tabThumbTop = ContrastGuard.blend(0xFF2B3344, rawAccent, 0.24f);
-                    tabThumbBottom = tabThumbTop;
                     tabThumbBorderTop = ContrastGuard.withAlpha(rawAccent, 72);
-                    tabThumbBorderBottom = tabThumbBorderTop;
                 }
                 glowPrimary = ContrastGuard.withAlpha(rawAccent, light ? 28 : 42);
                 glowSecondary = ContrastGuard.withAlpha(rawSecondary, light ? 22 : 34);
@@ -279,12 +267,8 @@ public final class PaletteEngine {
                     pillFillBottom = ContrastGuard.argb(196, 240, 247, 255);
                     pillBorderTop = ContrastGuard.argb(250, 255, 255, 255);
                     pillBorderBottom = ContrastGuard.argb(85, 165, 195, 232);
-                    tabTrackFill = ContrastGuard.argb(150, 224, 236, 250);
-                    tabTrackBorder = ContrastGuard.argb(200, 255, 255, 255);
                     tabThumbTop = ContrastGuard.argb(248, 255, 255, 255);
-                    tabThumbBottom = ContrastGuard.argb(226, 242, 248, 255);
                     tabThumbBorderTop = ContrastGuard.argb(255, 255, 255, 255);
-                    tabThumbBorderBottom = ContrastGuard.argb(80, 165, 195, 232);
                 } else {
                     baseBg = ContrastGuard.blend(0xFF090F1B, surfaceTint, 0.45f);
                     cardFillTop = ContrastGuard.argb(158, 30, 44, 68);
@@ -299,12 +283,8 @@ public final class PaletteEngine {
                     pillFillBottom = ContrastGuard.argb(140, 21, 32, 52);
                     pillBorderTop = ContrastGuard.argb(82, 255, 255, 255);
                     pillBorderBottom = ContrastGuard.argb(22, 120, 180, 255);
-                    tabTrackFill = ContrastGuard.argb(135, 16, 25, 42);
-                    tabTrackBorder = ContrastGuard.argb(42, 255, 255, 255);
                     tabThumbTop = ContrastGuard.argb(218, 48, 70, 108);
-                    tabThumbBottom = ContrastGuard.argb(182, 31, 47, 76);
                     tabThumbBorderTop = ContrastGuard.argb(104, 255, 255, 255);
-                    tabThumbBorderBottom = ContrastGuard.argb(28, 130, 190, 255);
                 }
                 glowPrimary = ContrastGuard.withAlpha(rawAccent, light ? 60 : 88);
                 glowSecondary = ContrastGuard.withAlpha(rawSecondary, light ? 46 : 70);
@@ -326,12 +306,8 @@ public final class PaletteEngine {
                     pillFillBottom = ContrastGuard.withAlpha(ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.08f), 224);
                     pillBorderTop = ContrastGuard.withAlpha(rawAccent, 125);
                     pillBorderBottom = ContrastGuard.withAlpha(rawSecondary, 82);
-                    tabTrackFill = ContrastGuard.withAlpha(ContrastGuard.blend(0xFFECE6FF, rawAccent, 0.14f), 195);
-                    tabTrackBorder = ContrastGuard.withAlpha(rawAccent, 95);
                     tabThumbTop = ContrastGuard.argb(252, 255, 255, 255);
-                    tabThumbBottom = ContrastGuard.withAlpha(ContrastGuard.blend(0xFFFFFFFF, rawAccent, 0.10f), 238);
                     tabThumbBorderTop = ContrastGuard.withAlpha(rawAccent, 155);
-                    tabThumbBorderBottom = ContrastGuard.withAlpha(rawSecondary, 100);
                 } else {
                     baseBg = ContrastGuard.blend(0xFF090717, surfaceTint, 0.50f);
                     cardFillTop = ContrastGuard.argb(188, 28, 22, 56);
@@ -346,12 +322,8 @@ public final class PaletteEngine {
                     pillFillBottom = ContrastGuard.argb(176, 20, 17, 44);
                     pillBorderTop = ContrastGuard.withAlpha(rawAccent, 140);
                     pillBorderBottom = ContrastGuard.withAlpha(rawSecondary, 84);
-                    tabTrackFill = ContrastGuard.argb(164, 18, 14, 40);
-                    tabTrackBorder = ContrastGuard.withAlpha(rawAccent, 92);
                     tabThumbTop = ContrastGuard.withAlpha(ContrastGuard.blend(0xFF33266B, rawAccent, 0.25f), 232);
-                    tabThumbBottom = ContrastGuard.withAlpha(ContrastGuard.blend(0xFF211A4D, rawSecondary, 0.18f), 208);
                     tabThumbBorderTop = ContrastGuard.withAlpha(rawAccent, 185);
-                    tabThumbBorderBottom = ContrastGuard.withAlpha(rawSecondary, 120);
                 }
                 glowPrimary = ContrastGuard.withAlpha(rawAccent, light ? 78 : 114);
                 glowSecondary = ContrastGuard.withAlpha(rawSecondary, light ? 60 : 88);
@@ -374,12 +346,8 @@ public final class PaletteEngine {
                     pillFillBottom = 0xFFEAECEF;
                     pillBorderTop = 0x140F172A;
                     pillBorderBottom = 0x140F172A;
-                    tabTrackFill = 0xFFE6E9F0;
-                    tabTrackBorder = 0x00000000;
                     tabThumbTop = 0xFFFFFFFF;
-                    tabThumbBottom = 0xFFFFFFFF;
                     tabThumbBorderTop = 0x140F172A;
-                    tabThumbBorderBottom = 0x140F172A;
                 } else {
                     baseBg = ContrastGuard.blend(0xFF101318, surfaceTint, 0.25f);
                     cardFillTop = 0xFF1B1F27;
@@ -394,12 +362,8 @@ public final class PaletteEngine {
                     pillFillBottom = 0xFF252B36;
                     pillBorderTop = 0x1FFFFFFF;
                     pillBorderBottom = 0x1FFFFFFF;
-                    tabTrackFill = 0xFF1F242E;
-                    tabTrackBorder = 0x00000000;
                     tabThumbTop = 0xFF2B3240;
-                    tabThumbBottom = 0xFF2B3240;
                     tabThumbBorderTop = 0x24FFFFFF;
-                    tabThumbBorderBottom = 0x24FFFFFF;
                 }
                 glowPrimary = 0x00000000;
                 glowSecondary = 0x00000000;
@@ -422,12 +386,6 @@ public final class PaletteEngine {
         int textTertiary = ContrastGuard.ensureContrast(
                 light ? 0xFF64748B : 0xFF7B8FA9, effectiveCardBg, ContrastGuard.MIN_LARGE_UI_CONTRAST);
 
-        int headerScrimTop = ContrastGuard.withAlpha(baseBg, material == SurfaceMaterial.CLEAN ? 255 : 238);
-        int headerScrimMid = ContrastGuard.withAlpha(baseBg, material == SurfaceMaterial.CLEAN ? 250 : 190);
-
-        int pillSelectedFill = ContrastGuard.withAlpha(accentBlue, light ? 36 : 58);
-        int pillSelectedBorder = ContrastGuard.withAlpha(accentBlue, light ? 120 : 148);
-
         int dangerRed = ContrastGuard.ensureContrast(light ? 0xFFD92D20 : 0xFFFF6B6B, effectiveCardBg, 4.5);
         int warningOrange = ContrastGuard.ensureContrast(light ? 0xFFB45309 : 0xFFFFB547, effectiveCardBg, 4.0);
         int successGreen = ContrastGuard.ensureContrast(light ? 0xFF15803D : 0xFF34D399, effectiveCardBg, 4.0);
@@ -441,7 +399,6 @@ public final class PaletteEngine {
         int divider = light ? 0x160F172A : 0x1EFFFFFF;
         int ripple = ContrastGuard.withAlpha(accentBlue, light ? 28 : 42);
         int switchTrackOff = light ? 0x330F172A : 0x3AFFFFFF;
-        int switchTrackOffBorder = light ? 0x200F172A : 0x26FFFFFF;
         int switchTrackOnStart = accentBlue;
         int switchTrackOnEnd = spec.gradientControls
                 ? ContrastGuard.blend(accentBlue, accentSecondary, 0.55f)
@@ -450,17 +407,16 @@ public final class PaletteEngine {
 
         return new ColorTokens(
                 material, source, spec, pack, light,
-                baseBg, glowPrimary, glowSecondary, glowTertiary, headerScrimTop, headerScrimMid,
+                baseBg, glowPrimary, glowSecondary, glowTertiary,
                 cardFillTop, cardFillBottom, cardBorderTop, cardBorderBottom,
                 dialogFillTop, dialogFillBottom, dialogBorderTop, dialogBorderBottom,
                 pillFillTop, pillFillBottom, pillBorderTop, pillBorderBottom,
-                pillSelectedFill, pillSelectedBorder,
-                tabTrackFill, tabTrackBorder, tabThumbTop, tabThumbBottom, tabThumbBorderTop, tabThumbBorderBottom,
+                tabThumbTop, tabThumbBorderTop,
                 textPrimary, textSecondary, textTertiary,
                 accentBlue, accentSecondary, accentText, onAccentText,
                 dangerRed, warningOrange, successGreen,
                 nativeChipBg, nativeChipText, nativeChipBorder, restartBadgeBg, restartBadgeText,
-                divider, ripple, switchTrackOff, switchTrackOffBorder,
+                divider, ripple, switchTrackOff,
                 switchTrackOnStart, switchTrackOnEnd, switchThumb);
     }
 

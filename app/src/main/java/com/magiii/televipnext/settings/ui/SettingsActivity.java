@@ -1326,7 +1326,7 @@ public class SettingsActivity {
         tv.setGravity(Gravity.CENTER);
         tv.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         tv.setPadding(dp(16), dp(9), dp(16), dp(9));
-        tv.setBackground(UiDesign.createFloatingToastDrawable(p, dp(20)));
+        tv.setBackground(UiDesign.createFloatingToastDrawable(context, p, dp(20)));
         tv.setElevation(dp(6));
         tv.setAlpha(0f);
         tv.setVisibility(View.GONE);

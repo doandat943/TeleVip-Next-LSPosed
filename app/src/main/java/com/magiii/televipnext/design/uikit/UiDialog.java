@@ -148,7 +148,7 @@ public final class UiDialog {
 
         public Dialog show() {
             Activity activity = AndroidHelpers.resolveActivityOrCurrent(context);
-            if (activity == null) return null;
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return null;
 
             try {
                 boolean light = Theme.isLight();
@@ -161,10 +161,9 @@ public final class UiDialog {
                 dialog.setCancelable(cancelable);
                 dialog.setCanceledOnTouchOutside(cancelable);
 
-                int maxCardH = Math.round(activity.getResources().getDisplayMetrics().heightPixels * 0.78f);
                 FrameLayout scrim = createScrim(activity, cancelable, dialog);
                 scrim.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-                LinearLayout card = createCardContainer(activity, p, maxCardH);
+                LinearLayout card = createCardContainer(activity, p);
                 card.setPadding(AndroidHelpers.dp(activity, 20), AndroidHelpers.dp(activity, 20), AndroidHelpers.dp(activity, 20), AndroidHelpers.dp(activity, 18));
 
                 if (showBrandEmblem) {
@@ -344,13 +343,14 @@ public final class UiDialog {
         return scrim;
     }
 
-    private static LinearLayout createCardContainer(Activity activity, UiDesign.Palette p, int maxCardH) {
-        int screenW = activity.getResources().getDisplayMetrics().widthPixels;
-        int cardW = Math.min(screenW - AndroidHelpers.dp(activity, 40), AndroidHelpers.dp(activity, 360));
-
+    private static LinearLayout createCardContainer(Activity activity, UiDesign.Palette p) {
         LinearLayout card = new LinearLayout(activity) {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                int screenW = getResources().getDisplayMetrics().widthPixels;
+                int screenH = getResources().getDisplayMetrics().heightPixels;
+                int cardW = Math.min(screenW - AndroidHelpers.dp(getContext(), 40), AndroidHelpers.dp(getContext(), 360));
+                int maxCardH = Math.round(screenH * 0.78f);
                 int mode = MeasureSpec.getMode(heightMeasureSpec);
                 int size = MeasureSpec.getSize(heightMeasureSpec);
                 int capped = (mode == MeasureSpec.UNSPECIFIED) ? maxCardH : Math.min(size, maxCardH);

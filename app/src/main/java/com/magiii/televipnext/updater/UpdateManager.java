@@ -52,6 +52,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -135,14 +136,12 @@ public final class UpdateManager {
             .readTimeout(20, TimeUnit.SECONDS)
             .build();
 
-    private static final OkHttpClient HEAD_CLIENT = new OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
+    private static final OkHttpClient HEAD_CLIENT = API_CLIENT.newBuilder()
             .readTimeout(15, TimeUnit.SECONDS)
             .followRedirects(false)
             .build();
 
-    private static final OkHttpClient DOWNLOAD_CLIENT = new OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
+    private static final OkHttpClient DOWNLOAD_CLIENT = API_CLIENT.newBuilder()
             .readTimeout(60, TimeUnit.SECONDS)
             .followRedirects(true)
             .build();
@@ -160,7 +159,7 @@ public final class UpdateManager {
     private static volatile boolean receiversRegistered = false;
     private static WeakReference<Dialog> activeReleaseDialog = null;
     private static volatile long lastAutoCheckMs = 0L;
-    private static volatile boolean checkRunning = false;
+    private static final AtomicBoolean CHECK_RUNNING = new AtomicBoolean(false);
 
     private UpdateManager() {}
 
@@ -207,10 +206,10 @@ public final class UpdateManager {
                     public void onReceive(Context ctx, Intent intent) {
                         if (intent == null || intent.getData() == null) return;
                         if (!MODULE_PACKAGE.equals(intent.getData().getSchemeSpecificPart())) return;
-                        MainThread.post(() -> {
-                            Activity fg = resolveForegroundActivity(null);
-                            if (checkPendingRestart(fg != null ? fg : ctx)) {
-                                Activity cur = fg != null ? fg : resolveForegroundActivity(null);
+                        final Context appCtx = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+                        checkPendingRestartAsync(appCtx, restartNeeded -> {
+                            if (restartNeeded) {
+                                Activity cur = resolveForegroundActivity(null);
                                 if (cur != null) showRestartBanner(cur);
                             }
                         });
@@ -312,75 +311,120 @@ public final class UpdateManager {
     public static void onTelegramResumed(Activity activity) {
         if (activity == null) return;
         init(activity);
-        if (checkPendingRestart(activity)) {
+        if (currentState == State.INSTALLED_NEEDS_RESTART) {
             showRestartBanner(activity);
             return;
         }
-        if (currentState == State.READY_TO_INSTALL && latestRelease != null) {
-            if (!latestRelease.tag.equals(dismissedBannerTag)) {
-                showReadyBanner(activity, latestRelease);
+        final WeakReference<Activity> actRef = new WeakReference<>(activity);
+        checkPendingRestartAsync(activity, restartNeeded -> {
+            Activity live = resolveForegroundActivity(actRef.get());
+            if (live == null) return;
+            if (restartNeeded) {
+                showRestartBanner(live);
+                return;
             }
-        }
-        if (!isAutoCheckEnabled()) return;
-        long now = SystemClock.elapsedRealtime();
-        if (now - lastAutoCheckMs >= RESUME_DEBOUNCE_MS) {
-            lastAutoCheckMs = now;
-            checkAndPreDownload(activity, false);
-        }
+            if (currentState == State.READY_TO_INSTALL && latestRelease != null) {
+                if (!latestRelease.tag.equals(dismissedBannerTag)) {
+                    showReadyBanner(live, latestRelease);
+                }
+            }
+            if (!isAutoCheckEnabled()) return;
+            long now = SystemClock.elapsedRealtime();
+            if (now - lastAutoCheckMs >= RESUME_DEBOUNCE_MS) {
+                lastAutoCheckMs = now;
+                checkAndPreDownload(live, false);
+            }
+        });
     }
 
     public static void onTeleVipNextOpened(Activity activity) {
         if (activity == null) return;
         init(activity);
-        if (checkPendingRestart(activity)) {
+        if (currentState == State.INSTALLED_NEEDS_RESTART) {
             showRestartBanner(activity);
             UpdateBanner.bringToFrontIfShown(activity);
             return;
         }
-        if (currentState == State.READY_TO_INSTALL && latestRelease != null) {
-            dismissedBannerTag = null;
-            showReadyBanner(activity, latestRelease);
-            UpdateBanner.bringToFrontIfShown(activity);
-        }
-        if (!isAutoCheckEnabled()) return;
-        long now = SystemClock.elapsedRealtime();
-        if (now - lastAutoCheckMs >= TELEVIPNEXT_OPEN_DEBOUNCE_MS) {
-            lastAutoCheckMs = now;
-            checkAndPreDownload(activity, false);
-        }
+        final WeakReference<Activity> actRef = new WeakReference<>(activity);
+        checkPendingRestartAsync(activity, restartNeeded -> {
+            Activity live = resolveForegroundActivity(actRef.get());
+            if (live == null) return;
+            if (restartNeeded) {
+                showRestartBanner(live);
+                UpdateBanner.bringToFrontIfShown(live);
+                return;
+            }
+            if (currentState == State.READY_TO_INSTALL && latestRelease != null) {
+                dismissedBannerTag = null;
+                showReadyBanner(live, latestRelease);
+                UpdateBanner.bringToFrontIfShown(live);
+            }
+            if (!isAutoCheckEnabled()) return;
+            long now = SystemClock.elapsedRealtime();
+            if (now - lastAutoCheckMs >= TELEVIPNEXT_OPEN_DEBOUNCE_MS) {
+                lastAutoCheckMs = now;
+                checkAndPreDownload(live, false);
+            }
+        });
     }
 
     public static void onCheckRowClicked(Context context) {
         Activity act = AndroidHelpers.resolveActivityOrCurrent(context);
         if (act == null) return;
 
-        if (checkPendingRestart(act) || currentState == State.INSTALLED_NEEDS_RESTART) {
+        if (currentState == State.INSTALLED_NEEDS_RESTART) {
             RestartTrampolineActivity.restartHost(act);
             return;
         }
-        if (currentState == State.READY_TO_INSTALL && latestRelease != null) {
-            showReleaseDialog(act, latestRelease);
-            return;
-        }
-        checkManually(act);
+        final WeakReference<Activity> actRef = new WeakReference<>(act);
+        checkPendingRestartAsync(act, restartNeeded -> {
+            Activity live = resolveForegroundActivity(actRef.get());
+            if (live == null) return;
+            if (restartNeeded || currentState == State.INSTALLED_NEEDS_RESTART) {
+                RestartTrampolineActivity.restartHost(live);
+                return;
+            }
+            if (currentState == State.READY_TO_INSTALL && latestRelease != null) {
+                showReleaseDialog(live, latestRelease);
+                return;
+            }
+            checkManually(live);
+        });
     }
 
     public static void checkManually(Activity activity) {
         if (activity == null) return;
-        if (checkPendingRestart(activity) || currentState == State.INSTALLED_NEEDS_RESTART) {
+        if (currentState == State.INSTALLED_NEEDS_RESTART) {
             showRestartBanner(activity);
             RestartTrampolineActivity.restartHost(activity);
             return;
         }
-        if (checkRunning) {
+        if (CHECK_RUNNING.get()) {
             String msg = currentState == State.DOWNLOADING
                     ? Translator.get(Keys.UpdateDownloading)
                     : Translator.get(Keys.UpdateChecking);
             Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show();
             return;
         }
-        lastAutoCheckMs = SystemClock.elapsedRealtime();
-        checkAndPreDownload(activity, true);
+        final WeakReference<Activity> actRef = new WeakReference<>(activity);
+        checkPendingRestartAsync(activity, restartNeeded -> {
+            Activity live = resolveForegroundActivity(actRef.get());
+            if (live == null) return;
+            if (restartNeeded || currentState == State.INSTALLED_NEEDS_RESTART) {
+                showRestartBanner(live);
+                RestartTrampolineActivity.restartHost(live);
+                return;
+            }
+            if (CHECK_RUNNING.get()) {
+                String msg = currentState == State.DOWNLOADING
+                        ? Translator.get(Keys.UpdateDownloading)
+                        : Translator.get(Keys.UpdateChecking);
+                Toast.makeText(live, msg, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            lastAutoCheckMs = SystemClock.elapsedRealtime();
+            checkAndPreDownload(live, true);
+        });
     }
 
     public static void launchInstall(Activity activity) {
@@ -445,11 +489,9 @@ public final class UpdateManager {
     }
 
     private static void checkAndPreDownload(Activity activity, boolean manual) {
-        if (checkRunning) return;
         Context appCtx = resolveAppContext(activity);
         if (appCtx == null) return;
-
-        checkRunning = true;
+        if (!CHECK_RUNNING.compareAndSet(false, true)) return;
         final WeakReference<Activity> actRef = new WeakReference<>(activity);
         if (currentState != State.READY_TO_INSTALL) {
             updateState(State.CHECKING, latestRelease);
@@ -457,6 +499,13 @@ public final class UpdateManager {
 
         EXECUTOR.execute(() -> {
             try {
+                if (checkPendingRestart(appCtx)) {
+                    MainThread.post(() -> {
+                        Activity fg = resolveForegroundActivity(actRef.get());
+                        if (fg != null) showRestartBanner(fg);
+                    });
+                    return;
+                }
                 ReleaseInfo release = fetchLatestRelease();
                 if (release == null) {
                     if (currentState != State.READY_TO_INSTALL) {
@@ -543,10 +592,11 @@ public final class UpdateManager {
                     updateState(State.READY_TO_INSTALL, release);
                 }
 
+                final boolean pendingRestart = checkPendingRestart(appCtx);
                 MainThread.post(() -> {
                     Activity fg = resolveForegroundActivity(actRef.get());
                     if (fg == null) return;
-                    if (checkPendingRestart(fg)) {
+                    if (pendingRestart) {
                         showRestartBanner(fg);
                         return;
                     }
@@ -573,7 +623,7 @@ public final class UpdateManager {
                     });
                 }
             } finally {
-                checkRunning = false;
+                CHECK_RUNNING.set(false);
             }
         });
     }
@@ -612,17 +662,19 @@ public final class UpdateManager {
                 }
                 return null;
             }
-            if (code == 200 && resp.body() != null) {
+            if (code == 200) {
+                if (resp.body() == null) return null;
                 String raw = resp.body().string();
                 ReleaseInfo parsed = parseReleaseJson(raw);
                 if (parsed != null) {
                     saveReleaseCache(resp.header("ETag"), raw);
-                    return parsed;
                 }
+                return parsed;
             }
             if (code == 403 || code == 429) {
                 return fetchLatestViaHeadRedirect();
             }
+            return null;
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -885,12 +937,14 @@ public final class UpdateManager {
     }
 
     private static synchronized void ensureProviderResolved(Context appCtx) {
-        if (providerProbed) return;
-        providerProbed = true;
+        if (providerProbed || appCtx == null) return;
         try {
             PackageInfo pi = appCtx.getPackageManager().getPackageInfo(
                     appCtx.getPackageName(), PackageManager.GET_PROVIDERS);
-            if (pi == null || pi.providers == null) return;
+            if (pi == null || pi.providers == null) {
+                providerProbed = true;
+                return;
+            }
 
             List<File> candidateRoots = new ArrayList<>();
             if (appCtx.getCacheDir() != null) candidateRoots.add(appCtx.getCacheDir());
@@ -899,7 +953,8 @@ public final class UpdateManager {
             if (appCtx.getExternalFilesDir(null) != null) candidateRoots.add(appCtx.getExternalFilesDir(null));
 
             for (ProviderInfo provider : pi.providers) {
-                if (provider == null || !provider.grantUriPermissions || TextUtils.isEmpty(provider.authority)) {
+                if (provider == null || !provider.enabled || !provider.grantUriPermissions
+                        || TextUtils.isEmpty(provider.authority)) {
                     continue;
                 }
                 for (File root : candidateRoots) {
@@ -910,11 +965,13 @@ public final class UpdateManager {
                         if (uri != null) {
                             cachedProviderAuthority = provider.authority;
                             cachedUpdateDir = updateDir;
+                            providerProbed = true;
                             return;
                         }
                     } catch (Throwable ignored) {}
                 }
             }
+            providerProbed = true;
         } catch (Throwable t) {
             Logger.e(t);
         }
@@ -924,6 +981,22 @@ public final class UpdateManager {
         if (cachedUpdateDir != null) return cachedUpdateDir;
         File cache = appCtx.getCacheDir();
         return new File(cache != null ? cache : appCtx.getFilesDir(), "televipnext_updates");
+    }
+
+    private static void checkPendingRestartAsync(Context context, java.util.function.Consumer<Boolean> callback) {
+        if (currentState == State.INSTALLED_NEEDS_RESTART) {
+            if (callback != null) callback.accept(true);
+            return;
+        }
+        final Context appCtx = context != null && context.getApplicationContext() != null
+                ? context.getApplicationContext()
+                : context;
+        EXECUTOR.execute(() -> {
+            boolean result = checkPendingRestart(appCtx);
+            if (callback != null) {
+                MainThread.post(() -> callback.accept(result));
+            }
+        });
     }
 
     private static boolean checkPendingRestart(Context context) {

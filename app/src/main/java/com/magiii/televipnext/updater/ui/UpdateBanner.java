@@ -41,6 +41,7 @@ public final class UpdateBanner {
 
     private static final String BANNER_TAG = "televipnext_update_banner";
     private static final WeakHashMap<View, String> BANNER_KEYS = new WeakHashMap<>();
+    private static final WeakHashMap<View, Boolean> DISMISSING_BANNERS = new WeakHashMap<>();
 
     private UpdateBanner() {}
 
@@ -60,11 +61,14 @@ public final class UpdateBanner {
             String bannerKey = (isRestartMode ? "R:" : "U:") + title + "|" + subtitle + "|" + actionLabel;
             View existing = root.findViewWithTag(BANNER_TAG);
             if (existing != null) {
-                if (bannerKey.equals(BANNER_KEYS.get(existing)) && existing.getAlpha() > 0.5f) {
+                if (bannerKey.equals(BANNER_KEYS.get(existing))
+                        && !Boolean.TRUE.equals(DISMISSING_BANNERS.get(existing))) {
                     existing.bringToFront();
                     return;
                 }
+                existing.animate().withEndAction(null).cancel();
                 BANNER_KEYS.remove(existing);
+                DISMISSING_BANNERS.remove(existing);
                 root.removeView(existing);
             }
 
@@ -283,6 +287,7 @@ public final class UpdateBanner {
     private static void animateDismiss(View banner, ViewGroup root, Runnable onDismiss) {
         if (banner == null || banner.getParent() != root) return;
         BANNER_KEYS.remove(banner);
+        DISMISSING_BANNERS.put(banner, Boolean.TRUE);
         banner.animate().withEndAction(null).cancel();
         banner.animate()
                 .translationY(-AndroidHelpers.dp(banner.getContext(), 90))
@@ -290,6 +295,7 @@ public final class UpdateBanner {
                 .setDuration(170)
                 .setInterpolator(new AccelerateInterpolator(1.5f))
                 .withEndAction(() -> {
+                    DISMISSING_BANNERS.remove(banner);
                     if (banner.getParent() == root) {
                         root.removeView(banner);
                     }

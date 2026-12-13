@@ -19,7 +19,7 @@ import android.view.View;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 
-import com.magiii.televipnext.design.custom.CustomThemeCodec;
+import com.magiii.televipnext.design.custom.CustomMediaCache;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
 
 import java.lang.ref.WeakReference;
@@ -332,6 +332,8 @@ public final class AtmosphereArtwork {
         return new Drawable() {
             private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
             private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private int alpha = 255;
+            private ColorFilter colorFilter;
 
             {
                 fill.setStyle(Paint.Style.FILL);
@@ -343,13 +345,17 @@ public final class AtmosphereArtwork {
             @Override
             public void draw(Canvas canvas) {
                 Rect b = getBounds();
-                if (b.isEmpty()) return;
+                if (b.isEmpty() || alpha <= 0) return;
                 float s = Math.min(b.width(), b.height()) / 24f;
+                int layer = (alpha < 255)
+                        ? canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, alpha)
+                        : -1;
                 canvas.save();
                 canvas.translate(b.left + (b.width() - 24f * s) * 0.5f, b.top + (b.height() - 24f * s) * 0.5f);
                 canvas.scale(s, s);
                 if (pack == null || pack.isNone()) {
                     stroke.setColor(fallbackTint);
+                    stroke.setAlpha(alpha);
                     stroke.setStrokeWidth(1.8f);
                     canvas.drawCircle(12f, 12f, 7.5f, stroke);
                     canvas.drawLine(6.8f, 17.2f, 17.2f, 6.8f, stroke);
@@ -357,10 +363,23 @@ public final class AtmosphereArtwork {
                     drawEmblemAccessory(canvas, pack.emblemHatStyle, 12f, 15.5f, 1.35f);
                 }
                 canvas.restore();
+                if (layer >= 0) {
+                    canvas.restoreToCount(layer);
+                }
             }
 
-            @Override public void setAlpha(int alpha) { fill.setAlpha(alpha); stroke.setAlpha(alpha); }
-            @Override public void setColorFilter(ColorFilter cf) { fill.setColorFilter(cf); stroke.setColorFilter(cf); }
+            @Override public void setAlpha(int alpha) {
+                this.alpha = Math.max(0, Math.min(255, alpha));
+                fill.setAlpha(this.alpha);
+                stroke.setAlpha(this.alpha);
+                invalidateSelf();
+            }
+            @Override public void setColorFilter(ColorFilter cf) {
+                this.colorFilter = cf;
+                fill.setColorFilter(cf);
+                stroke.setColorFilter(cf);
+                invalidateSelf();
+            }
             @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
         };
     }
@@ -380,6 +399,8 @@ public final class AtmosphereArtwork {
                 Color.rgb(96, 165, 250),  // Winter Sky
                 Color.rgb(251, 191, 36),  // Soft Amber
         };
+        private static final int[] KOREA_AUTUMN_COLORS = {0xFFDC2626, 0xFFEA580C, 0xFFF59E0B, 0xFFD97706};
+        private static final int[] FIREWORK_COLORS = {0xFFFDE047, 0xFF38BDF8, 0xFFF472B6, 0xFFA78BFA, 0xFF34D399, 0xFFFB923C};
 
         private final float density;
         private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -395,6 +416,7 @@ public final class AtmosphereArtwork {
         private boolean light = false;
         private boolean attached = false;
         private boolean windowVisible = true;
+        private long startUptimeMs = -1L;
         private String decodedBannerKey = "";
         private Bitmap decodedBanner;
 
@@ -418,24 +440,25 @@ public final class AtmosphereArtwork {
             this.light = light;
             if (this.pack.headerMotif == AtmospherePack.HeaderMotif.CUSTOM_BANNER
                     && !this.pack.customBannerBase64.isEmpty()) {
-                if (!this.pack.customBannerBase64.equals(decodedBannerKey)) {
-                    decodedBannerKey = this.pack.customBannerBase64;
-                    setDecodedBanner(CustomThemeCodec.decodeBase64Bitmap(decodedBannerKey));
+                final String targetKey = this.pack.customBannerBase64;
+                if (!targetKey.equals(decodedBannerKey) || decodedBanner == null || decodedBanner.isRecycled()) {
+                    decodedBannerKey = targetKey;
+                    decodedBanner = CustomMediaCache.getCached(targetKey);
+                    if (decodedBanner == null) {
+                        CustomMediaCache.decodeAsync(targetKey, bmp -> {
+                            if (targetKey.equals(decodedBannerKey)) {
+                                decodedBanner = bmp;
+                                invalidate();
+                            }
+                        });
+                    }
                 }
             } else {
                 decodedBannerKey = "";
-                setDecodedBanner(null);
+                decodedBanner = null;
             }
             setVisibility(this.pack.headerMotif != AtmospherePack.HeaderMotif.NONE ? VISIBLE : GONE);
             invalidate();
-        }
-
-        private void setDecodedBanner(Bitmap next) {
-            Bitmap prev = decodedBanner;
-            decodedBanner = next;
-            if (prev != null && prev != next && !prev.isRecycled()) {
-                prev.recycle();
-            }
         }
 
         @Override
@@ -447,6 +470,9 @@ public final class AtmosphereArtwork {
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
             attached = true;
+            if (startUptimeMs < 0L) {
+                startUptimeMs = SystemClock.uptimeMillis();
+            }
             if (pack.headerMotif != AtmospherePack.HeaderMotif.NONE) {
                 postInvalidateOnAnimation();
             }
@@ -484,7 +510,11 @@ public final class AtmosphereArtwork {
             if (w <= 0 || h <= 0) return;
 
             boolean animate = attached && windowVisible && !AtmosphereEngine.isReducedMotion(getContext());
-            float tSec = animate ? (SystemClock.uptimeMillis() * 0.001f) : 0.5f;
+            long now = SystemClock.uptimeMillis();
+            if (startUptimeMs < 0L || now < startUptimeMs) {
+                startUptimeMs = now;
+            }
+            float tSec = animate ? ((now - startUptimeMs) * 0.001f) : 0.5f;
 
             switch (pack.headerMotif) {
                 case CUSTOM_BANNER:
@@ -820,13 +850,12 @@ public final class AtmosphereArtwork {
             wirePath.quadTo(w * 0.5f, y + 7f * density, w, y);
             canvas.drawPath(wirePath, strokePaint);
 
-            int[] cols = {0xFFDC2626, 0xFFEA580C, 0xFFF59E0B, 0xFFD97706};
             for (int i = 0; i < 9; i++) {
                 float u = (i + 0.5f) / 9f;
                 float x = u * w;
                 float wy = y + 4f * 3.5f * density * u * (1f - u);
                 float sway = (float) Math.sin(tSec * 1.6f + i * 0.8f) * 1.8f * density;
-                int c = cols[i % cols.length];
+                int c = KOREA_AUTUMN_COLORS[i % KOREA_AUTUMN_COLORS.length];
                 canvas.save();
                 canvas.translate(x + sway, wy + 5.2f * density);
                 canvas.rotate((i % 2 == 0 ? -16f : 16f) + sway * 1.6f);
@@ -893,12 +922,11 @@ public final class AtmosphereArtwork {
 
         private void drawFireworksHeader(Canvas canvas, int w, int h, float tSec) {
             float cy = Math.min(h * 0.46f, 14.5f * density);
-            int[] cols = {0xFFFDE047, 0xFF38BDF8, 0xFFF472B6, 0xFFA78BFA, 0xFF34D399, 0xFFFB923C};
             for (int i = 0; i < 6; i++) {
                 float cx = ((i + 0.5f) / 6f) * w;
                 float burst = 0.55f + 0.45f * (float) Math.sin(tSec * 2.4f + i * 1.35f);
                 float r = (5.8f + 5.6f * burst) * density;
-                int c = cols[i % cols.length];
+                int c = FIREWORK_COLORS[i % FIREWORK_COLORS.length];
                 glowPaint.setColor(ContrastGuard.withAlpha(c, Math.round(45 * burst)));
                 canvas.drawCircle(cx, cy, r * 1.15f, glowPaint);
                 strokePaint.setColor(ContrastGuard.withAlpha(c, Math.round(230 * burst)));

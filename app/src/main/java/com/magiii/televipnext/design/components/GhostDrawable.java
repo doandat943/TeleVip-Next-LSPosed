@@ -63,13 +63,15 @@ public class GhostDrawable extends Drawable {
 
     @Override
     public void draw(Canvas canvas) {
-        float scaleX = getBounds().width() / 24f;
-        float scaleY = getBounds().height() / 24f;
+        android.graphics.Rect b = getBounds();
+        if (b.width() <= 0 || b.height() <= 0) return;
+        float scaleX = b.width() / 24f;
+        float scaleY = b.height() / 24f;
 
         canvas.save();
-
+        canvas.translate(b.left, b.top);
         if (getLayoutDirection() == LAYOUT_DIRECTION_RTL) {
-            canvas.translate(getBounds().width(), 0);
+            canvas.translate(b.width(), 0);
             canvas.scale(-scaleX, scaleY);
         } else {
             canvas.scale(scaleX, scaleY);
@@ -103,17 +105,19 @@ public class GhostDrawable extends Drawable {
     @Override
     public void setAlpha(int alpha) {
         paint.setAlpha(alpha);
+        eyePaint.setAlpha(alpha);
         invalidateSelf();
     }
 
     @Override
     public void setColorFilter(ColorFilter colorFilter) {
         paint.setColorFilter(colorFilter);
+        eyePaint.setColorFilter(colorFilter);
         invalidateSelf();
     }
 
     @Override
     public int getOpacity() {
-        return paint.getAlpha() == 255 ? PixelFormat.OPAQUE : PixelFormat.TRANSLUCENT;
+        return PixelFormat.TRANSLUCENT;
     }
 }

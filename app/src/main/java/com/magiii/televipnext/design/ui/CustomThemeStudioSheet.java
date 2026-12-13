@@ -28,6 +28,7 @@ import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.AtmospherePacks;
 import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
 import com.magiii.televipnext.design.atmosphere.ParticleShape;
+import com.magiii.televipnext.design.custom.CustomMediaCache;
 import com.magiii.televipnext.design.custom.CustomThemeCodec;
 import com.magiii.televipnext.design.custom.CustomThemeSpec;
 import com.magiii.televipnext.design.custom.DesignConfig;
@@ -75,35 +76,16 @@ public final class CustomThemeStudioSheet {
             0xFF9333EA, 0xFF10B981, 0xFFEF4444, 0xFFF59E0B
     };
 
-    private static final class BadgeBitmapCache {
-        private String lastBase64;
-        private Bitmap cachedBitmap;
-
-        Bitmap get(String base64) {
-            if (TextUtils.isEmpty(base64)) {
-                lastBase64 = null;
-                cachedBitmap = null;
-                return null;
-            }
-            if (base64.equals(lastBase64) && cachedBitmap != null && !cachedBitmap.isRecycled()) {
-                return cachedBitmap;
-            }
-            cachedBitmap = CustomThemeCodec.decodeBase64Bitmap(base64);
-            lastBase64 = base64;
-            return cachedBitmap;
-        }
-    }
-
     private CustomThemeStudioSheet() {}
 
     public static void show(final Activity activity, final Runnable onDesignApplied) {
-        if (activity == null || activity.isFinishing()) return;
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         try {
             final boolean light = Theme.isLight();
             final UiDesign.Palette[] paletteHolder = {UiDesign.Palette.of(light)};
             final boolean rtl = Translator.isRtl();
             final Typeface mediumTf = AndroidHelpers.mediumTypeface();
-            final BadgeBitmapCache badgeCache = new BadgeBitmapCache();
+            final java.util.concurrent.atomic.AtomicBoolean dismissed = new java.util.concurrent.atomic.AtomicBoolean(false);
 
             DesignConfig.State initialCfg = DesignConfig.getStateCopy();
             final CustomThemeSpec[] draftHolder = new CustomThemeSpec[1];
@@ -146,11 +128,23 @@ public final class CustomThemeStudioSheet {
             final FrameLayout saveBtnWrap = new FrameLayout(activity);
             content.addView(saveBtnWrap, UiSheetComponents.topMarginLp(activity, 12));
 
+            final LinearLayout[] previewCardHolder = new LinearLayout[1];
             final Runnable[] rebuildAll = new Runnable[1];
             final Runnable[] rethemeAndRebuild = new Runnable[1];
 
             final Runnable refreshPreview = () -> renderPreview(
-                    activity, previewFrame, draftHolder[0], light, rtl, mediumTf, badgeCache);
+                    activity, previewFrame, draftHolder[0], light, rtl, mediumTf, previewCardHolder);
+
+            final Runnable updatePreviewCornerInPlace = () -> {
+                LinearLayout cardView = previewCardHolder[0];
+                if (cardView == null) {
+                    refreshPreview.run();
+                    return;
+                }
+                float d = activity.getResources().getDisplayMetrics().density;
+                ColorTokens t = resolveDraftTokens(draftHolder[0], light);
+                cardView.setBackground(MaterialRenderer.createCardDrawable(t, d));
+            };
 
             final Runnable buildIoAndSave = () -> {
                 UiDesign.Palette curP = paletteHolder[0];
@@ -187,9 +181,14 @@ public final class CustomThemeStudioSheet {
                     String json = CustomThemeCodec.exportToJson(spec, true);
                     AndroidHelpers.copyToClipboard(activity, spec.name, json);
                     String fileName = CustomThemeCodec.buildExportFileName(spec);
-                    String savedPath = SettingsBackupManager.writeJsonToDownloads(activity, fileName, json);
-                    String target = savedPath != null ? savedPath : fileName;
-                    showSheetToast.accept(String.format(Translator.get(Keys.DesignCustomExported), target));
+                    ModuleStorage.getStorage().post(() -> {
+                        String savedPath = SettingsBackupManager.writeJsonToDownloads(activity, fileName, json);
+                        String target = savedPath != null ? savedPath : fileName;
+                        MainThread.post(() -> {
+                            if (dismissed.get() || activity.isFinishing() || activity.isDestroyed()) return;
+                            showSheetToast.accept(String.format(Translator.get(Keys.DesignCustomExported), target));
+                        });
+                    });
                 });
 
                 exportAtThemeBtn.setOnClickListener(v -> {
@@ -203,11 +202,16 @@ public final class CustomThemeStudioSheet {
                     String fileName = baseFile.endsWith(CustomThemeCodec.FILE_EXTENSION)
                             ? baseFile.substring(0, baseFile.length() - CustomThemeCodec.FILE_EXTENSION.length()) + suffix
                             : baseFile + suffix;
-                    String savedPath = SettingsBackupManager.writeTextToDownloads(
-                            activity, fileName, atTheme, "application/octet-stream");
                     AndroidHelpers.copyToClipboard(activity, spec.name, atTheme);
-                    String target = savedPath != null ? savedPath : fileName;
-                    showSheetToast.accept(String.format(Translator.get(Keys.DesignCustomExportedAtTheme), target));
+                    ModuleStorage.getStorage().post(() -> {
+                        String savedPath = SettingsBackupManager.writeTextToDownloads(
+                                activity, fileName, atTheme, "application/octet-stream");
+                        String target = savedPath != null ? savedPath : fileName;
+                        MainThread.post(() -> {
+                            if (dismissed.get() || activity.isFinishing() || activity.isDestroyed()) return;
+                            showSheetToast.accept(String.format(Translator.get(Keys.DesignCustomExportedAtTheme), target));
+                        });
+                    });
                 });
 
                 importBtn.setOnClickListener(v -> {
@@ -223,16 +227,22 @@ public final class CustomThemeStudioSheet {
                                     Translator.get(Keys.DesignCustomImportSuccess), draftHolder[0].name));
                             return;
                         }
+                        if (parsed.unsupportedVersion) {
+                            showSheetToast.accept(Translator.get(Keys.SettingsBackupUnsupportedVersion));
+                            return;
+                        }
                     }
                     UiFilePicker.openDocument(activity, "*/*", null, uri -> {
-                        if (uri == null) return;
+                        if (uri == null || dismissed.get()) return;
                         ModuleStorage.getStorage().post(() -> {
                             String raw = readTextFromUri(activity, uri, CustomThemeCodec.MAX_JSON_BYTES);
                             CustomThemeCodec.ParseResult parsed = CustomThemeCodec.parseFromJson(raw);
                             MainThread.post(() -> {
-                                if (activity.isFinishing()) return;
+                                if (dismissed.get() || activity.isFinishing() || activity.isDestroyed()) return;
                                 if (!parsed.valid || parsed.theme == null) {
-                                    showSheetToast.accept(Translator.get(Keys.DesignCustomImportInvalid));
+                                    showSheetToast.accept(parsed.unsupportedVersion
+                                            ? Translator.get(Keys.SettingsBackupUnsupportedVersion)
+                                            : Translator.get(Keys.DesignCustomImportInvalid));
                                     return;
                                 }
                                 draftHolder[0] = parsed.theme.copy();
@@ -270,7 +280,7 @@ public final class CustomThemeStudioSheet {
                 rebuildLibraryCard(activity, libraryCard, curP, mediumTf, rtl, draftHolder,
                         rebuildAll[0], rethemeAndRebuild[0], onDesignApplied);
                 rebuildEditorCard(activity, editorCard, curP, light, mediumTf, rtl,
-                        draftHolder, refreshPreview, rebuildAll[0], showSheetToast);
+                        draftHolder, updatePreviewCornerInPlace, rebuildAll[0], showSheetToast);
                 buildIoAndSave.run();
             };
 
@@ -281,6 +291,10 @@ public final class CustomThemeStudioSheet {
                 rebuildAll[0].run();
             };
 
+            sheet.dialog.setOnDismissListener(d -> {
+                dismissed.set(true);
+                UiFilePicker.clearPendingCallback();
+            });
             rebuildAll[0].run();
             sheet.present(light);
         } catch (Throwable t) {
@@ -313,7 +327,7 @@ public final class CustomThemeStudioSheet {
             boolean light,
             boolean rtl,
             Typeface mediumTf,
-            BadgeBitmapCache badgeCache) {
+            LinearLayout[] previewCardHolder) {
         host.removeAllViews();
         float d = ctx.getResources().getDisplayMetrics().density;
 
@@ -361,12 +375,22 @@ public final class CustomThemeStudioSheet {
         mockCard.setBackground(MaterialRenderer.createCardDrawable(t, d));
 
         ImageView emblem = new ImageView(ctx);
-        Bitmap customBadge = spec.hasBadgeImage() ? badgeCache.get(spec.badgeImageWebpBase64) : null;
+        final String badgeKey = spec.hasBadgeImage() ? spec.badgeImageWebpBase64 : "";
+        Bitmap customBadge = !badgeKey.isEmpty() ? CustomMediaCache.getCached(badgeKey) : null;
         if (customBadge != null) {
             emblem.setImageBitmap(customBadge);
             emblem.setScaleType(ImageView.ScaleType.CENTER_CROP);
         } else {
             emblem.setImageDrawable(AtmosphereArtwork.createPackIconDrawable(pack, t.accentBlue));
+            if (!badgeKey.isEmpty()) {
+                emblem.setTag(badgeKey);
+                CustomMediaCache.decodeAsync(badgeKey, decoded -> {
+                    if (badgeKey.equals(emblem.getTag()) && decoded != null && !decoded.isRecycled()) {
+                        emblem.setImageBitmap(decoded);
+                        emblem.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    }
+                });
+            }
         }
         LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(AndroidHelpers.dp(ctx, 34), AndroidHelpers.dp(ctx, 34));
         eLp.setMarginEnd(AndroidHelpers.dp(ctx, 12));
@@ -411,6 +435,7 @@ public final class CustomThemeStudioSheet {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
         cardLp.setMargins(AndroidHelpers.dp(ctx, 14), AndroidHelpers.dp(ctx, 32), AndroidHelpers.dp(ctx, 14), AndroidHelpers.dp(ctx, 14));
         canvasBox.addView(mockCard, cardLp);
+        previewCardHolder[0] = mockCard;
 
         host.addView(canvasBox, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -632,7 +657,11 @@ public final class CustomThemeStudioSheet {
         cornerSlider.setOnValueChangeListener((v, fromUser, finished) -> {
             cVal.setText(v + "%");
             spec.cornerScale = v / 100f;
-            refreshPreview.run();
+            if (finished) {
+                rebuildAll.run();
+            } else {
+                refreshPreview.run();
+            }
         });
         cornerBox.addView(cornerSlider, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, AndroidHelpers.dp(activity, 42)));
@@ -837,14 +866,35 @@ public final class CustomThemeStudioSheet {
             if (uri == null) return;
             ModuleStorage.getStorage().post(() -> {
                 String encoded = "";
-                try (InputStream is = activity.getContentResolver().openInputStream(uri)) {
-                    if (is != null) {
-                        Bitmap bmp = BitmapFactory.decodeStream(is);
-                        if (bmp != null) {
-                            try {
-                                encoded = CustomThemeCodec.encodeBitmapToWebpBase64(bmp, maxW, maxH);
-                            } finally {
-                                if (!bmp.isRecycled()) bmp.recycle();
+                try {
+                    BitmapFactory.Options bounds = new BitmapFactory.Options();
+                    bounds.inJustDecodeBounds = true;
+                    try (InputStream boundsIn = activity.getContentResolver().openInputStream(uri)) {
+                        if (boundsIn != null) {
+                            BitmapFactory.decodeStream(boundsIn, null, bounds);
+                        }
+                    }
+                    int sampleSize = 1;
+                    int targetW = Math.max(1, maxW * 2);
+                    int targetH = Math.max(1, maxH * 2);
+                    if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+                        int halfW = bounds.outWidth / 2;
+                        int halfH = bounds.outHeight / 2;
+                        while ((halfW / sampleSize) >= targetW && (halfH / sampleSize) >= targetH) {
+                            sampleSize *= 2;
+                        }
+                    }
+                    BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+                    decodeOpts.inSampleSize = sampleSize;
+                    try (InputStream decodeIn = activity.getContentResolver().openInputStream(uri)) {
+                        if (decodeIn != null) {
+                            Bitmap bmp = BitmapFactory.decodeStream(decodeIn, null, decodeOpts);
+                            if (bmp != null) {
+                                try {
+                                    encoded = CustomThemeCodec.encodeBitmapToWebpBase64(bmp, maxW, maxH);
+                                } finally {
+                                    if (!bmp.isRecycled()) bmp.recycle();
+                                }
                             }
                         }
                     }
@@ -853,7 +903,7 @@ public final class CustomThemeStudioSheet {
                 }
                 final String result = encoded;
                 MainThread.post(() -> {
-                    if (activity.isFinishing()) return;
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
                     if (result.isEmpty()) {
                         showSheetToast.accept(Translator.get(Keys.DesignCustomImageFailed));
                     } else {

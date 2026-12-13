@@ -35,8 +35,11 @@ import com.magiii.televipnext.core.i18n.Translator;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.core.utils.MainThread;
 /**
  * Standalone module launcher &amp; Safe Mode recovery dashboard.
  * Allows opening TeleVip Next settings directly inside any installed Telegram client or
@@ -44,8 +47,16 @@ import com.magiii.televipnext.core.utils.AndroidHelpers;
  */
 public class TeleVipLauncherActivity extends Activity {
 
+    private final ExecutorService clientQueryExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "TeleVipNext-LauncherQuery");
+        t.setDaemon(true);
+        return t;
+    });
+
     private LinearLayout clientsContainer;
     private Switch iconToggleSwitch;
+    private AlertDialog hideIconDialog;
+    private int refreshGeneration = 0;
     private boolean darkTheme;
     private boolean rtl;
 
@@ -113,7 +124,7 @@ public class TeleVipLauncherActivity extends Activity {
             int right = 0;
             int bottom = 0;
             if (Build.VERSION.SDK_INT >= 30) {
-                Insets sys = insets.getInsets(WindowInsets.Type.systemBars());
+                Insets sys = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 left = sys.left;
                 top = sys.top;
                 right = sys.right;
@@ -138,6 +149,21 @@ public class TeleVipLauncherActivity extends Activity {
         super.onResume();
         refreshClientList();
         syncLauncherSwitchState();
+    }
+
+    @Override
+    protected void onDestroy() {
+        refreshGeneration++;
+        if (hideIconDialog != null) {
+            try {
+                if (hideIconDialog.isShowing()) {
+                    hideIconDialog.dismiss();
+                }
+            } catch (Throwable ignored) {}
+            hideIconDialog = null;
+        }
+        clientQueryExecutor.shutdownNow();
+        super.onDestroy();
     }
 
     private void resolveThemeColors() {
@@ -182,6 +208,14 @@ public class TeleVipLauncherActivity extends Activity {
                             | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
                     controller.setSystemBarsAppearance(darkTheme ? 0 : mask, mask);
                 }
+            } catch (Throwable ignored) {}
+        } else if (getWindow().peekDecorView() != null) {
+            try {
+                View decor = getWindow().getDecorView();
+                int flags = decor.getSystemUiVisibility();
+                int lightMask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                        | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                decor.setSystemUiVisibility(darkTheme ? (flags & ~lightMask) : (flags | lightMask));
             } catch (Throwable ignored) {}
         }
     }
@@ -245,23 +279,47 @@ public class TeleVipLauncherActivity extends Activity {
         return card;
     }
 
+    private static final class ClientRowData {
+        final TeleVipLauncherContract.ClientEntry entry;
+        final Drawable icon;
+
+        ClientRowData(TeleVipLauncherContract.ClientEntry entry, Drawable icon) {
+            this.entry = entry;
+            this.icon = icon;
+        }
+    }
+
     private void refreshClientList() {
         if (clientsContainer == null) return;
-        clientsContainer.removeAllViews();
-
-        List<TeleVipLauncherContract.ClientEntry> installed = queryInstalledClients();
-        if (installed.isEmpty()) {
-            clientsContainer.addView(buildEmptyClientsCard());
-            return;
-        }
-
-        PackageManager pm = getPackageManager();
-        for (int i = 0; i < installed.size(); i++) {
-            TeleVipLauncherContract.ClientEntry entry = installed.get(i);
-            View card = buildClientCard(entry, pm);
-            LinearLayout.LayoutParams lp = marginLp(0, 0, 0, i == installed.size() - 1 ? 0 : dp(12));
-            clientsContainer.addView(card, lp);
-        }
+        final int gen = ++refreshGeneration;
+        clientQueryExecutor.execute(() -> {
+            List<TeleVipLauncherContract.ClientEntry> installed = queryInstalledClients();
+            PackageManager pm = getPackageManager();
+            List<ClientRowData> rows = new ArrayList<>(installed.size());
+            for (TeleVipLauncherContract.ClientEntry entry : installed) {
+                Drawable icon = null;
+                try {
+                    icon = pm.getApplicationIcon(entry.packageName);
+                } catch (Throwable ignored) {}
+                rows.add(new ClientRowData(entry, icon));
+            }
+            MainThread.post(() -> {
+                if (isFinishing() || isDestroyed() || gen != refreshGeneration || clientsContainer == null) {
+                    return;
+                }
+                clientsContainer.removeAllViews();
+                if (rows.isEmpty()) {
+                    clientsContainer.addView(buildEmptyClientsCard());
+                    return;
+                }
+                for (int i = 0; i < rows.size(); i++) {
+                    ClientRowData rowData = rows.get(i);
+                    View card = buildClientCard(rowData.entry, rowData.icon);
+                    LinearLayout.LayoutParams lp = marginLp(0, 0, 0, i == rows.size() - 1 ? 0 : dp(12));
+                    clientsContainer.addView(card, lp);
+                }
+            });
+        });
     }
 
     private List<TeleVipLauncherContract.ClientEntry> queryInstalledClients() {
@@ -285,7 +343,7 @@ public class TeleVipLauncherActivity extends Activity {
         return TeleVipLauncherContract.sortClients(found);
     }
 
-    private View buildClientCard(TeleVipLauncherContract.ClientEntry entry, PackageManager pm) {
+    private View buildClientCard(TeleVipLauncherContract.ClientEntry entry, Drawable appIconDrawable) {
         LinearLayout card = createCard(dp(16));
 
         LinearLayout topRow = new LinearLayout(this);
@@ -293,10 +351,9 @@ public class TeleVipLauncherActivity extends Activity {
         topRow.setGravity(Gravity.CENTER_VERTICAL);
 
         ImageView appIcon = new ImageView(this);
-        try {
-            Drawable d = pm.getApplicationIcon(entry.packageName);
-            appIcon.setImageDrawable(d);
-        } catch (Throwable ignored) {}
+        if (appIconDrawable != null) {
+            appIcon.setImageDrawable(appIconDrawable);
+        }
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(42), dp(42));
         iconLp.setMarginEnd(dp(12));
         topRow.addView(appIcon, iconLp);
@@ -428,11 +485,17 @@ public class TeleVipLauncherActivity extends Activity {
                 int dialogTheme = darkTheme
                         ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                         : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
-                new AlertDialog.Builder(this, dialogTheme)
+                if (hideIconDialog != null) {
+                    try {
+                        if (hideIconDialog.isShowing()) hideIconDialog.dismiss();
+                    } catch (Throwable ignored) {}
+                }
+                hideIconDialog = new AlertDialog.Builder(this, dialogTheme)
                         .setTitle(Translator.get(Keys.LauncherHideIconConfirmTitle))
                         .setMessage(Translator.get(Keys.LauncherHideIconConfirmMsg))
                         .setPositiveButton(android.R.string.ok, (d, which) -> setLauncherIconEnabled(false))
                         .setNegativeButton(android.R.string.cancel, null)
+                        .setOnDismissListener(d -> hideIconDialog = null)
                         .show();
             } else {
                 setLauncherIconEnabled(true);

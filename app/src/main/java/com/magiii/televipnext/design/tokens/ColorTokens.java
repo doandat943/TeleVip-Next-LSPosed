@@ -21,8 +21,6 @@ public final class ColorTokens {
     public final int glowPrimary;
     public final int glowSecondary;
     public final int glowTertiary;
-    public final int headerScrimTop;
-    public final int headerScrimMid;
 
     // Cards & dialogs
     public final int cardFillTop;
@@ -40,15 +38,9 @@ public final class ColorTokens {
     public final int pillFillBottom;
     public final int pillBorderTop;
     public final int pillBorderBottom;
-    public final int pillSelectedFill;
-    public final int pillSelectedBorder;
 
-    public final int tabTrackFill;
-    public final int tabTrackBorder;
     public final int tabThumbTop;
-    public final int tabThumbBottom;
     public final int tabThumbBorderTop;
-    public final int tabThumbBorderBottom;
 
     // Typography & accents
     public final int textPrimary;
@@ -73,7 +65,6 @@ public final class ColorTokens {
     public final int divider;
     public final int ripple;
     public final int switchTrackOff;
-    public final int switchTrackOffBorder;
     public final int switchTrackOnStart;
     public final int switchTrackOnEnd;
     public final int switchThumb;
@@ -88,8 +79,6 @@ public final class ColorTokens {
             int glowPrimary,
             int glowSecondary,
             int glowTertiary,
-            int headerScrimTop,
-            int headerScrimMid,
             int cardFillTop,
             int cardFillBottom,
             int cardBorderTop,
@@ -102,14 +91,8 @@ public final class ColorTokens {
             int pillFillBottom,
             int pillBorderTop,
             int pillBorderBottom,
-            int pillSelectedFill,
-            int pillSelectedBorder,
-            int tabTrackFill,
-            int tabTrackBorder,
             int tabThumbTop,
-            int tabThumbBottom,
             int tabThumbBorderTop,
-            int tabThumbBorderBottom,
             int textPrimary,
             int textSecondary,
             int textTertiary,
@@ -128,7 +111,6 @@ public final class ColorTokens {
             int divider,
             int ripple,
             int switchTrackOff,
-            int switchTrackOffBorder,
             int switchTrackOnStart,
             int switchTrackOnEnd,
             int switchThumb) {
@@ -141,8 +123,6 @@ public final class ColorTokens {
         this.glowPrimary = glowPrimary;
         this.glowSecondary = glowSecondary;
         this.glowTertiary = glowTertiary;
-        this.headerScrimTop = headerScrimTop;
-        this.headerScrimMid = headerScrimMid;
         this.cardFillTop = cardFillTop;
         this.cardFillBottom = cardFillBottom;
         this.cardBorderTop = cardBorderTop;
@@ -155,14 +135,8 @@ public final class ColorTokens {
         this.pillFillBottom = pillFillBottom;
         this.pillBorderTop = pillBorderTop;
         this.pillBorderBottom = pillBorderBottom;
-        this.pillSelectedFill = pillSelectedFill;
-        this.pillSelectedBorder = pillSelectedBorder;
-        this.tabTrackFill = tabTrackFill;
-        this.tabTrackBorder = tabTrackBorder;
         this.tabThumbTop = tabThumbTop;
-        this.tabThumbBottom = tabThumbBottom;
         this.tabThumbBorderTop = tabThumbBorderTop;
-        this.tabThumbBorderBottom = tabThumbBorderBottom;
         this.textPrimary = textPrimary;
         this.textSecondary = textSecondary;
         this.textTertiary = textTertiary;
@@ -181,7 +155,6 @@ public final class ColorTokens {
         this.divider = divider;
         this.ripple = ripple;
         this.switchTrackOff = switchTrackOff;
-        this.switchTrackOffBorder = switchTrackOffBorder;
         this.switchTrackOnStart = switchTrackOnStart;
         this.switchTrackOnEnd = switchTrackOnEnd;
         this.switchThumb = switchThumb;

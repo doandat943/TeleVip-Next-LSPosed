@@ -56,6 +56,7 @@ public final class ParticleOverlayView extends View {
     private boolean attached = false;
     private boolean windowVisible = true;
     private long lastFrameMs = 0L;
+    private long startUptimeMs = -1L;
 
     public ParticleOverlayView(Context context) {
         super(context);
@@ -108,6 +109,9 @@ public final class ParticleOverlayView extends View {
         super.onAttachedToWindow();
         attached = true;
         lastFrameMs = 0L;
+        if (startUptimeMs < 0L) {
+            startUptimeMs = SystemClock.uptimeMillis();
+        }
         if (requestedCount > 0) {
             postInvalidateOnAnimation();
         }
@@ -197,6 +201,9 @@ public final class ParticleOverlayView extends View {
 
         boolean animate = attached && windowVisible && !AtmosphereEngine.isReducedMotion(getContext());
         long now = SystemClock.uptimeMillis();
+        if (startUptimeMs < 0L || now < startUptimeMs) {
+            startUptimeMs = now;
+        }
         float dt = 0f;
         if (animate) {
             if (lastFrameMs > 0L) {
@@ -211,7 +218,7 @@ public final class ParticleOverlayView extends View {
             palette = fallbackPalette;
         }
 
-        float tSec = now * 0.001f;
+        float tSec = (now - startUptimeMs) * 0.001f;
         ParticleShape shape = pack.particleShape;
         float margin = 16f * density;
 

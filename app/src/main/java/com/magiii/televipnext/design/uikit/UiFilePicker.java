@@ -33,6 +33,8 @@ public final class UiFilePicker {
 
     private static final Set<Method> HOOKED_ACTIVITY_RESULT_METHODS =
             Collections.synchronizedSet(new HashSet<>());
+    private static final Set<Method> HOOKED_ACTIVITY_DESTROY_METHODS =
+            Collections.synchronizedSet(new HashSet<>());
     private static volatile Callback pendingCallback;
     private static volatile WeakReference<Activity> pendingActivityRef;
 
@@ -47,8 +49,9 @@ public final class UiFilePicker {
             String primaryMime,
             String[] extraMimeTypes,
             Callback callback) {
-        if (activity == null || activity.isFinishing() || callback == null) return;
+        if (activity == null || activity.isFinishing() || activity.isDestroyed() || callback == null) return;
         ensureActivityResultHook(activity);
+        ensureActivityDestroyHook(activity);
         pendingActivityRef = new WeakReference<>(activity);
         pendingCallback = callback;
 
@@ -123,6 +126,22 @@ public final class UiFilePicker {
                 Intent data = (param.args[2] instanceof Intent) ? (Intent) param.args[2] : null;
                 if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
                     cb.onFilePicked(data.getData());
+                }
+            }
+        });
+    }
+
+    private static void ensureActivityDestroyHook(Activity activity) {
+        Method target = ReflectHelper.findMethodInHierarchy(activity.getClass(), "onDestroy", false);
+        if (target == null || !HOOKED_ACTIVITY_DESTROY_METHODS.add(target)) return;
+        HMethod.hookMethod(target, new BaseMethodHook() {
+            @Override
+            protected void afterMethod(MethodHookParam param) {
+                WeakReference<Activity> ref = pendingActivityRef;
+                Activity origin = ref != null ? ref.get() : null;
+                if (origin == null || origin == param.thisObject || origin.isFinishing() || origin.isDestroyed()) {
+                    pendingCallback = null;
+                    pendingActivityRef = null;
                 }
             }
         });

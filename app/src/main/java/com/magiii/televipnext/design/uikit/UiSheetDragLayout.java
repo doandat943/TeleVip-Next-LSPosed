@@ -18,7 +18,8 @@ import com.magiii.televipnext.core.utils.AndroidHelpers;
 final class UiSheetDragLayout extends LinearLayout {
 
     private final UiBottomSheet owner;
-    private final int maxSheetHeight;
+    private final float maxHeightRatio;
+    private final int maxHeightDp;
     private final int touchSlop;
     private final int edgeZonePx;
     private final float density;
@@ -38,18 +39,25 @@ final class UiSheetDragLayout extends LinearLayout {
     private float edgeAnchorRawX;
     private VelocityTracker velocityTracker;
 
-    UiSheetDragLayout(Context context, UiBottomSheet owner, int maxSheetHeight) {
+    UiSheetDragLayout(Context context, UiBottomSheet owner, float maxHeightRatio, int maxHeightDp) {
         super(context);
         this.owner = owner;
-        this.maxSheetHeight = maxSheetHeight;
+        this.maxHeightRatio = maxHeightRatio;
+        this.maxHeightDp = maxHeightDp;
         this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         this.edgeZonePx = AndroidHelpers.dp(context, 28);
         this.density = context.getResources().getDisplayMetrics().density;
     }
 
+    int computeMaxSheetHeight() {
+        int screenH = getResources().getDisplayMetrics().heightPixels;
+        return Math.min((int) (screenH * maxHeightRatio), Math.round(maxHeightDp * density));
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int apronPx = owner.getApronPx();
+        int maxSheetHeight = computeMaxSheetHeight();
         int mode = MeasureSpec.getMode(heightMeasureSpec);
         int size = MeasureSpec.getSize(heightMeasureSpec);
         int availVisible = (mode == MeasureSpec.UNSPECIFIED)

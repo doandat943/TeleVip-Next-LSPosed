@@ -60,17 +60,11 @@ public final class UiDesign {
         public final float cardRadiusDp;
         public final float dialogRadiusDp;
         public final float sheetTopRadiusDp;
-        public final float pillRadiusDp;
         public final boolean usesFloatingChrome;
         public final boolean usesInsideSectionHeaders;
         public final boolean usesSolidBadges;
 
         public final int baseBg;
-        public final int glowTopLeft;
-        public final int glowMidRight;
-        public final int glowBottomLeft;
-        public final int scrimTop;
-        public final int scrimMid;
 
         public final int cardFillTop;
         public final int cardFillBottom;
@@ -89,8 +83,6 @@ public final class UiDesign {
         public final int textPrimary;
         public final int textSecondary;
         public final int textMuted;
-        public final int textDisabled;
-        public final int textDisabledSub;
         public final int accentBlue;
         public final int accentSoft;
         public final int nativeChipBg;
@@ -130,14 +122,8 @@ public final class UiDesign {
             this.cardRadiusDp = t.spec.cardRadiusDp;
             this.dialogRadiusDp = t.spec.dialogRadiusDp;
             this.sheetTopRadiusDp = t.spec.dialogRadiusDp;
-            this.pillRadiusDp = t.spec.pillRadiusDp;
 
             this.baseBg = t.baseBg;
-            this.glowTopLeft = t.glowPrimary;
-            this.glowMidRight = t.glowSecondary;
-            this.glowBottomLeft = t.glowTertiary;
-            this.scrimTop = t.headerScrimTop;
-            this.scrimMid = t.headerScrimMid;
 
             this.cardFillTop = t.cardFillTop;
             this.cardFillBottom = t.cardFillBottom;
@@ -156,8 +142,6 @@ public final class UiDesign {
             this.textPrimary = t.textPrimary;
             this.textSecondary = t.textSecondary;
             this.textMuted = t.textTertiary;
-            this.textDisabled = ContrastGuard.withAlpha(t.textPrimary, light ? 112 : 122);
-            this.textDisabledSub = ContrastGuard.withAlpha(t.textSecondary, light ? 116 : 128);
             this.accentBlue = t.accentBlue;
             this.accentSoft = ContrastGuard.withAlpha(t.accentBlue, light ? 28 : 42);
 
@@ -198,13 +182,6 @@ public final class UiDesign {
     }
 
     public static Drawable createAuroraBackground(Palette p) {
-        return createAuroraBackground(p, true);
-    }
-
-    public static Drawable createAuroraBackground(Palette p, boolean allowAtmosphere) {
-        if (!allowAtmosphere && p.tokens.atmosphere != null && p.tokens.atmosphere.isActive()) {
-            return new ColorDrawable(p.baseBg);
-        }
         return MaterialRenderer.createBackdropDrawable(p.tokens);
     }
 
@@ -220,7 +197,7 @@ public final class UiDesign {
 
     public static Drawable createDialogDrawable(Palette p, float radiusPx) {
         return createSurfaceDrawable(
-                p, p.dialogFillTop, p.dialogFillBottom, p.cardBorderTop, p.cardBorderBottom,
+                p, p.dialogFillTop, p.dialogFillBottom, p.tokens.dialogBorderTop, p.tokens.dialogBorderBottom,
                 radiusPx, 0.048f, 0.04f);
     }
 
@@ -265,13 +242,14 @@ public final class UiDesign {
         return d;
     }
 
-    public static Drawable createFloatingToastDrawable(Palette p, float radiusPx) {
-        return MaterialRenderer.createFloatingToastDrawable(p.tokens, radiusPx, 2.5f);
+    public static Drawable createFloatingToastDrawable(Context ctx, Palette p, float radiusPx) {
+        float density = ctx != null ? ctx.getResources().getDisplayMetrics().density : 2.5f;
+        return MaterialRenderer.createFloatingToastDrawable(p.tokens, radiusPx, density);
     }
 
     /**
      * Returns a WCAG-compliant text color for floating toast overlays styled with
-     * {@link #createFloatingToastDrawable(Palette, float)}.
+     * {@link #createFloatingToastDrawable(Context, Palette, float)}.
      */
     public static int floatingToastTextColor(Palette p) {
         if (p == null || p.tokens == null) {

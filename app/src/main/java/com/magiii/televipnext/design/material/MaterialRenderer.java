@@ -175,6 +175,8 @@ public final class MaterialRenderer {
         private final ColorTokens t;
         private final AtmospherePack pack;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private LinearGradient cachedShader;
+        private int lastW = -1;
         private int lastH = -1;
 
         CleanAtmosphereBackdropDrawable(ColorTokens t, AtmospherePack pack) {
@@ -191,16 +193,18 @@ public final class MaterialRenderer {
             paint.setShader(null);
             paint.setColor(t.baseBg);
             canvas.drawRect(b, paint);
-            if (h != lastH) {
+            if (w != lastW || h != lastH || cachedShader == null) {
+                lastW = w;
                 lastH = h;
                 int wash = t.light ? pack.backdropWashLight : pack.backdropWashDark;
                 int mid = ContrastGuard.withAlpha(t.light ? pack.secondaryLight : pack.secondaryDark, t.light ? 10 : 14);
-                paint.setShader(new LinearGradient(
+                cachedShader = new LinearGradient(
                         0f, b.top, 0f, b.top + h * 0.42f,
                         new int[]{wash, mid, Color.TRANSPARENT},
                         new float[]{0f, 0.48f, 1f},
-                        Shader.TileMode.CLAMP));
+                        Shader.TileMode.CLAMP);
             }
+            paint.setShader(cachedShader);
             canvas.drawRect(b, paint);
         }
 
@@ -214,6 +218,9 @@ public final class MaterialRenderer {
         private final ColorTokens t;
         private final AtmospherePack pack;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private LinearGradient cachedShader;
+        private int lastW = -1;
+        private int lastH = -1;
 
         TonalAtmosphereBackdropDrawable(ColorTokens t, AtmospherePack pack) {
             this.t = t;
@@ -234,10 +241,15 @@ public final class MaterialRenderer {
                     ? (t.light ? pack.backdropWashLight : pack.backdropWashDark)
                     : t.glowPrimary;
             if (Color.alpha(topTint) > 0) {
-                paint.setShader(new LinearGradient(
-                        0f, b.top, w * 0.35f, b.top + h * 0.55f,
-                        new int[]{topTint, Color.TRANSPARENT},
-                        null, Shader.TileMode.CLAMP));
+                if (w != lastW || h != lastH || cachedShader == null) {
+                    lastW = w;
+                    lastH = h;
+                    cachedShader = new LinearGradient(
+                            0f, b.top, w * 0.35f, b.top + h * 0.55f,
+                            new int[]{topTint, Color.TRANSPARENT},
+                            null, Shader.TileMode.CLAMP);
+                }
+                paint.setShader(cachedShader);
                 canvas.drawRect(b, paint);
             }
         }

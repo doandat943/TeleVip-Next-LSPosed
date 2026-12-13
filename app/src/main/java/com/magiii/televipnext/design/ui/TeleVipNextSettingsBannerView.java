@@ -25,7 +25,7 @@ import com.magiii.televipnext.design.atmosphere.AtmosphereArtwork;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
 import com.magiii.televipnext.design.atmosphere.ParticleOverlayView;
-import com.magiii.televipnext.design.custom.CustomThemeCodec;
+import com.magiii.televipnext.design.custom.CustomMediaCache;
 import com.magiii.televipnext.design.custom.DesignConfig;
 import com.magiii.televipnext.design.components.GhostDrawable;
 import com.magiii.televipnext.design.tokens.ContrastGuard;
@@ -35,11 +35,6 @@ import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.telegram.virtuals.messenger.LocaleController;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import com.magiii.televipnext.core.utils.AndroidHelpers;
 import com.magiii.televipnext.design.components.UiVectorIcons;
@@ -56,19 +51,6 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
 
     public static final int BANNER_HEIGHT_DP = 58;
     private static final float CARD_RADIUS_DP = 16f;
-    private static final int MAX_CACHED_BADGES = 4;
-
-    private static final Map<String, Bitmap> BADGE_BITMAP_CACHE = new LinkedHashMap<String, Bitmap>(8, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Bitmap> eldest) {
-            return size() > MAX_CACHED_BADGES;
-        }
-    };
-    private static final ExecutorService BADGE_DECODE_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "TeleVipNext-BannerBadge");
-        t.setDaemon(true);
-        return t;
-    });
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Typeface mediumTf = AndroidHelpers.mediumTypeface();
@@ -318,7 +300,7 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
 
         final String customBase64 = (pack != null && pack.isActive() && pack.customBadgeBase64 != null)
                 ? pack.customBadgeBase64 : "";
-        Bitmap cachedBadge = !customBase64.isEmpty() ? getCachedBadgeBitmap(customBase64) : null;
+        Bitmap cachedBadge = !customBase64.isEmpty() ? CustomMediaCache.getCached(customBase64) : null;
         if (cachedBadge != null) {
             ImageView customIv = new ImageView(ctx);
             customIv.setImageBitmap(cachedBadge);
@@ -331,43 +313,19 @@ public final class TeleVipNextSettingsBannerView extends FrameLayout {
             badge.addView(ghostIv, new LayoutParams(dp(22), dp(22), Gravity.CENTER));
             if (!customBase64.isEmpty()) {
                 final int gen = badgeDecodeGeneration;
-                BADGE_DECODE_EXECUTOR.execute(() -> {
-                    Bitmap decoded = CustomThemeCodec.decodeBase64Bitmap(customBase64);
+                CustomMediaCache.decodeAsync(customBase64, decoded -> {
+                    if (gen != badgeDecodeGeneration || badge.getParent() == null) return;
                     if (decoded == null || decoded.isRecycled()) return;
-                    putCachedBadgeBitmap(customBase64, decoded);
-                    mainHandler.post(() -> {
-                        if (gen != badgeDecodeGeneration || badge.getParent() == null) return;
-                        if (decoded.isRecycled()) return;
-                        badge.removeAllViews();
-                        ImageView customIv = new ImageView(ctx);
-                        customIv.setImageBitmap(decoded);
-                        customIv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                        badge.addView(customIv, new LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                    });
+                    badge.removeAllViews();
+                    ImageView customIv = new ImageView(ctx);
+                    customIv.setImageBitmap(decoded);
+                    customIv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    badge.addView(customIv, new LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 });
             }
         }
         return badge;
-    }
-
-    private static Bitmap getCachedBadgeBitmap(String base64) {
-        synchronized (BADGE_BITMAP_CACHE) {
-            Bitmap bmp = BADGE_BITMAP_CACHE.get(base64);
-            if (bmp != null && !bmp.isRecycled()) {
-                return bmp;
-            }
-            if (bmp != null) {
-                BADGE_BITMAP_CACHE.remove(base64);
-            }
-            return null;
-        }
-    }
-
-    private static void putCachedBadgeBitmap(String base64, Bitmap bmp) {
-        synchronized (BADGE_BITMAP_CACHE) {
-            BADGE_BITMAP_CACHE.put(base64, bmp);
-        }
     }
 
     private int dp(float v) {

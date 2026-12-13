@@ -1,11 +1,13 @@
 package com.magiii.televipnext.ui;
 
 import android.app.Activity;
-import android.app.ActivityOptions;
 import android.app.Dialog;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
@@ -107,6 +109,8 @@ public class UpdateInstallerActivity extends Activity {
     private boolean sessionFallbackUsed = false;
     private volatile int activeSessionId = -1;
     private final String sessionCallbackNonce = UUID.randomUUID().toString();
+    private BroadcastReceiver sessionStatusReceiver;
+    private boolean sessionReceiverRegistered = false;
     private String expectedSha256;
     private String msgSignMismatch;
     private String msgAllowUnknown;
@@ -120,11 +124,10 @@ public class UpdateInstallerActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         overridePendingTransition(0, 0);
+        registerSessionStatusReceiver();
         initMessagesFromIntent(getIntent());
 
         Intent incoming = getIntent();
-        boolean isSessionCallback = incoming != null
-                && ACTION_INSTALL_SESSION_STATUS.equals(incoming.getAction());
         if (savedInstanceState != null) {
             String savedPath = savedInstanceState.getString(STATE_PENDING_APK_PATH);
             if (savedPath != null && !savedPath.isEmpty()) {
@@ -136,20 +139,12 @@ public class UpdateInstallerActivity extends Activity {
             boolean hasFreshInput = incoming != null
                     && (incoming.getData() != null
                     || trimToNull(incoming.getStringExtra(EXTRA_DOWNLOAD_URL)) != null);
-            if (isSessionCallback) {
-                if (persisted != null) {
-                    pendingApkFile = persisted;
-                }
-            } else if (persisted != null && !hasFreshInput) {
+            if (persisted != null && !hasFreshInput) {
                 pendingApkFile = persisted;
                 waitingUnknownSourcesPerm = true;
             }
         }
 
-        if (isSessionCallback) {
-            handleSessionStatusIntent(incoming);
-            return;
-        }
         if (waitingUnknownSourcesPerm && pendingApkFile != null && pendingApkFile.isFile()) {
             restoredPendingUnknownPerm = true;
             return;
@@ -198,10 +193,6 @@ public class UpdateInstallerActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (intent != null && ACTION_INSTALL_SESSION_STATUS.equals(intent.getAction())) {
-            handleSessionStatusIntent(intent);
-            return;
-        }
         if (!processing && !waitingUnknownSourcesPerm) {
             abandonActiveSessionQuietly();
             installLaunched = false;
@@ -212,6 +203,7 @@ public class UpdateInstallerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        unregisterSessionStatusReceiver();
         dismissProgressDialog();
         if (!waitingUnknownSourcesPerm && !installLaunched) {
             abandonActiveSessionQuietly();
@@ -540,18 +532,12 @@ public class UpdateInstallerActivity extends Activity {
                     session.fsync(out);
                 }
 
-                Intent statusIntent = new Intent(this, UpdateInstallerActivity.class);
-                statusIntent.setAction(ACTION_INSTALL_SESSION_STATUS);
+                Intent statusIntent = new Intent(ACTION_INSTALL_SESSION_STATUS);
+                statusIntent.setPackage(getPackageName());
                 statusIntent.putExtra(EXTRA_SESSION_NONCE, sessionCallbackNonce);
                 int piFlags = PendingIntent.FLAG_UPDATE_CURRENT
                         | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0);
-                PendingIntent sender = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-                        ? PendingIntent.getActivity(this, sessionId, statusIntent, piFlags,
-                                ActivityOptions.makeBasic()
-                                        .setPendingIntentBackgroundActivityStartMode(
-                                                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
-                                        .toBundle())
-                        : PendingIntent.getActivity(this, sessionId, statusIntent, piFlags);
+                PendingIntent sender = PendingIntent.getBroadcast(this, sessionId, statusIntent, piFlags);
                 session.commit(sender.getIntentSender());
                 session.close();
                 session = null;
@@ -567,6 +553,32 @@ public class UpdateInstallerActivity extends Activity {
         });
     }
 
+    private void registerSessionStatusReceiver() {
+        if (sessionReceiverRegistered) return;
+        sessionStatusReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                handleSessionStatusIntent(intent);
+            }
+        };
+        IntentFilter filter = new IntentFilter(ACTION_INSTALL_SESSION_STATUS);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(sessionStatusReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(sessionStatusReceiver, filter);
+        }
+        sessionReceiverRegistered = true;
+    }
+
+    private void unregisterSessionStatusReceiver() {
+        if (!sessionReceiverRegistered) return;
+        sessionReceiverRegistered = false;
+        try {
+            unregisterReceiver(sessionStatusReceiver);
+        } catch (Throwable ignored) {}
+        sessionStatusReceiver = null;
+    }
+
     private void handleSessionStatusIntent(Intent intent) {
         if (intent == null || !ACTION_INSTALL_SESSION_STATUS.equals(intent.getAction())) {
             return;
@@ -575,7 +587,6 @@ public class UpdateInstallerActivity extends Activity {
         if (activeSessionId < 0
                 || receivedSession != activeSessionId
                 || !sessionCallbackNonce.equals(intent.getStringExtra(EXTRA_SESSION_NONCE))) {
-            finishSilently();
             return;
         }
         int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);

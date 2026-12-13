@@ -139,6 +139,7 @@ public final class UiChatPickerPage {
 
     private ChatType activeFilter = null;
     private TelegramChannelClient.Handle activeResolve;
+    private Runnable debouncedSearchRender;
     private boolean closed;
 
     private UiChatPickerPage(
@@ -237,10 +238,22 @@ public final class UiChatPickerPage {
         searchEt.setTextAlignment(View.TEXT_ALIGNMENT_GRAVITY);
         searchEt.setMinimumHeight(AndroidHelpers.dp(activity, 40));
         searchEt.setPadding(AndroidHelpers.dp(activity, 12), AndroidHelpers.dp(activity, 8), AndroidHelpers.dp(activity, 6), AndroidHelpers.dp(activity, 8));
+        this.debouncedSearchRender = () -> {
+            if (!closed) {
+                renderList();
+            }
+        };
         searchEt.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            @Override public void afterTextChanged(Editable s) { renderList(); }
+            @Override public void afterTextChanged(Editable s) {
+                searchEt.removeCallbacks(debouncedSearchRender);
+                if (s == null || s.length() == 0) {
+                    renderList();
+                } else {
+                    searchEt.postDelayed(debouncedSearchRender, 130L);
+                }
+            }
         });
 
         clearBtn = new TextView(activity);
@@ -558,20 +571,28 @@ public final class UiChatPickerPage {
         checkView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
         checkView.setTypeface(mediumTf);
 
+        final GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        checkView.setBackground(circle);
+        final Boolean[] lastChecked = new Boolean[1];
+        final int strokeWidthPx = AndroidHelpers.dp(activity, 1.5f);
+
         final Runnable syncCheck = () -> {
             boolean checked = adapter.isSelected(info.dialogId);
-            GradientDrawable circle = new GradientDrawable();
-            circle.setShape(GradientDrawable.OVAL);
+            if (lastChecked[0] != null && lastChecked[0] == checked) {
+                return;
+            }
+            lastChecked[0] = checked;
             if (checked) {
                 circle.setColor(p.accentBlue);
+                circle.setStroke(0, Color.TRANSPARENT);
                 checkView.setText("\u2713");
                 checkView.setTextColor(p.tokens.onAccentText);
             } else {
                 circle.setColor(Color.TRANSPARENT);
-                circle.setStroke(AndroidHelpers.dp(activity, 1.5f), p.textMuted);
+                circle.setStroke(strokeWidthPx, p.textMuted);
                 checkView.setText("");
             }
-            checkView.setBackground(circle);
         };
         visibleRowCheckSyncs.add(syncCheck);
         syncCheck.run();
@@ -601,6 +622,9 @@ public final class UiChatPickerPage {
 
     private void cleanup() {
         closed = true;
+        if (searchEt != null && debouncedSearchRender != null) {
+            searchEt.removeCallbacks(debouncedSearchRender);
+        }
         AndroidHelpers.hideKeyboard(activity, searchEt);
         if (activeResolve != null) {
             activeResolve.cancel();

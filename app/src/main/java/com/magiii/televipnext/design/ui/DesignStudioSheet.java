@@ -112,6 +112,7 @@ public final class DesignStudioSheet {
             DesignAtmosphereTabBuilder.populateAtmosphereTab(activity, tabs.pages[TAB_ATMOSPHERE],
                     initialPalette, mediumTf, rtl, onDesignChanged, notifyAndRebind);
 
+            sheet.dialog.setOnDismissListener(d -> UiFilePicker.clearPendingCallback());
             sheet.present(initialPalette.light);
         } catch (Throwable t) {
             Logger.e(t);

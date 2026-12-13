@@ -47,7 +47,7 @@ public final class ReleaseNotesTranslator {
 
     private static ExecutorService createExecutor() {
         ThreadPoolExecutor pool = new ThreadPoolExecutor(
-                0,
+                2,
                 2,
                 30L,
                 TimeUnit.SECONDS,
