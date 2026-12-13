@@ -26,8 +26,6 @@ public final class XposedCompat {
 
         void log(int priority, String tag, String msg);
 
-        void log(int priority, String tag, String msg, Throwable tr);
-
         default String getFrameworkSummary() {
             return "Unknown";
         }
@@ -159,15 +157,6 @@ public final class XposedCompat {
             b.log(priority, tag, msg);
         } else {
             Log.println(priority, tag, msg);
-        }
-    }
-
-    public static void log(int priority, String tag, String msg, Throwable tr) {
-        Backend b = backend;
-        if (b != null) {
-            b.log(priority, tag, msg, tr);
-        } else {
-            Log.println(priority, tag, msg + '\n' + Log.getStackTraceString(tr));
         }
     }
 }

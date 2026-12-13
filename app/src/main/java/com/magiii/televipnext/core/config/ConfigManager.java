@@ -109,118 +109,118 @@ public class ConfigManager {
     private static volatile List<ConfigItem> items = Collections.emptyList();
 
     // Tab 0 — Privacy: Ghost Mode
-    public static ConfigItem hideSeenPrivateChat;
-    public static ConfigItem hideSeenGroups;
-    public static ConfigItem hideSeenChannel;
-    public static ConfigItem hideSeen;
-    public static ConfigItem hideTypingText;
-    public static ConfigItem hideTypingMedia;
-    public static ConfigItem hideTyping;
-    public static ConfigItem hideStoryView;
-    public static ConfigItem hideOnline;
-    public static ConfigItem markReadAfterSend;
-    public static ConfigItem markReadOnReaction;
-    public static ConfigItem ghostQuickToggle;
-    public static ConfigItem ghostChatIndicator;
+    public static volatile ConfigItem hideSeenPrivateChat;
+    public static volatile ConfigItem hideSeenGroups;
+    public static volatile ConfigItem hideSeenChannel;
+    public static volatile ConfigItem hideSeen;
+    public static volatile ConfigItem hideTypingText;
+    public static volatile ConfigItem hideTypingMedia;
+    public static volatile ConfigItem hideTyping;
+    public static volatile ConfigItem hideStoryView;
+    public static volatile ConfigItem hideOnline;
+    public static volatile ConfigItem markReadAfterSend;
+    public static volatile ConfigItem markReadOnReaction;
+    public static volatile ConfigItem ghostQuickToggle;
+    public static volatile ConfigItem ghostChatIndicator;
 
     // Tab 0 — Privacy: Privacy & Protection
-    public static ConfigItem privacyShield;
-    public static ConfigItem hiddenChatsVault;
-    public static ConfigItem hidePhone;
-    public static ConfigItem cleanTrackingLinks;
-    public static ConfigItem hideSponsoredAds;
-    public static ConfigItem hideProxySponsor;
-    public static ConfigItem hidePromoBanners;
-    public static ConfigItem hideRecommendations;
-    public static ConfigItem hidePremiumClutter;
-    public static ConfigItem bypassPlayStoreRestrictions;
-    public static ConfigItem disableAppLogging;
+    public static volatile ConfigItem privacyShield;
+    public static volatile ConfigItem hiddenChatsVault;
+    public static volatile ConfigItem hidePhone;
+    public static volatile ConfigItem cleanTrackingLinks;
+    public static volatile ConfigItem hideSponsoredAds;
+    public static volatile ConfigItem hideProxySponsor;
+    public static volatile ConfigItem hidePromoBanners;
+    public static volatile ConfigItem hideRecommendations;
+    public static volatile ConfigItem hidePremiumClutter;
+    public static volatile ConfigItem bypassPlayStoreRestrictions;
+    public static volatile ConfigItem disableAppLogging;
 
     // Tab 1 — Chats: Messages
-    public static ConfigItem showDeletedPrivate;
-    public static ConfigItem showDeletedGroups;
-    public static ConfigItem showDeletedChannels;
-    public static ConfigItem showDeletedMessages;
-    public static ConfigItem saveEditsHistory;
-    public static ConfigItem messageFilters;
-    public static ConfigItem filterZalgoText;
-    public static ConfigItem translatorProvider;
-    public static ConfigItem showMessageId;
-    public static ConfigItem showTimeSeconds;
-    public static ConfigItem showForwardedDate;
-    public static ConfigItem showOutgoingReadTime;
+    public static volatile ConfigItem showDeletedPrivate;
+    public static volatile ConfigItem showDeletedGroups;
+    public static volatile ConfigItem showDeletedChannels;
+    public static volatile ConfigItem showDeletedMessages;
+    public static volatile ConfigItem saveEditsHistory;
+    public static volatile ConfigItem messageFilters;
+    public static volatile ConfigItem filterZalgoText;
+    public static volatile ConfigItem translatorProvider;
+    public static volatile ConfigItem showMessageId;
+    public static volatile ConfigItem showTimeSeconds;
+    public static volatile ConfigItem showForwardedDate;
+    public static volatile ConfigItem showOutgoingReadTime;
 
     // Tab 1 — Chats: Sending & Interaction
-    public static ConfigItem autoSplitLongMessages;
-    public static ConfigItem autoForward;
-    public static ConfigItem notificationGuard;
-    public static ConfigItem chatUxPack;
-    public static ConfigItem lockMuteToggle;
-    public static ConfigItem revealSpoilers;
+    public static volatile ConfigItem autoSplitLongMessages;
+    public static volatile ConfigItem autoForward;
+    public static volatile ConfigItem notificationGuard;
+    public static volatile ConfigItem chatUxPack;
+    public static volatile ConfigItem lockMuteToggle;
+    public static volatile ConfigItem revealSpoilers;
 
     // Tab 1 — Chats: Media & Saving
-    public static ConfigItem preventMedia;
-    public static ConfigItem secretMediaSave;
-    public static ConfigItem secretMediaReportViewedKeepLocal;
-    public static ConfigItem removesContentSaving;
-    public static ConfigItem enableSavingStories;
-    public static ConfigItem enableVoiceMessageSaving;
-    public static ConfigItem playbackPack;
-    public static ConfigItem customStoragePath;
+    public static volatile ConfigItem preventMedia;
+    public static volatile ConfigItem secretMediaSave;
+    public static volatile ConfigItem secretMediaReportViewedKeepLocal;
+    public static volatile ConfigItem removesContentSaving;
+    public static volatile ConfigItem enableSavingStories;
+    public static volatile ConfigItem enableVoiceMessageSaving;
+    public static volatile ConfigItem playbackPack;
+    public static volatile ConfigItem customStoragePath;
 
     // Tab 2 — Appearance: Liquid Glass
-    public static ConfigItem liquidGlass;
+    public static volatile ConfigItem liquidGlass;
 
     // Tab 2 — Appearance: Display & Profiles
-    public static ConfigItem customAppFont;
-    public static ConfigItem showUserID;
-    public static ConfigItem profileIdAtTop;
-    public static ConfigItem disableNumberRounding;
-    public static ConfigItem customCalendar;
+    public static volatile ConfigItem customAppFont;
+    public static volatile ConfigItem showUserID;
+    public static volatile ConfigItem profileIdAtTop;
+    public static volatile ConfigItem disableNumberRounding;
+    public static volatile ConfigItem customCalendar;
 
     // Tab 2 — Appearance: Interface & Navigation
-    public static ConfigItem chatListUx;
-    public static ConfigItem hideBottomBarTabs;
-    public static ConfigItem hideStoriesChatList;
-    public static ConfigItem hideStoriesRings;
-    public static ConfigItem hideStoriesProfile;
-    public static ConfigItem disableStoriesPosting;
-    public static ConfigItem disableNextChannel;
-    public static ConfigItem disablePredictiveBack;
-    public static ConfigItem hideNewChatButton;
-    public static ConfigItem hideStoryCameraFab;
-    public static ConfigItem hidePinnedMessages;
-    public static ConfigItem alwaysShowProxy;
-    public static ConfigItem alwaysShowDownloads;
+    public static volatile ConfigItem chatListUx;
+    public static volatile ConfigItem hideBottomBarTabs;
+    public static volatile ConfigItem hideStoriesChatList;
+    public static volatile ConfigItem hideStoriesRings;
+    public static volatile ConfigItem hideStoriesProfile;
+    public static volatile ConfigItem disableStoriesPosting;
+    public static volatile ConfigItem disableNextChannel;
+    public static volatile ConfigItem disablePredictiveBack;
+    public static volatile ConfigItem hideNewChatButton;
+    public static volatile ConfigItem hideStoryCameraFab;
+    public static volatile ConfigItem hidePinnedMessages;
+    public static volatile ConfigItem alwaysShowProxy;
+    public static volatile ConfigItem alwaysShowDownloads;
 
     // Tab 3 — Tools: Connections
-    public static ConfigItem downloadSpeed;
-    public static ConfigItem uploadSpeed;
-    public static ConfigItem proxyScraper;
-    public static ConfigItem proxyPauseOnVpn;
-    public static ConfigItem showCallPeerInfo;
+    public static volatile ConfigItem downloadSpeed;
+    public static volatile ConfigItem uploadSpeed;
+    public static volatile ConfigItem proxyScraper;
+    public static volatile ConfigItem proxyPauseOnVpn;
+    public static volatile ConfigItem showCallPeerInfo;
 
     // Tab 3 — Tools: Telegram Premium
-    public static ConfigItem localPremiumStatus;
-    public static ConfigItem localPremiumServerGuard;
-    public static ConfigItem customDefaultFolder;
-    public static ConfigItem unlimitedPinnedChats;
+    public static volatile ConfigItem localPremiumStatus;
+    public static volatile ConfigItem localPremiumServerGuard;
+    public static volatile ConfigItem customDefaultFolder;
+    public static volatile ConfigItem unlimitedPinnedChats;
 
     // Tab 3 — Tools: System & Fixes
-    public static ConfigItem pauseTeleVipHooks;
+    public static volatile ConfigItem pauseTeleVipHooks;
 
     public static void setPauseTeleVipHooksEnabled(boolean enabled) {
-        if (ConfigPreferences.isInitialized()) {
+        ConfigItem item = pauseTeleVipHooks;
+        if (item != null) {
+            item.setEnable(enabled);
+        } else if (ConfigPreferences.isInitialized()) {
             ConfigPreferences.putBoolean(Keys.PauseTeleVipHooks, enabled);
         }
-        if (pauseTeleVipHooks != null) {
-            pauseTeleVipHooks.setEnable(enabled);
-        }
     }
-    public static ConfigItem hideUpdateApp;
-    public static ConfigItem suppressLanguagePopup;
-    public static ConfigItem fixStuckMentions;
-    public static ConfigItem fixTLError;
+    public static volatile ConfigItem hideUpdateApp;
+    public static volatile ConfigItem suppressLanguagePopup;
+    public static volatile ConfigItem fixStuckMentions;
+    public static volatile ConfigItem fixTLError;
 
     public static void loadAndRead() {
         ConfigPreferences.init();
@@ -321,10 +321,10 @@ public class ConfigManager {
                 ConfigPreferences.getBoolean(Keys.HideSponsoredAds), HideSponsoredAds::init));
         hideProxySponsor = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideProxySponsor, true,
                 ConfigPreferences.getBoolean(Keys.HideProxySponsor), HideProxySponsor::init));
-        hidePromoBanners = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HidePromoBanners,
-                ConfigPreferences.getBoolean(Keys.HidePromoBanners), HideSponsoredAds::init));
-        hideRecommendations = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideRecommendations,
-                ConfigPreferences.getBoolean(Keys.HideRecommendations), HideSponsoredAds::init));
+        hidePromoBanners = new ConfigItem(ConfigItem.SWITCH, Keys.HidePromoBanners,
+                ConfigPreferences.getBoolean(Keys.HidePromoBanners), HideSponsoredAds::init);
+        hideRecommendations = new ConfigItem(ConfigItem.SWITCH, Keys.HideRecommendations,
+                ConfigPreferences.getBoolean(Keys.HideRecommendations), HideSponsoredAds::init);
         hidePremiumClutter = new ConfigItem(ConfigItem.SWITCH, Keys.HidePremiumClutter,
                 ConfigPreferences.getBoolean(Keys.HidePremiumClutter), HidePremiumClutter::init);
         childrenBlockAds.add(hideSponsoredAds);
@@ -354,10 +354,10 @@ public class ConfigManager {
         saveEditsHistory = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.SaveEditsHistory, ConfigPreferences.getBoolean(Keys.SaveEditsHistory), SaveEditsHistory::init));
         built.add(saveEditsHistory);
 
-        translatorProvider = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.TranslatorProvider, TranslatorConfig.isEnabled(), TranslatorHooks::init));
+        translatorProvider = new ConfigItem(ConfigItem.TEXT, Keys.TranslatorProvider, TranslatorConfig.isEnabled(), TranslatorHooks::init);
         built.add(translatorProvider);
 
-        revealSpoilers = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.RevealSpoilers, ConfigPreferences.getBoolean(Keys.RevealSpoilers), RevealSpoilers::init));
+        revealSpoilers = new ConfigItem(ConfigItem.SWITCH, Keys.RevealSpoilers, ConfigPreferences.getBoolean(Keys.RevealSpoilers), RevealSpoilers::init);
         built.add(revealSpoilers);
 
         List<ConfigItem> childrenMetadata = new ArrayList<>();
@@ -396,7 +396,7 @@ public class ConfigManager {
 
         List<ConfigItem> childrenExtraSaving = new ArrayList<>();
         enableSavingStories = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.EnableSavingStories, ConfigPreferences.getBoolean(Keys.EnableSavingStories), EnableSavingStories::init));
-        enableVoiceMessageSaving = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.EnableVoiceMessageSaving, ConfigPreferences.getBoolean(Keys.EnableVoiceMessageSaving), VoiceToMusicHook::init));
+        enableVoiceMessageSaving = new ConfigItem(ConfigItem.SWITCH, Keys.EnableVoiceMessageSaving, ConfigPreferences.getBoolean(Keys.EnableVoiceMessageSaving), VoiceToMusicHook::init);
         childrenExtraSaving.add(enableSavingStories);
         childrenExtraSaving.add(enableVoiceMessageSaving);
         built.add(new ConfigItem(ConfigItem.EXPANDABLE_SWITCH, Keys.ExtraMediaSavingGroup, childrenExtraSaving));
@@ -404,7 +404,7 @@ public class ConfigManager {
         playbackPack = new ConfigItem(ConfigItem.TEXT, Keys.PlaybackPack, PlaybackConfig.isEnabled(), PlaybackHooks::init);
         built.add(playbackPack);
 
-        built.add(bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ShowMediaFileSize, MediaFileSizeConfig.isEnabled(), ShowMediaFileSize::init)));
+        built.add(new ConfigItem(ConfigItem.TEXT, Keys.ShowMediaFileSize, MediaFileSizeConfig.isEnabled(), ShowMediaFileSize::init));
 
         customStoragePath = new ConfigItem(ConfigItem.TEXT, Keys.CustomStoragePath, StoragePathConfig.isEnabled(), StoragePathHooks::init);
         built.add(customStoragePath);
@@ -415,12 +415,12 @@ public class ConfigManager {
         // =====================================================================
         built.add(new ConfigItem(ConfigItem.HEADER, Keys.SendingInteractionSettings));
 
-        built.add(bindNative(new ConfigItem(ConfigItem.TEXT, Keys.SayWhereCopyCameFrom, CopyAttributionConfig.isEnabled(), ForwardAsCopyHelper::init)));
+        built.add(new ConfigItem(ConfigItem.TEXT, Keys.SayWhereCopyCameFrom, CopyAttributionConfig.isEnabled(), ForwardAsCopyHelper::init));
 
         autoSplitLongMessages = new ConfigItem(ConfigItem.TEXT, Keys.AutoSplitLongMessages, AutoSplitConfig.isEnabled(), AutoSplitHooks::init);
         built.add(autoSplitLongMessages);
 
-        built.add(bindNative(new ConfigItem(ConfigItem.TEXT, Keys.ConfirmBeforeSending, ConfirmSendingConfig.isEnabled(), ConfirmSendingHooks::init)));
+        built.add(new ConfigItem(ConfigItem.TEXT, Keys.ConfirmBeforeSending, ConfirmSendingConfig.isEnabled(), ConfirmSendingHooks::init));
 
         chatUxPack = new ConfigItem(ConfigItem.TEXT, Keys.ChatUxPack, ChatUxConfig.isEnabled(), ChatUxHooks::init);
         built.add(chatUxPack);
@@ -464,7 +464,7 @@ public class ConfigManager {
         liquidGlass = null;
         if (LiquidGlass.isSupported()) {
             built.add(new ConfigItem(ConfigItem.HEADER, Keys.LiquidGlassSettings));
-            liquidGlass = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.LiquidGlass, false, LiquidGlass::init));
+            liquidGlass = new ConfigItem(ConfigItem.TEXT, Keys.LiquidGlass, false, LiquidGlass::init);
             built.add(liquidGlass);
             built.add(divider);
         }
@@ -528,7 +528,7 @@ public class ConfigManager {
         disableNumberRounding = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.DisableNumberRounding, "5.3K -> 5300", ConfigPreferences.getBoolean(Keys.DisableNumberRounding), DisableNumberRounding::init));
         built.add(disableNumberRounding);
 
-        customCalendar = bindNative(new ConfigItem(ConfigItem.TEXT, Keys.Calendar, true, true, HijriDate::init));
+        customCalendar = new ConfigItem(ConfigItem.TEXT, Keys.Calendar, true, true, HijriDate::init);
         built.add(customCalendar);
 
         customAppFont = new ConfigItem(ConfigItem.TEXT, Keys.CustomAppFont, true, CustomFontConfig.isEnabled(), CustomFont::init);
@@ -603,12 +603,12 @@ public class ConfigManager {
                 ConfigPreferences.getBoolean(Keys.LocalPremiumServerGuard), LocalPremiumServerGuard::init);
         built.add(localPremiumServerGuard);
 
-        unlimitedPinnedChats = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.UnlimitedPinnedChats,
-                ConfigPreferences.getBoolean(Keys.UnlimitedPinnedChats), LocalPinnedChats::init));
+        unlimitedPinnedChats = new ConfigItem(ConfigItem.SWITCH, Keys.UnlimitedPinnedChats,
+                ConfigPreferences.getBoolean(Keys.UnlimitedPinnedChats), LocalPinnedChats::init);
         built.add(unlimitedPinnedChats);
 
-        customDefaultFolder = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.CustomDefaultFolder,
-                ConfigPreferences.getBoolean(Keys.CustomDefaultFolder), LocalFolderOrder::init));
+        customDefaultFolder = new ConfigItem(ConfigItem.SWITCH, Keys.CustomDefaultFolder,
+                ConfigPreferences.getBoolean(Keys.CustomDefaultFolder), LocalFolderOrder::init);
         built.add(customDefaultFolder);
         built.add(divider);
 
@@ -620,7 +620,7 @@ public class ConfigManager {
         hideUpdateApp = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.HideUpdateApp, true, ConfigPreferences.getBoolean(Keys.HideUpdateApp), HideUpdateApp::init));
         fixStuckMentions = new ConfigItem(ConfigItem.SWITCH, Keys.FixStuckMentions,
                 ConfigPreferences.getBoolean(Keys.FixStuckMentions), FixStuckMentions::init);
-        fixTLError = bindNative(new ConfigItem(ConfigItem.SWITCH, Keys.FixTLError, ConfigPreferences.getBoolean(Keys.FixTLError), FixTLError::init));
+        fixTLError = new ConfigItem(ConfigItem.SWITCH, Keys.FixTLError, ConfigPreferences.getBoolean(Keys.FixTLError), FixTLError::init);
         suppressLanguagePopup = new ConfigItem(ConfigItem.SWITCH, Keys.SuppressLanguagePopup,
                 ConfigPreferences.getBoolean(Keys.SuppressLanguagePopup), SuppressLanguagePopup::init);
         pauseTeleVipHooks = new ConfigItem(ConfigItem.SWITCH, Keys.PauseTeleVipHooks, true,

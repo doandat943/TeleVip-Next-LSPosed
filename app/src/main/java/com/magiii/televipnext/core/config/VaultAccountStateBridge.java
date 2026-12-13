@@ -338,19 +338,11 @@ public final class VaultAccountStateBridge {
             }
         }
 
-        // Merge Special Contacts (tracked users + initial snapshots)
+        // Merge Special Contacts (tracked users, initial snapshots, and events in one batched write)
         if (!state.specialContactsJson.isEmpty()) {
             try {
                 SpecialContactsStore.State incoming = SpecialContactsStore.deserialize(state.specialContactsJson);
-                for (Long uid : incoming.trackedUserIds) {
-                    if (uid == null || uid <= 0L || SpecialContactsStore.isTracked(uid)) continue;
-                    SpecialContactsStore.Snapshot snap = incoming.lastSnapshots.get(uid);
-                    String name = snap != null ? snap.name : "";
-                    String username = snap != null ? snap.username : "";
-                    if (SpecialContactsStore.toggleTracked(uid, name, username)) {
-                        applied++;
-                    }
-                }
+                applied += SpecialContactsStore.mergeImportedState(incoming);
             } catch (Throwable t) {
                 Logger.e(t);
             }

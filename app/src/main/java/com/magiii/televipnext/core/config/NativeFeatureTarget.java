@@ -100,12 +100,6 @@ public final class NativeFeatureTarget {
         return b;
     }
 
-    public static NativeFeatureTarget infoOnly(String sectionHint) {
-        return new Builder(LaunchMode.INFO_ONLY, null)
-                .hint(sectionHint)
-                .build();
-    }
-
     public static final class Builder {
         private final LaunchMode launchMode;
         private final String targetClassName;

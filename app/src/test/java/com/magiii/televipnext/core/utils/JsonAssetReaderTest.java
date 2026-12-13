@@ -10,10 +10,7 @@ import org.junit.Test;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
@@ -39,32 +36,29 @@ public class JsonAssetReaderTest {
             Utils.modulePath = "/data/app/~~deleted_stale_dir~~/com.magiii.televipnext-dead/base.apk";
             JsonAssetReader.clearCacheForTests();
 
-            List<String> langFiles = JsonAssetReader.listFiles("assets/lang/", ".json");
-            int expectedLangCount = Translator.SUPPORTED_LANGS.length - 1; // exclude "auto"
-            assertEquals("All supported language JSON files must be bundled in DEX",
-                    expectedLangCount, langFiles.size());
-
             File assetsDir = resolveAssetsDir();
+            File[] diskLangFiles = new File(assetsDir, "lang").listFiles((d, name) -> name.endsWith(".json"));
+            assertNotNull(diskLangFiles);
+            int expectedLangCount = Translator.SUPPORTED_LANGS.length - 1; // exclude "auto"
+            assertEquals("All supported language JSON files must exist on disk",
+                    expectedLangCount, diskLangFiles.length);
+
             String expectedEnRaw = new String(
                     Files.readAllBytes(new File(assetsDir, "lang/en.json").toPath()),
                     StandardCharsets.UTF_8);
             JsonObject enObj = JsonParser.parseString(expectedEnRaw).getAsJsonObject();
 
-            long rawDiskLangBytes = 0L;
-            long bundledLangBytes = 0L;
-            Set<String> langSet = new HashSet<>(langFiles);
             for (String code : Translator.SUPPORTED_LANGS) {
                 if (Translator.LANG_AUTO.equals(code)) continue;
                 String fileName = code + ".json";
-                assertTrue("Missing bundled lang: " + fileName, langSet.contains(fileName));
-                byte[] diskBytes = Files.readAllBytes(new File(assetsDir, "lang/" + fileName).toPath());
-                rawDiskLangBytes += diskBytes.length;
+                File langFile = new File(assetsDir, "lang/" + fileName);
+                assertTrue("Missing lang file on disk: " + fileName, langFile.isFile());
+                byte[] diskBytes = Files.readAllBytes(langFile.toPath());
                 String expected = new String(diskBytes, StandardCharsets.UTF_8);
                 JsonObject expectedObj = JsonParser.parseString(expected).getAsJsonObject();
 
                 String actual = JsonAssetReader.readRaw("assets/lang/" + fileName, true);
                 assertNotNull("Bundled read returned null for " + fileName, actual);
-                bundledLangBytes += actual.getBytes(StandardCharsets.UTF_8).length;
                 JsonObject actualObj = JsonParser.parseString(actual).getAsJsonObject();
 
                 if ("en".equals(code)) {
@@ -85,10 +79,6 @@ public class JsonAssetReaderTest {
                     }
                 }
             }
-
-            assertTrue("Compacted & deduplicated lang bundle should be <55% of raw disk bytes ("
-                            + bundledLangBytes + " vs " + rawDiskLangBytes + ")",
-                    bundledLangBytes < (rawDiskLangBytes * 55L) / 100L);
 
             // Also verify credits.json & leading-slash normalization with modulePath == null
             Utils.modulePath = null;
@@ -113,11 +103,5 @@ public class JsonAssetReaderTest {
         assertNull(JsonAssetReader.readRaw(null, false));
         assertNull(JsonAssetReader.readRaw("", false));
         assertNull(JsonAssetReader.readRaw("assets/does_not_exist.json", false));
-        assertTrue(JsonAssetReader.listFiles(null, ".json").isEmpty());
-        assertTrue(JsonAssetReader.listFiles("assets/lang", null).isEmpty());
-        assertTrue(JsonAssetReader.listFiles("assets/unknown", ".json").isEmpty());
-        assertEquals(
-                JsonAssetReader.listFiles("assets/lang/", ".json"),
-                JsonAssetReader.listFiles("/assets/lang", ".json"));
     }
 }

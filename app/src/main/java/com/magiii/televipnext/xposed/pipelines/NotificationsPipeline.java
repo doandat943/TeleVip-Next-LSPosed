@@ -136,6 +136,7 @@ public final class NotificationsPipeline {
          */
         public int dropCompletely(Predicate<Object> predicate) {
             if (predicate == null) return 0;
+            boolean sameList = (observerMessages == notifyMessages);
             ArrayList<Object> nextNotify = filterOut(notifyMessages, predicate);
             int removedNotify = 0;
             if (nextNotify != null) {
@@ -146,9 +147,9 @@ public final class NotificationsPipeline {
                     suppressAllNotifications = true;
                 }
             }
-            ArrayList<Object> nextObs = (observerMessages == notifyMessages && nextNotify != null)
+            ArrayList<Object> nextObs = (sameList && nextNotify != null)
                     ? nextNotify
-                    : filterOut(observerMessages, predicate);
+                    : (sameList ? null : filterOut(observerMessages, predicate));
             int removedObs = 0;
             if (nextObs != null) {
                 removedObs = observerMessages.size() - nextObs.size();
@@ -294,7 +295,14 @@ public final class NotificationsPipeline {
                     continue;
                 }
                 Class<?>[] pt = m.getParameterTypes();
-                if (pt.length < 1 || !ArrayList.class.isAssignableFrom(pt[0])) continue;
+                if (m.getReturnType() != void.class
+                        || (pt.length != 4 && pt.length != 5)
+                        || !ArrayList.class.isAssignableFrom(pt[0])
+                        || pt[1] != boolean.class
+                        || pt[2] != boolean.class
+                        || pt[3] != CountDownLatch.class) {
+                    continue;
+                }
                 try {
                     HMethod.hookMethod(m, new BaseMethodHook() {
                         @Override

@@ -22,6 +22,10 @@ public class ConfigPreferences {
         sharedPreferences = HostApplicationContext.getApplicationContext().getSharedPreferences(PREFS_NAME, Activity.MODE_PRIVATE);
     }
 
+    static void setSharedPreferencesForTests(SharedPreferences sp) {
+        sharedPreferences = sp;
+    }
+
     public static boolean isInitialized() {
         return sharedPreferences != null;
     }

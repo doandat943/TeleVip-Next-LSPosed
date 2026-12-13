@@ -4,8 +4,6 @@ import com.magiii.televipnext.core.logging.Logger;
 
 import org.json.JSONObject;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -48,20 +46,6 @@ public class JsonAssetReader {
 
         if (errorLog) Logger.w("JsonAssetReader: bundled asset not found -> " + normalized);
         return null;
-    }
-
-    public static List<String> listFiles(String dirPath, String extension) {
-        List<String> result = new ArrayList<>();
-        if (dirPath == null || extension == null) return result;
-        String normalizedDir = normalize(dirPath);
-        if (!normalizedDir.endsWith("/")) normalizedDir += "/";
-
-        for (String name : BundledJsonAssets.PATHS) {
-            if (name.startsWith(normalizedDir) && name.endsWith(extension)) {
-                result.add(name.substring(name.lastIndexOf('/') + 1));
-            }
-        }
-        return result;
     }
 
     static void clearCacheForTests() {

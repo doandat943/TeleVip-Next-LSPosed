@@ -124,6 +124,56 @@ public final class SpecialContactsStore {
         return nowTracked[0];
     }
 
+    public static int mergeImportedState(State incoming) {
+        if (incoming == null
+                || (incoming.trackedUserIds.isEmpty() && incoming.events.isEmpty())) {
+            return 0;
+        }
+        final int[] addedCount = {0};
+        STORE.updateIfChanged(s -> {
+            boolean changed = false;
+            for (Long uid : incoming.trackedUserIds) {
+                if (uid == null || uid <= 0L) continue;
+                if (s.trackedUserIds.add(uid)) {
+                    addedCount[0]++;
+                    changed = true;
+                }
+                if (!s.lastSnapshots.containsKey(uid)) {
+                    Snapshot snap = incoming.lastSnapshots.get(uid);
+                    if (snap != null) {
+                        s.lastSnapshots.put(uid, snap.copy());
+                        changed = true;
+                    }
+                }
+            }
+            if (!incoming.events.isEmpty()) {
+                Set<String> seen = new LinkedHashSet<>(s.events.size() + incoming.events.size());
+                for (ChangeEvent ev : s.events) {
+                    if (ev != null) {
+                        seen.add(ev.timestampMs + "|" + ev.userId + "|" + ev.changeSummary);
+                    }
+                }
+                for (ChangeEvent ev : incoming.events) {
+                    if (ev == null || ev.changeSummary == null || ev.changeSummary.isEmpty()) continue;
+                    String k = ev.timestampMs + "|" + ev.userId + "|" + ev.changeSummary;
+                    if (seen.add(k)) {
+                        s.events.add(new ChangeEvent(ev.timestampMs, ev.userId, ev.label, ev.changeSummary));
+                        addedCount[0]++;
+                        changed = true;
+                    }
+                }
+                if (changed) {
+                    s.events.sort((a, b) -> Long.compare(b.timestampMs, a.timestampMs));
+                    while (s.events.size() > MAX_LOG_ENTRIES) {
+                        s.events.remove(s.events.size() - 1);
+                    }
+                }
+            }
+            return changed;
+        });
+        return addedCount[0];
+    }
+
     public static void clearEvents() {
         STORE.update(s -> s.events.clear());
     }

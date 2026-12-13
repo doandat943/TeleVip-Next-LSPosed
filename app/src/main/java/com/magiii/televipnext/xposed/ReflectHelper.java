@@ -130,7 +130,10 @@ public final class ReflectHelper {
             if (p instanceof Class<?>) {
                 out[i] = (Class<?>) p;
             } else if (p instanceof String) {
-                Class<?> resolved = findClassIfExists((String) p, loader);
+                Class<?> resolved = resolvePrimitiveType((String) p);
+                if (resolved == null) {
+                    resolved = findClassIfExists((String) p, loader);
+                }
                 if (resolved == null) return null;
                 out[i] = resolved;
             } else {
@@ -138,6 +141,16 @@ public final class ReflectHelper {
             }
         }
         return out;
+    }
+
+    private static Class<?> resolvePrimitiveType(String name) {
+        if ("void".equals(name)) return void.class;
+        for (Class<?> primitive : PRIMITIVE_TO_WRAPPER.keySet()) {
+            if (primitive.getName().equals(name)) {
+                return primitive;
+            }
+        }
+        return null;
     }
 
     public static Object getObjectField(Object obj, String fieldName) {

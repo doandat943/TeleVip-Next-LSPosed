@@ -31,6 +31,11 @@ public class ObfuscationManager {
         return currentClientData;
     }
 
+    public static synchronized void setCurrentForTest(ClientObfuscationData data) {
+        currentClientData = data;
+        attemptedLoad = data != null;
+    }
+
     private static ClientObfuscationData resolveCurrent(Context appContext) {
         if (currentClientData != null) return currentClientData;
         if (attemptedLoad) return null;

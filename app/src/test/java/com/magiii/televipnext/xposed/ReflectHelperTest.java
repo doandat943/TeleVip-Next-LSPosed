@@ -1,0 +1,113 @@
+package com.magiii.televipnext.xposed;
+
+import org.junit.Test;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+public class ReflectHelperTest {
+
+    private static class BaseSample {
+        @SuppressWarnings("unused")
+        private String secret = "base-secret";
+
+        @SuppressWarnings("unused")
+        private String parentMethod(int x) {
+            return "parent:" + x;
+        }
+    }
+
+    private static class ChildSample extends BaseSample {
+        public final int requiredArg;
+
+        public ChildSample(int requiredArg) {
+            this.requiredArg = requiredArg;
+        }
+
+        @SuppressWarnings("unused")
+        public static String pick(int v) {
+            return "exact-int:" + v;
+        }
+
+        @SuppressWarnings("unused")
+        public static String pick(Number v) {
+            return "number:" + v;
+        }
+
+        @SuppressWarnings("unused")
+        public static String pick(Object v) {
+            return "object:" + v;
+        }
+
+        @SuppressWarnings("unused")
+        public void throwsChecked() throws Exception {
+            throw new Exception("checked-boom");
+        }
+
+        @SuppressWarnings("unused")
+        public void throwsRuntime() {
+            throw new IllegalStateException("runtime-boom");
+        }
+    }
+
+    @Test
+    public void fieldAndHierarchyMethodLookupSupportSuperclassesAndNegativeCaching() {
+        ChildSample inst = new ChildSample(42);
+        Field f = ReflectHelper.findFieldIfExists(ChildSample.class, "secret");
+        assertNotNull(f);
+        assertEquals("base-secret", ReflectHelper.getObjectField(inst, "secret"));
+        ReflectHelper.setObjectField(inst, "secret", "updated");
+        assertEquals("updated", ReflectHelper.getObjectField(inst, "secret"));
+
+        assertNull(ReflectHelper.findFieldIfExists(ChildSample.class, "nonexistent"));
+        assertEquals("parent:7", ReflectHelper.callMethod(inst, "parentMethod", 7));
+        assertNotNull(ReflectHelper.findMethodInHierarchy(ChildSample.class, "parentMethod", int.class));
+        assertNull(ReflectHelper.findMethodInHierarchy(ChildSample.class, "parentMethod", true, int.class));
+        assertNull(ReflectHelper.findMethodExactIfExists(ChildSample.class, "parentMethod", int.class));
+        assertNotNull(ReflectHelper.findMethodExactIfExists(ChildSample.class, "pick", "int"));
+    }
+
+    @Test
+    public void overloadMatchingPrefersExactThenMostSpecificSupertypeAndConstructorWorks() {
+        assertEquals("exact-int:5", ReflectHelper.callStaticMethod(ChildSample.class, "pick", 5));
+        assertEquals("number:3.5", ReflectHelper.callStaticMethod(ChildSample.class, "pick", 3.5d));
+        assertEquals("object:hi", ReflectHelper.callStaticMethod(ChildSample.class, "pick", "hi"));
+
+        Constructor<?> ctor = ReflectHelper.findConstructorBestMatchIfExists(ChildSample.class, 99);
+        assertNotNull(ctor);
+        ChildSample created = (ChildSample) ReflectHelper.newInstance(ChildSample.class, 99);
+        assertEquals(99, created.requiredArg);
+
+        // allocateInstance works even without any declared 0-arg constructor (via Unsafe)
+        Object allocated = ReflectHelper.allocateInstance(ChildSample.class);
+        assertNotNull(allocated);
+        assertSame(ChildSample.class, allocated.getClass());
+    }
+
+    @Test
+    public void callMethodPreservesRuntimeExceptionsAndWrapsCheckedExceptions() {
+        ChildSample inst = new ChildSample(1);
+        try {
+            ReflectHelper.callMethod(inst, "throwsRuntime");
+            fail("Expected IllegalStateException");
+        } catch (IllegalStateException expected) {
+            assertEquals("runtime-boom", expected.getMessage());
+        }
+
+        try {
+            ReflectHelper.callMethod(inst, "throwsChecked");
+            fail("Expected wrapped RuntimeException");
+        } catch (RuntimeException expected) {
+            assertNotNull(expected.getCause());
+            assertTrue(expected.getCause() instanceof Exception);
+            assertEquals("checked-boom", expected.getCause().getMessage());
+        }
+    }
+}

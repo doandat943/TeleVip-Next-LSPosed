@@ -193,4 +193,57 @@ public class JsonConfigStoreTest {
         assertTrue(done.await(5, TimeUnit.SECONDS));
         assertEquals(threadCount * incrementsPerThread, store.get().limit);
     }
+
+    @Test
+    public void notReadyAdapterDoesNotCacheDefaultsAndFailedWriteDoesNotMutateStore() {
+        final boolean[] ready = {false};
+        final boolean[] allowWrite = {true};
+        final String[] backing = {null};
+        JsonConfigStore.StorageAdapter adapter = new JsonConfigStore.StorageAdapter() {
+            @Override
+            public boolean isReady() {
+                return ready[0];
+            }
+
+            @Override
+            public String readJson() {
+                return backing[0];
+            }
+
+            @Override
+            public boolean writeJson(String json) {
+                if (!allowWrite[0]) return false;
+                backing[0] = json;
+                return true;
+            }
+        };
+
+        JsonConfigStore<SampleState> store = JsonConfigStore
+                .builder(SampleState.class, adapter, SampleState::new)
+                .copy(SampleState::copy)
+                .build();
+
+        // While storage is not ready, get() returns defaults without pinning them into cachedState.
+        SampleState early = store.get();
+        assertEquals(10, early.limit);
+
+        backing[0] = "{\"enabled\":true,\"limit\":77}";
+        ready[0] = true;
+        SampleState initialized = store.get();
+        assertTrue(initialized.enabled);
+        assertEquals(77, initialized.limit);
+
+        // When writeJson fails (returns false), version/cachedState/listeners must remain unchanged.
+        AtomicInteger notifications = new AtomicInteger(0);
+        store.addListener(notifications::incrementAndGet);
+        int prevVersion = store.getVersion();
+        allowWrite[0] = false;
+
+        SampleState updated = new SampleState();
+        updated.limit = 999;
+        assertFalse(store.save(updated));
+        assertEquals(prevVersion, store.getVersion());
+        assertEquals(0, notifications.get());
+        assertEquals(77, store.get().limit);
+    }
 }

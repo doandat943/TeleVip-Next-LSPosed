@@ -24,9 +24,13 @@ import java.util.function.UnaryOperator;
 public final class JsonConfigStore<T> {
 
     public interface StorageAdapter {
+        default boolean isReady() {
+            return true;
+        }
+
         String readJson();
 
-        void writeJson(String json);
+        boolean writeJson(String json);
 
         default void writeMirrorEnabled(boolean enabled) {}
     }
@@ -49,6 +53,7 @@ public final class JsonConfigStore<T> {
     private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
 
     private volatile StorageAdapter testStorage;
+    private volatile boolean testInMemoryOnly;
     private volatile T cachedState;
 
     private JsonConfigStore(Builder<T> b) {
@@ -69,15 +74,21 @@ public final class JsonConfigStore<T> {
     public static StorageAdapter configPrefsStorage(final String jsonKey, final String mirrorBoolKey) {
         return new StorageAdapter() {
             @Override
+            public boolean isReady() {
+                return ConfigPreferences.isInitialized();
+            }
+
+            @Override
             public String readJson() {
                 if (!ConfigPreferences.isInitialized()) return null;
                 return ConfigPreferences.getString(jsonKey);
             }
 
             @Override
-            public void writeJson(String json) {
-                if (!ConfigPreferences.isInitialized()) return;
+            public boolean writeJson(String json) {
+                if (!ConfigPreferences.isInitialized()) return false;
                 ConfigPreferences.putString(jsonKey, json);
+                return true;
             }
 
             @Override
@@ -100,8 +111,9 @@ public final class JsonConfigStore<T> {
         }
 
         @Override
-        public void writeJson(String json) {
+        public boolean writeJson(String json) {
             this.json = json;
+            return true;
         }
 
         @Override
@@ -120,6 +132,10 @@ public final class JsonConfigStore<T> {
         synchronized (this) {
             current = cachedState;
             if (current != null) return current;
+            StorageAdapter storage = activeStorage();
+            if (!storage.isReady()) {
+                return createDefault();
+            }
             current = loadInternal();
             cachedState = current;
             return current;
@@ -178,18 +194,19 @@ public final class JsonConfigStore<T> {
         if (normalizer != null) {
             normalizer.accept(working);
         }
-        T toPersist = cloneState(working);
-        if (beforeSave != null) {
-            toPersist = beforeSave.apply(toPersist);
-        }
+        T toPersist = beforeSave != null ? beforeSave.apply(cloneState(working)) : working;
         try {
             String json = customSerializer != null
                     ? customSerializer.apply(toPersist)
                     : gson.toJson(toPersist);
-            StorageAdapter storage = activeStorage();
-            storage.writeJson(json);
-            if (mirrorEnabledExtractor != null) {
-                storage.writeMirrorEnabled(mirrorEnabledExtractor.test(working));
+            if (!testInMemoryOnly || testStorage != null) {
+                StorageAdapter storage = activeStorage();
+                if (!storage.writeJson(json)) {
+                    return false;
+                }
+                if (mirrorEnabledExtractor != null) {
+                    storage.writeMirrorEnabled(mirrorEnabledExtractor.test(working));
+                }
             }
             cachedState = working;
             version.incrementAndGet();
@@ -263,6 +280,7 @@ public final class JsonConfigStore<T> {
 
     /** Injects a deterministic in-memory state (or {@code null} to clear cache) for JVM unit tests. */
     public synchronized void setStateForTests(T state) {
+        this.testInMemoryOnly = (state != null);
         if (state != null) {
             T copy = cloneState(state);
             if (normalizer != null) {
@@ -278,6 +296,7 @@ public final class JsonConfigStore<T> {
     /** Overrides backing storage for unit tests and clears cached state. */
     public synchronized void setTestStorage(StorageAdapter override) {
         this.testStorage = override;
+        this.testInMemoryOnly = false;
         this.cachedState = null;
         this.version.set(1);
     }
@@ -285,6 +304,7 @@ public final class JsonConfigStore<T> {
     /** Resets test storage, cache, version, and listeners between unit tests. */
     public synchronized void resetForTests() {
         this.testStorage = null;
+        this.testInMemoryOnly = false;
         this.cachedState = null;
         this.version.set(1);
         this.listeners.clear();

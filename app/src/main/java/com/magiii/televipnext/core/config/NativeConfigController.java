@@ -1024,6 +1024,10 @@ public final class NativeConfigController {
         if (isEmpty(name)) return null;
         Class<?> cls = ClassLoad.getClass(name, loader, false);
         if (cls != null) return cls;
+        String mapped = Obfuscate.getClassName(name);
+        if (name.equals(mapped)) {
+            return null;
+        }
         try {
             return Class.forName(name, false, loader != null ? loader : NativeConfigController.class.getClassLoader());
         } catch (Throwable ignored) {

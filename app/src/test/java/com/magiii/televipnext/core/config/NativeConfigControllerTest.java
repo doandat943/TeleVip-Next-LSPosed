@@ -1041,7 +1041,7 @@ public class NativeConfigControllerTest {
         for (Map.Entry<ClientManager.Client, Map<String, NativeFeatureTarget>> clientEntry : all.entrySet()) {
             Map<String, NativeFeatureTarget> features = clientEntry.getValue();
             try {
-                features.put("__immutable_check__", NativeFeatureTarget.infoOnly("x"));
+                features.put("__immutable_check__", NativeFeatureTarget.fragment("x").build());
                 fail("Registry map for " + clientEntry.getKey() + " must be unmodifiable");
             } catch (UnsupportedOperationException expected) {
                 // expected

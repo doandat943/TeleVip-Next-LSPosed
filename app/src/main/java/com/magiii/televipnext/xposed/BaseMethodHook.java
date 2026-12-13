@@ -19,6 +19,10 @@ public abstract class BaseMethodHook {
         private Object result;
         private Throwable throwable;
         private boolean returnEarly;
+        private String extraKey0;
+        private Object extraVal0;
+        private String extraKey1;
+        private Object extraVal1;
         private Map<String, Object> extra;
 
         public MethodHookParam(Member method, Object thisObject, Object[] args) {
@@ -64,12 +68,26 @@ public abstract class BaseMethodHook {
         }
 
         public synchronized Object getObjectExtra(String key) {
+            if (key == null) return null;
+            if (key.equals(extraKey0)) return extraVal0;
+            if (key.equals(extraKey1)) return extraVal1;
             return extra != null ? extra.get(key) : null;
         }
 
         public synchronized void setObjectExtra(String key, Object value) {
+            if (key == null) return;
+            if (extraKey0 == null || key.equals(extraKey0)) {
+                extraKey0 = key;
+                extraVal0 = value;
+                return;
+            }
+            if (extraKey1 == null || key.equals(extraKey1)) {
+                extraKey1 = key;
+                extraVal1 = value;
+                return;
+            }
             if (extra == null) {
-                extra = new HashMap<>();
+                extra = new HashMap<>(4);
             }
             extra.put(key, value);
         }

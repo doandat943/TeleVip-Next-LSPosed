@@ -239,20 +239,23 @@ public final class OutgoingRpcPipeline {
                 }
             }
 
-            for (Method m : cmCls.getDeclaredMethods()) {
-                if (Modifier.isStatic(m.getModifiers())) continue;
-                String n = m.getName();
-                if ((mappedName == null || !mappedName.equals(n)) && !"sendRequestInternal".equals(n)) {
-                    continue;
+            if (targets.isEmpty()) {
+                for (Method m : cmCls.getDeclaredMethods()) {
+                    if (Modifier.isStatic(m.getModifiers())) continue;
+                    String n = m.getName();
+                    if ((mappedName == null || !mappedName.equals(n)) && !"sendRequestInternal".equals(n)) {
+                        continue;
+                    }
+                    Class<?>[] pt = m.getParameterTypes();
+                    if (pt.length < 2 || !tlObjCls.isAssignableFrom(pt[0])) continue;
+                    if (reqDelegateCls != null && findParamIndex(pt, reqDelegateCls) < 0) continue;
+                    targets.add(m);
                 }
-                Class<?>[] pt = m.getParameterTypes();
-                if (pt.length < 2 || !tlObjCls.isAssignableFrom(pt[0])) continue;
-                if (reqDelegateCls != null && findParamIndex(pt, reqDelegateCls) < 0) continue;
-                targets.add(m);
             }
 
             if (targets.isEmpty()) return;
 
+            final ThreadLocal<Boolean> inDispatch = new ThreadLocal<>();
             int hooked = 0;
             for (Method target : targets) {
                 target.setAccessible(true);
@@ -264,18 +267,24 @@ public final class OutgoingRpcPipeline {
                     HMethod.hookMethod(target, new BaseMethodHook() {
                         @Override
                         protected void beforeMethod(MethodHookParam param) {
+                            if (Boolean.TRUE.equals(inDispatch.get())) return;
                             Entry[] snapshot = entries;
                             if (snapshot.length == 0 || param.args == null
                                     || param.args.length == 0 || param.args[0] == null) {
                                 return;
                             }
-                            int rawAcc = MessagesStorage.resolveAccountFromController(param.thisObject);
-                            int acc = rawAcc >= 0 ? rawAcc : UserConfig.getSelectedAccount();
-                            RpcContext ctx = new RpcContext(
-                                    param.thisObject, target, rawAcc, acc, param.args[0],
-                                    param.args, fDelegateIdx, fReturnsInt);
-                            if (dispatchBeforeSend(snapshot, ctx)) {
-                                param.setResult(ctx.getCancelResult());
+                            inDispatch.set(Boolean.TRUE);
+                            try {
+                                int rawAcc = MessagesStorage.resolveAccountFromController(param.thisObject);
+                                int acc = rawAcc >= 0 ? rawAcc : UserConfig.getSelectedAccount();
+                                RpcContext ctx = new RpcContext(
+                                        param.thisObject, target, rawAcc, acc, param.args[0],
+                                        param.args, fDelegateIdx, fReturnsInt);
+                                if (dispatchBeforeSend(snapshot, ctx)) {
+                                    param.setResult(ctx.getCancelResult());
+                                }
+                            } finally {
+                                inDispatch.remove();
                             }
                         }
                     });

@@ -19,7 +19,6 @@ import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
 import com.magiii.televipnext.xposed.ReflectHelper;
-import com.magiii.televipnext.xposed.XposedCompat;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -301,7 +300,6 @@ public final class MessageBubblePipeline {
         ensureOnDrawHook();
         ensureOverlaysHook();
         ensureBackgroundDrawHooks();
-        ensureExternalDrawHooks();
         ensureBackgroundBoundsHooks();
         ensureTouchHook();
     }
@@ -784,10 +782,12 @@ public final class MessageBubblePipeline {
                                 continue;
                             }
                             if (action == BG_SKIP) {
+                                if (!externalDrawHookInstalled) ensureExternalDrawHooks();
                                 param.setResult(returnsBoolean ? Boolean.FALSE : null);
                                 return;
                             }
                             if (action == BG_REDIRECTED) {
+                                if (!externalDrawHookInstalled) ensureExternalDrawHooks();
                                 param.setObjectExtra(EXTRA_BG_INTERCEPTOR, ic);
                                 param.setObjectExtra(EXTRA_INSIDE_ON_DRAW, insideOnDraw);
                                 if (holder[0] != null && holder[0] != param.args[cIdx]) {
@@ -904,6 +904,7 @@ public final class MessageBubblePipeline {
                             continue;
                         }
                         if (targetH >= 0) {
+                            if (!externalDrawHookInstalled) ensureExternalDrawHooks();
                             int w = View.MeasureSpec.getSize(wSpec);
                             if (w > 0 && MessageBubbleReflect.invokeSetMeasuredDimension(cell, w, targetH)) {
                                 // Short-circuit Telegram's heavy ChatMessageCell#onMeasure completely
@@ -942,7 +943,6 @@ public final class MessageBubblePipeline {
         Method onDraw = ReflectHelper.findMethodInHierarchy(cellCls, "onDraw", Canvas.class);
         if (onDraw == null) return;
 
-        final String EXTRA_ENTERED = "mbp_entered_ondraw";
         final String EXTRA_ORIG_CANVAS = "mbp_ondraw_orig_canvas";
 
         try {
@@ -966,11 +966,13 @@ public final class MessageBubblePipeline {
                                     continue;
                                 }
                                 if (skip) {
+                                    if (!externalDrawHookInstalled) ensureExternalDrawHooks();
                                     // Do NOT increment depth: ModernXposed skips afterMethod on early return
                                     param.setResult(null);
                                     return;
                                 }
                                 if (holder[0] != origCanvas && param.args != null && param.args.length > 0) {
+                                    if (!externalDrawHookInstalled) ensureExternalDrawHooks();
                                     param.setObjectExtra(EXTRA_ORIG_CANVAS, origCanvas);
                                     param.args[0] = holder[0];
                                     break;
@@ -981,17 +983,14 @@ public final class MessageBubblePipeline {
                         }
                     }
 
-                    param.setObjectExtra(EXTRA_ENTERED, Boolean.TRUE);
                     CELL_ON_DRAW_DEPTH.get()[0]++;
                 }
 
                 @Override
                 protected void afterMethod(MethodHookParam param) {
-                    if (Boolean.TRUE.equals(param.getObjectExtra(EXTRA_ENTERED))) {
-                        int[] depth = CELL_ON_DRAW_DEPTH.get();
-                        if (depth[0] > 0) depth[0]--;
-                    }
                     if (!(param.thisObject instanceof View)) return;
+                    int[] depth = CELL_ON_DRAW_DEPTH.get();
+                    if (depth[0] > 0) depth[0]--;
                     View cell = (View) param.thisObject;
 
                     Canvas origCanvas = (Canvas) param.getObjectExtra(EXTRA_ORIG_CANVAS);
@@ -1037,16 +1036,18 @@ public final class MessageBubblePipeline {
         if (cellCls == null) return;
 
         String drawOverlaysName = MessageBubbleReflect.getDrawOverlaysName();
-        boolean hasExact = drawOverlaysName != null
-                && ReflectHelper.findMethodExactIfExists(cellCls, drawOverlaysName, Canvas.class) != null;
-        clientHasDrawOverlays = hasExact;
-        if (drawOverlaysName == null) {
+        Method drawOverlaysMethod = drawOverlaysName != null
+                ? ReflectHelper.findMethodExactIfExists(cellCls, drawOverlaysName, Canvas.class)
+                : null;
+        boolean hasExactVoid = drawOverlaysMethod != null && drawOverlaysMethod.getReturnType() == void.class;
+        clientHasDrawOverlays = hasExactVoid;
+        if (!hasExactVoid) {
             overlaysHookInstalled = true;
             return;
         }
 
         try {
-            XposedCompat.hookAllMethods(cellCls, drawOverlaysName, new BaseMethodHook() {
+            HMethod.hookMethod(drawOverlaysMethod, new BaseMethodHook() {
                 @Override
                 protected void beforeMethod(MethodHookParam param) {
                     if (!(param.thisObject instanceof View)) return;

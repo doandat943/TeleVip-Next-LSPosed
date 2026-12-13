@@ -73,11 +73,6 @@ public final class ModernXposedBackend implements XposedCompat.Backend {
     }
 
     @Override
-    public void log(int priority, String tag, String msg, Throwable tr) {
-        xposed.log(priority, tag, msg, tr);
-    }
-
-    @Override
     public String getFrameworkSummary() {
         String name = "";
         String ver = "";

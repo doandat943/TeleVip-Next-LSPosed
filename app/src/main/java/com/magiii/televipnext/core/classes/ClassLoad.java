@@ -3,6 +3,8 @@ package com.magiii.televipnext.core.classes;
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
+import com.magiii.televipnext.telegram.obfuscate.ObfuscationManager;
+import com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData;
 import com.magiii.televipnext.core.utils.Utils;
 
 import java.lang.reflect.Constructor;
@@ -25,8 +27,10 @@ public class ClassLoad {
             Collections.synchronizedSet(new LinkedHashSet<>());
     private static final Map<ClassLoader, Map<String, Class<?>>> cache =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Class<?> MISSING_CLASS = Void.TYPE;
     private static volatile ClassLoader primaryLoader;
     private static volatile ConcurrentHashMap<String, Class<?>> primaryCache;
+    private static volatile ClientObfuscationData lastMappingEpoch;
     private static final ConcurrentHashMap<String, TlDiscriminator> DISC_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, Object>> DISC_FIELD_CACHE =
             new ConcurrentHashMap<>();
@@ -51,11 +55,12 @@ public class ClassLoad {
         String resolved = Obfuscate.getClassName(name);
         if (resolved == null) return null;
 
+        syncMappingEpoch();
         Map<String, Class<?>> loaderCache = getLoaderCache(classLoader);
 
         Class<?> cached = loaderCache.get(resolved);
         if (cached != null) {
-            return cached;
+            return cached == MISSING_CLASS ? null : cached;
         }
 
         try {
@@ -67,6 +72,7 @@ public class ClassLoad {
             if (cls != null) {
                 loaderCache.put(resolved, cls);
             } else {
+                loaderCache.put(resolved, MISSING_CLASS);
                 if (log || !name.equals(resolved)) {
                     synchronized (RUNTIME_CLASS_MISSES) {
                         if (RUNTIME_CLASS_MISSES.size() < MAX_RUNTIME_MISSES) {
@@ -90,6 +96,21 @@ public class ClassLoad {
         } catch (Throwable e) {
             Logger.e(e);
             return null;
+        }
+    }
+
+    private static void syncMappingEpoch() {
+        ClientObfuscationData current = ObfuscationManager.peekCurrent();
+        if (current != lastMappingEpoch) {
+            synchronized (cache) {
+                if (current != lastMappingEpoch) {
+                    cache.clear();
+                    primaryCache = null;
+                    primaryLoader = null;
+                    DISC_CACHE.clear();
+                    lastMappingEpoch = current;
+                }
+            }
         }
     }
 

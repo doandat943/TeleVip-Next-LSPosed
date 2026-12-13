@@ -32,8 +32,9 @@ public class ChatWallpaperConfigTest {
             }
 
             @Override
-            public void writeJson(String json) {
+            public boolean writeJson(String json) {
                 mem.put("data", json);
+                return true;
             }
         });
 

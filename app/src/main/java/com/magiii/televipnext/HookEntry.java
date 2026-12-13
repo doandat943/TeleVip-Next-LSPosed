@@ -33,6 +33,8 @@ import com.magiii.televipnext.core.utils.Utils;
 
 import com.magiii.televipnext.core.utils.MainThread;
 import com.magiii.televipnext.core.utils.AndroidHelpers;
+import com.magiii.televipnext.xposed.ReflectHelper;
+import java.lang.reflect.Method;
 /**
  * Target-package initialization invoked by ModernMainHook.
  * Keeps target hook wiring decoupled from libxposed API classes.
@@ -108,27 +110,30 @@ public final class HookEntry {
             }
         });
 
-        HMethod.hookMethod(Activity.class, "onResume", new BaseMethodHook() {
-            @Override
-            protected void afterMethod(MethodHookParam param) {
-                if (!(param.thisObject instanceof Activity)) return;
-                Activity act = (Activity) param.thisObject;
-                Class<?> launchCls = ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY);
-                if (launchCls != null && launchCls.isInstance(act)) {
-                    Utils.setCurrentActivity(act);
-                    if (isStart) {
-                        if (!ConfigManager.isTeleVipPaused()) {
-                            LiquidGlass.onLaunchActivityResumed(act);
-                            LoginCompatHooks.onLaunchActivityResumed(act);
-                        }
-                        UpdateManager.onTelegramResumed(act);
-                        if (pendingOpenSettings) {
-                            schedulePendingSettingsOpen(act);
+        Method resumeMethod = ReflectHelper.findMethodInHierarchy(launchClass, "onResume");
+        if (resumeMethod != null) {
+            final Class<?> targetLaunchCls = launchClass;
+            HMethod.hookMethod(resumeMethod, new BaseMethodHook() {
+                @Override
+                protected void afterMethod(MethodHookParam param) {
+                    if (!(param.thisObject instanceof Activity)) return;
+                    Activity act = (Activity) param.thisObject;
+                    if (targetLaunchCls.isInstance(act)) {
+                        Utils.setCurrentActivity(act);
+                        if (isStart) {
+                            if (!ConfigManager.isTeleVipPaused()) {
+                                LiquidGlass.onLaunchActivityResumed(act);
+                                LoginCompatHooks.onLaunchActivityResumed(act);
+                            }
+                            UpdateManager.onTelegramResumed(act);
+                            if (pendingOpenSettings) {
+                                schedulePendingSettingsOpen(act);
+                            }
                         }
                     }
                 }
-            }
-        });
+            });
+        }
     }
 
     private static boolean handleLauncherIntent(Activity act, Intent intent, boolean isInitialCreate) {
@@ -147,8 +152,10 @@ public final class HookEntry {
                 writePauseHooksPref(act, true);
                 if (isStart) {
                     ConfigManager.setPauseTeleVipHooksEnabled(true);
+                } else {
+                    ensureEarlyTranslatorReady();
                 }
-                AndroidHelpers.showToast(act != null ? act.getApplicationContext() : null, Translator.get(Keys.LauncherSafeModeEnabledToast));
+                AndroidHelpers.showToast(act.getApplicationContext(), Translator.get(Keys.LauncherSafeModeEnabledToast));
                 if (TeleVipLauncherContract.requiresColdRestartForSafeModeChange(processStartedPaused, true)) {
                     MainThread.postDelayed(
                             () -> RestartTrampolineActivity.restartHost(act), 150L);
@@ -164,8 +171,10 @@ public final class HookEntry {
                 writePauseHooksPref(act, false);
                 if (isStart) {
                     ConfigManager.setPauseTeleVipHooksEnabled(false);
+                } else {
+                    ensureEarlyTranslatorReady();
                 }
-                AndroidHelpers.showToast(act != null ? act.getApplicationContext() : null, Translator.get(Keys.LauncherSafeModeDisabledToast));
+                AndroidHelpers.showToast(act.getApplicationContext(), Translator.get(Keys.LauncherSafeModeDisabledToast));
                 if (TeleVipLauncherContract.requiresColdRestartForSafeModeChange(processStartedPaused, false)) {
                     MainThread.postDelayed(
                             () -> RestartTrampolineActivity.restartHost(act), 150L);
@@ -183,6 +192,13 @@ public final class HookEntry {
             default:
                 return false;
         }
+    }
+
+    private static void ensureEarlyTranslatorReady() {
+        try {
+            ConfigPreferences.init();
+            Translator.init();
+        } catch (Throwable ignored) {}
     }
 
     private static void schedulePendingSettingsOpen(Activity act) {

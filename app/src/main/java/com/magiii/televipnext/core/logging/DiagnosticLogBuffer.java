@@ -147,7 +147,14 @@ public final class DiagnosticLogBuffer {
                     previous.uncaughtException(thread, throwable);
                 }
             });
+            DEFAULT.preloadAsync();
         } catch (Throwable ignored) {}
+    }
+
+    public void preloadAsync() {
+        synchronized (lock) {
+            ensureLoadedLocked(false);
+        }
     }
 
     public static void recordBreadcrumbDefault(String tag, String detail) {
@@ -200,7 +207,7 @@ public final class DiagnosticLogBuffer {
             if (entry == null) return;
 
             synchronized (lock) {
-                ensureLoadedLocked();
+                ensureLoadedLocked(false);
                 addEntryLocked(entry);
                 scheduleFlushLocked();
             }
@@ -212,14 +219,14 @@ public final class DiagnosticLogBuffer {
 
     public List<String> getEntries() {
         synchronized (lock) {
-            ensureLoadedLocked();
+            ensureLoadedLocked(false);
             return renderSnapshotLocked();
         }
     }
 
     public int getEntryCount() {
         synchronized (lock) {
-            ensureLoadedLocked();
+            ensureLoadedLocked(false);
             return entries.size();
         }
     }
@@ -259,7 +266,7 @@ public final class DiagnosticLogBuffer {
         List<String> snapshot;
         File target;
         synchronized (lock) {
-            ensureLoadedLocked();
+            ensureLoadedLocked(true);
             flushScheduled = false;
             target = resolveLogFile();
             if (target == null) return;
@@ -391,11 +398,11 @@ public final class DiagnosticLogBuffer {
         return com.magiii.televipnext.core.utils.MainThread.isMainThread();
     }
 
-    private void ensureLoadedLocked() {
+    private void ensureLoadedLocked(boolean forceSync) {
         if (loadedFromDisk) return;
         File file = resolveLogFile();
         if (file == null) return;
-        if (asyncPersistence && isAndroidMainThread()) {
+        if (!forceSync && asyncPersistence && isAndroidMainThread()) {
             Handler h = tryGetStorageHandler();
             if (h != null) {
                 if (!asyncLoadInFlight) {
@@ -483,28 +490,30 @@ public final class DiagnosticLogBuffer {
         }
     }
 
-    private static List<LogEntry> readEntriesFromFile(File file) {
+    private List<LogEntry> readEntriesFromFile(File file) {
         List<LogEntry> out = new ArrayList<>();
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
-            StringBuilder current = null;
-            String line;
-            while ((line = reader.readLine()) != null) {
-                if (ENTRY_HEADER_PATTERN.matcher(line).matches()) {
-                    if (current != null && current.length() > 0) {
-                        LogEntry parsed = parsePersistedEntry(current.toString());
-                        if (parsed != null) out.add(parsed);
+        synchronized (fileLock) {
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+                StringBuilder current = null;
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (ENTRY_HEADER_PATTERN.matcher(line).matches()) {
+                        if (current != null && current.length() > 0) {
+                            LogEntry parsed = parsePersistedEntry(current.toString());
+                            if (parsed != null) out.add(parsed);
+                        }
+                        current = new StringBuilder(line);
+                    } else if (current != null) {
+                        current.append('\n').append(line);
                     }
-                    current = new StringBuilder(line);
-                } else if (current != null) {
-                    current.append('\n').append(line);
                 }
-            }
-            if (current != null && current.length() > 0) {
-                LogEntry parsed = parsePersistedEntry(current.toString());
-                if (parsed != null) out.add(parsed);
-            }
-        } catch (Throwable ignored) {}
+                if (current != null && current.length() > 0) {
+                    LogEntry parsed = parsePersistedEntry(current.toString());
+                    if (parsed != null) out.add(parsed);
+                }
+            } catch (Throwable ignored) {}
+        }
         return out;
     }
 

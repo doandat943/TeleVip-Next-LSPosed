@@ -141,9 +141,6 @@ public class NagramHiddenFeatureTest {
 
             @Override
             public void log(int priority, String tag, String msg) {}
-
-            @Override
-            public void log(int priority, String tag, String msg, Throwable tr) {}
         });
 
         Object actual = XposedCompat.newInstanceSpecial(superCtor, DerivedStub.class, 42);

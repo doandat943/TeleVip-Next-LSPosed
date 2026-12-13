@@ -15,7 +15,7 @@ public class ConfigItem {
     private String key;
     private String value;
     private boolean restartRequired;
-    private boolean enable;
+    private volatile boolean enable;
     private Runnable runnable;
     private List<ConfigItem> children;
     private NativeFeatureTarget nativeTarget;
@@ -125,20 +125,14 @@ public class ConfigItem {
         NativeFeatureTarget unified = null;
         for (ConfigItem child : children) {
             if (child == null) continue;
-            if (child.getType() == SWITCH) {
-                NativeFeatureTarget childTarget = child.getNativeTarget();
-                if (childTarget == null) return null;
-                if (unified == null) {
-                    unified = childTarget;
-                } else if (!unified.hasSameDestination(childTarget)) {
-                    return null;
-                }
-            } else {
-                // Non-switch child must also share the same target to unify
-                if (!child.hasNativeEquivalent() || unified == null
-                        || !unified.hasSameDestination(child.getNativeTarget())) {
-                    return null;
-                }
+            NativeFeatureTarget childTarget = child.getNativeTarget();
+            if (childTarget == null) {
+                return null;
+            }
+            if (unified == null) {
+                unified = childTarget;
+            } else if (!unified.hasSameDestination(childTarget)) {
+                return null;
             }
         }
         return unified;

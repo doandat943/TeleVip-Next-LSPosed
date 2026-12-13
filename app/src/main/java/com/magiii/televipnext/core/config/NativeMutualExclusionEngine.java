@@ -4,9 +4,6 @@ import android.content.Context;
 
 import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.features.filters.MessageFilterConfig;
-import com.magiii.televipnext.features.messages.autosplit.AutoSplitConfig;
-import com.magiii.televipnext.features.messages.confirm.ConfirmSendingConfig;
-import com.magiii.televipnext.features.privacy.links.CleanLinksConfig;
 import com.magiii.televipnext.features.translator.TranslatorConfig;
 import com.magiii.televipnext.features.ui.chatlist.BottomBarTabsConfig;
 import com.magiii.televipnext.core.i18n.Keys;
@@ -225,28 +222,6 @@ public final class NativeMutualExclusionEngine {
                 TranslatorConfig.State st = TranslatorConfig.getMutableCopy();
                 st.enabled = false;
                 TranslatorConfig.saveState(st);
-                item.setEnable(false);
-                return true;
-            }
-            if (Keys.ConfirmBeforeSending.equals(key)) {
-                if (!ConfirmSendingConfig.isEnabled() && !item.isEnable()) return false;
-                ConfirmSendingConfig.setEnabled(false);
-                item.setEnable(false);
-                return true;
-            }
-            if (Keys.AutoSplitLongMessages.equals(key)) {
-                if (!AutoSplitConfig.isEnabled() && !item.isEnable()) return false;
-                AutoSplitConfig.State st = AutoSplitConfig.load().copy();
-                st.enabled = false;
-                AutoSplitConfig.save(st);
-                item.setEnable(false);
-                return true;
-            }
-            if (Keys.CleanTrackingLinks.equals(key)) {
-                if (!CleanLinksConfig.isEnabled() && !item.isEnable()) return false;
-                CleanLinksConfig.State st = CleanLinksConfig.load().copy();
-                st.enabled = false;
-                CleanLinksConfig.save(st);
                 item.setEnable(false);
                 return true;
             }

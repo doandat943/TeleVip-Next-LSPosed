@@ -13,6 +13,7 @@ import java.time.ZonedDateTime;
 import java.time.chrono.HijrahDate;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.GregorianCalendar;
 import java.util.Locale;
 import java.util.TimeZone;
 
@@ -47,14 +48,13 @@ public class ConverterCalendar {
     }
 
     public static JalaliCalendar toJalali(long date) {
-        Calendar calendar = Calendar.getInstance(MessageTimeConfig.resolveTimeZone());
+        GregorianCalendar calendar = new GregorianCalendar(MessageTimeConfig.resolveTimeZone());
         calendar.setTimeInMillis(date);
-
-        return new JalaliCalendar(calendar.getTime());
+        return new JalaliCalendar(calendar);
     }
 
     public static JalaliCalendar toJalali(Calendar calendar) {
-        return new JalaliCalendar(calendar.getTime());
+        return toJalali(calendar.getTimeInMillis());
     }
 
     public static LunarCalendar.LunarDate toLunar(long dateMs) {
@@ -111,38 +111,50 @@ public class ConverterCalendar {
     }
 
     public static String formatDate(long date) {
+        return formatDate(date, System.currentTimeMillis());
+    }
+
+    static String formatDate(long date, long nowMs) {
         try {
             TimeZone tz = MessageTimeConfig.resolveTimeZone();
             Calendar now = Calendar.getInstance(tz);
-            now.setTimeInMillis(System.currentTimeMillis());
-            CalendarDate rightNow = ConverterCalendar.toCalendar(now);
+            now.setTimeInMillis(nowMs);
+            CalendarDate todayDate = ConverterCalendar.toCalendar(now);
 
-            int day = rightNow.getDay();
-            int year = rightNow.getYear();
+            Calendar yesterday = (Calendar) now.clone();
+            yesterday.add(Calendar.DAY_OF_YEAR, -1);
+            CalendarDate yesterdayDate = ConverterCalendar.toCalendar(yesterday);
 
             String timePattern = MessageTimeModifier.isSecondsEnabled() ? "hh:mm:ss a" : "hh:mm a";
             SimpleDateFormat sdf = new SimpleDateFormat(timePattern, Locale.getDefault());
             sdf.setTimeZone(tz);
             String dateHour = sdf.format(new Date(date));
 
-            rightNow = ConverterCalendar.toCalendar(date);
+            CalendarDate targetDate = ConverterCalendar.toCalendar(date);
+            int dateDay = targetDate.getDay();
+            int dateYear = targetDate.getYear();
+            int dateMonth = targetDate.getMonth();
+            String dateMonthName = targetDate.getMonthName();
 
-            int dateDay = rightNow.getDay();
-            int dateYear = rightNow.getYear();
-            int dateMonth = rightNow.getMonth();
-            String dateMonthName = rightNow.getMonthName();
-
-            if (dateDay == day && year == dateYear) {
+            if (sameCalendarDay(targetDate, todayDate)) {
                 return Translator.get(Keys.TodayAt) + dateHour;
-            } else if (dateDay + 1 == day && year == dateYear) {
+            } else if (sameCalendarDay(targetDate, yesterdayDate)) {
                 return Translator.get(Keys.YesterdayAt) + dateHour;
-            } else if (Math.abs(System.currentTimeMillis() - date) < 31536000000L) {
+            } else if (Math.abs(nowMs - date) < 31536000000L) {
                 return Translator.get(Keys.Edited) + dateDay + " " + dateMonthName + " " + dateHour;
             } else {
                 return Translator.get(Keys.Edited) + dateYear + "/" + dateMonth + "/" + dateDay + " " + dateHour;
             }
         } catch (Exception e) {}
         return null;
+    }
+
+    private static boolean sameCalendarDay(CalendarDate a, CalendarDate b) {
+        return a != null && b != null
+                && a.getYear() == b.getYear()
+                && a.getMonth() == b.getMonth()
+                && a.getDay() == b.getDay()
+                && a.isLeapMonth() == b.isLeapMonth();
     }
 
 }

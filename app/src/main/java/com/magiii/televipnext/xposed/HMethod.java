@@ -19,14 +19,13 @@ public class HMethod {
     }
 
     public static void hookMethod(Class<?> cls, String className, String[] names, Object... args) {
-        try {
-            if (cls != null) {
-                for (String name : names) {
-                    XposedCompat.findAndHookMethod(cls, Obfuscate.getMethodName(className, name), args);
-                }
+        if (cls == null || names == null) return;
+        for (String name : names) {
+            try {
+                XposedCompat.findAndHookMethod(cls, Obfuscate.getMethodName(className, name), args);
+            } catch (Throwable t) {
+                Logger.e(t);
             }
-        } catch (Throwable t) {
-            Logger.e(t);
         }
     }
 

@@ -101,6 +101,14 @@ public final class MessageTimeConfig {
         STORE.invalidateCache();
     }
 
+    public static void setTestStorage(JsonConfigStore.StorageAdapter storage) {
+        STORE.setTestStorage(storage);
+    }
+
+    public static void resetForTests() {
+        STORE.resetForTests();
+    }
+
     public static boolean isEnabled() {
         return load().isEffective();
     }

@@ -4,11 +4,13 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import com.magiii.televipnext.xposed.BaseMethodHook;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -167,5 +169,49 @@ public class HookPipelinesTest {
         assertTrue(emptyAfterSuppress.isSuppressAllNotifications());
         assertTrue(emptyAfterSuppress.getNotifyMessages().isEmpty());
         assertEquals(Arrays.asList("a", "b"), emptyAfterSuppress.getObserverMessages());
+    }
+
+    @Test
+    public void dropCompletelyUsesIdentityFastPathWhenNotifyAndObserverShareList() {
+        ArrayList<Object> shared = new ArrayList<>(Arrays.asList("drop-1", "keep", "drop-2"));
+        NotificationsPipeline.NotificationContext ctx =
+                new NotificationsPipeline.NotificationContext(null, 0, null, shared);
+
+        AtomicInteger evaluations = new AtomicInteger(0);
+        Predicate<Object> pred = obj -> {
+            evaluations.incrementAndGet();
+            return String.valueOf(obj).startsWith("drop-");
+        };
+
+        int removed = ctx.dropCompletely(pred);
+        assertEquals(2, removed);
+        assertEquals(3, evaluations.get());
+        assertEquals(Collections.singletonList("keep"), ctx.getNotifyMessages());
+        assertEquals(Collections.singletonList("keep"), ctx.getObserverMessages());
+    }
+
+    @Test
+    public void methodHookParamInlineExtrasHandleZeroOneTwoAndSpillKeys() {
+        BaseMethodHook.MethodHookParam param =
+                new BaseMethodHook.MethodHookParam(null, this, new Object[]{"arg0"});
+        assertNull(param.getObjectExtra("k0"));
+        assertNull(param.getObjectExtra(null));
+
+        param.setObjectExtra("k0", "v0");
+        assertEquals("v0", param.getObjectExtra("k0"));
+
+        param.setObjectExtra("k1", 123);
+        param.setObjectExtra("k0", "v0-updated");
+        assertEquals("v0-updated", param.getObjectExtra("k0"));
+        assertEquals(123, param.getObjectExtra("k1"));
+
+        // Spilling beyond 2 keys preserves inline entries and supports subsequent keys.
+        param.setObjectExtra("k2", Boolean.TRUE);
+        param.setObjectExtra("k3", "spill");
+        assertEquals("v0-updated", param.getObjectExtra("k0"));
+        assertEquals(123, param.getObjectExtra("k1"));
+        assertEquals(Boolean.TRUE, param.getObjectExtra("k2"));
+        assertEquals("spill", param.getObjectExtra("k3"));
+        assertNull(param.getObjectExtra("missing"));
     }
 }

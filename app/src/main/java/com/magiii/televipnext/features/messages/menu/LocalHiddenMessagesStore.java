@@ -143,4 +143,15 @@ public final class LocalHiddenMessagesStore {
         }
         return s;
     }
+
+    public static void setTestStorage(JsonConfigStore.StorageAdapter storage) {
+        STORE.setTestStorage(storage);
+        cachedDialogIndex = null;
+    }
+
+    public static void resetForTests() {
+        STORE.resetForTests();
+        cachedDialogIndex = null;
+        VERSION.set(0);
+    }
 }

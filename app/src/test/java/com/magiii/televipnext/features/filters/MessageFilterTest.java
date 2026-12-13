@@ -1,6 +1,7 @@
 package com.magiii.televipnext.features.filters;
 
 import com.magiii.televipnext.telegram.clients.ClientManager;
+import com.magiii.televipnext.core.config.JsonConfigStore;
 import com.magiii.televipnext.core.config.NativeConfigBinding;
 import com.magiii.televipnext.core.config.NativeFeatureRegistry;
 import com.magiii.televipnext.core.config.NativeFeatureTarget;
@@ -648,16 +649,17 @@ public class MessageFilterTest {
 
     @Test
     public void localHiddenMessagesScopesByAccountAndDialogAndCompiledEvaluatorSharesConfig() {
-        LocalHiddenMessagesStore.clearAll();
+        LocalHiddenMessagesStore.setTestStorage(new JsonConfigStore.InMemoryStorage());
         try {
             LocalHiddenMessagesStore.hide(0, -100123L, 55);
             assertTrue(LocalHiddenMessagesStore.hasHiddenInDialog(0, -100123L));
             assertFalse(LocalHiddenMessagesStore.hasHiddenInDialog(1, -100123L));
             assertFalse(LocalHiddenMessagesStore.hasHiddenInDialog(0, -100999L));
-        } finally {
             LocalHiddenMessagesStore.clearAll();
+            assertFalse(LocalHiddenMessagesStore.hasHiddenInDialog(0, -100123L));
+        } finally {
+            LocalHiddenMessagesStore.resetForTests();
         }
-        assertFalse(LocalHiddenMessagesStore.hasHiddenInDialog(0, -100123L));
 
         State st = new State();
         st.enabled = true;
