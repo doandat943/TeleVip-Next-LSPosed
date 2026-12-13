@@ -55,7 +55,6 @@ public final class ProfileResolver {
             ctx.addClass("org.telegram.ui.ActionBar.SimpleTextView", simpleTextViewDesc);
             String getTextM = null;
             String getPaintM = null;
-            String setMaxLinesM = null;
             for (DexScanner.MethodInfo m : scanner.getMethods(simpleTextViewDesc)) {
                 if (m.isStatic) continue;
                 if (getTextM == null && "getText".equals(m.name) && "Ljava/lang/CharSequence;".equals(m.returnDesc) && m.paramDescs.length == 0) {
@@ -68,36 +67,13 @@ public final class ProfileResolver {
                         getPaintM = m.name;
                     }
                 }
-                if ("setMaxLines".equals(m.name) && "V".equals(m.returnDesc) && m.paramDescs.length == 1 && "I".equals(m.paramDescs[0])) {
-                    setMaxLinesM = m.name;
-                }
             }
             if (getTextM == null) {
                 getTextM = scanner.findSingleMethod(simpleTextViewDesc, false, "Ljava/lang/CharSequence;");
             }
-            if (setMaxLinesM == null) {
-                for (DexScanner.MethodInfo m : scanner.getMethods(simpleTextViewDesc)) {
-                    if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 1 && "I".equals(m.paramDescs[0])
-                            && m.getInsnsSize() >= 10 && m.getInsnsSize() <= 45) {
-                        for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
-                                simpleTextViewDesc, m.name, m.paramDescs, simpleTextViewDesc)) {
-                            if ("I".equals(wf.typeDesc)) {
-                                setMaxLinesM = m.name;
-                                break;
-                            }
-                        }
-                        if (setMaxLinesM != null) break;
-                    }
-                }
-            }
             ctx.addMethod("SimpleTextView", "getText", getTextM);
             ctx.addMethod("SimpleTextView", "setText",
                     scanner.findSingleMethod(simpleTextViewDesc, false, "Z", "Ljava/lang/CharSequence;"));
-            ctx.addMethod("SimpleTextView", "setTextForce",
-                    scanner.findSingleMethod(simpleTextViewDesc, false, "Z", "Ljava/lang/CharSequence;", "Z"));
-            if (setMaxLinesM != null) {
-                ctx.addMethod("SimpleTextView", "setMaxLines", setMaxLinesM);
-            }
             if (getPaintM != null) {
                 ctx.addMethod("SimpleTextView", "getTextPaint", getPaintM);
             }
@@ -198,10 +174,21 @@ public final class ProfileResolver {
                                 && scanner.isSubclassOf(matchedField.typeDesc, mr.ownerDesc)) {
                             onlineField = matchedField.name;
                             updateOnlineMethod = m.name;
+                            int bestNeedLayoutSize = 1000;
                             for (DexScanner.MethodRef mr2 : scanner.getCalledMethodsInMethod(profileDesc, m.name, m.paramDescs, profileDesc)) {
-                                if ("V".equals(mr2.returnDesc) && mr2.paramDescs.length == 1 && "Z".equals(mr2.paramDescs[0])) {
-                                    needLayoutMethod = mr2.name;
-                                    break;
+                                if ("V".equals(mr2.returnDesc) && mr2.paramDescs.length == 1 && "Z".equals(mr2.paramDescs[0])
+                                        && !mr2.name.equals(m.name)) {
+                                    for (DexScanner.MethodInfo pm : profileMethods) {
+                                        if (!pm.isStatic && pm.name.equals(mr2.name)
+                                                && "V".equals(pm.returnDesc) && pm.paramDescs.length == 1 && "Z".equals(pm.paramDescs[0])) {
+                                            int pmSize = pm.getInsnsSize();
+                                            if (pmSize > bestNeedLayoutSize) {
+                                                bestNeedLayoutSize = pmSize;
+                                                needLayoutMethod = pm.name;
+                                            }
+                                            break;
+                                        }
+                                    }
                                 }
                             }
                             break;
@@ -279,18 +266,27 @@ public final class ProfileResolver {
                         break;
                     }
                 }
-                if (arrNames.size() == 2) {
-                    if (arrNames.contains("nameTextView") && arrNames.contains("onlineTextView")) {
-                        ctx.addField("ProfileActivity", "nameTextView", "nameTextView");
-                        ctx.addField("ProfileActivity", "onlineTextView", "onlineTextView");
-                    } else if (onlineField != null) {
-                        ctx.addField("ProfileActivity", "onlineTextView", onlineField);
-                        ctx.addField("ProfileActivity", "nameTextView",
-                                onlineField.equals(arrNames.get(0)) ? arrNames.get(1) : arrNames.get(0));
-                    } else {
-                        ctx.addField("ProfileActivity", "nameTextView", arrNames.get(0));
-                        ctx.addField("ProfileActivity", "onlineTextView", arrNames.get(1));
+                String resolvedOnlineArr = arrNames.contains("onlineTextView") ? "onlineTextView" : onlineField;
+                if (resolvedOnlineArr != null) {
+                    ctx.addField("ProfileActivity", "onlineTextView", resolvedOnlineArr);
+                }
+                String resolvedNameArr = null;
+                if (arrNames.contains("nameTextView")) {
+                    resolvedNameArr = "nameTextView";
+                } else if (resolvedOnlineArr != null) {
+                    if (arrNames.size() == 2) {
+                        resolvedNameArr = resolvedOnlineArr.equals(arrNames.get(0)) ? arrNames.get(1) : arrNames.get(0);
+                    } else if (bestUpdateData != null) {
+                        for (String cand : arrNames) {
+                            if (!resolvedOnlineArr.equals(cand) && bestUpdateData.readsFieldNamed(cand)) {
+                                resolvedNameArr = cand;
+                                break;
+                            }
+                        }
                     }
+                }
+                if (resolvedNameArr != null) {
+                    ctx.addField("ProfileActivity", "nameTextView", resolvedNameArr);
                 }
             }
             if (needLayoutMethod == null && bestUpdateData != null) {
@@ -334,6 +330,19 @@ public final class ProfileResolver {
      */
     public static void resolveProfileIdDc(MappingContext ctx, DexScanner scanner) {
         String profileDesc = DexScanner.javaToDesc(ClassNames.PROFILE_ACTIVITY);
+        resolveProfileRowTargets(ctx, scanner, profileDesc);
+        resolveTextDetailCellFallback(ctx, scanner);
+
+        // 5. Resolve photo + dc_id on User / UserProfilePhoto and Chat / ChatPhoto
+        resolveEntityPhotoDc(ctx, scanner, ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER), "TLRPC$User",
+                ClassNames.TLRPC_USER_PROFILE_PHOTO, "TLRPC$UserProfilePhoto");
+        String chatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT);
+        resolveEntityPhotoDc(ctx, scanner, chatDesc, "TLRPC$Chat",
+                ClassNames.TLRPC_CHAT_PHOTO, "TLRPC$ChatPhoto");
+        TgnetStorageResolver.resolveChatTitleAndDate(ctx, scanner, chatDesc);
+    }
+
+    private static void resolveProfileRowTargets(MappingContext ctx, DexScanner scanner, String profileDesc) {
 
         // 1. Resolve ProfileActivity#updateRowsIds once (stories anchor first, else max unique int field writes)
         String updRows = ctx.methodMap.get("ProfileActivity#updateRowsIds");
@@ -484,46 +493,60 @@ public final class ProfileResolver {
             ctx.addField("ProfileActivity", "phoneRow", phoneRowField);
         }
 
-        if (tdcDesc != null && tdcSetTV != null) {
-            ctx.addClass(ClassNames.TEXT_DETAIL_CELL, tdcDesc);
-            ctx.addMethod("TextDetailCell", "setTextAndValue", tdcSetTV);
-            String imageViewField = scanner.findSingleField(tdcDesc, false, "Landroid/widget/ImageView;");
-            if (imageViewField != null) {
-                ctx.addField("TextDetailCell", "imageView", imageViewField);
-            }
-            String mSetImg1 = null;
-            String mSetImg2 = null;
-            String mSetImgClick = null;
-            for (DexScanner.MethodInfo m : scanner.getMethods(tdcDesc)) {
-                if (m.isStatic || !"V".equals(m.returnDesc)) continue;
-                if (m.paramDescs.length == 1 && "Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[0])) {
-                    if (mSetImg1 == null || "setImage".equals(m.name)) mSetImg1 = m.name;
-                } else if (m.paramDescs.length == 2 && "Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[0])
-                        && ("Ljava/lang/CharSequence;".equals(m.paramDescs[1]) || "Ljava/lang/String;".equals(m.paramDescs[1]))) {
-                    if (mSetImg2 == null || "setImage".equals(m.name)) mSetImg2 = m.name;
-                } else if (m.paramDescs.length == 1 && "Landroid/view/View$OnClickListener;".equals(m.paramDescs[0])
-                        && !"setOnClickListener".equals(m.name)) {
-                    if (mSetImgClick == null || "setImageClickListener".equals(m.name)) mSetImgClick = m.name;
-                }
-            }
-            if (mSetImg1 != null) ctx.addMethod("TextDetailCell", "setImage1", mSetImg1);
-            if (mSetImg2 != null) ctx.addMethod("TextDetailCell", "setImage2", mSetImg2);
-            if (mSetImgClick != null) ctx.addMethod("TextDetailCell", "setImageClickListener", mSetImgClick);
+        if (tdcDesc != null) {
+            resolveTextDetailCellDetails(ctx, scanner, tdcDesc, tdcSetTV);
         }
-
-        // 5. Resolve photo + dc_id on User / UserProfilePhoto and Chat / ChatPhoto
-        resolveEntityPhotoDc(ctx, scanner, ctx.resolvedDescOrRaw(ClassNames.TLRPC_USER), "TLRPC$User",
-                ClassNames.TLRPC_USER_PROFILE_PHOTO, "TLRPC$UserProfilePhoto");
-        String chatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT);
-        resolveEntityPhotoDc(ctx, scanner, chatDesc, "TLRPC$Chat",
-                ClassNames.TLRPC_CHAT_PHOTO, "TLRPC$ChatPhoto");
-        TgnetStorageResolver.resolveChatTitleAndDate(ctx, scanner, chatDesc);
 
         // 6. Resolve automatic (non-toggleable) native ID/DC targets only
         //    (toggleable clients are delegated via NativeFeatureRegistry + Experimental mode)
         resolveAutomaticNativeIdDc(
                 ctx, scanner, profileDesc, laDesc, rowFieldSet,
                 bindCandidate, getTypeCandidate, syntheticRowGetters);
+    }
+
+    private static void resolveTextDetailCellFallback(MappingContext ctx, DexScanner scanner) {
+        if (ctx.classMap.containsKey(ClassNames.TEXT_DETAIL_CELL)) {
+            return;
+        }
+        String rawTdc = "Lorg/telegram/ui/Cells/TextDetailCell;";
+        if (!MappingContext.hasClass(scanner, rawTdc)) {
+            return;
+        }
+        String setTv = MappingContext.hasMethodNamed(scanner, rawTdc, "setTextAndValue")
+                ? "setTextAndValue"
+                : scanner.findSingleMethod(rawTdc, false, "V",
+                        "Ljava/lang/CharSequence;", "Ljava/lang/CharSequence;", "Z");
+        resolveTextDetailCellDetails(ctx, scanner, rawTdc, setTv);
+    }
+
+    private static void resolveTextDetailCellDetails(
+            MappingContext ctx, DexScanner scanner, String tdcDesc, String tdcSetTV) {
+        ctx.addClass(ClassNames.TEXT_DETAIL_CELL, tdcDesc);
+        if (tdcSetTV != null) {
+            ctx.addMethod("TextDetailCell", "setTextAndValue", tdcSetTV);
+        }
+        String imageViewField = scanner.findSingleField(tdcDesc, false, "Landroid/widget/ImageView;");
+        if (imageViewField != null) {
+            ctx.addField("TextDetailCell", "imageView", imageViewField);
+        }
+        String mSetImg1 = null;
+        String mSetImg2 = null;
+        String mSetImgClick = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(tdcDesc)) {
+            if (m.isStatic || !"V".equals(m.returnDesc)) continue;
+            if (m.paramDescs.length == 1 && "Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[0])) {
+                if (mSetImg1 == null || "setImage".equals(m.name)) mSetImg1 = m.name;
+            } else if (m.paramDescs.length == 2 && "Landroid/graphics/drawable/Drawable;".equals(m.paramDescs[0])
+                    && ("Ljava/lang/CharSequence;".equals(m.paramDescs[1]) || "Ljava/lang/String;".equals(m.paramDescs[1]))) {
+                if (mSetImg2 == null || "setImage".equals(m.name)) mSetImg2 = m.name;
+            } else if (m.paramDescs.length == 1 && "Landroid/view/View$OnClickListener;".equals(m.paramDescs[0])
+                    && !"setOnClickListener".equals(m.name)) {
+                if (mSetImgClick == null || "setImageClickListener".equals(m.name)) mSetImgClick = m.name;
+            }
+        }
+        if (mSetImg1 != null) ctx.addMethod("TextDetailCell", "setImage1", mSetImg1);
+        if (mSetImg2 != null) ctx.addMethod("TextDetailCell", "setImage2", mSetImg2);
+        if (mSetImgClick != null) ctx.addMethod("TextDetailCell", "setImageClickListener", mSetImgClick);
     }
 
     private static void resolveAutomaticNativeIdDc(

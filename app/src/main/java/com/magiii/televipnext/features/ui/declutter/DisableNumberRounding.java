@@ -6,7 +6,6 @@ import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 
 public class DisableNumberRounding {
@@ -21,10 +20,9 @@ public class DisableNumberRounding {
                     String method = Obfuscate.getMethodName("LocaleController", "formatShortNumber");
                     final boolean firstIsArray = com.magiii.televipnext.xposed.ReflectHelper
                             .findMethodExactIfExists(lcCls, method, int.class, int[].class) == null;
-                    Class<?>[] sig = firstIsArray
-                            ? new Class[]{int[].class, int.class}
-                            : new Class[]{int.class, int[].class};
-                    HMethod.hookMethod(lcCls, method, ArgsResolver.merge("formatShortNumber", sig,
+                    HMethod.hookMethod(lcCls, method,
+                            firstIsArray ? int[].class : int.class,
+                            firstIsArray ? int.class : int[].class,
                             new BaseMethodHook() {
                                 @Override
                                 protected void beforeMethod(MethodHookParam param) {
@@ -37,7 +35,7 @@ public class DisableNumberRounding {
                                         param.setResult(String.valueOf(number));
                                     }
                                 }
-                            }));
+                            });
                     isEnable = true;
                 }
             }

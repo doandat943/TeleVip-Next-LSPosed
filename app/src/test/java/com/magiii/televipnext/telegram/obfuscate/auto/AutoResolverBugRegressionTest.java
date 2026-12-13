@@ -29,12 +29,18 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import com.magiii.televipnext.telegram.clients.ClientManager;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.ControllersResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.ChatActivityResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.core.MessageObjectResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.features.ClientNativeSettingsResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.features.HiddenChatsResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.features.LoginAuthResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetConstructorResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.tgnet.TgnetCoreResolver;
 import com.magiii.televipnext.telegram.obfuscate.auto.ui.ChatCellResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiCoreResolver;
+import com.magiii.televipnext.telegram.obfuscate.auto.ui.UiMainTabsResolver;
 import com.magiii.televipnext.telegram.obfuscate.struct.ClientObfuscationData;
 import java.util.LinkedHashMap;
 
@@ -904,5 +910,288 @@ public class AutoResolverBugRegressionTest {
         assertEquals("a", ctx.methodMap.get("MessageObject#getDialogId"));
         assertEquals("b", ctx.methodMap.get("MessageObject#getDialogIdStatic"));
         assertEquals("d", ctx.fieldMap.get("TLRPC$Message#dialog_id"));
+    }
+
+    @Test
+    public void uiMainTabsResolverIgnoresAndroidViewTouchOverrides() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String baseFrag = "Lorg/telegram/ui/ActionBar/BaseFragment;";
+        String vpaDesc = "Lvpa0;";
+        String mainTabsDesc = "Lorg/telegram/ui/MainTabsActivity;";
+        String frameLayout = "Landroid/widget/FrameLayout;";
+        String vpLayoutDesc = "Lvpl0;";
+        String vpFixedDesc = "Lvpf0;";
+
+        fix.addClass(baseFrag, "Ljava/lang/Object;", 0x0001);
+        fix.addClass("Landroid/view/ViewGroup;", "Landroid/view/View;", 0x0001);
+        fix.addClass(frameLayout, "Landroid/view/ViewGroup;", 0x0001);
+
+        ClassSpec vpFixed = fix.addClass(vpFixedDesc, frameLayout, 0x0001);
+        MethodSpec onIntercept = new MethodSpec(vpFixedDesc, "onInterceptTouchEvent",
+                new ProtoSpec("Z", "Landroid/view/MotionEvent;"), 0x0001,
+                new short[]{0x0012, 0x000f}, 2, 2);
+        MethodSpec onTouch = new MethodSpec(vpFixedDesc, "onTouchEvent",
+                new ProtoSpec("Z", "Landroid/view/MotionEvent;"), 0x0001,
+                new short[]{0x0012, 0x000f}, 2, 2);
+        MethodSpec canBack = new MethodSpec(vpFixedDesc, "sb",
+                new ProtoSpec("Z", "Landroid/view/MotionEvent;"), 0x0001,
+                new short[]{0x0012, 0x000f}, 2, 2);
+        MethodSpec canFwd = new MethodSpec(vpFixedDesc, "sf",
+                new ProtoSpec("Z", "Landroid/view/MotionEvent;"), 0x0001,
+                new short[]{0x0012, 0x000f}, 2, 2);
+        vpFixed.methods.add(onIntercept);
+        vpFixed.methods.add(onTouch);
+        vpFixed.methods.add(canBack);
+        vpFixed.methods.add(canFwd);
+
+        ClassSpec vpLayout = fix.addClass(vpLayoutDesc, frameLayout, 0x0001);
+        vpLayout.fields.add(new FieldSpec(vpLayoutDesc, "p", vpFixedDesc, 0x0001));
+
+        ClassSpec vpa = fix.addClass(vpaDesc, baseFrag, 0x0001);
+        vpa.fields.add(new FieldSpec(vpaDesc, "l", vpLayoutDesc, 0x0001));
+        vpa.fields.add(new FieldSpec(vpaDesc, "p", vpFixedDesc, 0x0001));
+
+        ClassSpec mainTabs = fix.addClass(mainTabsDesc, vpaDesc, 0x0001);
+        MethodSpec backM = new MethodSpec(mainTabsDesc, "obfBack", new ProtoSpec("Z", "Z"), 0x0001, null, 3, 2);
+        mainTabs.methods.add(backM);
+
+        List<MethodSpec> mList = new ArrayList<>();
+        List<short[]> cList = new ArrayList<>();
+        fix.delayedCode.add(() -> {
+            mList.add(onIntercept);
+            cList.add(onIntercept.insns);
+            mList.add(onTouch);
+            cList.add(onTouch.insns);
+            mList.add(canBack);
+            cList.add(canBack.insns);
+            mList.add(canFwd);
+            cList.add(canFwd.insns);
+
+            int mBack = fix.methIdx.get(vpFixedDesc + "#sb" + TinyDexFixture.protoKey(canBack.proto));
+            int mFwd = fix.methIdx.get(vpFixedDesc + "#sf" + TinyDexFixture.protoKey(canFwd.proto));
+            mList.add(backM);
+            cList.add(new short[]{
+                    0x206e, (short) mBack, 0x0010,
+                    0x206e, (short) mFwd, 0x0010,
+                    0x0012, 0x000f
+            });
+        });
+
+        DexScanner scanner = fix.buildAndOpen(mList, cList);
+        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        ctx.addMethod("BaseFragment", "onBackPressed", "obfBack");
+
+        UiMainTabsResolver.resolveMainTabs(ctx, scanner, null);
+
+        String resolvedBack = ctx.methodMap.get("ViewPagerFixed#canScrollBackward");
+        String resolvedFwd = ctx.methodMap.get("ViewPagerFixed#canScrollForward");
+        assertFalse("onTouchEvent".equals(resolvedBack));
+        assertFalse("onInterceptTouchEvent".equals(resolvedBack));
+        assertFalse("onTouchEvent".equals(resolvedFwd));
+        assertFalse("onInterceptTouchEvent".equals(resolvedFwd));
+    }
+
+    @Test
+    public void uiCoreResolverRecoversRealSettingsActivityFromFillItemsLambda() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String baseFrag = "Lorg/telegram/ui/ActionBar/BaseFragment;";
+        String factoryDesc = "Lorg/telegram/ui/fac0;";
+        String uItemDesc = "Lorg/telegram/ui/Components/uitem0;";
+        String realSettingsDesc = "Lorg/telegram/ui/set0;";
+        String lambdaDesc = "Lorg/telegram/ui/set0$FillLambda;";
+
+        fix.addClass(baseFrag, "Ljava/lang/Object;", 0x0001);
+        fix.addClass(uItemDesc, "Ljava/lang/Object;", 0x0001);
+        fix.addClass(realSettingsDesc, baseFrag, 0x0001);
+
+        ClassSpec factoryCls = fix.addClass(factoryDesc, "Ljava/lang/Object;", 0x0001);
+        MethodSpec ofMethod = new MethodSpec(factoryDesc, "of",
+                new ProtoSpec(uItemDesc, "I", "I", "I", "I",
+                        "Ljava/lang/CharSequence;", "Ljava/lang/CharSequence;", "Ljava/lang/Runnable;"),
+                0x0009, new short[]{0x0012, 0x0011}, 8, 7);
+        factoryCls.methods.add(ofMethod);
+
+        ClassSpec lambdaCls = fix.addClass(lambdaDesc, "Ljava/lang/Object;", 0x0001);
+        lambdaCls.fields.add(new FieldSpec(lambdaDesc, "f$0", realSettingsDesc, 0x0010));
+        MethodSpec fillMethod = new MethodSpec(lambdaDesc, "a",
+                new ProtoSpec("V", "Ljava/util/ArrayList;", "Ljava/lang/Object;"),
+                0x0001, null, 3, 3);
+        lambdaCls.methods.add(fillMethod);
+
+        List<MethodSpec> mList = new ArrayList<>();
+        List<short[]> cList = new ArrayList<>();
+        fix.delayedCode.add(() -> {
+            mList.add(ofMethod);
+            cList.add(ofMethod.insns);
+
+            int mOf = fix.methIdx.get(factoryDesc + "#of" + TinyDexFixture.protoKey(ofMethod.proto));
+            short[] body = new short[16 * 3 + 1];
+            for (int i = 0; i < 16; i++) {
+                body[i * 3] = 0x0071;
+                body[i * 3 + 1] = (short) mOf;
+                body[i * 3 + 2] = 0x0000;
+            }
+            body[16 * 3] = 0x000e;
+            mList.add(fillMethod);
+            cList.add(body);
+        });
+
+        DexScanner scanner = fix.buildAndOpen(mList, cList);
+        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        ctx.addClass(ClassNames.BASE_FRAGMENT, baseFrag);
+
+        UiCoreResolver.resolveSettingsClasses(ctx, scanner);
+
+        assertEquals("org.telegram.ui.set0", ctx.classMap.get(ClassNames.SETTINGS_ACTIVITY));
+        assertFalse("org.telegram.ui.set0$FillLambda".equals(ctx.classMap.get(ClassNames.SETTINGS_ACTIVITY)));
+    }
+
+    @Test
+    public void hiddenChatsResolverKeepsTouchHelperOutOfDialogsAdapter() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String dialogsActDesc = "Ldact0;";
+        String rvAdapterDesc = "Landroidx/recyclerview/widget/RecyclerView$Adapter;";
+        String collectionsDesc = "Ljava/util/Collections;";
+        String touchHelperDesc = "Lorg/telegram/ui/DialogsActivity$th0;";
+
+        fix.addClass(rvAdapterDesc, "Ljava/lang/Object;", 0x0401);
+
+        ClassSpec collections = fix.addClass(collectionsDesc, "Ljava/lang/Object;", 0x0001);
+        MethodSpec swapMethod = new MethodSpec(collectionsDesc, "swap",
+                new ProtoSpec("V", "Ljava/util/List;", "I", "I"),
+                0x0009, new short[]{0x000e}, 3, 3);
+        collections.methods.add(swapMethod);
+
+        ClassSpec da = fix.addClass(dialogsActDesc, "Ljava/lang/Object;", 0x0001);
+        MethodSpec getDialogs = new MethodSpec(dialogsActDesc, "gd",
+                new ProtoSpec("Ljava/util/ArrayList;", "I", "I", "I", "Z"),
+                0x0001, new short[]{0x0012, 0x0011}, 5, 5);
+        da.methods.add(getDialogs);
+
+        ClassSpec th = fix.addClass(touchHelperDesc, "Ljava/lang/Object;", 0x0001);
+        MethodSpec onMove = new MethodSpec(touchHelperDesc, "onMove",
+                new ProtoSpec("V", "I", "I"), 0x0001, null, 6, 3);
+        th.methods.add(onMove);
+
+        List<MethodSpec> mList = new ArrayList<>();
+        List<short[]> cList = new ArrayList<>();
+        fix.delayedCode.add(() -> {
+            mList.add(swapMethod);
+            cList.add(swapMethod.insns);
+            mList.add(getDialogs);
+            cList.add(getDialogs.insns);
+
+            int mSwap = fix.methIdx.get(collectionsDesc + "#swap" + TinyDexFixture.protoKey(swapMethod.proto));
+            int mGetDialogs = fix.methIdx.get(dialogsActDesc + "#gd" + TinyDexFixture.protoKey(getDialogs.proto));
+            short[] moveBody = new short[42];
+            moveBody[0] = 0x0071; moveBody[1] = (short) mSwap; moveBody[2] = 0x0000;
+            moveBody[3] = 0x506e; moveBody[4] = (short) mGetDialogs; moveBody[5] = 0x0000;
+            moveBody[41] = 0x000e;
+            mList.add(onMove);
+            cList.add(moveBody);
+        });
+
+        DexScanner scanner = fix.buildAndOpen(mList, cList);
+        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        ctx.addClass(ClassNames.RECYCLER_VIEW_ADAPTER, rvAdapterDesc);
+
+        HiddenChatsResolver.resolveHiddenChatsUiTargets(ctx, scanner, dialogsActDesc, null);
+
+        assertEquals("org.telegram.ui.DialogsActivity$th0", ctx.classMap.get(ClassNames.DIALOGS_MOVE_OWNER));
+        assertEquals("onMove", ctx.methodMap.get("DialogsMoveOwner#moveDialogs"));
+        assertNull(ctx.classMap.get(ClassNames.DIALOGS_ADAPTER));
+        assertNull(ctx.methodMap.get("DialogsAdapter#moveDialogs"));
+    }
+
+    @Test
+    public void loginAuthResolverSkipsBuildVersionAndPreservesExistingAppCredentials() throws Exception {
+        TinyDexFixture fix = new TinyDexFixture();
+        String baseFrag = "Lorg/telegram/ui/ActionBar/BaseFragment;";
+        String slideViewDesc = "Lorg/telegram/ui/Components/SlideView;";
+        String loginDesc = "Lorg/telegram/ui/LoginActivity;";
+        String payViewDesc = "Lorg/telegram/ui/LoginActivity$LoginPayView;";
+        String phoneViewDesc = "Lorg/telegram/ui/LoginActivity$PhoneView;";
+        String sendCodeDesc = "Lsc0;";
+        String buildVarsDesc = "Lbv0;";
+
+        fix.addClass(baseFrag, "Ljava/lang/Object;", 0x0001);
+        fix.addClass(slideViewDesc, "Landroid/widget/LinearLayout;", 0x0001);
+        ClassSpec loginAct = fix.addClass(loginDesc, baseFrag, 0x0001);
+        MethodSpec loginCtor = new MethodSpec(loginDesc, "<init>", new ProtoSpec("V"), 0x0001, new short[]{0x000e}, 1, 1);
+        loginAct.methods.add(loginCtor);
+
+        ClassSpec payView = fix.addClass(payViewDesc, slideViewDesc, 0x0001);
+        payView.methods.add(new MethodSpec(payViewDesc, "<init>",
+                new ProtoSpec("V", loginDesc, "Landroid/content/Context;"), 0x0001, new short[]{0x000e}, 3, 3));
+
+        ClassSpec sendCode = fix.addClass(sendCodeDesc, "Ljava/lang/Object;", 0x0001);
+        sendCode.fields.add(new FieldSpec(sendCodeDesc, "api_id", "I", 0x0001));
+
+        ClassSpec buildVars = fix.addClass(buildVarsDesc, "Ljava/lang/Object;", 0x0001);
+        buildVars.fields.add(new FieldSpec(buildVarsDesc, "BUILD_VERSION", "I", 0x0009));
+        buildVars.fields.add(new FieldSpec(buildVarsDesc, "BUILD_VERSION_STRING", "Ljava/lang/String;", 0x0009));
+        buildVars.fields.add(new FieldSpec(buildVarsDesc, "SMS_HASH", "Ljava/lang/String;", 0x0009));
+        buildVars.fields.add(new FieldSpec(buildVarsDesc, "x", "I", 0x0009));
+        buildVars.fields.add(new FieldSpec(buildVarsDesc, "y", "Ljava/lang/String;", 0x0009));
+
+        ClassSpec phoneView = fix.addClass(phoneViewDesc, slideViewDesc, 0x0001);
+        phoneView.methods.add(new MethodSpec(phoneViewDesc, "<init>",
+                new ProtoSpec("V", loginDesc, "Landroid/content/Context;"), 0x0001, new short[]{0x000e}, 3, 3));
+        MethodSpec nextPressed = new MethodSpec(phoneViewDesc, "onNextPressed",
+                new ProtoSpec("V", "Ljava/lang/String;"), 0x0001, null, 3, 2);
+        phoneView.methods.add(nextPressed);
+
+        List<MethodSpec> mList = new ArrayList<>();
+        List<short[]> cList = new ArrayList<>();
+        fix.delayedCode.add(() -> {
+            mList.add(loginCtor);
+            cList.add(loginCtor.insns);
+            for (ClassSpec cs : Arrays.asList(payView, phoneView)) {
+                mList.add(cs.methods.get(0));
+                cList.add(cs.methods.get(0).insns);
+            }
+            int fBv = fix.fieldIdx.get(buildVarsDesc + "#BUILD_VERSION:I");
+            int fBvs = fix.fieldIdx.get(buildVarsDesc + "#BUILD_VERSION_STRING:Ljava/lang/String;");
+            int fSms = fix.fieldIdx.get(buildVarsDesc + "#SMS_HASH:Ljava/lang/String;");
+            int fAppId = fix.fieldIdx.get(buildVarsDesc + "#x:I");
+            int fAppHash = fix.fieldIdx.get(buildVarsDesc + "#y:Ljava/lang/String;");
+            int fSendApiId = fix.fieldIdx.get(sendCodeDesc + "#api_id:I");
+
+            mList.add(nextPressed);
+            cList.add(new short[]{
+                    0x0060, (short) fBv,
+                    0x0062, (short) fBvs,
+                    0x0062, (short) fSms,
+                    0x0060, (short) fAppId,
+                    0x0062, (short) fAppHash,
+                    0x1059, (short) fSendApiId,
+                    0x000e
+            });
+        });
+
+        DexScanner scanner = fix.buildAndOpen(mList, cList);
+
+        MappingContext ctx = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        ctx.addClass(ClassNames.TL_AUTH_SEND_CODE, sendCodeDesc);
+        LoginAuthResolver.resolveLoginAndAuth(ctx, scanner, baseFrag, buildVarsDesc);
+        assertEquals("x", ctx.fieldMap.get("BuildVars#APP_ID"));
+        assertEquals("y", ctx.fieldMap.get("BuildVars#APP_HASH"));
+
+        MappingContext prePopulated = new MappingContext(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        prePopulated.addClass(ClassNames.TL_AUTH_SEND_CODE, sendCodeDesc);
+        prePopulated.addField("BuildVars", "APP_ID", "preId");
+        LoginAuthResolver.resolveLoginAndAuth(prePopulated, scanner, baseFrag, buildVarsDesc);
+        assertEquals("preId", prePopulated.fieldMap.get("BuildVars#APP_ID"));
+        assertEquals("y", prePopulated.fieldMap.get("BuildVars#APP_HASH"));
+    }
+
+    @Test
+    public void clientNativeSettingsResolverSupportsNagramXFamily() {
+        assertTrue(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.NagramX));
+        assertTrue(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.NagramXTurbo));
+        assertTrue(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.NagramXTurboAlt));
+        assertTrue(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.NXGram));
+        assertFalse(ClientNativeSettingsResolver.hasNativeSettingsMappings(null));
+        assertFalse(ClientNativeSettingsResolver.hasNativeSettingsMappings(ClientManager.Client.Telegram));
     }
 }

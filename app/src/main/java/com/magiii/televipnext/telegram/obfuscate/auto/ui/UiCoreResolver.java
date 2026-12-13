@@ -316,26 +316,22 @@ public final class UiCoreResolver {
         // Find SettingsActivity by ranking top-level classes by total calls to Factory returning UItem in ArrayList methods
         final String[] bestSettingsDesc = new String[1];
         final String[] bestFillName = new String[1];
-        final String[] bestUniversalAdapter = new String[1];
         final int[] bestCallScore = new int[]{0};
 
         scanSettingsActivityCandidates(
                 scanner, "Lorg/telegram/ui/", resolvedFactoryDesc, uItemDesc, false,
-                bestSettingsDesc, bestFillName, bestUniversalAdapter, bestCallScore);
+                bestSettingsDesc, bestFillName, bestCallScore);
 
         if ((bestSettingsDesc[0] == null || bestCallScore[0] < 15)
                 && !MappingContext.hasClass(scanner, "Lorg/telegram/ui/SettingsActivity;")) {
             scanSettingsActivityCandidates(
                     scanner, null, resolvedFactoryDesc, uItemDesc, true,
-                    bestSettingsDesc, bestFillName, bestUniversalAdapter, bestCallScore);
+                    bestSettingsDesc, bestFillName, bestCallScore);
         }
 
         if (bestSettingsDesc[0] != null && bestCallScore[0] >= 15) {
             String settingsDesc = bestSettingsDesc[0];
             ctx.addClass("org.telegram.ui.SettingsActivity", settingsDesc);
-            if (bestUniversalAdapter[0] != null) {
-                ctx.addClass(ClassNames.UNIVERSAL_ADAPTER, bestUniversalAdapter[0]);
-            }
             if (bestFillName[0] != null) {
                 ctx.addMethod("SettingsActivity", "fillItems", bestFillName[0]);
             }
@@ -392,19 +388,33 @@ public final class UiCoreResolver {
 
             if (lambdaClass[0] != null && lambdaScore[0] >= 15) {
                 String directSettingsDesc = "Lorg/telegram/ui/SettingsActivity;";
-                ctx.addClass("org.telegram.ui.SettingsActivity",
-                        MappingContext.hasClass(scanner, directSettingsDesc) ? directSettingsDesc : lambdaClass[0]);
+                String realSettingsDesc = MappingContext.hasClass(scanner, directSettingsDesc)
+                        ? directSettingsDesc : null;
+                if (realSettingsDesc == null) {
+                    String baseFragmentDesc = ctx.resolvedDescOrRaw(ClassNames.BASE_FRAGMENT);
+                    for (DexScanner.FieldInfo f : scanner.getFields(lambdaClass[0])) {
+                        if (!f.isStatic && f.typeDesc != null
+                                && !f.typeDesc.equals(baseFragmentDesc)
+                                && scanner.isSubclassOf(f.typeDesc, baseFragmentDesc)) {
+                            realSettingsDesc = f.typeDesc;
+                            break;
+                        }
+                    }
+                }
+                if (realSettingsDesc != null) {
+                    ctx.addClass(ClassNames.SETTINGS_ACTIVITY, realSettingsDesc);
+                }
                 ctx.addClass("org.telegram.ui.SettingsActivity$FillItemsLambda", lambdaClass[0]);
                 ctx.addMethod("SettingsActivity", "fillItems", lambdaMethod[0]);
 
-                if (MappingContext.hasClass(scanner, directSettingsDesc)) {
+                if (realSettingsDesc != null) {
                     Set<String> clickCandidates = new HashSet<>();
-                    for (DexScanner.MethodInfo m : scanner.getMethods(directSettingsDesc)) {
+                    for (DexScanner.MethodInfo m : scanner.getMethods(realSettingsDesc)) {
                         if (m.codeOff == 0) continue;
-                        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(directSettingsDesc, m.name, m.paramDescs, null)) {
+                        for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(realSettingsDesc, m.name, m.paramDescs, null)) {
                             if ("<init>".equals(mr.name) && mr.paramDescs.length == 1
-                                    && directSettingsDesc.equals(mr.paramDescs[0])
-                                    && !mr.ownerDesc.equals(directSettingsDesc)) {
+                                    && realSettingsDesc.equals(mr.paramDescs[0])
+                                    && !mr.ownerDesc.equals(realSettingsDesc)) {
                                 clickCandidates.add(mr.ownerDesc);
                             }
                         }
@@ -431,13 +441,12 @@ public final class UiCoreResolver {
             }
 
             String directSettingsDesc = "Lorg/telegram/ui/SettingsActivity;";
-            String fill = null, click = null, universalAdapterDesc = null;
+            String fill = null, click = null;
             for (DexScanner.MethodInfo m : scanner.getMethods(directSettingsDesc)) {
                 if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
                         && "Ljava/util/ArrayList;".equals(m.paramDescs[0])
                         && m.paramDescs[1].startsWith("Lorg/telegram/ui/Components/")) {
                     fill = m.name;
-                    universalAdapterDesc = m.paramDescs[1];
                 } else if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 5
                         && uItemDesc.equals(m.paramDescs[0])
                         && "Landroid/view/View;".equals(m.paramDescs[1])
@@ -451,9 +460,6 @@ public final class UiCoreResolver {
             }
             if (fill != null || click != null) {
                 ctx.addClass("org.telegram.ui.SettingsActivity", directSettingsDesc);
-                if (universalAdapterDesc != null) {
-                    ctx.addClass(ClassNames.UNIVERSAL_ADAPTER, universalAdapterDesc);
-                }
                 if (fill != null) ctx.addMethod("SettingsActivity", "fillItems", fill);
                 if (click != null) ctx.addMethod("SettingsActivity", "onClick", click);
             }
@@ -463,7 +469,7 @@ public final class UiCoreResolver {
     private static void scanSettingsActivityCandidates(
             DexScanner scanner, String pkgPrefix, String resolvedFactoryDesc, String uItemDesc,
             boolean requireSuperNotObject, String[] bestSettingsDesc, String[] bestFillName,
-            String[] bestUniversalAdapter, int[] bestCallScore) {
+            int[] bestCallScore) {
         scanner.findClassByPredicate(pkgPrefix, (desc, fields, methods) -> {
             if (desc.equals(resolvedFactoryDesc) || desc.contains("$")
                     || desc.contains("/Components/") || desc.contains("/Cells/")
@@ -476,7 +482,6 @@ public final class UiCoreResolver {
             int totalCalls = 0;
             String localBestFill = null;
             int localBestFillCalls = 0;
-            String localAdapter = null;
             for (DexScanner.MethodInfo m : methods) {
                 if (m.codeOff == 0) continue;
                 boolean hasArrayList = false;
@@ -498,16 +503,6 @@ public final class UiCoreResolver {
                     if (callCount > localBestFillCalls) {
                         localBestFillCalls = callCount;
                         localBestFill = m.name;
-                        localAdapter = null;
-                        for (String p : m.paramDescs) {
-                            boolean adapterPkgOk = pkgPrefix != null
-                                    ? p.startsWith("Lorg/telegram/ui/Components/")
-                                    : (p.startsWith("L") && !p.startsWith("Ljava/") && !p.startsWith("Landroid/"));
-                            if (adapterPkgOk && !uItemDesc.equals(p)) {
-                                localAdapter = p;
-                                break;
-                            }
-                        }
                     }
                 }
             }
@@ -515,7 +510,6 @@ public final class UiCoreResolver {
                 bestCallScore[0] = totalCalls;
                 bestSettingsDesc[0] = desc;
                 bestFillName[0] = localBestFill;
-                bestUniversalAdapter[0] = localAdapter;
             }
             return false;
         });
@@ -524,6 +518,33 @@ public final class UiCoreResolver {
     public static void resolveDrawerClasses(MappingContext ctx, DexScanner scanner, String launchActDesc) {
         String dlaDesc = "Lorg/telegram/ui/Adapters/DrawerLayoutAdapter;";
         String dlcDesc = "Lorg/telegram/ui/ActionBar/DrawerLayoutContainer;";
+        if (!MappingContext.hasClass(scanner, dlaDesc) && launchActDesc != null) {
+            String rvAdapterDesc = ctx.resolvedDescOrRaw(ClassNames.RECYCLER_VIEW_ADAPTER);
+            String recoveredDla = null;
+            String recoveredDlc = MappingContext.hasClass(scanner, dlcDesc) ? dlcDesc : null;
+            for (DexScanner.FieldInfo f : scanner.getFields(launchActDesc)) {
+                if (f.isStatic || f.typeDesc == null || !f.typeDesc.startsWith("L")) continue;
+                if (recoveredDla == null && scanner.isSubclassOf(f.typeDesc, rvAdapterDesc)) {
+                    for (DexScanner.MethodInfo dm : scanner.getMethods(f.typeDesc)) {
+                        if (dm.codeOff != 0 && (dm.usesString("NewGroup") || dm.usesString("SavedMessages"))) {
+                            recoveredDla = f.typeDesc;
+                            break;
+                        }
+                    }
+                } else if (recoveredDlc == null && scanner.isSubclassOf(f.typeDesc, "Landroid/widget/FrameLayout;")) {
+                    for (DexScanner.MethodInfo dm : scanner.getMethods(f.typeDesc)) {
+                        if (!dm.isStatic && "V".equals(dm.returnDesc) && dm.paramDescs.length == 2
+                                && "Z".equals(dm.paramDescs[0]) && "Z".equals(dm.paramDescs[1])
+                                && ("setAllowOpenDrawer".equals(dm.name) || dm.getInsnsSize() > 15)) {
+                            recoveredDlc = f.typeDesc;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (recoveredDla != null) dlaDesc = recoveredDla;
+            if (recoveredDlc != null) dlcDesc = recoveredDlc;
+        }
         if (!MappingContext.hasClass(scanner, dlaDesc)) {
             return;
         }
@@ -907,9 +928,12 @@ public final class UiCoreResolver {
             }
         }
         ctx.addField("RecyclerView", "mAdapter", mAdapterField);
+        if (adapterDesc != null) {
+            ctx.addClass(ClassNames.RECYCLER_VIEW_ADAPTER, adapterDesc);
+        }
         ctx.addMethod("RecyclerView$Adapter", "getItemCount", getItemCountMethod);
 
-        if (adapterDesc != null && !ctx.methodMap.containsKey("RecyclerView$Adapter#notifyDataSetChanged")) {
+        if (adapterDesc != null) {
             String notifyMethod = null;
             for (DexScanner.MethodInfo m : scanner.getMethods(adapterDesc)) {
                 if (!m.isStatic && "notifyDataSetChanged".equals(m.name)

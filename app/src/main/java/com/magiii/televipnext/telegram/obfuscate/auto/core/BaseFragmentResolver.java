@@ -170,6 +170,14 @@ public final class BaseFragmentResolver {
             ctx.addField("BaseFragment", "fragmentView", fragViewField);
         }
 
+        // BaseFragment#getParentActivity: () -> Activity
+        String getParentAct = MappingContext.hasZeroArgMethodNamed(scanner, baseFragmentDesc, "getParentActivity")
+                ? "getParentActivity"
+                : scanner.findSingleMethod(baseFragmentDesc, false, "Landroid/app/Activity;");
+        if (getParentAct != null) {
+            ctx.addMethod("BaseFragment", "getParentActivity", getParentAct);
+        }
+
         // BaseFragment#presentFragment: (BaseFragment) -> Z
         String bfPresentFrag = null;
         DexScanner.MethodInfo smallestBfPresent = null;

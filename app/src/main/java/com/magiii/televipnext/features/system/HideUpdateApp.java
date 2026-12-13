@@ -9,7 +9,6 @@ import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -201,13 +200,8 @@ public class HideUpdateApp {
         Class<?> tlAppUpdateClass = ClassLoad.getClass(ClassNames.TL_HELP_APP_UPDATE, Utils.classLoader, false);
         if (tlAppUpdateClass != null) {
             String setNewVer = Obfuscate.getMethodName("SharedConfig", "setNewAppVersionAvailable");
-            Class<?>[] setParams = ArgsResolver.resolveObject(
-                    "setNewAppVersionAvailable", new Class[]{tlAppUpdateClass});
-            Method setter = null;
-            if (setParams != null && setParams.length > 0 && setParams[0] != null) {
-                setter = ReflectHelper.findMethodExactIfExists(
-                        sharedConfigClass, setNewVer, (Object[]) setParams);
-            }
+            Method setter = ReflectHelper.findMethodExactIfExists(
+                    sharedConfigClass, setNewVer, tlAppUpdateClass);
             if (setter == null) {
                 setter = findVoidOrBoolUpdateSetter(sharedConfigClass, setNewVer, tlAppUpdateClass);
             }

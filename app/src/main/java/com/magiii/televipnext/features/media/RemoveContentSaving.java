@@ -15,7 +15,6 @@ import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.xposed.ReflectHelper;
@@ -55,8 +54,7 @@ public class RemoveContentSaving {
                         String chatNfMethod = Obfuscate.getMethodName("MessagesController", "isChatNoForwards");
                         Class<?> chatCls = ClassLoad.getClass(ClassNames.TLRPC_CHAT);
                         if (chatCls != null && chatNfMethod != null) {
-                            HMethod.hookMethod(mcCls, chatNfMethod,
-                                    ArgsResolver.merge("isChatNoForwards", new Class[]{chatCls}, returnFalseWhenEnabled));
+                            HMethod.hookMethod(mcCls, chatNfMethod, chatCls, returnFalseWhenEnabled);
                         }
                         String chatNfById = Obfuscate.getMethodName("MessagesController", "isChatNoForwardsById");
                         String chatLongTarget = !"isChatNoForwardsById".equals(chatNfById) ? chatNfById : "isChatNoForwards";

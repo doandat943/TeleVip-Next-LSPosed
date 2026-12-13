@@ -69,28 +69,57 @@ public final class HiddenChatsResolver {
             if (titleFld != null) {
                 ctx.addField("ActionBar", "titleTextView", titleFld);
             }
-            for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
-                    actionBarDesc, "setTitle", new String[]{"Ljava/lang/CharSequence;"}, actionBarDesc)) {
-                if ("V".equals(ref.returnDesc) && ref.paramDescs.length == 2
-                        && "Ljava/lang/CharSequence;".equals(ref.paramDescs[0])) {
-                    ctx.addMethod("ActionBar", "setTitleDrawable", ref.name);
-                    String lastTitleFld = null;
-                    String lastRightDrawableFld = null;
-                    for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
-                            actionBarDesc, ref.name, ref.paramDescs, actionBarDesc)) {
-                        if (lastTitleFld == null && "Ljava/lang/CharSequence;".equals(wf.typeDesc)) {
-                            lastTitleFld = wf.name;
-                        } else if (lastRightDrawableFld == null && ref.paramDescs[1].equals(wf.typeDesc)) {
-                            lastRightDrawableFld = wf.name;
-                        }
-                    }
-                    if (lastTitleFld != null) {
-                        ctx.addField("ActionBar", "lastTitle", lastTitleFld);
-                    }
-                    if (lastRightDrawableFld != null) {
-                        ctx.addField("ActionBar", "lastRightDrawable", lastRightDrawableFld);
-                    }
+            String setTitleMeth = null;
+            for (DexScanner.MethodInfo m : scanner.getMethods(actionBarDesc)) {
+                if (!m.isStatic && "setTitle".equals(m.name) && "V".equals(m.returnDesc)
+                        && m.paramDescs.length == 1 && "Ljava/lang/CharSequence;".equals(m.paramDescs[0])) {
+                    setTitleMeth = m.name;
                     break;
+                }
+            }
+            if (setTitleMeth == null) {
+                setTitleMeth = ctx.methodMap.get("ActionBar#setTitle");
+            }
+            if (setTitleMeth == null) {
+                for (DexScanner.MethodInfo m : scanner.getMethods(actionBarDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc)
+                            && m.paramDescs.length == 1 && "Ljava/lang/CharSequence;".equals(m.paramDescs[0])) {
+                        for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                                actionBarDesc, m.name, m.paramDescs, actionBarDesc)) {
+                            if ("V".equals(ref.returnDesc) && ref.paramDescs.length == 2
+                                    && "Ljava/lang/CharSequence;".equals(ref.paramDescs[0])) {
+                                setTitleMeth = m.name;
+                                break;
+                            }
+                        }
+                        if (setTitleMeth != null) break;
+                    }
+                }
+            }
+            if (setTitleMeth != null) {
+                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                        actionBarDesc, setTitleMeth, new String[]{"Ljava/lang/CharSequence;"}, actionBarDesc)) {
+                    if ("V".equals(ref.returnDesc) && ref.paramDescs.length == 2
+                            && "Ljava/lang/CharSequence;".equals(ref.paramDescs[0])) {
+                        ctx.addMethod("ActionBar", "setTitleDrawable", ref.name);
+                        String lastTitleFld = null;
+                        String lastRightDrawableFld = null;
+                        for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
+                                actionBarDesc, ref.name, ref.paramDescs, actionBarDesc)) {
+                            if (lastTitleFld == null && "Ljava/lang/CharSequence;".equals(wf.typeDesc)) {
+                                lastTitleFld = wf.name;
+                            } else if (lastRightDrawableFld == null && ref.paramDescs[1].equals(wf.typeDesc)) {
+                                lastRightDrawableFld = wf.name;
+                            }
+                        }
+                        if (lastTitleFld != null) {
+                            ctx.addField("ActionBar", "lastTitle", lastTitleFld);
+                        }
+                        if (lastRightDrawableFld != null) {
+                            ctx.addField("ActionBar", "lastRightDrawable", lastRightDrawableFld);
+                        }
+                        break;
+                    }
                 }
             }
         }
@@ -113,7 +142,7 @@ public final class HiddenChatsResolver {
         if (shareSearchDesc != null) {
             selectionAdapterDesc = scanner.getSuperClass(shareSearchDesc);
             ctx.addClass(ClassNames.SHARE_SEARCH_ADAPTER, shareSearchDesc);
-            String ssCount = resolveAdapterGetItemCount(scanner, shareSearchDesc);
+            String ssCount = resolveAdapterGetItemCount(ctx, scanner, shareSearchDesc);
             if (ssCount != null) {
                 ctx.addMethod("ShareSearchAdapter", "getItemCount", ssCount);
             }
@@ -172,7 +201,7 @@ public final class HiddenChatsResolver {
                 }
                 if (shareDialogsDesc != null) {
                     ctx.addClass(ClassNames.SHARE_DIALOGS_ADAPTER, shareDialogsDesc);
-                    String sdCount = resolveAdapterGetItemCount(scanner, shareDialogsDesc);
+                    String sdCount = resolveAdapterGetItemCount(ctx, scanner, shareDialogsDesc);
                     if (sdCount != null) {
                         ctx.addMethod("ShareDialogsAdapter", "getItemCount", sdCount);
                     }
@@ -218,8 +247,12 @@ public final class HiddenChatsResolver {
             moveOwnerDesc = scanner.findClassByPredicate(null, moveSwapPred);
         }
         if (moveOwnerDesc != null && moveDialogsName[0] != null) {
-            ctx.addClass(ClassNames.DIALOGS_ADAPTER, moveOwnerDesc);
-            ctx.addMethod("DialogsAdapter", "moveDialogs", moveDialogsName[0]);
+            ctx.addClass(ClassNames.DIALOGS_MOVE_OWNER, moveOwnerDesc);
+            ctx.addMethod("DialogsMoveOwner", "moveDialogs", moveDialogsName[0]);
+            if (scanner.isSubclassOf(moveOwnerDesc, ctx.resolvedDescOrRaw(ClassNames.RECYCLER_VIEW_ADAPTER))) {
+                ctx.addClass(ClassNames.DIALOGS_ADAPTER, moveOwnerDesc);
+                ctx.addMethod("DialogsAdapter", "moveDialogs", moveDialogsName[0]);
+            }
         }
 
         // 5. DialogsSearchAdapter: subclass of SelectionAdapter with >= 10 ArrayList fields + (J, TLObject)V putRecentSearch
@@ -254,7 +287,7 @@ public final class HiddenChatsResolver {
             if (putRecentName[0] != null) {
                 ctx.addMethod("DialogsSearchAdapter", "putRecentSearch", putRecentName[0]);
             }
-            String getItemCount = resolveAdapterGetItemCount(scanner, searchAdapterDesc);
+            String getItemCount = resolveAdapterGetItemCount(ctx, scanner, searchAdapterDesc);
             if (getItemCount != null) {
                 ctx.addMethod("DialogsSearchAdapter", "getItemCount", getItemCount);
             }
@@ -306,7 +339,12 @@ public final class HiddenChatsResolver {
         }
     }
 
-    private static String resolveAdapterGetItemCount(DexScanner scanner, String adapterDesc) {
+    private static String resolveAdapterGetItemCount(
+            MappingContext ctx, DexScanner scanner, String adapterDesc) {
+        String rvGetItemCount = ctx.methodMap.get("RecyclerView$Adapter#getItemCount");
+        if (rvGetItemCount != null && MappingContext.hasZeroArgMethodNamed(scanner, adapterDesc, rvGetItemCount)) {
+            return rvGetItemCount;
+        }
         if (MappingContext.hasZeroArgMethodNamed(scanner, adapterDesc, "getItemCount")) {
             return "getItemCount";
         }

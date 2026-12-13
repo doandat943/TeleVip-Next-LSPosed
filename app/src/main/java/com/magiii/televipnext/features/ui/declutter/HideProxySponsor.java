@@ -6,7 +6,6 @@ import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
 
@@ -21,7 +20,8 @@ public class HideProxySponsor {
                 isEnable = true;
                 if (ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER) != null) {
                     HMethod.hookMethod(ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER),
-                            Obfuscate.getMethodName("MessagesController", "checkPromoInfoInternal"),ArgsResolver.merge("checkPromoInfoInternal", new Class[]{boolean.class}, new BaseMethodHook() {
+                            Obfuscate.getMethodName("MessagesController", "checkPromoInfoInternal"),
+                            boolean.class, new BaseMethodHook() {
                                 @Override
                                 protected void afterMethod(MethodHookParam param) {
                                     if (ConfigManager.hideProxySponsor.isEnable()) {
@@ -30,7 +30,7 @@ public class HideProxySponsor {
                                         removePromoDialog();
                                     }
                                 }
-                            }));
+                            });
                 }
             }
         } catch (Throwable e) {

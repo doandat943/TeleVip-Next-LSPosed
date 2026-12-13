@@ -23,7 +23,6 @@ import com.magiii.televipnext.features.ui.peerbadges.PeerBadgeResolver.ResolvedB
 import com.magiii.televipnext.features.ui.peerbadges.PeerBadgesConfig.Config;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesController;
@@ -630,13 +629,13 @@ public final class PeerBadges {
 
         HMethod.hookMethod(profileCls,
                 Obfuscate.getMethodName("ProfileActivity", "updateProfileData"),
-                ArgsResolver.merge("updateProfileData", new Class<?>[]{boolean.class},
-                        new BaseMethodHook() {
-                            @Override
-                            protected void afterMethod(MethodHookParam param) {
-                                applyToProfile(param.thisObject);
-                            }
-                        })
+                boolean.class,
+                new BaseMethodHook() {
+                    @Override
+                    protected void afterMethod(MethodHookParam param) {
+                        applyToProfile(param.thisObject);
+                    }
+                }
         );
 
         String updateOnline = Obfuscate.getMethodName("ProfileActivity", "updateOnlineTextView");

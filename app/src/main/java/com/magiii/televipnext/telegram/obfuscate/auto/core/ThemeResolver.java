@@ -19,11 +19,8 @@ public final class ThemeResolver {
 
         ctx.addClass(ClassNames.THEME, themeDesc);
 
-        String chatTimePaint = MappingContext.hasFieldNamed(scanner, themeDesc, "chat_timePaint")
-                ? "chat_timePaint"
-                : scanner.findSingleField(themeDesc, true, "Landroid/text/TextPaint;");
-        if (chatTimePaint != null) {
-            ctx.addField("Theme", "chat_timePaint", chatTimePaint);
+        if (MappingContext.hasFieldNamed(scanner, themeDesc, "chat_timePaint")) {
+            ctx.addField("Theme", "chat_timePaint", "chat_timePaint");
         }
 
         String getThemeMethod = null;

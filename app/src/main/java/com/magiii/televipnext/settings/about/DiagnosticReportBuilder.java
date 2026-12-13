@@ -653,12 +653,6 @@ public final class DiagnosticReportBuilder {
             }
         } catch (Throwable ignored) {}
 
-        ClientManager.Client currentClient = ClientManager.getCurrent();
-        if (currentClient != null && currentClient.getResolverClass() != null) {
-            return "Static (" + currentClient.getResolverClass().getSimpleName()
-                    + (runtimeMissCount > 0 ? (", Miss:" + runtimeMissCount) : "") + ")";
-        }
-
         return "Direct (unobfuscated)"
                 + (runtimeMissCount > 0 ? (" (Miss:" + runtimeMissCount + ")") : "");
     }

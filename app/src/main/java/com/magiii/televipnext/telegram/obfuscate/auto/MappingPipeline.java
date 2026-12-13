@@ -58,6 +58,7 @@ public final class MappingPipeline {
             MessageObjectResolver.resolveTgnetDependentMembers(ctx, scanner, pc.msgObjDesc);
         }
         if (pc.chatActDesc != null) {
+            UiChatResolver.resolveChatForwardPanelTargets(ctx, scanner, pc.chatActDesc);
             ChatActivityResolver.resolveChatActivitySearchMethods(ctx, scanner, pc.chatActDesc);
             ChatActivityResolver.resolveChatActivityTopicMembers(ctx, scanner, pc.chatActDesc, pc.msgObjDesc);
         }

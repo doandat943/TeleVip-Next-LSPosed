@@ -15,37 +15,36 @@ import java.util.Locale;
 public class ClientManager {
 
     public enum Client {
-        Telegram("org.telegram.messenger", "Telegram", false, null, true, "", "13.4.6"),
-        TelegramWeb("org.telegram.messenger.web", "Telegram", false, null, true, "Web", "13.4.6"),
-        TelegramBeta("org.telegram.messenger.beta", "Telegram", false, null, true, "Beta", "13.4.5"),
-        TelegramPlus("org.telegram.plus", "Plus Messenger", false, null, false, "", "13.4.3.0"),
-        Nagram("xyz.nextalone.nagram", "Nagram", false, null, false, "", "13.2.2"),
-        Nicegram("app.nicegram", "Nicegram", false, null, false, "", "1.66.1"),
-        XPlus("com.xplus.messenger", "XPlus", false, null, false, "", "13.3.2"),
-        iMe("com.iMe.android", "iMe", false, null, false, "", "13.2.2"),
-        iMeWeb("com.iMe.android.web", "iMe", false, null, false, "Web", "13.2.2"),
-        forkgram("org.forkgram.messenger", "Forkgram", false, null, false, "", "13.2.3.0"),
-        forkgramBeta("org.forkclient.messenger.beta", "Forkgram", false, null, false, "Beta", "13.4.7.0"),
-        ForkgramClassic("org.forkgram.classic", "Forkgram Classic", false, null, false, "", "13.3.1.0"),
-        Telegraph("ir.ilmili.telegraph", "Telegraph", false, null, false, "", "13.4.6.0"),
-        Momogram("momo.gram", "Momogram", false, com.magiii.televipnext.telegram.clients.Momogram.class, false, "", "13.2.2-2"),
-        Nekogram("tw.nekomimi.nekogram", "Nekogram", true, null, false, "", "13.4.6"),
-        Cherrygram("uz.unnarsx.cherrygram", "Cherrygram", true, null, false, "", "13.2.2"),
-        Turrit("org.telegram.group", "Turrit", false, null, false, "", "1.9.0.5.0"),
-        NagramXF("fork.risin42.nagramx", "Nagram X Fork", false, null, false, "", "13.4.4"),
-        NagramX("nu.gpu.nagram", "Nagram X", false, null, false, "", "13.4.4"),
-        Mercurygram("it.belloworld.mercurygram", "Mercurygram", false, null, false, "", "13.4.3.0.2"),
-        ExteraGram("com.exteragram.messenger", "exteraGram", false, null, false, "", "13.2.2"),
-        EntinyGram("ua.entaytion.entinygram", "entinyGram", false, null, false, "", "13.4.0"),
-        AyuGram("com.radolyn.ayugram", "AyuGram", false, null, false, "", "13.2.2"),
-        NagramXTurbo("xyz.nextalone.nagram.turbo", "Nagram X Turbo", false, null, false, "", "13.2.2"),
-        NagramXTurboAlt("nu.gpu.nagram.turbo", "Nagram X Turbo", false, null, false, "Alt", "13.2.2"),
-        NXGram("org.nxgram.messenger", "NXGram", false, null, false, "", "13.2.2");
+        Telegram("org.telegram.messenger", "Telegram", false, true, "", "13.4.6"),
+        TelegramWeb("org.telegram.messenger.web", "Telegram", false, true, "Web", "13.4.6"),
+        TelegramBeta("org.telegram.messenger.beta", "Telegram", false, true, "Beta", "13.4.5"),
+        TelegramPlus("org.telegram.plus", "Plus Messenger", false, false, "", "13.4.3.0"),
+        Nagram("xyz.nextalone.nagram", "Nagram", false, false, "", "13.2.2"),
+        Nicegram("app.nicegram", "Nicegram", false, false, "", "1.66.1"),
+        XPlus("com.xplus.messenger", "XPlus", false, false, "", "13.3.2"),
+        iMe("com.iMe.android", "iMe", false, false, "", "13.2.2"),
+        iMeWeb("com.iMe.android.web", "iMe", false, false, "Web", "13.2.2"),
+        forkgram("org.forkgram.messenger", "Forkgram", false, false, "", "13.2.3.0"),
+        forkgramBeta("org.forkclient.messenger.beta", "Forkgram", false, false, "Beta", "13.4.7.0"),
+        ForkgramClassic("org.forkgram.classic", "Forkgram Classic", false, false, "", "13.3.1.0"),
+        Telegraph("ir.ilmili.telegraph", "Telegraph", false, false, "", "13.4.6.0"),
+        Momogram("momo.gram", "Momogram", false, false, "", "13.2.2-2"),
+        Nekogram("tw.nekomimi.nekogram", "Nekogram", true, false, "", "13.4.6"),
+        Cherrygram("uz.unnarsx.cherrygram", "Cherrygram", true, false, "", "13.2.2"),
+        Turrit("org.telegram.group", "Turrit", false, false, "", "1.9.0.5.0"),
+        NagramXF("fork.risin42.nagramx", "Nagram X Fork", false, false, "", "13.4.4"),
+        NagramX("nu.gpu.nagram", "Nagram X", false, false, "", "13.4.4"),
+        Mercurygram("it.belloworld.mercurygram", "Mercurygram", false, false, "", "13.4.3.0.2"),
+        ExteraGram("com.exteragram.messenger", "exteraGram", false, false, "", "13.2.2"),
+        EntinyGram("ua.entaytion.entinygram", "entinyGram", false, false, "", "13.4.0"),
+        AyuGram("com.radolyn.ayugram", "AyuGram", false, false, "", "13.2.2"),
+        NagramXTurbo("xyz.nextalone.nagram.turbo", "Nagram X Turbo", false, false, "", "13.2.2"),
+        NagramXTurboAlt("nu.gpu.nagram.turbo", "Nagram X Turbo", false, false, "Alt", "13.2.2"),
+        NXGram("org.nxgram.messenger", "NXGram", false, false, "", "13.2.2");
 
         private final boolean tgnetObfuscated;
         private final String pkg;
         private final String displayName;
-        private final Class<?> resolverClass;
         private final boolean official;
         private final String variantTag;
         private final String maxTestedVersion;
@@ -54,14 +53,12 @@ public class ClientManager {
                 String pkg,
                 String displayName,
                 boolean tgnetObfuscated,
-                Class<?> resolverClass,
                 boolean official,
                 String variantTag,
                 String maxTestedVersion) {
             this.tgnetObfuscated = tgnetObfuscated;
             this.pkg = pkg;
             this.displayName = displayName;
-            this.resolverClass = resolverClass;
             this.official = official;
             this.variantTag = variantTag != null ? variantTag : "";
             this.maxTestedVersion = normalizeVersion(maxTestedVersion);
@@ -69,10 +66,6 @@ public class ClientManager {
 
         public boolean isTgnetObfuscated() {
             return tgnetObfuscated;
-        }
-
-        public Class<?> getResolverClass() {
-            return resolverClass;
         }
 
         public String getPackageName() {

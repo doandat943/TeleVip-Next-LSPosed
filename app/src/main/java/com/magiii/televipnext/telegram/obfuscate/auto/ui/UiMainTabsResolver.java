@@ -240,17 +240,33 @@ public final class UiMainTabsResolver {
 
                 String backwardMeth = null;
                 String forwardMeth = null;
+                boolean exactBackward = false;
+                boolean exactForward = false;
                 for (DexScanner.MethodInfo m : scanner.getMethods(vpLayoutDesc)) {
                     if (!m.isStatic && "Z".equals(m.returnDesc)
                             && m.paramDescs.length == 1 && "Landroid/view/MotionEvent;".equals(m.paramDescs[0])) {
+                        if ("onTouchEvent".equals(m.name)
+                                || "onInterceptTouchEvent".equals(m.name)
+                                || "dispatchTouchEvent".equals(m.name)
+                                || "onHoverEvent".equals(m.name)
+                                || "onGenericMotionEvent".equals(m.name)
+                                || "onTrackballEvent".equals(m.name)) {
+                            continue;
+                        }
                         if ("canScrollBackward".equals(m.name)) {
                             backwardMeth = m.name;
+                            exactBackward = true;
                         } else if ("canScrollForward".equals(m.name)) {
                             forwardMeth = m.name;
+                            exactForward = true;
                         } else if (m.containsConstInt(1)) {
-                            forwardMeth = m.name;
+                            if (!exactForward && forwardMeth == null) {
+                                forwardMeth = m.name;
+                            }
                         } else {
-                            backwardMeth = m.name;
+                            if (!exactBackward && backwardMeth == null) {
+                                backwardMeth = m.name;
+                            }
                         }
                     }
                 }
@@ -259,24 +275,35 @@ public final class UiMainTabsResolver {
 
                 String getPosMeth = null;
                 String scrollToPosMeth = null;
-                for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(mainTabsDesc, "onBackPressed", new String[]{"Z"}, null)) {
-                    if (!ref.ownerDesc.equals(vpFixedDesc) && !ref.ownerDesc.equals(vpLayoutDesc)) continue;
-                    if (getPosMeth == null && ref.paramDescs.length == 0 && "I".equals(ref.returnDesc)) {
-                        getPosMeth = ref.name;
-                    } else if (scrollToPosMeth == null && ref.paramDescs.length == 1 && "I".equals(ref.paramDescs[0])
-                            && ("Z".equals(ref.returnDesc) || "V".equals(ref.returnDesc))) {
-                        scrollToPosMeth = ref.name;
+                String onBackName = ctx.methodMap.getOrDefault("BaseFragment#onBackPressed", "onBackPressed");
+                String[] onBackSigs = "onBackPressed".equals(onBackName)
+                        ? new String[]{onBackName}
+                        : new String[]{onBackName, "onBackPressed"};
+                for (String backCandidate : onBackSigs) {
+                    if (backCandidate == null || backCandidate.isEmpty()) continue;
+                    for (DexScanner.MethodRef ref : scanner.getCalledMethodsInMethod(
+                            mainTabsDesc, backCandidate, new String[]{"Z"}, null)) {
+                        if (!ref.ownerDesc.equals(vpFixedDesc) && !ref.ownerDesc.equals(vpLayoutDesc)) continue;
+                        if (getPosMeth == null && ref.paramDescs.length == 0 && "I".equals(ref.returnDesc)) {
+                            getPosMeth = ref.name;
+                        } else if (scrollToPosMeth == null && ref.paramDescs.length == 1 && "I".equals(ref.paramDescs[0])
+                                && ("Z".equals(ref.returnDesc) || "V".equals(ref.returnDesc))) {
+                            scrollToPosMeth = ref.name;
+                        }
                     }
+                    if (getPosMeth != null && scrollToPosMeth != null) break;
                 }
-                if (getPosMeth == null && vpFixedDesc != null && MappingContext.hasZeroArgMethodNamed(scanner, vpFixedDesc, "getCurrentPosition")) {
-                    getPosMeth = "getCurrentPosition";
-                }
-                if (scrollToPosMeth == null && vpFixedDesc != null) {
-                    for (DexScanner.MethodInfo m : scanner.getMethods(vpFixedDesc)) {
-                        if (!m.isStatic && "scrollToPosition".equals(m.name)
-                                && m.paramDescs.length == 1 && "I".equals(m.paramDescs[0])) {
-                            scrollToPosMeth = "scrollToPosition";
-                            break;
+                if (vpFixedDesc != null) {
+                    if (getPosMeth == null && MappingContext.hasZeroArgMethodNamed(scanner, vpFixedDesc, "getCurrentPosition")) {
+                        getPosMeth = "getCurrentPosition";
+                    }
+                    if (scrollToPosMeth == null) {
+                        for (DexScanner.MethodInfo m : scanner.getMethods(vpFixedDesc)) {
+                            if (!m.isStatic && "scrollToPosition".equals(m.name)
+                                    && m.paramDescs.length == 1 && "I".equals(m.paramDescs[0])) {
+                                scrollToPosMeth = "scrollToPosition";
+                                break;
+                            }
                         }
                     }
                 }

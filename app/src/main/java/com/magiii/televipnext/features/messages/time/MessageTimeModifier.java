@@ -16,7 +16,6 @@ import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
@@ -87,17 +86,17 @@ public class MessageTimeModifier {
                     HMethod.hookMethod(
                             cellCls,
                             Obfuscate.getMethodName("ChatMessageCell", "measureTime"),
-                            ArgsResolver.merge("measureTime", new Class[]{msgObjCls},
-                                    new BaseMethodHook() {
-                                        @Override
-                                        protected void afterMethod(MethodHookParam param) {
-                                            try {
-                                                apply(param.thisObject, param.args[0]);
-                                            } catch (Throwable e) {
-                                                Logger.e(e);
-                                            }
-                                        }
-                                    }));
+                            msgObjCls,
+                            new BaseMethodHook() {
+                                @Override
+                                protected void afterMethod(MethodHookParam param) {
+                                    try {
+                                        apply(param.thisObject, param.args[0]);
+                                    } catch (Throwable e) {
+                                        Logger.e(e);
+                                    }
+                                }
+                            });
                     initPendingIdRefreshHooks(cellCls, msgObjCls);
                     DeletedBubbleHighlighter.init();
                 }

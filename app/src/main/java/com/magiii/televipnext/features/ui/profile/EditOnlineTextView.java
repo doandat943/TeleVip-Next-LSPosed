@@ -13,7 +13,6 @@ import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.actionbar.SimpleTextView;
 import com.magiii.televipnext.telegram.virtuals.actionbar.Theme;
@@ -72,13 +71,13 @@ public class EditOnlineTextView {
 
                 HMethod.hookMethod(profileClass,
                         Obfuscate.getMethodName("ProfileActivity", "updateProfileData"),
-                        ArgsResolver.merge("updateProfileData", new Class[]{boolean.class},
-                                new BaseMethodHook() {
-                                    @Override
-                                    protected void afterMethod(MethodHookParam param) {
-                                        applyToProfile(param.thisObject);
-                                    }
-                                })
+                        boolean.class,
+                        new BaseMethodHook() {
+                            @Override
+                            protected void afterMethod(MethodHookParam param) {
+                                applyToProfile(param.thisObject);
+                            }
+                        }
                 );
 
                 String updateOnline = Obfuscate.getMethodName("ProfileActivity", "updateOnlineTextView");

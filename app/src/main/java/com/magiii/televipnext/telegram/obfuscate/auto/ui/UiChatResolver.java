@@ -30,7 +30,9 @@ public final class UiChatResolver {
             boolean hasNumberTv = false;
             String frameField = null;
             for (DexScanner.FieldInfo wf : writes) {
-                if ("Lorg/telegram/ui/Components/NumberTextView;".equals(wf.typeDesc)) {
+                if ("Lorg/telegram/ui/Components/NumberTextView;".equals(wf.typeDesc)
+                        || (MappingContext.isViewSubclass(scanner, wf.typeDesc)
+                                && hasNumberTextViewMethod(scanner, wf.typeDesc))) {
                     hasNumberTv = true;
                 } else if (frameField == null && scanner.isSubclassOf(wf.typeDesc, "Landroid/widget/FrameLayout;")) {
                     frameField = wf.name;
@@ -65,6 +67,16 @@ public final class UiChatResolver {
         if (bestUpdate != null) {
             ctx.addMethod("ChatActivity", "updatePinnedMessageView", bestUpdate.name);
         }
+    }
+
+    private static boolean hasNumberTextViewMethod(DexScanner scanner, String desc) {
+        for (DexScanner.MethodInfo m : scanner.getMethods(desc)) {
+            if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 2
+                    && "I".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1])) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static void resolveChatForwardPanelTargets(MappingContext ctx, DexScanner scanner, String chatActDesc) {
@@ -113,6 +125,7 @@ public final class UiChatResolver {
 
         String lastEnterViewCandidate = null;
         DexScanner.MethodRef lastChatSelfCallBeforeForceSend = null;
+        String webPageDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_WEB_PAGE);
         k = afterAnsIdx;
         int steps = 0;
         while (k < insnsSize && steps < 90) {
@@ -122,7 +135,7 @@ public final class UiChatResolver {
                 String[] f = readDexField(dex, buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF);
                 if (setForceSendM == null && f != null && chatActDesc.equals(f[0])
                         && lastChatSelfCallBeforeForceSend != null
-                        && !"Lorg/telegram/tgnet/TLRPC$WebPage;".equals(f[1])) {
+                        && !webPageDesc.equals(f[1])) {
                     previewParamsFld = f[2];
                 }
             } else if (op == 0x54 && k + 1 < insnsSize) {
@@ -142,7 +155,8 @@ public final class UiChatResolver {
                         && ("I".equals(f[1]) || "B".equals(f[1]) || "S".equals(f[1]))) {
                     topViewWasVisibleFld = f[2];
                 }
-            } else if ((op == 0x6e || op == 0x70 || op == 0x74 || op == 0x76) && k + 1 < insnsSize) {
+            } else if ((op == 0x6e || op == 0x70 || op == 0x71 || op == 0x74 || op == 0x76 || op == 0x77)
+                    && k + 1 < insnsSize) {
                 DexScanner.MethodRef ref = readDexMethod(dex, buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF);
                 if (ref != null && "V".equals(ref.returnDesc)) {
                     if (setForceSendM == null && chatActDesc.equals(ref.ownerDesc) && ref.paramDescs.length >= 4) {
@@ -481,16 +495,19 @@ public final class UiChatResolver {
             DexScanner scanner, String chatActDesc, DexScanner.MethodRef helperRef) {
         for (DexScanner.MethodInfo m : scanner.getMethods(chatActDesc)) {
             if (!m.name.equals(helperRef.name) || !Arrays.equals(m.paramDescs, helperRef.paramDescs)) continue;
+            if (m.dex == null || m.codeOff == 0) continue;
             DexScanner.DexPart dex = m.dex;
             ByteBuffer buf = dex.buf;
             int insnsSize = m.getInsnsSize();
+            if (insnsSize <= 0) continue;
             int insnsOff = m.codeOff + 16;
             int k = 0;
             boolean sawFwd = false;
             while (k < insnsSize) {
                 int op = buf.getShort(insnsOff + k * 2) & 0xFF;
                 int w = DexScanner.insnWidth(buf, insnsOff, k, insnsSize);
-                if (!sawFwd && (op == 0x6e || op == 0x70 || op == 0x74 || op == 0x76) && k + 1 < insnsSize) {
+                if (!sawFwd && (op == 0x6e || op == 0x70 || op == 0x71 || op == 0x74 || op == 0x76 || op == 0x77)
+                        && k + 1 < insnsSize) {
                     DexScanner.MethodRef ref = readDexMethod(dex, buf.getShort(insnsOff + (k + 1) * 2) & 0xFFFF);
                     if (ref != null && chatActDesc.equals(ref.ownerDesc) && ref.paramDescs.length >= 4
                             && "Ljava/util/ArrayList;".equals(ref.paramDescs[0])) {
@@ -672,7 +689,7 @@ public final class UiChatResolver {
             }
         }
 
-        // 3. SendMessagesHelper.retrySendMessage & ChatActivityEnterView.doneEditingMessage (bypass guards)
+        // 3. SendMessagesHelper.retrySendMessage & ChatActivityEnterView (decoupled from hmsMethod/doneEditingMessage)
         if (hmsMethod != null && moDesc != null) {
             String smhDesc = ctx.resolvedDescOrRaw(ClassNames.SEND_MESSAGES_HELPER);
             if (smhDesc != null) {
@@ -689,25 +706,28 @@ public final class UiChatResolver {
                     }
                 }
             }
+        }
 
-            List<String> enterViewCandidates = new ArrayList<>();
-            if (MappingContext.hasClass(scanner, "Lorg/telegram/ui/Components/ChatActivityEnterView;")) {
-                enterViewCandidates.add("Lorg/telegram/ui/Components/ChatActivityEnterView;");
-            }
-            String caDesc = ctx.resolvedDescOrRaw(ClassNames.CHAT_ACTIVITY);
-            String evField = ctx.fieldMap.get("ChatActivity#chatActivityEnterView");
-            if (caDesc != null && evField != null) {
-                for (DexScanner.FieldInfo f : scanner.getFields(caDesc)) {
-                    if (evField.equals(f.name)) {
-                        String cur = f.typeDesc;
-                        for (int hop = 0; hop < 3 && cur != null && !cur.startsWith("Landroid/"); hop++) {
-                            if (!enterViewCandidates.contains(cur)) enterViewCandidates.add(cur);
-                            cur = scanner.getSuperClass(cur);
-                        }
-                        break;
+        List<String> enterViewCandidates = new ArrayList<>();
+        if (MappingContext.hasClass(scanner, "Lorg/telegram/ui/Components/ChatActivityEnterView;")) {
+            enterViewCandidates.add("Lorg/telegram/ui/Components/ChatActivityEnterView;");
+        }
+        String caDesc = ctx.resolvedDescOrRaw(ClassNames.CHAT_ACTIVITY);
+        String evField = ctx.fieldMap.get("ChatActivity#chatActivityEnterView");
+        if (caDesc != null && evField != null) {
+            for (DexScanner.FieldInfo f : scanner.getFields(caDesc)) {
+                if (evField.equals(f.name)) {
+                    String cur = f.typeDesc;
+                    for (int hop = 0; hop < 3 && cur != null && !cur.startsWith("Landroid/"); hop++) {
+                        if (!enterViewCandidates.contains(cur)) enterViewCandidates.add(cur);
+                        cur = scanner.getSuperClass(cur);
                     }
+                    break;
                 }
             }
+        }
+        String resolvedEnterViewDesc = null;
+        if (hmsMethod != null && moDesc != null) {
             outerEv:
             for (String cand : enterViewCandidates) {
                 for (DexScanner.MethodInfo m : scanner.getMethods(cand)) {
@@ -716,15 +736,26 @@ public final class UiChatResolver {
                             && m.getInsnsSize() >= 200) {
                         for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(cand, m.name, m.paramDescs, moDesc)) {
                             if (hmsMethod.equals(mr.name) && mr.paramDescs.length == 0 && "Z".equals(mr.returnDesc)) {
-                                ctx.addClass(ClassNames.CHAT_ACTIVITY_ENTER_VIEW, cand);
+                                resolvedEnterViewDesc = cand;
                                 ctx.addMethod("ChatActivityEnterView", "doneEditingMessage", m.name);
-                                resolveChatEnterViewConfirmHooks(ctx, scanner, cand);
                                 break outerEv;
                             }
                         }
                     }
                 }
             }
+        }
+        if (resolvedEnterViewDesc == null && !enterViewCandidates.isEmpty()) {
+            for (String cand : enterViewCandidates) {
+                if (!scanner.getMethods(cand).isEmpty()) {
+                    resolvedEnterViewDesc = cand;
+                    break;
+                }
+            }
+        }
+        if (resolvedEnterViewDesc != null) {
+            ctx.addClass(ClassNames.CHAT_ACTIVITY_ENTER_VIEW, resolvedEnterViewDesc);
+            resolveChatEnterViewConfirmHooks(ctx, scanner, resolvedEnterViewDesc);
         }
 
         // 4. NotificationsController.replaceSpoilers(MessageObject) -> String
@@ -926,7 +957,7 @@ public final class UiChatResolver {
     }
 
     /**
-     * Resolves Auto-Split Long Messages targets across all 21 clients:
+     * Resolves Auto-Split Long Messages targets across supported Telegram clients:
      * <ul>
      *     <li>{@code ChatActivityEnterView$SplitOwner} + {@code #splitMethod} (standalone
      *     {@code processSendingText}, R8-inlined {@code sendMessageInternal}, or synthetic Runnable)</li>
@@ -1072,7 +1103,7 @@ public final class UiChatResolver {
                 }
             }
 
-            // 5. MessagesController#getMaxMessageLength (20/21) & #maxMessageLength (21/21)
+            // 5. MessagesController#getMaxMessageLength & #maxMessageLength
             if (msgCtrlDesc != null) {
                 if (MappingContext.hasMethodNamed(scanner, msgCtrlDesc, "getMaxMessageLength")) {
                     ctx.addMethod("MessagesController", "getMaxMessageLength", "getMaxMessageLength");

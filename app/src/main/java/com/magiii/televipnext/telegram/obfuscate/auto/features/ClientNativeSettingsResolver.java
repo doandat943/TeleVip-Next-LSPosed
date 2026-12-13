@@ -17,10 +17,14 @@ public final class ClientNativeSettingsResolver {
 
     private ClientNativeSettingsResolver() {}
 
-    private static boolean hasNativeSettingsMappings(ClientManager.Client client) {
+    public static boolean hasNativeSettingsMappings(ClientManager.Client client) {
+        if (client == null) {
+            return false;
+        }
+        if (ClientManager.isNagramFamily(client)) {
+            return true;
+        }
         switch (client) {
-            case Nagram:
-            case NagramXF:
             case Nekogram:
             case Momogram:
             case Cherrygram:
@@ -43,10 +47,8 @@ public final class ClientNativeSettingsResolver {
             return;
         }
 
-        // 1. Nagram / NagramXF (tw.nekomimi.nekogram.settings.*)
-        if (current == null
-                || current == ClientManager.Client.Nagram
-                || current == ClientManager.Client.NagramXF) {
+        // 1. Nagram family (tw.nekomimi.nekogram.settings.*)
+        if (current == null || ClientManager.isNagramFamily(current)) {
             String nekoPkg = "Ltw/nekomimi/nekogram/settings/";
             String baseNekoXDesc = "Ltw/nekomimi/nekogram/settings/BaseNekoXSettingsActivity;";
             if (!MappingContext.hasClass(scanner, baseNekoXDesc)) {
@@ -62,7 +64,6 @@ public final class ClientNativeSettingsResolver {
                 });
             }
             if (baseNekoXDesc != null) {
-                ctx.addClass("tw.nekomimi.nekogram.settings.BaseNekoXSettingsActivity", baseNekoXDesc);
                 List<DexScanner.MethodInfo> baseMethods = scanner.getMethods(baseNekoXDesc);
                 String scrollToRow = null;
                 for (DexScanner.MethodInfo m : baseMethods) {
@@ -80,25 +81,33 @@ public final class ClientNativeSettingsResolver {
                     scrollToRow = scanner.findSingleMethod(baseNekoXDesc, false, "V",
                             "Ljava/lang/Runnable;", "Ljava/lang/String;");
                 }
-                ctx.addMethod("BaseNekoXSettingsActivity", "scrollToRow", scrollToRow);
+                if (scrollToRow != null) {
+                    ctx.addMethod("BaseNekoXSettingsActivity", "scrollToRow", scrollToRow);
+                }
 
                 String nekoGeneral = "Ltw/nekomimi/nekogram/settings/NekoGeneralSettingsActivity;";
                 if (!MappingContext.hasClass(scanner, nekoGeneral)) {
                     nekoGeneral = scanner.findClassByStrings(nekoPkg, baseNekoXDesc, "4.8K -> 4777", "DialogsSettings");
                 }
-                ctx.addClass("tw.nekomimi.nekogram.settings.NekoGeneralSettingsActivity", nekoGeneral);
+                if (nekoGeneral != null) {
+                    ctx.addClass("tw.nekomimi.nekogram.settings.NekoGeneralSettingsActivity", nekoGeneral);
+                }
 
                 String nekoChat = "Ltw/nekomimi/nekogram/settings/NekoChatSettingsActivity;";
                 if (!MappingContext.hasClass(scanner, nekoChat)) {
                     nekoChat = scanner.findClassByStrings(nekoPkg, baseNekoXDesc, "StickerSize", "DoubleTapAction", "MessageMenu");
                 }
-                ctx.addClass("tw.nekomimi.nekogram.settings.NekoChatSettingsActivity", nekoChat);
+                if (nekoChat != null) {
+                    ctx.addClass("tw.nekomimi.nekogram.settings.NekoChatSettingsActivity", nekoChat);
+                }
 
                 String nekoExp = "Ltw/nekomimi/nekogram/settings/NekoExperimentalSettingsActivity;";
                 if (!MappingContext.hasClass(scanner, nekoExp)) {
                     nekoExp = scanner.findClassByStrings(nekoPkg, baseNekoXDesc, "Experiment", "GhostMode", "SensitiveDisableFiltering");
                 }
-                ctx.addClass("tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity", nekoExp);
+                if (nekoExp != null) {
+                    ctx.addClass("tw.nekomimi.nekogram.settings.NekoExperimentalSettingsActivity", nekoExp);
+                }
 
                 String ghostAct = "Ltw/nekomimi/nekogram/settings/GhostModeActivity;";
                 if (!MappingContext.hasClass(scanner, ghostAct)) {
@@ -110,13 +119,17 @@ public final class ClientNativeSettingsResolver {
                         ghostAct = null;
                     }
                 }
-                ctx.addClass("tw.nekomimi.nekogram.settings.GhostModeActivity", ghostAct);
+                if (ghostAct != null) {
+                    ctx.addClass("tw.nekomimi.nekogram.settings.GhostModeActivity", ghostAct);
+                }
 
                 String naConfigDesc = "Lxyz/nextalone/nagram/NaConfig;";
                 if (!MappingContext.hasClass(scanner, naConfigDesc)) {
                     naConfigDesc = scanner.findClassByStrings(null, null, "ShowHiddenFeature", "DisableStories");
                 }
-                ctx.addClass("xyz.nextalone.nagram.NaConfig", naConfigDesc);
+                if (naConfigDesc != null) {
+                    ctx.addClass("xyz.nextalone.nagram.NaConfig", naConfigDesc);
+                }
 
                 resolveNekoConfigItem(ctx, scanner);
             }
@@ -131,9 +144,7 @@ public final class ClientNativeSettingsResolver {
         if (current == null || current == ClientManager.Client.Telegraph) {
             resolveTelegraphNativeConfigs(ctx, scanner);
         }
-        if (current == null
-                || current == ClientManager.Client.Nekogram
-                || current == ClientManager.Client.NagramXF) {
+        if (current == null || current == ClientManager.Client.Nekogram) {
             resolveNekogramNativeConfigs(ctx, scanner);
         }
 
@@ -142,7 +153,9 @@ public final class ClientNativeSettingsResolver {
             String forkSettingsDesc = MappingContext.findClassByStringsWithFallback(
                     scanner, "Lorg/telegram/ui/", baseFragmentDesc,
                     "hideSensitivePhone", "formatWithSeconds", "updateForkCheckInterval");
-            ctx.addClass("org.forkgram.messenger.ForkSettingsActivity", forkSettingsDesc);
+            if (forkSettingsDesc != null) {
+                ctx.addClass("org.forkgram.messenger.ForkSettingsActivity", forkSettingsDesc);
+            }
         }
 
         if (current == null || current == ClientManager.Client.Mercurygram) {
@@ -333,7 +346,6 @@ public final class ClientNativeSettingsResolver {
         if (!MappingContext.hasClass(scanner, baseNekoDesc)) {
             return;
         }
-        ctx.addClass("tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity", baseNekoDesc);
         String nekoScroll = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(baseNekoDesc)) {
             if (!m.isStatic && "scrollToRow".equals(m.name) && "V".equals(m.returnDesc)
@@ -360,7 +372,9 @@ public final class ClientNativeSettingsResolver {
                 nekoScroll = unique;
             }
         }
-        ctx.addMethod("BaseNekoSettingsActivity", "scrollToRow", nekoScroll);
+        if (nekoScroll != null) {
+            ctx.addMethod("BaseNekoSettingsActivity", "scrollToRow", nekoScroll);
+        }
 
         String nekoCfgDesc = scanner.findClassByStrings(
                 null, null, "nekoconfig", "formatTimeWithSeconds", "hideStories");
@@ -393,7 +407,9 @@ public final class ClientNativeSettingsResolver {
                     scanner, "Lorg/telegram/ui/", universalFragDesc,
                     "Remove Ads & Proxy Sponsor", "Disable Secure Flags", "Make Memory Dump");
         }
-        ctx.addClass("it.belloworld.mercurygram.DebugSettingsActivity", mercuryDebugDesc);
+        if (mercuryDebugDesc != null) {
+            ctx.addClass("it.belloworld.mercurygram.DebugSettingsActivity", mercuryDebugDesc);
+        }
 
         String mgCfgDesc = MappingContext.findClassByStringsWithFallback(
                 scanner, "Lorg/telegram/messenger/", null, "mg_disableAutoUpdate", "mg_removeAdsAndProxySponsor");
@@ -415,7 +431,9 @@ public final class ClientNativeSettingsResolver {
         }
         String plusSettingsDesc = scanner.findClassByStrings(
                 null, baseFragmentDesc, "showIdInProfile", "plusShowPrefix");
-        ctx.addClass("org.telegram.plus.PlusSettingsActivity", plusSettingsDesc);
+        if (plusSettingsDesc != null) {
+            ctx.addClass("org.telegram.plus.PlusSettingsActivity", plusSettingsDesc);
+        }
     }
 
     private static void resolveCherrygramBoolDelegate(

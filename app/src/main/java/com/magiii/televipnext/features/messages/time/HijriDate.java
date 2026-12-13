@@ -12,7 +12,6 @@ import com.magiii.televipnext.core.calendar.CalendarDate;
 import com.magiii.televipnext.core.calendar.ConverterCalendar;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.messenger.LocaleController;
 
@@ -70,7 +69,7 @@ public class HijriDate {
                 HMethod.hookMethod(
                         ClassLoad.getClass(ClassNames.LOCALE_CONTROLLER),
                         Obfuscate.getMethodName("LocaleController", "formatYearMont"),
-                        ArgsResolver.merge("formatYearMont", new Class[]{long.class, boolean.class}, new BaseMethodHook() {
+                        long.class, boolean.class, new BaseMethodHook() {
                             @Override
                             protected void afterMethod(MethodHookParam param) {
                                 if (!isCustomCalendarEnabled() || param.hasThrowable()) {
@@ -85,11 +84,11 @@ public class HijriDate {
                                     param.setResult(yearMont);
                                 }
                             }
-                        }));
+                        });
                 HMethod.hookMethod(
                         ClassLoad.getClass(ClassNames.FAST_DATE_FORMAT),
                         Obfuscate.getMethodName("FastDateFormat", "format"),
-                        ArgsResolver.merge("format", new Class[]{long.class}, new BaseMethodHook() {
+                        long.class, new BaseMethodHook() {
                             @Override
                             protected void beforeMethod(MethodHookParam param) {
                                 enterFormat();
@@ -109,12 +108,12 @@ public class HijriDate {
                                     param.setResult(formatted);
                                 }
                             }
-                        }));
+                        });
 
                 HMethod.hookMethod(
                         ClassLoad.getClass(ClassNames.FAST_DATE_FORMAT),
                         Obfuscate.getMethodName("FastDateFormat", "format"),
-                        ArgsResolver.merge("format", new Class[]{Calendar.class}, new BaseMethodHook() {
+                        Calendar.class, new BaseMethodHook() {
                             @Override
                             protected void beforeMethod(MethodHookParam param) {
                                 enterFormat();
@@ -134,11 +133,11 @@ public class HijriDate {
                                     param.setResult(formatted);
                                 }
                             }
-                        }));
+                        });
                 HMethod.hookMethod(
                         ClassLoad.getClass(ClassNames.FAST_DATE_FORMAT),
                         Obfuscate.getMethodName("FastDateFormat", "format"),
-                        ArgsResolver.merge("format", new Class[]{Date.class}, new BaseMethodHook() {
+                        Date.class, new BaseMethodHook() {
                             @Override
                             protected void beforeMethod(MethodHookParam param) {
                                 enterFormat();
@@ -158,7 +157,7 @@ public class HijriDate {
                                     param.setResult(formatted);
                                 }
                             }
-                        }));
+                        });
                 isEnable = true;
             } catch (Throwable t) {
                 Logger.e(t);

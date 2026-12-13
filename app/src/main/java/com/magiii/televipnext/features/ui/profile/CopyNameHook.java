@@ -12,7 +12,6 @@ import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.actionbar.SimpleTextView;
@@ -27,12 +26,11 @@ public class CopyNameHook {
             Class<?> profileClass = ClassLoad.getClass(ClassNames.PROFILE_ACTIVITY);
             if (profileClass != null) {
                 String createViewName = Obfuscate.getMethodName("ProfileActivity", "createView");
-                Class<?>[] params = ArgsResolver.resolveObject("createView", new Class[]{Context.class});
-                if (params == null || ReflectHelper.findMethodExactIfExists(profileClass, createViewName, (Object[]) params) == null) {
+                if (ReflectHelper.findMethodExactIfExists(profileClass, createViewName, Context.class) == null) {
                     return;
                 }
 
-                HMethod.hookMethod(profileClass, createViewName, ArgsResolver.merge("createView", new Class[]{Context.class}, new BaseMethodHook() {
+                HMethod.hookMethod(profileClass, createViewName, Context.class, new BaseMethodHook() {
                     @Override
                     protected void afterMethod(MethodHookParam param) {
                         final ProfileActivity profileActivity = new ProfileActivity(param.thisObject);
@@ -56,7 +54,7 @@ public class CopyNameHook {
                             }
                         }
                     }
-                }));
+                });
             }
         } catch (Throwable t) {
             Logger.e(t);

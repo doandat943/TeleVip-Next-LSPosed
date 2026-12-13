@@ -4,7 +4,6 @@ import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.config.ConfigManager;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.telegram.virtuals.messenger.NotificationCenter;
 import com.magiii.televipnext.xposed.BaseMethodHook;
@@ -62,11 +61,9 @@ public class FixTLError {
             }
         }
         Class<?>[] baseTypes = new Class<?>[]{int.class, int.class, Object[].class};
-        Class<?>[] resolvedTypes = ArgsResolver.resolveObject("didReceivedNotification", baseTypes);
-        Class<?>[] sig = resolvedTypes != null ? resolvedTypes : baseTypes;
 
         if (mapped != null && !mapped.isEmpty()) {
-            Method m = ReflectHelper.findMethodExactIfExists(launchCls, mapped, (Object[]) sig);
+            Method m = ReflectHelper.findMethodExactIfExists(launchCls, mapped, (Object[]) baseTypes);
             if (m != null) return m;
         }
         if (!"didReceivedNotification".equals(mapped)) {

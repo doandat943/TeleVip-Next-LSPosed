@@ -41,7 +41,7 @@ public final class StoriesResolver {
         });
         if (holderDesc == null) {
             String tlObjDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
-            // Obfuscated StoryItem / StoryItem#noforwards fallback (e.g. OctoGram g$s0 / Nekogram jz7):
+            // Obfuscated StoryItem / StoryItem#noforwards fallback:
             // Class has 3..35 fields, 2..25 methods, holds >= 2 fields of the same TLObject subclass (>=15 fields),
             // and has a 40..59-insn ()Z method reading >= 2 Z fields & a J field (allowScreenshots).
             holderDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
@@ -117,6 +117,7 @@ public final class StoriesResolver {
             ctx.addField("PeerStoriesView$StoryItemHolder", "storyItem", storyItemField);
         }
         if (storyItemDesc != null) {
+            ctx.addClass("org.telegram.tgnet.tl.TL_stories$StoryItem", storyItemDesc);
             String mediaField = null;
             if (MappingContext.hasFieldNamed(scanner, storyItemDesc, "media")) {
                 mediaField = "media";
@@ -256,9 +257,16 @@ public final class StoriesResolver {
         String storiesListDesc = null;
         String smlDesc = null;
 
+        String chatDesc = ctx.resolvedDescOrRaw(ClassNames.TLRPC_CHAT);
+        String storyItemDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.tl.TL_stories$StoryItem");
+        String exactCanPostLong = null;
+        String fallbackCanPostLong = null;
+        String exactCanPostChat = null;
+        List<DexScanner.MethodInfo> canPostChatCands = new ArrayList<>();
+
         for (DexScanner.MethodInfo m : scMethods) {
             if (m.isStatic) continue;
-            if (m.returnDesc.contains("PeerStories") && m.paramDescs.length == 1 && "J".equals(m.paramDescs[0])) {
+            if (isPeerStoriesDesc(ctx, scanner, m.returnDesc) && m.paramDescs.length == 1 && "J".equals(m.paramDescs[0])) {
                 getPeerMethods.add(m.name);
                 getPeerSet.add(m.name);
             }
@@ -287,12 +295,15 @@ public final class StoriesResolver {
                         hasZeroMethods.add(m.name);
                     }
                 } else if (m.paramDescs.length == 1 && "J".equals(m.paramDescs[0])) {
-                    if (m.readsFieldNamed("stories")
+                    if ("canPostStories".equals(m.name)) {
+                        exactCanPostLong = m.name;
+                    } else if (m.readsFieldNamed("stories")
                             && !m.checksInstanceOf("Lorg/telegram/tgnet/TLRPC$TL_messageMediaVideoStream;")) {
                         if (bestHasForDialog == null || sz < bestHasForDialog.getInsnsSize()) {
                             bestHasForDialog = m;
                         }
-                    } else if (sz >= 60 && sz <= 90 && !m.readsFieldNamed("stories")) {
+                    } else if (exactCanPostLong == null && fallbackCanPostLong == null && !getPeerSet.isEmpty()
+                            && sz >= 60 && sz <= 90 && !m.readsFieldNamed("stories")) {
                         boolean callsGetPeer = false;
                         for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(storiesCtrlDesc, m.name, m.paramDescs, storiesCtrlDesc)) {
                             if (getPeerSet.contains(mr.name)) {
@@ -301,12 +312,16 @@ public final class StoriesResolver {
                             }
                         }
                         if (!callsGetPeer) {
-                            ctx.addMethod("StoriesController", "canPostStories", m.name);
+                            fallbackCanPostLong = m.name;
                         }
                     }
-                } else if (m.paramDescs.length == 1 && "Lorg/telegram/tgnet/TLRPC$Chat;".equals(m.paramDescs[0])
-                        && "canPostStories".equals(m.name)) {
-                    ctx.addMethod("StoriesController", "canPostStoriesChat", m.name);
+                } else if (m.paramDescs.length == 1
+                        && (chatDesc.equals(m.paramDescs[0]) || "Lorg/telegram/tgnet/TLRPC$Chat;".equals(m.paramDescs[0]))) {
+                    if ("canPostStories".equals(m.name)) {
+                        exactCanPostChat = m.name;
+                    } else {
+                        canPostChatCands.add(m);
+                    }
                 }
             } else if ("V".equals(m.returnDesc)) {
                 if (m.paramDescs.length == 4
@@ -327,14 +342,14 @@ public final class StoriesResolver {
                     }
                 } else if (m.paramDescs.length == 3
                         && "J".equals(m.paramDescs[0])
-                        && "Lorg/telegram/tgnet/tl/TL_stories$StoryItem;".equals(m.paramDescs[1])
+                        && (storyItemDesc.equals(m.paramDescs[1]) || "Lorg/telegram/tgnet/tl/TL_stories$StoryItem;".equals(m.paramDescs[1]))
                         && m.paramDescs[2].startsWith("L")
                         && !m.paramDescs[2].startsWith("Ljava/")
                         && !m.paramDescs[2].startsWith("Lorg/telegram/tgnet/")) {
                     ctx.addMethod("StoriesController", "sendReaction", m.name);
                 } else if (m.paramDescs.length == 1 && m.paramDescs[0].contains("TL_updateStory")) {
                     ctx.addMethod("StoriesController", "processUpdate", m.name);
-                } else if (m.paramDescs.length == 1 && m.paramDescs[0].contains("PeerStories")
+                } else if (m.paramDescs.length == 1 && isPeerStoriesDesc(ctx, scanner, m.paramDescs[0])
                         && sz >= 40 && sz <= 300) {
                     boolean readsList = false;
                     for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(storiesCtrlDesc, m.name, m.paramDescs, storiesCtrlDesc)) {
@@ -358,6 +373,31 @@ public final class StoriesResolver {
                     storiesListDesc = m.returnDesc;
                 }
             }
+        }
+
+        String chosenCanPostLong = exactCanPostLong != null ? exactCanPostLong : fallbackCanPostLong;
+        if (chosenCanPostLong != null) {
+            ctx.addMethod("StoriesController", "canPostStories", chosenCanPostLong);
+        }
+        String chosenCanPostChat = exactCanPostChat;
+        if (chosenCanPostChat == null && chosenCanPostLong != null) {
+            for (DexScanner.MethodInfo cand : canPostChatCands) {
+                for (DexScanner.MethodRef mr : scanner.getCalledMethodsInMethod(
+                        storiesCtrlDesc, cand.name, cand.paramDescs, storiesCtrlDesc)) {
+                    if (chosenCanPostLong.equals(mr.name) && "Z".equals(mr.returnDesc)
+                            && mr.paramDescs.length == 1 && "J".equals(mr.paramDescs[0])) {
+                        chosenCanPostChat = cand.name;
+                        break;
+                    }
+                }
+                if (chosenCanPostChat != null) break;
+            }
+        }
+        if (chosenCanPostChat == null && canPostChatCands.size() == 1) {
+            chosenCanPostChat = canPostChatCands.get(0).name;
+        }
+        if (chosenCanPostChat != null) {
+            ctx.addMethod("StoriesController", "canPostStoriesChat", chosenCanPostChat);
         }
 
         if (bestHasForDialog != null) {
@@ -583,11 +623,39 @@ public final class StoriesResolver {
                     ctx.addMethod("BoolAnimator", "setValue", animSetValueMethod);
                 }
 
+                String setTitleOverlayName = null;
+                for (DexScanner.MethodInfo m : scanner.getMethods(daDesc)) {
+                    if (!m.isStatic && "V".equals(m.returnDesc)
+                            && m.paramDescs.length == 3
+                            && "Ljava/lang/String;".equals(m.paramDescs[0])
+                            && "I".equals(m.paramDescs[1])
+                            && "Ljava/lang/Runnable;".equals(m.paramDescs[2])) {
+                        if ("setTitleOverlayText".equals(m.name)) {
+                            setTitleOverlayName = m.name;
+                            break;
+                        }
+                        if (setTitleOverlayName == null) {
+                            boolean touchesDsc = !scanner.getWrittenFieldsInMethod(
+                                    daDesc, m.name, m.paramDescs, dscDesc).isEmpty();
+                            if (!touchesDsc && !scanner.getCalledMethodsInMethod(
+                                    daDesc, m.name, m.paramDescs, dscDesc).isEmpty()) {
+                                touchesDsc = true;
+                            }
+                            if (touchesDsc) {
+                                setTitleOverlayName = m.name;
+                            }
+                        }
+                    }
+                }
+                if (setTitleOverlayName != null) {
+                    ctx.addMethod("DialogsActivity", "setTitleOverlayText", setTitleOverlayName);
+                }
+
                 String hasOverlayFld = MappingContext.hasFieldNamed(scanner, dscDesc, "hasOverlayText")
                         ? "hasOverlayText" : null;
-                if (hasOverlayFld == null) {
+                if (hasOverlayFld == null && setTitleOverlayName != null) {
                     for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
-                            daDesc, "setTitleOverlayText",
+                            daDesc, setTitleOverlayName,
                             new String[]{"Ljava/lang/String;", "I", "Ljava/lang/Runnable;"}, dscDesc)) {
                         if ("Z".equals(wf.typeDesc)) {
                             hasOverlayFld = wf.name;
@@ -595,7 +663,7 @@ public final class StoriesResolver {
                         }
                     }
                 }
-                if (hasOverlayFld == null) {
+                if (hasOverlayFld == null && dscUpdateItems != null) {
                     for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
                             dscDesc, dscUpdateItems, new String[]{"Z", "Z"}, dscDesc)) {
                         if ("Z".equals(rf.typeDesc)) {
@@ -766,7 +834,7 @@ public final class StoriesResolver {
                 if (m.paramDescs.length == 2 && "Z".equals(m.paramDescs[0]) && "Z".equals(m.paramDescs[1])
                         && m.getInsnsSize() > 300) {
                     ctx.addMethod("ProfileStoriesView", "updateStories", m.name);
-                } else if (m.paramDescs.length == 1 && m.paramDescs[0].contains("PeerStories")) {
+                } else if (m.paramDescs.length == 1 && isPeerStoriesDesc(ctx, scanner, m.paramDescs[0])) {
                     ctx.addMethod("ProfileStoriesView", "setStories", m.name);
                 }
             }
@@ -806,6 +874,8 @@ public final class StoriesResolver {
         if (suDesc != null) {
             ctx.addClass(ClassNames.STORIES_UTILITIES, suDesc);
             String paramsDesc = null;
+            String drawAvatarName = null;
+            String[] drawAvatarParams = null;
             for (DexScanner.MethodInfo m : scanner.getMethods(suDesc)) {
                 if (m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length >= 5
                         && "J".equals(m.paramDescs[0])
@@ -815,6 +885,8 @@ public final class StoriesResolver {
                         && m.paramDescs[4].startsWith("L")
                         && m.getInsnsSize() > 200) {
                     ctx.addMethod("StoriesUtilities", "drawAvatarWithStory", m.name);
+                    drawAvatarName = m.name;
+                    drawAvatarParams = m.paramDescs;
                     paramsDesc = m.paramDescs[4];
                     ctx.addClass(ClassNames.AVATAR_STORY_PARAMS, paramsDesc);
                     List<String> zOrder = new ArrayList<>();
@@ -826,7 +898,9 @@ public final class StoriesResolver {
                     String isDsc = zOrder.contains("isDialogStoriesCell")
                             ? "isDialogStoriesCell"
                             : (zOrder.size() >= 2 ? zOrder.get(1) : null);
-                    ctx.addField("AvatarStoryParams", "isDialogStoriesCell", isDsc);
+                    if (isDsc != null) {
+                        ctx.addField("AvatarStoryParams", "isDialogStoriesCell", isDsc);
+                    }
                     break;
                 }
             }
@@ -837,8 +911,23 @@ public final class StoriesResolver {
                 if (origRectField != null) {
                     ctx.addField("AvatarStoryParams", "originalAvatarRect", origRectField);
                 }
-                if (MappingContext.hasFieldNamed(scanner, paramsDesc, "alpha")) {
-                    ctx.addField("AvatarStoryParams", "alpha", "alpha");
+                String alphaFld = MappingContext.hasFieldNamed(scanner, paramsDesc, "alpha")
+                        ? "alpha"
+                        : scanner.findSingleField(paramsDesc, false, "F");
+                if (alphaFld == null && drawAvatarName != null && drawAvatarParams != null) {
+                    Set<String> readFloats = new LinkedHashSet<>();
+                    for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                            suDesc, drawAvatarName, drawAvatarParams, paramsDesc)) {
+                        if ("F".equals(rf.typeDesc)) {
+                            readFloats.add(rf.name);
+                        }
+                    }
+                    if (readFloats.size() == 1) {
+                        alphaFld = readFloats.iterator().next();
+                    }
+                }
+                if (alphaFld != null) {
+                    ctx.addField("AvatarStoryParams", "alpha", alphaFld);
                 }
                 for (DexScanner.MethodInfo tm : scanner.getMethods(paramsDesc)) {
                     if (!tm.isStatic && "Z".equals(tm.returnDesc) && tm.paramDescs.length == 2) {
@@ -876,7 +965,8 @@ public final class StoriesResolver {
         }
 
         String smRow = null;
-        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(profileDesc, "onBackPressed", new String[]{"Z"}, profileDesc)) {
+        String onBackPressedName = ctx.methodMap.getOrDefault("BaseFragment#onBackPressed", "onBackPressed");
+        for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(profileDesc, onBackPressedName, new String[]{"Z"}, profileDesc)) {
             if ("I".equals(rf.typeDesc)) {
                 smRow = rf.name;
                 break;
@@ -894,7 +984,9 @@ public final class StoriesResolver {
                 }
             }
         }
-        ctx.addField("ProfileActivity", "sharedMediaRow", smRow);
+        if (smRow != null) {
+            ctx.addField("ProfileActivity", "sharedMediaRow", smRow);
+        }
 
         if (updRows != null && smRow != null) {
             List<DexScanner.FieldInfo> wf = scanner.getWrittenFieldsInMethod(profileDesc, updRows, new String[0], profileDesc);
@@ -926,6 +1018,10 @@ public final class StoriesResolver {
             }
         }
 
+        if (MappingContext.hasFieldNamed(scanner, profileDesc, "myProfile")) {
+            ctx.addField("ProfileActivity", "myProfile", "myProfile");
+            return;
+        }
         if (smlDesc != null) {
             final String fsml = smlDesc;
             String subSml = null;
@@ -937,6 +1033,14 @@ public final class StoriesResolver {
             }
             if (subSml == null) {
                 subSml = scanner.findClassByPredicate("Lorg/telegram/ui/", fsml, (desc, fields, methods) -> {
+                    for (DexScanner.FieldInfo f : fields) {
+                        if (profileDesc.equals(f.typeDesc)) return true;
+                    }
+                    return false;
+                });
+            }
+            if (subSml == null) {
+                subSml = scanner.findClassByPredicate(null, fsml, (desc, fields, methods) -> {
                     for (DexScanner.FieldInfo f : fields) {
                         if (profileDesc.equals(f.typeDesc)) return true;
                     }
@@ -966,12 +1070,20 @@ public final class StoriesResolver {
         // 1. StoriesController#checkStoryLimit()StoryLimit
         String scDesc = ctx.resolvedDescOrRaw(ClassNames.STORIES_CONTROLLER);
         if (scDesc != null) {
+            String checkLimitMethod = null;
             for (DexScanner.MethodInfo m : scanner.getMethods(scDesc)) {
-                if (!m.isStatic && m.paramDescs.length == 0 && m.returnDesc.startsWith("L")
-                        && callsZeroArgBoolean(scanner, scDesc, m, ucDesc, isPremMethod)) {
-                    ctx.addMethod("StoriesController", "checkStoryLimit", m.name);
-                    break;
+                if (!m.isStatic && m.paramDescs.length == 0 && m.returnDesc.startsWith("L")) {
+                    if ("checkStoryLimit".equals(m.name)) {
+                        checkLimitMethod = m.name;
+                        break;
+                    }
+                    if (checkLimitMethod == null && callsZeroArgBoolean(scanner, scDesc, m, ucDesc, isPremMethod)) {
+                        checkLimitMethod = m.name;
+                    }
                 }
+            }
+            if (checkLimitMethod != null) {
+                ctx.addMethod("StoriesController", "checkStoryLimit", checkLimitMethod);
             }
         }
 
@@ -998,12 +1110,20 @@ public final class StoriesResolver {
         if (storyEntryDescHolder[0] != null) {
             String seDesc = storyEntryDescHolder[0];
             ctx.addClass(ClassNames.STORY_ENTRY, seDesc);
+            String setupMultiMethod = null;
             for (DexScanner.MethodInfo m : scanner.getMethods(seDesc)) {
-                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0
-                        && callsZeroArgBoolean(scanner, seDesc, m, ucDesc, isPremMethod)) {
-                    ctx.addMethod("StoryEntry", "setupMultipleStoriesSelector", m.name);
-                    break;
+                if (!m.isStatic && "V".equals(m.returnDesc) && m.paramDescs.length == 0) {
+                    if ("setupMultipleStoriesSelector".equals(m.name)) {
+                        setupMultiMethod = m.name;
+                        break;
+                    }
+                    if (setupMultiMethod == null && callsZeroArgBoolean(scanner, seDesc, m, ucDesc, isPremMethod)) {
+                        setupMultiMethod = m.name;
+                    }
                 }
+            }
+            if (setupMultiMethod != null) {
+                ctx.addMethod("StoryEntry", "setupMultipleStoriesSelector", setupMultiMethod);
             }
         }
 
@@ -1115,7 +1235,8 @@ public final class StoriesResolver {
         final String[] linkClickMethodHolder = new String[1];
         String linkClickDesc = scanner.findClassByPredicate(null, (desc, fields, methods) -> {
             for (DexScanner.MethodInfo m : methods) {
-                if (m.usesString("StoryLinkLimitMessage")
+                if (!m.isStatic && m.paramDescs.length >= 1
+                        && m.usesString("StoryLinkLimitMessage")
                         && callsZeroArgBoolean(scanner, desc, m, ucDesc, isPremMethod)) {
                     linkClickMethodHolder[0] = m.name;
                     return true;
@@ -1129,15 +1250,48 @@ public final class StoriesResolver {
         }
     }
 
-    private static String findCaptionLimitMethod(
-            DexScanner scanner, String ccvDesc, String ucDesc, String isPremMethod) {
-        for (DexScanner.MethodInfo m : scanner.getMethods(ccvDesc)) {
-            if (!m.isStatic && "I".equals(m.returnDesc) && m.paramDescs.length == 0
-                    && callsZeroArgBoolean(scanner, ccvDesc, m, ucDesc, isPremMethod)) {
-                return m.name;
+    private static boolean isPeerStoriesDesc(MappingContext ctx, DexScanner scanner, String desc) {
+        if (desc == null || !desc.startsWith("L") || desc.startsWith("Ljava/") || desc.startsWith("Landroid/")) {
+            return false;
+        }
+        if (desc.contains("PeerStories")) {
+            return true;
+        }
+        String tlObjDesc = ctx.resolvedDescOrRaw(ClassNames.TL_OBJECT);
+        if (!scanner.isSubclassOf(desc, tlObjDesc)) {
+            return false;
+        }
+        String peerDesc = ctx.resolvedDescOrRaw("org.telegram.tgnet.TLRPC$Peer");
+        boolean hasArrayList = false;
+        boolean hasPeer = false;
+        for (DexScanner.FieldInfo f : scanner.getFields(desc)) {
+            if (f.isStatic) continue;
+            if ("Ljava/util/ArrayList;".equals(f.typeDesc)) {
+                hasArrayList = true;
+            } else if (peerDesc.equals(f.typeDesc) || "Lorg/telegram/tgnet/TLRPC$Peer;".equals(f.typeDesc)) {
+                hasPeer = true;
+            }
+            if (hasArrayList && hasPeer) {
+                return true;
             }
         }
-        return null;
+        return false;
+    }
+
+    private static String findCaptionLimitMethod(
+            DexScanner scanner, String ccvDesc, String ucDesc, String isPremMethod) {
+        String fallback = null;
+        for (DexScanner.MethodInfo m : scanner.getMethods(ccvDesc)) {
+            if (!m.isStatic && "I".equals(m.returnDesc) && m.paramDescs.length == 0) {
+                if ("getCaptionLimit".equals(m.name)) {
+                    return m.name;
+                }
+                if (fallback == null && callsZeroArgBoolean(scanner, ccvDesc, m, ucDesc, isPremMethod)) {
+                    fallback = m.name;
+                }
+            }
+        }
+        return fallback;
     }
 
     private static boolean callsZeroArgBoolean(

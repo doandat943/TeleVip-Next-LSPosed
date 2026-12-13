@@ -110,7 +110,9 @@ public final class HidePhoneResolver {
                 ? "Lorg/telegram/ui/Components/spoilers/SpoilersTextView;" : null;
         String tdcDesc = ctx.classMap.containsKey(ClassNames.TEXT_DETAIL_CELL)
                 ? DexScanner.javaToDesc(ctx.classMap.get(ClassNames.TEXT_DETAIL_CELL))
-                : null;
+                : (MappingContext.hasClass(scanner, "Lorg/telegram/ui/Cells/TextDetailCell;")
+                        ? "Lorg/telegram/ui/Cells/TextDetailCell;"
+                        : null);
         if (spoilersDesc == null && tdcDesc != null) {
             for (DexScanner.FieldInfo f : scanner.getFields(tdcDesc)) {
                 if (f.isStatic || !isSpoilersTextViewClass(scanner, f.typeDesc)) {
@@ -120,6 +122,16 @@ public final class HidePhoneResolver {
                     spoilersDesc = f.typeDesc;
                     break;
                 }
+            }
+        }
+        if (spoilersDesc == null) {
+            spoilersDesc = scanner.findClassByPredicate("Lorg/telegram/ui/", null,
+                    (desc, fields, methods) -> isSpoilersTextViewClass(scanner, desc)
+                            && hasContextOneArgConstructor(scanner, desc));
+            if (spoilersDesc == null) {
+                spoilersDesc = scanner.findClassByPredicate(null, null,
+                        (desc, fields, methods) -> isSpoilersTextViewClass(scanner, desc)
+                                && hasContextOneArgConstructor(scanner, desc));
             }
         }
         if (spoilersDesc != null) {

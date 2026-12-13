@@ -135,16 +135,6 @@ public final class ChatCellResolver {
 
     public static void resolveChatMessageCellMediaOverlays(
             MappingContext ctx, DexScanner scanner, String chatMsgCellDesc, String msgObjDesc) {
-        if (msgObjDesc != null) {
-            for (DexScanner.MethodInfo m : scanner.getMethods(msgObjDesc)) {
-                if (!m.isStatic && "J".equals(m.returnDesc) && m.paramDescs.length == 0
-                        && "getSize".equals(m.name)) {
-                    ctx.addMethod("MessageObject", "getSize", m.name);
-                    break;
-                }
-            }
-        }
-
         DexScanner.MethodInfo drawOverlaysMeth = findDrawOverlaysMethod(scanner, chatMsgCellDesc);
         if (drawOverlaysMeth != null) {
             ctx.addMethod("ChatMessageCell", "drawOverlays", drawOverlaysMeth.name);
@@ -152,6 +142,20 @@ public final class ChatCellResolver {
 
         String imageReceiverDesc = MappingContext.hasClass(scanner, "Lorg/telegram/messenger/ImageReceiver;")
                 ? "Lorg/telegram/messenger/ImageReceiver;" : null;
+        if (imageReceiverDesc == null && chatMsgCellDesc != null) {
+            for (DexScanner.FieldInfo f : scanner.getFields(chatMsgCellDesc)) {
+                if (f.isStatic || f.typeDesc == null || !f.typeDesc.startsWith("L")
+                        || f.typeDesc.startsWith("Ljava/") || f.typeDesc.startsWith("Landroid/")) {
+                    continue;
+                }
+                if (scanner.getFields(f.typeDesc).size() >= 40
+                        && scanner.findSingleMethod(f.typeDesc, false, "V", "F", "F", "F", "F") != null
+                        && scanner.findSingleMethod(f.typeDesc, false, "Z", "Landroid/graphics/Canvas;") != null) {
+                    imageReceiverDesc = f.typeDesc;
+                    break;
+                }
+            }
+        }
         if (imageReceiverDesc != null) {
             ctx.addClass(ClassNames.IMAGE_RECEIVER, imageReceiverDesc);
 
@@ -192,6 +196,32 @@ public final class ChatCellResolver {
             }
             String getAlphaM = MappingContext.hasZeroArgMethodNamed(scanner, imageReceiverDesc, "getAlpha")
                     ? "getAlpha" : null;
+            if (getAlphaM == null) {
+                String overrideHint = MappingContext.hasFieldNamed(scanner, imageReceiverDesc, "overrideAlpha")
+                        ? "overrideAlpha" : null;
+                DexScanner.MethodInfo bestAlphaM = null;
+                for (DexScanner.MethodInfo m : scanner.getMethods(imageReceiverDesc)) {
+                    if (m.isStatic || !"F".equals(m.returnDesc) || m.paramDescs.length != 0
+                            || m.getInsnsSize() > 10) {
+                        continue;
+                    }
+                    List<DexScanner.FieldInfo> reads = scanner.getReadInstanceFieldsInMethod(
+                            imageReceiverDesc, m.name, m.paramDescs, imageReceiverDesc);
+                    if (reads.size() == 1 && "F".equals(reads.get(0).typeDesc)) {
+                        if (overrideHint != null && overrideHint.equals(reads.get(0).name)) {
+                            bestAlphaM = m;
+                            break;
+                        }
+                        if (bestAlphaM == null && ("setAlpha".equals(m.name) || "getAlpha".equals(m.name)
+                                || m.getInsnsSize() <= 4)) {
+                            bestAlphaM = m;
+                        }
+                    }
+                }
+                if (bestAlphaM != null) {
+                    getAlphaM = bestAlphaM.name;
+                }
+            }
             if (getAlphaM != null) {
                 ctx.addMethod("ImageReceiver", "getAlpha", getAlphaM);
             }
@@ -229,12 +259,6 @@ public final class ChatCellResolver {
             }
         }
 
-        for (DexScanner.FieldInfo f : scanner.getFields(chatMsgCellDesc)) {
-            if (!f.isStatic && "Z".equals(f.typeDesc) && "drawPhotoImage".equals(f.name)) {
-                ctx.addField("ChatMessageCell", "drawPhotoImage", f.name);
-                break;
-            }
-        }
         resolveChatMessageCellAudioDuration(ctx, scanner, chatMsgCellDesc);
         resolveChatMessageCellVideoOverlays(ctx, scanner, chatMsgCellDesc);
     }
@@ -669,8 +693,12 @@ public final class ChatCellResolver {
             // ChatActivity is ChatActivity.messages (note: some forks subclass ArrayList).
             for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
                     adapterDesc, matchedGetMsgs.name, matchedGetMsgs.paramDescs, chatActDesc)) {
-                messagesField = rf.name;
-                break;
+                if ("Ljava/util/ArrayList;".equals(rf.typeDesc)
+                        || "Ljava/util/List;".equals(rf.typeDesc)
+                        || scanner.isSubclassOf(rf.typeDesc, "Ljava/util/ArrayList;")) {
+                    messagesField = rf.name;
+                    break;
+                }
             }
             break;
         }
@@ -692,7 +720,6 @@ public final class ChatCellResolver {
         }
         if (adapterDesc == null) return;
 
-        ctx.addClass("org.telegram.ui.ChatActivity$ChatActivityAdapter", adapterDesc);
         if (getMessagesMethod != null) {
             ctx.addMethod("ChatActivityAdapter", "getMessages", getMessagesMethod);
         }
@@ -774,7 +801,7 @@ public final class ChatCellResolver {
                             } else if ("I".equals(wf.typeDesc)) intWrites++;
                         }
                         if (writesCs && intWrites >= 2) {
-                            if (measureTimeMeth == null || m.getInsnsSize() > measureTimeMeth.getInsnsSize()) {
+                            if (measureTimeMeth == null || m.getInsnsSize() < measureTimeMeth.getInsnsSize()) {
                                 measureTimeMeth = m;
                             }
                         }

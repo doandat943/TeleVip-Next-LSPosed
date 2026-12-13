@@ -6,7 +6,6 @@ import com.magiii.televipnext.core.config.ConfigPreferences;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.core.reflect.MappedReflect;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
@@ -844,26 +843,25 @@ public final class LocalReadWatermark {
         HMethod.hookMethod(
                 mcCls,
                 methodName,
-                ArgsResolver.merge("processUpdateArray",
-                        new Class[]{ArrayList.class, ArrayList.class, ArrayList.class, boolean.class, int.class},
-                        new BaseMethodHook() {
-                            @Override
-                            protected void beforeMethod(MethodHookParam param) {
-                                if (!GhostPolicy.isHideReadPotentiallyActive() || param.args == null || param.args.length == 0) {
-                                    return;
-                                }
-                                Object updatesObj = param.args[0];
-                                if (!(updatesObj instanceof List<?>)) return;
-                                List<?> updates = (List<?>) updatesObj;
-                                if (updates.isEmpty()) return;
-                                try {
-                                    int account = resolveAccount(param.thisObject);
-                                    reconcileIncomingReadUpdates(account, param.thisObject, updates);
-                                } catch (Throwable t) {
-                                    Logger.e(t);
-                                }
-                            }
-                        }));
+                ArrayList.class, ArrayList.class, ArrayList.class, boolean.class, int.class,
+                new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (!GhostPolicy.isHideReadPotentiallyActive() || param.args == null || param.args.length == 0) {
+                            return;
+                        }
+                        Object updatesObj = param.args[0];
+                        if (!(updatesObj instanceof List<?>)) return;
+                        List<?> updates = (List<?>) updatesObj;
+                        if (updates.isEmpty()) return;
+                        try {
+                            int account = resolveAccount(param.thisObject);
+                            reconcileIncomingReadUpdates(account, param.thisObject, updates);
+                        } catch (Throwable t) {
+                            Logger.e(t);
+                        }
+                    }
+                });
     }
 
     private static void reconcileIncomingReadUpdates(int account, Object mcObj, List<?> updates) {

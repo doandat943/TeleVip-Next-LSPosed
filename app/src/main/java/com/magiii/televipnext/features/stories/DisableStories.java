@@ -15,7 +15,6 @@ import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
 import com.magiii.televipnext.core.reflect.MappedReflect;
-import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.xposed.ReflectHelper;
 
@@ -84,8 +83,7 @@ public class DisableStories {
                     }
                     Class<?> userCls = ClassLoad.getClass(ClassNames.TLRPC_USER);
                     if (userCls != null) {
-                        HMethod.hookMethod(mcClass, storyUserMethod,
-                                ArgsResolver.merge("storyEntitiesAllowed", new Class[]{userCls}, postingFalse));
+                        HMethod.hookMethod(mcClass, storyUserMethod, userCls, postingFalse);
                     }
                     mcHooked = true;
                 }

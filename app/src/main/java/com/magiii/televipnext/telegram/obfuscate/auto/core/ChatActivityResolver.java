@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -153,10 +154,71 @@ public final class ChatActivityResolver {
             }
         }
 
+        String chatDialogIdFld = resolveChatActivityDialogIdField(scanner, chatActDesc);
+        if (chatDialogIdFld != null) {
+            ctx.addField("ChatActivity", "dialog_id", chatDialogIdFld);
+        }
+
         UiChatResolver.resolveChatPinnedMessageView(ctx, scanner, chatActDesc);
-        UiChatResolver.resolveChatForwardPanelTargets(ctx, scanner, chatActDesc);
         UiChatResolver.resolveChatPullUpTargets(ctx, scanner, chatActDesc, baseFragmentDesc);
         ChatCellResolver.resolveChatActivityFeedAdapter(ctx, scanner, chatActDesc);
+    }
+
+    private static String resolveChatActivityDialogIdField(DexScanner scanner, String chatActDesc) {
+        if (chatActDesc == null) return null;
+        if (MappingContext.hasFieldNamed(scanner, chatActDesc, "dialog_id")) {
+            return "dialog_id";
+        }
+        Set<String> encWrittenLongs = new HashSet<>();
+        List<DexScanner.MethodInfo> chatMethods = scanner.getMethods(chatActDesc);
+        for (DexScanner.MethodInfo m : chatMethods) {
+            if (!m.isStatic && m.codeOff != 0 && m.usesString("enc_id") && m.usesString("chat_id")) {
+                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(chatActDesc, m.name, m.paramDescs, chatActDesc)) {
+                    if ("J".equals(wf.typeDesc)) {
+                        encWrittenLongs.add(wf.name);
+                    }
+                }
+            }
+        }
+        Set<String> getterFields = new LinkedHashSet<>();
+        for (DexScanner.MethodInfo m : chatMethods) {
+            if (!m.isStatic && m.paramDescs.length == 0 && "J".equals(m.returnDesc) && m.getInsnsSize() <= 4) {
+                List<DexScanner.FieldInfo> rf = scanner.getReadInstanceFieldsInMethod(chatActDesc, m.name, m.paramDescs, chatActDesc);
+                if (rf.size() == 1 && "J".equals(rf.get(0).typeDesc)
+                        && (encWrittenLongs.isEmpty() || encWrittenLongs.contains(rf.get(0).name))) {
+                    getterFields.add(rf.get(0).name);
+                }
+            }
+        }
+        if (getterFields.isEmpty()) {
+            getterFields.addAll(encWrittenLongs);
+        }
+        if (getterFields.size() == 1) {
+            return getterFields.iterator().next();
+        }
+        if (getterFields.isEmpty()) return null;
+
+        Map<String, Integer> readCounts = new HashMap<>();
+        for (String cand : getterFields) {
+            readCounts.put(cand, 0);
+        }
+        for (DexScanner.MethodInfo m : chatMethods) {
+            if (m.isStatic || m.codeOff == 0) continue;
+            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(chatActDesc, m.name, m.paramDescs, chatActDesc)) {
+                if ("J".equals(rf.typeDesc) && readCounts.containsKey(rf.name)) {
+                    readCounts.put(rf.name, readCounts.get(rf.name) + 1);
+                }
+            }
+        }
+        String best = null;
+        int bestCount = 0;
+        for (Map.Entry<String, Integer> e : readCounts.entrySet()) {
+            if (e.getValue() > bestCount) {
+                bestCount = e.getValue();
+                best = e.getKey();
+            }
+        }
+        return best;
     }
 
     public static void resolveChatActivityTopicMembers(

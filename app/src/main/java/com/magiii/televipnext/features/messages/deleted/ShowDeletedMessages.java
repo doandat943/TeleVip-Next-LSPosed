@@ -14,7 +14,6 @@ import com.magiii.televipnext.core.utils.HostApplicationContext;
 import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.androidx.LongSparseArray;
@@ -494,8 +493,8 @@ public class ShowDeletedMessages {
             HMethod.hookMethod(
                     ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER),
                     Obfuscate.getMethodName("MessagesController", "processUpdateArray"),
-                    ArgsResolver.merge("processUpdateArray", new Class[]{ArrayList.class, ArrayList.class, ArrayList.class, boolean.class, int.class},
-                            new BaseMethodHook() {
+                    ArrayList.class, ArrayList.class, ArrayList.class, boolean.class, int.class,
+                    new BaseMethodHook() {
                                 @Override
                                 protected void beforeMethod(MethodHookParam param) {
                                     if (!isAnyScopeEnabled()) return;
@@ -536,7 +535,7 @@ public class ShowDeletedMessages {
                                         Logger.e(e);
                                     }
                                 }
-                            }));
+                            });
         } catch (Throwable e) {
             Logger.e(e);
         }
@@ -641,26 +640,29 @@ public class ShowDeletedMessages {
                 hookMarkMessagesAsDeletedMaxId(msClass);
             }
 
-            HMethod.hookMethod(
-                    ClassLoad.getClass(ClassNames.NOTIFICATIONS_CONTROLLER),
-                    Obfuscate.getMethodName("NotificationsController", "removeDeletedMessagesFromNotifications"),
-                    ArgsResolver.merge("removeDeletedMessagesFromNotifications", new Class[]{ClassLoad.getClass(ClassNames.LONG_SPARES_ARRAY), boolean.class},
-                            new BaseMethodHook() {
-                                @Override
-                                protected void beforeMethod(MethodHookParam param) {
-                                    if (!isAnyScopeEnabled()) return;
-                                    Object mapObj = (param.args != null && param.args.length > 0) ? param.args[0] : null;
-                                    if (mapObj == null) {
-                                        param.setResult(null);
-                                        return;
-                                    }
-                                    int account = resolveControllerAccountFromObj(param.thisObject);
-                                    if (isNotificationDeleteAllowed(account, new LongSparseArray(mapObj))) {
-                                        return;
-                                    }
+            Class<?> longSparseCls = ClassLoad.getClass(ClassNames.LONG_SPARES_ARRAY);
+            if (longSparseCls != null) {
+                HMethod.hookMethod(
+                        ClassLoad.getClass(ClassNames.NOTIFICATIONS_CONTROLLER),
+                        Obfuscate.getMethodName("NotificationsController", "removeDeletedMessagesFromNotifications"),
+                        longSparseCls, boolean.class,
+                        new BaseMethodHook() {
+                            @Override
+                            protected void beforeMethod(MethodHookParam param) {
+                                if (!isAnyScopeEnabled()) return;
+                                Object mapObj = (param.args != null && param.args.length > 0) ? param.args[0] : null;
+                                if (mapObj == null) {
                                     param.setResult(null);
+                                    return;
                                 }
-                            }));
+                                int account = resolveControllerAccountFromObj(param.thisObject);
+                                if (isNotificationDeleteAllowed(account, new LongSparseArray(mapObj))) {
+                                    return;
+                                }
+                                param.setResult(null);
+                            }
+                        });
+            }
 
             Class<?> mcClass = ClassLoad.getClass(ClassNames.MESSAGES_CONTROLLER);
             if (mcClass != null) {
@@ -686,24 +688,17 @@ public class ShowDeletedMessages {
 
             Class<?> ncCls = ClassLoad.getClass(ClassNames.NOTIFICATION_CENTER);
             String postName = Obfuscate.getMethodName("NotificationCenter", "postNotificationName");
-            Class<?>[] overrideSig = ArgsResolver.resolveObject("postNotificationName", null);
             Method postMethod = null;
             if (ncCls != null && postName != null) {
-                if (overrideSig != null) {
-                    postMethod = ReflectHelper.findMethodExactIfExists(ncCls, postName, (Object[]) overrideSig);
-                } else {
-                    postMethod = ReflectHelper.findMethodExactIfExists(ncCls, postName, int.class, Object[].class);
-                    if (postMethod == null) {
-                        postMethod = ReflectHelper.findMethodExactIfExists(ncCls, postName, Object[].class, int.class);
-                    }
+                postMethod = ReflectHelper.findMethodExactIfExists(ncCls, postName, int.class, Object[].class);
+                if (postMethod == null) {
+                    postMethod = ReflectHelper.findMethodExactIfExists(ncCls, postName, Object[].class, int.class);
                 }
             }
             final boolean isReversedPostArgs;
             if (postMethod != null) {
                 Class<?>[] pt = postMethod.getParameterTypes();
                 isReversedPostArgs = pt.length >= 2 && pt[0] == Object[].class && pt[1] == int.class;
-            } else if (overrideSig != null) {
-                isReversedPostArgs = overrideSig.length >= 2 && overrideSig[0] == Object[].class && overrideSig[1] == int.class;
             } else {
                 isReversedPostArgs = false;
             }
@@ -764,10 +759,7 @@ public class ShowDeletedMessages {
             if (postMethod != null) {
                 HMethod.hookMethod(postMethod, postHook);
             } else {
-                HMethod.hookMethod(
-                        ncCls,
-                        postName,
-                        ArgsResolver.merge("postNotificationName", new Class<?>[]{int.class, Object[].class}, postHook));
+                HMethod.hookMethod(ncCls, postName, int.class, Object[].class, postHook);
             }
 
             ShowDeletedMessages.initProcessUpdateArray();

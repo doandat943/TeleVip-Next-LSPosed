@@ -21,7 +21,6 @@ import com.magiii.televipnext.xposed.pipelines.OutgoingRpcPipeline;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.design.uikit.UiDesign;
 import com.magiii.televipnext.design.uikit.UiDialog;
@@ -102,27 +101,26 @@ public final class OutgoingReadTimeHook {
         HMethod.hookMethod(
                 mcCls,
                 methodName,
-                ArgsResolver.merge("processUpdateArray",
-                        new Class[]{ArrayList.class, ArrayList.class, ArrayList.class, boolean.class, int.class},
-                        new BaseMethodHook() {
-                            @Override
-                            protected void beforeMethod(MethodHookParam param) {
-                                if (!isEnabled() || param.args == null || param.args.length == 0) {
-                                    return;
-                                }
-                                Object updatesObj = param.args[0];
-                                if (!(updatesObj instanceof List<?>)) return;
-                                List<?> updates = (List<?>) updatesObj;
-                                if (updates.isEmpty()) return;
-                                try {
-                                    int acc = MessagesStorage.resolveAccountFromController(param.thisObject);
-                                    int account = acc >= 0 ? acc : UserConfig.getSelectedAccount();
-                                    captureOutboxUpdates(account, param.thisObject, updates);
-                                } catch (Throwable t) {
-                                    Logger.e(t);
-                                }
-                            }
-                        }));
+                ArrayList.class, ArrayList.class, ArrayList.class, boolean.class, int.class,
+                new BaseMethodHook() {
+                    @Override
+                    protected void beforeMethod(MethodHookParam param) {
+                        if (!isEnabled() || param.args == null || param.args.length == 0) {
+                            return;
+                        }
+                        Object updatesObj = param.args[0];
+                        if (!(updatesObj instanceof List<?>)) return;
+                        List<?> updates = (List<?>) updatesObj;
+                        if (updates.isEmpty()) return;
+                        try {
+                            int acc = MessagesStorage.resolveAccountFromController(param.thisObject);
+                            int account = acc >= 0 ? acc : UserConfig.getSelectedAccount();
+                            captureOutboxUpdates(account, param.thisObject, updates);
+                        } catch (Throwable t) {
+                            Logger.e(t);
+                        }
+                    }
+                });
     }
 
     private static void captureOutboxUpdates(int account, Object mcObj, List<?> updates) {

@@ -7,7 +7,6 @@ import com.magiii.televipnext.telegram.obfuscate.auto.features.HiddenChatsResolv
 import com.magiii.televipnext.core.classes.ClassNames;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -153,6 +152,7 @@ public final class UiDialogsResolver {
             resolveProxyListActivity(ctx, scanner, proxyListDesc);
         }
 
+        String ftvAddTab = null;
         String filterTabsDesc = "Lorg/telegram/ui/Components/FilterTabsView;";
         if (!MappingContext.hasClass(scanner, filterTabsDesc)) {
             DexScanner.ClassPredicate ftPred = (desc, fields, methods) -> {
@@ -182,13 +182,10 @@ public final class UiDialogsResolver {
             if (ftvTabsField != null) {
                 ctx.addField("FilterTabsView", "tabs", ftvTabsField);
             }
-            String ftvAddTab = MappingContext.hasMethodNamed(scanner, filterTabsDesc, "addTab")
+            ftvAddTab = MappingContext.hasMethodNamed(scanner, filterTabsDesc, "addTab")
                     ? "addTab"
                     : scanner.findSingleMethod(filterTabsDesc, false, "V",
                     "I", "I", "Ljava/lang/String;", "Ljava/util/ArrayList;", "Z", "Z", "Z");
-            if (ftvAddTab != null) {
-                ctx.addMethod("FilterTabsView", "addTab", ftvAddTab);
-            }
             String ftvHasTab = MappingContext.hasMethodNamed(scanner, filterTabsDesc, "hasTab")
                     ? "hasTab"
                     : scanner.findSingleMethod(filterTabsDesc, false, "Z", "I");
@@ -262,7 +259,7 @@ public final class UiDialogsResolver {
             ctx.addMethod("DialogsActivity", "createView", dialogsCreateView);
         }
 
-        String ftvAddTabName = ctx.methodMap.get("FilterTabsView#addTab");
+        String ftvAddTabName = ftvAddTab;
         String updTabsMeta = null;
         for (DexScanner.MethodInfo m : scanner.getMethods(dialogsActDesc)) {
             if (m.isStatic || m.codeOff == 0 || !"V".equals(m.returnDesc)
@@ -611,8 +608,8 @@ public final class UiDialogsResolver {
                 if (daSelDialogs != null) {
                     ctx.addField("DialogsActivity", "selectedDialogs", daSelDialogs);
                 }
-                HiddenChatsResolver.resolveHiddenChatsUiTargets(ctx, scanner, dialogsActDesc, actionBarDesc);
             }
+            HiddenChatsResolver.resolveHiddenChatsUiTargets(ctx, scanner, dialogsActDesc, actionBarDesc);
         }
         if (menuItemDesc != null) {
             ctx.addClass("org.telegram.ui.ActionBar.ActionBarMenuItem", menuItemDesc);
@@ -620,7 +617,7 @@ public final class UiDialogsResolver {
             String addSubItem = null;
             String addColoredGap = null;
             String gapViewDesc = null;
-            String popupLayoutDesc = "Lorg/telegram/ui/ActionBar/ActionBarPopupWindow$ActionBarPopupWindowLayout;";
+            String popupLayoutDesc = ctx.resolvedDescOrRaw(ClassNames.ACTION_BAR_POPUP_WINDOW_LAYOUT);
             for (DexScanner.MethodInfo mm : scanner.getMethods(menuItemDesc)) {
                 if (!mm.isStatic && mm.paramDescs.length == 0 && "getPopupLayout".equals(mm.name)
                         && mm.returnDesc.startsWith("L")) {
@@ -701,8 +698,6 @@ public final class UiDialogsResolver {
                     }
                 }
                 if (headerFld != null) ctx.addField("ChatActivity", "headerItem", headerFld);
-                String chatDialogIdFld = resolveChatActivityDialogIdField(scanner, chatActDesc);
-                if (chatDialogIdFld != null) ctx.addField("ChatActivity", "dialog_id", chatDialogIdFld);
             }
         }
 
@@ -802,7 +797,6 @@ public final class UiDialogsResolver {
                     addViewName = ref.name;
                     subItemDesc = ref.paramDescs[0];
                     ctx.addClass(ClassNames.ITEM_OPTIONS, itemOptionsDesc);
-                    ctx.addMethod("ItemOptions", "addViewSubItem", addViewName);
                     break;
                 }
             }
@@ -830,7 +824,6 @@ public final class UiDialogsResolver {
                             && scanner.isSubclassOf(ref.paramDescs[0], "Landroid/widget/FrameLayout;")) {
                         addViewName = ref.name;
                         subItemDesc = ref.paramDescs[0];
-                        ctx.addMethod("ItemOptions", "addViewSubItem", addViewName);
                         break;
                     }
                 }
@@ -957,8 +950,7 @@ public final class UiDialogsResolver {
         }
 
         if (updateHeaderVisName == null && overflowItemName != null) {
-            if (overflowItemName != null) {
-                for (DexScanner.MethodInfo m : scanner.getMethods(dialogsActDesc)) {
+            for (DexScanner.MethodInfo m : scanner.getMethods(dialogsActDesc)) {
                     if (m.isStatic || !"V".equals(m.returnDesc) || m.paramDescs.length != 0) continue;
                     boolean readsOverflow = false;
                     for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
@@ -981,7 +973,6 @@ public final class UiDialogsResolver {
                         }
                     }
                     if (updateHeaderVisName != null) break;
-                }
             }
         }
     }
@@ -1070,19 +1061,13 @@ public final class UiDialogsResolver {
         if (!rowFields.isEmpty()) {
             ctx.addField("ProxyListActivity", "rowFields", String.join(",", rowFields));
         }
-        if (MappingContext.hasFieldNamed(scanner, proxyListDesc, "useProxyRow")) {
-            ctx.addField("ProxyListActivity", "useProxyRow", "useProxyRow");
-        }
-        if (MappingContext.hasFieldNamed(scanner, proxyListDesc, "proxyAddRow")) {
-            ctx.addField("ProxyListActivity", "proxyAddRow", "proxyAddRow");
-        }
 
         String listViewField = null;
         boolean listViewIsRecycler = false;
         String listAdapterField = null;
         for (DexScanner.FieldInfo f : scanner.getFields(proxyListDesc)) {
             if (f.isStatic || !f.typeDesc.startsWith("L")) continue;
-            boolean isRecycler = scanner.isSubclassOf(f.typeDesc, "Landroidx/recyclerview/widget/RecyclerView;");
+            boolean isRecycler = scanner.isSubclassOf(f.typeDesc, ctx.resolvedDescOrRaw(ClassNames.RECYCLER_VIEW));
             boolean isNamedViewGroup = "listView".equals(f.name)
                     && (isRecycler || scanner.isSubclassOf(f.typeDesc, "Landroid/view/ViewGroup;"));
             if (isRecycler) {
@@ -1112,62 +1097,5 @@ public final class UiDialogsResolver {
         if (listAdapterField != null) {
             ctx.addField("ProxyListActivity", "listAdapter", listAdapterField);
         }
-    }
-
-    private static String resolveChatActivityDialogIdField(DexScanner scanner, String chatActDesc) {
-        if (chatActDesc == null) return null;
-        if (MappingContext.hasFieldNamed(scanner, chatActDesc, "dialog_id")) {
-            return "dialog_id";
-        }
-        Set<String> encWrittenLongs = new HashSet<>();
-        List<DexScanner.MethodInfo> chatMethods = scanner.getMethods(chatActDesc);
-        for (DexScanner.MethodInfo m : chatMethods) {
-            if (!m.isStatic && m.codeOff != 0 && m.usesString("enc_id") && m.usesString("chat_id")) {
-                for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(chatActDesc, m.name, m.paramDescs, chatActDesc)) {
-                    if ("J".equals(wf.typeDesc)) {
-                        encWrittenLongs.add(wf.name);
-                    }
-                }
-            }
-        }
-        Set<String> getterFields = new LinkedHashSet<>();
-        for (DexScanner.MethodInfo m : chatMethods) {
-            if (!m.isStatic && m.paramDescs.length == 0 && "J".equals(m.returnDesc) && m.getInsnsSize() <= 4) {
-                List<DexScanner.FieldInfo> rf = scanner.getReadInstanceFieldsInMethod(chatActDesc, m.name, m.paramDescs, chatActDesc);
-                if (rf.size() == 1 && "J".equals(rf.get(0).typeDesc)
-                        && (encWrittenLongs.isEmpty() || encWrittenLongs.contains(rf.get(0).name))) {
-                    getterFields.add(rf.get(0).name);
-                }
-            }
-        }
-        if (getterFields.isEmpty()) {
-            getterFields.addAll(encWrittenLongs);
-        }
-        if (getterFields.size() == 1) {
-            return getterFields.iterator().next();
-        }
-        if (getterFields.isEmpty()) return null;
-
-        Map<String, Integer> readCounts = new HashMap<>();
-        for (String cand : getterFields) {
-            readCounts.put(cand, 0);
-        }
-        for (DexScanner.MethodInfo m : chatMethods) {
-            if (m.isStatic || m.codeOff == 0) continue;
-            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(chatActDesc, m.name, m.paramDescs, chatActDesc)) {
-                if ("J".equals(rf.typeDesc) && readCounts.containsKey(rf.name)) {
-                    readCounts.put(rf.name, readCounts.get(rf.name) + 1);
-                }
-            }
-        }
-        String best = null;
-        int bestCount = 0;
-        for (Map.Entry<String, Integer> e : readCounts.entrySet()) {
-            if (e.getValue() > bestCount) {
-                bestCount = e.getValue();
-                best = e.getKey();
-            }
-        }
-        return best;
     }
 }

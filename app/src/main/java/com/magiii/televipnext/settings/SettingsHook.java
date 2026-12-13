@@ -16,7 +16,6 @@ import com.magiii.televipnext.xposed.HMethod;
 import com.magiii.televipnext.core.i18n.Keys;
 import com.magiii.televipnext.core.i18n.Translator;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.design.atmosphere.AtmosphereEngine;
 import com.magiii.televipnext.design.atmosphere.AtmospherePack;
@@ -806,7 +805,7 @@ public class SettingsHook {
                             ArrayList<?> items = drawerLayoutAdapter.getItems();
 
                             if (itemConstructor == null) {
-                                itemConstructor = itemClass.getDeclaredConstructor(ArgsResolver.resolveObject("item", new Class[]{int.class, CharSequence.class, int.class}));
+                                itemConstructor = itemClass.getDeclaredConstructor(int.class, CharSequence.class, int.class);
                                 itemConstructor.setAccessible(true);
                             }
 
@@ -862,8 +861,9 @@ public class SettingsHook {
             if (ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY) != null) {
 
                 Method onCreateMethod = null;
+                Class<?>[] onCreateParamTypes = new Class[]{android.view.View.class, int.class, float.class, float.class};
                 for (Method method : ClassLoad.getClass(ClassNames.LAUNCH_ACTIVITY).getDeclaredMethods()) {
-                    if (Arrays.equals(method.getParameterTypes(), ArgsResolver.resolveObject("onCreateMethod", new Class[]{android.view.View.class, int.class, float.class, float.class}))) {
+                    if (Arrays.equals(method.getParameterTypes(), onCreateParamTypes)) {
                         onCreateMethod = method;
                         break;
                     }

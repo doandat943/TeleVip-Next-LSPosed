@@ -4,7 +4,6 @@ import com.magiii.televipnext.xposed.BaseMethodHook;
 import com.magiii.televipnext.core.classes.ClassLoad;
 import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.core.logging.Logger;
-import com.magiii.televipnext.telegram.obfuscate.ArgsResolver;
 import com.magiii.televipnext.telegram.obfuscate.Obfuscate;
 import com.magiii.televipnext.core.utils.Utils;
 import com.magiii.televipnext.telegram.virtuals.messenger.MessagesStorage;
@@ -227,15 +226,13 @@ public final class OutgoingRpcPipeline {
                     ClassLoad.getClass(ClassNames.WRITE_TO_SOCKET_DELEGATE, Utils.classLoader, false),
                     int.class, int.class, int.class, boolean.class, int.class
             };
-            Class<?>[] resolvedTypes = ArgsResolver.resolveObject("sendRequestInternal", expectedTypes);
-
             Set<Method> targets = new LinkedHashSet<>();
-            if (resolvedTypes != null && isAllNonNull(resolvedTypes)) {
+            if (isAllNonNull(expectedTypes)) {
                 Method exact = mappedName != null
-                        ? ReflectHelper.findMethodExactIfExists(cmCls, mappedName, (Object[]) resolvedTypes)
+                        ? ReflectHelper.findMethodExactIfExists(cmCls, mappedName, (Object[]) expectedTypes)
                         : null;
                 if (exact == null && !"sendRequestInternal".equals(mappedName)) {
-                    exact = ReflectHelper.findMethodExactIfExists(cmCls, "sendRequestInternal", (Object[]) resolvedTypes);
+                    exact = ReflectHelper.findMethodExactIfExists(cmCls, "sendRequestInternal", (Object[]) expectedTypes);
                 }
                 if (exact != null && !Modifier.isStatic(exact.getModifiers())) {
                     targets.add(exact);

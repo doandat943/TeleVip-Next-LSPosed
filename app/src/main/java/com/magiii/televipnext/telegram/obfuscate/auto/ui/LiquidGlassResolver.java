@@ -19,7 +19,7 @@ public final class LiquidGlassResolver {
 
     private LiquidGlassResolver() {}
 
-    public static void resolveLiquidGlass(MappingContext ctx, DexScanner scanner, String sharedConfigDesc) {
+    private static void resolveLiteModeGlass(MappingContext ctx, DexScanner scanner, String sharedConfigDesc) {
         String liteModeDesc = "Lorg/telegram/messenger/LiteMode;";
         if (!MappingContext.hasClass(scanner, liteModeDesc)) {
             liteModeDesc = MappingContext.findClassByStringsWithFallback(
@@ -197,6 +197,10 @@ public final class LiquidGlassResolver {
                 ctx.addMethod("SharedConfig", "canBlurChat", canBlurChat);
             }
         }
+    }
+
+    public static void resolveLiquidGlass(MappingContext ctx, DexScanner scanner, String sharedConfigDesc) {
+        resolveLiteModeGlass(ctx, scanner, sharedConfigDesc);
 
         String lgeDesc = scanner.findClassByStrings(
                 null, null, "refract_intensity", "refract_index", "foreground_color_premultiplied");
@@ -365,12 +369,25 @@ public final class LiquidGlassResolver {
         if (MappingContext.hasFieldNamed(scanner, mdDesc, "alpha")) {
             ctx.addField("MessageDrawable", "alpha", "alpha");
         } else {
-            for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+            String alphaFld = null;
+            for (DexScanner.FieldInfo wf : scanner.getWrittenFieldsInMethod(
                     mdDesc, "setAlpha", new String[]{"I"}, mdDesc)) {
-                if ("I".equals(rf.typeDesc)) {
-                    ctx.addField("MessageDrawable", "alpha", rf.name);
+                if ("I".equals(wf.typeDesc)) {
+                    alphaFld = wf.name;
                     break;
                 }
+            }
+            if (alphaFld == null) {
+                for (DexScanner.FieldInfo rf : scanner.getReadInstanceFieldsInMethod(
+                        mdDesc, "getAlpha", new String[0], mdDesc)) {
+                    if ("I".equals(rf.typeDesc)) {
+                        alphaFld = rf.name;
+                        break;
+                    }
+                }
+            }
+            if (alphaFld != null) {
+                ctx.addField("MessageDrawable", "alpha", alphaFld);
             }
         }
 
