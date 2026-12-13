@@ -48,7 +48,6 @@ public final class ChatUxConfig {
         public boolean disablePullToNextTopic = false;
         public boolean hideChannelShareButton = false;
         public boolean hideReactionsUnderMessages = false;
-        // Wave 2 Chat & Composer UX
         public boolean disableDoubleTapReaction = false;
         public boolean turnOffReactionEffects = false;
         public boolean hideGreetingStickers = false;

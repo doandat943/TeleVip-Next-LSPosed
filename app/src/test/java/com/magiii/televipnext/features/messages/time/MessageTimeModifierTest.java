@@ -2,7 +2,13 @@ package com.magiii.televipnext.features.messages.time;
 
 import org.junit.Test;
 
+import java.util.Locale;
+import java.util.TimeZone;
+
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class MessageTimeModifierTest {
@@ -42,5 +48,46 @@ public class MessageTimeModifierTest {
         assertFalse(MessageTimeModifier.startsWithPrefixText("ID", "ID 7076 "));
         assertFalse(MessageTimeModifier.startsWithPrefixText(null, "deleted "));
         assertFalse(MessageTimeModifier.startsWithPrefixText("12:34", ""));
+    }
+
+    @Test
+    public void messageTimeConfigValidatesPatternsAndTimezones() {
+        assertTrue(MessageTimeConfig.isValidPattern(""));
+        assertTrue(MessageTimeConfig.isValidPattern("HH:mm:ss"));
+        assertTrue(MessageTimeConfig.isValidPattern("dd/MM HH:mm"));
+        assertFalse(MessageTimeConfig.isValidPattern("invalid pattern %Q"));
+
+        TimeZone utcPlus7 = MessageTimeConfig.parseTimeZoneId("UTC+7");
+        assertNotNull(utcPlus7);
+        assertEquals(7 * 3600 * 1000, utcPlus7.getRawOffset());
+
+        TimeZone tokyo = MessageTimeConfig.parseTimeZoneId("Asia/Tokyo");
+        assertNotNull(tokyo);
+        assertEquals("Asia/Tokyo", tokyo.getID());
+
+        assertNull(MessageTimeConfig.parseTimeZoneId("Mars/Olympus_Mons"));
+    }
+
+    @Test
+    public void messageTimeConfigFormatsTimestampWithOverrideTimezone() {
+        MessageTimeConfig.State st = new MessageTimeConfig.State();
+        st.enabled = true;
+        st.pattern = "HH:mm";
+        st.timezoneId = "Asia/Tokyo"; // UTC+9
+
+        // 2026-01-01 00:00:00 UTC -> 09:00 in Asia/Tokyo
+        long epochSec = 1767225600L;
+        assertEquals("09:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, false, Locale.US));
+
+        st.pattern = "";
+        assertEquals("09:00:00", MessageTimeConfig.formatEpochSeconds(st, epochSec, true, Locale.US));
+    }
+
+    @Test
+    public void messageTimeModifierFindsTrailingTimeStartCleanly() {
+        assertEquals(0, MessageTimeModifier.findTrailingTimeStart("14:25"));
+        assertEquals(7, MessageTimeModifier.findTrailingTimeStart("edited 14:25"));
+        assertEquals(7, MessageTimeModifier.findTrailingTimeStart("edited 2:25 PM"));
+        assertEquals(-1, MessageTimeModifier.findTrailingTimeStart("no time here"));
     }
 }

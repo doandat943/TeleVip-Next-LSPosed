@@ -5,9 +5,7 @@ import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
 import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Resolves obfuscated {@code TranslateController} methods and fields.

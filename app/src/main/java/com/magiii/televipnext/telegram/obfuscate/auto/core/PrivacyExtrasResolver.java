@@ -4,7 +4,6 @@ import com.magiii.televipnext.core.classes.ClassNames;
 import com.magiii.televipnext.telegram.obfuscate.auto.DexScanner;
 import com.magiii.televipnext.telegram.obfuscate.auto.MappingContext;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -435,7 +434,7 @@ public final class PrivacyExtrasResolver {
             }
         }
 
-        // 7. Wave 2 targets: ThemeColors (AMOLED key mapper), EmulatorDetector, ReactionsEffectOverlay,
+        // 7. ThemeColors (AMOLED key mapper), EmulatorDetector, ReactionsEffectOverlay,
         // ChatAttachAlertPhotoLayout, PasscodeView, TranslateController, ChatMessageCell#drawTime, EnterView#updateSendAsButton
         String themeMapper = scanner.findClassByPredicate(null, null, (d, fs, ms) -> {
             for (DexScanner.MethodInfo m : ms) {

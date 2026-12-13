@@ -69,4 +69,12 @@ public class BottomBarTabsConfigTest {
                 new BottomBarTabsConfig.Config(BottomBarTabsConfig.SLOT2_HIDE, BottomBarTabsConfig.SLOT3_HIDE, true, false, false, false),
                 "Default", "Custom", "Hidden"));
     }
+
+    @Test
+    public void bottomBarConfigChatsFirstMarksCustomized() {
+        BottomBarTabsConfig.Config def = new BottomBarTabsConfig.Config(0, 0, false, false, false, false);
+        assertFalse(def.isCustomized());
+        BottomBarTabsConfig.Config chatsFirst = new BottomBarTabsConfig.Config(0, 0, false, true, false, false);
+        assertTrue(chatsFirst.isCustomized());
+    }
 }

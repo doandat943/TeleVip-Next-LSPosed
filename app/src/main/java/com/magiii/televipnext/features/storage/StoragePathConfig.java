@@ -35,7 +35,7 @@ public final class StoragePathConfig {
     public static final class State {
         public boolean enabled = false;
 
-        // Mode A: Custom Media/Download Storage Path (FR-128)
+        // Mode A: Custom Media/Download Storage Path
         public int mediaMode = MEDIA_MODE_DEFAULT;
         public String customMediaPath = "";
         public boolean createNoMediaFile = false;

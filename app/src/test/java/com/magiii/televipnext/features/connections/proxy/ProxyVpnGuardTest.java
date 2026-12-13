@@ -4,7 +4,7 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 
-public class ProxyVpnAndPresetsTest {
+public class ProxyVpnGuardTest {
 
     @Test
     public void proxyVpnGuardStateMachinePausesAndRestoresCleanly() {

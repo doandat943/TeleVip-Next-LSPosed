@@ -11,6 +11,7 @@ import org.junit.Test;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -456,5 +457,16 @@ public class SettingsBackupCodecTest {
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.PauseTeleVipHooks));
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.MessageContextMenu));
         assertTrue(SettingsBackupCodec.getAllSettingsResetKeys().contains(Keys.AutoReply));
+    }
+
+    @Test
+    public void factoryResetKeySetIncludesUiTimeKeysAndExcludesPersonalVaultKeys() {
+        Set<String> resetKeys = SettingsBackupCodec.getAllSettingsResetKeys();
+        assertTrue(resetKeys.contains(Keys.CustomMessageTimeFormat));
+        assertTrue(resetKeys.contains(Keys.MessageTimeFormatData));
+        assertTrue(resetKeys.contains(Keys.ProfileIdAtTop));
+        assertTrue(resetKeys.contains(Keys.HideStoryCameraFab));
+        assertTrue(resetKeys.contains(Keys.BottomTabsChatsFirst));
+        assertFalse(resetKeys.contains(Keys.MessageBookmarksData));
     }
 }

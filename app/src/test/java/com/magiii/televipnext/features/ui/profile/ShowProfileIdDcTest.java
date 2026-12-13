@@ -195,4 +195,11 @@ public class ShowProfileIdDcTest {
         assertFalse(names.contains("notAnIntRow"));
         assertEquals(8, names.size());
     }
+
+    @Test
+    public void profileIdPositionRespectsTopPreference() {
+        assertEquals(2, ShowProfileIdDc.resolveInsertPosition(true, 2, 4, 6, 7));
+        assertEquals(5, ShowProfileIdDc.resolveInsertPosition(false, 2, 4, 6, 7));
+        assertEquals(7, ShowProfileIdDc.resolveInsertPosition(false, -1, -1, 6, 7));
+    }
 }

@@ -458,6 +458,29 @@ public class VaultTest {
         }
     }
 
+    @Test
+    public void vaultMediaStoreSupportsUnlimitedCaps() throws Exception {
+        File tmpRoot = Files.createTempDirectory("vault_unlimited_test").toFile();
+        try {
+            File mediaDir = new File(tmpRoot, "vault_media");
+            assertTrue(mediaDir.mkdirs());
+            File src = new File(tmpRoot, "sample.bin");
+            try (FileOutputStream out = new FileOutputStream(src)) {
+                out.write(new byte[2048]);
+            }
+
+            String blocked = VaultMediaStore.backupFileToDir(mediaDir, 0, 100L, 1, src, 1024L, 4096L);
+            assertTrue(blocked.isEmpty());
+
+            String saved = VaultMediaStore.backupFileToDir(
+                    mediaDir, 0, 100L, 1, src, VaultMediaStore.UNLIMITED_BYTES, VaultMediaStore.UNLIMITED_BYTES);
+            assertFalse(saved.isEmpty());
+            assertTrue(new File(saved).isFile());
+        } finally {
+            deleteRecursively(tmpRoot);
+        }
+    }
+
     private static void deleteRecursively(File f) {
         if (f == null || !f.exists()) return;
         File[] children = f.listFiles();

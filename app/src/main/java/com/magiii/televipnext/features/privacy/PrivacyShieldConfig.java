@@ -39,7 +39,6 @@ public final class PrivacyShieldConfig {
         public boolean blockMiniAppGeolocation = false;
         public boolean instantPasscodeLock = false;
         public boolean receiveOnlyMode = false;
-        // Wave 2 Privacy & Camera/Account Guards
         public boolean galleryCameraOnTap = false;
         public boolean hideGalleryCameraTile = false;
         public boolean cameraRearLensDefault = false;

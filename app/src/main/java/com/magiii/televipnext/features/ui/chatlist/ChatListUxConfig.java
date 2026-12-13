@@ -24,7 +24,6 @@ public final class ChatListUxConfig {
         public boolean hideAllChatsTab = false;
         public String customTitle = "";
         public String titleEmoji = "";
-        // Wave 2 Chat List & Navigation UX
         public boolean disablePullToArchive = false;
         public boolean hideContactsOnTelegram = false;
         public boolean quietContactsNag = false;

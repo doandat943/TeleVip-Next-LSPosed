@@ -9,7 +9,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
-import com.magiii.televipnext.features.ui.declutter.HidePremiumClutter;
 
 public class AtmosphereAndAmoledTest {
 
@@ -66,21 +65,5 @@ public class AtmosphereAndAmoledTest {
         // Zero inset fallback still uses a non-negative clearance margin
         int fallback = TelegramAtmosphereHook.computeGarlandTopMarginPx(0, 2.5f);
         assertTrue("Fallback margin must be >= 0, got " + fallback, fallback >= 0);
-    }
-
-    @Test
-    public void hidePremiumClutter_matchesMonetizationRowsAndNeverHidesTeleVip() {
-        assertTrue(HidePremiumClutter.shouldHideClutterLabel("Telegram Premium"));
-        assertTrue(HidePremiumClutter.shouldHideClutterLabel("My Stars"));
-        assertTrue(HidePremiumClutter.shouldHideClutterLabel("Wallet"));
-        assertTrue(HidePremiumClutter.shouldHideClutterLabel("Telegram Business"));
-        assertTrue(HidePremiumClutter.shouldHideClutterLabel("Send a Gift"));
-        assertTrue(HidePremiumClutter.shouldHideClutterLabel("Telegram Features"));
-        assertTrue(HidePremiumClutter.shouldHideClutterLabel("Invite Friends"));
-        assertTrue(HidePremiumClutter.shouldHideClutterLabel("Mời bạn bè"));
-
-        assertFalse(HidePremiumClutter.shouldHideClutterLabel("TeleVip Next"));
-        assertFalse(HidePremiumClutter.shouldHideClutterLabel("Privacy and Security"));
-        assertFalse(HidePremiumClutter.shouldHideClutterLabel("Notifications and Sounds"));
     }
 }

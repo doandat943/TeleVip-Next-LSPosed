@@ -641,7 +641,7 @@ public class MessageTimeModifier {
         }
     }
 
-    public static int findTrailingTimeStart(CharSequence time) {
+    static int findTrailingTimeStart(CharSequence time) {
         if (time == null || time.length() < 4) return -1;
         for (int colonIdx = time.length() - 3; colonIdx >= 1; colonIdx--) {
             if (time.charAt(colonIdx) != ':') continue;

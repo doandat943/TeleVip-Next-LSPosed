@@ -24,7 +24,6 @@ public final class PlaybackConfig {
         public boolean startVideosMuted = false;
         public int doubleTapSkipSeconds = DEFAULT_SKIP_SECONDS;
         public boolean holdAutoDownloadOnDataSaver = false;
-        // Wave 2 Playback & Media Quality
         public boolean keepVideosMutedOnVolumeKeys = false;
         public boolean voiceInFullMusicPlayer = false;
         public boolean sendBestQualityMedia = false;

@@ -4,6 +4,7 @@ import org.junit.Test;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -147,5 +148,29 @@ public class ChatUxTest {
         assertFalse(ChatUxHooks.isRecentCropFailureActive(1000L, 25000L));
         assertFalse(ChatUxHooks.isRecentCropFailureActive(0L, 5000L));
         assertEquals(6, ChatUxConfig.computeDirectionMarkerInsertOffset("Hello\nWorld", 8, ChatUxConfig.MARK_RLM));
+    }
+
+    @Test
+    public void chatUxExtractsMentionByIdTokensAndSerializes() {
+        List<ChatUxConfig.MentionToken> tokens = ChatUxConfig.findMentionByIdTokens(
+                "Ping @123456789 and tg://user?id=987654321 not email@123456 or @123");
+        assertEquals(2, tokens.size());
+        assertEquals(123456789L, tokens.get(0).userId);
+        assertEquals(987654321L, tokens.get(1).userId);
+
+        ChatUxConfig.State st = new ChatUxConfig.State();
+        st.enabled = true;
+        st.useNormalPaste = true;
+        st.hideKeyboardOnScroll = true;
+        st.disablePullToNextTopic = true;
+        st.hideChannelShareButton = true;
+        st.hideReactionsUnderMessages = true;
+        ChatUxConfig.State parsed = ChatUxConfig.deserialize(ChatUxConfig.serialize(st));
+        assertTrue(parsed.enabled);
+        assertTrue(parsed.useNormalPaste);
+        assertTrue(parsed.disablePullToNextTopic);
+        assertTrue(parsed.hideChannelShareButton);
+        assertTrue(parsed.hideReactionsUnderMessages);
+        assertEquals("On (6)", ChatUxConfig.formatSummaryLabel(parsed, "On", "Off"));
     }
 }

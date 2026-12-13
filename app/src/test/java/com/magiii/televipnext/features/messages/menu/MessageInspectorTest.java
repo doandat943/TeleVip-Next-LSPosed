@@ -1,18 +1,12 @@
-package com.magiii.televipnext.features.messages;
-
-import com.magiii.televipnext.features.chats.ChatUxConfig;
+package com.magiii.televipnext.features.messages.menu;
 
 import org.junit.Test;
-
-import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
-import com.magiii.televipnext.features.messages.menu.LocalHiddenMessagesStore;
-import com.magiii.televipnext.features.messages.menu.MessageInspector;
 
-public class ChatUxAndInspectorTest {
+public class MessageInspectorTest {
 
     static class DummyMessage {
         int id = 42;
@@ -48,29 +42,5 @@ public class ChatUxAndInspectorTest {
         LocalHiddenMessagesStore.State restored = LocalHiddenMessagesStore.deserialize(json);
         assertEquals(2, restored.keys.size());
         assertTrue(restored.keys.contains("0:-100123:55"));
-    }
-
-    @Test
-    public void chatUxExtractsMentionByIdTokensAndSerializes() {
-        List<ChatUxConfig.MentionToken> tokens = ChatUxConfig.findMentionByIdTokens(
-                "Ping @123456789 and tg://user?id=987654321 not email@123456 or @123");
-        assertEquals(2, tokens.size());
-        assertEquals(123456789L, tokens.get(0).userId);
-        assertEquals(987654321L, tokens.get(1).userId);
-
-        ChatUxConfig.State st = new ChatUxConfig.State();
-        st.enabled = true;
-        st.useNormalPaste = true;
-        st.hideKeyboardOnScroll = true;
-        st.disablePullToNextTopic = true;
-        st.hideChannelShareButton = true;
-        st.hideReactionsUnderMessages = true;
-        ChatUxConfig.State parsed = ChatUxConfig.deserialize(ChatUxConfig.serialize(st));
-        assertTrue(parsed.enabled);
-        assertTrue(parsed.useNormalPaste);
-        assertTrue(parsed.disablePullToNextTopic);
-        assertTrue(parsed.hideChannelShareButton);
-        assertTrue(parsed.hideReactionsUnderMessages);
-        assertEquals("On (6)", ChatUxConfig.formatSummaryLabel(parsed, "On", "Off"));
     }
 }

@@ -906,7 +906,7 @@ public class Keys {
     public static final String StorageSummarySmart = "StorageSummarySmart";
     public static final String StorageSummaryCustom = "StorageSummaryCustom";
 
-    // Hidden Chats Vault (FR-087)
+    // Hidden Chats Vault
     public static final String HiddenChatsVault = "HiddenChatsVault";
     public static final String HiddenChatsVaultDesc = "HiddenChatsVaultDesc";
     public static final String HiddenChatsSetupHint = "HiddenChatsSetupHint";
@@ -1342,7 +1342,7 @@ public class Keys {
     public static final String DesignCustomDeleteTheme = "DesignCustomDeleteTheme";
     public static final String DesignCustomContrastOk = "DesignCustomContrastOk";
 
-    // Wave 2 — Message Context Menu Pack & Bookmarks (FR-088, FR-087, FR-125, FR-127)
+    // Message Context Menu & Bookmarks
     public static final String MessageContextMenu = "MessageContextMenu";
     public static final String MessageMenuData = "MessageMenuData";
     public static final String MessageBookmarksData = "MessageBookmarksData";
@@ -1376,7 +1376,7 @@ public class Keys {
     public static final String BookmarksEmpty = "BookmarksEmpty";
     public static final String BookmarksClearAll = "BookmarksClearAll";
 
-    // Wave 3 — Chat Mute Guard, Keyword Highlighting & Auto-Reply
+    // Chat Mute Guard & Auto-Reply
     public static final String LockMuteToggle = "LockMuteToggle";
     public static final String LockMuteConfirmMsg = "LockMuteConfirmMsg";
     public static final String LockMuteConfirmGeneric = "LockMuteConfirmGeneric";
@@ -1391,7 +1391,7 @@ public class Keys {
     public static final String AutoReplyExcludedChatsDesc = "AutoReplyExcludedChatsDesc";
     public static final String AutoReplyKeywordHint = "AutoReplyKeywordHint";
 
-    // Wave 4 — Message Filter Super-Pack (FR-067, FR-068, FR-064, FR-063)
+    // Message Filter Options
     public static final String FilterOptQuoteMask = "FilterOptQuoteMask";
     public static final String FilterOptQuoteMaskDesc = "FilterOptQuoteMaskDesc";
     public static final String FilterQuoteMaskedPlaceholder = "FilterQuoteMaskedPlaceholder";
@@ -1402,7 +1402,7 @@ public class Keys {
     public static final String FilterImportFile = "FilterImportFile";
     public static final String FilterSyncUrl = "FilterSyncUrl";
 
-    // Wave 5 — Calendar, Time Format/Timezone, Profile & UI Upgrades
+    // Calendar, Time Format, Profile & UI Upgrades
     public static final String Lunisolar = "Lunisolar";
     public static final String LunarMonthFormat = "LunarMonthFormat";
     public static final String LunarLeapSuffix = "LunarLeapSuffix";
@@ -1431,7 +1431,7 @@ public class Keys {
     public static final String UpdateWhatsNewEmpty = "UpdateWhatsNewEmpty";
     public static final String UpdateWhatsNewViewFull = "UpdateWhatsNewViewFull";
 
-    // Wave 6 — Privacy, Restrictions, Burn-After-Reading Split, Call Info & Fixes
+    // Privacy, Restrictions, Burn-After-Reading & Call Info
     public static final String SuppressLanguagePopup = "SuppressLanguagePopup";
     public static final String FixStuckMentions = "FixStuckMentions";
     public static final String BypassPlayStoreRestrictions = "BypassPlayStoreRestrictions";
@@ -1446,7 +1446,7 @@ public class Keys {
     public static final String CallPeerInfoLatency = "CallPeerInfoLatency";
     public static final String CallPeerInfoProtocol = "CallPeerInfoProtocol";
 
-    // Wave 7B — Vault Unlimited & Chat History Exporter (FR-105, FR-107)
+    // Vault Unlimited & Chat History Exporter
     public static final String VaultUnlimitedStorage = "VaultUnlimitedStorage";
     public static final String VaultUnlimitedStorageDesc = "VaultUnlimitedStorageDesc";
     public static final String ExportChatHistory = "ExportChatHistory";
@@ -1654,7 +1654,7 @@ public class Keys {
     public static final String SafeModeConfirmMessage = "SafeModeConfirmMessage";
     public static final String SafeModeConfirmEnable = "SafeModeConfirmEnable";
 
-    // Atmosphere & Appearance Wave 2 (Title Hat, Chat Background Particles, AMOLED Black, Premium Clutter)
+    // Atmosphere, AMOLED Black & Premium Clutter
     public static final String DesignAtmosphereTitleHat = "DesignAtmosphereTitleHat";
     public static final String DesignAtmosphereTitleHatDesc = "DesignAtmosphereTitleHatDesc";
     public static final String DesignAtmosphereChatBg = "DesignAtmosphereChatBg";
@@ -1665,7 +1665,7 @@ public class Keys {
     public static final String DesignAmoledBlackDesc = "DesignAmoledBlackDesc";
     public static final String HidePremiumClutter = "HidePremiumClutter";
 
-    // Privacy Shield Wave 2 (Camera Guard, Contacts, Emulator, Power-off Accounts, Duress PIN)
+    // Camera Guard, Contacts, Emulator, Power-off Accounts & Duress PIN
     public static final String PrivacyShieldCameraSection = "PrivacyShieldCameraSection";
     public static final String PrivacyShieldGalleryCameraOnTap = "PrivacyShieldGalleryCameraOnTap";
     public static final String PrivacyShieldGalleryCameraOnTapDesc = "PrivacyShieldGalleryCameraOnTapDesc";
@@ -1687,7 +1687,7 @@ public class Keys {
     public static final String PrivacyShieldDuressPinSet = "PrivacyShieldDuressPinSet";
     public static final String PrivacyShieldDuressPinCleared = "PrivacyShieldDuressPinCleared";
 
-    // Chat List & Navigation UX Wave 2
+    // Chat List & Navigation Extras
     public static final String ChatListUxDisablePullArchive = "ChatListUxDisablePullArchive";
     public static final String ChatListUxDisablePullArchiveDesc = "ChatListUxDisablePullArchiveDesc";
     public static final String ChatListUxHideContactsRow = "ChatListUxHideContactsRow";
@@ -1705,7 +1705,7 @@ public class Keys {
     public static final String SideMenuTitle = "SideMenuTitle";
     public static final String SideMenuSavedMessages = "SideMenuSavedMessages";
 
-    // Chat & Composer UX Wave 2 (Reactions, Stickers, Declutter, Forward, RTL/LTR, Crop, Special Contacts)
+    // Reactions, Stickers, Declutter, Forward, RTL/LTR, Crop & Special Contacts
     public static final String ChatUxDisableDoubleTapReaction = "ChatUxDisableDoubleTapReaction";
     public static final String ChatUxDisableDoubleTapReactionDesc = "ChatUxDisableDoubleTapReactionDesc";
     public static final String ChatUxTurnOffReactionEffects = "ChatUxTurnOffReactionEffects";
@@ -1740,7 +1740,7 @@ public class Keys {
     public static final String SpecialContactsEmpty = "SpecialContactsEmpty";
     public static final String SpecialContactsClearLog = "SpecialContactsClearLog";
 
-    // Playback Pack Wave 2 (Volume Keys Mute, Voice Full Player, HD Media, Sequential Downloads)
+    // Volume Keys Mute, Voice Full Player, HD Media & Sequential Downloads
     public static final String PlaybackVolumeKeysKeepMuted = "PlaybackVolumeKeysKeepMuted";
     public static final String PlaybackVolumeKeysKeepMutedDesc = "PlaybackVolumeKeysKeepMutedDesc";
     public static final String PlaybackVoiceFullPlayer = "PlaybackVoiceFullPlayer";

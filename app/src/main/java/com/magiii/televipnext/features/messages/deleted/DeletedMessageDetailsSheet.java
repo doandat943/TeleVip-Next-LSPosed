@@ -354,7 +354,7 @@ public final class DeletedMessageDetailsSheet {
                 content.addView(actionsRow, UiSheetComponents.topMarginLp(activity, 14));
             }
 
-            // 5. Vault AI Actions (Translate & Summarize deleted message text, FR-070)
+            // 5. Vault AI Actions (Translate & Summarize deleted message text)
             if (AiConfig.isConfigured() && !entry.messageText.isEmpty()
                     && !com.magiii.televipnext.core.privacy.PrivacyContext.isExternalAiBlocked(
                             entry.account, entry.dialogId)) {

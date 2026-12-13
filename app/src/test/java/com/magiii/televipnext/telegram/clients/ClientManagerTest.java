@@ -1,5 +1,8 @@
 package com.magiii.televipnext.telegram.clients;
 
+import com.magiii.televipnext.core.config.NativeFeatureRegistry;
+import com.magiii.televipnext.core.i18n.Keys;
+
 import org.junit.Test;
 
 import java.util.HashSet;
@@ -8,6 +11,7 @@ import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -113,5 +117,19 @@ public class ClientManagerTest {
         assertNull(ClientManager.findClient("com.example.unknown"));
         assertNull(ClientManager.findClient(""));
         assertNull(ClientManager.findClient(null));
+    }
+
+    @Test
+    public void newClientsRegisteredWithNativeFeatureCollisionProtection() {
+        assertTrue(ClientManager.Client.AyuGram.hasPackage("com.radolyn.ayugram"));
+        assertTrue(ClientManager.Client.NagramXTurbo.hasPackage("xyz.nextalone.nagram.turbo"));
+        assertTrue(ClientManager.Client.NagramXTurboAlt.hasPackage("nu.gpu.nagram.turbo"));
+        assertTrue(ClientManager.Client.NXGram.hasPackage("org.nxgram.messenger"));
+
+        assertTrue(NativeFeatureRegistry.hasAnyForClient(ClientManager.Client.AyuGram));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.AyuGram, Keys.HideSeenPrivateChat));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.AyuGram, Keys.ShowDeletedMessages));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.NagramXTurbo, Keys.HideSeenPrivateChat));
+        assertNotNull(NativeFeatureRegistry.resolve(ClientManager.Client.NXGram, Keys.HideSeenPrivateChat));
     }
 }

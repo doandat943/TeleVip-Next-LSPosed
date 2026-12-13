@@ -420,7 +420,7 @@ public final class TranslatorHooks {
             }
         }, long.class);
 
-        // FR-071: Always Show Translate (bypass "do_not_translate" restricted languages set)
+        // Always Show Translate (bypass "do_not_translate" restricted languages set)
         String restrictedName = Obfuscate.getMethodName("TranslateController", "getRestrictedLanguages");
         Method mRestricted = ReflectHelper.findMethodExactIfExists(tcCls, restrictedName);
         if (mRestricted == null && !"getRestrictedLanguages".equals(restrictedName)) {

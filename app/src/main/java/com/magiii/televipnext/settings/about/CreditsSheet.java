@@ -517,7 +517,7 @@ public final class CreditsSheet {
         checkRow.setOnClickListener(v -> UpdateManager.onCheckRowClicked(activity));
         card.addView(checkRow);
 
-        // Row 2: In-Panel What's New / Changelog preview (FR-046)
+        // Row 2: In-Panel What's New / Changelog preview
         card.addView(UiSheetComponents.createDivider(activity, p));
         LinearLayout changelogRow = new LinearLayout(activity);
         changelogRow.setOrientation(LinearLayout.VERTICAL);

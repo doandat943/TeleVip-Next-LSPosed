@@ -38,4 +38,16 @@ public class FixStuckMentionsTest {
         assertTrue(FixStuckMentions.shouldAutoClearStaleMentions(true, false, 0, 1, expired, now));
         assertTrue(FixStuckMentions.shouldAutoClearStaleReactions(true, false, 0, 4, expired, now));
     }
+
+    @Test
+    public void fixStuckMentionsHonorsGhostModeUnreadCountAndCooldown() {
+        long now = 100_000L;
+        assertTrue(FixStuckMentions.shouldAutoClearStaleMentions(true, false, 0, 2, 0L, now));
+        assertFalse(FixStuckMentions.shouldAutoClearStaleMentions(false, false, 0, 2, 0L, now));
+        assertFalse(FixStuckMentions.shouldAutoClearStaleMentions(true, true, 0, 2, 0L, now));
+        assertFalse(FixStuckMentions.shouldAutoClearStaleMentions(true, false, 3, 2, 0L, now));
+        assertFalse(FixStuckMentions.shouldAutoClearStaleMentions(true, false, 0, 0, 0L, now));
+        assertFalse(FixStuckMentions.shouldAutoClearStaleMentions(true, false, 0, 2, now - 5_000L, now));
+        assertTrue(FixStuckMentions.shouldAutoClearStaleMentions(true, false, 0, 2, now - 35_000L, now));
+    }
 }
